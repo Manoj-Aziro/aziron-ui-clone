@@ -13,7 +13,7 @@ export function SaveSplitButton({
 }) {
   return (
     <div className="relative flex items-center">
-      <Tooltip>
+      <Tooltip open={saveMenuOpen ? false : undefined}>
         <TooltipTrigger asChild>
           <Button
             type="button"
@@ -33,6 +33,7 @@ export function SaveSplitButton({
             <Save size={16} className={saveStatus === 'saved' ? 'text-success' : ''} aria-hidden />
           </Button>
         </TooltipTrigger>
+
         <TooltipContent>
           {!saveAllowed && saveStatus === 'idle'
             ? 'No changes to save'
@@ -45,7 +46,7 @@ export function SaveSplitButton({
       </Tooltip>
 
       <Popover open={saveMenuOpen} onOpenChange={setSaveMenuOpen}>
-        <Tooltip>
+        <Tooltip open={saveMenuOpen ? false : undefined}>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <Button
@@ -65,6 +66,7 @@ export function SaveSplitButton({
               </Button>
             </PopoverTrigger>
           </TooltipTrigger>
+
           <TooltipContent>Save options</TooltipContent>
         </Tooltip>
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, memo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Globe,
+  Loader2,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -40,6 +41,7 @@ function TopBar({
   onSaveOverwrite,
   onCommitNewVersion,
   onRestoreVersion,
+  isVersionLoading,
   hasUnsavedChanges = false,
   pageMode = 'view',
   onSetPageMode,
@@ -139,7 +141,6 @@ function TopBar({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [workspaceFullscreen, fullscreenTargetRef]);
-
   const handleSave = useCallback(
     async (asNewVersion = false) => {
       if (!effectiveSaveAllowed || saving) return;
@@ -268,7 +269,7 @@ function TopBar({
                 <button
                   type="button"
                   aria-haspopup="listbox"
-                  className="inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-[12px] font-medium transition-colors hover:bg-muted/60"
+                  className="min-w-24 h-7 inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-[12px] font-medium transition-colors hover:bg-muted/60"
                   style={{ color: badge.text }}
                 >
                   <span
@@ -276,11 +277,19 @@ function TopBar({
                     style={{ background: badge.dot }}
                   />
                   <span>{badge.label}</span>
-                  <span className="text-muted-foreground">· {versionLabel}</span>
-                  <ChevronDown
-                    size={10}
-                    className={`ml-0.5 text-muted-foreground transition-transform ${versionPanelOpen ? 'rotate-180' : ''}`}
-                  />
+                  {isVersionLoading ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin mx-auto" />
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-muted-foreground">· {versionLabel}</span>
+                      <ChevronDown
+                        size={10}
+                        className={`ml-0.5 text-muted-foreground transition-transform ${versionPanelOpen ? 'rotate-180' : ''}`}
+                      />
+                    </>
+                  )}
                 </button>
               </PopoverTrigger>
               <VersionHistoryPanel
@@ -358,9 +367,7 @@ function TopBar({
                   </TooltipTrigger>
 
                   <TooltipContent>
-                    {workspaceFullscreen
-                      ? 'Exit fullscreen — press Esc or click (restore normal layout)'
-                      : 'Enter fullscreen — Esc exits when expanded'}
+                    {workspaceFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -406,61 +413,43 @@ function TopBar({
               {!isRunning && (
                 <>
                   {pageMode === 'view' && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          onClick={() => {
-                            // Close any open dropdowns
-                            setVersionPanelOpen(false);
-                            setMenuOpen(false);
-                            setSaveMenuOpen(false);
-                            // Switch to edit mode
-                            onSetPageMode?.('edit');
-                          }}
-                          onMouseEnter={closeAllPopovers}
-                          className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
-                        >
-                          {' '}
-                          <Pencil size={13} strokeWidth={2} /> Edit{' '}
-                        </Button>
-                      </TooltipTrigger>
-
-                      <TooltipContent>Edit flow — change steps and configuration</TooltipContent>
-                    </Tooltip>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        // Close any open dropdowns
+                        setVersionPanelOpen(false);
+                        setMenuOpen(false);
+                        setSaveMenuOpen(false);
+                        // Switch to edit mode
+                        onSetPageMode?.('edit');
+                      }}
+                      onMouseEnter={closeAllPopovers}
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                    >
+                      {' '}
+                      <Pencil size={13} strokeWidth={2} /> Edit{' '}
+                    </Button>
                   )}
 
                   {isPublished ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          onClick={() => setUnpublishOpen(true)}
-                          onMouseEnter={closeAllPopovers}
-                          className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
-                        >
-                          {' '}
-                          <Globe size={13} className="text-muted-foreground" /> Published{' '}
-                        </Button>
-                      </TooltipTrigger>
-
-                      <TooltipContent>Click to unpublish</TooltipContent>
-                    </Tooltip>
+                    <Button
+                      onClick={() => setUnpublishOpen(true)}
+                      onMouseEnter={closeAllPopovers}
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
+                    >
+                      {' '}
+                      <Globe size={13} className="text-muted-foreground" /> Published{' '}
+                    </Button>
                   ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          onClick={() => setPublishOpen(true)}
-                          onMouseEnter={closeAllPopovers}
-                          className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
-                        >
-                          {' '}
-                          <Globe size={10} className="text-muted-foreground" /> Publish{' '}
-                        </Button>
-                      </TooltipTrigger>
-
-                      <TooltipContent>Publish flow</TooltipContent>
-                    </Tooltip>
+                    <Button
+                      type="button"
+                      onClick={() => setPublishOpen(true)}
+                      onMouseEnter={closeAllPopovers}
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                    >
+                      {' '}
+                      <Globe size={10} className="text-muted-foreground" /> Publish{' '}
+                    </Button>
                   )}
                 </>
               )}

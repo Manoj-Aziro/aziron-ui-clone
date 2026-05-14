@@ -526,7 +526,7 @@ export function SidebarLeft({ data, ...props }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
-        <SidebarRail />
+        {/* <SidebarRail /> */}
       </Sidebar>
       <ConfirmDialog
         open={showLogoutConfirm}

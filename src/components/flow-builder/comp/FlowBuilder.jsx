@@ -64,8 +64,8 @@ import { FlowExecutionDock } from './FlowExecutionDock';
 import { FlowExecutionSidebar } from './FlowBuilderPanels';
 
 import '../flow-builder.css';
-import { Plus } from 'lucide-react';
-import { toast } from 'sonner';
+import { InfoIcon, Plus } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
@@ -188,23 +188,6 @@ function FlowBuilderCanvas({
   // ReactFlow processes the event — onNodeMouseDown is unreliable when
   // nodesDraggable={false} because ReactFlow may swallow the event first.
   const viewModeToastTimerRef = useRef(null);
-  const handleCanvasMouseDownCapture = useCallback(
-    (e) => {
-      if (pageMode === 'edit') return;
-      if (!(e.target instanceof Element)) return;
-      // Only nudge when the user clicks directly on a node (not on the pane/background)
-      if (!e.target.closest('.react-flow__node')) return;
-      if (viewModeToastTimerRef.current) return; // debounce — one toast per 3 s
-      toast.info("You're in view mode — switch to Edit to make changes.", {
-        id: 'view-mode-nudge',
-        duration: 3000,
-      });
-      viewModeToastTimerRef.current = setTimeout(() => {
-        viewModeToastTimerRef.current = null;
-      }, 3000);
-    },
-    [pageMode]
-  );
 
   // Clear any pending debounce timer on unmount
   useEffect(() => {
@@ -277,6 +260,7 @@ function FlowBuilderCanvas({
     runningNodeName,
     completedNodeCount,
     isFlowDone,
+    flowStatus,
     nodeDurationLabel,
     totalDurationLabel,
   } = useFlowExecutionStrip({
@@ -418,18 +402,29 @@ function FlowBuilderCanvas({
     }, 0);
   }, [executedNodes, currentExecutingNode]);
 
-  // ── Loading screen ────────────────────────────────────────────────────────
   if (Boolean(flowId) && isFlowHydrationLoading) {
     return (
       <div className="flow-builder-shell">
-        <div
-          className={cn(
-            'justify-center',
-            isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder',
-            'text-secondary'
-          )}
-        >
-          <LoadingScreen message="Loading flow..." />
+        <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
+          <section className="flow-builder__workspace">
+            {/* execution strip skeleton */}
+            <div className="flow-builder__execution-strip">
+              <Skeleton className="h-3 w-[50%] bg-secondary" />
+            </div>
+
+            {/* canvas */}
+            <div className="flex h-[100%]">
+              <Skeleton className="h-full w-full m-0 p-0 bg-secondary rounded-none" />
+            </div>
+            <div className="flex h-8 items-center gap-2 border-t border-border px-4">
+              <Skeleton className="h-3 w-7 bg-secondary" />
+              <Skeleton className="h-3 w-7 bg-secondary" />
+              <Skeleton className="h-3 w-12 bg-secondary" />
+
+              <Skeleton className="h-3 w-14 bg-secondary" />
+              {/* <div className="mt-1 h-[2px] w-14 bg-transparent" /> */}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -448,21 +443,33 @@ function FlowBuilderCanvas({
 
         <section className="flow-builder__workspace">
           {/* Execution strip — visible while a node is running or after completion */}
-          {(runningNodeId || isFlowDone) && (
+          {runningNodeId || isFlowDone ? (
             <div className="flow-builder__execution-strip">
               <span
                 className="flow-builder__execution-strip-dot"
                 style={
-                  isFlowDone
+                  isFlowDone && flowStatus === 'completed'
                     ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' }
-                    : undefined
+                    : isFlowDone && flowStatus === 'failed'
+                      ? {
+                          backgroundColor: 'var(--destructive)',
+                          animation: 'none',
+                          boxShadow: '0 0 6px var(--destructive)',
+                          alignSelf: 'center',
+                        }
+                      : undefined
                 }
               />
               {isFlowDone ? (
                 <div className="flex flex-1 justify-between">
-                  <span className="flow-builder__execution-strip-label text-muted-foreground">
-                    Completed
+                  <span className="flow-builder__execution-strip-label text-muted-foreground capitalized">
+                    {flowStatus === 'completed' ? (
+                      <span className="text-success">Completed</span>
+                    ) : (
+                      <span className="text-destructive">Failed</span>
+                    )}
                   </span>
+
                   {totalDurationLabel && (
                     <span className="text-xs text-muted-foreground" title="Total execution time">
                       {completedNodeCount}/{nodes?.length} steps ·{' '}
@@ -492,6 +499,15 @@ function FlowBuilderCanvas({
                 </>
               )}
             </div>
+          ) : (
+            pageMode === 'view' && (
+              <>
+                <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
+                  <InfoIcon size={14} />
+                  You're in view mode — switch to Edit to make changes
+                </div>
+              </>
+            )
           )}
 
           <div
@@ -499,7 +515,6 @@ function FlowBuilderCanvas({
             className="flow-builder__canvas"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
-            onMouseDownCapture={handleCanvasMouseDownCapture}
           >
             {/* Empty-state overlay — shown on create page before any node is added */}
             {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (

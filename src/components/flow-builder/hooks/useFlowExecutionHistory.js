@@ -51,7 +51,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
       return;
     }
     const duration =
-      detailPayload?.duration || detailPayload?.durationMs || detailPayload?.duration_ms || 0;
+      detailPayload?.duration ?? detailPayload?.durationMs ?? detailPayload?.duration_ms ?? null;
     const nextStatus =
       detailPayload.status ??
       detailPayload.flow_status ??
