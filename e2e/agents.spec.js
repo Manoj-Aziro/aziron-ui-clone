@@ -1,5 +1,12 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  PROVIDER_TOKEN_DEFAULTS,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 
 test.describe('Agents', () => {
   test('page loads with heading and create button', async ({ agentsPage }) => {
@@ -401,5 +408,191 @@ test.describe('Create Agent — Step 4: Summary', () => {
   test('Back button returns to Step 3', async ({ page }) => {
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page.getByText(/step 3 of 4/i)).toBeVisible();
+  });
+});
+
+// ─── Create Agent — Full Submission ─────────────────────────────────────────
+
+test.describe('Create Agent — Full Submission', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  /** @type {string | null} */
+  let createdAgentId = null;
+
+  test.afterAll(async ({ browser }) => {
+    if (!createdAgentId) return;
+    const token = readAuthToken();
+    if (!token) return;
+    const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
+    try {
+      await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${createdAgentId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Agent may already be gone.
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('completing all 4 wizard steps creates agent and card appears in list', async ({
+    agentsPage,
+    page,
+  }) => {
+    test.setTimeout(120000);
+    await agentsPage.goto();
+    await agentsPage.clickCreate();
+    await agentsPage.completeStep1AndNext(); // step 2
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText(/step 3 of 4/i)).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText(/step 4 of 4/i)).toBeVisible({ timeout: 10000 });
+
+    const [postRes] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/v1/agents') && res.request().method() === 'POST',
+        { timeout: 15000 }
+      ),
+      page.getByRole('button', { name: 'Create Agent' }).click(),
+    ]);
+
+    expect(postRes.ok()).toBeTruthy();
+    await expect(page).toHaveURL(/\/agents$/, { timeout: 15000 });
+
+    const body = await postRes.json().catch(() => null);
+    createdAgentId = (body?.data ?? body)?.id ?? null;
+
+    if (createdAgentId) {
+      await expect(agentsPage.page.getByTestId(`agent-card-${createdAgentId}`)).toBeVisible({
+        timeout: 10000,
+      });
+    } else {
+      await expect(page.getByText('E2E Test Agent', { exact: true })).toBeVisible({
+        timeout: 10000,
+      });
+    }
+  });
+});
+
+// ─── Delete Agent ────────────────────────────────────────────────────────────
+
+test.describe('Delete Agent', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  /** @type {{ id: string, name: string }} */
+  let agentToDelete;
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(60000);
+    const token = readAuthToken();
+    if (!token) throw new Error('No auth token found in e2e/.auth/user.json — run the setup first');
+
+    const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
+    try {
+      const { provider, model } = await discoverFirstProviderAndModel(context, token);
+      /** @type {Record<string, any>} */
+      const agentData = {
+        name: 'E2E Delete Test Agent',
+        description: 'Created by automated e2e tests for delete flow validation.',
+        provider,
+        model,
+        config: {
+          system_prompt: 'You are a helpful assistant.',
+          mcp_tools_enabled: false,
+          tool_categories: [],
+          quick_prompts: [],
+          temperature: 0.7,
+          vector_search_enabled: false,
+          is_rag: false,
+          goal: '',
+          handoff: '',
+          escalationContact: '',
+          max_tokens: 512,
+          tool_invocation_mode: 'auto',
+          max_tool_calls: 5,
+        },
+        status: 'active',
+        visibility: 'private',
+        max_iterations: 5,
+        timeout: 300,
+        retry_count: 3,
+        metadata: {
+          category: 'recruitment',
+          use_case: 'cv_processing',
+          version: '2.0.0',
+          supports_conversation: true,
+          supports_file_processing: true,
+          supports_structured_output: true,
+        },
+      };
+      if (PROVIDER_TOKEN_DEFAULTS[provider]) {
+        agentData.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
+      }
+
+      agentToDelete = await createTestAgent(context, token, agentData);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test.afterAll(async ({ browser }) => {
+    if (!agentToDelete?.id) return;
+    const token = readAuthToken();
+    if (!token) return;
+    const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
+    try {
+      await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${agentToDelete.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Agent may already be deleted by the test — ignore.
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('options menu shows Delete button', async ({ agentsPage }) => {
+    await agentsPage.goto();
+    await agentsPage.expectLoaded();
+    await agentsPage.page.getByTestId(`agent-options-${agentToDelete.id}`).click();
+    await expect(agentsPage.page.getByTestId(`agent-delete-${agentToDelete.id}`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('clicking Delete opens the confirm dialog', async ({ agentsPage, page }) => {
+    await agentsPage.goto();
+    await agentsPage.expectLoaded();
+    await agentsPage.clickDeleteForAgent(agentToDelete.id);
+    await expect(page.getByRole('dialog').getByRole('button', { name: /delete/i })).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('cancelling the confirm dialog keeps the agent card visible', async ({ agentsPage, page }) => {
+    await agentsPage.goto();
+    await agentsPage.expectLoaded();
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible();
+
+    await agentsPage.clickDeleteForAgent(agentToDelete.id);
+    await page.getByRole('dialog').getByRole('button', { name: /cancel/i }).click();
+
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('confirming deletion removes the agent card from the list', async ({ agentsPage, page }) => {
+    test.setTimeout(30000);
+    await agentsPage.goto();
+    await agentsPage.expectLoaded();
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible();
+
+    await agentsPage.clickDeleteForAgent(agentToDelete.id);
+    await page.getByRole('dialog').getByRole('button', { name: /delete/i }).click();
+
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).not.toBeVisible({
+      timeout: 10000,
+    });
   });
 });
