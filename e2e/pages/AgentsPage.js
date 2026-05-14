@@ -68,8 +68,8 @@ export class AgentsPage {
       // Retry loop: under 4-worker parallel load the popover occasionally needs a second
       // attempt because the Radix open animation completes between waitFor and click.
       for (let attempt = 0; attempt < 3; attempt++) {
-        // Close any stale open popper before clicking the trigger
-        await this.page.keyboard.press('Escape');
+        // Close any stale open popper before retrying (skip on first attempt — nothing is open yet).
+        if (attempt > 0) await this.page.keyboard.press('Escape');
         await apiTokenTrigger.click();
 
         // Confirm the dropdown actually opened (Radix sets data-state="open" on the trigger).
