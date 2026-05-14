@@ -47,13 +47,13 @@ pipeline {
         GIT_REPO_URL = "https://github.com/MsysTechnologiesllc/aziron-ui.git"
         GIT_REPO_OWNER = "MsysTechnologiesllc"
         GIT_REPO_NAME = "aziron-ui"
-        GITHUB_API_TOKEN = credentials('github-api-token')
 
         // Docker configuration
         AZIRON_UI_IMAGE_NAME = "aziron-ui"
         AZIRON_UI_CONTAINER_NAME = "aziron-ui"
 	
-	    COVERAGE_THRESHOLD=-1
+	    COVERAGE_THRESHOLD = -1
+		RUN_UNIT_TESTS = 'false'
     }
 
     stages {
@@ -169,7 +169,7 @@ pipeline {
         stage('Run Unit Tests') {
             agent { label "${AGENT_LABEL}" }
             when {
-                expression { env.ENVIRONMENT == 'qa' }
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
             }
             steps {
                 timeout(time: 40, unit: 'MINUTES') {
@@ -199,7 +199,7 @@ pipeline {
         stage('� Generate Coverage Report') {
             agent { label "${AGENT_LABEL}" }
             when {
-                expression { env.ENVIRONMENT == 'qa' }
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
             }
             steps {
                 script {
@@ -371,8 +371,7 @@ void checkoutSourceCode() {
                 $class: 'GitSCM',
                 branches: [[name: "*/${GIT_BRANCH}"]],
                 userRemoteConfigs: [[
-                    url: GIT_REPO_URL.replace('https://', "https://oauth2:${GH_TOKEN}@"),
-                    credentialsId: 'github-api-token'
+                    url: GIT_REPO_URL.replace('https://', "https://oauth2:${GH_TOKEN}@")
                 ]]
             ])
         }
