@@ -70,6 +70,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
   const descriptionRef = useRef(null);
   const queryClient = useQueryClient();
+  const { clearAgentSelection } = useAgentSidebar();
 
   const loc = useLocation();
   const navigate = useNavigate();
@@ -78,6 +79,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     setDeleteLoading(true);
     try {
       await deleteAgent(agentId);
+      if (isSelected) clearAgentSelection();
       queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
       toast.success(t('deleteSuccess', 'Agent deleted'));
     } catch (err) {
