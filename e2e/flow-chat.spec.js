@@ -1,33 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import process from 'node:process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-/** Reads the JWT token from the saved Playwright auth state (avoids page navigation). */
-function readAuthToken() {
-  try {
-    const { origins = [] } = JSON.parse(
-      readFileSync(path.join(__dirname, '.auth/user.json'), 'utf-8')
-    );
-    for (const { localStorage: ls = [] } of origins) {
-      for (const { name, value } of ls) {
-        if (name === 'aziron-auth') return JSON.parse(value).token ?? null;
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-const BACKEND_BASE_URL = (process.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080').replace(
-  /\/+$/,
-  ''
-);
+import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
 
 const TEST_FLOW_BASE = {
   name: 'E2E Flow Chat Test Flow',
@@ -193,7 +166,7 @@ test.describe('Flow Chat Tests', () => {
 
     test('send button shows Stop state while flow is executing', async ({ flowChatPage, page }) => {
       await page.route(
-        new RegExp(`/api/v1/flows/${testFlow.id}/execute/stream`),
+        `**/api/v1/flows/${testFlow.id}/execute/stream`,
         async (route) => {
           await new Promise((r) => setTimeout(r, 1500));
           await route.continue();
