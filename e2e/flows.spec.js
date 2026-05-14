@@ -11,7 +11,7 @@ test.describe('Flows', () => {
     await flowsPage.goto();
     await flowsPage.expectLoaded();
     await expect(
-      page.getByText('Manage your workflows, review execution readiness, and jump back into editing quickly.')
+      page.getByText('Design and automate multi-step AI workflows.')
     ).toBeVisible();
   });
 
@@ -41,7 +41,7 @@ test.describe('Flow Builder', () => {
     await flowsPage.goto();
     await flowsPage.clickCreate();
     await expect(page.locator('.react-flow')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.react-flow__controls')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 10000 });
   });
 
   test('flow builder URL contains create-flow', async ({ flowsPage, page }) => {
