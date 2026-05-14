@@ -94,6 +94,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       aria-pressed={onSelect ? isSelected : undefined}
       onClick={onSelect ? handleSelect : undefined}
       onKeyDown={onSelect ? handleKeyDown : undefined}
+      data-testid={`agent-card-${agentId}`}
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
         // include a transparent border by default so hover/selected borders don't shift layout
