@@ -280,4 +280,165 @@ test.describe('Agent Chat Tests', () => {
       await expect(agentChatPage.chatInput).toBeVisible({ timeout: 5000 });
     });
   });
+
+  // ─── Group 5: Multi-Agent Switching ──────────────────────────────────────────
+
+  test.describe('Agent Chat — Multi-Agent Switching', () => {
+    /** @type {{ id: string, name: string }} */
+    let agentB;
+
+    test.beforeAll(async ({ browser }) => {
+      test.setTimeout(60000);
+      const token = readAuthToken();
+      if (!token) throw new Error('No auth token found in e2e/.auth/user.json — run the setup first');
+
+      const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
+      try {
+        let provider = 'openai';
+        let model = 'gpt-4o';
+        const discoveryRes = await context.request
+          .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 10000,
+          })
+          .catch(() => null);
+        if (discoveryRes?.ok()) {
+          const discovery = await discoveryRes.json();
+          const data = discovery?.data?.data ?? discovery?.data ?? {};
+          const firstProvider = Object.keys(data)[0];
+          if (firstProvider) {
+            provider = firstProvider;
+            const modelList = data[firstProvider]?.[0]?.models ?? [];
+            if (modelList.length > 0) model = modelList[0];
+          }
+        }
+
+        const AGENT_B_BASE = {
+          name: 'E2E Agent Chat Test Agent B',
+          description: 'Second agent for multi-agent switching e2e tests.',
+          config: {
+            system_prompt: 'You are agent B for e2e testing.',
+            mcp_tools_enabled: false,
+            tool_categories: [],
+            quick_prompts: [],
+            temperature: 0.7,
+            vector_search_enabled: false,
+            is_rag: false,
+            goal: '',
+            handoff: '',
+            escalationContact: '',
+            max_tokens: 512,
+            tool_invocation_mode: 'auto',
+            max_tool_calls: 5,
+          },
+          status: 'active',
+          visibility: 'private',
+          max_iterations: 5,
+          timeout: 300,
+          retry_count: 3,
+          metadata: {
+            category: 'recruitment',
+            use_case: 'cv_processing',
+            version: '2.0.0',
+            supports_conversation: true,
+            supports_file_processing: true,
+            supports_structured_output: true,
+          },
+        };
+        const agentBData = { ...AGENT_B_BASE, provider, model };
+        /** @type {any} */
+        const agentBPayload = agentBData;
+        const tokenDefaults = /** @type {Record<string, string>} */ (PROVIDER_TOKEN_DEFAULTS);
+        if (tokenDefaults[provider]) {
+          agentBPayload.api_token = tokenDefaults[provider];
+        }
+
+        let res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+          headers: { Authorization: `Bearer ${token}` },
+          data: agentBPayload,
+        });
+
+        if (res.status() === 409) {
+          const listRes = await context.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (listRes.ok()) {
+            const listBody = await listRes.json();
+            const agentList = Array.isArray(listBody) ? listBody : (listBody.data ?? []);
+            const stale = agentList.find((/** @type {any} */ a) => a.name === AGENT_B_BASE.name);
+            if (stale?.id) {
+              await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${stale.id}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+            }
+          }
+          res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+            headers: { Authorization: `Bearer ${token}` },
+            data: agentBData,
+          });
+        }
+
+        if (!res.ok()) throw new Error(`Agent B creation failed: ${res.status()}: ${await res.text()}`);
+        const body = await res.json();
+        agentB = body.data ?? body;
+      } finally {
+        await context.close();
+      }
+    });
+
+    test.afterAll(async ({ browser }) => {
+      if (!agentB?.id) return;
+      const token = readAuthToken();
+      if (!token) return;
+      const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
+      try {
+        await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${agentB.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } finally {
+        await context.close();
+      }
+    });
+
+    test('switching to agent B shows B header name', async ({ agentChatPage, page }) => {
+      test.setTimeout(60000);
+      await agentChatPage.gotoAgent(testAgent.id);
+      await page.getByTestId(`agent-card-${agentB.id}`).click();
+      await expect(agentChatPage.chatInput).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('agent-chat-header-name')).toHaveText(agentB.name, {
+        timeout: 5000,
+      });
+    });
+
+    test('switching back to agent A still shows A conversation', async ({
+      agentChatPage,
+      page,
+    }) => {
+      test.setTimeout(120000);
+
+      // Open agent A and send a message
+      await agentChatPage.gotoAgent(testAgent.id);
+      const msgA = 'ping-e2e-multi-switch-agent-a';
+      await agentChatPage.sendMessage(msgA);
+      await expect(page.getByText(msgA)).toBeVisible({ timeout: 10000 });
+      await agentChatPage.waitForResponse();
+
+      // Switch to agent B (click B's card in the left-panel grid)
+      await page.getByTestId(`agent-card-${agentB.id}`).click();
+      await expect(agentChatPage.chatInput).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('agent-chat-header-name')).toHaveText(agentB.name, {
+        timeout: 5000,
+      });
+
+      // Switch back to agent A
+      await page.getByTestId(`agent-card-${testAgent.id}`).click();
+      await expect(agentChatPage.chatInput).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('agent-chat-header-name')).toHaveText(testAgent.name, {
+        timeout: 5000,
+      });
+
+      // Agent A's sent message should still be visible
+      await expect(page.getByText(msgA)).toBeVisible({ timeout: 5000 });
+    });
+  });
 });
