@@ -52,8 +52,8 @@ pipeline {
         AZIRON_UI_IMAGE_NAME = "aziron-ui"
         AZIRON_UI_CONTAINER_NAME = "aziron-ui"
 	
-	    COVERAGE_THRESHOLD = -1
-		RUN_UNIT_TESTS = 'false'
+	    COVERAGE_THRESHOLD = 80
+		RUN_UNIT_TESTS = 'true'
     }
 
     stages {
