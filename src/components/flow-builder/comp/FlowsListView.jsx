@@ -147,16 +147,25 @@ export function FlowsListView({
 
       {loading && <FlowsSkeleton />}
 
-      {((!loading && !hasFlows && !error) || filteredFlows.length === 0) && (
+      {!loading && !error && !hasFlows && (
         <EmptyState
           image={noDataFound}
           imageAlt={t('list.empty.imageAlt')}
-          title={t('list.noFlows')}
-          description={t('list.createFirst')}
+          title={t('list.noFlows', 'No flows yet')}
+          description={t('list.createFirst', 'Create your first flow to get started.')}
           buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
           buttonIcon={Plus}
           onButtonClick={onCreateFlow}
           buttonTestId="create-flow-button"
+        />
+      )}
+
+      {!loading && hasFlows && filteredFlows.length === 0 && (
+        <EmptyState
+          image={noDataFound}
+          imageAlt={t('list.empty.imageAlt')}
+          title={t('list.noDataFound', 'No data found')}
+          description={t('list.noMatchingFlows', 'Try changing your search or filters.')}
         />
       )}
 

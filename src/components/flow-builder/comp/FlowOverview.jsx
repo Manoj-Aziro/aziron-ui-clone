@@ -83,8 +83,8 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
 /* FlowOverview                                                               */
 /* -------------------------------------------------------------------------- */
 
-export default function FlowOverview({ onRunFlow }) {
-  const [metaOpen, setMetaOpen] = useState(false);
+export default function FlowOverview() {
+  const [metaOpen, setMetaOpen] = useState(true);
 
   const flow = useAppSelector(selectFlowOverview);
   const isLoading = useAppSelector(selectIsFlowHydrationLoading);
@@ -94,44 +94,109 @@ export default function FlowOverview({ onRunFlow }) {
   /* Loading State                                                          */
   /* ---------------------------------------------------------------------- */
 
+  /* -------------------------------------------------------------------------- */
+  /* Loading State                                                              */
+  /* -------------------------------------------------------------------------- */
+
   if (isLoading) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto border border-border">
-        <div className="divide-y divide-border">
-          {/* Status skeleton */}
-          <div className="flex items-center justify-between px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Skeleton className="h-2 w-2 rounded-full bg-secondary" />
-              <Skeleton className="h-3 w-16 bg-secondary" />
-              <Skeleton className="h-2.5 w-24 bg-secondary" />
-            </div>
-            <Skeleton className="h-2.5 w-20 bg-secondary" />
+      <div className="h-full overflow-y-auto border border-border">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-2 w-2 rounded-full bg-secondary" />
+
+            <Skeleton className="h-3 w-16 bg-secondary" />
+
+            <Skeleton className="h-3 w-24 bg-secondary" />
           </div>
 
-          {/* Metrics skeleton */}
-          <div className="grid grid-cols-3 gap-4 px-4 py-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-3 w-16 bg-secondary" />
-                <Skeleton className="h-6 w-20 bg-secondary" />
-                <Skeleton className="h-10 w-full bg-secondary" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-3 w-8 bg-secondary" />
+
+            <Skeleton className="h-3 w-14 bg-secondary" />
+          </div>
+        </div>
+
+        {/* KPIs */}
+        <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
+          {[1, 2].map((i) => (
+            <div key={i} className="p-4">
+              {/* top row */}
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3 w-24 bg-secondary" />
+
+                <Skeleton className="h-3 w-10 bg-secondary" />
+              </div>
+
+              {/* metric value + sparkline */}
+              <div className="mt-3 flex items-end justify-between">
+                <Skeleton className="h-8 w-16 bg-secondary" />
+
+                <Skeleton className="h-7 w-16 rounded-md bg-secondary" />
+              </div>
+
+              {/* footer */}
+              <Skeleton className="mt-2 h-3 w-24 bg-secondary" />
+            </div>
+          ))}
+        </div>
+
+        {/* Latency */}
+        <div className="border-b border-border px-4 py-4">
+          <div className="mb-2 flex items-center gap-2">
+            <Skeleton className="h-4 w-4 rounded bg-secondary" />
+
+            <Skeleton className="h-3 w-16 bg-secondary" />
+          </div>
+
+          <div className="flex gap-6">
+            <div className="flex gap-1">
+              <Skeleton className="h-5 w-10 bg-secondary" />
+
+              <Skeleton className="h-3 w-6 self-center bg-secondary" />
+            </div>
+
+            <div className="flex gap-1">
+              <Skeleton className="h-5 w-10 bg-secondary" />
+
+              <Skeleton className="h-3 w-6 self-center bg-secondary" />
+            </div>
+          </div>
+        </div>
+
+        {/* Insight */}
+        <div className="mx-3 my-3 rounded-[8px] border border-border px-3 py-3">
+          <div className="flex items-start gap-2">
+            <Skeleton className="mt-0.5 h-3 w-3 rounded-full bg-secondary" />
+
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3 w-full bg-secondary" />
+
+              <Skeleton className="h-3 w-4/5 bg-secondary" />
+            </div>
+          </div>
+        </div>
+
+        {/* Details Header */}
+        <div className="flex items-center justify-between border-t border-border px-4 py-3">
+          <Skeleton className="h-3 w-16 bg-secondary" />
+
+          <Skeleton className="h-4 w-4 bg-secondary" />
+        </div>
+
+        {/* Details Content */}
+        <div className="border-t border-border px-4 py-4">
+          <div className="space-y-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i}>
+                <Skeleton className="mb-2 h-3 w-20 bg-secondary" />
+
+                <Skeleton className="h-4 w-40 bg-secondary" />
+
+                {i !== 4 && <Separator className="mt-4" />}
               </div>
             ))}
-          </div>
-
-          {/* Insight skeleton */}
-          <div className="px-4 py-3">
-            <Skeleton className="h-12 w-full rounded-lg bg-secondary" />
-          </div>
-
-          {/* Steps skeleton */}
-          <div className="space-y-3 px-4 py-4">
-            <Skeleton className="h-4 w-24 bg-secondary" />
-            <div className="space-y-2">
-              <Skeleton className="h-16 w-full rounded-lg bg-secondary" />
-              <Skeleton className="h-16 w-full rounded-lg bg-secondary" />
-              <Skeleton className="h-16 w-full rounded-lg bg-secondary" />
-            </div>
           </div>
         </div>
       </div>
@@ -236,7 +301,7 @@ export default function FlowOverview({ onRunFlow }) {
       return {
         type: 'warning',
         icon: Clock,
-        text: 'Flow is idle. Trigger a run or schedule it to start processing.',
+        text: 'Flow is idle. Send a prompt in the chat to start processing.',
       };
     }
 
@@ -244,7 +309,7 @@ export default function FlowOverview({ onRunFlow }) {
       return {
         type: 'info',
         icon: Activity,
-        text: 'Last run completed successfully. Review the output or trigger a new run.',
+        text: 'Last prompt completed successfully. Review the output or send a new prompt.',
       };
     }
 
@@ -308,34 +373,69 @@ export default function FlowOverview({ onRunFlow }) {
               <p className="text-sm font-semibold text-slate-900">No run data yet</p>
 
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                Trigger a run to collect metrics like latency, success rate and health insights.
+                Send a prompt in the chat to collect metrics like latency, success rate and health
+                insights.
               </p>
             </div>
-
-            {hasSteps && onRunFlow && (
-              <button
-                onClick={onRunFlow}
-                className="mt-2 flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-700"
-              >
-                <Play size={12} fill="white" />
-                Run flow
-              </button>
-            )}
-
-            {!hasSteps && (
-              <p className="text-[10px] italic text-slate-400">
-                Add steps to start building your flow.
-              </p>
-            )}
           </div>
 
-          {/* Step health */}
-          {stepHealth.length > 0 && (
-            <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />
-          )}
-
           {/* Insight */}
-          <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
+          <div className="border-b border-border p-1">
+            <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
+          </div>
+          {/* Details */}
+          <button
+            onClick={() => setMetaOpen((prev) => !prev)}
+            className="flex w-full items-center justify-between border-t px-4 py-3 text-left"
+          >
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              Details
+            </span>
+
+            {metaOpen ? (
+              <ChevronUp size={14} className="text-slate-400" />
+            ) : (
+              <ChevronDown size={14} className="text-slate-400" />
+            )}
+          </button>
+
+          {metaOpen && (
+            <div className="border-t px-4 py-4">
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs text-slate-400">Name</p>
+
+                  <p className="text-xs font-medium">{safeFlow.name || 'Untitled Flow'}</p>
+                </div>
+
+                <Separator className="my-0" />
+
+                <div>
+                  <p className="text-xs text-slate-400">Description</p>
+
+                  <p className="text-xs font-medium">{safeFlow.description || '—'}</p>
+                </div>
+
+                <Separator className="my-0" />
+
+                <div>
+                  <p className="text-xs text-slate-400">Created</p>
+
+                  <p className="text-xs font-medium">
+                    {safeFlow.createdAt || new Date().toLocaleDateString()}
+                  </p>
+                </div>
+
+                <Separator className="my-0" />
+
+                <div>
+                  <p className="text-xs text-slate-400">Last Run</p>
+
+                  <p className="text-xs font-medium">{getTimeAgo(safeFlow.lastRun) || 'Never'}</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -441,9 +541,6 @@ export default function FlowOverview({ onRunFlow }) {
           </div>
         </div>
       </div>
-
-      {/* Step health */}
-      {stepHealth.length > 0 && <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />}
 
       {/* Insight */}
       <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />

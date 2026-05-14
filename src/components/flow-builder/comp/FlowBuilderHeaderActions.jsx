@@ -49,6 +49,7 @@ export function FlowBuilderHeaderActions({
       onRestoreVersion={(version) => {
         flowHeaderConfig.onVersionChange?.(String(version.value ?? version.id));
       }}
+      isVersionLoading={flowHeaderConfig.isVersionLoading}
       onSaveOverwrite={() => {
         flowHeaderConfig.onSubmit?.();
         return true;

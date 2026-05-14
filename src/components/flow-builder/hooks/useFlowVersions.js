@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { getFlowVersions, getFlowVersion } from '@/services/apiService';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
 import { normalizeFlowVersionOptions } from '../normalizers';
 import { unwrapFlowResponse } from '../utils';
 
@@ -26,6 +28,7 @@ export function useFlowVersions({
   loadedFlowRawRef,
   onSelectedVersionChange,
 }) {
+  const dispatch = useAppDispatch();
   const [availableVersions, setAvailableVersions] = useState([]);
   const [isVersionLoading, setIsVersionLoading] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
@@ -105,6 +108,20 @@ export function useFlowVersions({
 
       setIsVersionLoading(true);
       try {
+        // Clear stale execution status so the badge resets to Idle
+        dispatch(
+          setFlowExecutionSnapshot({
+            agentId: String(flowId),
+            executionId: null,
+            flowStatus: 'idle',
+            currentNode: '',
+            progress: null,
+            nodeStatuses: {},
+            nodeDetails: {},
+            events: [],
+            lastEventType: null,
+          })
+        );
         const response = await getFlowVersion(flowId, nextVersion);
         const flowPayload = unwrapFlowResponse(response?.data ?? response);
         if (!flowPayload || !Array.isArray(flowPayload.nodes)) {

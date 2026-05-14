@@ -215,7 +215,7 @@ describe('Flows page', () => {
           name: 'Flow One',
           description: 'desc',
           status: 'active',
-          version: '1.0.0',
+          version: '1',
           start_node: 'Start',
           updated_at: '2025-01-01',
           nodes: [{ id: 'n1' }],
@@ -240,7 +240,7 @@ describe('Flows page', () => {
           description: 'desc',
           latest_version: undefined,
           latestVersion: undefined,
-          version: '1.0.0',
+          version: '1',
         },
       },
     });

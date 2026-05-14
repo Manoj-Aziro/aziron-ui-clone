@@ -45,7 +45,7 @@ describe('flow contract adapters', () => {
       id: 'flow-1',
       name: 'Original name',
       description: 'Original description',
-      version: '1.0.0',
+      version: '1',
       start_node: 'start',
       variables: [{ name: 'user_prompt', type: 'string' }],
       metadata: { category: 'jira' },
@@ -202,7 +202,7 @@ describe('flow contract adapters', () => {
       flowMetadata: {
         name: 'Create flow',
         description: 'Create description',
-        version: '1.0.0',
+        version: '1',
       },
       sourceFlow: null,
     });
@@ -391,7 +391,7 @@ describe('flow contract adapters', () => {
     const sourceFlow = {
       id: 'flow-object-vars',
       name: 'Flow with object vars',
-      version: '1.0.0',
+      version: '1',
       variables: {
         user_prompt: 'hello',
         retry_count: 3,
