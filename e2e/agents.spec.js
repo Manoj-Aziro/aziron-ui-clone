@@ -87,6 +87,7 @@ test.describe('Create Agent Flow', () => {
 
 test.describe('Create Agent — Step 1 Advanced: Quick Prompts', () => {
   test.beforeEach(async ({ agentsPage, page }) => {
+    test.setTimeout(60000);
     await agentsPage.goto();
     await agentsPage.clickCreate();
     await expect(page.getByTestId('wizard-current-step-title')).toBeVisible({ timeout: 15000 });

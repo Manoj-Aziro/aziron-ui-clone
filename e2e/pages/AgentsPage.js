@@ -50,23 +50,47 @@ export class AgentsPage {
   async gotoEditPage(agent) {
     await this.page.goto(`/agents/${agent.id}/edit?back=/agents`);
     await expect(this.page.locator('#agent-name')).toBeVisible({ timeout: 30000 });
+    // Wait for agent data to finish loading (name populated proves the API fetch completed).
+    await expect(this.page.locator('#agent-name')).not.toHaveValue('', { timeout: 15000 });
 
     // Fast path: Next already enabled (token-free provider or token pre-filled).
-    const isEnabled = await this.page.getByTestId('wizard-next')
-      .isEnabled({ timeout: 3000 })
-      .catch(() => false);
+    const isEnabled = await this.page.getByTestId('wizard-next').isEnabled().catch(() => false);
     if (isEnabled) return;
 
     // Select the first available token so validation passes.
+    // Use waitFor (retrying) not isVisible (snapshot) so we catch the element appearing.
     const apiTokenTrigger = this.page.locator('#llm-api-token');
-    if (await apiTokenTrigger.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await apiTokenTrigger.click();
-      const tokenItem = this.page.locator('[data-radix-popper-content-wrapper] button').first();
-      await tokenItem.waitFor({ state: 'visible', timeout: 5000 });
-      await tokenItem.click();
-      await this.page.locator('[data-radix-popper-content-wrapper]')
-        .waitFor({ state: 'hidden', timeout: 5000 })
-        .catch(() => {});
+    const tokenFieldVisible = await apiTokenTrigger
+      .waitFor({ state: 'visible', timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    if (tokenFieldVisible) {
+      // Retry loop: under 4-worker parallel load the popover occasionally needs a second
+      // attempt because the Radix open animation completes between waitFor and click.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // Close any stale open popper before clicking the trigger
+        await this.page.keyboard.press('Escape');
+        await apiTokenTrigger.click();
+
+        // Confirm the dropdown actually opened (Radix sets data-state="open" on the trigger).
+        // Without this gate, waitFor below can match a button from a different transient popper.
+        const opened = await expect(apiTokenTrigger)
+          .toHaveAttribute('data-state', 'open', { timeout: 3000 })
+          .then(() => true)
+          .catch(() => false);
+        if (!opened) continue;
+
+        const tokenItem = this.page.locator('[data-radix-popper-content-wrapper] button').first();
+        await tokenItem.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+        await tokenItem.click().catch(() => {});
+
+        await this.page.locator('[data-radix-popper-content-wrapper]')
+          .waitFor({ state: 'hidden', timeout: 5000 })
+          .catch(() => {});
+
+        const enabled = await this.page.getByTestId('wizard-next').isEnabled().catch(() => false);
+        if (enabled) return;
+      }
     }
 
     await expect(this.page.getByTestId('wizard-next')).toBeEnabled({ timeout: 10000 });
