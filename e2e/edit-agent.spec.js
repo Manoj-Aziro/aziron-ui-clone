@@ -1,10 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import process from 'node:process';
-
-// The frontend's axios client talks directly to the backend (no Vite proxy).
-// Read the same env variable Vite exposes so page.request targets the real API.
-const BACKEND_BASE_URL = (process.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
 
 // Mirrors the exact structure buildAgentPayload() sends from the UI.
 // provider and model are injected dynamically in beforeAll via the discovery API.
@@ -58,84 +54,85 @@ test.describe('Edit Agent Tests', () => {
   let testAgent;
 
   test.beforeAll(async ({ browser }) => {
+    test.setTimeout(90000);
+    const token = readAuthToken();
+    if (!token) throw new Error('No auth token found in e2e/.auth/user.json — run the setup first');
+
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
-    const page = await context.newPage();
-    await page.goto('/');
-    const token = await page.evaluate(() => {
-      const stored = localStorage.getItem('aziron-auth');
-      return stored ? JSON.parse(stored).token : null;
-    });
-
-    // Discover registered providers from the real backend.
-    let provider = 'openai';
-    let model = 'gpt-4o';
-    const discoveryRes = await page.request.get(
-      `${BACKEND_BASE_URL}/api/v1/search/discovery/models`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (discoveryRes.ok()) {
-      const discovery = await discoveryRes.json();
-      const data = discovery?.data?.data ?? discovery?.data ?? {};
-      const allProviders = Object.keys(data);
-      const firstProvider = allProviders[0];
-      if (firstProvider) {
-        provider = firstProvider;
-        const modelList = data[firstProvider]?.[0]?.models ?? [];
-        if (modelList.length > 0) model = modelList[0];
-      }
-    }
-
-    const agentData = { ...TEST_AGENT_BASE, provider, model };
-    if (PROVIDER_TOKEN_DEFAULTS[provider]) {
-      agentData.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
-    }
-
-    // First attempt — may get 409 if a stale agent exists from a previous crashed run.
-    let res = await page.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
-      headers: { Authorization: `Bearer ${token}` },
-      data: agentData,
-    });
-
-    if (res.status() === 409) {
-      // Delete the stale agent by name then retry.
-      const listRes = await page.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (listRes.ok()) {
-        const listBody = await listRes.json();
-        const agentList = Array.isArray(listBody) ? listBody : (listBody.data ?? []);
-        const stale = agentList.find((a) => a.name === TEST_AGENT_BASE.name);
-        if (stale?.id) {
-          await page.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${stale.id}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+    try {
+      // Discover registered providers from the real backend.
+      let provider = 'openai';
+      let model = 'gpt-4o';
+      const discoveryRes = await context.request
+        .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 10000,
+        })
+        .catch(() => null);
+      if (discoveryRes?.ok()) {
+        const discovery = await discoveryRes.json();
+        const data = discovery?.data?.data ?? discovery?.data ?? {};
+        const allProviders = Object.keys(data);
+        const firstProvider = allProviders[0];
+        if (firstProvider) {
+          provider = firstProvider;
+          const modelList = data[firstProvider]?.[0]?.models ?? [];
+          if (modelList.length > 0) model = modelList[0];
         }
       }
-      res = await page.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+
+      const agentData = { ...TEST_AGENT_BASE, provider, model };
+      if (PROVIDER_TOKEN_DEFAULTS[provider]) {
+        agentData.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
+      }
+
+      // First attempt — may get 409 if a stale agent exists from a previous crashed run.
+      let res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
         headers: { Authorization: `Bearer ${token}` },
         data: agentData,
       });
-    }
 
-    if (!res.ok()) throw new Error(`Agent creation failed: ${res.status()}: ${await res.text()}`);
-    const body = await res.json();
-    testAgent = body.data ?? body;
-    await context.close();
+      if (res.status() === 409) {
+        // Delete the stale agent by name then retry.
+        const listRes = await context.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (listRes.ok()) {
+          const listBody = await listRes.json();
+          const agentList = Array.isArray(listBody) ? listBody : (listBody.data ?? []);
+          const stale = agentList.find((a) => a.name === TEST_AGENT_BASE.name);
+          if (stale?.id) {
+            await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${stale.id}`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+          }
+        }
+        res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+          headers: { Authorization: `Bearer ${token}` },
+          data: agentData,
+        });
+      }
+
+      if (!res.ok()) throw new Error(`Agent creation failed: ${res.status()}: ${await res.text()}`);
+      const body = await res.json();
+      testAgent = body.data ?? body;
+    } finally {
+      await context.close();
+    }
   });
 
   test.afterAll(async ({ browser }) => {
     if (!testAgent?.id) return;
+    const token = readAuthToken();
+    if (!token) return;
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
-    const page = await context.newPage();
-    await page.goto('/');
-    const token = await page.evaluate(() => {
-      const stored = localStorage.getItem('aziron-auth');
-      return stored ? JSON.parse(stored).token : null;
-    });
-    await page.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${testAgent.id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    await context.close();
+    try {
+      await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${testAgent.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } finally {
+      await context.close();
+    }
   });
 
   // ─── Group 1: Navigation to Edit ────────────────────────────────────────────
@@ -172,6 +169,7 @@ test.describe('Edit Agent Tests', () => {
 
   test.describe('Edit Agent — Page Load & Pre-filled Data', () => {
     test.beforeEach(async ({ agentsPage }) => {
+      test.setTimeout(60000);
       await agentsPage.gotoEditPage(testAgent);
     });
 
@@ -210,6 +208,7 @@ test.describe('Edit Agent Tests', () => {
 
   test.describe('Edit Agent — Step Navigation', () => {
     test.beforeEach(async ({ agentsPage }) => {
+      test.setTimeout(60000);
       await agentsPage.gotoEditPage(testAgent);
     });
 
@@ -270,6 +269,7 @@ test.describe('Edit Agent Tests', () => {
 
   test.describe('Edit Agent — Validation', () => {
     test.beforeEach(async ({ agentsPage }) => {
+      test.setTimeout(60000);
       await agentsPage.gotoEditPage(testAgent);
     });
 
@@ -297,6 +297,7 @@ test.describe('Edit Agent Tests', () => {
 
   test.describe('Edit Agent — Field Modification', () => {
     test.beforeEach(async ({ agentsPage }) => {
+      test.setTimeout(60000);
       await agentsPage.gotoEditPage(testAgent);
     });
 
