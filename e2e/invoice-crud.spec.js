@@ -218,15 +218,18 @@ test.describe('Invoice — Create wizard full flow (adaptive)', () => {
 
     // ── Step 2: Financial Details ────────────────────────────────────────────
 
-    // Currency — EntitySearchSelect; auto-populates with customer's default, or pick first option
+    // Currency — EntitySearchSelect; auto-populates with customer's default, or pick from dropdown
     const currencyCombobox = page.getByLabel(/^Currency/i).first();
     await expect(currencyCombobox).not.toBeDisabled({ timeout: 5000 });
-    // Currency may auto-populate; click to open dropdown and pick the first available option.
-    // Option text is formatted as "USD ($)" — regex anchored at start to match any such format.
     await currencyCombobox.click();
-    const firstCurrencyOption = page.getByRole('button', { name: /^[A-Z]{3}/ }).first();
-    await expect(firstCurrencyOption).toBeVisible({ timeout: 5000 });
-    await firstCurrencyOption.click();
+    await expect(page.getByRole('button', { name: /^[A-Z]{3}/ }).first()).toBeVisible({ timeout: 5000 });
+    // Prefer USD: it never requires a conversion rate. Non-USD currencies without a current-month
+    // rate disable the Step 2 Next button, causing the test to time out.
+    const usdOption = page.getByRole('button', { name: /^USD/ }).first();
+    const currencyToSelect = (await usdOption.count()) > 0
+      ? usdOption
+      : page.getByRole('button', { name: /^[A-Z]{3}/ }).first();
+    await currencyToSelect.click();
 
     // Gross Revenue
     await page.getByLabel(/gross revenue/i).first().fill('1000');
