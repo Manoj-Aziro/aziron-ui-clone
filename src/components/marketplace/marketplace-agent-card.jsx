@@ -38,7 +38,7 @@ export function MarketplaceAgentCard({ agent, onFork }) {
                   <p className="truncate text-sm font-semibold text-foreground">
                     {agent?.name || 'Untitled Agent'}
                   </p>
-                  <span className="inline-flex shrink-0 rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                  <span className="inline-flex shrink-0 rounded-md bg-primary/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
                     Agent
                   </span>
                 </div>

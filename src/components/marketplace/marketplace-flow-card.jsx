@@ -42,7 +42,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
                   <p className="truncate text-sm font-semibold text-foreground">
                     {flow?.name || 'Untitled Flow'}
                   </p>
-                  <span className="inline-flex shrink-0 rounded-md bg-cyan-500/12 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-400">
+                  <span className="inline-flex shrink-0 rounded-md bg-cyan-500/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-400">
                     Flow
                   </span>
                 </div>

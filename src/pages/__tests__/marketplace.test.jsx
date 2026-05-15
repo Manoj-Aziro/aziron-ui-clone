@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getMarketplaceAssets: vi.fn(),
   forkMarketplaceAgent: vi.fn(),
   forkMarketplaceFlow: vi.fn(),
+  toast: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
 }));
@@ -29,12 +30,12 @@ vi.mock('@/services/apiService', () => ({
   forkMarketplaceFlow: (...args) => mocks.forkMarketplaceFlow(...args),
 }));
 
-vi.mock('sonner', () => ({
-  toast: {
-    success: (...args) => mocks.toastSuccess(...args),
-    info: (...args) => mocks.toastInfo(...args),
-  },
-}));
+vi.mock('sonner', () => {
+  const toastFn = (...args) => mocks.toast(...args);
+  toastFn.success = (...args) => mocks.toastSuccess(...args);
+  toastFn.info = (...args) => mocks.toastInfo(...args);
+  return { toast: toastFn };
+});
 
 function makeListResponse({ agents = [], flows = [], offset = 0, limit = 20, totals } = {}) {
   const totalAgents = totals?.agents ?? agents.length;
@@ -81,6 +82,7 @@ describe('Marketplace page', () => {
     mocks.forkMarketplaceFlow.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastInfo.mockReset();
+    mocks.toast.mockReset();
 
     mocks.getMarketplaceAssets.mockResolvedValue(
       makeListResponse({
@@ -185,7 +187,13 @@ describe('Marketplace page', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Clone' })[0]);
 
-    expect(mocks.toastInfo).toHaveBeenCalledWith('Yet to implement');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Clone Now' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clone Now' }));
+
+    expect(mocks.toast).toHaveBeenCalledWith('Yet to implement. Please check back later.');
   });
 
   it('focuses search input on slash key press', async () => {

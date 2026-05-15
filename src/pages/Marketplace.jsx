@@ -40,7 +40,7 @@ function normalizeOnly(value) {
   return 'all';
 }
 
-function resolveApiMessage(error) {
+function resolveListApiMessage(error) {
   const status = error?.response?.status;
 
   if (status === 400) {
@@ -49,6 +49,33 @@ function resolveApiMessage(error) {
 
   if (status === 401) {
     return 'Please sign in to access marketplace assets.';
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to view marketplace assets.';
+  }
+
+  if (status === 404) {
+    return 'Marketplace assets could not be found.';
+  }
+
+  return (
+    error?.response?.data?.message ||
+    error?.response?.data?.error ||
+    error?.message ||
+    'Failed to load marketplace. Please try again.'
+  );
+}
+
+function resolveForkApiMessage(error) {
+  const status = error?.response?.status;
+
+  if (status === 400) {
+    return 'Clone request is invalid. Please check the name and try again.';
+  }
+
+  if (status === 401) {
+    return 'Please sign in to clone assets.';
   }
 
   if (status === 403) {
@@ -63,7 +90,12 @@ function resolveApiMessage(error) {
     return 'A clone with this name already exists. Choose a different name.';
   }
 
-  return error?.response?.data?.message || error?.message || 'Request failed. Please try again.';
+  return (
+    error?.response?.data?.message ||
+    error?.response?.data?.error ||
+    error?.message ||
+    'Request failed. Please try again.'
+  );
 }
 
 function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
@@ -175,6 +207,13 @@ export default function Marketplace() {
       }
 
       if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const isInsideDialog = Boolean(
+          typeof event.target?.closest === 'function' &&
+            event.target.closest('[role="dialog"]')
+        );
+        if (isInsideDialog) {
+          return;
+        }
         event.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -232,7 +271,7 @@ export default function Marketplace() {
             setFlows([]);
           }
           setMetadata(null);
-          setError(resolveApiMessage(fetchError));
+          setError(resolveListApiMessage(fetchError));
         }
       } finally {
         if (!cancelled) {
@@ -299,8 +338,8 @@ export default function Marketplace() {
       return `No ${visibleTypeLabel} found.`;
     }
 
-    const start = Math.min(urlOffset + 1, totalCombined);
-    const end = Math.min(urlOffset + returnedCombined, totalCombined);
+    const start = 1;
+    const end = Math.min(loadedCombined, totalCombined);
 
     return `${start}-${end} of ${totalCombined} ${visibleTypeLabel}`;
   }, [isLoading, returnedCombined, totalCombined, urlOffset, urlOnly]);
@@ -390,7 +429,7 @@ export default function Marketplace() {
         state: { flowOpenIntent: 'edit' },
       });
     } catch (submitError) {
-      setForkError(resolveApiMessage(submitError));
+      setForkError(resolveForkApiMessage(submitError));
     } finally {
       setForkSubmitting(false);
     }
@@ -474,7 +513,10 @@ export default function Marketplace() {
           >
             <div className="mx-auto max-w-6xl px-4 py-5 pb-20 md:px-5">
               {error ? (
-                <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                >
                   {error}
                 </div>
               ) : null}
@@ -486,13 +528,14 @@ export default function Marketplace() {
                     aria-live="polite"
                     aria-atomic="true"
                   >
-                    {returnedCombined} result{returnedCombined !== 1 ? 's' : ''}
+                    {loadedCombined} result{loadedCombined !== 1 ? 's' : ''}
                   </span>
 
                   {activeChips.map((chip) => (
                     <button
                       key={chip.id}
                       type="button"
+                      aria-label={`Remove filter: ${chip.label}`}
                       onClick={chip.onRemove}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
                     >
@@ -538,7 +581,7 @@ export default function Marketplace() {
                   className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
                   role="list"
                 >
-                  {isLoading
+                  {isLoading && urlOffset === 0
                     ? Array.from({ length: 9 }).map((_, index) => (
                         <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
                           <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
@@ -553,14 +596,27 @@ export default function Marketplace() {
                           )}
                         </li>
                       ))}
+                  {isLoading && urlOffset > 0
+                    ? Array.from({ length: 3 }).map((_, index) => (
+                        <li key={`marketplace-load-more-skeleton-${index}`} className="min-h-0 h-full">
+                          <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
+                        </li>
+                      ))
+                    : null}
                 </ul>
               ) : null}
 
               {!error && totalCombined > 0 ? (
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <p className="text-xs text-muted-foreground">{summaryText}</p>
-                  {isLoading && urlOffset > 0 ? (
-                    <p className="text-xs text-muted-foreground">Loading more...</p>
+                  {!isLoading && hasNext ? (
+                    <button
+                      type="button"
+                      onClick={loadMore}
+                      className="min-h-9 rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      Load more
+                    </button>
                   ) : null}
                   {!isLoading && !hasNext ? (
                     <p className="text-xs text-muted-foreground">You have reached the end.</p>
