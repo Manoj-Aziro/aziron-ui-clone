@@ -8,6 +8,7 @@ import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 import { ENV_VALUE, DISABLE_FEATURES } from '@/constants';
+import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -55,6 +56,12 @@ const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/Proj
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
+
+//Insurance Pages
+const EnrollmentPage = lazy(() => import('@/pages/insurance/Enrollment'));
+const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
+const ReportsAndExportsPage = lazy(() => import('@/pages/insurance/ReportsAndExports'));
+const FinancialInsightsPage = lazy(() => import('@/pages/insurance/FinancialInsights'));
 
 const handleGlobalAppError = (error) => {
   recoverFromChunkLoadError(error).catch(() => {
@@ -154,6 +161,7 @@ function AuthCallbackRedirect() {
 
   return <Navigate to={`/login${location.search}`} replace />;
 }
+
 function App() {
   return (
     <ErrorBoundary
@@ -258,6 +266,15 @@ function App() {
                   <Route index element={<PaymentsPage />} />
                   <Route path="advance" element={<AdvancePaymentsPage />} />
                 </Route>
+              </Route>
+            </Route>
+
+            <Route path="/" element={<AppLayout />}>
+              <Route path="insurance" element={<InsuranceLayout />}>
+                <Route index element={<EnrollmentPage />} />
+                <Route path="overview" element={<OverviewPage />} />
+                <Route path="reports-and-exports" element={<ReportsAndExportsPage />} />
+                <Route path="financial-insights" element={<FinancialInsightsPage />} />
               </Route>
             </Route>
           </Routes>

@@ -1,24 +1,25 @@
 import { cn } from '@/lib/utils';
 import { PropTypes } from 'prop-types';
+import { cva } from 'class-variance-authority';
 
-export function Title({ slot = 'h4', children, className = '' }) {
+const titleVariants = cva('font-semibold transition-all duration-300', {
+  variants: {
+    slot: {
+      h1: 'text-[clamp(1rem,0.5rem+1.25vw,1.25rem)] font-bold',
+    },
+  },
+});
+
+export function Title({ slot = 'h1', children, className = '', ...props }) {
   const Slot = slot;
 
   return (
-    <Slot
-      className={cn(
-        'font-semibold',
-        className,
-        slot === 'h1' && 'text-4xl sm:text-5xl lg:text-6xl',
-        slot === 'h2' && 'text-3xl sm:text-4xl lg:text-5xl',
-        slot === 'h3' && 'text-2xl sm:text-3xl lg:text-4xl',
-        slot === 'h4' && 'text-xl md:text-az-2xl lg:text-2xl'
-      )}
-    >
+    <Slot className={cn(titleVariants({ slot }), className)} {...props}>
       {children}
     </Slot>
   );
 }
+
 Title.propTypes = {
   slot: PropTypes.oneOf(['h1', 'h2', 'h3', 'h4']),
   children: PropTypes.node.isRequired,
