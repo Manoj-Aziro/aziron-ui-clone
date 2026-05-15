@@ -50,4 +50,10 @@ test.describe('Authentication', () => {
 
   // Successful login redirect is covered by global-setup.js (runs once before all tests).
   // Running it again here causes concurrent session creation errors on this backend.
+
+  test('unauthenticated visit to /auth/callback redirects to /login', async ({ page }) => {
+    // AuthCallbackRedirect: if not authenticated → Navigate to /login
+    await page.goto('/auth/callback');
+    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+  });
 });
