@@ -24,7 +24,7 @@ function getStatusClassName(value) {
 }
 
 export function MarketplaceFlowCard({ flow, onFork }) {
-  const canFork = false;
+  const canFork = Boolean(flow?.can_fork);
 
   return (
     <article className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-cyan-500/35 hover:shadow-md">
