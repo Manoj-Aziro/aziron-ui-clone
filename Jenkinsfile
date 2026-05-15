@@ -27,9 +27,9 @@ pipeline {
         // Pipeline configuration
         PIPELINE_NAME = "deploy-aziron-ui"
         DOCKER_NETWORK = "aziron-network"
-        // BRANCH_NAME = "${params.BRANCH_NAME}"
         // Build metadata
-        GIT_BRANCH = "${params.BRANCH_NAME}"
+        // Use Jenkins automatic variables: CHANGE_BRANCH for PRs, BRANCH_NAME for branches
+        GIT_BRANCH = "${env.CHANGE_BRANCH ?: env.BRANCH_NAME}"
         HOST_IP = sh(script: 'ip route get 1 | awk \'{print $7}\'', returnStdout: true).trim()
         BUILD_TIMESTAMP = sh(script: "date -u +%Y%m%d_%H%M%S", returnStdout: true).trim()
         
@@ -58,10 +58,6 @@ pipeline {
 
     stages {
         stage('� Setup & Initialize') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
                     script {
@@ -108,10 +104,6 @@ pipeline {
         }
 
         stage('🧹 Cleanup Previous Deployment') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -128,10 +120,6 @@ pipeline {
         }
 
         stage('🏗️ Build Docker Images') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -148,10 +136,6 @@ pipeline {
         }
 
         stage('🚀 Deploy Services') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -168,10 +152,6 @@ pipeline {
         }
 
         stage('✅ Validate Deployment') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -188,12 +168,8 @@ pipeline {
         }
 
         stage('🧪 Run Unit Tests') {
-            agent { label "${params.AGENT_LABEL}" }
             when {
-                allOf {
-                    expression { env.CHANGE_ID != null }
-                    expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
-                }
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
             }
             steps {
                 timeout(time: 40, unit: 'MINUTES') {
@@ -213,7 +189,6 @@ pipeline {
         }
         
         // stage('Run E2E Tests') {
-        //     agent { label "${params.AGENT_LABEL}" }
         //     when {
         //         expression { env.ENVIRONMENT == 'qa' }
         //     }
@@ -227,12 +202,8 @@ pipeline {
         // }
 
         stage('📊 Generate Coverage Report') {
-            agent { label "${params.AGENT_LABEL}" }
             when {
-                allOf {
-                    expression { env.CHANGE_ID != null }
-                    expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
-                }
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
             }
             steps {
                 script {
@@ -250,10 +221,6 @@ pipeline {
         }
 
         stage('🔍 SonarQube Analysis') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -270,10 +237,6 @@ pipeline {
         }
 
         stage('⚙️ Setup Quality Gate') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -290,10 +253,6 @@ pipeline {
         }
 
         stage('✋ Check Quality Gate') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -310,10 +269,6 @@ pipeline {
         }
 
         stage('📋 Display Deployment Info') {
-            agent { label "${params.AGENT_LABEL}" }
-            when {
-                expression { env.CHANGE_ID != null }
-            }
             steps {
                 script {
                     try {
@@ -383,6 +338,41 @@ pipeline {
         }
 
 
+        aborted {
+            node("${params.AGENT_LABEL}") {
+                script {
+                    sh '''#!/bin/bash
+                        set +e
+                        docker rm -f "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true
+                    '''
+                    
+                    echo """
+                    ╔═══════════════════════════════════════════════════════════════╗
+                    ║                  ⛔ PIPELINE ABORTED                           ║
+                    ╚═══════════════════════════════════════════════════════════════╝
+                    
+                    🔴 Status: Build was manually aborted
+                    
+                    📋 Build Details:
+                       Build Number: #${BUILD_NUMBER}
+                       Environment: ${ENVIRONMENT}
+                       Branch: ${GIT_BRANCH}
+                       
+                    🔗 View Full Logs: ${BUILD_URL}console
+                    """
+                    
+                    // Send GitHub status for abort
+                    def statusDesc = "⛔ Build was manually aborted".take(140)
+                    try {
+                        sendGitHubStatus('pipeline-abort', 'error', statusDesc)
+                    } catch (Exception e) {
+                        echo "⚠️ Failed to send abort status: ${e.message}"
+                    }
+                }
+            }
+        }
+
+
         always {
             node("${params.AGENT_LABEL}") {
                 // Archive test results as build artifacts
@@ -409,10 +399,13 @@ void sendGitHubStatus(String context, String state, String description) {
         println "📝 Sending GitHub status for ${context}: state=${state}, commit=${commitSha.substring(0, 7)}"
         
         withCredentials([string(credentialsId: 'github-api-token', variable: 'GH_TOKEN')]) {
+            // Escape special characters in description for JSON payload
+            def escapedDesc = description.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+            
             def payload = """
             {
                 "state": "${state}",
-                "description": "${description}",
+                "description": "${escapedDesc}",
                 "context": "${context}",
                 "target_url": "${BUILD_URL}"
             }
