@@ -12,6 +12,9 @@ package-lock.json
 # .vscode/*
 .claude/*
 
+# Copilot efficiency files (local only, never push)
+.copilot/
+
 # Keep workspace-specific VS Code settings if needed
 # !.vscode/settings.json
 # !.vscode/extensions.json
