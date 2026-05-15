@@ -48,6 +48,11 @@ export const API_ENDPOINTS = {
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
   },
+  MARKETPLACE: {
+    LIST: '/api/v1/marketplace',
+    FORK_AGENT: (agentId) => `/api/v1/marketplace/agents/${agentId}/fork`,
+    FORK_FLOW: (flowId) => `/api/v1/marketplace/flows/${flowId}/fork`,
+  },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
