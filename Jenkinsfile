@@ -94,7 +94,7 @@ pipeline {
                         
                             sendGitHubStatus('01-Setup', 'success', 'Setup & Initialize passed')
                         } catch (Exception e) {
-                            env.FAILED_STAGE = "🔧 Setup & Initialize"
+                            env.FAILED_STAGE = "Setup & Initialize"
                             env.FAILED_ERROR = e.message
                             error "Stage failed: ${e.message}"
                         }
@@ -111,7 +111,7 @@ pipeline {
                         cleanupPreviousDeployment()
                         sendGitHubStatus('02-Cleanup', 'success', 'Cleanup completed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "🧹 Cleanup Previous Deployment"
+                        env.FAILED_STAGE = "Cleanup Previous Deployment"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -127,7 +127,7 @@ pipeline {
                         buildDockerImages()
                         sendGitHubStatus('03-Build-Images', 'success', 'Docker images built')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "🏗️ Build Docker Images"
+                        env.FAILED_STAGE = "Build Docker Images"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -143,7 +143,7 @@ pipeline {
                         deployServices()
                         sendGitHubStatus('04-Deploy-Services', 'success', 'Services deployed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "🚀 Deploy Services"
+                        env.FAILED_STAGE = "Deploy Services"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -159,7 +159,7 @@ pipeline {
                         validateDeployment()
                         sendGitHubStatus('05-Validate-Deployment', 'success', 'Deployment validated')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "✅ Validate Deployment"
+                        env.FAILED_STAGE = "Validate Deployment"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -179,7 +179,7 @@ pipeline {
                             runUnitTests()
                             sendGitHubStatus('06-Unit-Tests', 'success', 'Unit tests passed')
                         } catch (Exception e) {
-                            env.FAILED_STAGE = "🧪 Run Unit Tests"
+                            env.FAILED_STAGE = "Run Unit Tests"
                             env.FAILED_ERROR = e.message
                             error "Stage failed: ${e.message}"
                         }
@@ -212,7 +212,7 @@ pipeline {
                         generateCoverageReport()
                         sendGitHubStatus('07-Coverage', 'success', 'Coverage report generated')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "📊 Generate Coverage Report"
+                        env.FAILED_STAGE = "Generate Coverage Report"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -228,7 +228,7 @@ pipeline {
                         runSonarQubeAnalysis()
                         sendGitHubStatus('08-SonarQube', 'success', 'SonarQube analysis completed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "🔍 SonarQube Analysis"
+                        env.FAILED_STAGE = "SonarQube Analysis"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -244,7 +244,7 @@ pipeline {
                         setupQualityGate()
                         sendGitHubStatus('09-Setup-QG', 'success', 'Quality Gate setup completed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "⚙️ Setup Quality Gate"
+                        env.FAILED_STAGE = "Setup Quality Gate"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -260,7 +260,7 @@ pipeline {
                         checkQualityGate()
                         sendGitHubStatus('10-Quality-Gate-Check', 'success', 'Quality Gate passed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "✋ Check Quality Gate"
+                        env.FAILED_STAGE = "Check Quality Gate"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -276,7 +276,7 @@ pipeline {
                         displayDeploymentInfo()
                         sendGitHubStatus('11-Summary', 'success', 'Deployment info displayed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "📋 Display Deployment Info"
+                        env.FAILED_STAGE = "Display Deployment Info"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -304,11 +304,6 @@ pipeline {
                     def failedStage = env.FAILED_STAGE ?: 'Unknown Stage'
                     def failedError = env.FAILED_ERROR ?: 'No error details available'
                     
-                    sh '''#!/bin/bash
-                        set +e
-                        docker rm -f "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true
-                    '''
-                    
                     echo """
                     ╔═══════════════════════════════════════════════════════════════╗
                     ║                    ❌ PIPELINE FAILED                          ║
@@ -327,7 +322,7 @@ pipeline {
                     
                     // Send GitHub status with error details (limited to 140 chars)
                     def truncatedError = failedError.take(80)
-                    def statusDesc = "❌ ${failedStage}: ${truncatedError}".take(140)
+                    def statusDesc = "${failedStage}: ${truncatedError}".take(140)
                     try {
                         sendGitHubStatus('failed', 'error', statusDesc)
                     } catch (Exception e) {
@@ -341,11 +336,6 @@ pipeline {
         aborted {
             node("${params.AGENT_LABEL}") {
                 script {
-                    sh '''#!/bin/bash
-                        set +e
-                        docker rm -f "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true
-                    '''
-                    
                     echo """
                     ╔═══════════════════════════════════════════════════════════════╗
                     ║                  ⛔ PIPELINE ABORTED                           ║
@@ -362,7 +352,7 @@ pipeline {
                     """
                     
                     // Send GitHub status for abort
-                    def statusDesc = "⛔ Build was manually aborted".take(140)
+                    def statusDesc = "Build was manually aborted".take(140)
                     try {
                         sendGitHubStatus('pipeline-abort', 'error', statusDesc)
                     } catch (Exception e) {
@@ -435,7 +425,7 @@ void sendGitHubStatus(String context, String state, String description) {
             }
         }
     } catch (Exception e) {
-        error "⚠️  Failed to send GitHub status: ${e.message}"
+        error "Failed to send GitHub status: ${e.message}"
     }
 }
 
@@ -867,7 +857,7 @@ EOF
         println "✅ SonarQube analysis completed"
         println "📊 View report: ${SONAR_HOST_URL}/dashboard?id=${SONAR_PROJECT_KEY}"
     } catch (Exception e) {
-        error "⚠️  SonarQube analysis failed: ${e.message}"
+        error "SonarQube analysis failed: ${e.message}"
     }
 }
 
@@ -994,12 +984,12 @@ void checkQualityGate() {
                 
                 if (!qgComplete) {
                     println "Check manually: ${SONAR_HOST_URL}/dashboard?id=${SONAR_PROJECT_KEY}"
-                    error "⚠️  Quality Gate check timed out after ${maxAttempts} attempts"
+                    error "Quality Gate check timed out after ${maxAttempts} attempts"
                 }
             }
         }
     } catch (Exception e) {
-        error "⚠️  Quality Gate check failed: ${e.message}"
+        error "Quality Gate check failed: ${e.message}"
     }
 }
 
@@ -1033,7 +1023,7 @@ void installNode() {
         
         println "✅ Node.js 22.22.2 installation completed"
     } catch (Exception e) {
-        error "⚠️  Node.js installation warning: ${e.message}"
+        error "Node.js installation warning: ${e.message}"
     }
 }
 
