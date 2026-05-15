@@ -399,8 +399,10 @@ void sendGitHubStatus(String context, String state, String description) {
         println "📝 Sending GitHub status for ${context}: state=${state}, commit=${commitSha.substring(0, 7)}"
         
         withCredentials([string(credentialsId: 'github-api-token', variable: 'GH_TOKEN')]) {
+            // Remove 4-byte Unicode characters (emojis) that GitHub API rejects
+            def cleanDesc = description.replaceAll(/[\uD800-\uDBFF][\uDC00-\uDFFF]/, '')
             // Escape special characters in description for JSON payload
-            def escapedDesc = description.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+            def escapedDesc = cleanDesc.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
             
             def payload = """
             {
