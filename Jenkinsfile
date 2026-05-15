@@ -58,108 +58,162 @@ pipeline {
 
     stages {
         stage('� Setup & Initialize') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
                     script {
-                        // Checkout
-                        checkoutSourceCode()
+                        try {
+                            // Checkout
+                            checkoutSourceCode()
                         
-                        def gitCommitFull = sh(
-                            script: "git rev-parse HEAD",
-                            returnStdout: true
-                        ).trim()
+                            def gitCommitFull = sh(
+                                script: "git rev-parse HEAD",
+                                returnStdout: true
+                            ).trim()
                         
-                        def gitCommitShort = sh(
-                            script: "git rev-parse --short HEAD",
-                            returnStdout: true
-                        ).trim()
+                            def gitCommitShort = sh(
+                                script: "git rev-parse --short HEAD",
+                                returnStdout: true
+                            ).trim()
             
-                        echo "DEBUG git commit full: '${gitCommitFull}'"
-                        echo "DEBUG git commit short: '${gitCommitShort}'"
+                            echo "DEBUG git commit full: '${gitCommitFull}'"
+                            echo "DEBUG git commit short: '${gitCommitShort}'"
             
-                        // GitHub API requires FULL commit hash (40 chars)
-                        env.GIT_COMMIT = gitCommitFull
-                        env.GIT_COMMIT_SHORT = gitCommitShort
+                            // GitHub API requires FULL commit hash (40 chars)
+                            env.GIT_COMMIT = gitCommitFull
+                            env.GIT_COMMIT_SHORT = gitCommitShort
 
-                        sendGitHubStatus('01-Setup', 'pending', 'Running Setup & Initialize...')
+                            sendGitHubStatus('01-Setup', 'pending', 'Running Setup & Initialize...')
 
-                        env.VERSION = "${env.ENVIRONMENT}-${env.BUILD_NUMBER}-${gitCommitShort}"
+                            env.VERSION = "${env.ENVIRONMENT}-${env.BUILD_NUMBER}-${gitCommitShort}"
             
-                        echo "Version: ${env.VERSION}"
+                            echo "Version: ${env.VERSION}"
 
-                        initializePipeline()
-                        installNode()
-                        validateEnvironment()
+                            initializePipeline()
+                            installNode()
+                            validateEnvironment()
                         
-                        sendGitHubStatus('01-Setup', 'success', 'Setup & Initialize passed')
+                            sendGitHubStatus('01-Setup', 'success', 'Setup & Initialize passed')
+                        } catch (Exception e) {
+                            env.FAILED_STAGE = "🔧 Setup & Initialize"
+                            env.FAILED_ERROR = e.message
+                            error "Stage failed: ${e.message}"
+                        }
                     }
                 }
             }
         }
 
         stage('🧹 Cleanup Previous Deployment') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('02-Cleanup', 'pending', 'Cleaning up previous deployment...')
-                    cleanupPreviousDeployment()
-                    sendGitHubStatus('02-Cleanup', 'success', 'Cleanup completed')
+                    try {
+                        sendGitHubStatus('02-Cleanup', 'pending', 'Cleaning up previous deployment...')
+                        cleanupPreviousDeployment()
+                        sendGitHubStatus('02-Cleanup', 'success', 'Cleanup completed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "🧹 Cleanup Previous Deployment"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('🏗️ Build Docker Images') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('03-Build-Images', 'pending', 'Building Docker images...')
-                    buildDockerImages()
-                    sendGitHubStatus('03-Build-Images', 'success', 'Docker images built')
+                    try {
+                        sendGitHubStatus('03-Build-Images', 'pending', 'Building Docker images...')
+                        buildDockerImages()
+                        sendGitHubStatus('03-Build-Images', 'success', 'Docker images built')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "🏗️ Build Docker Images"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('🚀 Deploy Services') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('04-Deploy-Services', 'pending', 'Deploying services...')
-                    deployServices()
-                    sendGitHubStatus('04-Deploy-Services', 'success', 'Services deployed')
+                    try {
+                        sendGitHubStatus('04-Deploy-Services', 'pending', 'Deploying services...')
+                        deployServices()
+                        sendGitHubStatus('04-Deploy-Services', 'success', 'Services deployed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "🚀 Deploy Services"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('✅ Validate Deployment') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('05-Validate-Deployment', 'pending', 'Validating deployment...')
-                    validateDeployment()
-                    sendGitHubStatus('05-Validate-Deployment', 'success', 'Deployment validated')
+                    try {
+                        sendGitHubStatus('05-Validate-Deployment', 'pending', 'Validating deployment...')
+                        validateDeployment()
+                        sendGitHubStatus('05-Validate-Deployment', 'success', 'Deployment validated')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "✅ Validate Deployment"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('🧪 Run Unit Tests') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
             when {
-                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                allOf {
+                    expression { env.CHANGE_ID != null }
+                    expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                }
             }
             steps {
                 timeout(time: 40, unit: 'MINUTES') {
                     script {
-                        sendGitHubStatus('06-Unit-Tests', 'pending', 'Running unit tests...')
-                        runUnitTests()
-                        sendGitHubStatus('06-Unit-Tests', 'success', 'Unit tests passed')
+                        try {
+                            sendGitHubStatus('06-Unit-Tests', 'pending', 'Running unit tests...')
+                            runUnitTests()
+                            sendGitHubStatus('06-Unit-Tests', 'success', 'Unit tests passed')
+                        } catch (Exception e) {
+                            env.FAILED_STAGE = "🧪 Run Unit Tests"
+                            env.FAILED_ERROR = e.message
+                            error "Stage failed: ${e.message}"
+                        }
                     }
                 }
             }
         }
         
         // stage('Run E2E Tests') {
-        //     agent { label "${AGENT_LABEL}" }
+        //     agent { label "${params.AGENT_LABEL}" }
         //     when {
         //         expression { env.ENVIRONMENT == 'qa' }
         //     }
@@ -173,59 +227,104 @@ pipeline {
         // }
 
         stage('📊 Generate Coverage Report') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
             when {
-                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                allOf {
+                    expression { env.CHANGE_ID != null }
+                    expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                }
             }
             steps {
                 script {
-                    sendGitHubStatus('07-Coverage', 'pending', 'Generating coverage report...')
-                    generateCoverageReport()
-                    sendGitHubStatus('07-Coverage', 'success', 'Coverage report generated')
+                    try {
+                        sendGitHubStatus('07-Coverage', 'pending', 'Generating coverage report...')
+                        generateCoverageReport()
+                        sendGitHubStatus('07-Coverage', 'success', 'Coverage report generated')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "📊 Generate Coverage Report"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('🔍 SonarQube Analysis') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('08-SonarQube', 'pending', 'Running SonarQube analysis...')
-                    runSonarQubeAnalysis()
-                    sendGitHubStatus('08-SonarQube', 'success', 'SonarQube analysis completed')
+                    try {
+                        sendGitHubStatus('08-SonarQube', 'pending', 'Running SonarQube analysis...')
+                        runSonarQubeAnalysis()
+                        sendGitHubStatus('08-SonarQube', 'success', 'SonarQube analysis completed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "🔍 SonarQube Analysis"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('⚙️ Setup Quality Gate') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('09-Setup-QG', 'pending', 'Setting up Quality Gate...')
-                    setupQualityGate()
-                    sendGitHubStatus('09-Setup-QG', 'success', 'Quality Gate setup completed')
+                    try {
+                        sendGitHubStatus('09-Setup-QG', 'pending', 'Setting up Quality Gate...')
+                        setupQualityGate()
+                        sendGitHubStatus('09-Setup-QG', 'success', 'Quality Gate setup completed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "⚙️ Setup Quality Gate"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('✋ Check Quality Gate') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('10-Quality-Gate-Check', 'pending', 'Checking Quality Gate...')
-                    checkQualityGate()
-                    sendGitHubStatus('10-Quality-Gate-Check', 'success', 'Quality Gate passed')
+                    try {
+                        sendGitHubStatus('10-Quality-Gate-Check', 'pending', 'Checking Quality Gate...')
+                        checkQualityGate()
+                        sendGitHubStatus('10-Quality-Gate-Check', 'success', 'Quality Gate passed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "✋ Check Quality Gate"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
 
         stage('📋 Display Deployment Info') {
-            agent { label "${AGENT_LABEL}" }
+            agent { label "${params.AGENT_LABEL}" }
+            when {
+                expression { env.CHANGE_ID != null }
+            }
             steps {
                 script {
-                    sendGitHubStatus('11-Summary', 'pending', 'Displaying deployment info...')
-                    displayDeploymentInfo()
-                    sendGitHubStatus('11-Summary', 'success', 'Deployment info displayed')
+                    try {
+                        sendGitHubStatus('11-Summary', 'pending', 'Displaying deployment info...')
+                        displayDeploymentInfo()
+                        sendGitHubStatus('11-Summary', 'success', 'Deployment info displayed')
+                    } catch (Exception e) {
+                        env.FAILED_STAGE = "📋 Display Deployment Info"
+                        env.FAILED_ERROR = e.message
+                        error "Stage failed: ${e.message}"
+                    }
                 }
             }
         }
@@ -233,7 +332,7 @@ pipeline {
 
     post {
         success {
-            node("${AGENT_LABEL}") {
+            node("${params.AGENT_LABEL}") {
                 script {
                     echo """
                     ✅ Pipeline execution successful
@@ -245,20 +344,47 @@ pipeline {
         }
 
         failure {
-            node("${AGENT_LABEL}") {
+            node("${params.AGENT_LABEL}") {
                 script {
+                    def failedStage = env.FAILED_STAGE ?: 'Unknown Stage'
+                    def failedError = env.FAILED_ERROR ?: 'No error details available'
+                    
                     sh '''#!/bin/bash
                         set +e
                         docker rm -f "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true
-                        echo "❌ Build failed - check logs: ${BUILD_URL}console"
                     '''
+                    
+                    echo """
+                    ╔═══════════════════════════════════════════════════════════════╗
+                    ║                    ❌ PIPELINE FAILED                          ║
+                    ╚═══════════════════════════════════════════════════════════════╝
+                    
+                    🔴 Failed Stage: ${failedStage}
+                    ⚠️  Error: ${failedError}
+                    
+                    📋 Build Details:
+                       Build Number: #${BUILD_NUMBER}
+                       Environment: ${ENVIRONMENT}
+                       Branch: ${GIT_BRANCH}
+                       
+                    🔗 View Full Logs: ${BUILD_URL}console
+                    """
+                    
+                    // Send GitHub status with error details (limited to 140 chars)
+                    def truncatedError = failedError.take(80)
+                    def statusDesc = "❌ ${failedStage}: ${truncatedError}".take(140)
+                    try {
+                        sendGitHubStatus('failed', 'error', statusDesc)
+                    } catch (Exception e) {
+                        echo "⚠️ Failed to send GitHub status: ${e.message}"
+                    }
                 }
             }
         }
 
 
         always {
-            node("${AGENT_LABEL}") {
+            node("${params.AGENT_LABEL}") {
                 // Archive test results as build artifacts
                 archiveArtifacts artifacts: 'unit-test-results.txt, unit-test-report.txt', 
                                   allowEmptyArchive: true,
