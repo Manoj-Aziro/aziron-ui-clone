@@ -115,7 +115,7 @@ export function MarketplaceAgentCard({ agent, onFork }) {
         <div className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-[11px]">
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Users className="size-3" aria-hidden />
-            {Number(agent?.use_count || 0)} uses
+            {Number(agent?.execution_count || 0)} uses
           </span>
         </div>
       </div>
@@ -157,7 +157,7 @@ MarketplaceAgentCard.propTypes = {
     fork_count: PropTypes.number,
     is_owned_by_me: PropTypes.bool,
     can_fork: PropTypes.bool,
-    use_count: PropTypes.number,
+    execution_count: PropTypes.number,
     provider: PropTypes.string,
     model: PropTypes.string,
   }).isRequired,

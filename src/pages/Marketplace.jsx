@@ -208,8 +208,7 @@ export default function Marketplace() {
 
       if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         const isInsideDialog = Boolean(
-          typeof event.target?.closest === 'function' &&
-            event.target.closest('[role="dialog"]')
+          typeof event.target?.closest === 'function' && event.target.closest('[role="dialog"]')
         );
         if (isInsideDialog) {
           return;
@@ -598,7 +597,10 @@ export default function Marketplace() {
                       ))}
                   {isLoading && urlOffset > 0
                     ? Array.from({ length: 3 }).map((_, index) => (
-                        <li key={`marketplace-load-more-skeleton-${index}`} className="min-h-0 h-full">
+                        <li
+                          key={`marketplace-load-more-skeleton-${index}`}
+                          className="min-h-0 h-full"
+                        >
                           <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
                         </li>
                       ))
