@@ -134,7 +134,7 @@ test.describe('Dashboard — Database Selector', () => {
 test.describe('Dashboard — Download Conversation', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('download button is visible after a conversation is created', async ({
+  test('download button triggers a file download after a conversation is created', async ({
     dashboardPage,
     page,
   }) => {
@@ -149,5 +149,12 @@ test.describe('Dashboard — Download Conversation', () => {
     const downloadBtn = page.getByRole('button', { name: 'Download conversation' });
     await expect(downloadBtn).toBeVisible({ timeout: 10000 });
     await expect(downloadBtn).toBeEnabled();
+
+    // Click and verify a download is triggered
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10000 }),
+      downloadBtn.click(),
+    ]);
+    expect(download.suggestedFilename()).toBeTruthy();
   });
 });

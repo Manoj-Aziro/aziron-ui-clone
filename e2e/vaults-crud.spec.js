@@ -51,6 +51,7 @@ test.describe('Vaults — Create via dialog', () => {
   test('submitting the Add Secret dialog adds the new key to the table', async ({
     vaultsPage,
     page,
+    request,
   }) => {
     await vaultsPage.goto();
     await vaultsPage.expectLoaded();
@@ -75,6 +76,16 @@ test.describe('Vaults — Create via dialog', () => {
 
     // Dialog closes on success
     await expect(vaultsPage.createDialog).not.toBeVisible({ timeout: 10000 });
+
+    // VaultTable uses TanStack Virtual (off-screen rows are removed from the DOM) and the
+    // app uses optimistic cache updates rather than a GET refetch after creation. Verify
+    // persistence via a direct API call instead of DOM visibility.
+    const token = readAuthToken();
+    const listRes = await request.get(`${BACKEND_BASE_URL}/api/v1/env-variables`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(listRes.status()).toBeLessThan(400);
+    expect(await listRes.text()).toContain(CREATE_KEY);
   });
 });
 
@@ -137,9 +148,18 @@ test.describe('Vaults — Edit via row action', () => {
 
     await expect(vaultsPage.createDialog).toBeVisible({ timeout: 5000 });
     await page.locator('#vault-value').fill(UPDATED_VALUE);
+
+    const updateRequest = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/env-variables') && res.request().method() === 'PUT',
+      { timeout: 15000 }
+    );
+
     await page.getByRole('button', { name: /update vault/i }).click();
 
     await expect(vaultsPage.createDialog).not.toBeVisible({ timeout: 10000 });
+
+    const updateRes = await updateRequest;
+    expect(updateRes.status()).toBeLessThan(400);
   });
 });
 

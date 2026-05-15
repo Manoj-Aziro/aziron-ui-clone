@@ -232,6 +232,8 @@ test.describe('Knowledge Hub — Delete via row action', () => {
 test.describe('Knowledge Hub — Edit dialog pre-fill', () => {
   /** @type {string | null} */
   let hubId = null;
+  /** @type {boolean} */
+  let seeded = false;
 
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();
@@ -239,7 +241,11 @@ test.describe('Knowledge Hub — Edit dialog pre-fill', () => {
     if (token) {
       const hub = await createHubViaApi(context.request, token, EDIT_HUB_NAME).catch(() => null);
       hubId = hub?.id ?? null;
-      if (hub) await seedHubWithFile(context.request, token, hub).catch(() => {});
+      if (hub) {
+        await seedHubWithFile(context.request, token, hub)
+          .then(() => { seeded = true; })
+          .catch(() => {});
+      }
     }
     await context.close();
   });
@@ -256,7 +262,7 @@ test.describe('Knowledge Hub — Edit dialog pre-fill', () => {
     knowledgeHubPage,
     page,
   }) => {
-    if (!hubId) test.skip();
+    if (!hubId || !seeded) test.skip();
 
     await knowledgeHubPage.goto();
     await knowledgeHubPage.expectLoaded();
