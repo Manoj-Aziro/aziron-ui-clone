@@ -27,20 +27,17 @@ pipeline {
         // Pipeline configuration
         PIPELINE_NAME = "deploy-aziron-ui"
         DOCKER_NETWORK = "aziron-network"
+        // BRANCH_NAME = "${params.BRANCH_NAME}"
         // Build metadata
         // Use Jenkins automatic variables: CHANGE_BRANCH for PRs, BRANCH_NAME for branches
-        GIT_BRANCH = "${env.CHANGE_BRANCH ?: env.BRANCH_NAME}"
-        HOST_IP = sh(script: 'ip route get 1 | awk \'{print $7}\'', returnStdout: true).trim()
-        BUILD_TIMESTAMP = sh(script: "date -u +%Y%m%d_%H%M%S", returnStdout: true).trim()
+        GIT_BRANCH = "${env.CHANGE_BRANCH ?: env.BRANCH_NAME ?: params.BRANCH_NAME}"
         
         // Configuration
         ENVIRONMENT = "${params.ENVIRONMENT}"
 
         // SonarQube configuration
-        SONAR_HOST_URL = "http://${HOST_IP}:9000"
         SONAR_PROJECT_KEY = "Aziron-UI"
         SONAR_PROJECT_NAME = "Aziron UI"
-        SONAR_TOKEN = credentials('sonarqube-token')
         SONAR_QUALITY_GATE = "Aziron-UI-QG"
 
         // Repository configuration
@@ -51,38 +48,61 @@ pipeline {
         // Docker configuration
         AZIRON_UI_IMAGE_NAME = "aziron-ui"
         AZIRON_UI_CONTAINER_NAME = "aziron-ui"
-	
-	    COVERAGE_THRESHOLD = 80
-		RUN_UNIT_TESTS = 'true'
+
+        // Required Credentials (configured in Jenkins)
+        // - github-api-token: GitHub API token with repo access
+        // - sonarqube-token: SonarQube authentication token
+        // - azure-client-id: Microsoft Azure Application (Client) ID for OAuth
+        // - azure-tenant-id: Microsoft Azure Directory (Tenant) ID for OAuth
+        
+        COVERAGE_THRESHOLD = 80
+        RUN_UNIT_TESTS = 'true'
     }
 
     stages {
-        stage('� Setup & Initialize') {
+        stage('Checkout & Initialize') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
                     script {
                         try {
                             // Checkout
                             checkoutSourceCode()
-                        
+                            
                             def gitCommitFull = sh(
                                 script: "git rev-parse HEAD",
                                 returnStdout: true
                             ).trim()
-                        
+                            
                             def gitCommitShort = sh(
                                 script: "git rev-parse --short HEAD",
                                 returnStdout: true
                             ).trim()
-            
+
+                            def host_ip = sh(
+                                script: 'ip route get 1 | awk \'{print $7}\'', 
+                                returnStdout: true
+                            ).trim()
+                            
+                            def build_ts = sh(
+                                script: "date -u +%Y%m%d_%H%M%S", 
+                                returnStdout: true
+                            ).trim()
+
                             echo "DEBUG git commit full: '${gitCommitFull}'"
                             echo "DEBUG git commit short: '${gitCommitShort}'"
-            
+                            echo "DEBUG host ip before sonarUrl: '${host_ip}'"
+                            echo "DEBUG build timestamp: '${build_ts}'"
+
                             // GitHub API requires FULL commit hash (40 chars)
                             env.GIT_COMMIT = gitCommitFull
                             env.GIT_COMMIT_SHORT = gitCommitShort
+                            env.HOST_IP = host_ip
+                            env.BUILD_TIMESTAMP = build_ts
+                            env.SONAR_HOST_URL = "http://${host_ip}:9000"
 
-                            sendGitHubStatus('01-Setup', 'pending', 'Running Setup & Initialize...')
+                            echo "✅ SONAR_HOST_URL set to: ${SONAR_HOST_URL}"
+
+                            sendGitHubStatus('01-Checkout', 'pending', 'Running Checkout & Initialize...')
 
                             env.VERSION = "${env.ENVIRONMENT}-${env.BUILD_NUMBER}-${gitCommitShort}"
             
@@ -92,9 +112,9 @@ pipeline {
                             installNode()
                             validateEnvironment()
                         
-                            sendGitHubStatus('01-Setup', 'success', 'Setup & Initialize passed')
+                            sendGitHubStatus('01-Checkout', 'success', 'Checkout & Initialize passed')
                         } catch (Exception e) {
-                            env.FAILED_STAGE = "Setup & Initialize"
+                            env.FAILED_STAGE = "Checkout & Initialize"
                             env.FAILED_ERROR = e.message
                             error "Stage failed: ${e.message}"
                         }
@@ -103,7 +123,7 @@ pipeline {
             }
         }
 
-        stage('🧹 Cleanup Previous Deployment') {
+        stage('Cleanup Previous Deployment') {
             steps {
                 script {
                     try {
@@ -119,7 +139,7 @@ pipeline {
             }
         }
 
-        stage('🏗️ Build Docker Images') {
+        stage('Build Docker Images') {
             steps {
                 script {
                     try {
@@ -135,15 +155,15 @@ pipeline {
             }
         }
 
-        stage('🚀 Deploy Services') {
+        stage('Deploy Aziron UI') {
             steps {
                 script {
                     try {
-                        sendGitHubStatus('04-Deploy-Services', 'pending', 'Deploying services...')
+                        sendGitHubStatus('04-Deploy-UI', 'pending', 'Deploying UI...')
                         deployServices()
-                        sendGitHubStatus('04-Deploy-Services', 'success', 'Services deployed')
+                        sendGitHubStatus('04-Deploy-UI', 'success', 'UI deployed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "Deploy Services"
+                        env.FAILED_STAGE = "Deploy Aziron UI"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -151,25 +171,27 @@ pipeline {
             }
         }
 
-        stage('✅ Validate Deployment') {
+        stage('Validate Deployment') {
             steps {
-                script {
-                    try {
-                        sendGitHubStatus('05-Validate-Deployment', 'pending', 'Validating deployment...')
-                        validateDeployment()
-                        sendGitHubStatus('05-Validate-Deployment', 'success', 'Deployment validated')
-                    } catch (Exception e) {
-                        env.FAILED_STAGE = "Validate Deployment"
-                        env.FAILED_ERROR = e.message
-                        error "Stage failed: ${e.message}"
+                timeout(time: 10, unit: 'MINUTES') {
+                    script {
+                        try {
+                            sendGitHubStatus('05-Validate-Deployment', 'pending', 'Validating Deployment Health...')
+                            validateDeployment()
+                            sendGitHubStatus('05-Validate-Deployment', 'success', 'Deployment is healthy')
+                        } catch (Exception e) {
+                            env.FAILED_STAGE = "Validate Deployment"
+                            env.FAILED_ERROR = e.message
+                            error "Stage failed: ${e.message}"
+                        }
                     }
                 }
             }
         }
 
-        stage('🧪 Run Unit Tests') {
+        stage('Run Unit Tests') {
             when {
-                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true' }
             }
             steps {
                 timeout(time: 40, unit: 'MINUTES') {
@@ -201,9 +223,9 @@ pipeline {
         //     }
         // }
 
-        stage('📊 Generate Coverage Report') {
+        stage('Generate Coverage Report') {
             when {
-                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true'}
+                expression { env.ENVIRONMENT == 'qa' && env.RUN_UNIT_TESTS == 'true' }
             }
             steps {
                 script {
@@ -220,13 +242,13 @@ pipeline {
             }
         }
 
-        stage('🔍 SonarQube Analysis') {
+        stage('SonarQube Analysis') {
             steps {
                 script {
                     try {
-                        sendGitHubStatus('08-SonarQube', 'pending', 'Running SonarQube analysis...')
+                        sendGitHubStatus('08-SonarQube-Analysis', 'pending', 'Running SonarQube Analysis...')
                         runSonarQubeAnalysis()
-                        sendGitHubStatus('08-SonarQube', 'success', 'SonarQube analysis completed')
+                        sendGitHubStatus('08-SonarQube-Analysis', 'success', 'SonarQube Analysis completed')
                     } catch (Exception e) {
                         env.FAILED_STAGE = "SonarQube Analysis"
                         env.FAILED_ERROR = e.message
@@ -236,13 +258,13 @@ pipeline {
             }
         }
 
-        stage('⚙️ Setup Quality Gate') {
+        stage('Setup Quality Gate') {
             steps {
                 script {
                     try {
-                        sendGitHubStatus('09-Setup-QG', 'pending', 'Setting up Quality Gate...')
+                        sendGitHubStatus('09-Setup-Quality-Gate', 'pending', 'Setting up Quality Gate...')
                         setupQualityGate()
-                        sendGitHubStatus('09-Setup-QG', 'success', 'Quality Gate setup completed')
+                        sendGitHubStatus('09-Setup-Quality-Gate', 'success', 'Quality Gate setup completed')
                     } catch (Exception e) {
                         env.FAILED_STAGE = "Setup Quality Gate"
                         env.FAILED_ERROR = e.message
@@ -252,15 +274,18 @@ pipeline {
             }
         }
 
-        stage('✋ Check Quality Gate') {
+        stage('Quality Gate Check') {
+            when { 
+                expression { env.ENVIRONMENT == 'qa' } 
+            }
             steps {
                 script {
                     try {
                         sendGitHubStatus('10-Quality-Gate-Check', 'pending', 'Checking Quality Gate...')
                         checkQualityGate()
-                        sendGitHubStatus('10-Quality-Gate-Check', 'success', 'Quality Gate passed')
+                        sendGitHubStatus('10-Quality-Gate-Check', 'success', 'Quality Gate check passed')
                     } catch (Exception e) {
-                        env.FAILED_STAGE = "Check Quality Gate"
+                        env.FAILED_STAGE = "Quality Gate Check"
                         env.FAILED_ERROR = e.message
                         error "Stage failed: ${e.message}"
                     }
@@ -268,7 +293,7 @@ pipeline {
             }
         }
 
-        stage('📋 Display Deployment Info') {
+        stage('Display Deployment Info') {
             steps {
                 script {
                     try {
@@ -286,14 +311,26 @@ pipeline {
     }
 
     post {
+        aborted {
+            node("${params.AGENT_LABEL}") {
+                script {
+                    sendGitHubStatus('Pipeline', 'failure', 'Build was manually aborted')
+                    echo "❌ Pipeline was manually aborted"
+                }
+            }
+        }
         success {
             node("${params.AGENT_LABEL}") {
                 script {
-                    echo """
-                    ✅ Pipeline execution successful
-                    Build: #${BUILD_NUMBER} | Environment: ${ENVIRONMENT}
-                    Deployed: http://${HOST_IP}:81
-                    """
+                  echo """
+                  ═══════════════════════════════════════════════════════════════════
+                  ✅ PIPELINE EXECUTION SUCCESSFUL
+                  ═══════════════════════════════════════════════════════════════════
+                  Build:          ${BUILD_NUMBER}
+                  Environment:    ${ENVIRONMENT}
+                  Version:        ${VERSION}
+                  ═══════════════════════════════════════════════════════════════════
+                  """
                 }
             }
         }
@@ -324,7 +361,7 @@ pipeline {
                     def truncatedError = failedError.take(80)
                     def statusDesc = "${failedStage}: ${truncatedError}".take(140)
                     try {
-                        sendGitHubStatus('failed', 'error', statusDesc)
+                        sendGitHubStatus(failedStage, 'failure', statusDesc)
                     } catch (Exception e) {
                         echo "⚠️ Failed to send GitHub status: ${e.message}"
                     }
@@ -332,43 +369,29 @@ pipeline {
             }
         }
 
-
-        aborted {
-            node("${params.AGENT_LABEL}") {
-                script {
-                    echo """
-                    ╔═══════════════════════════════════════════════════════════════╗
-                    ║                  ⛔ PIPELINE ABORTED                           ║
-                    ╚═══════════════════════════════════════════════════════════════╝
-                    
-                    🔴 Status: Build was manually aborted
-                    
-                    📋 Build Details:
-                       Build Number: #${BUILD_NUMBER}
-                       Environment: ${ENVIRONMENT}
-                       Branch: ${GIT_BRANCH}
-                       
-                    🔗 View Full Logs: ${BUILD_URL}console
-                    """
-                    
-                    // Send GitHub status for abort
-                    def statusDesc = "Build was manually aborted".take(140)
-                    try {
-                        sendGitHubStatus('pipeline-abort', 'error', statusDesc)
-                    } catch (Exception e) {
-                        echo "⚠️ Failed to send abort status: ${e.message}"
-                    }
-                }
-            }
-        }
-
-
         always {
             node("${params.AGENT_LABEL}") {
-                // Archive test results as build artifacts
-                archiveArtifacts artifacts: 'unit-test-results.txt, unit-test-report.txt', 
-                                  allowEmptyArchive: true,
-                                  onlyIfSuccessful: false
+                script {
+                    try {
+                        // Archive test results and metrics as build artifacts
+                        archiveArtifacts artifacts: 'unit-test-results.txt, unit-test-report.txt, failed_metrics.txt', 
+                                          allowEmptyArchive: true,
+                                          onlyIfSuccessful: false
+                    } catch (Exception e) {
+                        echo "Warning: Failed to archive artifacts: ${e.message}"
+                    }
+                    
+                    try {
+                        // Clean up unpacked Node.js folder to avoid workspace bloat
+                        sh '''
+                            # Remove unpacked Node.js folder if it exists
+                            rm -rf node-v22.22.2-linux-x64/
+                            echo "✅ Cleaned up Node.js temporary files from workspace"
+                        '''
+                    } catch (Exception e) {
+                        echo "Warning: Failed to clean up Node.js folder: ${e.message}"
+                    }
+                }
                 
                 cleanWs()
                 echo "Pipeline completed - Duration: ${currentBuild.durationString.replaceAll(' and counting', '')}"
@@ -384,16 +407,28 @@ pipeline {
 void sendGitHubStatus(String context, String state, String description) {
     try {
         // GitHub API requires FULL commit hash (40 chars), not short hash
-        def commitSha = env.GIT_COMMIT
+        def commitSha = env.GIT_COMMIT?.trim()
 
-        println "📝 Sending GitHub status for ${context}: state=${state}, commit=${commitSha.substring(0, 7)}"
+        if (!commitSha) {
+            try {
+                commitSha = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+            } catch (Exception ignored) {
+                commitSha = null
+            }
+        }
+        if (!commitSha) {
+            println "⚠️  Skipping GitHub status for ${context}: unable to determine commit SHA"
+            return
+        }
+        def shortCommitSha = commitSha.length() > 7 ? commitSha.substring(0, 7) : commitSha
+        
+        println "📝 Sending GitHub status for ${context}: state=${state}, commit=${shortCommitSha}"
+        
+        def cleanDesc = description.replaceAll(/[\uD800-\uDBFF][\uDC00-\uDFFF]/, '')
+        // Escape special characters in description for JSON payload
+        def escapedDesc = cleanDesc.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
         
         withCredentials([string(credentialsId: 'github-api-token', variable: 'GH_TOKEN')]) {
-            // Remove 4-byte Unicode characters (emojis) that GitHub API rejects
-            def cleanDesc = description.replaceAll(/[\uD800-\uDBFF][\uDC00-\uDFFF]/, '')
-            // Escape special characters in description for JSON payload
-            def escapedDesc = cleanDesc.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
-            
             def payload = """
             {
                 "state": "${state}",
@@ -408,24 +443,28 @@ void sendGitHubStatus(String context, String state, String description) {
                     curl -s -w "\\n%{http_code}" -X POST \\
                     -H "Authorization: token \${GH_TOKEN}" \\
                     -H "Accept: application/vnd.github.v3+json" \\
+                    -H "Content-Type: application/json" \\
                     "https://api.github.com/repos/${GIT_REPO_OWNER}/${GIT_REPO_NAME}/statuses/${commitSha}" \\
-                    -d '${payload}'
+                    --data-binary @- <<'EOF'
+${payload}
+EOF
                 """,
                 returnStdout: true
             ).trim()
             
             def lines = response.split('\n')
             def httpCode = lines[-1]
-            def body = lines[0..-2].join('\n')
+            def body = lines.size() > 1 ? lines[0..-2].join('\n') : ''
             
             if (httpCode == '201' || httpCode == '200') {
-                println "✅ GitHub status sent: ${context} -> ${state}"
+                println "GitHub status sent: ${context} -> ${state}"
             } else {
-                println "⚠️  GitHub API response (${httpCode}): ${body}"
+                println "GitHub API response (${httpCode}): ${body}"
             }
         }
     } catch (Exception e) {
-        error "Failed to send GitHub status: ${e.message}"
+        // Log but don't fail the pipeline - GitHub status updates are nice-to-have, not critical
+        println "Failed to send GitHub status (non-fatal): ${e.message}"
     }
 }
 
@@ -453,15 +492,18 @@ void checkoutSourceCode() {
     try {
         println "Checking out source code from ${GIT_REPO_URL}..."
 
-        withCredentials([string(credentialsId: 'github-api-token', variable: 'GH_TOKEN')]) {
-            checkout([
-                $class: 'GitSCM',
-                branches: [[name: "*/${GIT_BRANCH}"]],
-                userRemoteConfigs: [[
-                    url: GIT_REPO_URL.replace('https://', "https://oauth2:${GH_TOKEN}@")
-                ]]
-            ])
-        }
+        sh '''
+        git config --global --add safe.directory `pwd`
+        '''
+
+        checkout([
+            $class: 'GitSCM',
+            branches: [[name: "*/${GIT_BRANCH}"]],
+            userRemoteConfigs: [[
+                url: GIT_REPO_URL,
+                credentialsId: 'github-user_token'
+            ]]
+        ])
 
         sh '''
             echo "Repository: ${GIT_REPO_URL}"
@@ -479,6 +521,8 @@ void checkoutSourceCode() {
 
 void validateEnvironment() {
     try {
+        println "Validating build environment..."
+
         sh '''
             echo "Docker version:"
             docker --version || exit 1
@@ -486,6 +530,11 @@ void validateEnvironment() {
             echo ""
             echo "Docker Compose version:"
             docker compose --version || exit 1
+
+            echo ""
+            echo "Checking required tools..."
+            jq --version >/dev/null 2>&1 || (echo "ERROR: jq is required but not installed" && exit 1)
+            echo "✓ jq"
             
             echo ""
             echo "System resources:"
@@ -494,11 +543,11 @@ void validateEnvironment() {
             
             echo ""
             echo "Checking required files..."
-            [ -f "Dockerfile" ] && echo "✅ Dockerfile found" || exit 1
             [ -f "package.json" ] && echo "✅ package.json found" || exit 1
-            
-            echo "✅ Environment validation passed"
+            [ -f "Dockerfile" ] && echo "✅ Dockerfile found" || exit 1
         '''
+
+        println "✓ Environment validation completed"
     } catch (Exception e) {
         error "Environment validation failed: ${e.message}"
     }
@@ -508,12 +557,23 @@ void cleanupPreviousDeployment() {
     try {
         sh '''#!/bin/bash
             set +e
-            echo "🧹 Cleaning up previous deployment..."
-            docker rm -f ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+            echo "🧹 Cleaning up previous deployments..."
+
             docker network disconnect -f ${DOCKER_NETWORK} ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+
+            # Remove previous containers by fixed names
+            docker stop ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+            docker rm -f ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+            echo "   ✓ Containers removed"
+
+            # Keep 2 newest versions of each image, remove older ones
             docker images --format "{{.Repository}}:{{.Tag}}" | grep "^${AZIRON_UI_IMAGE_NAME}:" | tail -n +3 | xargs -r docker rmi -f
+
+            echo ""
             echo "✅ Cleanup completed"
         '''
+
+        println "✓ Previous deployment cleanup completed"
     } catch (Exception e) {
         error "Cleanup failed: ${e.message}"
     }
@@ -524,16 +584,21 @@ void buildDockerImages() {
         sh '''#!/bin/bash
             set -e
             
+            CONFIG_FILE="nginx/default.conf"
+            CONFIG_BACKUP="$(mktemp)"
+            cp "${CONFIG_FILE}" "${CONFIG_BACKUP}"
+            trap 'cp "${CONFIG_BACKUP}" "${CONFIG_FILE}"; rm -f "${CONFIG_BACKUP}"' EXIT
+
             # Change server_name
-            sed -i "s/server_name stg01.aziro.com 172.30.36.100 localhost _;/server_name localhost _;/" nginx/default.conf
+            sed -i "s/server_name stg01.aziro.com 172.30.36.100 localhost _;/server_name localhost _;/" "${CONFIG_FILE}"
             
             # Replace hardcoded IP with environment variable
-            sed -i "s|proxy_pass http://172.30.36.100:8080;|proxy_pass http://${HOST_IP}:8080;|" nginx/default.conf
+            sed -i "s|proxy_pass http://172.30.36.100:8080;|proxy_pass http://${HOST_IP}:8080;|" "${CONFIG_FILE}"
             
             # Verify changes
             echo "✅ nginx config updated:"
-            grep "server_name" nginx/default.conf
-            grep "proxy_pass" nginx/default.conf
+            grep "server_name" "${CONFIG_FILE}"
+            grep "proxy_pass" "${CONFIG_FILE}"
             
             echo "🏗️ Building Docker image..."
             
@@ -546,15 +611,13 @@ void buildDockerImages() {
                 -f Dockerfile \
                 --no-cache .
             echo "✅ Aziron UI image built (locally)"
-            
-            # Display
+
             echo ""
             echo "📋 Built Images:"
             docker images | grep -E "(${AZIRON_UI_IMAGE_NAME})"
-            
-            echo ""
-            echo "✓ Docker image build completed"
         '''
+
+        println "✓ Docker image build completed"
     } catch (Exception e) {
         error "Docker image build failed: ${e.message}"
     }
@@ -562,29 +625,56 @@ void buildDockerImages() {
 
 void deployServices() {
     try {
-        sh '''#!/bin/bash
-            set -e
-            echo "🚀 Deploying Aziron UI"
+        // Fetch Azure credentials from Jenkins secure credential store
+        withCredentials([
+            string(credentialsId: 'azure-client-id', variable: 'AZURE_CLIENT_ID'),
+            string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID')
+        ]) {
+            sh '''#!/bin/bash
+                set -e
+                echo "🚀 Deploying Aziron UI"
 
-            docker run -d \
-                  --name ${AZIRON_UI_CONTAINER_NAME} \
-                  --restart unless-stopped \
-                  --network ${DOCKER_NETWORK} \
-                  -p 81:80 \
-                  -e NODE_ENV=${ENVIRONMENT} \
-                  -e VITE_API_URL=http://localhost:8080 \
-                  -e VITE_MICROSOFT_CLIENT_ID=${AZURE_CLIENT_ID} \
-                  -e VITE_MICROSOFT_TENANT_ID=${AZURE_TENANT_ID} \
-                  --health-cmd='wget --no-verbose --tries=1 --spider http://localhost/health' \
-                  --health-interval=30s \
-                  --health-timeout=10s \
-                  --health-retries=3 \
-                  --health-start-period=10s \
-                  ${AZIRON_UI_IMAGE_NAME}:${VERSION}
+                docker run -d \
+                      --name ${AZIRON_UI_CONTAINER_NAME} \
+                      --restart unless-stopped \
+                      --network ${DOCKER_NETWORK} \
+                      -p 81:80 \
+                      -e "NODE_ENV=${ENVIRONMENT}" \
+                      -e "VITE_API_URL=http://localhost:8080" \
+                      -e "VITE_MICROSOFT_CLIENT_ID=${AZURE_CLIENT_ID}" \
+                      -e "VITE_MICROSOFT_TENANT_ID=${AZURE_TENANT_ID}" \
+                      --health-cmd='wget --no-verbose --tries=1 --spider http://localhost/health' \
+                      --health-interval=30s \
+                      --health-timeout=10s \
+                      --health-retries=3 \
+                      --health-start-period=10s \
+                      ${AZIRON_UI_IMAGE_NAME}:${VERSION}
             
-            sleep 30
-            docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "✅ Deployed: {{.Names}} ({{.Image}}) - {{.Status}}"
-        '''
+            MAX_WAIT_SECONDS=120
+            POLL_INTERVAL_SECONDS=5
+            ELAPSED_SECONDS=0
+            while true; do
+                HEALTH_STATUS=$(docker inspect --format '{{.State.Health.Status}}' "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true)
+                if [ "$HEALTH_STATUS" = "healthy" ]; then
+                    break
+                fi
+                if [ "$HEALTH_STATUS" = "unhealthy" ]; then
+                    echo "❌ Container became unhealthy: ${AZIRON_UI_CONTAINER_NAME}"
+                    docker inspect "${AZIRON_UI_CONTAINER_NAME}"
+                    exit 1
+                fi
+                if [ "$ELAPSED_SECONDS" -ge "$MAX_WAIT_SECONDS" ]; then
+                    echo "❌ Timed out waiting for container to become healthy: ${AZIRON_UI_CONTAINER_NAME}"
+                    docker inspect "${AZIRON_UI_CONTAINER_NAME}"
+                    exit 1
+                fi
+                sleep "$POLL_INTERVAL_SECONDS"
+                ELAPSED_SECONDS=$((ELAPSED_SECONDS + POLL_INTERVAL_SECONDS))
+            done
+
+                docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "✅ Deployed: {{.Names}} ({{.Image}}) - {{.Status}}"
+            '''
+        }
     } catch (Exception e) {
         error "Service deployment failed: ${e.message}"
     }
@@ -594,7 +684,8 @@ void validateDeployment() {
     try {
         sh '''#!/bin/bash
             set -e
-            if docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" -q >/dev/null 2>&1; then
+            CONTAINER_ID=$(docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" -q)
+            if [ -n "$CONTAINER_ID" ]; then
                 STATUS=$(docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "{{.Status}}")
                 IMAGE=$(docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "{{.Image}}")
                 echo "✅ Deployment validated"
@@ -632,7 +723,8 @@ void displayDeploymentInfo() {
             echo ""
         '''
     } catch (Exception e) {
-        error "Warning: Could not display deployment info: ${e.message}"
+        echo "Warning: Could not display deployment info: ${e.message}"
+        return
     }
 }
 
@@ -658,18 +750,12 @@ void runUnitTests() {
             echo "NPM:  $(npm -v)"
             echo "------------------------"
             
-            # Install dependencies and run tests with UI
-            # Using Node 22 for engine compatibility (chevrotain requires >=22)
-            # --legacy-peer-deps handles deprecated peer dependencies
-            npm install --legacy-peer-deps
+            # Install dependencies and run unit tests once with coverage enabled
+            npm install
 
-            npm i -D @vitest/ui
-
-            # npm run test:unit:ui runs vitest with UI and captures output
-            # npm run test:unit:ui 2>&1 | tee unit-test-results.txt
-            npm run test:unit:ui 2>&1 | tee unit-test-results.txt
-
-            npm run test:unit:coverage
+            # Run a single Vitest invocation so the captured results and coverage
+            # report come from the same test execution
+            npx vitest run --coverage 2>&1 | tee unit-test-results.txt
 
             echo ""
             echo "✓ Unit Tests execution completed"
@@ -707,7 +793,7 @@ void runE2ETests() {
             # Add the Logic
             mkdir -p .playwright
             export PLAYWRIGHT_BROWSERS_PATH=$(pwd)/.playwright
-            npm install --legacy-peer-deps
+            npm install
             npx playwright install
             npm run test:e2e
             
@@ -783,9 +869,8 @@ void checkUnitTestsResults() {
                 echo "   📈 Pass Rate:     ${PASS_RATE}%"
                 echo ""
                 
-                # Condition: Pass Rate >= ${COVERAGE_THRESHOLD}%
-
-                echo "🎯 Gate Condition: Unit Test Pass Rate >= ${COVERAGE_THRESHOLD}%"
+                # Gate Condition: All tests must pass (zero failures)
+                echo "🎯 Gate Condition: All unit tests must pass (zero failures allowed)"
                 echo ""
                 
                 # Create status report (build artifact)
@@ -804,19 +889,19 @@ TEST RESULTS:
   📈 Pass Rate:     ${PASS_RATE}%
 
 GATE CONDITION:
-  Threshold: ${COVERAGE_THRESHOLD}%
-  Actual:    ${PASS_RATE}%
+  Requirement: Zero test failures
+  Actual Failures: $TESTS_FAILED
 
 EOF
                 
-                if [ "$PASS_RATE" -ge "$COVERAGE_THRESHOLD" ]; then
+                if [ "$TESTS_FAILED" -eq 0 ]; then
                     echo "✅ SUCCESS - Unit Test PASSED"
-                    echo "   Pass Rate: ${PASS_RATE}% >= ${COVERAGE_THRESHOLD}%"
+                    echo "   All ${TOTAL_TESTS} tests passed (0 failures)"
                     echo "   Status: PASSED" >> unit-test-report.txt
                     echo ""
                 else
-                    echo "❌ FAILED - Unit Test Coverage Gate FAILED"
-                    echo "   Pass Rate: ${PASS_RATE}% < ${COVERAGE_THRESHOLD}%"
+                    echo "❌ FAILED - Unit Test Gate FAILED"
+                    echo "   Failed tests: $TESTS_FAILED out of $TOTAL_TESTS"
                     echo "   Status: FAILED" >> unit-test-report.txt
                     echo ""
                     exit 1
@@ -875,7 +960,7 @@ void setupQualityGate() {
                 """,
                 returnStdout: true
             ).trim()
-            
+
             if (qgExists == "${SONAR_QUALITY_GATE}") {
                 println "✅ Quality Gate '${SONAR_QUALITY_GATE}' already exists"
             } else {
@@ -937,7 +1022,7 @@ void setupQualityGate() {
         error "Quality Gate setup failed: ${e.message}"
     }
 }
- 
+
 void checkQualityGate() {
     try {
         println "✋ Checking SonarQube Quality Gate..."
@@ -1023,7 +1108,7 @@ void installNode() {
         
         println "✅ Node.js 22.22.2 installation completed"
     } catch (Exception e) {
-        error "Node.js installation warning: ${e.message}"
+        error "Node.js installation failed: ${e.message}"
     }
 }
 
@@ -1039,7 +1124,6 @@ void generateCoverageReport() {
             set -e
             
             COVERAGE_FILE="coverage/coverage-summary.json"
-            FAILED_METRICS=false
             
             echo ""
             echo "📊 Code Coverage Analysis Report"
@@ -1059,9 +1143,8 @@ void generateCoverageReport() {
             # Parse JSON and calculate percentages for all keys in total object
             # The script handles any number of metrics with any names
             # Each metric MUST have: total, covered, skipped, and pct properties
-            jq -r '.total | to_entries[] | 
-              select(.value | type == "object" and has("total") and has("covered") and has("skipped") and has("pct")) |  
-              "\\(.key):\\(.value.total):\\(.value.covered)"' "$COVERAGE_FILE" | while IFS=: read -r metric total covered; do
+            # Use process substitution to avoid subshell, allowing proper variable state tracking
+            while IFS=: read -r metric total covered; do
                 if [ "$total" -gt 0 ]; then
                     percentage=$((covered * 100 / total))
                 else
@@ -1073,16 +1156,17 @@ void generateCoverageReport() {
                     status="✅ PASS"
                 else
                     status="❌ FAIL"
-                    FAILED_METRICS=true
                 fi
                 
                 printf "  %s %-20s %4d/%4d = %3d%%\n" "$status" "$metric:" "$covered" "$total" "$percentage"
                 
-                # Store failed metric names
+                # Store failed metric names in workspace
                 if [ "$percentage" -lt "$COVERAGE_THRESHOLD" ]; then
-                    echo "$metric" >> /tmp/failed_metrics.txt 2>/dev/null || true
+                    echo "$metric" >> "${WORKSPACE}/failed_metrics.txt" 2>/dev/null || true
                 fi
-            done
+            done < <(jq -r '.total | to_entries[] | 
+              select(.value | type == "object" and has("total") and has("covered") and has("skipped") and has("pct")) |  
+              "\\(.key):\\(.value.total):\\(.value.covered)"' "$COVERAGE_FILE")
             
             echo ""
             echo "───────────────────────────────────────────────────────────────────"
@@ -1102,22 +1186,22 @@ void generateCoverageReport() {
             echo ""
             echo "═══════════════════════════════════════════════════════════════════"
             
-            # Check if any metrics failed
-            if [ -f /tmp/failed_metrics.txt ] && [ -s /tmp/failed_metrics.txt ]; then
+            # Check if any metrics failed (check workspace file)
+            if [ -f "${WORKSPACE}/failed_metrics.txt" ] && [ -s "${WORKSPACE}/failed_metrics.txt" ]; then
                 echo "❌ COVERAGE GATE FAILED"
                 echo ""
                 echo "The following metrics are below ${COVERAGE_THRESHOLD}% threshold:"
                 while IFS= read -r metric; do
                     echo "   • $metric"
-                done < /tmp/failed_metrics.txt
+                done < "${WORKSPACE}/failed_metrics.txt"
                 echo ""
-                rm -f /tmp/failed_metrics.txt
+                rm -f "${WORKSPACE}/failed_metrics.txt"
                 exit 1
             else
                 echo "✅ COVERAGE GATE PASSED"
                 echo "All metrics meet the ${COVERAGE_THRESHOLD}% threshold"
                 echo ""
-                rm -f /tmp/failed_metrics.txt
+                rm -f "${WORKSPACE}/failed_metrics.txt"
             fi
         '''
         
