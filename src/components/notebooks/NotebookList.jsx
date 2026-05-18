@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { FileCode2, Play, Trash2, Pencil } from 'lucide-react';
+import { FileCode2, Trash2, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UploadDialog } from './UploadDialog';
 import { DeleteNotebookDialog } from './DeleteNotebookDialog';
