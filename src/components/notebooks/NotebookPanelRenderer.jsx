@@ -46,6 +46,24 @@ const buildArtifactUrl = (path, token) => {
   return `${base}?${params.toString()}`;
 };
 
+const RICH_OUTPUT_SVG_SANITIZE_CONFIG = {
+  USE_PROFILES: { svg: true, svgFilters: true },
+  FORBID_TAGS: ['script', 'foreignObject'],
+};
+
+const RICH_OUTPUT_HTML_SANITIZE_CONFIG = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
+};
+
+const sanitizeRichMarkup = (markup, contentType) => {
+  if (typeof markup !== 'string') return '';
+  if (contentType === 'image/svg+xml') {
+    return DOMPurify.sanitize(markup, RICH_OUTPUT_SVG_SANITIZE_CONFIG);
+  }
+  return DOMPurify.sanitize(markup, RICH_OUTPUT_HTML_SANITIZE_CONFIG);
+};
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 function PanelWrapper({ title, children }) {
@@ -279,17 +297,6 @@ function TextPanel({ panel }) {
 function RichOutputPanel({ panel }) {
   const { mime, data } = panel;
   if (!mime || !data) return null;
-
-  const sanitizeRichMarkup = (markup, contentType) => {
-    if (typeof markup !== 'string') return '';
-    if (contentType === 'image/svg+xml') {
-      return DOMPurify.sanitize(markup, {
-        USE_PROFILES: { svg: true, svgFilters: true },
-        FORBID_TAGS: ['script', 'foreignObject'],
-      });
-    }
-    return DOMPurify.sanitize(markup, { USE_PROFILES: { html: true } });
-  };
 
   if (mime === 'image/png' || mime === 'image/jpeg') {
     return (
