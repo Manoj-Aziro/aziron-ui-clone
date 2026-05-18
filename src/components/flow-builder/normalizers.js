@@ -737,7 +737,8 @@ const hasRichNodeOutput = (output) =>
     output.training_metrics ||
     output.result ||
     output.adaptive_card ||
-    output.media_type);
+    output.media_type ||
+    (Array.isArray(output.panels) && output.panels.length));
 
 // code_block nodes wrap the JS return value under .output; unwrap so the
 // renderer reads artifact_path/metrics from the top level.
