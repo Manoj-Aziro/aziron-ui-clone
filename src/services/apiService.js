@@ -218,7 +218,7 @@ export const updateNotebookContent = (name, content) =>
   apiClient.put(`/api/v1/notebooks/${encodeURIComponent(name)}/content`, { content });
 
 export const buildNotebookStreamUrl = ({ name, run_name, parameters = {}, timeout_seconds = 120, token }) => {
-  const base = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
+  const base = getBackendBaseUrl();
   const params = new URLSearchParams({
     name,
     run_name,

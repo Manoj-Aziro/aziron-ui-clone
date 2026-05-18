@@ -56,36 +56,8 @@ const STORAGE_KEY = 'aziron_notebook_cells_v2';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME_KEY = 'aziron_notebook_name_v2';
 const OUTPUTS_PREFIX = 'aziron_notebook_outputs_v1:';
-const LOCAL_RUNS_PREFIX = 'aziron_notebook_local_runs_v1:';
-const LOCAL_RUNS_LIMIT = 50; // cap stored runs per notebook
 
 const outputsKey = (notebookKey) => `${OUTPUTS_PREFIX}${notebookKey}`;
-const localRunsKey = (notebookKey) => `${LOCAL_RUNS_PREFIX}${notebookKey}`;
-
-const loadLocalRuns = (notebookKey) => {
-  try {
-    const raw = localStorage.getItem(localRunsKey(notebookKey));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
-const saveLocalRuns = (notebookKey, runs) => {
-  try {
-    if (!notebookKey) return;
-    const trimmed = (runs || []).slice(0, LOCAL_RUNS_LIMIT);
-    if (trimmed.length === 0) {
-      localStorage.removeItem(localRunsKey(notebookKey));
-      return;
-    }
-    localStorage.setItem(localRunsKey(notebookKey), JSON.stringify(trimmed));
-  } catch {
-    /* ignore */
-  }
-};
 
 const loadOutputs = (notebookKey) => {
   try {
