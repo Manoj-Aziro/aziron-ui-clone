@@ -15,9 +15,9 @@
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
-    "coverage:clean": "node --input-type=commonjs -e \"var f=require('fs');f.rmSync('.nyc_output',{recursive:true,force:true});f.rmSync('coverage',{recursive:true,force:true});\"",
+    "coverage:clean": "node --input-type=commonjs -e \"var f=require('fs');f.rmSync('.nyc_output',{recursive:true,force:true});f.rmSync('coverage/e2e',{recursive:true,force:true});\"",
     "coverage:report": "nyc report",
-    "test:e2e:coverage": "npm run coverage:clean && playwright test && npm run coverage:report",
+    "test:e2e:coverage": "npm run coverage:clean && cross-env VITE_E2E_COVERAGE=true playwright test && npm run coverage:report",
     "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
@@ -126,6 +126,7 @@
     "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.20",
     "baseline-browser-mapping": "^2.9.7",
+    "cross-env": "^7.0.3",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
@@ -150,9 +151,21 @@
     "workbox-window": "^7.4.0"
   },
   "nyc": {
-    "include": ["src/**/*.js", "src/**/*.jsx"],
-    "exclude": ["**/*.spec.*", "**/*.test.*"],
-    "reporter": ["html", "text", "lcov"],
+    "include": [
+      "src/**/*.js",
+      "src/**/*.jsx"
+    ],
+    "exclude": [
+      "**/*.spec.*",
+      "**/*.test.*",
+      "src/__tests__/**",
+      "src/test/**"
+    ],
+    "reporter": [
+      "html",
+      "text",
+      "lcov"
+    ],
     "report-dir": "coverage/e2e",
     "temp-dir": ".nyc_output"
   }
