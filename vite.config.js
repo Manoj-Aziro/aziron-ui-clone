@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import istanbulPlugin from 'vite-plugin-istanbul';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJsonPath = path.resolve(__dirname, './package.json');
@@ -119,6 +120,13 @@ export default defineConfig(({ mode }) => {
           suppressWarnings: true,
           type: 'module',
         },
+      }),
+
+      istanbulPlugin({
+        include: 'src/**/*',
+        exclude: ['node_modules', 'test', 'tests', '**/*.spec.*', '**/*.test.*'],
+        extension: ['.js', '.jsx', '.ts', '.tsx'],
+        requireEnv: false,
       }),
     ],
     define: {
