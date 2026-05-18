@@ -580,9 +580,10 @@ export function NotebookEditor({ token, initialNotebook, historyContainerRef, on
 
   const handleRunAll = async () => {
     const name = notebookName.trim().replace(/\.py$/, '') || 'my_notebook';
-    // Save first
+    // Save first, preserving the original notebook format for .ipynb content
     try {
-      await updateNotebookContent(notebookId || name, getCodeContent());
+      const contentToSave = ipynbMeta != null ? getIpynbContent() : getCodeContent();
+      await updateNotebookContent(notebookId || name, contentToSave);
     } catch {
       toast.error('Failed to save before running');
       return;
