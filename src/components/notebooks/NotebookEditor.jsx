@@ -730,11 +730,6 @@ export function NotebookEditor({ token, initialNotebook, historyContainerRef, on
     if (showHistory) fetchRuns();
   }, [showHistory, fetchRuns]);
 
-  // Clear the selected run when switching notebooks.
-  useEffect(() => {
-
-  }, [notebookName]);
-
   const handleRunCell = async (cell) => {
     if (cell.type !== 'code' || !cell.source?.trim()) return;
 
