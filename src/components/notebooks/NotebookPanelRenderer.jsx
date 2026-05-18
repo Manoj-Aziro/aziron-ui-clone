@@ -21,6 +21,7 @@
  */
 
 /* eslint-disable react/no-danger */
+import DOMPurify from 'dompurify';
 import { memo } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -279,6 +280,17 @@ function RichOutputPanel({ panel }) {
   const { mime, data } = panel;
   if (!mime || !data) return null;
 
+  const sanitizeRichMarkup = (markup, contentType) => {
+    if (typeof markup !== 'string') return '';
+    if (contentType === 'image/svg+xml') {
+      return DOMPurify.sanitize(markup, {
+        USE_PROFILES: { svg: true, svgFilters: true },
+        FORBID_TAGS: ['script', 'foreignObject'],
+      });
+    }
+    return DOMPurify.sanitize(markup, { USE_PROFILES: { html: true } });
+  };
+
   if (mime === 'image/png' || mime === 'image/jpeg') {
     return (
       <PanelWrapper title={panel.title}>
@@ -292,23 +304,25 @@ function RichOutputPanel({ panel }) {
   }
 
   if (mime === 'image/svg+xml') {
+    const sanitizedSvg = sanitizeRichMarkup(data, mime);
     // SVG is already an XML string, not base64
     return (
       <PanelWrapper title={panel.title}>
         <div
           className="max-w-full overflow-auto"
-          dangerouslySetInnerHTML={{ __html: data }}
+          dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
         />
       </PanelWrapper>
     );
   }
 
   if (mime === 'text/html') {
+    const sanitizedHtml = sanitizeRichMarkup(data, mime);
     return (
       <PanelWrapper title={panel.title}>
         <div
           className="text-xs overflow-auto"
-          dangerouslySetInnerHTML={{ __html: data }}
+          dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
         />
       </PanelWrapper>
     );
