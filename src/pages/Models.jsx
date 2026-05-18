@@ -289,7 +289,7 @@ function RegisterDialog({ onClose, onSuccess }) {
 
   useEffect(() => {
     listNotebooks()
-      .then((res) => setNotebooks(res.data ?? []))
+      .then((res) => setNotebooks(res.data?.notebooks ?? res.data ?? []))
       .catch(() => toast.error('Failed to load notebooks'));
   }, []);
 
