@@ -16,9 +16,12 @@ const mocks = vi.hoisted(() => ({
     clearAgentSelection: vi.fn(),
   },
   useSuspenseQuery: vi.fn(),
+  queryClient: { invalidateQueries: vi.fn() },
   getAgents: vi.fn(),
+  deleteAgent: vi.fn(),
   resolveHistorySelection: vi.fn(),
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
   setAgentConversationHistory: vi.fn((payload) => ({ type: 'setHistory', payload })),
 }));
 
@@ -41,10 +44,24 @@ vi.mock('@/components/app-layout/useAgentSidebar', () => ({
 
 vi.mock('@tanstack/react-query', () => ({
   useSuspenseQuery: (...args) => mocks.useSuspenseQuery(...args),
+  useQueryClient: () => mocks.queryClient,
 }));
 
 vi.mock('@/services/apiService', () => ({
   getAgents: (...args) => mocks.getAgents(...args),
+  deleteAgent: (...args) => mocks.deleteAgent(...args),
+}));
+
+vi.mock('@/components/ui/ConfirmDialog', () => ({
+  default: ({ open, onClose, onConfirm, confirmText, loading }) =>
+    open ? (
+      <div data-testid="confirm-dialog">
+        <button onClick={() => onClose(false)}>Cancel</button>
+        <button data-testid="confirm-dialog-confirm" onClick={onConfirm} disabled={loading}>
+          {confirmText || 'Confirm'}
+        </button>
+      </div>
+    ) : null,
 }));
 
 vi.mock('@/lib/conv-hist-utils', () => ({
@@ -58,6 +75,7 @@ vi.mock('@/redux/slices/agentChatSlice', () => ({
 vi.mock('sonner', () => ({
   toast: {
     error: (...args) => mocks.toastError(...args),
+    success: (...args) => mocks.toastSuccess(...args),
   },
 }));
 
@@ -151,6 +169,9 @@ describe('Agents page', () => {
     mocks.dispatch.mockReset();
     mocks.resolveHistorySelection.mockReset();
     mocks.toastError.mockReset();
+    mocks.toastSuccess.mockReset();
+    mocks.deleteAgent.mockReset();
+    mocks.queryClient.invalidateQueries.mockReset();
     mocks.sidebarState = {
       selectedAgent: null,
       openCreateAgentDialog: vi.fn(),
@@ -275,6 +296,79 @@ describe('Agents page', () => {
 
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('load failed');
+    });
+  });
+
+  it('clicking delete option opens the confirm dialog', async () => {
+    const user = userEvent.setup();
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-delete-1'));
+
+    expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument();
+  });
+
+  it('confirming deletion calls deleteAgent and invalidates query', async () => {
+    const user = userEvent.setup();
+    mocks.deleteAgent.mockResolvedValue({});
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-delete-1'));
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.deleteAgent).toHaveBeenCalledWith('1');
+      expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['agents-key'],
+      });
+      expect(mocks.toastSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it('cancelling the confirm dialog does not call deleteAgent', async () => {
+    const user = userEvent.setup();
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-delete-1'));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(mocks.deleteAgent).not.toHaveBeenCalled();
+  });
+
+  it('deleting the selected agent clears the sidebar selection', async () => {
+    const user = userEvent.setup();
+    mocks.deleteAgent.mockResolvedValue({});
+    mocks.sidebarState.selectedAgent = { id: '1', name: 'Agent One' };
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-delete-1'));
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.sidebarState.clearAgentSelection).toHaveBeenCalled();
+    });
+  });
+
+  it('deleteAgent failure shows an error toast', async () => {
+    const user = userEvent.setup();
+    mocks.deleteAgent.mockRejectedValue(new Error('server error'));
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-delete-1'));
+    await user.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('server error');
     });
   });
 });

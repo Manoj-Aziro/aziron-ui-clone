@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 
 import { messagePropType } from './prop-types';
 
-function ChatMessage({ message, isStreaming = false, vaultKeys = [], onEdit, onRetry, onShare, onResend }) {
+function ChatMessage({ message, isStreaming = false, vaultKeys = [], onEdit, onRetry, onShare, allMessages = [], agentName = '' }) {
   const handleDocumentDownload = async (documentData) => {
     try {
       const documentType = documentData.metadata?.type || 'resume';
@@ -30,7 +30,8 @@ function ChatMessage({ message, isStreaming = false, vaultKeys = [], onEdit, onR
       onEdit={onEdit}
       onRetry={onRetry}
       onShare={onShare}
-      onResend={onResend}
+      allMessages={allMessages}
+      agentName={agentName}
     />
   );
 }
@@ -42,7 +43,8 @@ ChatMessage.propTypes = {
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
-  onResend: PropTypes.func,
+  allMessages: PropTypes.array,
+  agentName: PropTypes.string,
 };
 
 export default ChatMessage;

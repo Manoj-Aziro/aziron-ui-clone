@@ -38,6 +38,8 @@ const createInitialFlowExecutionState = () => ({
   flowGenerationEvents: [],
   approvalActionPending: null,
   resolvedApproval: null,
+  createdFlowId: null,
+  createdFlowName: null,
 });
 
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
@@ -544,10 +546,15 @@ const flowChatSlice = createSlice({
       const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
 
       const eventType = event?.event?.type || event?.type || '';
+      const eventActionType = event?.event?.event_type || '';
+
       const executionId = event?.execution_id || null;
       const timestamp = event?.timestamp || new Date().toISOString();
       const status = event?.status || {};
-      const flowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
+      // Detect backend flow_completed event — overrides any status value
+      const isFlowCompletedEvent = eventActionType === 'flow_completed';
+      const rawFlowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
+      const flowStatus = isFlowCompletedEvent ? 'completed' : rawFlowStatus;
       const nodeId = event?.event?.node_id || event?.node_id || '';
       const nodeName = event?.event?.node_name || event?.node_name || '';
       const nodeType = event?.event?.node_type || event?.node_type || '';
@@ -585,14 +592,19 @@ const flowChatSlice = createSlice({
 
       flowExecution.executionId = executionId || flowExecution.executionId;
       flowExecution.flowStatus = flowStatus;
-      flowExecution.currentNode = resolveCurrentFlowNode({
-        status,
-        eventType,
-        nodeId,
-        existingCurrentNode: flowExecution.currentNode,
-      });
+      // Clear the running node immediately on completion so UI resets without waiting for further events
+      if (isFlowCompletedEvent) {
+        flowExecution.currentNode = '';
+      } else {
+        flowExecution.currentNode = resolveCurrentFlowNode({
+          status,
+          eventType,
+          nodeId,
+          existingCurrentNode: flowExecution.currentNode,
+        });
+      }
       flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventType;
+      flowExecution.lastEventType = eventActionType || eventType;
       flowExecution.updatedAt = timestamp;
 
       if (nodeId) {
@@ -708,8 +720,7 @@ const flowChatSlice = createSlice({
                 nodeType: String(awaitingApproval.nodeType || '').trim(),
                 nodeName: String(awaitingApproval.nodeName || '').trim(),
                 inputRequest:
-                  awaitingApproval.inputRequest &&
-                  typeof awaitingApproval.inputRequest === 'object'
+                  awaitingApproval.inputRequest && typeof awaitingApproval.inputRequest === 'object'
                     ? {
                         prompt: awaitingApproval.inputRequest.prompt ?? '',
                         input_type:
@@ -730,7 +741,8 @@ const flowChatSlice = createSlice({
                       }
                     : null,
                 capturedAt:
-                  awaitingApproval.capturedAt && Number.isFinite(Number(awaitingApproval.capturedAt))
+                  awaitingApproval.capturedAt &&
+                  Number.isFinite(Number(awaitingApproval.capturedAt))
                     ? Number(awaitingApproval.capturedAt)
                     : Date.now(),
               }
@@ -1233,11 +1245,21 @@ const flowChatSlice = createSlice({
           if (!flowState.flowExecution) {
             flowState.flowExecution = createInitialFlowExecutionState();
           }
-          flowState.flowExecution.generatedFlowId = response?.flowId ?? null;
-          flowState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          flowState.flowExecution.createdFlowId = response?.flowId ?? null;
+          flowState.flowExecution.createdFlowName = response?.flowName ?? null;
           flowState.status = 'succeeded';
           flowState.error = null;
         } else {
+          // Mark execution as completed so timer freezes and header badge updates
+          if (flowState.flowExecution) {
+            const currentStatus = flowState.flowExecution.flowStatus;
+            const isStillRunning =
+              !currentStatus || currentStatus === 'running' || currentStatus === 'idle';
+            if (isStillRunning) {
+              flowState.flowExecution.flowStatus = 'completed';
+              flowState.flowExecution.currentNode = '';
+            }
+          }
           flowState.messages.push({
             id: response?.id ?? generateId(),
             sender: 'agent',
@@ -1619,8 +1641,10 @@ export const resumeFlowExecution = createAsyncThunk(
                     );
                   }
                 }
-
                 if (parsed.event?.node_id) {
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                } else if (parsed.event?.event_type === 'flow_completed') {
+                  // flow_completed has no node_id — dispatch explicitly so reducer marks status
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               } else if (parsed.type === 'notification') {
@@ -1634,6 +1658,8 @@ export const resumeFlowExecution = createAsyncThunk(
                 }
 
                 if (parsed.event?.node_id) {
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                } else if (parsed.event?.event_type === 'flow_completed') {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               }

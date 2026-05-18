@@ -15,6 +15,7 @@ import {
   Bot,
   BookText,
   Database,
+  Store,
 } from 'lucide-react';
 
 import {
@@ -93,6 +94,12 @@ const DEFAULT_DATA = {
           url: '/flows',
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
+        },
+        {
+          title: 'Marketplace',
+          url: '/marketplace',
+          icon: Store,
+          description: 'Discover, search, and fork public agents and flows.',
         },
       ],
     },
@@ -272,6 +279,15 @@ export function SidebarLeft({ data, ...props }) {
               'Create and manage your flows, run history and run issues'
             ),
           },
+          {
+            title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
+            url: '/marketplace',
+            icon: Store,
+            description: t(
+              'navigation:sidebar.items.marketplace.description',
+              'Discover, search, and fork public agents and flows.'
+            ),
+          },
         ],
       },
       {
@@ -421,7 +437,6 @@ export function SidebarLeft({ data, ...props }) {
       email: 'user@aziron.com',
     },
   };
-
   // Use provided data or translated default data
   const finalData = data ?? translatedData;
   const navigate = useNavigate();
@@ -546,7 +561,7 @@ export function SidebarLeft({ data, ...props }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
-        <SidebarRail />
+        {/* <SidebarRail /> */}
       </Sidebar>
       <ConfirmDialog
         open={showLogoutConfirm}

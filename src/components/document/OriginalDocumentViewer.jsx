@@ -184,9 +184,7 @@ export default function OriginalDocumentViewer({ file }) {
   const handlePageChange = (pageNumber) => {
     if (!isPdf || !pdfContainerRef.current) return;
 
-    const pageElement = pdfContainerRef.current.querySelector(
-      `[data-page-number="${pageNumber}"]`
-    );
+    const pageElement = pdfContainerRef.current.querySelector(`[data-page-number="${pageNumber}"]`);
     if (pageElement) {
       const container = pdfContainerRef.current;
       const containerRect = container.getBoundingClientRect();
@@ -236,7 +234,7 @@ export default function OriginalDocumentViewer({ file }) {
 
       if (distance < minDistance) {
         minDistance = distance;
-        closestPage = parseInt(pageElement.getAttribute('data-page-number'), 10);
+        closestPage = parseInt(pageElement.dataset.pageNumber, 10);
       }
     });
 

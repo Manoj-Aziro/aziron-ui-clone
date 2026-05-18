@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Send, Square } from 'lucide-react';
+import { Download, Loader2, Send, Square } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
@@ -83,21 +84,22 @@ function groupStreamEvents(streamEvents) {
   let currentGroup = null;
 
   streamEvents.forEach((e) => {
-    // Skip start markers — they carry no result content
-    if (e.eventType === 'tool_execution_start') {
-      return;
-    }
-    if (e.eventType !== 'tool_execution_complete') {
-      return;
-    }
-    const toolName = e.tool_name || 'tool';
-    if (currentGroup && currentGroup.toolName === toolName) {
-      currentGroup.steps.push(e);
-    } else {
-      if (currentGroup) {
-        consecutiveToolGroups.push(currentGroup);
+    if (e.eventType === 'tool_execution_complete') {
+      const toolName = e.tool_name || 'tool';
+      if (currentGroup && currentGroup.toolName === toolName) {
+        currentGroup.steps.push(e);
+      } else {
+        if (currentGroup) {
+          consecutiveToolGroups.push(currentGroup);
+        }
+        currentGroup = { toolName, steps: [e] };
       }
-      currentGroup = { toolName, steps: [e] };
+      return;
+    }
+
+    if (currentGroup) {
+      consecutiveToolGroups.push(currentGroup);
+      currentGroup = null;
     }
   });
   if (currentGroup) {
@@ -109,9 +111,12 @@ function groupStreamEvents(streamEvents) {
     const steps = group.steps;
     const combinedData = [];
     let hasNonJsonContent = false;
-    const rawContents = [];
+    const allContents = [];
 
     steps.forEach((step) => {
+      allContents.push(
+        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
+      );
       try {
         let contentToParse = step.content;
         if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
@@ -123,13 +128,12 @@ function groupStreamEvents(streamEvents) {
         combinedData.push(JSON.parse(contentToParse));
       } catch {
         hasNonJsonContent = true;
-        rawContents.push(step.content);
       }
     });
 
     let content;
     if (hasNonJsonContent) {
-      content = rawContents.join('\n\n---\n\n');
+      content = allContents.join('\n\n---\n\n');
     } else {
       const formattedJson = JSON.stringify(
         combinedData.length === 1 ? combinedData[0] : combinedData,
@@ -181,7 +185,8 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
-  onResendMessage,
+  onDownloadConversation,
+  isDownloadingConversation = false,
   isVoiceActive,
   onVoiceActivate,
   onVoiceDeactivate,
@@ -282,7 +287,8 @@ function ChatView({
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
                 onShare={onShareMessage}
-                onResend={onResendMessage}
+                allMessages={conversation.messages}
+                agentName="Assistant"
               />
             );
           })}
@@ -359,6 +365,33 @@ function ChatView({
                     onClick={handleVoiceToggle}
                   />
 
+                  {typeof onDownloadConversation === 'function' && (
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={onDownloadConversation}
+                            disabled={isDownloadingConversation}
+                            className="h-10 w-10 rounded-full flex-shrink-0"
+                            aria-label="Download conversation"
+                          >
+                            {isDownloadingConversation ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Download className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs">
+                          Download conversation
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+
                   <Button
                     type={isSubmitting ? 'button' : 'submit'}
                     onClick={isSubmitting ? onStopMessage : undefined}
@@ -429,7 +462,8 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
-  onResendMessage: PropTypes.func,
+  onDownloadConversation: PropTypes.func,
+  isDownloadingConversation: PropTypes.bool,
   isVoiceActive: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,

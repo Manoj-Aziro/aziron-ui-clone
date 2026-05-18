@@ -12,11 +12,12 @@ import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
-function ResizableLayout({ children, className, ...props }) {
+function ResizableLayout({ children, className, panelDock = 'right', ...props }) {
   const { clearAgentSelection } = useAgentSidebar();
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
   const [isFullWidth, setIsFullWidth] = useState(false);
+  const orientation = panelDock === 'top' || panelDock === 'bottom' ? 'vertical' : 'horizontal';
 
   useEffect(() => {
     function applyChatPanelBehaviour() {
@@ -37,12 +38,12 @@ function ResizableLayout({ children, className, ...props }) {
     // intercept history API changes (pushState/replaceState)
     const origPush = window.history.pushState;
     const origReplace = window.history.replaceState;
-    window.history.pushState = function(...args) {
+    window.history.pushState = function (...args) {
       const ret = origPush.apply(this, args);
       window.dispatchEvent(new Event('locationchange'));
       return ret;
     };
-    window.history.replaceState = function(...args) {
+    window.history.replaceState = function (...args) {
       const ret = origReplace.apply(this, args);
       window.dispatchEvent(new Event('locationchange'));
       return ret;
@@ -107,11 +108,20 @@ function ResizableLayout({ children, className, ...props }) {
         setPreview,
         closePan,
         isFullWidth,
+        panelDock,
       }}
     >
       <Group
-        orientation="horizontal"
-        className={cn('[container-type:size] [container-style:height] h-full', className)}
+        orientation={orientation}
+        className={cn(
+          '[container-type:size] [container-style:height] h-full',
+          panelDock === 'left'
+            ? '!flex-row-reverse'
+            : panelDock === 'top'
+              ? '!flex-col-reverse'
+              : '',
+          className
+        )}
         {...props}
       >
         {children}
@@ -121,7 +131,9 @@ function ResizableLayout({ children, className, ...props }) {
 }
 
 function LeftPnl({ children, className, ...props }) {
-  const { setLeftRef } = useContext(ResizableLayoutContext);
+  const { setLeftRef, panelDock, isFullWidth } = useContext(ResizableLayoutContext);
+  const isVertical = panelDock === 'top' || panelDock === 'bottom';
+
   return (
     <Panel
       panelRef={setLeftRef}
@@ -130,6 +142,7 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
+      minSize={isVertical ? '30%' : isFullWidth ? '0%' : '30%'}
       {...props}
     >
       {children}
@@ -138,8 +151,7 @@ function LeftPnl({ children, className, ...props }) {
 }
 
 function RightPnl({ children, isSelectedAgent, className, ...props }) {
-  const { rightRef, setRightRef, isFullWidth } = useContext(ResizableLayoutContext);
-
+  const { rightRef, setRightRef, isFullWidth, panelDock } = useContext(ResizableLayoutContext);
   useEffect(() => {
     if (!rightRef) return;
 
@@ -151,6 +163,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
     }
   }, [rightRef, isSelectedAgent]);
 
+  const isVertical = panelDock === 'top' || panelDock === 'bottom';
   return (
     <Panel
       panelRef={setRightRef}
@@ -159,7 +172,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={400}
+      minSize={isVertical ? '50%' : isFullWidth ? '100%' : '30%'}
       maxSize={isFullWidth ? '100%' : '50%'}
       {...props}
     >
@@ -177,6 +190,7 @@ ResizableLayout.propTypes = {
   children: PropTypes.node,
   className: PropTypes.string,
   isSidebarOpen: PropTypes.bool,
+  panelDock: PropTypes.oneOf(['right', 'left', 'top', 'bottom']),
 };
 
 LeftPnl.propTypes = {

@@ -32,7 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
@@ -90,12 +89,11 @@ export default function InvoiceEdit() {
       gross_revenue: '',
       reimbursement: '0',
       notes: '',
-      apply_gst: false,
     },
   });
 
   const watchedValues = form.watch();
-  const selectedProject = allProjects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject = allProjects.find((project) => project.id === watchedValues.project_id);
 
   useEffect(() => {
     dispatch(fetchAllCustomers());
@@ -121,7 +119,6 @@ export default function InvoiceEdit() {
         gross_revenue: invoice.gross_revenue.toString(),
         reimbursement: String(invoice.reimbursement ?? invoice.reimbursement_amount ?? 0),
         notes: invoice.notes || invoice.remarks || '',
-        apply_gst: invoice.gst_amount > 0,
       });
     }
   }, [invoice, form, navigate, invoiceId]);
@@ -155,13 +152,20 @@ export default function InvoiceEdit() {
     const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
     const reimbursement = parseDecimalInputOrZero(watchedValues.reimbursement, MONEY_INPUT_OPTIONS);
     const subtotal = grossRevenue + reimbursement;
-    const gstAmount = watchedValues.apply_gst ? subtotal * 0.18 : 0;
-    const totalAmount = subtotal + gstAmount;
+    const applyGst = selectedProject?.gst_applicable ?? false;
+    const gstPercentage = parseDecimalInputOrZero(
+      selectedProject?.gst_percentage,
+      MONEY_INPUT_OPTIONS
+    );
+    const gstAmount = applyGst ? Math.round(subtotal * (gstPercentage / 100) * 100) / 100 : 0;
+    const totalAmount = Math.round((subtotal + gstAmount) * 100) / 100;
 
     return {
       grossRevenue,
       reimbursement,
       subtotal,
+      applyGst,
+      gstPercentage,
       gstAmount,
       totalAmount,
     };
@@ -465,26 +469,6 @@ export default function InvoiceEdit() {
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="apply_gst"
-                  render={({ field }) => (
-                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
-                      <div className="space-y-0.5">
-                        <FormLabel className="text-base">Apply GST (18%)</FormLabel>
-                        <FormDescription>
-                          {selectedProject?.gst_applicable
-                            ? 'Project has GST enabled'
-                            : 'Toggle to apply GST to this invoice'}
-                        </FormDescription>
-                      </div>
-                      <FormControl>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-
                 {/* Calculation Preview */}
                 <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
                   <h3 className="font-medium">Calculation Preview</h3>
@@ -507,9 +491,9 @@ export default function InvoiceEdit() {
                       <span className="text-muted-foreground">Subtotal:</span>
                       <CurrencyDisplay amount={totals.subtotal} currency={watchedValues.currency} />
                     </div>
-                    {watchedValues.apply_gst && (
+                    {totals.applyGst && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">GST (18%):</span>
+                        <span className="text-muted-foreground">GST ({totals.gstPercentage}%):</span>
                         <CurrencyDisplay
                           amount={totals.gstAmount}
                           currency={watchedValues.currency}

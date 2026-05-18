@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { CONV_HISTORY } from '@/constants';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, History } from 'lucide-react';
+import { ChevronRight, Download, History, Loader2 } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -19,11 +20,13 @@ import {
   useSidebar,
 } from './ui/sidebar';
 import { getAndProcessConvHistory, handleHistorySelect } from '@/lib/conv-hist-utils';
+import { downloadHistoryConversation } from '@/utils/conversation-download-util';
 import { useAgentSidebar } from './app-layout/useAgentSidebar';
 
 export default function ConvHistory() {
   const { t } = useTranslation('common');
   const dispatch = useDispatch();
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const { selectAgent } = useAgentSidebar();
 
@@ -105,15 +108,38 @@ export default function ConvHistory() {
                 <SidebarMenuSub className="max-h-48 overflow-y-auto">
                   {agntHist?.map((hist) => (
                     <SidebarMenuSubItem key={hist.id}>
-                      <SidebarMenuSubButton
-                        className={cn('justify-start cursor-pointer')}
-                        onClick={() => {
-                          handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname);
-                          handleMobileMenuClick();
-                        }}
-                      >
-                        <span className="truncate text-sm">{hist.title}</span>
-                      </SidebarMenuSubButton>
+                      <div className="flex items-center w-full gap-1 group/hist-item">
+                        <SidebarMenuSubButton
+                          className={cn('flex-1 justify-start cursor-pointer min-w-0')}
+                          onClick={() => {
+                            handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname);
+                            handleMobileMenuClick();
+                          }}
+                        >
+                          <span className="truncate text-sm">{hist.title}</span>
+                        </SidebarMenuSubButton>
+                        <button
+                          type="button"
+                          aria-label={`Download ${hist.title || 'conversation'}`}
+                          disabled={downloadingId === hist.id}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setDownloadingId(hist.id);
+                            try {
+                              await downloadHistoryConversation(hist);
+                            } finally {
+                              setDownloadingId(null);
+                            }
+                          }}
+                          className="shrink-0 p-1 mr-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                        >
+                          {downloadingId === hist.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Download className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
                     </SidebarMenuSubItem>
                   ))}
                 </SidebarMenuSub>

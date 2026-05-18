@@ -7,7 +7,7 @@ import {
 } from '../conversation-util';
 
 describe('conversation-util', () => {
-  it('normalizes messages, deduplicates consecutive user entries, and keeps only final responses', () => {
+  it('normalizes messages, deduplicates consecutive user entries, and groups events as accordions', () => {
     const payload = {
       id: 'conv-1',
       messages: [
@@ -55,9 +55,17 @@ describe('conversation-util', () => {
 
     const result = normalizeConversationMessages(payload);
 
+    // m1: original user message (m2 deduped as consecutive duplicate)
+    // REASONING-group: m4 thinking event grouped as accordion under m1
+    // m3: final_response associated with m1
+    // m5-0: first content piece of m5's array message
+    // m5-1: second content piece of m5's array message
+    // m6: final_response associated with m5-1 (last user message before it)
     expect(result).toEqual([
       expect.objectContaining({ id: 'm1', sender: 'user', data: 'hello /name' }),
+      expect.objectContaining({ type: 'REASONING-group', eventType: 'REASONING' }),
       expect.objectContaining({ id: 'm3', sender: 'agent', role: 'assistant', data: 'final A' }),
+      expect.objectContaining({ id: 'm5-0', sender: 'user', data: 'next question' }),
       expect.objectContaining({ id: 'm5-1', sender: 'user', data: '{"nested":true}' }),
       expect.objectContaining({ id: 'm6', sender: 'agent', role: 'assistant', data: 'final B' }),
     ]);
@@ -107,14 +115,14 @@ describe('conversation-util', () => {
     ];
 
     expect(processConversationHistory(conversations, 'agent-a', 'u-1', 2)).toEqual([
-      { id: '1', text: 'Newest' },
-      { id: '2', text: 'New Chat' },
+      { id: '1', agent_id: 'agent-a', text: 'Newest' },
+      { id: '2', agent_id: 'agent-a', text: 'New Chat' },
     ]);
 
     expect(processConversationHistory(conversations, 'agent-a', null, 5)).toEqual([
-      { id: '3', text: 'Other user' },
-      { id: '1', text: 'Newest' },
-      { id: '2', text: 'New Chat' },
+      { id: '3', agent_id: 'agent-a', text: 'Other user' },
+      { id: '1', agent_id: 'agent-a', text: 'Newest' },
+      { id: '2', agent_id: 'agent-a', text: 'New Chat' },
     ]);
   });
 });

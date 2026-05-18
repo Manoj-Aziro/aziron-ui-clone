@@ -15,32 +15,52 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/ui/dropdown-menu', () => ({
-  DropdownMenu: ({ children, onOpenChange }) => (
-    <div>
-      {children}
-      <button type="button" onClick={() => onOpenChange?.(true)}>
-        open-menu
-      </button>
-      <button type="button" onClick={() => onOpenChange?.(false)}>
-        close-menu
-      </button>
-    </div>
-  ),
-  DropdownMenuTrigger: ({ children }) => <div>{children}</div>,
-  DropdownMenuContent: ({ children }) => <div>{children}</div>,
-  DropdownMenuLabel: ({ children }) => <div>{children}</div>,
-  DropdownMenuSeparator: () => <hr />,
-  DropdownMenuRadioGroup: ({ children, onValueChange }) => (
-    <div>
-      {children}
-      <button type="button" onClick={() => onValueChange?.('calculator')}>
-        select-calculator
-      </button>
-    </div>
-  ),
-  DropdownMenuRadioItem: ({ children }) => <div>{children}</div>,
-}));
+vi.mock('@/components/ui/dropdown-menu', () => {
+  let toolSelectorOnValueChange;
+
+  return {
+    DropdownMenu: ({ children, onOpenChange }) => (
+      <div>
+        {children}
+        <button type="button" onClick={() => onOpenChange?.(true)}>
+          open-menu
+        </button>
+        <button type="button" onClick={() => onOpenChange?.(false)}>
+          close-menu
+        </button>
+      </div>
+    ),
+    DropdownMenuTrigger: ({ children }) => <div>{children}</div>,
+    DropdownMenuContent: ({ children }) => <div>{children}</div>,
+    DropdownMenuLabel: ({ children }) => <div>{children}</div>,
+    DropdownMenuSeparator: () => <hr />,
+    DropdownMenuRadioGroup: ({ children, onValueChange }) => {
+      toolSelectorOnValueChange = onValueChange;
+      return (
+        <div>
+          {children}
+          <button type="button" onClick={() => onValueChange?.('calculator')}>
+            select-calculator
+          </button>
+        </div>
+      );
+    },
+    DropdownMenuRadioItem: ({ children, value, onSelect }) => (
+      <div>
+        {children}
+        <button
+          type="button"
+          onClick={(event) => {
+            onSelect?.(event);
+            toolSelectorOnValueChange?.(value);
+          }}
+        >
+          click-item-{value}
+        </button>
+      </div>
+    ),
+  };
+});
 
 import ToolSelector from '../tool-selector';
 
@@ -61,7 +81,7 @@ const categories = [
 ];
 
 describe('ToolSelector', () => {
-  it('renders selected tool state and handles selection callback', () => {
+  it('renders selected tool state, supports selection and keeps deselect on repeated click', () => {
     const onSelectTool = vi.fn();
 
     render(
@@ -77,7 +97,11 @@ describe('ToolSelector', () => {
     expect(screen.getByText('Compute values')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'select-calculator' }));
-    expect(onSelectTool).toHaveBeenCalledWith('calculator');
+    fireEvent.click(screen.getByRole('button', { name: 'click-item-calculator' }));
+
+    expect(onSelectTool).toHaveBeenNthCalledWith(1, 'calculator');
+    expect(onSelectTool).toHaveBeenNthCalledWith(2, '');
+    expect(onSelectTool).toHaveBeenCalledTimes(2);
   });
 
   it('shows loading and disabled state with no options', () => {

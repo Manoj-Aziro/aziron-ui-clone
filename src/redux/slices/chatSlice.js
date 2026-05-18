@@ -58,6 +58,42 @@ const getFlowGenerationErrorDetails = (event) => {
   };
 };
 
+const extractCreatedFlowFromPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return { flowId: null, flowName: null };
+  }
+
+  const rootFlowId =
+    payload.flow_id ?? payload.flowId ?? payload.created_flow_id ?? payload.createdFlowId ?? null;
+  const rootFlowName = payload.name ?? payload.flow_name ?? payload.flowName ?? null;
+
+  const details =
+    payload?.event && typeof payload.event === 'object' ? payload.event.details || {} : {};
+  const eventFlowId = details?.flow_id ?? details?.flowId ?? null;
+  const eventFlowName = details?.name ?? details?.flow_name ?? details?.flowName ?? null;
+
+  const dataBlock = payload?.data && typeof payload.data === 'object' ? payload.data : {};
+  const dataFlowId = dataBlock?.id ?? dataBlock?.flow_id ?? dataBlock?.flowId ?? null;
+  const dataFlowName = dataBlock?.name ?? dataBlock?.flow_name ?? dataBlock?.flowName ?? null;
+
+  return {
+    flowId: eventFlowId ?? rootFlowId ?? dataFlowId ?? null,
+    flowName: eventFlowName ?? rootFlowName ?? dataFlowName ?? null,
+  };
+};
+
+const safeParseJson = (value) => {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
 const FLOW_APPROVAL_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 const activeExecutionConversationStreams = new Map();
 
@@ -79,6 +115,8 @@ const createInitialFlowExecutionState = () => ({
   flowGenerationEvents: [],
   approvalActionPending: null,
   resolvedApproval: null,
+  createdFlowId: null,
+  createdFlowName: null,
 });
 
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
@@ -986,13 +1024,27 @@ export const sendAgentMessage = createAsyncThunk(
               if (parsedError && !flowGenerationError) {
                 flowGenerationError = parsedError;
               }
-              if (parsed.event?.action === 'create_flow_completed') {
-                createdFlowId = parsed.event?.details?.flow_id ?? null;
-                createdFlowName = parsed.event?.details?.name ?? null;
+              const extractedFlow = extractCreatedFlowFromPayload(parsed);
+              if (extractedFlow.flowId && !createdFlowId) {
+                createdFlowId = extractedFlow.flowId;
+              }
+              if (extractedFlow.flowName && !createdFlowName) {
+                createdFlowName = extractedFlow.flowName;
               }
             } catch {
               // skip malformed lines
             }
+          }
+        }
+
+        if (!createdFlowId || !createdFlowName) {
+          const parsedBody = safeParseJson(genRawResponse);
+          const extractedFlow = extractCreatedFlowFromPayload(parsedBody);
+          if (extractedFlow.flowId && !createdFlowId) {
+            createdFlowId = extractedFlow.flowId;
+          }
+          if (extractedFlow.flowName && !createdFlowName) {
+            createdFlowName = extractedFlow.flowName;
           }
         }
 
@@ -2825,8 +2877,8 @@ const chatSlice = createSlice({
           if (!agentState.flowExecution) {
             agentState.flowExecution = createInitialFlowExecutionState();
           }
-          agentState.flowExecution.generatedFlowId = response?.flowId ?? null;
-          agentState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          agentState.flowExecution.createdFlowId = response?.flowId ?? null;
+          agentState.flowExecution.createdFlowName = response?.flowName ?? null;
           agentState.status = 'succeeded';
           agentState.error = null;
         } else {

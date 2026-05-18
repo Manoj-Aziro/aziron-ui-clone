@@ -10,15 +10,15 @@ import {
   IconBrain,
 } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
-import { NODE_LIBRARY_MAP } from './node-library';
-import { AgentIcon } from '../agent-icon';
+import { NODE_LIBRARY_MAP } from '../node-library';
+import { AgentIcon } from '../../agent-icon';
 import {
   BRANCH_HANDLE_POSITION_MAP,
   FALLBACK_ICONS,
   getHashedAccentIndex,
   getHashedIconIndex,
   ICON_ACCENTS,
-} from './utils';
+} from '../utils';
 
 export function BaseNode({ id, data, selected }) {
   // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex
@@ -106,6 +106,7 @@ export function BaseNode({ id, data, selected }) {
         ? 'Condition'
         : libraryMeta.category || 'Flow';
   const statusLabel = data.status || 'Idle';
+  const shouldShowStatus = String(statusLabel).toLowerCase() !== 'idle';
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
   const branchSourceHandles = isIfElse
@@ -189,22 +190,25 @@ export function BaseNode({ id, data, selected }) {
           <span className="flow-node__label">
             {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
-          <span className="flow-node__type-chip">{nodeTypeLabel}</span>
-          <span className="flow-node__status">
-            <span className="flow-node__status-indicator" />
-            {statusLabel === 'Executing' ? (
-              <span className="flow-node__status-text">
-                Executing
-                <span className="flow-node__status-dots" aria-hidden="true">
-                  <span className="flow-node__status-dot" />
-                  <span className="flow-node__status-dot" />
-                  <span className="flow-node__status-dot" />
+          {shouldShowStatus ? (
+            <span className="flow-node__status text-foreground">
+              <span className="flow-node__status-indicator" />
+              {statusLabel === 'Executing' ? (
+                <span className="flow-node__status-text">
+                  Executing
+                  <span className="flow-node__status-dots" aria-hidden="true">
+                    <span className="flow-node__status-dot" />
+                    <span className="flow-node__status-dot" />
+                    <span className="flow-node__status-dot" />
+                  </span>
                 </span>
-              </span>
-            ) : (
-              statusLabel
-            )}
-          </span>
+              ) : (
+                statusLabel
+              )}
+            </span>
+          ) : (
+            <span className="flow-node__type-chip">{nodeTypeLabel}</span>
+          )}
         </div>
       </div>
       {renderSourceHandles ? (
@@ -292,7 +296,7 @@ export function BaseNode({ id, data, selected }) {
           )}
         </>
       ) : null}
-      {!data.isStarter && (
+      {!data.isStarter && data.onAddBranchLeft && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--left"
@@ -302,7 +306,7 @@ export function BaseNode({ id, data, selected }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      {!data.isTerminal && (
+      {!data.isTerminal && data.onAddBranchRight && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--right"
@@ -312,32 +316,34 @@ export function BaseNode({ id, data, selected }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      <div className="flow-node__actions">
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--delete"
-          onClick={handleDelete}
-          title="Delete node"
-        >
-          <IconTrash size={22} stroke={1.8} />
-        </button>
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--copy"
-          onClick={handleCopy}
-          title="Duplicate node"
-        >
-          <IconCopyPlus size={22} stroke={1.8} />
-        </button>
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--play"
-          onClick={handlePlay}
-          title="Run node"
-        >
-          <IconPlayerPlay size={22} stroke={1.8} />
-        </button>
-      </div>
+      {data.onDelete && (
+        <div className="flow-node__actions">
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--delete"
+            onClick={handleDelete}
+            title="Delete node"
+          >
+            <IconTrash size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--copy"
+            onClick={handleCopy}
+            title="Duplicate node"
+          >
+            <IconCopyPlus size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--play"
+            onClick={handlePlay}
+            title="Run node"
+          >
+            <IconPlayerPlay size={22} stroke={1.8} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

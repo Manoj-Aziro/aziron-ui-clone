@@ -1,0 +1,701 @@
+/**
+ * FlowBuilder
+ *
+ * The core canvas component for building and editing flows.
+ *
+ * Composition pattern — all logic lives in focused hooks:
+ *   useFlowGraphState       → nodes, edges, metadata, hydration
+ *   useFlowCanvasHandlers   → interaction callbacks (drop, connect, CRUD)
+ *   useFlowVersions         → version dropdown
+ *   useFlowExecutionHistory → run history & conversation
+ *   useFlowNodeSync         → sync running-node status onto canvas nodes
+ *   useFlowSubmit           → save / commit-version handlers
+ *   useFlowExecutionController → trigger / stop execution
+ *   useFlowExecutionStrip   → running-node name + live timers
+ *   useFlowViewportLayout   → fit-view & wide-flow wrap
+ *   useExecutionAutoCenter  → auto-pan to executing node
+ *   useDecoratedGraph       → add UI decorations to nodes/edges
+ *   useFlowReduxSync        → dual-write local state → Redux store
+ *   useFlowHeaderConfig     → populate the parent header bar
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Background,
+  BackgroundVariant,
+  ConnectionMode,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { useTheme } from 'next-themes';
+
+import { LoadingScreen } from '@/components/LoadingScreen';
+import { cn } from '@/lib/utils';
+import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import {
+  selectPageMode,
+  setFlowOverview,
+  setBuilderSidebarTab,
+} from '@/redux/slices/flowBuilderSlice';
+import { getAgentAvatar } from '@/utils/agent-assets';
+import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
+import { FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
+import {
+  useDecoratedGraph,
+  useExecutionAutoCenter,
+  useFlowExecutionController,
+  useFlowExecutionHistory,
+  useFlowHeaderConfig,
+  useFlowNodeSync,
+  useFlowVersions,
+  useFlowViewportLayout,
+  useFlowCanvasHandlers,
+  useFlowExecutionStrip,
+  useFlowGraphState,
+  useFlowReduxSync,
+  useFlowSubmit,
+} from '../hooks';
+import { nodeTypes, edgeTypes } from './FlowNodes';
+import { AddNodePicker } from './AddNodePicker';
+import { CustomFlowControls } from './CustomFlowControls';
+import { FlowExecutionDock } from './FlowExecutionDock';
+import { FlowExecutionSidebar } from './FlowBuilderPanels';
+
+import '../flow-builder.css';
+import { InfoIcon, Plus } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Inner canvas (wrapped in ReactFlowProvider below)
+// ─────────────────────────────────────────────────────────────────────────────
+function FlowBuilderCanvas({
+  flowId,
+  initialNodes,
+  initialEdges,
+  initialFlowData,
+  isCreatePage,
+  onOpenAIChat,
+  onSubmit,
+  onExecute,
+  onSelectedVersionChange,
+  onHeaderConfigChange,
+  onFlowContextChange,
+}) {
+  const { resolvedTheme, theme } = useTheme();
+  const isDarkFlowTheme = String(resolvedTheme || theme || '').includes('dark');
+
+  const dispatch = useAppDispatch();
+  // Read pageMode from Redux — written by useFlowReduxSync, setPageMode dispatched by useFlowSubmit
+  const pageMode = useAppSelector(selectPageMode);
+
+  // ── Core graph state ─────────────────────────────────────────────────────
+  const {
+    nodes,
+    setNodes,
+    onNodesChange,
+    edges,
+    setEdges,
+    onEdgesChange,
+    selectedNode,
+    setSelectedNode,
+    clearSelectedNode,
+    flowMetadata,
+    setFlowMetadata,
+    hasUnsavedChanges,
+    setHasUnsavedChanges,
+    isFlowHydrationLoading,
+    selectedVersion,
+    setSelectedVersion,
+    loadedFlowRawRef,
+    hasAppliedInitialFitRef,
+    hasAppliedWideFlowWrapRef,
+    baselineFlowStateRef,
+    hydrateFlowData,
+    flowExecution,
+  } = useFlowGraphState({ flowId, initialNodes, initialEdges, initialFlowData });
+
+  // ── Canvas interaction handlers ───────────────────────────────────────────
+  const {
+    reactFlowInstance,
+    handleInit,
+    onConnect,
+    handleDrop,
+    handleDragOver,
+    handleDeleteNode,
+    handleCopyNode,
+    handlePlayNode,
+    handleUpdateNode,
+    addNodeEdge,
+    addBranchMode,
+    handleAddBranchLeft,
+    handleAddBranchRight,
+    handleOpenAddNodeModal,
+    handleAddBranchSelection,
+    handleAddNodeSelection,
+    handleCloseNodeDialog,
+  } = useFlowCanvasHandlers({
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    pageMode,
+    setSelectedNode,
+    clearSelectedNode,
+  });
+
+  // ── Execution sidebar state ───────────────────────────────────────────────
+  const [executedNodes, setExecutedNodes] = useState([]);
+  const executedSidebarRef = useRef(null);
+  const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
+  const [isExecutionHistoryOpen, setIsExecutionHistoryOpen] = useState(false);
+  const [executionDockView, setExecutionDockView] = useState('logs');
+
+  // ── First-node picker (empty canvas state) ───────────────────────────────
+  const [isFirstNodePickerOpen, setIsFirstNodePickerOpen] = useState(false);
+
+  const handleAddFirstNode = useCallback(
+    (type, itemData) => {
+      const resolvedItemData =
+        type === 'agent' && itemData && !itemData.agentAvatar
+          ? { ...itemData, agentAvatar: getAgentAvatar(itemData) }
+          : itemData;
+      const { nodeType, nodeData } = buildNodeDataFromSelection(type, resolvedItemData);
+      const position = reactFlowInstance
+        ? reactFlowInstance.screenToFlowPosition({
+            x: window.innerWidth / 2,
+            y: window.innerHeight / 2,
+          })
+        : { x: 400, y: 300 };
+      const newNode = buildNode(nodeType, position, { data: nodeData });
+      setNodes((nds) => nds.concat(newNode));
+      setIsFirstNodePickerOpen(false);
+      window.requestAnimationFrame(() =>
+        reactFlowInstance?.fitView?.({ padding: 0.3, includeHiddenNodes: true })
+      );
+    },
+    [reactFlowInstance, setNodes]
+  );
+
+  // ── Viewport refs ─────────────────────────────────────────────────────────
+  const lastCenteredNodeIdRef = useRef(null);
+  const autoCenterTimeoutRef = useRef(null);
+  const canvasViewportRef = useRef(null);
+
+  // ── View-mode nudge toast ─────────────────────────────────────────────────
+  // Uses a DOM capture-phase handler on the canvas div so it fires before
+  // ReactFlow processes the event — onNodeMouseDown is unreliable when
+  // nodesDraggable={false} because ReactFlow may swallow the event first.
+  const viewModeToastTimerRef = useRef(null);
+
+  // Clear any pending debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (viewModeToastTimerRef.current) {
+        clearTimeout(viewModeToastTimerRef.current);
+        viewModeToastTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // ── Version management ────────────────────────────────────────────────────
+  const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
+    useFlowVersions({
+      flowId,
+      selectedVersion,
+      setSelectedVersion,
+      hydrateFlowData,
+      loadedFlowRawRef,
+      onSelectedVersionChange,
+    });
+
+  // ── Execution history ─────────────────────────────────────────────────────
+  const {
+    executionHistory,
+    isExecutionHistoryLoading,
+    executionHistoryError,
+    selectedExecutionId,
+    isExecutionConversationLoading,
+    fetchExecutionHistory,
+    handleExecutionSelect,
+  } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
+
+  // ── Node execution sync ───────────────────────────────────────────────────
+  const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
+    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+
+  // ── Save / submit ─────────────────────────────────────────────────────────
+  const { handleUpdate, handleSaveVersion } = useFlowSubmit({
+    nodes,
+    edges,
+    flowMetadata,
+    onSubmit,
+    selectedVersion,
+    flowId,
+    refreshVersions,
+    setSelectedVersion,
+    setHasUnsavedChanges,
+    baselineFlowStateRef,
+    loadedFlowRawRef,
+  });
+
+  // ── Execution controller ──────────────────────────────────────────────────
+  const { handleExecuteFlow } = useFlowExecutionController({
+    isExecuting,
+    onExecute,
+    nodes,
+    edges,
+    setIsExecutingSidebarOpen,
+    setIsExecuting,
+    setExecutedNodes,
+    setNodes,
+    setCurrentExecutingNode,
+    setSelectedNode,
+  });
+
+  // ── Execution strip (running node + duration labels) ──────────────────────
+  const {
+    runningNodeId,
+    runningNodeName,
+    completedNodeCount,
+    isFlowDone,
+    flowStatus,
+    nodeDurationLabel,
+    totalDurationLabel,
+  } = useFlowExecutionStrip({
+    flowExecution,
+    nodes,
+    awaitingApproval: flowExecution?.awaitingApproval,
+  });
+
+  // ── Viewport layout & auto-center ─────────────────────────────────────────
+  useFlowViewportLayout({
+    flowId,
+    nodes,
+    edges,
+    runningNodeId,
+    reactFlowInstance,
+    setNodes,
+    hasAppliedInitialFitRef,
+    hasAppliedWideFlowWrapRef,
+  });
+
+  useExecutionAutoCenter({
+    flowExecutionStatus: flowExecution?.flowStatus,
+    flowExecutionId: flowExecution?.executionId,
+    reactFlowInstance,
+    runningNodeId,
+    nodes,
+    canvasViewportRef,
+    lastCenteredNodeIdRef,
+    autoCenterTimeoutRef,
+  });
+
+  // ── Decorated graph ───────────────────────────────────────────────────────
+  const { decoratedEdges, decoratedNodes } = useDecoratedGraph({
+    nodes,
+    edges,
+    isExecuting,
+    flowExecution,
+    handleOpenAddNodeModal: pageMode === 'edit' ? handleOpenAddNodeModal : null,
+    handleDeleteNode: pageMode === 'edit' ? handleDeleteNode : null,
+    handleCopyNode: pageMode === 'edit' ? handleCopyNode : null,
+    handlePlayNode,
+    handleAddBranchLeft: pageMode === 'edit' ? handleAddBranchLeft : null,
+    handleAddBranchRight: pageMode === 'edit' ? handleAddBranchRight : null,
+    pageMode,
+  });
+
+  // ── Redux sync ────────────────────────────────────────────────────────────
+  useFlowReduxSync({
+    flowId,
+    pageMode,
+    selectedNode,
+    isFlowHydrationLoading,
+    hasUnsavedChanges,
+    flowMetadata,
+    isExecuting,
+  });
+
+  // ── Version label ─────────────────────────────────────────────────────────
+  const flowVersionLabel = useMemo(() => {
+    if (!flowId) return 'v1';
+    const match = availableVersions.find((v) => v.value === String(selectedVersion));
+    if (match?.label) return match.label;
+    return selectedVersion ? `v${selectedVersion}` : '1.0.0';
+  }, [availableVersions, flowId, selectedVersion]);
+
+  // ── Header config ─────────────────────────────────────────────────────────
+  useFlowHeaderConfig({
+    onHeaderConfigChange,
+    flowMetadata,
+    setFlowMetadata,
+    isFlowHydrationLoading,
+    flowId,
+    flowVersionLabel,
+    availableVersions,
+    selectedVersion,
+    handleVersionChange,
+    isVersionLoading,
+    isExecuting,
+    flowExecutionStatus: flowExecution?.flowStatus,
+    onExecute,
+    handleExecuteFlow,
+    handleUpdate,
+    handleSaveVersion,
+    hasUnsavedChanges,
+    pageMode,
+  });
+
+  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
+  useEffect(() => {
+    const flowOverview = {
+      id: flowId,
+      name: flowMetadata.name,
+      description: flowMetadata.description,
+      version: flowMetadata.version || selectedVersion,
+      status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
+      runs: executionHistory?.length ?? 0,
+      steps: nodes,
+      createdAt: loadedFlowRawRef.current?.createdAt,
+      lastRun: executionHistory?.[0]?.createdAt,
+      visibility: loadedFlowRawRef.current?.visibility,
+      success: loadedFlowRawRef.current?.success,
+    };
+
+    // Persist serializable overview to Redux so any component can consume it
+    dispatch(setFlowOverview(flowOverview));
+
+    if (typeof onFlowContextChange !== 'function') return;
+    onFlowContextChange({
+      currentExecutingNode,
+      onUpdateNode: handleUpdateNode,
+      selectedNode,
+      isFlowHydrationLoading,
+      flow: flowOverview,
+    });
+  }, [
+    currentExecutingNode,
+    dispatch,
+    executionHistory,
+    flowId,
+    flowMetadata,
+    handleUpdateNode,
+    isExecuting,
+    isFlowHydrationLoading,
+    nodes,
+    onFlowContextChange,
+    selectedNode,
+    selectedVersion,
+    loadedFlowRawRef,
+  ]);
+
+  // ── Auto-scroll execution sidebar ─────────────────────────────────────────
+  useEffect(() => {
+    if (!executedSidebarRef.current) return;
+    setTimeout(() => {
+      executedSidebarRef.current?.scrollTo({
+        top: executedSidebarRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }, 0);
+  }, [executedNodes, currentExecutingNode]);
+
+  if (Boolean(flowId) && isFlowHydrationLoading) {
+    return (
+      <div className="flow-builder-shell">
+        <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
+          <section className="flow-builder__workspace">
+            {/* execution strip skeleton */}
+            <div className="flow-builder__execution-strip">
+              <Skeleton className="h-3 w-[50%] bg-secondary" />
+            </div>
+
+            {/* canvas */}
+            <div className="flex h-[100%]">
+              <Skeleton className="h-full w-full m-0 p-0 bg-secondary rounded-none" />
+            </div>
+            <div className="flex h-8 items-center gap-2 border-t border-border px-4">
+              <Skeleton className="h-3 w-7 bg-secondary" />
+              <Skeleton className="h-3 w-7 bg-secondary" />
+              <Skeleton className="h-3 w-12 bg-secondary" />
+
+              <Skeleton className="h-3 w-14 bg-secondary" />
+              {/* <div className="mt-1 h-[2px] w-14 bg-transparent" /> */}
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Canvas ────────────────────────────────────────────────────────────────
+  return (
+    <div className="flow-builder-shell">
+      <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
+        <FlowExecutionSidebar
+          isOpen={isExecutingSidebarOpen}
+          sidebarRef={executedSidebarRef}
+          executedNodes={executedNodes}
+          currentExecutingNode={currentExecutingNode}
+        />
+
+        <section className="flow-builder__workspace">
+          {/* Execution strip — visible while a node is running or after completion */}
+          {runningNodeId || isFlowDone ? (
+            <div className="flow-builder__execution-strip">
+              <span
+                className="flow-builder__execution-strip-dot"
+                style={
+                  isFlowDone && flowStatus === 'completed'
+                    ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' }
+                    : isFlowDone && flowStatus === 'failed'
+                      ? {
+                          backgroundColor: 'var(--destructive)',
+                          animation: 'none',
+                          boxShadow: '0 0 6px var(--destructive)',
+                          alignSelf: 'center',
+                        }
+                      : undefined
+                }
+              />
+              {isFlowDone ? (
+                <div className="flex flex-1 justify-between">
+                  <span className="flow-builder__execution-strip-label text-muted-foreground capitalized">
+                    {flowStatus === 'completed' ? (
+                      <span className="text-success">Completed</span>
+                    ) : (
+                      <span className="text-destructive">Failed</span>
+                    )}
+                  </span>
+
+                  {totalDurationLabel && (
+                    <span className="text-xs text-muted-foreground" title="Total execution time">
+                      {completedNodeCount}/{nodes?.length} steps ·{' '}
+                      <span className="text-foreground">{totalDurationLabel}</span>
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {nodeDurationLabel && (
+                    <span className="flow-builder__execution-strip-duration" title="Node duration">
+                      {nodeDurationLabel}
+                    </span>
+                  )}
+                  <span className="flow-builder__execution-strip-label text-muted-foreground">
+                    Running:
+                  </span>
+                  <span className="flow-builder__execution-strip-node text-foreground">
+                    {runningNodeName}
+                  </span>
+                  {totalDurationLabel && (
+                    <span className="text-xs text-muted-foreground" title="Total execution time">
+                      {completedNodeCount}/{nodes?.length} steps ·{' '}
+                      <span className="text-foreground">{totalDurationLabel}</span>
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+          ) : (
+            pageMode === 'view' && (
+              <>
+                <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
+                  <InfoIcon size={14} />
+                  You're in view mode — switch to Edit to make changes
+                </div>
+              </>
+            )
+          )}
+
+          <div
+            ref={canvasViewportRef}
+            className="flow-builder__canvas"
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+          >
+            {/* Empty-state overlay — shown on create page before any node is added */}
+            {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+                <div className="pointer-events-auto flex flex-col items-center gap-5 text-center px-6 max-w-md">
+                  <div className="flex flex-col gap-1.5">
+                    <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                      Start from scratch
+                    </h2>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      Build your flow step by step. Open the node picker to add any node type, or
+                      switch to starter templates if you prefer a head start.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsFirstNodePickerOpen(true)}
+                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+                    >
+                      <Plus size={16} />
+                      Add first step
+                    </button>
+                    {typeof onOpenAIChat === 'function' && (
+                      <button
+                        type="button"
+                        disabled={true}
+                        onClick={onOpenAIChat}
+                        className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent transition-colors cursor-not-allowed"
+                      >
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        Ask AI
+                      </button>
+                    )}
+                  </div>
+                  <a
+                    href="#"
+                    className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Browse starter templates &rarr;
+                  </a>
+                </div>
+              </div>
+            )}
+            <ReactFlow
+              nodes={decoratedNodes}
+              edges={decoratedEdges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onInit={handleInit}
+              onNodeClick={(_, node) => setSelectedNode(node)}
+              onPaneClick={() => clearSelectedNode()}
+              snapToGrid
+              snapGrid={SNAP_GRID}
+              connectionMode={ConnectionMode.Loose}
+              fitView
+              fitViewOptions={{
+                padding: 0.24,
+                includeHiddenNodes: true,
+                minZoom: FLOW_INITIAL_FIT_MIN_ZOOM,
+                maxZoom: 1,
+              }}
+              attributionPosition="bottom-right"
+              proOptions={{ hideAttribution: true }}
+              defaultEdgeOptions={defaultEdgeOptions}
+              deleteKeyCode={pageMode === 'edit' ? ['Backspace', 'Delete'] : null}
+              multiSelectionKeyCode="Shift"
+              className="flow-builder__react-flow"
+              minZoom={FLOW_MIN_ZOOM}
+              colorMode={isDarkFlowTheme ? 'dark' : 'light'}
+              nodesDraggable={pageMode === 'edit'}
+              nodesConnectable={pageMode === 'edit'}
+              elementsSelectable
+            >
+              <Background
+                id="flow-background"
+                variant={BackgroundVariant.Dots}
+                gap={36}
+                size={3}
+                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 1)' : 'rgb(203,213,225)'}
+              />
+              <MiniMap
+                className="flow-builder__minimap"
+                style={{ width: 136, height: 96, borderRadius: 12, overflow: 'hidden' }}
+                nodeColor={() => 'var(--flow-minimap-node)'}
+                nodeStrokeWidth={1}
+                maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
+              />
+              <CustomFlowControls />
+            </ReactFlow>
+          </div>
+        </section>
+      </div>
+
+      {flowId && (
+        <FlowExecutionDock
+          executions={executionHistory}
+          flowEvents={flowExecution?.events || []}
+          flowExecutionId={flowExecution?.executionId}
+          flowStatus={flowExecution?.flowStatus}
+          selectedExecutionId={selectedExecutionId}
+          isLoading={isExecutionHistoryLoading}
+          isConversationLoading={isExecutionConversationLoading}
+          error={executionHistoryError}
+          onRefresh={fetchExecutionHistory}
+          onSelectExecution={handleExecutionSelect}
+          onSwitchToChat={() => dispatch(setBuilderSidebarTab('chat'))}
+          view={executionDockView}
+          open={isExecutionHistoryOpen}
+          onOpenChange={(nextOpen) => {
+            setIsExecutionHistoryOpen(nextOpen);
+            if (!nextOpen) setExecutionDockView('logs');
+          }}
+          onViewChange={setExecutionDockView}
+        />
+      )}
+
+      <AddNodePicker
+        isOpen={
+          pageMode === 'edit' && Boolean(addNodeEdge || addBranchMode || isFirstNodePickerOpen)
+        }
+        onAdd={(type, itemData) => {
+          if (isFirstNodePickerOpen) handleAddFirstNode(type, itemData);
+          else if (addBranchMode) handleAddBranchSelection(type, itemData);
+          else if (addNodeEdge) handleAddNodeSelection(type, itemData);
+        }}
+        onClose={() => {
+          setIsFirstNodePickerOpen(false);
+          handleCloseNodeDialog();
+        }}
+      />
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Public export — wraps canvas in ReactFlowProvider
+// ─────────────────────────────────────────────────────────────────────────────
+export default function FlowBuilder({
+  flowId,
+  initialNodes,
+  initialEdges,
+  initialFlowData,
+  isCreatePage,
+  onOpenAIChat,
+  onSubmit,
+  onExecute,
+  onSelectedVersionChange,
+  onHeaderConfigChange,
+  onFlowContextChange,
+}) {
+  return (
+    <ReactFlowProvider>
+      <FlowBuilderCanvas
+        flowId={flowId}
+        initialNodes={initialNodes}
+        initialEdges={initialEdges}
+        initialFlowData={initialFlowData}
+        isCreatePage={isCreatePage}
+        onOpenAIChat={onOpenAIChat}
+        onSubmit={onSubmit}
+        onExecute={onExecute}
+        onSelectedVersionChange={onSelectedVersionChange}
+        onHeaderConfigChange={onHeaderConfigChange}
+        onFlowContextChange={onFlowContextChange}
+      />
+    </ReactFlowProvider>
+  );
+}

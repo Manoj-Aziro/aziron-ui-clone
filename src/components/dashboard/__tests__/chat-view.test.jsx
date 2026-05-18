@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -40,6 +40,7 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
     <div data-testid="chat-status-row">
       <span>{String(eventType)}</span>
       <span>{steps?.[0]?.title || steps?.[0]?.content || ''}</span>
+      <span>{steps?.[0]?.content || ''}</span>
       <span data-testid="chat-status-streaming">{String(isStreaming)}</span>
     </div>
   ),
@@ -308,6 +309,70 @@ describe('ChatView', () => {
     expect(screen.queryAllByTestId('chat-message-row').length).toBe(0);
   });
 
+  it('keeps same-tool executions split when separated by non-tool events', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-boundaries',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-1',
+              role: 'stream-event',
+              content: '{"run":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'think-mid',
+              role: 'stream-event',
+              content: 'thinking in between',
+              metadata: { eventType: 'thinking' },
+            },
+            {
+              id: 'search-2',
+              role: 'stream-event',
+              content: '{"run":2}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
+    expect(screen.getAllByText(/search executed/i)).toHaveLength(2);
+  });
+
+  it('keeps parsed and raw outputs when a grouped tool run is mixed', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-mixed-output',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-mixed-1',
+              role: 'stream-event',
+              content: '{"result":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'search-mixed-2',
+              role: 'stream-event',
+              content: 'plain tool output',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('{"result":1}')).toBeInTheDocument();
+    expect(screen.getByText('plain tool output')).toBeInTheDocument();
+  });
+
   it('handles malformed fenced content and no-complete tool groups safely', () => {
     render(
       <ChatView
@@ -337,5 +402,54 @@ describe('ChatView', () => {
 
     expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
     expect(screen.getByRole('button', { name: 'chatSendMessage' })).toBeDisabled();
+  });
+
+  describe('Download conversation button', () => {
+    it('does not render download button when onDownloadConversation is not provided', () => {
+      render(<ChatView {...baseProps} />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Download conversation' })
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders download button when onDownloadConversation is provided', () => {
+      render(<ChatView {...baseProps} onDownloadConversation={vi.fn()} />);
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeInTheDocument();
+    });
+
+    it('calls onDownloadConversation when download button is clicked', async () => {
+      const onDownload = vi.fn();
+      render(<ChatView {...baseProps} onDownloadConversation={onDownload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download conversation' }));
+
+      await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
+    });
+
+    it('disables download button when isDownloadingConversation is true', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={true}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeDisabled();
+    });
+
+    it('enables download button when isDownloadingConversation is false', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={false}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).not.toBeDisabled();
+    });
   });
 });

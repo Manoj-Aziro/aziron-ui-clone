@@ -2,11 +2,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { Download, Share, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 const INSTALL_PROMPT_DISMISS_KEY = 'aziron:pwa-install-dismissed-at';
-const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24; // 24 hours
+const INSTALL_PROMPT_DISMISSED_PERMANENTLY_KEY = 'aziron:pwa-install-dismissed-permanently';
+const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 30; // 30 days for mobile snooze
+
+const isMobileDevice = () => {
+  if (typeof window === 'undefined') return false;
+  return /android|iphone|ipad/i.test(window.navigator.userAgent);
+};
 
 const getDismissedAt = () => {
   if (typeof window === 'undefined') {
@@ -16,7 +22,15 @@ const getDismissedAt = () => {
   return Number(window.localStorage.getItem(INSTALL_PROMPT_DISMISS_KEY) || 0);
 };
 
-const shouldRespectDismissal = () => Date.now() - getDismissedAt() < INSTALL_PROMPT_COOLDOWN_MS;
+const isPermanentlyDismissed = () => {
+  if (typeof window === 'undefined') return false;
+  return window.localStorage.getItem(INSTALL_PROMPT_DISMISSED_PERMANENTLY_KEY) === 'true';
+};
+
+const shouldRespectDismissal = () => {
+  if (isPermanentlyDismissed()) return true;
+  return Date.now() - getDismissedAt() < INSTALL_PROMPT_COOLDOWN_MS;
+};
 
 const isStandaloneMode = () => {
   if (typeof window === 'undefined') {
@@ -56,6 +70,10 @@ export function PwaInstallPrompt() {
       return false;
     }
 
+    if (isPermanentlyDismissed()) {
+      return false;
+    }
+
     return !dismissedAt || Date.now() - dismissedAt >= INSTALL_PROMPT_COOLDOWN_MS;
   }, [dismissedAt, isInstalled]);
 
@@ -88,11 +106,16 @@ export function PwaInstallPrompt() {
     };
   }, []);
 
-  const dismissPrompt = () => {
+  const dismissPrompt = useCallback(() => {
     const dismissedAtNow = Date.now();
-    window.localStorage.setItem(INSTALL_PROMPT_DISMISS_KEY, String(dismissedAtNow));
-    setDismissedAt(dismissedAtNow);
-  };
+    if (isMobileDevice()) {
+      window.localStorage.setItem(INSTALL_PROMPT_DISMISS_KEY, String(dismissedAtNow));
+      setDismissedAt(dismissedAtNow);
+    } else {
+      window.localStorage.setItem(INSTALL_PROMPT_DISMISSED_PERMANENTLY_KEY, 'true');
+      setDismissedAt(dismissedAtNow);
+    }
+  }, []);
 
   const handleInstall = async () => {
     if (!deferredPrompt) {
@@ -131,7 +154,7 @@ export function PwaInstallPrompt() {
     const timer = setTimeout(dismissPrompt, 30_000);
 
     return () => clearTimeout(timer);
-  }, [isHovered, showNativeInstallPrompt, showIosInstallHint]);
+  }, [isHovered, showNativeInstallPrompt, showIosInstallHint, dismissPrompt]);
 
   if (!showNativeInstallPrompt && !showIosInstallHint) {
     return null;

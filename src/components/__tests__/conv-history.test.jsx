@@ -8,6 +8,7 @@ const dispatchMock = vi.fn();
 const navigateMock = vi.fn();
 const selectAgentMock = vi.fn();
 const handleHistorySelectMock = vi.fn();
+const downloadHistoryConversationMock = vi.fn();
 
 const sidebarMock = {
   state: 'expanded',
@@ -77,6 +78,10 @@ vi.mock('./app-layout/useAgentSidebar', () => ({
   useAgentSidebar: () => ({ selectAgent: selectAgentMock }),
 }));
 
+vi.mock('@/utils/conversation-download-util', () => ({
+  downloadHistoryConversation: (...args) => downloadHistoryConversationMock(...args),
+}));
+
 describe('ConvHistory', () => {
   beforeEach(() => {
     sidebarMock.state = 'expanded';
@@ -84,6 +89,8 @@ describe('ConvHistory', () => {
     sidebarMock.setOpen.mockClear();
     sidebarMock.setOpenMobile.mockClear();
     handleHistorySelectMock.mockClear();
+    downloadHistoryConversationMock.mockClear();
+    downloadHistoryConversationMock.mockResolvedValue(undefined);
   });
 
   it('renders collapsed icon button and expands sidebar on click', async () => {
@@ -107,5 +114,58 @@ describe('ConvHistory', () => {
 
     expect(handleHistorySelectMock).toHaveBeenCalled();
     expect(sidebarMock.setOpenMobile).toHaveBeenCalledWith(false);
+  });
+
+  describe('Download history conversation', () => {
+    it('renders a download button for each history item', () => {
+      render(<ConvHistory />);
+
+      expect(
+        screen.getByRole('button', { name: 'Download My Conversation' })
+      ).toBeInTheDocument();
+    });
+
+    it('calls downloadHistoryConversation with the history item on click', async () => {
+      const user = userEvent.setup();
+      render(<ConvHistory />);
+
+      await user.click(screen.getByRole('button', { name: 'Download My Conversation' }));
+
+      expect(downloadHistoryConversationMock).toHaveBeenCalledWith({
+        id: '1',
+        title: 'My Conversation',
+      });
+    });
+
+    it('does not trigger history selection when download button is clicked', async () => {
+      const user = userEvent.setup();
+      render(<ConvHistory />);
+
+      await user.click(screen.getByRole('button', { name: 'Download My Conversation' }));
+
+      expect(handleHistorySelectMock).not.toHaveBeenCalled();
+    });
+
+    it('disables the download button while downloading and re-enables after', async () => {
+      const user = userEvent.setup();
+      let resolveDownload;
+      downloadHistoryConversationMock.mockReturnValue(
+        new Promise((r) => {
+          resolveDownload = r;
+        })
+      );
+
+      render(<ConvHistory />);
+
+      const downloadButton = screen.getByRole('button', { name: 'Download My Conversation' });
+      await user.click(downloadButton);
+
+      expect(downloadButton).toBeDisabled();
+
+      resolveDownload();
+      // Button re-enables after promise resolves
+      await screen.findByRole('button', { name: 'Download My Conversation' });
+      expect(downloadButton).not.toBeDisabled();
+    });
   });
 });

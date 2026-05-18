@@ -597,7 +597,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
       typeof flowMetadata?.description === 'string'
         ? flowMetadata.description
         : sourceFlowClone?.description || '',
-    version: flowMetadata?.version || sourceFlowClone?.version || '1.0.0',
+    version: flowMetadata?.version || sourceFlowClone?.version || '1',
     start_node: startNodeId || sourceFlowClone?.start_node || sourceFlowClone?.startNode || '',
     nodes: serializedNodes,
     connections: serializedConnections,
@@ -668,7 +668,22 @@ export function buildNode(type, position, overrides = {}) {
   }
 
   if (!definition) {
-    throw new Error(`Unknown node type: ${type}`);
+    // Create a default definition for unknown node types
+    // This allows new node types to be added without updating NODE_LIBRARY_MAP
+    const formattedLabel = type
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+    definition = {
+      label: overrides.data?.label || formattedLabel,
+      icon: overrides.data?.icon || IconBook2,
+      nodeType: type,
+      description: overrides.data?.description || `${formattedLabel} node`,
+      isStarter: false,
+      isTerminal: false,
+      category: 'Custom',
+    };
   }
 
   // Initialize default inputs and outputs based on node type
@@ -921,7 +936,7 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     edges: reactFlowEdges,
     name: backendFlow.name || 'Imported Flow',
     description: backendFlow.description || '',
-    version: backendFlow.version || '1.0.0',
+    version: backendFlow.version || '1',
   };
 }
 
@@ -1075,17 +1090,12 @@ function getIconForNodeType(nodeType) {
  * @returns {Object} The default flow {nodes, edges, name, description, version}
  */
 export function createDefaultFlow() {
-  // Start with a simple single input node
-  const nodes = [buildNode('input', { x: 400, y: 300 }, { id: 'node-input-1' })];
-
-  const edges = [];
-
   return {
-    nodes,
-    edges,
+    nodes: [],
+    edges: [],
     name: 'New Flow',
     description: 'Start building your flow',
-    version: '1.0.0',
+    version: '1',
   };
 }
 
@@ -1522,10 +1532,10 @@ export function serializeFlow(nodes, edges, metadata = {}) {
 
   // Build complete flow structure
   const flowData = {
-    id: metadata.id || generateId('flow'),
+    ...(metadata?.id ? { id: metadata.id } : {}),
     name: metadata.name || 'Untitled Flow',
     description: metadata.description || '',
-    version: metadata.version || '1.0.0',
+    version: metadata.version || '1',
     createdAt: metadata.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
 
@@ -1800,8 +1810,7 @@ export const getHashedAccentIndex = (str) => {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
-    hash = ((hash << 3) - hash + char) * 7; // Different algorithm
-    hash |= 0; // force 32-bit signed int for consistent hashing
+    hash = Math.trunc(((hash << 3) - hash + char) * 7); // force 32-bit signed int for consistent hashing
   }
 
   // Additional mixing
@@ -1825,4 +1834,103 @@ export const toFormulaNumber = (value) => {
   }
 
   return FORMULA_FALLBACK_VALUE;
+};
+
+/** Returns "HH:MM:SS.mmm" from any timestamp value */
+export const formatLogTime = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  const ms = String(d.getMilliseconds()).padStart(3, '0');
+  return `${hh}:${mm}:${ss}.${ms}`;
+};
+
+/** Dot color based on eventType or flow status */
+export const getLogDotClass = (eventType) => {
+  const t = String(eventType || '').toLowerCase();
+  if (t.includes('fail') || t.includes('error')) return 'bg-red-500';
+  if (t.includes('running') || t.includes('start')) return 'bg-yellow-400';
+  return 'bg-emerald-500';
+};
+
+export const getExecutionDurationMs = (execution) => {
+  if (!execution || typeof execution !== 'object') {
+    return null;
+  }
+
+  const rawDurationMsValue = execution.durationMs ?? execution.duration_ms;
+  if (rawDurationMsValue !== null && rawDurationMsValue !== undefined) {
+    const rawDurationMs = Number(rawDurationMsValue);
+    if (Number.isFinite(rawDurationMs) && rawDurationMs >= 0) {
+      return rawDurationMs;
+    }
+  }
+  const rawDurationValue = execution.duration;
+  if (rawDurationValue !== null && rawDurationValue !== undefined) {
+    const rawDuration = Number(rawDurationValue);
+    if (Number.isFinite(rawDuration) && rawDuration >= 0) {
+      // API returns duration in nanoseconds; convert to milliseconds
+      return rawDuration / 1_000_000;
+    }
+  }
+
+  const startedAtRaw = execution.started_at ?? execution.startedAt;
+  const completedAtRaw = execution.completed_at ?? execution.completedAt;
+  const startedAtMs = startedAtRaw ? new Date(startedAtRaw).getTime() : Number.NaN;
+  const completedAtMs = completedAtRaw ? new Date(completedAtRaw).getTime() : Number.NaN;
+  if (
+    Number.isFinite(startedAtMs) &&
+    Number.isFinite(completedAtMs) &&
+    completedAtMs >= startedAtMs
+  ) {
+    return completedAtMs - startedAtMs;
+  }
+  return null;
+};
+
+export const formatDurationLabel = (durationMs) => {
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    return '—';
+  }
+
+  if (durationMs < 1000) {
+    return `${Math.round(durationMs)} ms`;
+  }
+
+  if (durationMs < 60000) {
+    const seconds = durationMs / 1000;
+    return `${seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0)} s`;
+  }
+
+  const minutes = Math.floor(durationMs / 60000);
+  const seconds = Math.round((durationMs % 60000) / 1000);
+  return `${minutes}m ${seconds}s`;
+};
+
+export const getTimeAgo = (date) => {
+  const diff = new Date() - new Date(date);
+  const seconds = Math.floor(diff / 1000);
+
+  if (seconds < 60) {
+    return `${seconds}s ago`;
+  }
+
+  const minutes = seconds / 60;
+
+  if (minutes < 60) {
+    return `${Math.floor(minutes)}m ago`;
+  }
+
+  const hours = minutes / 60;
+
+  if (hours < 24) {
+    return `${Math.floor(hours)}h ago`;
+  }
+
+  const days = hours / 24;
+
+  return `${Math.floor(days)}d ago`;
 };

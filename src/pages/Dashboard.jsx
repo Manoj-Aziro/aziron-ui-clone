@@ -22,6 +22,7 @@ import {
 import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
+import { downloadConversation } from '@/utils/conversation-download-util';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -515,9 +516,6 @@ export default function Dashboard() {
     setInputValue(content);
   }, []);
 
-  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
-
-  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
   const handleRetryMessage = useCallback(
     (message) => {
       if (!conversation || !routeConversationId) return;
@@ -564,6 +562,20 @@ export default function Dashboard() {
   const handleShareMessage = useCallback(() => {
     toast.success(t('shareFunctionalityComingSoon'));
   }, [t]);
+
+  const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
+
+  const handleDownloadConversation = useCallback(async () => {
+    if (isDownloadingConversation) return;
+    const conv = conversations[activeConversationId];
+    if (!conv?.messages?.length) return;
+    setIsDownloadingConversation(true);
+    try {
+      await downloadConversation(conv.messages, null, 'Dashboard Conversation');
+    } finally {
+      setIsDownloadingConversation(false);
+    }
+  }, [isDownloadingConversation, conversations, activeConversationId]);
 
   if (!hasConversation) {
     return (
@@ -625,6 +637,8 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
+      onDownloadConversation={handleDownloadConversation}
+      isDownloadingConversation={isDownloadingConversation}
       isVoiceActive={voice.isVoiceActive}
       onVoiceActivate={voice.activateVoice}
       onVoiceDeactivate={voice.deactivateVoice}

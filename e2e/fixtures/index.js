@@ -2,6 +2,8 @@ import { test as base } from '@playwright/test';
 import { LoginPage } from '../pages/LoginPage.js';
 import { DashboardPage } from '../pages/DashboardPage.js';
 import { AgentsPage } from '../pages/AgentsPage.js';
+import { AgentChatPage } from '../pages/AgentChatPage.js';
+import { FlowChatPage } from '../pages/FlowChatPage.js';
 import { FlowsPage } from '../pages/FlowsPage.js';
 import { KnowledgeHubPage } from '../pages/KnowledgeHubPage.js';
 import { SettingsPage } from '../pages/SettingsPage.js';
@@ -13,6 +15,8 @@ import { InvoicePage } from '../pages/InvoicePage.js';
  *   loginPage: LoginPage,
  *   dashboardPage: DashboardPage,
  *   agentsPage: AgentsPage,
+ *   agentChatPage: AgentChatPage,
+ *   flowChatPage: FlowChatPage,
  *   flowsPage: FlowsPage,
  *   knowledgeHubPage: KnowledgeHubPage,
  *   settingsPage: SettingsPage,
@@ -26,6 +30,8 @@ export const test = /** @type {import('@playwright/test').TestType<AppFixtures &
     loginPage: async ({ page }, use) => use(new LoginPage(page)),
     dashboardPage: async ({ page }, use) => use(new DashboardPage(page)),
     agentsPage: async ({ page }, use) => use(new AgentsPage(page)),
+    agentChatPage: async ({ page }, use) => use(new AgentChatPage(page)),
+    flowChatPage: async ({ page }, use) => use(new FlowChatPage(page)),
     flowsPage: async ({ page }, use) => use(new FlowsPage(page)),
     knowledgeHubPage: async ({ page }, use) => use(new KnowledgeHubPage(page)),
     settingsPage: async ({ page }, use) => use(new SettingsPage(page)),

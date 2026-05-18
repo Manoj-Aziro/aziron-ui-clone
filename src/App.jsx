@@ -20,6 +20,8 @@ const AgentsPage = lazy(() => import('@/pages/Agents'));
 const CreateAgentPage = lazy(() => import('@/components/agent/CreateAgent'));
 const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
+const FlowCreatePage = lazy(() => import('@/pages/FlowCreate'));
+const FlowEditPage = lazy(() => import('@/pages/FlowEdit'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
 const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
@@ -31,6 +33,7 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
 const ModelsPage = lazy(() => import('@/pages/Models'));
+const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -54,10 +57,12 @@ const CustomerRevenueReportPage = lazy(
 const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
-const ProjectMsaReportPage = lazy(() => import('@/pages/invoice/reports/ProjectMsaReport'));
+const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
 
 const handleGlobalAppError = (error) => {
-  void recoverFromChunkLoadError(error);
+  recoverFromChunkLoadError(error).catch(() => {
+    // Error recovery is best-effort and should not throw from the boundary callback.
+  });
 };
 
 function RequireAuth() {
@@ -185,8 +190,8 @@ function App() {
                 <Route path="create-agent" element={<CreateAgentPage />} />
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
-                <Route path="create-flow" element={<FlowsPage />} />
-                <Route path="flows/:flowId" element={<FlowsPage />} />
+                <Route path="create-flow" element={<FlowCreatePage />} />
+                <Route path="flows/:flowId" element={<FlowEditPage />} />
                 <Route element={<RequireFeature featureKey="logs" />}>
                   <Route path="logs" element={<LogsPage />} />
                 </Route>
@@ -197,6 +202,7 @@ function App() {
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
+                <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
@@ -225,7 +231,11 @@ function App() {
                   <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                   <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
                   <Route path="customer-msa" element={<CustomerMsaReportPage />} />
-                  <Route path="project-msa" element={<ProjectMsaReportPage />} />
+                  <Route
+                    path="project-msa"
+                    element={<Navigate to="/invoice-reports/project-sow" replace />}
+                  />
+                  <Route path="project-sow" element={<ProjectSowReportPage />} />
                 </Route>
               </Route>
             </Route>

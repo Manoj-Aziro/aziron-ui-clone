@@ -45,6 +45,25 @@ import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 
 const columnHelper = createColumnHelper();
+const getTodayDateValue = () => new Date().toISOString().slice(0, 10);
+
+const createInitialFilters = () => ({
+  customer_id: '',
+  division: '',
+  as_on_date: getTodayDateValue(),
+  min_days: 0,
+});
+
+const buildOverdueReportParams = (filters, pagination = {}) => {
+  const params = {};
+  if (filters.customer_id) params.customer_id = filters.customer_id;
+  if (filters.division) params.division = filters.division;
+  if (filters.as_on_date) params.as_on_date = filters.as_on_date;
+  if (filters.min_days > 0) params.min_days = filters.min_days;
+  if (pagination.page) params.page = pagination.page;
+  if (pagination.limit) params.limit = pagination.limit;
+  return params;
+};
 
 export default function OverdueInvoices() {
   const dispatch = useDispatch();
@@ -53,41 +72,28 @@ export default function OverdueInvoices() {
   const { overdue, loading, overduePagination } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
-  const [filters, setFilters] = useState({
-    customer_id: '',
-    division: '',
-    date_from: '',
-    date_to: '',
-    min_days: 0,
-  });
+  const [filters, setFilters] = useState(createInitialFilters);
+  const defaultAsOnDate = useState(getTodayDateValue)[0];
 
   useEffect(() => {
     dispatch(fetchCustomers());
   }, [dispatch]);
 
   useEffect(() => {
-    const params = {};
-    if (filters.customer_id) params.customer_id = filters.customer_id;
-    if (filters.division) params.division = filters.division;
-    if (filters.date_from) params.date_from = filters.date_from;
-    if (filters.date_to) params.date_to = filters.date_to;
-    if (filters.min_days > 0) params.min_days = filters.min_days;
-    params.page = overduePagination.page;
-    params.limit = overduePagination.limit;
+    const params = buildOverdueReportParams(filters, {
+      page: overduePagination.page,
+      limit: overduePagination.limit,
+    });
     dispatch(fetchOverdueReport(params));
     // Intentionally fetch on page/size changes only; filter fetch is user-triggered via Apply.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, overduePagination.page, overduePagination.limit]);
 
   const handleApplyFilters = () => {
-    const params = {};
-    if (filters.customer_id) params.customer_id = filters.customer_id;
-    if (filters.division) params.division = filters.division;
-    if (filters.date_from) params.date_from = filters.date_from;
-    if (filters.date_to) params.date_to = filters.date_to;
-    if (filters.min_days > 0) params.min_days = filters.min_days;
-    params.page = 1;
-    params.limit = overduePagination.limit;
+    const params = buildOverdueReportParams(filters, {
+      page: 1,
+      limit: overduePagination.limit,
+    });
 
     if (overduePagination.page === 1) {
       dispatch(fetchOverdueReport(params));
@@ -99,7 +105,7 @@ export default function OverdueInvoices() {
   };
 
   const handleClearFilters = () => {
-    setFilters({ customer_id: '', division: '', date_from: '', date_to: '', min_days: 0 });
+    setFilters(createInitialFilters());
 
     if (overduePagination.page === 1) {
       dispatch(
@@ -305,20 +311,11 @@ export default function OverdueInvoices() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('overdue.fromDate')}</label>
+            <label className="text-sm font-medium">{t('overdue.asOnDate')}</label>
             <Input
               type="date"
-              value={filters.date_from}
-              onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('overdue.toDate')}</label>
-            <Input
-              type="date"
-              value={filters.date_to}
-              onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+              value={filters.as_on_date}
+              onChange={(e) => setFilters({ ...filters, as_on_date: e.target.value })}
             />
           </div>
         </div>
@@ -355,7 +352,10 @@ export default function OverdueInvoices() {
           <EmptyHeader>
             <EmptyTitle>{t('overdue.emptyTitle')}</EmptyTitle>
             <EmptyDescription>
-              {filters.customer_id || filters.division || filters.min_days > 0
+              {filters.customer_id ||
+              filters.division ||
+              filters.min_days > 0 ||
+              (filters.as_on_date && filters.as_on_date !== defaultAsOnDate)
                 ? t('overdue.emptyDescriptionFiltered')
                 : t('overdue.emptyDescription')}
             </EmptyDescription>

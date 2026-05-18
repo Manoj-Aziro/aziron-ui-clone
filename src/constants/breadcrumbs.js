@@ -18,6 +18,10 @@ export const ROUTE_BREADCRUMBS = [
     path: '/flows/:flowId',
     breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }],
   },
+  {
+    path: '/marketplace',
+    breadcrumbs: [{ title: 'Marketplace' }],
+  },
 
   // Dashboard conversation
   // {
@@ -126,7 +130,7 @@ export const ROUTE_BREADCRUMBS = [
     breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Customer MSA Report' }],
   },
   {
-    path: '/invoice-reports/project-msa',
-    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Project MSA Report' }],
+    path: '/invoice-reports/project-sow',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Project SOW Report' }],
   },
 ];

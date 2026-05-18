@@ -8,6 +8,8 @@
   "noCustomersFound": "顧客が見つかりません",
   "project": "プロジェクト",
   "allProjects": "すべてのプロジェクト",
+  "selectAll": "すべて選択",
+  "selectAllAria": "すべてのオプションを選択",
   "searchProjects": "プロジェクトを検索...",
   "noProjectsFound": "プロジェクトが見つかりません",
   "fromMonth": "開始月",
