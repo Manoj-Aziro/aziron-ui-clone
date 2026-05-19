@@ -70,7 +70,7 @@ export function usePwaDismissal() {
 
       return { previousState };
     },
-    onError: (_err, _var, context) => handleError(context, queryClient),
+    onError: (_err, _var, context) => handleError(context, queryClient, QUERY_KEY),
   });
 
   /**
