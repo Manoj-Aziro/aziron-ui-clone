@@ -67,6 +67,7 @@ import {
 } from '@/components/ui/empty';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -190,6 +191,8 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 export default function Customers() {
   const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const {
     customers,
     allCustomers,
@@ -331,6 +334,11 @@ export default function Customers() {
   }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     openCreate();
     form.reset(CUSTOMER_DEFAULT_VALUES);
     setCurrencyPopoverOpen(false);
@@ -338,6 +346,11 @@ export default function Customers() {
 
   const handleEdit = useCallback(
     (customer) => {
+      if (!userIsArAdmin) {
+        toast.error(t('messages.unauthorized'));
+        return;
+      }
+
       openEdit(customer);
       form.reset({
         name: customer.name || '',
@@ -361,10 +374,15 @@ export default function Customers() {
       });
       setCurrencyPopoverOpen(false);
     },
-    [form, openEdit]
+    [form, openEdit, t, userIsArAdmin]
   );
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     try {
       const payload = buildCustomerPayload(data, {
         division: isEditMode ? selectedCustomer?.division : CUSTOMER_DEFAULT_DIVISION,
@@ -445,17 +463,21 @@ export default function Customers() {
         </span>
       ),
     }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) => (
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-            <Edit className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
-    }),
+    ...(userIsArAdmin
+      ? [
+          columnHelper.display({
+            id: 'actions',
+            header: 'Actions',
+            cell: (props) => (
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                  <Edit className="h-4 w-4" />
+                </Button>
+              </div>
+            ),
+          }),
+        ]
+      : []),
   ];
 
   const tableData = filteredCustomers;
@@ -517,10 +539,12 @@ export default function Customers() {
         description={t('customers.subtitle')}
         actions={
           <>
-            <Button variant="outline" onClick={handleCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              {t('customers.addButton')}
-            </Button>
+            {userIsArAdmin && (
+              <Button variant="outline" onClick={handleCreate}>
+                <Plus className="mr-2 h-4 w-4" />
+                {t('customers.addButton')}
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={handleExportCustomersCsv}
@@ -590,9 +614,9 @@ export default function Customers() {
               <Button variant="outline" onClick={() => setCustomerSearch('')}>
                 {t('customers.clearSearch')}
               </Button>
-            ) : (
+            ) : userIsArAdmin ? (
               <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
-            )}
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (
@@ -627,7 +651,16 @@ export default function Customers() {
         </div>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && !userIsArAdmin) {
+            toast.error(t('messages.unauthorized'));
+            return;
+          }
+          setIsDialogOpen(nextOpen);
+        }}
+      >
         <DialogContent
           className="max-h-[90vh] max-w-3xl overflow-y-auto"
           onInteractOutside={(e) => e.preventDefault()}

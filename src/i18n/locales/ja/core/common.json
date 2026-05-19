@@ -57,7 +57,8 @@
     "errorOccurred": "エラーが発生しました",
     "tryAgain": "後でもう一度お試しください",
     "signedOut": "サインアウトしました。",
-    "areYouSure": "よろしいですか？"
+    "areYouSure": "よろしいですか？",
+    "unauthorized": "この操作を実行する権限がありません。"
   },
   "validation": {
     "required": "この項目は必須です",

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { canEditInvoice } from '@/pages/invoice/shared/invoicePresentation';
 
 export function InvoiceTableActions({ invoice, onView, onEdit }) {
-  const canEdit = canEditInvoice(invoice);
+  const canEdit = canEditInvoice(invoice) && Boolean(onEdit);
 
   return (
     <DropdownMenu>
