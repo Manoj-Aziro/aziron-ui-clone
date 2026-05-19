@@ -32,11 +32,14 @@ const createTestQueryClient = () =>
     },
   });
 
+let queryClient;
+
 const wrapper = ({ children }) =>
-  React.createElement(QueryClientProvider, { client: createTestQueryClient() }, children);
+  React.createElement(QueryClientProvider, { client: queryClient }, children);
 
 describe('usePwaDismissal', () => {
   beforeEach(() => {
+    queryClient = createTestQueryClient();
     vi.clearAllMocks();
     // Default: no dismissal state
     mockGetDismissalState.mockResolvedValue({
@@ -50,7 +53,7 @@ describe('usePwaDismissal', () => {
 
   describe('Initial state', () => {
     it('returns default state', () => {
-      mockGetDismissalState.mockImplementation(() => new Promise(() => {})); // Never resolves
+      mockGetDismissalState.mockImplementation(() => new Promise(() => { })); // Never resolves
 
       const { result } = renderHook(() => usePwaDismissal(), { wrapper });
 

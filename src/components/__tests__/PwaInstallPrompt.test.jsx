@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -415,42 +415,52 @@ describe('PwaInstallPrompt', () => {
       vi.useRealTimers();
     }, 10000);
 
-    it.skip('resumes auto-dismiss timer when mouse leaves', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+    it('resumes auto-dismiss timer when mouse leaves', async () => {
+      vi.useFakeTimers();
 
-      const user = userEvent.setup();
-      renderWithQueryClient(<PwaInstallPrompt />);
+      // const user = userEvent.setup();
+      // renderWithQueryClient(<PwaInstallPrompt />);
 
-      act(() => {
-        window.dispatchEvent(createBeforeInstallPromptEvent());
+      // act(() => {
+      //   window.dispatchEvent(createBeforeInstallPromptEvent());
+      // });
+
+      const user = userEvent.setup({
+        advanceTimers: vi.advanceTimersByTime,
       });
 
-      const prompt = await screen.findByText('Install Aziron app');
-      const container = prompt.closest('div');
+      // const prompt = await screen.findByText('Install Aziron app');
+      // const container = prompt.closest('div');
+      try {
+        renderWithQueryClient(<PwaInstallPrompt />);
 
-      // Hover over the prompt
-      await user.hover(container);
+        act(() => {
+          window.dispatchEvent(createBeforeInstallPromptEvent());
+        });
 
-      // Wait 20 seconds while hovered
-      await act(async () => {
-        vi.advanceTimersByTime(20000);
-        await Promise.resolve();
-      });
+        const prompt = await screen.findByText('Install Aziron app');
+        const container = prompt.closest('div');
 
-      // Mouse leaves
-      await user.unhover(container);
+        await user.hover(container);
 
-      // Wait remaining 10 seconds
-      await act(async () => {
-        vi.advanceTimersByTime(10000);
-        await Promise.resolve();
-      });
+        await act(async () => {
+          vi.advanceTimersByTime(30000);
+          await Promise.resolve();
+        });
 
-      await waitFor(() => {
-        expect(mockDismissPermanently).toHaveBeenCalledTimes(1);
-      });
+        await user.unhover(container);
 
-      vi.useRealTimers();
+        await act(async () => {
+          vi.advanceTimersByTime(10_000);
+          await Promise.resolve();
+        });
+
+        await waitFor(() => {
+          expect(mockDismissPermanently).toHaveBeenCalledTimes(1);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
     }, 10000);
   });
 

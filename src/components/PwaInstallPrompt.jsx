@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePwaDismissal } from '@/hooks/usePwaDismissal';
 import { cn } from '@/lib/utils';
 import { Download, Share, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 30; // 30 days for mobile snooze
@@ -71,6 +71,13 @@ export function PwaInstallPrompt() {
     return !shouldRespectDismissal(permanentlyDismissed, dismissedAt);
   }, [dismissedAt, permanentlyDismissed, isInstalled, isLoading]);
 
+  const handleAppInstallEvent = useEffectEvent(() => {
+    setIsInstalled(true);
+    setDeferredPrompt(null);
+    clearDismissal();
+    toast.success('Aziron installed successfully.');
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') {
       return undefined;
@@ -81,21 +88,14 @@ export function PwaInstallPrompt() {
       setDeferredPrompt(event);
     };
 
-    const handleAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-      clearDismissal();
-      toast.success('Aziron installed successfully.');
-    };
-
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('appinstalled', handleAppInstallEvent);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('appinstalled', handleAppInstallEvent);
     };
-  }, [clearDismissal]);
+  }, []);
 
   const dismissPrompt = useCallback(async () => {
     if (isMobileDevice()) {

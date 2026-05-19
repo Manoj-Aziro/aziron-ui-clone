@@ -104,9 +104,10 @@ export async function clearDismissalState() {
  * Handle mutation errors by rolling back to previous state.
  * @param {Object} context - The context containing previous state
  * @param {Object} queryClient - The TanStack Query client instance
+  * @param {string} queryKey - The query key to update
  */
-export function handleError(context, queryClient) {
+export function handleError(context, queryClient, queryKey) {
   if (context?.previousState) {
-    queryClient.setQueryData(['pwa', 'dismissal'], context.previousState);
+    queryClient.setQueryData(queryKey, context.previousState);
   }
 }
