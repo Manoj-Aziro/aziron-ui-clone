@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { FileMinus, Calendar, FileText, AlertCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { CURRENCY_CONFIG } from '@/constants';
 import { toast } from 'sonner';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 
 import {
   createCreditNote,
@@ -56,6 +58,9 @@ export function CreditNoteCreateDialog({
   initialCreditNote = null,
 }) {
   const dispatch = useDispatch();
+  const { t } = useTranslation('common');
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!initialCreditNote;
   const parsedOutstanding = Number(currentOutstanding) || 0;
@@ -152,6 +157,10 @@ export function CreditNoteCreateDialog({
   };
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
     setIsSubmitting(true);
     try {
       if (isEditMode) {

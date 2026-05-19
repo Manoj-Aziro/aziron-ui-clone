@@ -71,6 +71,7 @@ import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import {
   toTrimmedString,
@@ -192,6 +193,8 @@ const buildProjectPayload = (formData) => {
 export default function Projects() {
   const { t } = useTranslation(['invoice-projects', 'invoice-common']);
   const dispatch = useDispatch();
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const {
     projects,
     allProjects,
@@ -363,6 +366,11 @@ export default function Projects() {
   };
 
   const handleCreate = () => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     openCreate();
     form.reset(PROJECT_DEFAULT_VALUES);
     setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
@@ -373,6 +381,10 @@ export default function Projects() {
 
   const handleEdit = useCallback(
     (project) => {
+      if (!userIsArAdmin) {
+        toast.error(t('messages.unauthorized'));
+        return;
+      }
       const projectIsGstApplicable = Boolean(project.gst_applicable);
       openEdit(project);
       form.reset({
@@ -402,10 +414,15 @@ export default function Projects() {
       setIsProjectCodeManuallyEdited(Boolean(project.project_code));
       setProjectCodeSuffix(createRandomCodeToken(4));
     },
-    [form, openEdit]
+    [form, openEdit, userIsArAdmin, t]
   );
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     try {
       const payload = buildProjectPayload(data);
 
@@ -509,17 +526,21 @@ export default function Projects() {
         </span>
       ),
     }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) => (
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-            <Edit className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
-    }),
+    ...(userIsArAdmin
+      ? [
+          columnHelper.display({
+            id: 'actions',
+            header: 'Actions',
+            cell: (props) => (
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                  <Edit className="h-4 w-4" />
+                </Button>
+              </div>
+            ),
+          }),
+        ]
+      : []),
   ];
 
   const tableData = filteredProjects;
@@ -578,10 +599,12 @@ export default function Projects() {
         description={t('projects.subtitle')}
         actions={
           <>
-            <Button variant="outline" onClick={handleCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              {t('projects.addButton')}
-            </Button>
+            {userIsArAdmin && (
+              <Button variant="outline" onClick={handleCreate}>
+                <Plus className="mr-2 h-4 w-4" />
+                {t('projects.addButton')}
+              </Button>
+            )}
             <Button variant="outline" onClick={handleExportProjectsCsv} disabled={exportCsvLoading}>
               {exportCsvLoading ? (
                 <>
@@ -647,9 +670,9 @@ export default function Projects() {
               <Button variant="outline" onClick={() => setProjectSearch('')}>
                 {t('projects.clearSearch')}
               </Button>
-            ) : (
+            ) : userIsArAdmin ? (
               <Button onClick={handleCreate}>{t('projects.addButton')}</Button>
-            )}
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (
@@ -684,7 +707,16 @@ export default function Projects() {
         </div>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && !userIsArAdmin) {
+            toast.error(t('messages.unauthorized'));
+            return;
+          }
+          setIsDialogOpen(nextOpen);
+        }}
+      >
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>

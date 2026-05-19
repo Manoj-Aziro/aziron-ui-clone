@@ -18,6 +18,10 @@ export const ROUTE_BREADCRUMBS = [
     path: '/flows/:flowId',
     breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }],
   },
+  {
+    path: '/marketplace',
+    breadcrumbs: [{ title: 'Marketplace' }],
+  },
 
   // Dashboard conversation
   // {

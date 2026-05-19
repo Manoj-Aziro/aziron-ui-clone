@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
+import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
@@ -31,6 +31,7 @@ const ResourcesPage = lazy(() => import('@/pages/Resources'));
 const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
+const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -83,6 +84,21 @@ function RequireFinance() {
 
   if (!isFinanceUser(user)) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireArAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isArAdmin(user)) {
+    return <Navigate to="/invoices/list" replace />;
   }
 
   return <Outlet />;
@@ -199,6 +215,7 @@ function App() {
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
+                <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
@@ -241,8 +258,10 @@ function App() {
                   {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
                   <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
                   <Route path="list" element={<InvoiceListPage />} />
-                  <Route path="create" element={<InvoiceCreatePage />} />
-                  <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
+                  <Route element={<RequireArAdmin />}>
+                    <Route path="create" element={<InvoiceCreatePage />} />
+                    <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
+                  </Route>
                   <Route path=":invoiceId" element={<InvoiceDetailPage />} />
                 </Route>
                 <Route path="invoice-customers">
