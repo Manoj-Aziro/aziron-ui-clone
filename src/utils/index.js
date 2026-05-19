@@ -202,7 +202,7 @@ export const validateFile = (file, options = {}) => {
 
 export function logIfNotProd(genericMsg, errMsg) {
   let msg = genericMsg;
-  if (import.meta.env.VITE_ENV !== ENV_VALUE) {
+  if (import.meta.env.VITE_ENV === ENV_VALUE) {
     msg = errMsg || 'No msg provided';
     console.error(msg);
   }
