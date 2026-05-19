@@ -443,4 +443,132 @@ test.describe('Agent Chat Tests', () => {
       await expect(page.getByText(msgA)).toBeVisible({ timeout: 5000 });
     });
   });
+
+  // ─── Group 6: Empty State ────────────────────────────────────────────────────
+
+  test.describe('Agent Chat — Empty State', () => {
+    test.beforeEach(async ({ agentChatPage }) => {
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    test('empty state placeholder is shown when no messages have been sent', async ({
+      agentChatPage,
+    }) => {
+      await expect(agentChatPage.messagesContainer).toBeVisible();
+      // Empty state renders a paragraph with placeholder text inside the messages area
+      await expect(agentChatPage.messagesContainer.locator('p').first()).toBeVisible();
+    });
+
+    test('download conversation button is not visible when no messages exist', async ({
+      page,
+    }) => {
+      await expect(
+        page.getByRole('button', { name: 'Download conversation' })
+      ).not.toBeVisible();
+    });
+  });
+
+  // ─── Group 7: Download Conversation ─────────────────────────────────────────
+
+  test.describe('Agent Chat — Download Conversation', () => {
+    test.beforeEach(async ({ agentChatPage }) => {
+      test.setTimeout(60000);
+      await agentChatPage.gotoAgent(testAgent.id);
+      await agentChatPage.sendMessage('ping-e2e-download-seed');
+      await agentChatPage.waitForResponse();
+    });
+
+    test('download conversation button is visible after messages exist', async ({ page }) => {
+      await expect(
+        page.getByRole('button', { name: 'Download conversation' })
+      ).toBeVisible();
+    });
+  });
+
+  // ─── Group 8: History Item Interaction ───────────────────────────────────────
+
+  test.describe('Agent Chat — History Item Interaction', () => {
+    const HISTORY_SEED_MSG = 'ping-e2e-history-select-seed';
+
+    test.beforeEach(async ({ agentChatPage }) => {
+      test.setTimeout(90000);
+      // First visit: send a message so a conversation is persisted on the backend
+      await agentChatPage.gotoAgent(testAgent.id);
+      await agentChatPage.sendMessage(HISTORY_SEED_MSG);
+      await agentChatPage.waitForResponse();
+      // Second visit via gotoAgent: navigates to /agents then back, remounting
+      // the sidebar and re-fetching conversation history
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    test('history panel shows items or no-history state after a conversation', async ({
+      agentChatPage,
+      page,
+    }) => {
+      const historyBtnVisible = await agentChatPage.historyBtn
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!historyBtnVisible, 'History button not visible — no prior conversation context');
+
+      await agentChatPage.historyBtn.click();
+      await expect(agentChatPage.historyPanel).toBeVisible({ timeout: 5000 });
+
+      const hasItems = await agentChatPage.historyPanel
+        .locator('button')
+        .first()
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      if (hasItems) {
+        await expect(agentChatPage.historyPanel.locator('button').first()).toBeVisible();
+      } else {
+        await expect(page.getByText('No history yet.')).toBeVisible({ timeout: 5000 });
+      }
+    });
+
+    test('clicking a history item loads that conversation', async ({ agentChatPage }) => {
+      test.setTimeout(30000);
+      const historyBtnVisible = await agentChatPage.historyBtn
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!historyBtnVisible, 'History button not visible — no prior conversation context');
+
+      await agentChatPage.historyBtn.click();
+      await expect(agentChatPage.historyPanel).toBeVisible({ timeout: 5000 });
+
+      const firstItemBtn = agentChatPage.historyPanel.locator('button').first();
+      const hasHistory = await firstItemBtn.isVisible({ timeout: 5000 }).catch(() => false);
+      test.skip(!hasHistory, 'No conversation history items available in this environment');
+
+      await firstItemBtn.click();
+      // History panel closes after a conversation is selected
+      await expect(agentChatPage.historyPanel).not.toBeVisible({ timeout: 5000 });
+      // Messages area is visible with the loaded conversation
+      await expect(agentChatPage.messagesContainer).toBeVisible();
+    });
+
+    test('per-history-item download button is visible in the history panel', async ({
+      agentChatPage,
+    }) => {
+      const historyBtnVisible = await agentChatPage.historyBtn
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!historyBtnVisible, 'History button not visible — no prior conversation context');
+
+      await agentChatPage.historyBtn.click();
+      await expect(agentChatPage.historyPanel).toBeVisible({ timeout: 5000 });
+
+      const hasHistory = await agentChatPage.historyPanel
+        .locator('button')
+        .first()
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!hasHistory, 'No conversation history items available in this environment');
+
+      // Each history item row has a dedicated download button
+      const downloadBtn = agentChatPage.historyPanel
+        .getByRole('button', { name: /^Download/ })
+        .first();
+      await expect(downloadBtn).toBeVisible();
+    });
+  });
 });

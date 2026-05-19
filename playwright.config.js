@@ -63,6 +63,10 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
-    reuseExistingServer: true, // reuse the already-running Vite server
+    // Coverage runs must start a fresh server so VITE_E2E_COVERAGE=true is inherited
+    // from the parent process. Reusing a running uninstrumented server silently
+    // produces zero coverage — window.__coverage__ is undefined in every test.
+    // Stop any running 'npm run dev' before running coverage commands.
+    reuseExistingServer: process.env.VITE_E2E_COVERAGE !== 'true',
   },
 });

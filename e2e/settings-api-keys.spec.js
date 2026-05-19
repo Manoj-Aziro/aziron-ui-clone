@@ -155,3 +155,81 @@ test.describe('Settings — API Keys — Actions (adaptive)', () => {
     await expect(page.getByText(firstKeyName).first()).toBeVisible({ timeout: 10000 });
   });
 });
+
+// ─── Create Form — Field Interactions ────────────────────────────────────────
+//
+// These tests target uncovered code paths in CreateApiKeyCard.jsx:
+//   • fetchProviders useEffect → SelectContent rendering (provider options)
+//   • toggleApiKeyVisibility → eye-button click
+//   • handleKeyDown → blocks regular typing in the provider API key field
+//   • handleFieldChange → filling the name / description inputs
+//   • Initial validation status render ("Waiting for validation")
+
+test.describe('Settings — API Keys — Create Form Interactions', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/settings/api-keys/create');
+    await expect(page.locator('#api-key-name')).toBeVisible({ timeout: 10000 });
+  });
+
+  test('validation status shows "Waiting for validation" on initial load', async ({ page }) => {
+    await expect(page.getByText(/waiting for validation/i)).toBeVisible({ timeout: 5000 });
+  });
+
+  test('provider select opens and renders a listbox', async ({ page }) => {
+    const trigger = page.locator('#ai-provider');
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    // Radix SelectContent mounts as a portal with role="dialog" (not "listbox") in Chromium
+    await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('provider API key input defaults to password type', async ({ page }) => {
+    await expect(page.locator('#provider-api-key')).toHaveAttribute('type', 'password');
+  });
+
+  test('eye button is visible with "Show API key" label on initial load', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Show API key' })).toBeVisible();
+  });
+
+  test('clicking eye button toggles provider API key visibility', async ({ page }) => {
+    const showBtn = page.getByRole('button', { name: 'Show API key' });
+    await showBtn.click();
+    // Input flips to text type and button label flips
+    await expect(page.locator('#provider-api-key')).toHaveAttribute('type', 'text');
+    await expect(page.getByRole('button', { name: 'Hide API key' })).toBeVisible();
+    // Toggle back to hidden
+    await page.getByRole('button', { name: 'Hide API key' }).click();
+    await expect(page.locator('#provider-api-key')).toHaveAttribute('type', 'password');
+  });
+
+  test('regular typing in provider API key field is blocked by handleKeyDown', async ({
+    page,
+  }) => {
+    const keyInput = page.locator('#provider-api-key');
+    await keyInput.click();
+    // handleKeyDown calls preventDefault for all non-navigation keys
+    await page.keyboard.type('sk-blocked-value');
+    await expect(keyInput).toHaveValue('');
+  });
+
+  test('filling API Key Name field updates the input value', async ({ page }) => {
+    const nameInput = page.locator('#api-key-name');
+    await nameInput.fill('E2E Coverage Test Key');
+    await expect(nameInput).toHaveValue('E2E Coverage Test Key');
+  });
+
+  test('filling description textarea updates its value', async ({ page }) => {
+    const descInput = page.locator('#api-key-description');
+    await descInput.fill('Created by automated E2E coverage test.');
+    await expect(descInput).toHaveValue('Created by automated E2E coverage test.');
+  });
+
+  test('submit button remains disabled when name is filled but key not validated', async ({
+    page,
+  }) => {
+    await page.locator('#api-key-name').fill('Some Key Name');
+    // Button requires hasValidatedKey (validationStatus === "success") — still disabled
+    const submitBtn = page.getByRole('button', { name: /^create api key$/i }).last();
+    await expect(submitBtn).toBeDisabled();
+  });
+});
