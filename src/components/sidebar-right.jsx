@@ -69,12 +69,21 @@ export function SidebarRight({
   }, [selectedNode]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
+  const lgBorderClass =
+    panelDock === 'left'
+      ? 'lg:border-r'
+      : panelDock === 'top'
+      ? 'lg:border-b'
+      : panelDock === 'bottom'
+      ? 'lg:border-t'
+      : 'lg:border-l';
 
   return (
     <Sidebar
       collapsible="none"
       className={cn(
-        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg transition-colors duration-200 ease-out motion-reduce:transition-none lg:top-0 lg:z-auto lg:border-l lg:shadow-none',
+        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg transition-colors duration-200 ease-out motion-reduce:transition-none lg:top-0 lg:z-auto lg:shadow-none',
+        lgBorderClass,
         isExpanded ? 'bg-background' : 'lg:bg-card',
         panelDock === 'top' ? 'lg:static' : 'lg:relative',
         className
@@ -138,14 +147,14 @@ export function SidebarRight({
 
       {/* Content with tabs */}
       {!showHeader || showExecuteTab ? (
-        <>
+        <div className="flex h-full flex-col">
           <Tabs
             value={resolvedActiveTab}
             onValueChange={(val) => {
               setInternalTab(val);
               onActiveTabChange?.(val);
             }}
-            className="flex h-full flex-col overflow-hidden"
+            className="flex-1 flex flex-col overflow-hidden"
           >
             {/* Tabs header */}
             <div className="flex-shrink-0 pt-1 z-[1]">
@@ -211,8 +220,10 @@ export function SidebarRight({
               )}
             </div>
           </Tabs>
-          <PanelDockSelector />
-        </>
+          <div className="flex-shrink-0">
+            <PanelDockSelector />
+          </div>
+        </div>
       ) : (
         <div className="flex-1 overflow-auto">{children}</div>
       )}

@@ -173,7 +173,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         className
       )}
       minSize={isVertical ? '60%' : isFullWidth ? '100%' : '30%'}
-      maxSize={isVertical ? '80%' : isFullWidth ? '100%' : '30%'}
+      maxSize={isVertical ? '80%' : isFullWidth ? '100%' : '50%'}
       {...props}
     >
       {children}
