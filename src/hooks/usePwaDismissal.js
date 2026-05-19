@@ -43,7 +43,6 @@ export function usePwaDismissal() {
   const { data, isPending, isError } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: getDismissalState,
-    initialData: DEFAULT_STATE,
   });
 
   /**
@@ -115,7 +114,7 @@ export function usePwaDismissal() {
   return {
     dismissedAt: data?.dismissedAt ?? DEFAULT_STATE.dismissedAt,
     permanentlyDismissed: data?.permanentlyDismissed ?? DEFAULT_STATE.permanentlyDismissed,
-    isPending,
+    isLoading: isPending,
     isError,
     dismissTemporarily: dismissTemporarilyMutation.mutateAsync,
     dismissPermanently: dismissPermanentlyMutation.mutateAsync,
