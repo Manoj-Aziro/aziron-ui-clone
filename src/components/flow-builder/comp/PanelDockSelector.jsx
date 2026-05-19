@@ -22,16 +22,16 @@ const DOCK_OPTIONS = [
     label: 'Sidebar left',
     icon: PanelLeft,
   },
-  // {
-  //   id: 'top',
-  //   label: 'Sidebar top',
-  //   icon: PanelTop,
-  // },
-  // {
-  //   id: 'bottom',
-  //   label: 'Sidebar bottom',
-  //   icon: PanelBottom,
-  // },
+  {
+    id: 'top',
+    label: 'Sidebar top',
+    icon: PanelTop,
+  },
+  {
+    id: 'bottom',
+    label: 'Sidebar bottom',
+    icon: PanelBottom,
+  },
 ];
 
 /* -------------------------------------------------------------------------- */

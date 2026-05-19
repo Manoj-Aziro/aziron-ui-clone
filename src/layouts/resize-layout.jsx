@@ -142,7 +142,7 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '30%' : isFullWidth ? '0%' : '30%'}
+      minSize={isVertical ? '20%' : isFullWidth ? '0%' : '30%'}
       {...props}
     >
       {children}
@@ -173,7 +173,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         className
       )}
       minSize={isVertical ? '50%' : isFullWidth ? '100%' : '30%'}
-      maxSize={isFullWidth ? '100%' : '50%'}
+      maxSize={isFullWidth ? '100%' : isVertical ? '80%' : '30%'}
       {...props}
     >
       {children}
