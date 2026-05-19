@@ -62,6 +62,7 @@ const EnrollmentPage = lazy(() => import('@/pages/insurance/Enrollment'));
 const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
 const ReportsAndExportsPage = lazy(() => import('@/pages/insurance/ReportsAndExports'));
 const FinancialInsightsPage = lazy(() => import('@/pages/insurance/FinancialInsights'));
+const CyclePage = lazy(() => import('@/pages/insurance/Cycle'));
 
 const handleGlobalAppError = (error) => {
   recoverFromChunkLoadError(error).catch(() => {
@@ -273,6 +274,7 @@ function App() {
               <Route path="insurance" element={<InsuranceLayout />}>
                 <Route index element={<EnrollmentPage />} />
                 <Route path="overview" element={<OverviewPage />} />
+                <Route path="cycle" element={<CyclePage />} />
                 <Route path="reports-and-exports" element={<ReportsAndExportsPage />} />
                 <Route path="financial-insights" element={<FinancialInsightsPage />} />
               </Route>

@@ -3,7 +3,7 @@ import InsuranceHeader from './InsuranceHeader';
 
 export default function InsuranceLayout() {
   return (
-    <section className="p-2 lg:px-44 lg:pt-4">
+    <section className="p-2 lg:px-4 lg:pt-4">
       <header>
         <InsuranceHeader />
       </header>
