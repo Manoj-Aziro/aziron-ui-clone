@@ -31,6 +31,38 @@ const mockUserAgent = (userAgent) => {
     configurable: true,
     value: userAgent,
   });
+
+  // Also set platform for iOS detection
+  if (/iphone|ipad|ipod/i.test(userAgent)) {
+    const platform = /ipad/i.test(userAgent) ? 'iPad' : 'iPhone';
+    Object.defineProperty(window.navigator, 'platform', {
+      configurable: true,
+      value: platform,
+    });
+    Object.defineProperty(window.navigator, 'maxTouchPoints', {
+      configurable: true,
+      value: 5,
+    });
+  } else if (/android/i.test(userAgent)) {
+    Object.defineProperty(window.navigator, 'platform', {
+      configurable: true,
+      value: 'Linux',
+    });
+    Object.defineProperty(window.navigator, 'maxTouchPoints', {
+      configurable: true,
+      value: 5,
+    });
+  } else {
+    // Desktop
+    Object.defineProperty(window.navigator, 'platform', {
+      configurable: true,
+      value: 'Win32',
+    });
+    Object.defineProperty(window.navigator, 'maxTouchPoints', {
+      configurable: true,
+      value: 0,
+    });
+  }
 };
 
 const mockMatchMedia = (matches = false) => {
@@ -71,8 +103,9 @@ describe('PwaInstallPrompt', () => {
     vi.clearAllMocks();
 
     // Default: not dismissed, not loading, not installed, desktop user agent
+    // dismissedAt must be > 30 days ago for prompt to show (0 means just now, so use 1ms after epoch)
     mockUsePwaDismissal.mockReturnValue({
-      dismissedAt: 0,
+      dismissedAt: 1,
       permanentlyDismissed: false,
       isLoading: false,
       dismissTemporarily: mockDismissTemporarily,
@@ -88,7 +121,7 @@ describe('PwaInstallPrompt', () => {
   describe('Rendering behavior', () => {
     it('does not render when loading from IndexedDB', () => {
       mockUsePwaDismissal.mockReturnValue({
-        dismissedAt: 0,
+        dismissedAt: 1,
         permanentlyDismissed: false,
         isLoading: true,
         dismissTemporarily: mockDismissTemporarily,
@@ -104,7 +137,7 @@ describe('PwaInstallPrompt', () => {
 
     it('does not render when permanently dismissed', () => {
       mockUsePwaDismissal.mockReturnValue({
-        dismissedAt: 0,
+        dismissedAt: 1,
         permanentlyDismissed: true,
         isLoading: false,
         dismissTemporarily: mockDismissTemporarily,
@@ -156,7 +189,7 @@ describe('PwaInstallPrompt', () => {
 
     it('renders when no dismissal state exists', async () => {
       mockUsePwaDismissal.mockReturnValue({
-        dismissedAt: 0,
+        dismissedAt: 1,
         permanentlyDismissed: false,
         isLoading: false,
         dismissTemporarily: mockDismissTemporarily,
@@ -178,7 +211,7 @@ describe('PwaInstallPrompt', () => {
       mockMatchMedia(true); // display-mode: standalone matches
 
       mockUsePwaDismissal.mockReturnValue({
-        dismissedAt: 0,
+        dismissedAt: 1,
         permanentlyDismissed: false,
         isLoading: false,
         dismissTemporarily: mockDismissTemporarily,
@@ -416,23 +449,20 @@ describe('PwaInstallPrompt', () => {
     }, 10000);
 
     it('resumes auto-dismiss timer when mouse leaves', async () => {
-      vi.useFakeTimers();
-
-      // const user = userEvent.setup();
-      // renderWithQueryClient(<PwaInstallPrompt />);
-
-      // act(() => {
-      //   window.dispatchEvent(createBeforeInstallPromptEvent());
-      // });
+      vi.useFakeTimers({ shouldAdvanceTime: true });
 
       const user = userEvent.setup({
         advanceTimers: vi.advanceTimersByTime,
       });
 
-      // const prompt = await screen.findByText('Install Aziron app');
-      // const container = prompt.closest('div');
       try {
         renderWithQueryClient(<PwaInstallPrompt />);
+
+        // Allow useEffect to register listeners before using fake timers exclusively
+        await act(async () => {
+          vi.advanceTimersByTime(10);
+          await Promise.resolve();
+        });
 
         act(() => {
           window.dispatchEvent(createBeforeInstallPromptEvent());
@@ -468,6 +498,11 @@ describe('PwaInstallPrompt', () => {
     it('clears dismissal state and shows success toast when app is installed', async () => {
       renderWithQueryClient(<PwaInstallPrompt />);
 
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
       // Trigger beforeinstallprompt to show the prompt
       act(() => {
         window.dispatchEvent(createBeforeInstallPromptEvent());
@@ -489,6 +524,11 @@ describe('PwaInstallPrompt', () => {
 
     it('hides prompt after app is installed', async () => {
       const { rerender } = renderWithQueryClient(<PwaInstallPrompt />);
+
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
 
       // Trigger beforeinstallprompt to show the prompt
       act(() => {
@@ -521,6 +561,11 @@ describe('PwaInstallPrompt', () => {
 
       renderWithQueryClient(<PwaInstallPrompt />);
 
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
       act(() => {
         window.dispatchEvent(createBeforeInstallPromptEvent());
       });
@@ -545,6 +590,11 @@ describe('PwaInstallPrompt', () => {
       const user = userEvent.setup();
 
       renderWithQueryClient(<PwaInstallPrompt />);
+
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
 
       act(() => {
         window.dispatchEvent(createBeforeInstallPromptEvent());
@@ -571,6 +621,11 @@ describe('PwaInstallPrompt', () => {
 
       renderWithQueryClient(<PwaInstallPrompt />);
 
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
       act(() => {
         window.dispatchEvent(createBeforeInstallPromptEvent());
       });
@@ -592,6 +647,11 @@ describe('PwaInstallPrompt', () => {
     it('shows Maybe later button for native install prompt', async () => {
       renderWithQueryClient(<PwaInstallPrompt />);
 
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
       act(() => {
         window.dispatchEvent(createBeforeInstallPromptEvent());
       });
@@ -609,6 +669,11 @@ describe('PwaInstallPrompt', () => {
       );
 
       renderWithQueryClient(<PwaInstallPrompt />);
+
+      // Wait for component to render
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
 
       expect(
         await screen.findByText('Add Aziron to Home Screen', {}, { timeout: 3000 })
@@ -628,6 +693,11 @@ describe('PwaInstallPrompt', () => {
       });
 
       renderWithQueryClient(<PwaInstallPrompt />);
+
+      // Wait for useEffect to register event listeners
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
 
       const event = createBeforeInstallPromptEvent();
       event.prompt = vi.fn().mockReturnValue(promptPromise);
