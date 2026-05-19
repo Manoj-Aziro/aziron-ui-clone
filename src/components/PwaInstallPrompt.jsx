@@ -68,11 +68,7 @@ export function PwaInstallPrompt() {
       return false;
     }
 
-    if (permanentlyDismissed) {
-      return false;
-    }
-
-    return !dismissedAt || Date.now() - dismissedAt >= INSTALL_PROMPT_COOLDOWN_MS;
+    return !shouldRespectDismissal(permanentlyDismissed, dismissedAt);
   }, [dismissedAt, permanentlyDismissed, isInstalled, isLoading]);
 
   useEffect(() => {
@@ -91,8 +87,6 @@ export function PwaInstallPrompt() {
       clearDismissal();
       toast.success('Aziron installed successfully.');
     };
-
-    setIsInstalled(isStandaloneMode());
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
