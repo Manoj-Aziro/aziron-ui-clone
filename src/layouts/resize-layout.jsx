@@ -172,8 +172,8 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '50%' : isFullWidth ? '100%' : '30%'}
-      maxSize={isFullWidth ? '100%' : isVertical ? '80%' : '30%'}
+      minSize={isVertical ? '60%' : isFullWidth ? '100%' : '30%'}
+      maxSize={isVertical ? '80%' : isFullWidth ? '100%' : '30%'}
       {...props}
     >
       {children}
