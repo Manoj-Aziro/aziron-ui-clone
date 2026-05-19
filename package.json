@@ -164,7 +164,8 @@
     "reporter": [
       "html",
       "text",
-      "lcov"
+      "lcov",
+      "json-summary"
     ],
     "report-dir": "coverage/e2e",
     "temp-dir": ".nyc_output"
