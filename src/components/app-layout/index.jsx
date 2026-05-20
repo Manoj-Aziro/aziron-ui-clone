@@ -125,8 +125,7 @@ export function AppLayout({ children }) {
   const canKeepSidebarOpen =
     pathname.startsWith('/agents') ||
     pathname.startsWith('/flows') ||
-    pathname.startsWith('/create-flow') ||
-    pathname.startsWith('/marketplace');
+    pathname.startsWith('/create-flow');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
 

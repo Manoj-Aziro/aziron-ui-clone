@@ -7,11 +7,6 @@ import Marketplace from '../Marketplace';
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  sidebarState: {
-    selectedAgent: null,
-    selectAgent: vi.fn(),
-    clearAgentSelection: vi.fn(),
-  },
   getMarketplaceAssets: vi.fn(),
   forkMarketplaceAgent: vi.fn(),
   forkMarketplaceFlow: vi.fn(),
@@ -33,34 +28,6 @@ vi.mock('@/services/apiService', () => ({
   getMarketplaceAssets: (...args) => mocks.getMarketplaceAssets(...args),
   forkMarketplaceAgent: (...args) => mocks.forkMarketplaceAgent(...args),
   forkMarketplaceFlow: (...args) => mocks.forkMarketplaceFlow(...args),
-}));
-
-vi.mock('@/components/app-layout/useAgentSidebar', () => ({
-  useAgentSidebar: () => mocks.sidebarState,
-}));
-
-vi.mock('@/components/agent/AgentChatSidebar', () => ({
-  default: ({ agent, onClose }) => (
-    <div>
-      <div data-testid="marketplace-chat-sidebar">Sidebar:{agent?.name}</div>
-      <button onClick={onClose}>CloseSidebar</button>
-    </div>
-  ),
-}));
-
-vi.mock('@/layouts/resize-layout', () => {
-  const ResizableLayout = ({ children }) => <div>{children}</div>;
-  const LeftPanel = ({ children }) => <div>{children}</div>;
-  const RightPanel = ({ children }) => <div>{children}</div>;
-
-  ResizableLayout.LeftPanel = LeftPanel;
-  ResizableLayout.RightPanel = RightPanel;
-
-  return { ResizableLayout };
-});
-
-vi.mock('@/components/stick-to-bottom', () => ({
-  default: ({ children }) => <div>{children}</div>,
 }));
 
 vi.mock('sonner', () => {
@@ -110,11 +77,6 @@ describe('Marketplace page', () => {
   beforeEach(() => {
     vi.useRealTimers();
     mocks.navigate.mockReset();
-    mocks.sidebarState = {
-      selectedAgent: null,
-      selectAgent: vi.fn(),
-      clearAgentSelection: vi.fn(),
-    };
     mocks.getMarketplaceAssets.mockReset();
     mocks.forkMarketplaceAgent.mockReset();
     mocks.forkMarketplaceFlow.mockReset();
@@ -232,30 +194,6 @@ describe('Marketplace page', () => {
     await user.click(screen.getByRole('button', { name: 'Clone Now' }));
 
     expect(mocks.toast).toHaveBeenCalledWith('Yet to implement. Please check back later.');
-  });
-
-  it('opens agent chat sidebar when marketplace agent card is selected', async () => {
-    const user = userEvent.setup();
-    renderMarketplace('/marketplace?only=agent');
-
-    await waitFor(() => {
-      expect(screen.getByText('Agent One')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
-
-    expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'a-1', name: 'Agent One' })
-    );
-  });
-
-  it('renders chat sidebar when a marketplace agent is selected', async () => {
-    mocks.sidebarState.selectedAgent = { id: 'a-1', name: 'Agent One' };
-    renderMarketplace('/marketplace?only=agent');
-
-    await waitFor(() => {
-      expect(screen.getByTestId('marketplace-chat-sidebar')).toHaveTextContent('Sidebar:Agent One');
-    });
   });
 
   it('focuses search input on slash key press', async () => {
