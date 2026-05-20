@@ -3,12 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
+import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
-import { ENV_VALUE, DISABLE_FEATURES } from '@/constants';
+import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
+import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -32,6 +33,7 @@ const ResourcesPage = lazy(() => import('@/pages/Resources'));
 const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
+const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -58,11 +60,9 @@ const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/Custome
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
 
 //Insurance Pages
-const EnrollmentPage = lazy(() => import('@/pages/insurance/Enrollment'));
 const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
-const ReportsAndExportsPage = lazy(() => import('@/pages/insurance/ReportsAndExports'));
 const FinancialInsightsPage = lazy(() => import('@/pages/insurance/FinancialInsights'));
-const CyclePage = lazy(() => import('@/pages/insurance/Cycle'));
+const ConfigurationPage = lazy(() => import('@/pages/insurance/Configuration'));
 
 const handleGlobalAppError = (error) => {
   recoverFromChunkLoadError(error).catch(() => {
@@ -91,6 +91,21 @@ function RequireFinance() {
 
   if (!isFinanceUser(user)) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireArAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isArAdmin(user)) {
+    return <Navigate to="/invoices/list" replace />;
   }
 
   return <Outlet />;
@@ -208,6 +223,7 @@ function App() {
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
+                <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
@@ -219,6 +235,7 @@ function App() {
                 <Route element={<RequireFeature featureKey="workspace" />}>
                   <Route path="workspace" element={<WorkspacePage />} />
                 </Route>
+
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
@@ -250,8 +267,10 @@ function App() {
                   {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
                   <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
                   <Route path="list" element={<InvoiceListPage />} />
-                  <Route path="create" element={<InvoiceCreatePage />} />
-                  <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
+                  <Route element={<RequireArAdmin />}>
+                    <Route path="create" element={<InvoiceCreatePage />} />
+                    <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
+                  </Route>
                   <Route path=":invoiceId" element={<InvoiceDetailPage />} />
                 </Route>
                 <Route path="invoice-customers">
@@ -270,14 +289,15 @@ function App() {
               </Route>
             </Route>
 
-            <Route path="/" element={<AppLayout />}>
-              <Route path="insurance" element={<InsuranceLayout />}>
-                <Route index element={<EnrollmentPage />} />
-                <Route path="overview" element={<OverviewPage />} />
-                <Route path="cycle" element={<CyclePage />} />
-                <Route path="reports-and-exports" element={<ReportsAndExportsPage />} />
-                <Route path="financial-insights" element={<FinancialInsightsPage />} />
+            <Route path={INSURANCE}>
+              <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
+
+              <Route element={<InsuranceLayout />}>
+                <Route path={OVERVIEW} element={<OverviewPage />} />
+                <Route path={FINANCES} element={<FinancialInsightsPage />} />
               </Route>
+
+              <Route path={CONFIG} element={<ConfigurationPage />} />
             </Route>
           </Routes>
         </Suspense>
@@ -287,5 +307,8 @@ function App() {
     </ErrorBoundary>
   );
 }
+
+const { INSURANCE } = ROOT_PAGES;
+const { FINANCES, OVERVIEW, CONFIG } = INSURANCE_PAGES;
 
 export default App;

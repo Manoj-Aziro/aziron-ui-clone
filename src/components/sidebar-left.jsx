@@ -14,6 +14,8 @@ import {
   Vault,
   Bot,
   BookText,
+  Store,
+  Shield,
 } from 'lucide-react';
 
 import {
@@ -40,7 +42,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
 
@@ -92,6 +93,12 @@ const DEFAULT_DATA = {
           url: '/flows',
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
+        },
+        {
+          title: 'Marketplace',
+          url: '/marketplace',
+          icon: Store,
+          description: 'Discover, search, and fork public agents and flows.',
         },
       ],
     },
@@ -188,6 +195,17 @@ const DEFAULT_DATA = {
         },
       ],
     },
+    {
+      label: 'ADMIN',
+      items: [
+        {
+          title: 'Insurance',
+          url: '/insurance/overview',
+          icon: Shield,
+          description: 'Manage insurance enrollment and financial insights.',
+        },
+      ],
+    },
   ],
   navSecondary: [
     {
@@ -269,6 +287,15 @@ export function SidebarLeft({ data, ...props }) {
             description: t(
               'navigation:sidebar.items.flows.description',
               'Create and manage your flows, run history and run issues'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
+            url: '/marketplace',
+            icon: Store,
+            description: t(
+              'navigation:sidebar.items.marketplace.description',
+              'Discover, search, and fork public agents and flows.'
             ),
           },
         ],
@@ -381,6 +408,20 @@ export function SidebarLeft({ data, ...props }) {
             url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
             icon: LifeBuoy,
             external: true,
+          },
+        ],
+      },
+      {
+        label: t('navigation:sidebar.groups.admin', 'ADMIN'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
+            url: '/insurance/overview',
+            icon: Shield,
+            description: t(
+              'navigation:sidebar.items.insurance.description',
+              'Manage insurance enrollment and financial insights.'
+            ),
           },
         ],
       },
@@ -526,7 +567,7 @@ export function SidebarLeft({ data, ...props }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
-        <SidebarRail />
+        {/* <SidebarRail /> */}
       </Sidebar>
       <ConfirmDialog
         open={showLogoutConfirm}

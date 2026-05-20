@@ -100,7 +100,7 @@ const appendSessionFlowEvents = (incomingFlowEvents) => {
 };
 
 /** Status badge shown next to "Logs" in the header */
-const StatusBadge = ({ flowStatus, durationSeconds }) => {
+const StatusBadge = ({ flowStatus, duration }) => {
   if (!flowStatus || flowStatus === 'idle') return null;
   const s = String(flowStatus).toLowerCase();
 
@@ -116,7 +116,7 @@ const StatusBadge = ({ flowStatus, durationSeconds }) => {
   if (s === 'completed' || s === 'success' || s === 'succeeded') {
     return (
       <span className="inline-flex h-5 items-center rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-medium leading-none text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/20 dark:text-emerald-300">
-        Done{durationSeconds ? ` ·${durationSeconds}s` : ''}
+        Done · {duration ? ` ${duration}` : ''}
       </span>
     );
   }
@@ -124,7 +124,7 @@ const StatusBadge = ({ flowStatus, durationSeconds }) => {
   if (s === 'failed' || s === 'error') {
     return (
       <span className="inline-flex h-5 items-center rounded-full border border-red-200 bg-red-50 px-1.5 text-[10px] font-medium leading-none text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
-        Failed{durationSeconds ? ` ·${durationSeconds}s` : ''}
+        Failed · {duration ? ` ${duration}` : ''}
       </span>
     );
   }
@@ -167,13 +167,30 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   const logsScrollRef = useRef(null);
 
   /** Returns seconds elapsed between first and last event timestamps */
-  const computeDurationSeconds = (events) => {
+  const computeDuration = (events) => {
     if (!Array.isArray(events) || events.length < 2) return null;
+
     const timestamps = events
       .map((e) => new Date(e.timestamp).getTime())
       .filter((t) => !Number.isNaN(t));
+
     if (timestamps.length < 2) return null;
-    return ((Math.max(...timestamps) - Math.min(...timestamps)) / 1000).toFixed(1);
+
+    const totalSeconds = Math.floor((Math.max(...timestamps) - Math.min(...timestamps)) / 1000);
+
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return `${hours}h ${minutes}m`;
+    }
+
+    if (minutes > 0) {
+      return `${minutes}m ${seconds}s`;
+    }
+
+    return `${seconds}s`;
   };
 
   const shortExecutionId = useMemo(() => {
@@ -181,7 +198,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
     return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
   }, [flowExecutionId]);
 
-  const durationSeconds = useMemo(() => computeDurationSeconds(flowEvents), [flowEvents]);
+  const duration = useMemo(() => computeDuration(flowEvents), [flowEvents]);
 
   const filnalizeStatus = isConversationLoading ? 'conversionLoading' : flowStatus;
   useEffect(() => {
@@ -244,7 +261,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
         {/* Right: status badge + conditional refresh */}
         <div className="flex items-center gap-2 shrink-0 justify-self-end">
-          <StatusBadge flowStatus={filnalizeStatus} durationSeconds={durationSeconds} />
+          <StatusBadge flowStatus={filnalizeStatus} duration={duration} />
           {activeView === 'history' && (
             <button
               type="button"
@@ -530,7 +547,7 @@ FlowExecutionDock.propTypes = {
       createdAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       startedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       completedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-      durationMs: PropTypes.number,
+      duration: PropTypes.oneOfType([PropTypes.number, PropTypes.oneOf([null])]),
     })
   ),
   flowEvents: PropTypes.arrayOf(

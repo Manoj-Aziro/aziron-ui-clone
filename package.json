@@ -15,6 +15,9 @@
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
+    "coverage:clean": "node --input-type=commonjs -e \"var f=require('fs');f.rmSync('.nyc_output',{recursive:true,force:true});f.rmSync('coverage/e2e',{recursive:true,force:true});\"",
+    "coverage:report": "nyc report",
+    "test:e2e:coverage": "npm run coverage:clean && cross-env VITE_E2E_COVERAGE=true playwright test && npm run coverage:report",
     "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
@@ -123,22 +126,48 @@
     "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.20",
     "baseline-browser-mapping": "^2.9.7",
+    "cross-env": "^7.0.3",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.26",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-report": "^3.0.1",
+    "istanbul-reports": "^3.2.0",
     "jscpd": "^4.0.8",
     "jsdom": "^27.4.0",
+    "nyc": "^18.0.0",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",
     "sharp": "^0.34.5",
     "sharp-ico": "^0.1.5",
     "tailwindcss": "^3.4.15",
     "vite": "^5.4.11",
+    "vite-plugin-istanbul": "^8.0.0",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.16",
     "workbox-window": "^7.4.0"
+  },
+  "nyc": {
+    "include": [
+      "src/**/*.js",
+      "src/**/*.jsx"
+    ],
+    "exclude": [
+      "**/*.spec.*",
+      "**/*.test.*",
+      "src/__tests__/**",
+      "src/test/**"
+    ],
+    "reporter": [
+      "html",
+      "text",
+      "lcov",
+      "json-summary"
+    ],
+    "report-dir": "coverage/e2e",
+    "temp-dir": ".nyc_output"
   }
 }

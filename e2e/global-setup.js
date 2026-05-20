@@ -61,7 +61,8 @@ setup('authenticate', async ({ page }) => {
     );
   }
 
-  await page.goto('/login');
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 15000 });
 
   await page.getByLabel('Email address').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);

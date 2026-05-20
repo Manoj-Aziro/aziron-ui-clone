@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-export function DatePicker({ value, onChange, placeholder = 'Pick a date', className }) {
+export function DatePicker({ value, onChange, placeholder = 'Pick a date', className, disabled }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -27,7 +27,7 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', class
           mode="single"
           selected={value}
           onSelect={onChange}
-          disabled={(date) => date > new Date()}
+          disabled={disabled || ((date) => date > new Date())}
           initialFocus
         />
       </PopoverContent>

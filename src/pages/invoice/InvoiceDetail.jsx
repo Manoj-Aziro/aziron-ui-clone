@@ -210,7 +210,15 @@ export default function InvoiceDetail() {
   const isUnlockDialog = lockDialogMode === 'unlock';
   const dialogTranslationKey = isUnlockDialog ? 'detail.unlock' : 'detail.lock';
 
+  const showUnauthorizedMessage = () => {
+    toast.error(t('messages.unauthorized'));
+  };
+
   const openLockDialog = (mode) => {
+    if (!userIsArAdmin) {
+      showUnauthorizedMessage();
+      return;
+    }
     setLockDialogMode(mode);
     setLockDialogOpen(true);
   };
@@ -226,6 +234,10 @@ export default function InvoiceDetail() {
 
   const handleInvoiceLockStateSubmit = async (event) => {
     event.preventDefault();
+    if (!userIsArAdmin) {
+      showUnauthorizedMessage();
+      return;
+    }
     if (!invoice?.id || !trimmedLockReason) return;
 
     setLockSubmitting(true);
@@ -274,6 +286,10 @@ export default function InvoiceDetail() {
   };
 
   const handleDeleteCreditNote = async () => {
+    if (!userIsArAdmin) {
+      showUnauthorizedMessage();
+      return;
+    }
     if (!deletingCreditNote) return;
     setDeleteCreditNoteLoading(true);
     try {

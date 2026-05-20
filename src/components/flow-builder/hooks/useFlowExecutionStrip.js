@@ -188,6 +188,7 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
 
   return {
     isFlowDone,
+    flowStatus,
     runningNodeId,
     runningNodeName,
     completedNodeCount,

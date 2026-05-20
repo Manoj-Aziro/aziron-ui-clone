@@ -37,6 +37,17 @@ export class AgentsPage {
   }
 
   /**
+   * Opens the three-dot options menu for the given agentId and clicks Delete.
+   * Does NOT confirm the dialog — the caller decides whether to confirm or cancel.
+   *
+   * @param {string} agentId
+   */
+  async clickDeleteForAgent(agentId) {
+    await this.page.getByTestId(`agent-options-${agentId}`).click();
+    await this.page.getByTestId(`agent-delete-${agentId}`).click();
+  }
+
+  /**
    * Navigates directly to the edit page for the given agent and waits until the
    * wizard's Next button is enabled.
    *

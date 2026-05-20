@@ -57,7 +57,8 @@
     "errorOccurred": "An error occurred",
     "tryAgain": "Please try again later",
     "signedOut": "Signed out successfully.",
-    "areYouSure": "Are you sure?"
+    "areYouSure": "Are you sure?",
+    "unauthorized": "You are not authorized to perform this action."
   },
   "validation": {
     "required": "This field is required",

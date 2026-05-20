@@ -597,7 +597,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
       typeof flowMetadata?.description === 'string'
         ? flowMetadata.description
         : sourceFlowClone?.description || '',
-    version: flowMetadata?.version || sourceFlowClone?.version || '1.0.0',
+    version: flowMetadata?.version || sourceFlowClone?.version || '1',
     start_node: startNodeId || sourceFlowClone?.start_node || sourceFlowClone?.startNode || '',
     nodes: serializedNodes,
     connections: serializedConnections,
@@ -936,7 +936,7 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     edges: reactFlowEdges,
     name: backendFlow.name || 'Imported Flow',
     description: backendFlow.description || '',
-    version: backendFlow.version || '1.0.0',
+    version: backendFlow.version || '1',
   };
 }
 
@@ -1095,7 +1095,7 @@ export function createDefaultFlow() {
     edges: [],
     name: 'New Flow',
     description: 'Start building your flow',
-    version: '1.0.0',
+    version: '1',
   };
 }
 
@@ -1535,7 +1535,7 @@ export function serializeFlow(nodes, edges, metadata = {}) {
     ...(metadata?.id ? { id: metadata.id } : {}),
     name: metadata.name || 'Untitled Flow',
     description: metadata.description || '',
-    version: metadata.version || '1.0.0',
+    version: metadata.version || '1',
     createdAt: metadata.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
 
@@ -1861,15 +1861,26 @@ export const getExecutionDurationMs = (execution) => {
     return null;
   }
 
-  const explicitDurationMs = Number(execution.durationMs);
-  if (Number.isFinite(explicitDurationMs) && explicitDurationMs >= 0) {
-    return explicitDurationMs;
+  const rawDurationMsValue = execution.durationMs ?? execution.duration_ms;
+  if (rawDurationMsValue !== null && rawDurationMsValue !== undefined) {
+    const rawDurationMs = Number(rawDurationMsValue);
+    if (Number.isFinite(rawDurationMs) && rawDurationMs >= 0) {
+      return rawDurationMs;
+    }
+  }
+  const rawDurationValue = execution.duration;
+  if (rawDurationValue !== null && rawDurationValue !== undefined) {
+    const rawDuration = Number(rawDurationValue);
+    if (Number.isFinite(rawDuration) && rawDuration >= 0) {
+      // API returns duration in nanoseconds; convert to milliseconds
+      return rawDuration / 1_000_000;
+    }
   }
 
-  const startedAtMs = execution.startedAt ? new Date(execution.startedAt).getTime() : Number.NaN;
-  const completedAtMs = execution.completedAt
-    ? new Date(execution.completedAt).getTime()
-    : Number.NaN;
+  const startedAtRaw = execution.started_at ?? execution.startedAt;
+  const completedAtRaw = execution.completed_at ?? execution.completedAt;
+  const startedAtMs = startedAtRaw ? new Date(startedAtRaw).getTime() : Number.NaN;
+  const completedAtMs = completedAtRaw ? new Date(completedAtRaw).getTime() : Number.NaN;
   if (
     Number.isFinite(startedAtMs) &&
     Number.isFinite(completedAtMs) &&
@@ -1916,7 +1927,7 @@ export const getTimeAgo = (date) => {
   const hours = minutes / 60;
 
   if (hours < 24) {
-    return `${hours.toFixed(1).replace('.0', '')}h ago`;
+    return `${Math.floor(hours)}h ago`;
   }
 
   const days = hours / 24;

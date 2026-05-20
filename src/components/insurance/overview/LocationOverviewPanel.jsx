@@ -1,0 +1,140 @@
+import { Card } from '@/components/ui/card';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList } from 'recharts';
+import { CHART, STATUS_STACK } from '../common/data';
+import LocationStatusTooltip from './LocationStatusTooltip';
+
+const data = [
+  { short: 'BLR', total: 142, completed: 98, pending: 34, missed: 10 },
+  { short: 'HYD', total: 89, completed: 72, pending: 12, missed: 5 },
+  { short: 'CHN', total: 64, completed: 45, pending: 15, missed: 4 },
+  { short: 'PUN', total: 53, completed: 38, pending: 10, missed: 5 },
+  { short: 'DEL', total: 41, completed: 30, pending: 7, missed: 4 },
+];
+
+export default function LocationOverviewPanel({
+  subtitle = 'Enrollment status and premium by location · Q1 2026 Batch',
+}) {
+  if (data.length === 0) {
+    return (
+      <Card hoverable={false} className="p-5 shadow-none">
+        <p className="text-[11px] font-semibold tracking-wide text-muted-foreground mb-1">
+          Location overview
+        </p>
+        <p className="text-xs text-muted-foreground mb-4">{subtitle}</p>
+        <p className="text-xs text-muted-foreground text-center py-6">
+          No employees match this filter.
+        </p>
+      </Card>
+    );
+  }
+
+  const chartHeight = Math.max(160, data.length * 48);
+  const maxTotal = Math.max(...data.map((d) => d.total), 1);
+  const chartData = data.map((d) => ({
+    ...d,
+    _trackTrail: Math.max(0, maxTotal - d.total),
+  }));
+
+  return (
+    <Card hoverable={false} className="p-5 shadow-none">
+      <div className="mb-4">
+        <p className="text-[11px] font-semibold tracking-wide text-muted-foreground">
+          Location overview
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
+      </div>
+
+      <ResponsiveContainer width="100%" height={chartHeight}>
+        <BarChart
+          data={chartData}
+          layout="vertical"
+          margin={{ top: 4, right: 40, left: 0, bottom: 4 }}
+          barSize={22}
+          barCategoryGap="32%"
+        >
+          <XAxis type="number" domain={[0, Math.ceil(maxTotal * 1.1)]} hide />
+          <YAxis
+            type="category"
+            dataKey="short"
+            width={38}
+            tick={{ fontSize: 10, fill: CHART.tick, fontWeight: 600 }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip
+            content={<LocationStatusTooltip />}
+            cursor={{ fill: 'var(--muted)', opacity: 0.35 }}
+          />
+          <Bar
+            dataKey="completed"
+            stackId="status"
+            fill={STATUS_STACK.completed.fill}
+            radius={[4, 0, 0, 4]}
+            background={{ fill: 'var(--muted)', radius: 4 }}
+          >
+            <LabelList dataKey="completed" content={<LocationSegmentLabel />} />
+          </Bar>
+          <Bar dataKey="pending" stackId="status" fill={STATUS_STACK.pending.fill}>
+            <LabelList dataKey="pending" content={<LocationSegmentLabel />} />
+          </Bar>
+          <Bar
+            dataKey="missed"
+            stackId="status"
+            fill={STATUS_STACK.missed.fill}
+            radius={[0, 4, 4, 0]}
+          >
+            <LabelList dataKey="missed" content={<LocationSegmentLabel />} />
+          </Bar>
+          <Bar dataKey="_trackTrail" stackId="status" fill="transparent" isAnimationActive={false}>
+            <LabelList dataKey="total" content={<LocationBarTotalLabel />} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+
+      <div className="flex flex-wrap gap-3 mt-3 mb-4">
+        {Object.entries(STATUS_STACK).map(([key, { label, fill }]) => (
+          <div key={key} className="flex items-center gap-1.5">
+            <span className="size-2 rounded-sm flex-shrink-0" style={{ backgroundColor: fill }} />
+            <span className="text-[10px] text-muted-foreground">{label}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function LocationBarTotalLabel({ x, y, width, height, value }) {
+  const total = Number(value);
+  if (!total) return null;
+  return (
+    <text
+      x={(x ?? 0) + (width ?? 0) + 8}
+      y={(y ?? 0) + (height ?? 0) / 2}
+      fill="var(--foreground)"
+      fontSize={11}
+      fontWeight={600}
+      dominantBaseline="middle"
+    >
+      {total}
+    </text>
+  );
+}
+
+function LocationSegmentLabel({ x, y, width, height, value, dataKey }) {
+  const count = Number(value);
+  if (!count || count < 2 || (width ?? 0) < 22) return null;
+  const fill = dataKey === 'pending' ? '#422006' : '#ffffff';
+  return (
+    <text
+      x={(x ?? 0) + (width ?? 0) / 2}
+      y={(y ?? 0) + (height ?? 0) / 2}
+      fill={fill}
+      fontSize={9}
+      fontWeight={600}
+      textAnchor="middle"
+      dominantBaseline="middle"
+    >
+      {count}
+    </text>
+  );
+}

@@ -50,7 +50,8 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
       return;
     }
-
+    const duration =
+      detailPayload?.duration ?? detailPayload?.durationMs ?? detailPayload?.duration_ms ?? null;
     const nextStatus =
       detailPayload.status ??
       detailPayload.flow_status ??
@@ -76,6 +77,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
                     ? { status: String(nextStatus) }
                     : {}),
                   ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
+                  ...(duration !== undefined && duration !== null ? { duration } : {}),
                 }
           )
         : [
@@ -85,6 +87,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
               status:
                 nextStatus !== undefined && nextStatus !== null ? String(nextStatus) : 'running',
               createdAt: nextCreatedAt || new Date().toISOString(),
+              duration: duration,
             },
             ...currentExecutionHistory,
           ]

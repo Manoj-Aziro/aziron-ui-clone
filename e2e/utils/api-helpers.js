@@ -26,3 +26,79 @@ export function readAuthToken() {
 export const BACKEND_BASE_URL = (
   process.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080'
 ).replace(/\/+$/, '');
+
+/** @type {Record<string, string>} */
+export const PROVIDER_TOKEN_DEFAULTS = {
+  anthropic: 'anthropic-token-1',
+  openai: 'openai-token-1',
+};
+
+/**
+ * Calls the discovery endpoint and returns the first available provider and model.
+ * Falls back to openai/gpt-4o if the endpoint is unreachable.
+ *
+ * @param {import('@playwright/test').APIRequestContext} context
+ * @param {string} token
+ * @returns {Promise<{ provider: string, model: string }>}
+ */
+export async function discoverFirstProviderAndModel(context, token) {
+  let provider = 'openai';
+  let model = 'gpt-4o';
+  const res = await context.request
+    .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 10000,
+    })
+    .catch(() => null);
+  if (res?.ok()) {
+    const discovery = await res.json();
+    const data = discovery?.data?.data ?? discovery?.data ?? {};
+    const firstProvider = Object.keys(data)[0];
+    if (firstProvider) {
+      provider = firstProvider;
+      const modelList = data[firstProvider]?.[0]?.models ?? [];
+      if (modelList.length > 0) model = modelList[0];
+    }
+  }
+  return { provider, model };
+}
+
+/**
+ * Creates a test agent via the API, handling 409 conflicts by deleting the stale
+ * agent (matched by name) and retrying once.
+ *
+ * @param {import('@playwright/test').APIRequestContext} context
+ * @param {string} token
+ * @param {Record<string, any>} agentData - must include at least `name`
+ * @returns {Promise<{ id: string, name: string }>}
+ */
+export async function createTestAgent(context, token, agentData) {
+  let res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: agentData,
+  });
+
+  if (res.status() === 409) {
+    const listRes = await context.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (listRes.ok()) {
+      const listBody = await listRes.json();
+      const agents = /** @type {any[]} */ (Array.isArray(listBody) ? listBody : (listBody.data ?? []));
+      const stale = agents.find((a) => a.name === agentData.name);
+      if (stale?.id) {
+        await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${stale.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    }
+    res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: agentData,
+    });
+  }
+
+  if (!res.ok()) throw new Error(`Agent creation failed: ${res.status()}: ${await res.text()}`);
+  const body = await res.json();
+  return body.data ?? body;
+}

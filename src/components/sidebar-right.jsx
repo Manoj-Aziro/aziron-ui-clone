@@ -75,7 +75,7 @@ export function SidebarRight({
       collapsible="none"
       className={cn(
         'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg transition-colors duration-200 ease-out motion-reduce:transition-none lg:relative lg:top-0 lg:z-auto lg:border-l lg:shadow-none',
-        isExpanded ? 'bg-background' : 'lg:bg-sidebar',
+        isExpanded ? 'bg-background' : 'lg:bg-card',
         className
       )}
       {...props}
@@ -190,15 +190,7 @@ export function SidebarRight({
 
           {/* Tab content */}
           <div className="flex-1 overflow-auto">
-            {isFlowHydrationLoading && resolvedActiveTab === 'node' ? (
-              <div className="space-y-4 p-4">
-                <Skeleton className="h-8 w-3/4 bg-secondary" />
-                <Skeleton className="h-20 w-full bg-secondary" />
-                <Skeleton className="h-6 w-1/2 bg-secondary" />
-                <Skeleton className="h-32 w-full bg-secondary" />
-                <Skeleton className="h-6 w-2/3 bg-secondary" />
-              </div>
-            ) : resolvedActiveTab === 'node' ? (
+            {resolvedActiveTab === 'node' ? (
               selectedNode ? (
                 <FlowNodeDetailsSidebar
                   selectedNode={selectedNode}

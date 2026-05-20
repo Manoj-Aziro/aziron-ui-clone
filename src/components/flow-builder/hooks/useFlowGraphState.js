@@ -44,7 +44,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   const [flowMetadata, setFlowMetadata] = useState({
     name: DEFAULT_FLOW.name || 'Untitled Flow',
     description: DEFAULT_FLOW.description || '',
-    version: DEFAULT_FLOW.version || '1.0.0',
+    version: DEFAULT_FLOW.version || '1',
   });
 
   // ── Refs ─────────────────────────────────────────────────────────────────

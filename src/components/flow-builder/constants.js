@@ -9,7 +9,7 @@ export const DEFAULT_FLOW = {
   edges: [],
   name: 'Untitled Flow',
   description: '',
-  version: '1.0.0',
+  version: '1',
 };
 
 export const SOURCE_HANDLE_LABELS = {

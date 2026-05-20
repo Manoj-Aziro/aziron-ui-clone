@@ -33,6 +33,7 @@ export const API_ENDPOINTS = {
     GET_ALL: '/api/v1/agents', // GET all agents
     GET_ONE: (agentId) => `/api/v1/agents/${agentId}`, // GET single agent
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
+    DELETE: (agentId) => `/api/v1/agents/${agentId}`, // DELETE agent
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
@@ -46,6 +47,11 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+  },
+  MARKETPLACE: {
+    LIST: '/api/v1/marketplace',
+    FORK_AGENT: (agentId) => `/api/v1/marketplace/agents/${agentId}/fork`,
+    FORK_FLOW: (flowId) => `/api/v1/marketplace/flows/${flowId}/fork`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
@@ -479,3 +485,5 @@ export const DISABLE_FEATURES = [
 
 export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
+
+export const ROOT_PAGES = { DASHBOARD: 'dashboard', FLOWS: 'FLows', AGENTS: 'Agents', INSURANCE: 'insurance' };

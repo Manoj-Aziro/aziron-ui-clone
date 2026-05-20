@@ -5,7 +5,7 @@ import { cva } from 'class-variance-authority';
 const titleVariants = cva('font-semibold transition-all duration-300', {
   variants: {
     slot: {
-      h1: 'text-[clamp(1rem,0.5rem+1.25vw,1.25rem)] font-bold',
+      h1: 'text-[clamp(1.25rem,2vw+0.5rem,1.5rem)] font-bold',
     },
   },
 });
