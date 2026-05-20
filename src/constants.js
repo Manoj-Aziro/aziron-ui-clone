@@ -48,6 +48,7 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+    PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
   },
   MARKETPLACE: {
     LIST: '/api/v1/marketplace',

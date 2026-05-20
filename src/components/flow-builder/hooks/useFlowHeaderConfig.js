@@ -7,6 +7,7 @@ export function useFlowHeaderConfig({
   setFlowMetadata,
   isFlowHydrationLoading,
   flowId,
+  flowVisibility = 'private',
   flowVersionLabel,
   availableVersions,
   selectedVersion,
@@ -57,7 +58,9 @@ export function useFlowHeaderConfig({
     }
 
     onHeaderConfigChange({
+      flowId,
       flowName: flowMetadata.name,
+      flowVisibility,
       isFlowHydrationLoading,
       isEditMode: Boolean(flowId),
       flowVersionLabel,
@@ -84,9 +87,10 @@ export function useFlowHeaderConfig({
     });
   }, [
     onHeaderConfigChange,
-    flowMetadata.name,
-    isFlowHydrationLoading,
     flowId,
+    flowMetadata.name,
+    flowVisibility,
+    isFlowHydrationLoading,
     flowVersionLabel,
     availableVersions,
     selectedVersion,
