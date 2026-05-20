@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Search, X } from 'lucide-react';
@@ -46,61 +45,61 @@ function normalizeOnly(value) {
   return 'all';
 }
 
-function resolveListApiMessage(error, t) {
+function resolveListApiMessage(error) {
   const status = error?.response?.status;
 
   if (status === 400) {
-    return t('errors.list400');
+    return 'Invalid marketplace query. Please adjust filters and try again.';
   }
 
   if (status === 401) {
-    return t('errors.list401');
+    return 'Please sign in to access marketplace assets.';
   }
 
   if (status === 403) {
-    return t('errors.list403');
+    return 'You do not have permission to view marketplace assets.';
   }
 
   if (status === 404) {
-    return t('errors.list404');
+    return 'Marketplace assets could not be found.';
   }
 
   return (
     error?.response?.data?.message ||
     error?.response?.data?.error ||
     error?.message ||
-    t('errors.listFallback')
+    'Failed to load marketplace. Please try again.'
   );
 }
 
-function resolveForkApiMessage(error, t) {
+function resolveForkApiMessage(error) {
   const status = error?.response?.status;
 
   if (status === 400) {
-    return t('errors.fork400');
+    return 'Clone request is invalid. Please check the name and try again.';
   }
 
   if (status === 401) {
-    return t('errors.fork401');
+    return 'Please sign in to clone assets.';
   }
 
   if (status === 403) {
-    return t('errors.fork403');
+    return 'Clone is not allowed for this asset.';
   }
 
   if (status === 404) {
-    return t('errors.fork404');
+    return 'The selected asset could not be found.';
   }
 
   if (status === 409) {
-    return t('errors.fork409');
+    return 'A clone with this name already exists. Choose a different name.';
   }
 
   return (
     error?.response?.data?.message ||
     error?.response?.data?.error ||
     error?.message ||
-    t('errors.forkFallback')
+    'Request failed. Please try again.'
   );
 }
 
@@ -125,7 +124,6 @@ function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
 }
 
 export default function Marketplace() {
-  const { t } = useTranslation('marketplace');
   const navigate = useNavigate();
   const { selectedAgent, selectAgent, clearAgentSelection } = useAgentSidebar();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -247,7 +245,7 @@ export default function Marketplace() {
             setFlows([]);
           }
           setMetadata(null);
-          setError(resolveListApiMessage(fetchError, t));
+          setError(resolveListApiMessage(fetchError));
         }
       } finally {
         if (!cancelled) {
@@ -261,7 +259,7 @@ export default function Marketplace() {
     return () => {
       cancelled = true;
     };
-  }, [querySignature, t, urlLimit, urlOffset, urlOnly, urlSearch]);
+  }, [querySignature, urlLimit, urlOffset, urlOnly, urlSearch]);
 
   const returnedCombined = useMemo(
     () => getCombinedCount(metadata?.returned, agents.length, flows.length),
@@ -304,30 +302,21 @@ export default function Marketplace() {
 
   const summaryText = useMemo(() => {
     if (isLoading) {
-      return t('results.loading');
+      return 'Loading...';
     }
 
     const visibleTypeLabel =
-      urlOnly === 'agent'
-        ? t('results.agents')
-        : urlOnly === 'flows'
-          ? t('results.flows')
-          : t('results.assets');
+      urlOnly === 'agent' ? 'agents' : urlOnly === 'flows' ? 'flows' : 'assets';
 
     if (totalCombined === 0) {
-      return t('results.noneFound', { type: visibleTypeLabel });
+      return `No ${visibleTypeLabel} found.`;
     }
 
     const start = 1;
     const end = Math.min(loadedCombined, totalCombined);
 
-    return t('results.summary', {
-      start,
-      end,
-      total: totalCombined,
-      type: visibleTypeLabel,
-    });
-  }, [isLoading, loadedCombined, t, totalCombined, urlOnly]);
+    return `${start}-${end} of ${totalCombined} ${visibleTypeLabel}`;
+  }, [isLoading, loadedCombined, totalCombined, urlOnly]);
 
   const displayedItems = useMemo(() => {
     const mode = normalizeOnly(urlOnly);
@@ -347,7 +336,7 @@ export default function Marketplace() {
     if (urlOnly !== 'all') {
       chips.push({
         id: 'mode',
-        label: urlOnly === 'agent' ? t('toolbar.agents') : t('toolbar.flows'),
+        label: urlOnly === 'agent' ? 'Agents' : 'Flows',
         onRemove: () => updateQuery({ only: 'all', offset: 0 }),
       });
     }
@@ -364,7 +353,7 @@ export default function Marketplace() {
     }
 
     return chips;
-  }, [setSearchInput, t, updateQuery, urlOnly, urlSearch]);
+  }, [setSearchInput, updateQuery, urlOnly, urlSearch]);
 
   const hasFilters = activeChips.length > 0;
 
@@ -396,11 +385,11 @@ export default function Marketplace() {
       const nextId = payload?.id;
 
       if (!nextId) {
-        throw new Error(t('errors.forkMissingId'));
+        throw new Error('Clone succeeded but no asset id was returned.');
       }
 
       setForkTarget(null);
-      toast.success(t('toast.forkSuccess'));
+      toast.success('Clone created successfully.');
 
       if (forkTarget.type === 'agent') {
         navigate(appRoutes.agentEdit(nextId));
@@ -411,7 +400,7 @@ export default function Marketplace() {
         state: { flowOpenIntent: 'edit' },
       });
     } catch (submitError) {
-      setForkError(resolveForkApiMessage(submitError, t));
+      setForkError(resolveForkApiMessage(submitError));
     } finally {
       setForkSubmitting(false);
     }
@@ -436,17 +425,18 @@ export default function Marketplace() {
             <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 text-center">
               <div className="mx-auto w-full max-w-2xl space-y-3">
                 <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
-                  {t('hero.title')}
+                  Build faster with pre-made agents & flows.
                 </h1>
                 <p className="text-pretty text-sm text-muted-foreground sm:text-base">
-                  {t('hero.subtitle')}
+                  Browse public assets, fork what you need, and customize in your workspace within
+                  minutes.
                 </p>
                 <p className="text-xs text-muted-foreground sm:text-sm">
-                  {t('hero.press') ? `${t('hero.press')} ` : ''}
+                  Press{' '}
                   <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                     /
                   </kbd>{' '}
-                  {t('hero.jumpToSearch')}
+                  anywhere to jump to search
                 </p>
               </div>
 
@@ -460,8 +450,8 @@ export default function Marketplace() {
                   type="search"
                   value={searchInput}
                   onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder={t('search.placeholder')}
-                  aria-label={t('search.aria')}
+                  placeholder="Search agents, flows, tags..."
+                  aria-label="Search marketplace"
                   className="h-12 w-full rounded-full border border-border bg-background pl-12 pr-12 text-base shadow-md outline-none ring-offset-background transition-shadow focus-visible:shadow-lg focus-visible:ring-2 focus-visible:ring-primary/35 sm:h-14 sm:pl-14 sm:pr-14"
                   autoComplete="off"
                   enterKeyHint="search"
@@ -469,7 +459,7 @@ export default function Marketplace() {
                 {searchInput ? (
                   <button
                     type="button"
-                    aria-label={t('search.clear')}
+                    aria-label="Clear search"
                     onClick={() => setSearchInput('')}
                     className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-4"
                   >
@@ -513,14 +503,14 @@ export default function Marketplace() {
                         aria-live="polite"
                         aria-atomic="true"
                       >
-                        {t('results.count', { count: loadedCombined })}
+                        {loadedCombined} result{loadedCombined !== 1 ? 's' : ''}
                       </span>
 
                       {activeChips.map((chip) => (
                         <button
                           key={chip.id}
                           type="button"
-                          aria-label={t('filters.remove', { label: chip.label })}
+                          aria-label={`Remove filter: ${chip.label}`}
                           onClick={chip.onRemove}
                           className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
                         >
@@ -538,7 +528,7 @@ export default function Marketplace() {
                           }}
                           className="min-h-9 text-xs text-muted-foreground underline-offset-2 hover:underline"
                         >
-                          {t('filters.clearAll')}
+                          Clear all
                         </button>
                       ) : null}
                     </div>
@@ -553,11 +543,11 @@ export default function Marketplace() {
                         <Search className="size-7 text-muted-foreground" aria-hidden />
                       </div>
                       <p className="text-base font-medium text-foreground">
-                        {urlSearch
-                          ? t('empty.noResults', { query: urlSearch })
-                          : t('empty.noAssets')}
+                        {urlSearch ? `No results for "${urlSearch}"` : 'No marketplace assets yet'}
                       </p>
-                      <p className="max-w-sm text-sm text-muted-foreground">{t('empty.hint')}</p>
+                      <p className="max-w-sm text-sm text-muted-foreground">
+                        Try changing the mode, resetting search, or checking back later.
+                      </p>
                     </div>
                   ) : null}
 
@@ -607,11 +597,11 @@ export default function Marketplace() {
                           onClick={loadMore}
                           className="min-h-9 rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
-                          {t('results.loadMore')}
+                          Load more
                         </button>
                       ) : null}
                       {!isLoading && !hasNext ? (
-                        <p className="text-xs text-muted-foreground">{t('results.endReached')}</p>
+                        <p className="text-xs text-muted-foreground">You have reached the end.</p>
                       ) : null}
                     </div>
                   ) : null}

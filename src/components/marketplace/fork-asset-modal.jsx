@@ -1,7 +1,6 @@
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -15,8 +14,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
+function getAssetTitle(assetType) {
+  return assetType === 'agent' ? 'Agent' : 'Flow';
+}
+
 export function ForkAssetModal({ asset, open, isSubmitting, error, onOpenChange, onSubmit }) {
-  const { t } = useTranslation('marketplace');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
 
@@ -31,10 +33,7 @@ export function ForkAssetModal({ asset, open, isSubmitting, error, onOpenChange,
     setDescription(asset.description || '');
   }, [asset]);
 
-  const assetTitle = useMemo(
-    () => (asset?.type === 'agent' ? t('forkModal.assetAgent') : t('forkModal.assetFlow')),
-    [asset?.type, t]
-  );
+  const assetTitle = useMemo(() => getAssetTitle(asset?.type), [asset?.type]);
 
   const handleConfirm = () => {
     onSubmit({
@@ -47,22 +46,22 @@ export function ForkAssetModal({ asset, open, isSubmitting, error, onOpenChange,
     <Dialog open={open} onOpenChange={(nextOpen) => !isSubmitting && onOpenChange(nextOpen)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('forkModal.title', { assetTitle })}</DialogTitle>
-          <DialogDescription>{t('forkModal.description')}</DialogDescription>
+          <DialogTitle>Clone {assetTitle}</DialogTitle>
+          <DialogDescription>
+            Create your own copy and continue editing in your workspace.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-1">
           <div className="space-y-1.5">
             <label htmlFor="fork-asset-name" className="text-sm font-medium text-foreground">
-              {t('forkModal.name')}
+              Name
             </label>
             <Input
               id="fork-asset-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder={t('forkModal.namePlaceholder', {
-                type: assetTitle.toLowerCase(),
-              })}
+              placeholder={`My ${assetTitle.toLowerCase()} copy`}
               disabled={isSubmitting}
               autoFocus
             />
@@ -70,14 +69,13 @@ export function ForkAssetModal({ asset, open, isSubmitting, error, onOpenChange,
 
           <div className="space-y-1.5">
             <label htmlFor="fork-asset-description" className="text-sm font-medium text-foreground">
-              {t('forkModal.descriptionLabel')}{' '}
-              <span className="text-muted-foreground">{t('forkModal.optional')}</span>
+              Description <span className="text-muted-foreground">(optional)</span>
             </label>
             <Textarea
               id="fork-asset-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder={t('forkModal.descriptionPlaceholder')}
+              placeholder="What will this clone do differently?"
               rows={3}
               disabled={isSubmitting}
             />
@@ -101,16 +99,16 @@ export function ForkAssetModal({ asset, open, isSubmitting, error, onOpenChange,
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >
-            {t('forkModal.cancel')}
+            Cancel
           </Button>
           <Button type="button" onClick={handleConfirm} disabled={isSubmitting || !name.trim()}>
             {isSubmitting ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden />
-                {t('forkModal.forking')}
+                Cloning...
               </>
             ) : (
-              t('forkModal.forkNow')
+              'Clone Now'
             )}
           </Button>
         </DialogFooter>

@@ -1,6 +1,5 @@
 import { ArrowRight, Bot, GitFork, MoreVertical, Users } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -21,7 +20,6 @@ function getBadgeClassName(value) {
 }
 
 export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
-  const { t } = useTranslation('marketplace');
   const canFork = agent?.can_fork || false;
 
   const handleCardSelect = () => {
@@ -57,14 +55,14 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="truncate text-sm font-semibold text-foreground">
-                    {agent?.name || t('card.untitledAgent')}
+                    {agent?.name || 'Untitled Agent'}
                   </p>
                   <span className="inline-flex shrink-0 rounded-md bg-primary/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
-                    {t('card.agent')}
+                    Agent
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {agent?.provider || t('card.unknownProvider')}
+                  {agent?.provider || 'Unknown provider'}
                   {agent?.model ? ` · ${agent.model}` : ''}
                 </p>
               </div>
@@ -73,7 +71,7 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
             <div className="flex items-center gap-1.5">
               {agent?.is_owned_by_me ? (
                 <span className="inline-flex shrink-0 items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  {t('card.owned')}
+                  Owned
                 </span>
               ) : null}
 
@@ -84,9 +82,7 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
                     variant="ghost"
                     size="icon"
                     className="size-8 text-muted-foreground hover:text-foreground"
-                    aria-label={t('card.openActions', {
-                      name: agent?.name || t('card.agent').toLowerCase(),
-                    })}
+                    aria-label={`Open actions for ${agent?.name || 'agent'}`}
                     onClick={(event) => event.stopPropagation()}
                   >
                     <MoreVertical className="size-4" aria-hidden />
@@ -110,7 +106,7 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
                     disabled={!canFork}
                   >
                     <GitFork className="size-3.5" aria-hidden />
-                    {t('card.fork')}
+                    Clone
                   </button>
                 </PopoverContent>
               </Popover>
@@ -119,7 +115,7 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
         </div>
 
         <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
-          {agent?.description || t('card.noDescription')}
+          {agent?.description || 'No description provided.'}
         </p>
 
         <div className="flex min-h-[1.625rem] shrink-0 flex-wrap items-center gap-1.5">
@@ -129,24 +125,24 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
               getBadgeClassName(agent?.visibility)
             )}
           >
-            {agent?.visibility || t('card.unknown')}
+            {agent?.visibility || 'unknown'}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
             <GitFork className="size-3" aria-hidden />
-            {t('card.forks', { count: Number(agent?.fork_count || 0) })}
+            {Number(agent?.fork_count || 0)} forks
           </span>
         </div>
 
         <div className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-[11px]">
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Users className="size-3" aria-hidden />
-            {t('card.uses', { count: Number(agent?.execution_count || 0) })}
+            {Number(agent?.execution_count || 0)} uses
           </span>
         </div>
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5">
-        <span className="text-[11px] text-muted-foreground">{t('card.quickAction')}</span>
+        <span className="text-[11px] text-muted-foreground">Quick action</span>
         <Button
           type="button"
           variant="ghost"
@@ -166,7 +162,7 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
           }}
         >
           <GitFork className="size-3" aria-hidden />
-          {t('card.fork')}
+          Clone
           <ArrowRight className="size-3" aria-hidden />
         </Button>
       </div>
