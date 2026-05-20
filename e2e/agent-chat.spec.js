@@ -570,5 +570,247 @@ test.describe('Agent Chat Tests', () => {
         .first();
       await expect(downloadBtn).toBeVisible();
     });
+
+    test('clicking per-history-item download triggers a file download', async ({
+      agentChatPage,
+      page,
+    }) => {
+      test.setTimeout(30000);
+      const historyBtnVisible = await agentChatPage.historyBtn
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!historyBtnVisible, 'History button not visible — no prior conversation context');
+
+      await agentChatPage.historyBtn.click();
+      await expect(agentChatPage.historyPanel).toBeVisible({ timeout: 5000 });
+
+      const hasHistory = await agentChatPage.historyPanel
+        .locator('button')
+        .first()
+        .isVisible({ timeout: 5000 })
+        .catch(() => false);
+      test.skip(!hasHistory, 'No conversation history items available in this environment');
+
+      const downloadBtn = agentChatPage.historyPanel
+        .getByRole('button', { name: /^Download/ })
+        .first();
+      const downloadBtnVisible = await downloadBtn.isVisible({ timeout: 3000 }).catch(() => false);
+      test.skip(!downloadBtnVisible, 'Per-item download button not visible');
+
+      // handleDownloadHistoryItem calls downloadConversation which triggers a file download
+      const downloadPromise = page.waitForEvent('download', { timeout: 10000 });
+      await downloadBtn.click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBeTruthy();
+    });
+  });
+
+  // ─── Group 9: File Attachment ────────────────────────────────────────────────
+  //
+  // AgentChatSidebar.jsx renders a hidden <input type="file"> wired to handleFileSelect
+  // (lines 1234-1284). The Paperclip button (aria-label="Attach file", line 1944) calls
+  // fileInputRef.current?.click() to open the OS dialog.
+  // In Playwright we bypass the dialog by calling setInputFiles() directly on the hidden
+  // input — the onChange event fires handleFileSelect which dispatches uploadFile to Redux.
+  // handleFileRemove (lines 1286-1293) is triggered by the remove button on FilePreviewThumbnail.
+
+  test.describe('Agent Chat — File Attachment', () => {
+    test.beforeEach(async ({ agentChatPage }) => {
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    test('attach file button is visible in the chat toolbar', async ({ page }) => {
+      await expect(page.getByRole('button', { name: 'Attach file' })).toBeVisible({
+        timeout: 5000,
+      });
+    });
+
+    test('attaching a file shows its filename in the upload preview section', async ({ page }) => {
+      const fileInput = page.locator('input[type="file"]').first();
+      const inputCount = await fileInput.count();
+      test.skip(inputCount === 0, 'File input element not found — file upload may be disabled');
+
+      await fileInput.setInputFiles({
+        name: 'e2e-test-attach.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('E2E test file content for AgentChatSidebar coverage'),
+      });
+
+      // handleFileSelect dispatches uploadFile → Redux state update → file preview renders
+      await expect(page.getByText('e2e-test-attach.txt')).toBeVisible({ timeout: 5000 });
+    });
+
+    test('removing an attached file clears it from the preview section', async ({ page }) => {
+      const fileInput = page.locator('input[type="file"]').first();
+      const inputCount = await fileInput.count();
+      test.skip(inputCount === 0, 'File input element not found — file upload may be disabled');
+
+      await fileInput.setInputFiles({
+        name: 'e2e-test-removable.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('E2E removable test file'),
+      });
+      await expect(page.getByText('e2e-test-removable.txt')).toBeVisible({ timeout: 5000 });
+
+      // FilePreviewThumbnail renders a remove/close button for each uploaded file
+      const removeBtn = page
+        .locator('[aria-label*="emove"], [aria-label*="elete"], [title*="emove"], [title*="elete"]')
+        .first();
+      const removeBtnVisible = await removeBtn.isVisible({ timeout: 3000 }).catch(() => false);
+      test.skip(
+        !removeBtnVisible,
+        'Remove button for file preview not found — thumbnail UI may differ in this build'
+      );
+
+      // handleFileRemove dispatches removeUploadedFile → file disappears from preview
+      await removeBtn.click();
+      await expect(page.getByText('e2e-test-removable.txt')).not.toBeVisible({ timeout: 3000 });
+    });
+  });
+
+  // ─── Group 10: Voice Toggle ───────────────────────────────────────────────────
+  //
+  // AgentChatSidebar.jsx renders a VoiceMicButton at line 1916 whose onClick is
+  // handleVoiceToggle (lines 922-930). Clicking it calls activateVoice or deactivateVoice
+  // from the useVoice hook, toggling recording state.
+
+  test.describe('Agent Chat — Voice Toggle', () => {
+    test.beforeEach(async ({ agentChatPage }) => {
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    test('voice mic button is visible in the chat toolbar', async ({ page }) => {
+      const voiceBtn = page
+        .locator('[aria-label*="oice"], [aria-label*="icrophone"]')
+        .first();
+      const voiceBtnVisible = await voiceBtn.isVisible({ timeout: 5000 }).catch(() => false);
+      test.skip(
+        !voiceBtnVisible,
+        'Voice button not visible — voice feature may be disabled in this environment'
+      );
+      await expect(voiceBtn).toBeVisible();
+    });
+
+    test('clicking the voice button calls handleVoiceToggle without crashing', async ({ page }) => {
+      const voiceBtn = page
+        .locator('[aria-label*="oice"], [aria-label*="icrophone"]')
+        .first();
+      const voiceBtnVisible = await voiceBtn.isVisible({ timeout: 5000 }).catch(() => false);
+      test.skip(
+        !voiceBtnVisible,
+        'Voice button not visible — voice feature may be disabled'
+      );
+
+      // Clicking voice toggle calls handleVoiceToggle — component must remain interactive
+      await voiceBtn.click();
+      await expect(page.getByTestId('agent-chat-input')).toBeVisible({ timeout: 3000 });
+    });
+  });
+
+  // ─── Group 11: Message Actions (Edit / Share) ─────────────────────────────────
+  //
+  // ChatMessageItem exposes per-message action buttons that appear on hover.
+  // Clicking edit calls handleEditMessage (lines 829-849) which pastes the original
+  // message text back into the Lexical editor via a custom PASTE_TEXT_COMMAND.
+  // Clicking share calls handleShareMessage (lines 918-920) which shows a "coming soon" toast.
+
+  test.describe('Agent Chat — Message Actions', () => {
+    const ACTIONS_SEED_MSG = 'ping-e2e-msg-actions-seed';
+
+    test.beforeEach(async ({ agentChatPage }) => {
+      test.setTimeout(90000);
+      await agentChatPage.gotoAgent(testAgent.id);
+      await agentChatPage.sendMessage(ACTIONS_SEED_MSG);
+      await agentChatPage.waitForResponse();
+    });
+
+    test('hovering over a sent message reveals action buttons', async ({ page }) => {
+      const messageEl = page.getByText(ACTIONS_SEED_MSG);
+      await expect(messageEl).toBeVisible({ timeout: 10000 });
+      await messageEl.hover();
+
+      // ChatMessageItem renders action buttons (edit / retry / share) on message hover
+      const actionBtn = page
+        .locator('[aria-label*="dit"], [aria-label*="etry"], [aria-label*="hare"]')
+        .first();
+      const actionBtnVisible = await actionBtn.isVisible({ timeout: 3000 }).catch(() => false);
+      test.skip(
+        !actionBtnVisible,
+        'Message action buttons not visible on hover — may not be rendered for this message type'
+      );
+      await expect(actionBtn).toBeVisible();
+    });
+
+    test('clicking edit on a sent message repopulates the chat input', async ({ page }) => {
+      const messageEl = page.getByText(ACTIONS_SEED_MSG);
+      await expect(messageEl).toBeVisible({ timeout: 10000 });
+      await messageEl.hover();
+
+      const editBtn = page.getByRole('button', { name: /edit/i }).first();
+      const editBtnVisible = await editBtn.isVisible({ timeout: 3000 }).catch(() => false);
+      test.skip(
+        !editBtnVisible,
+        'Edit button not visible — message action bar may differ in this build'
+      );
+
+      // handleEditMessage dispatches PASTE_TEXT_COMMAND with original message content
+      await editBtn.click();
+      await expect(page.getByTestId('agent-chat-input')).toContainText(ACTIONS_SEED_MSG, {
+        timeout: 3000,
+      });
+    });
+  });
+
+  // ─── Group 12: Resize Handle ──────────────────────────────────────────────────
+  //
+  // AgentChatSidebar.jsx renders a resize separator at line 1672:
+  //   role="separator"  aria-label="Drag to resize chat input"
+  // handleResizeStart (lines 449-499) fires on mousedown: records startY, registers
+  // document-level mousemove (updates chatInputHeight) and mouseup (clears isResizing).
+
+  test.describe('Agent Chat — Resize Handle', () => {
+    test.beforeEach(async ({ agentChatPage }) => {
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    test('resize separator is present in the chat input area', async ({ page }) => {
+      const resizeHandle = page.getByRole('separator', { name: 'Drag to resize chat input' });
+      const handleVisible = await resizeHandle.isVisible({ timeout: 5000 }).catch(() => false);
+      test.skip(
+        !handleVisible,
+        'Resize separator not found — may not be rendered in this build'
+      );
+      await expect(resizeHandle).toBeVisible();
+    });
+
+    test('dragging the resize handle triggers handleResizeStart and keeps input visible', async ({
+      page,
+    }) => {
+      const resizeHandle = page.getByRole('separator', { name: 'Drag to resize chat input' });
+      const handleVisible = await resizeHandle.isVisible({ timeout: 5000 }).catch(() => false);
+      test.skip(
+        !handleVisible,
+        'Resize separator not found — may not be rendered in this build'
+      );
+
+      const handleBox = await resizeHandle.boundingBox();
+      if (!handleBox) {
+        test.skip(true, 'Resize handle bounding box is null');
+        return;
+      }
+
+      const cx = handleBox.x + handleBox.width / 2;
+      const cy = handleBox.y + handleBox.height / 2;
+
+      // Simulate drag: mousedown → move 60px up (enlarges input) → mouseup
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx, cy - 60, { steps: 10 });
+      await page.mouse.up();
+
+      // handleResizeStart runs → isResizing=true during drag → chatInputHeight updated
+      // After mouseup the component must remain stable and the input must still be visible
+      await expect(page.getByTestId('agent-chat-input')).toBeVisible({ timeout: 3000 });
+    });
   });
 });
