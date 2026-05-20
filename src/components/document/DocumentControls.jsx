@@ -200,6 +200,7 @@ export default function DocumentControls({
                   onClick={() => setShowHelp(true)}
                   aria-label="Show keyboard shortcuts (Press ?)"
                   className="gap-1.5"
+                  data-testid="doc-controls-keyboard-shortcuts"
                 >
                   <Info className="h-4 w-4" />
                   <span className="sr-only">Keyboard shortcuts</span>
@@ -221,6 +222,7 @@ export default function DocumentControls({
                   onClick={onZoomOut}
                   disabled={zoom <= 50}
                   aria-label="Zoom out (Ctrl -)"
+                  data-testid="doc-controls-zoom-out"
                 >
                   <ZoomOut className="h-4 w-4" />
                 </Button>
@@ -232,6 +234,7 @@ export default function DocumentControls({
             className="text-sm font-medium min-w-[60px] text-center"
             aria-live="polite"
             aria-atomic="true"
+            data-testid="doc-controls-zoom-display"
           >
             {zoom}%
           </span>
@@ -244,6 +247,7 @@ export default function DocumentControls({
                   onClick={onZoomIn}
                   disabled={zoom >= 200}
                   aria-label="Zoom in (Ctrl +)"
+                  data-testid="doc-controls-zoom-in"
                 >
                   <ZoomIn className="h-4 w-4" />
                 </Button>
@@ -274,6 +278,7 @@ export default function DocumentControls({
                   aria-label="Go to page number"
                   aria-describedby="page-label page-total"
                   aria-invalid={!!pageError}
+                  data-testid="doc-controls-page-input"
                 />
               </TooltipTrigger>
               <TooltipContent side="top" className="bg-red-500 text-white border-red-600">
@@ -281,7 +286,12 @@ export default function DocumentControls({
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <span className="text-sm text-muted-foreground" id="page-total" aria-live="polite">
+          <span
+            className="text-sm text-muted-foreground"
+            id="page-total"
+            aria-live="polite"
+            data-testid="doc-controls-page-total"
+          >
             of {totalPages}
           </span>
           <span className="sr-only" aria-live="polite" aria-atomic="true">
@@ -293,7 +303,13 @@ export default function DocumentControls({
       {showFormatSelector && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="default" size="sm" className="gap-2" aria-label="Download document">
+            <Button
+              variant="default"
+              size="sm"
+              className="gap-2"
+              aria-label="Download document"
+              data-testid="doc-controls-download-trigger"
+            >
               <Download className="h-4 w-4" aria-hidden="true" />
               Download {selectedFormat}
               <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -306,6 +322,7 @@ export default function DocumentControls({
                 if (onDownloadPdf) onDownloadPdf();
               }}
               aria-label="Download as PDF"
+              data-testid="doc-controls-download-pdf"
             >
               Download as PDF
             </DropdownMenuItem>
@@ -315,6 +332,7 @@ export default function DocumentControls({
                 if (onDownloadDocx) onDownloadDocx();
               }}
               aria-label="Download as DOCX"
+              data-testid="doc-controls-download-docx"
             >
               Download as DOCX
             </DropdownMenuItem>
@@ -329,6 +347,7 @@ export default function DocumentControls({
           onClick={handleDownloadClick}
           className="gap-2"
           aria-label="Download document"
+          data-testid="doc-controls-download-btn"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           {downloadLabel}
