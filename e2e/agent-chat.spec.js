@@ -725,7 +725,8 @@ test.describe('Agent Chat Tests', () => {
     });
 
     test('hovering over a sent message reveals action buttons', async ({ page }) => {
-      const messageEl = page.getByText(ACTIONS_SEED_MSG);
+      // .first() — LLM response may echo the seed text, producing 2 matches
+      const messageEl = page.getByText(ACTIONS_SEED_MSG).first();
       await expect(messageEl).toBeVisible({ timeout: 10000 });
       await messageEl.hover();
 
@@ -742,18 +743,22 @@ test.describe('Agent Chat Tests', () => {
     });
 
     test('clicking edit on a sent message repopulates the chat input', async ({ page }) => {
-      const messageEl = page.getByText(ACTIONS_SEED_MSG);
+      // .first() — LLM response may echo the seed text, producing 2 matches
+      const messageEl = page.getByText(ACTIONS_SEED_MSG).first();
       await expect(messageEl).toBeVisible({ timeout: 10000 });
       await messageEl.hover();
 
-      const editBtn = page.getByRole('button', { name: /edit/i }).first();
-      const editBtnVisible = await editBtn.isVisible({ timeout: 3000 }).catch(() => false);
-      test.skip(
-        !editBtnVisible,
-        'Edit button not visible — message action bar may differ in this build'
-      );
+      // MessageActionBar renders the user-message edit button with this testid.
+      // .first() handles the case where a second seed message exists from a re-run.
+      const editBtn = page.getByTestId('message-action-edit').first();
+      const editVisible = await editBtn
+        .waitFor({ state: 'visible', timeout: 3000 })
+        .then(() => true)
+        .catch(() => false);
+      test.skip(!editVisible, 'Edit button not visible — message action bar may differ in this build');
 
-      // handleEditMessage dispatches PASTE_TEXT_COMMAND with original message content
+      // Re-hover so the action bar is still active when Playwright moves to click the button
+      await messageEl.hover();
       await editBtn.click();
       await expect(page.getByTestId('agent-chat-input')).toContainText(ACTIONS_SEED_MSG, {
         timeout: 3000,

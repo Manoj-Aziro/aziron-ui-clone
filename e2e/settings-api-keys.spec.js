@@ -246,13 +246,16 @@ test.describe('Settings — API Keys — Async Providers and Paste Handler', () 
     await expect(page.locator('#api-key-name')).toBeVisible({ timeout: 10000 });
   });
 
-  test('fetchProviders completes: provider select becomes enabled after async load', async ({
+  test('fetchProviders completes: loading indicator disappears after async load', async ({
     page,
   }) => {
-    // The Select is disabled={isLoadingProviders} while getAllowedProviders() is in-flight.
-    // Waiting for it to enable confirms the async function resolved (success or error path),
-    // covering lines 251–289 (data processing) or 283–288 (error path) plus the finally block.
-    await expect(page.locator('#ai-provider')).toBeEnabled({ timeout: 15000 });
+    // The SelectTrigger is never disabled — loading state is shown inside SelectContent.
+    // Open the dropdown, then wait for the "Loading providers..." item to disappear.
+    // This confirms getAllowedProviders() resolved (success or error path), covering
+    // lines 251–289 (data processing) or 283–288 (error path) plus the finally block.
+    await page.locator('#ai-provider').click();
+    await expect(page.getByText('Loading providers...')).not.toBeVisible({ timeout: 15000 });
+    await page.keyboard.press('Escape');
   });
 
   test('selecting a provider option fires onValueChange and the provider reset useEffect', async ({
@@ -262,8 +265,9 @@ test.describe('Settings — API Keys — Async Providers and Paste Handler', () 
     // and the provider reset useEffect (lines 223–231): setValidationStatus, setSelectedModels,
     // handleFieldChange('providerModels', []), setAvailableProviderModels.
     // The apiKeyError/providerError false branches (237, 238) are also exercised here.
-    await expect(page.locator('#ai-provider')).toBeEnabled({ timeout: 15000 });
     await page.locator('#ai-provider').click();
+    // Wait for the loading item to disappear before counting options
+    await expect(page.getByText('Loading providers...')).not.toBeVisible({ timeout: 15000 });
 
     const options = page.getByRole('option');
     const count = await options.count();
@@ -325,8 +329,6 @@ test.describe('Settings — API Keys — Edit Mode', () => {
     await settingsPage.expectLoaded();
 
     await expect(page.getByText(/update api key/i).first()).toBeVisible({ timeout: 10000 });
-    // Also wait for fetchProviders to complete
-    await expect(page.locator('#ai-provider')).toBeEnabled({ timeout: 15000 });
 
     const nameInput = page.locator('#api-key-name');
     await nameInput.fill('e2e-edit-submit-test');
@@ -356,7 +358,6 @@ test.describe('Settings — API Keys — Edit Mode', () => {
     await page.goto('/settings/api-keys/edit/e2e-nonexistent-coverage-key');
     await settingsPage.expectLoaded();
     await expect(page.getByText(/update api key/i).first()).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('#ai-provider')).toBeEnabled({ timeout: 15000 });
 
     // Trigger providerError via submit
     await page.locator('#api-key-name').fill('e2e-error-clear-test');
@@ -382,7 +383,6 @@ test.describe('Settings — API Keys — Edit Mode', () => {
   }) => {
     // Covers fetchForEdit SUCCESS path (lines 193–210): getProviderKey resolves → form pre-filled.
     // Skip automatically when no API keys exist in the database.
-    const { readAuthToken, BACKEND_BASE_URL } = await import('./utils/api-helpers.js');
     const token = readAuthToken();
     if (!token) {
       test.skip(true, 'No auth token — skipping edit pre-fill test');

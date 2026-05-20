@@ -234,8 +234,8 @@ test.describe('Dashboard — Vault Selection Popup (CustomMentionsEditor)', () =
     await dashboardPage.chatInput.click();
     // Type text without sending (no Enter)
     await page.keyboard.type('e2e-vault-popup-test');
-    // Ctrl+A triggers a Lexical selectAll command → state update → SelectionActionPlugin fires
-    await page.keyboard.press('Control+a');
+    // ControlOrMeta+A triggers a Lexical selectAll command → state update → SelectionActionPlugin fires
+    await page.keyboard.press('ControlOrMeta+a');
     // SelectionActionPlugin debounces 200ms then renders a portal with this button
     await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
       timeout: 5000,
@@ -248,7 +248,7 @@ test.describe('Dashboard — Vault Selection Popup (CustomMentionsEditor)', () =
   }) => {
     await dashboardPage.chatInput.click();
     await page.keyboard.type('e2e-vault-dialog-open-test');
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
       timeout: 5000,
     });
@@ -263,7 +263,7 @@ test.describe('Dashboard — Vault Selection Popup (CustomMentionsEditor)', () =
   }) => {
     await dashboardPage.chatInput.click();
     await page.keyboard.type('e2e-vault-escape-test');
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
       timeout: 5000,
     });

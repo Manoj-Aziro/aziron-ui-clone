@@ -85,6 +85,9 @@ test.describe('Knowledge Hub — Create submission', () => {
     knowledgeHubPage,
     page,
   }) => {
+    // Full flow: navigate + open dialog + file upload + form fill + POST response + DOM update.
+    // Each step has its own sub-timeout; the sum well exceeds the 30s default test timeout.
+    test.setTimeout(90000);
     await knowledgeHubPage.goto();
     await knowledgeHubPage.expectLoaded();
     await knowledgeHubPage.openCreateDialog();
@@ -93,8 +96,8 @@ test.describe('Knowledge Hub — Create submission', () => {
     await knowledgeHubPage.navigateToFormTab();
 
     // Fill required form fields (both name and description need ≥ 5 chars)
-    await page.locator('#k-h-name').fill(CREATE_HUB_NAME);
-    await page.locator('textarea[name="k-h-description"]').fill(HUB_DESCRIPTION);
+    await page.getByTestId('khub-form-name').fill(CREATE_HUB_NAME);
+    await page.getByTestId('khub-form-description').fill(HUB_DESCRIPTION);
 
     // Capture POST /api/v1/vectordb to get the created hub ID for cleanup
     const responsePromise = page.waitForResponse(

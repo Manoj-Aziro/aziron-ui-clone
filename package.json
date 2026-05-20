@@ -17,7 +17,7 @@
     "test:e2e:headed": "playwright test --headed",
     "coverage:clean": "node scripts/coverage-clean.js",
     "coverage:report": "nyc report",
-    "test:e2e:coverage": "npm run coverage:clean && cross-env VITE_E2E_COVERAGE=true playwright test && npm run coverage:report",
+    "test:e2e:coverage": "node scripts/e2e-coverage.js",
     "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
