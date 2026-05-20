@@ -5,6 +5,31 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import Marketplace from '../Marketplace';
 
+const translations = {
+  toolbar: {
+    flows: 'Flows',
+  },
+  search: {
+    aria: 'Search marketplace',
+  },
+  card: {
+    fork: 'Fork',
+  },
+  forkModal: {
+    forkNow: 'Fork Now',
+  },
+  toast: {
+    forkSuccess: 'Fork created successfully.',
+  },
+};
+
+function t(key, options = {}) {
+  const nested = key.split('.').reduce((acc, part) => acc?.[part], translations);
+  const value = typeof nested === 'string' ? nested : key;
+
+  return value.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, token) => String(options[token] ?? ''));
+}
+
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   sidebarState: {
@@ -28,6 +53,10 @@ vi.mock('react-router-dom', async () => {
     useNavigate: () => mocks.navigate,
   };
 });
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t }),
+}));
 
 vi.mock('@/services/apiService', () => ({
   getMarketplaceAssets: (...args) => mocks.getMarketplaceAssets(...args),
@@ -178,7 +207,7 @@ describe('Marketplace page', () => {
       expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole('button', { name: 'Flows' }));
+    await user.click(screen.getByRole('button', { name: t('toolbar.flows') }));
 
     await waitFor(() => {
       expect(mocks.getMarketplaceAssets).toHaveBeenLastCalledWith({
@@ -198,7 +227,7 @@ describe('Marketplace page', () => {
       expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search marketplace' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: t('search.aria') }), {
       target: { value: 'resume' },
     });
 
@@ -215,23 +244,32 @@ describe('Marketplace page', () => {
     );
   });
 
-  it('shows yet to implement toast on clone action', async () => {
+  it('submits fork request and navigates to the new agent', async () => {
     const user = userEvent.setup();
+    mocks.forkMarketplaceAgent.mockResolvedValueOnce({ data: { id: 'forked-a-1' } });
     renderMarketplace('/marketplace?only=agent');
 
     await waitFor(() => {
       expect(screen.getByText('Agent One')).toBeInTheDocument();
     });
 
-    await user.click(screen.getAllByRole('button', { name: 'Clone' })[0]);
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Clone Now' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: t('forkModal.forkNow') })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Clone Now' }));
+    await user.click(screen.getByRole('button', { name: t('forkModal.forkNow') }));
 
-    expect(mocks.toast).toHaveBeenCalledWith('Yet to implement. Please check back later.');
+    await waitFor(() => {
+      expect(mocks.forkMarketplaceAgent).toHaveBeenCalledWith('a-1', {
+        name: 'Agent One',
+        description: 'Agent description',
+      });
+    });
+
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(t('toast.forkSuccess'));
+    expect(mocks.navigate).toHaveBeenCalledWith('/agents/forked-a-1/edit');
   });
 
   it('opens agent chat sidebar when marketplace agent card is selected', async () => {
@@ -262,12 +300,12 @@ describe('Marketplace page', () => {
     renderMarketplace('/marketplace');
 
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search marketplace' })).toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: t('search.aria') })).toBeInTheDocument();
     });
 
     fireEvent.keyDown(document, { key: '/' });
 
-    expect(screen.getByRole('searchbox', { name: 'Search marketplace' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: t('search.aria') })).toHaveFocus();
   });
 
   it('loads more items on scroll near bottom', async () => {
