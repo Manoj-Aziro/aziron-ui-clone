@@ -27,6 +27,14 @@ export const deleteAgent = (agentId) => {
   return apiClient.delete(API_ENDPOINTS.AGENTS.DELETE(agentId));
 };
 
+export const publishAgent = (agentId) => {
+  return apiClient.post(API_ENDPOINTS.AGENTS.PUBLISH(agentId));
+};
+
+export const unpublishAgent = (agentId) => {
+  return apiClient.delete(API_ENDPOINTS.AGENTS.PUBLISH(agentId));
+};
+
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 

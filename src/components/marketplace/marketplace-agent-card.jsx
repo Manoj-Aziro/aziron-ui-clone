@@ -19,11 +19,30 @@ function getBadgeClassName(value) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceAgentCard({ agent, onFork }) {
+export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
   const canFork = agent?.can_fork || false;
 
+  const handleCardSelect = () => {
+    if (typeof onSelect === 'function') {
+      onSelect(agent);
+    }
+  };
+
+  const handleCardKeyDown = (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      handleCardSelect();
+    }
+  };
+
   return (
-    <article className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md">
+    <article
+      role="button"
+      tabIndex={0}
+      onClick={handleCardSelect}
+      onKeyDown={handleCardKeyDown}
+      className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-primary to-primary/50 transition-transform duration-200 group-hover:scale-x-100" />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
@@ -64,6 +83,7 @@ export function MarketplaceAgentCard({ agent, onFork }) {
                     size="icon"
                     className="size-8 text-muted-foreground hover:text-foreground"
                     aria-label={`Open actions for ${agent?.name || 'agent'}`}
+                    onClick={(event) => event.stopPropagation()}
                   >
                     <MoreVertical className="size-4" aria-hidden />
                   </Button>
@@ -77,7 +97,8 @@ export function MarketplaceAgentCard({ agent, onFork }) {
                         ? 'text-foreground hover:bg-muted'
                         : 'cursor-not-allowed text-muted-foreground opacity-60'
                     )}
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.stopPropagation();
                       if (canFork) {
                         onFork(agent, 'agent');
                       }
@@ -133,7 +154,8 @@ export function MarketplaceAgentCard({ agent, onFork }) {
               ? 'text-primary hover:bg-primary/10'
               : 'cursor-not-allowed text-muted-foreground opacity-60'
           )}
-          onClick={() => {
+          onClick={(event) => {
+            event.stopPropagation();
             if (canFork) {
               onFork(agent, 'agent');
             }
@@ -162,4 +184,5 @@ MarketplaceAgentCard.propTypes = {
     model: PropTypes.string,
   }).isRequired,
   onFork: PropTypes.func.isRequired,
+  onSelect: PropTypes.func,
 };

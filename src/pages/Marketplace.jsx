@@ -3,10 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Search, X } from 'lucide-react';
 
+import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
 import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent-card';
 import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
 import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
+import StickToBottom from '@/components/stick-to-bottom';
+import { useSlashFocus } from '@/hooks/use-slash-focus';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import { appRoutes } from '@/lib/routes';
 import {
   forkMarketplaceAgent,
@@ -120,6 +125,7 @@ function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
 
 export default function Marketplace() {
   const navigate = useNavigate();
+  const { selectedAgent, selectAgent, clearAgentSelection } = useAgentSidebar();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchInputRef = useRef(null);
   const previousQuerySignatureRef = useRef('');
@@ -192,38 +198,7 @@ export default function Marketplace() {
     };
   }, [searchInput, updateQuery, urlSearch]);
 
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      const target = event.target;
-      const tagName = target?.tagName;
-      const isEditable =
-        tagName === 'INPUT' ||
-        tagName === 'TEXTAREA' ||
-        tagName === 'SELECT' ||
-        target?.isContentEditable;
-
-      if (isEditable) {
-        return;
-      }
-
-      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        const isInsideDialog = Boolean(
-          typeof event.target?.closest === 'function' && event.target.closest('[role="dialog"]')
-        );
-        if (isInsideDialog) {
-          return;
-        }
-        event.preventDefault();
-        searchInputRef.current?.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, []);
+  useSlashFocus(searchInputRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -341,7 +316,7 @@ export default function Marketplace() {
     const end = Math.min(loadedCombined, totalCombined);
 
     return `${start}-${end} of ${totalCombined} ${visibleTypeLabel}`;
-  }, [isLoading, returnedCombined, totalCombined, urlOffset, urlOnly]);
+  }, [isLoading, loadedCombined, totalCombined, urlOnly]);
 
   const displayedItems = useMemo(() => {
     const mode = normalizeOnly(urlOnly);
@@ -393,9 +368,6 @@ export default function Marketplace() {
   };
 
   const handleSubmitFork = async ({ name, description }) => {
-    toast('Yet to implement. Please check back later.');
-
-    return;
     if (!forkTarget?.id) {
       return;
     }
@@ -434,215 +406,238 @@ export default function Marketplace() {
     }
   };
 
+  const isSidebarOpen = Boolean(selectedAgent);
+
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <header className="relative shrink-0 overflow-hidden border-b border-border bg-card px-4 py-8 sm:px-6 sm:py-10">
-        <div
-          className="pointer-events-none absolute -right-20 -top-12 size-[400px] rounded-full bg-primary/10 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -bottom-20 -left-12 size-[300px] rounded-full bg-cyan-500/10 blur-3xl"
-          aria-hidden
-        />
-
-        <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 text-center">
-          <div className="mx-auto w-full max-w-2xl space-y-3">
-            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
-              Build faster with pre-made agents & flows.
-            </h1>
-            <p className="text-pretty text-sm text-muted-foreground sm:text-base">
-              Browse public assets, fork what you need, and customize in your workspace within
-              minutes.
-            </p>
-            <p className="text-xs text-muted-foreground sm:text-sm">
-              Press{' '}
-              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                /
-              </kbd>{' '}
-              anywhere to jump to search
-            </p>
-          </div>
-
-          <div className="relative w-full max-w-xl shrink-0">
-            <Search
-              className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground sm:left-5"
+    <ResizableLayout>
+      <ResizableLayout.LeftPanel>
+        <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+          <header className="relative shrink-0 overflow-hidden border-b border-border bg-card px-4 py-8 sm:px-6 sm:py-10">
+            <div
+              className="pointer-events-none absolute -right-20 -top-12 size-[400px] rounded-full bg-primary/10 blur-3xl"
               aria-hidden
             />
-            <input
-              ref={searchInputRef}
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search agents, flows, tags..."
-              aria-label="Search marketplace"
-              className="h-12 w-full rounded-full border border-border bg-background pl-12 pr-12 text-base shadow-md outline-none ring-offset-background transition-shadow focus-visible:shadow-lg focus-visible:ring-2 focus-visible:ring-primary/35 sm:h-14 sm:pl-14 sm:pr-14"
-              autoComplete="off"
-              enterKeyHint="search"
+            <div
+              className="pointer-events-none absolute -bottom-20 -left-12 size-[300px] rounded-full bg-cyan-500/10 blur-3xl"
+              aria-hidden
             />
-            {searchInput ? (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchInput('')}
-                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-4"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            ) : null}
-          </div>
 
-          <MarketplaceToolbar
-            mode={urlOnly}
-            onModeChange={(nextMode) => updateQuery({ only: nextMode, offset: 0 })}
-          />
-        </div>
-      </header>
+            <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 text-center">
+              <div className="mx-auto w-full max-w-2xl space-y-3">
+                <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+                  Build faster with pre-made agents & flows.
+                </h1>
+                <p className="text-pretty text-sm text-muted-foreground sm:text-base">
+                  Browse public assets, fork what you need, and customize in your workspace within
+                  minutes.
+                </p>
+                <p className="text-xs text-muted-foreground sm:text-sm">
+                  Press{' '}
+                  <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                    /
+                  </kbd>{' '}
+                  anywhere to jump to search
+                </p>
+              </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <main
-          id="marketplace-results"
-          className="flex min-w-0 flex-1 flex-col overflow-hidden"
-          aria-label="Marketplace search results"
-        >
-          <div
-            className="flex-1 overflow-y-auto scroll-smooth"
-            onScroll={handleResultsScroll}
-            data-testid="marketplace-scroll-container"
-          >
-            <div className="mx-auto max-w-6xl px-4 py-5 pb-20 md:px-5">
-              {error ? (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-                >
-                  {error}
-                </div>
-              ) : null}
-
-              {!error ? (
-                <div className="flex flex-wrap items-center gap-2 py-3">
-                  <span
-                    className="text-xs text-muted-foreground"
-                    aria-live="polite"
-                    aria-atomic="true"
+              <div className="relative w-full max-w-xl shrink-0">
+                <Search
+                  className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground sm:left-5"
+                  aria-hidden
+                />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Search agents, flows, tags..."
+                  aria-label="Search marketplace"
+                  className="h-12 w-full rounded-full border border-border bg-background pl-12 pr-12 text-base shadow-md outline-none ring-offset-background transition-shadow focus-visible:shadow-lg focus-visible:ring-2 focus-visible:ring-primary/35 sm:h-14 sm:pl-14 sm:pr-14"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                />
+                {searchInput ? (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchInput('')}
+                    className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-4"
                   >
-                    {loadedCombined} result{loadedCombined !== 1 ? 's' : ''}
-                  </span>
+                    <X className="size-4" aria-hidden />
+                  </button>
+                ) : null}
+              </div>
 
-                  {activeChips.map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      aria-label={`Remove filter: ${chip.label}`}
-                      onClick={chip.onRemove}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
-                    >
-                      {chip.label}
-                      <X className="size-3 text-muted-foreground" aria-hidden />
-                    </button>
-                  ))}
-
-                  {hasFilters ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchInput('');
-                        updateQuery({ only: 'all', search: '', offset: 0 });
-                      }}
-                      className="min-h-9 text-xs text-muted-foreground underline-offset-2 hover:underline"
-                    >
-                      Clear all
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {!error && !isLoading && returnedCombined === 0 ? (
-                <div
-                  className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
-                  role="status"
-                >
-                  <div className="flex size-16 items-center justify-center rounded-full bg-muted">
-                    <Search className="size-7 text-muted-foreground" aria-hidden />
-                  </div>
-                  <p className="text-base font-medium text-foreground">
-                    {urlSearch ? `No results for "${urlSearch}"` : 'No marketplace assets yet'}
-                  </p>
-                  <p className="max-w-sm text-sm text-muted-foreground">
-                    Try changing the mode, resetting search, or checking back later.
-                  </p>
-                </div>
-              ) : null}
-
-              {!error && (isLoading || returnedCombined > 0) ? (
-                <ul
-                  className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
-                  role="list"
-                >
-                  {isLoading && urlOffset === 0
-                    ? Array.from({ length: 9 }).map((_, index) => (
-                        <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
-                          <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
-                        </li>
-                      ))
-                    : displayedItems.map((item) => (
-                        <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
-                          {item._kind === 'agent' ? (
-                            <MarketplaceAgentCard agent={item} onFork={handleOpenFork} />
-                          ) : (
-                            <MarketplaceFlowCard flow={item} onFork={handleOpenFork} />
-                          )}
-                        </li>
-                      ))}
-                  {isLoading && urlOffset > 0
-                    ? Array.from({ length: 3 }).map((_, index) => (
-                        <li
-                          key={`marketplace-load-more-skeleton-${index}`}
-                          className="min-h-0 h-full"
-                        >
-                          <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
-                        </li>
-                      ))
-                    : null}
-                </ul>
-              ) : null}
-
-              {!error && totalCombined > 0 ? (
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                  <p className="text-xs text-muted-foreground">{summaryText}</p>
-                  {!isLoading && hasNext ? (
-                    <button
-                      type="button"
-                      onClick={loadMore}
-                      className="min-h-9 rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                      Load more
-                    </button>
-                  ) : null}
-                  {!isLoading && !hasNext ? (
-                    <p className="text-xs text-muted-foreground">You have reached the end.</p>
-                  ) : null}
-                </div>
-              ) : null}
+              <MarketplaceToolbar
+                mode={urlOnly}
+                onModeChange={(nextMode) => updateQuery({ only: nextMode, offset: 0 })}
+              />
             </div>
-          </div>
-        </main>
-      </div>
+          </header>
 
-      <ForkAssetModal
-        asset={forkTarget}
-        open={Boolean(forkTarget)}
-        isSubmitting={forkSubmitting}
-        error={forkError}
-        onOpenChange={(open) => {
-          if (!open) {
-            setForkTarget(null);
-            setForkError('');
-          }
-        }}
-        onSubmit={handleSubmitFork}
-      />
-    </section>
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <main
+              id="marketplace-results"
+              className="flex min-w-0 flex-1 flex-col overflow-hidden"
+              aria-label="Marketplace search results"
+            >
+              <div
+                className="flex-1 overflow-y-auto scroll-smooth"
+                onScroll={handleResultsScroll}
+                data-testid="marketplace-scroll-container"
+              >
+                <div className="mx-auto max-w-6xl px-4 py-5 pb-20 md:px-5">
+                  {error ? (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                    >
+                      {error}
+                    </div>
+                  ) : null}
+
+                  {!error ? (
+                    <div className="flex flex-wrap items-center gap-2 py-3">
+                      <span
+                        className="text-xs text-muted-foreground"
+                        aria-live="polite"
+                        aria-atomic="true"
+                      >
+                        {loadedCombined} result{loadedCombined !== 1 ? 's' : ''}
+                      </span>
+
+                      {activeChips.map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          aria-label={`Remove filter: ${chip.label}`}
+                          onClick={chip.onRemove}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
+                        >
+                          {chip.label}
+                          <X className="size-3 text-muted-foreground" aria-hidden />
+                        </button>
+                      ))}
+
+                      {hasFilters ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchInput('');
+                            updateQuery({ only: 'all', search: '', offset: 0 });
+                          }}
+                          className="min-h-9 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                        >
+                          Clear all
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {!error && !isLoading && returnedCombined === 0 ? (
+                    <div
+                      className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
+                      role="status"
+                    >
+                      <div className="flex size-16 items-center justify-center rounded-full bg-muted">
+                        <Search className="size-7 text-muted-foreground" aria-hidden />
+                      </div>
+                      <p className="text-base font-medium text-foreground">
+                        {urlSearch ? `No results for "${urlSearch}"` : 'No marketplace assets yet'}
+                      </p>
+                      <p className="max-w-sm text-sm text-muted-foreground">
+                        Try changing the mode, resetting search, or checking back later.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  {!error && (isLoading || returnedCombined > 0) ? (
+                    <ul
+                      className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                      role="list"
+                    >
+                      {isLoading && urlOffset === 0
+                        ? Array.from({ length: 9 }).map((_, index) => (
+                            <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
+                              <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
+                            </li>
+                          ))
+                        : displayedItems.map((item) => (
+                            <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
+                              {item._kind === 'agent' ? (
+                                <MarketplaceAgentCard
+                                  agent={item}
+                                  onFork={handleOpenFork}
+                                  onSelect={selectAgent}
+                                />
+                              ) : (
+                                <MarketplaceFlowCard flow={item} onFork={handleOpenFork} />
+                              )}
+                            </li>
+                          ))}
+                      {isLoading && urlOffset > 0
+                        ? Array.from({ length: 3 }).map((_, index) => (
+                            <li
+                              key={`marketplace-load-more-skeleton-${index}`}
+                              className="min-h-0 h-full"
+                            >
+                              <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
+                            </li>
+                          ))
+                        : null}
+                    </ul>
+                  ) : null}
+
+                  {!error && totalCombined > 0 ? (
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                      <p className="text-xs text-muted-foreground">{summaryText}</p>
+                      {!isLoading && hasNext ? (
+                        <button
+                          type="button"
+                          onClick={loadMore}
+                          className="min-h-9 rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          Load more
+                        </button>
+                      ) : null}
+                      {!isLoading && !hasNext ? (
+                        <p className="text-xs text-muted-foreground">You have reached the end.</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </main>
+          </div>
+
+          <ForkAssetModal
+            asset={forkTarget}
+            open={Boolean(forkTarget)}
+            isSubmitting={forkSubmitting}
+            error={forkError}
+            onOpenChange={(open) => {
+              if (!open) {
+                setForkTarget(null);
+                setForkError('');
+              }
+            }}
+            onSubmit={handleSubmitFork}
+          />
+        </section>
+      </ResizableLayout.LeftPanel>
+
+      {isSidebarOpen && (
+        <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
+          <StickToBottom className="w-full">
+            <AgentChatSidebar
+              key={selectedAgent.id}
+              agent={selectedAgent}
+              onClose={clearAgentSelection}
+              className="flex"
+            />
+          </StickToBottom>
+        </ResizableLayout.RightPanel>
+      )}
+    </ResizableLayout>
   );
 }
