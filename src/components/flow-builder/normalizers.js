@@ -108,7 +108,10 @@ export const normalizeFlowVersionOptions = (payload) => {
           : null;
       const formattedCreatedAt = formatVersionTimestamp(createdAt);
 
+      const versionId = typeof entry === 'object' ? (entry.id ?? entry.uuid ?? value) : value;
+
       return {
+        id: versionId,
         value,
         label: typeof entry === 'object' && entry.label ? entry.label : labelPrefix,
         shortLabel: labelPrefix,

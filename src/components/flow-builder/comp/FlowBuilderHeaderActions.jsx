@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
 import { publishFlow, unpublishFlow } from '@/services/apiService';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const getApiErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
@@ -35,6 +35,11 @@ export function FlowBuilderHeaderActions({
     flowHeaderConfig.flowVisibility || 'private'
   );
 
+  // Sync local state with prop when it changes
+  useEffect(() => {
+    setFlowVisibility(flowHeaderConfig.flowVisibility || 'private');
+  }, [flowHeaderConfig.flowVisibility]);
+
   const flowVersionValue =
     flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel ?? 'v0.1';
   const versionHistory = Array.isArray(flowHeaderConfig.versions)
@@ -58,9 +63,23 @@ export function FlowBuilderHeaderActions({
 
   const handlePublishFlow = async () => {
     const flowId = flowHeaderConfig.flowId;
-    const versionId = normalizeVersionId(
-      flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel
-    );
+
+    // Find the actual version object by selectedVersion or flowVersionLabel
+    let versionId = null;
+    const selectedVersionValue =
+      flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel;
+    if (Array.isArray(flowHeaderConfig.versions) && selectedVersionValue) {
+      const foundVersion = flowHeaderConfig.versions.find(
+        (v) =>
+          String(v.value) === String(selectedVersionValue) ||
+          String(v.label) === String(selectedVersionValue)
+      );
+      versionId = foundVersion?.id || foundVersion?.uuid || null;
+    }
+    // Fallback to normalized version if not found
+    if (!versionId) {
+      versionId = normalizeVersionId(selectedVersionValue);
+    }
 
     if (!flowId) {
       const error = new Error('Unable to publish flow: missing flow id.');

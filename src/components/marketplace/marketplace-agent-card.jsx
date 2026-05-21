@@ -31,7 +31,8 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
   };
 
   const handleCardKeyDown = (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
+    // Only handle keyboard events if the event originated from the card itself
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
       event.preventDefault();
       handleCardSelect();
     }
