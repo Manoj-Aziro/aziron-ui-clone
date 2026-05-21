@@ -56,6 +56,7 @@ import {
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
+  anyTrue,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -929,39 +930,6 @@ export function AgentChatSidebar({
     }
   }, [voice]);
 
-  // Paste handler — runs the same validation as FileUploadPreview before uploading
-  const handleFilePaste = useCallback(
-    (file) => {
-      if (awaitingApproval) return;
-
-      // 1. File type + size validation (mirrors FileUploadPreview.handleFileChange)
-      const fileValidationError = validateFile(file, {
-        maxSizeMB: MAX_FILE_SIZE_MB,
-        allowedMimeTypes: ALLOWED_FILE_TYPES,
-        acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
-      });
-
-      if (fileValidationError) {
-        setUploadError(`${file.name}: ${fileValidationError}`);
-        return;
-      }
-
-      // 2. Cumulative total-size check (mirrors handleFileSelect)
-      const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
-      if (!isValid) {
-        setUploadError(
-          `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
-        );
-        return;
-      }
-
-      // 3. All checks passed — reuse the existing upload logic
-      handleFileSelect(file);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [awaitingApproval, uploadedFiles]
-  );
-
   if (!activeConversationAgent) {
     return null;
   }
@@ -1408,6 +1376,12 @@ export function AgentChatSidebar({
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
   const groupedMessages = groupImportantEvents(messages);
   const isVoiceFocusMode = voicePanelOpen && voice.isActive;
+  const isNewChatDisabled = anyTrue(
+    isHumanApprovalPending,
+    isApprovalActionPending,
+    status === 'loading',
+    status === 'streaming'
+  );
 
   return (
     <Group orientation="horizontal">
@@ -1806,6 +1780,7 @@ export function AgentChatSidebar({
                                   isExpanded={isExpanded}
                                   selectedFileIds={selectedKbFileIds}
                                   onEnabledChange={handleKbEnabledChange}
+                                  setSelectedKbFileIds={setSelectedKbFileIds}
                                 />
                               </div>
                             </>
@@ -1828,7 +1803,6 @@ export function AgentChatSidebar({
                                   });
                                 }}
                                 onKeyDown={handleKeyDown}
-                                onFilePaste={awaitingApproval ? undefined : handleFilePaste}
                                 placeholder={
                                   isHumanApprovalPending
                                     ? isApprovalActionPending
@@ -1864,6 +1838,7 @@ export function AgentChatSidebar({
                                       aria-label="Start new conversation"
                                       data-testid="agent-chat-new"
                                       className="h-8 w-8"
+                                      disabled={isNewChatDisabled}
                                     >
                                       <Plus className="h-4 w-4" />
                                     </Button>
