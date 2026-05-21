@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
@@ -47,11 +48,12 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+    PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
   },
   MARKETPLACE: {
     LIST: '/api/v1/marketplace',
-    FORK_AGENT: (agentId) => `/api/v1/marketplace/agents/${agentId}/fork`,
-    FORK_FLOW: (flowId) => `/api/v1/marketplace/flows/${flowId}/fork`,
+    FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
+    FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,

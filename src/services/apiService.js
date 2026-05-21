@@ -27,6 +27,14 @@ export const deleteAgent = (agentId) => {
   return apiClient.delete(API_ENDPOINTS.AGENTS.DELETE(agentId));
 };
 
+export const publishAgent = (agentId) => {
+  return apiClient.post(API_ENDPOINTS.AGENTS.PUBLISH(agentId));
+};
+
+export const unpublishAgent = (agentId) => {
+  return apiClient.delete(API_ENDPOINTS.AGENTS.PUBLISH(agentId));
+};
+
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
@@ -81,6 +89,14 @@ export const updateFlow = (flowId, data) => {
 
 export const deleteFlow = (flowId) => {
   return apiClient.delete(API_ENDPOINTS.FLOWS.DELETE(flowId));
+};
+
+export const publishFlow = (flowId, data) => {
+  return apiClient.post(API_ENDPOINTS.FLOWS.PUBLISH(flowId), data);
+};
+
+export const unpublishFlow = (flowId) => {
+  return apiClient.delete(API_ENDPOINTS.FLOWS.PUBLISH(flowId));
 };
 
 export const getMarketplaceAssets = ({ search, limit, offset, only } = {}) => {

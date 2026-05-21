@@ -12,6 +12,7 @@ import jaAgentChat from '../locales/ja/agent/agent-chat.json';
 import jaFlows from '../locales/ja/flows.json';
 import jaKnowledgeHub from '../locales/ja/features/knowledgeHub.json';
 import jaNotifications from '../locales/ja/features/notifications.json';
+import jaMarketplace from '../locales/ja/marketplace.json';
 import jaWorkspace from '../locales/ja/workspace.json';
 import jaLogs from '../locales/ja/logs.json';
 import jaVaults from '../locales/ja/vaults.json';
@@ -44,6 +45,7 @@ const jaResources = {
   flows: jaFlows,
   knowledgeHub: jaKnowledgeHub,
   notifications: jaNotifications,
+  marketplace: jaMarketplace,
   workspace: jaWorkspace,
   logs: jaLogs,
   vaults: jaVaults,

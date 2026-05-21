@@ -504,7 +504,6 @@ function TopBar({
         setPublishBusy={setPublishBusy}
         onPublishFlow={onPublishFlow}
         onUnpublishFlow={onUnpublishFlow}
-        showToast={showToast}
       />
 
       <span className="hidden" aria-hidden>

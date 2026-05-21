@@ -39,6 +39,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
 
   // ── Versioning ───────────────────────────────────────────────────────────
   const [selectedVersion, setSelectedVersion] = useState(null);
+  const [flowVisibility, setFlowVisibility] = useState('private');
 
   // ── Flow metadata ────────────────────────────────────────────────────────
   const [flowMetadata, setFlowMetadata] = useState({
@@ -130,10 +131,12 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
         };
+        const newVisibility = flowData.visibility === 'public' ? 'public' : 'private';
 
         setNodes(newNodes);
         setEdges(newEdges);
         setFlowMetadata(newMeta);
+        setFlowVisibility(newVisibility);
         setHasUnsavedChanges(false);
 
         // Store baseline after state updates settle
@@ -204,6 +207,12 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     }
   }, [nodes, edges, flowMetadata, isFlowHydrationLoading]);
 
+  useEffect(() => {
+    if (!flowId) {
+      setFlowVisibility('private');
+    }
+  }, [flowId]);
+
   return {
     // Graph
     nodes,
@@ -230,6 +239,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     // Version
     selectedVersion,
     setSelectedVersion,
+    flowVisibility,
     // Refs
     loadedFlowRawRef,
     hasAppliedInitialFitRef,

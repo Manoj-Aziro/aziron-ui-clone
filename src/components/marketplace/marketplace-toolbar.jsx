@@ -1,19 +1,22 @@
 import { LayoutGrid, Workflow, Bot } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 
-const MODE_OPTIONS = [
-  { id: 'all', label: 'All', icon: LayoutGrid },
-  { id: 'agent', label: 'Agents', icon: Bot },
-  { id: 'flows', label: 'Flows', icon: Workflow },
-];
-
 export function MarketplaceToolbar({ mode, onModeChange }) {
+  const { t } = useTranslation('marketplace');
+
+  const modeOptions = [
+    { id: 'all', label: t('toolbar.all'), icon: LayoutGrid },
+    { id: 'agent', label: t('toolbar.agents'), icon: Bot },
+    { id: 'flows', label: t('toolbar.flows'), icon: Workflow },
+  ];
+
   return (
     <div className="flex flex-col gap-3 border-b border-border bg-background py-3">
       <div className="flex flex-wrap items-center gap-2">
-        {MODE_OPTIONS.map(({ id, label, icon: Icon }) => {
+        {modeOptions.map(({ id, label, icon: Icon }) => {
           const active = mode === id;
 
           return (
