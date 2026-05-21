@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
+import FlowNodeResultCard from './FlowNodeResultCard';
 import { formatJsonMarkdown } from './formatJsonMarkdown';
 import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MessageActionBar from './MessageActionBar';
@@ -70,9 +71,25 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
-  // not on intermediate notification messages (model: 'flow-notification')
+  // not on intermediate notification messages (model: 'flow-notification') or node result cards
   const isFlowNotification = message?.model === 'flow-notification';
-  const shouldShowActions = showActions && !isFlowNotification;
+  const isFlowNodeResult = message?.model === 'flow-node-result';
+  const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+
+  if (isFlowNodeResult) {
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-4">
+          <FlowNodeResultCard
+            nodeOutput={message?.metadata?.nodeOutput}
+            nodeName={message?.metadata?.nodeName}
+            nodeType={message?.metadata?.nodeType}
+            executionId={message?.metadata?.executionId}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (isError && typeof content !== 'string') {
     return null;
