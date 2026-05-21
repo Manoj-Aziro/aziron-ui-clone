@@ -15,7 +15,7 @@
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
-    "coverage:clean": "node --input-type=commonjs -e \"var f=require('fs');f.rmSync('.nyc_output',{recursive:true,force:true});f.rmSync('coverage/e2e',{recursive:true,force:true});\"",
+    "coverage:clean": "node scripts/coverage-clean.js",
     "coverage:report": "nyc report",
     "test:e2e:coverage": "npm run coverage:clean && cross-env VITE_E2E_COVERAGE=true playwright test && npm run coverage:report",
     "test": "npm run test:unit && npm run test:e2e",

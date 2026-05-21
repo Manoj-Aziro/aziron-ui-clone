@@ -148,6 +148,21 @@ test.describe('Dashboard Chat — Message Sending', () => {
       timeout: 10000,
     });
   });
+
+  test('pressing Enter sends the message via keyboard (CustomKeyboardPlugin handler)', async ({
+    dashboardPage,
+    page,
+  }) => {
+    // CustomKeyboardPlugin registers KEY_ENTER_COMMAND and calls onKeyDown(event)
+    // when Enter is pressed and the mention menu is closed (lines 110-115 of
+    // CustomMentionsEditor.jsx). All other send tests use sendButton.click(), so
+    // this is the only test that exercises the keyboard submission path.
+    await dashboardPage.chatInput.click();
+    await page.keyboard.type('ping-e2e-enter-key-001');
+    await page.keyboard.press('Enter');
+    // After the KEY_ENTER_COMMAND handler fires onKeyDown → message is sent → editor clears
+    await expect(dashboardPage.chatInput).toHaveText('', { timeout: 10000 });
+  });
 });
 
 // ─── Group 4: Conversation Persistence ──────────────────────────────────────
@@ -193,5 +208,68 @@ test.describe('Dashboard Chat — Conversation Persistence', () => {
     await dashboardPage.expectLoaded();
     await expect(dashboardPage.page).toHaveURL(/\/dashboard$/);
     await expect(dashboardPage.chatInput).toBeVisible();
+  });
+});
+
+// ─── Vault Selection Popup — CustomMentionsEditor.SelectionActionPlugin ──────
+//
+// CustomMentionsEditor renders a Lexical editor with a SelectionActionPlugin.
+// When the user selects text (via Ctrl+A or Shift+arrow), the plugin fires
+// editor.registerUpdateListener, reads the non-collapsed selection, waits 200ms
+// (debounce), then renders a portal "Add to vault" button.
+//
+// These tests cover that path without creating any server-side data — text is
+// typed into the chat input but never sent (no Enter key).
+
+test.describe('Dashboard — Vault Selection Popup (CustomMentionsEditor)', () => {
+  test.beforeEach(async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
+  });
+
+  test('selecting text in the chat editor reveals the "Add to vault" button', async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.chatInput.click();
+    // Type text without sending (no Enter)
+    await page.keyboard.type('e2e-vault-popup-test');
+    // Ctrl+A triggers a Lexical selectAll command → state update → SelectionActionPlugin fires
+    await page.keyboard.press('Control+a');
+    // SelectionActionPlugin debounces 200ms then renders a portal with this button
+    await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('clicking "Add to vault" opens the vault creation dialog', async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.chatInput.click();
+    await page.keyboard.type('e2e-vault-dialog-open-test');
+    await page.keyboard.press('Control+a');
+    await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
+      timeout: 5000,
+    });
+    await page.getByRole('button', { name: /add to vault/i }).click();
+    // CreateVaultDialog uses Radix Dialog — renders role="dialog" when open
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('pressing Escape dismisses the vault creation dialog', async ({
+    dashboardPage,
+    page,
+  }) => {
+    await dashboardPage.chatInput.click();
+    await page.keyboard.type('e2e-vault-escape-test');
+    await page.keyboard.press('Control+a');
+    await expect(page.getByRole('button', { name: /add to vault/i })).toBeVisible({
+      timeout: 5000,
+    });
+    await page.getByRole('button', { name: /add to vault/i }).click();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 3000 });
   });
 });
