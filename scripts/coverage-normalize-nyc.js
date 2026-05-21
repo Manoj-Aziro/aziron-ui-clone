@@ -8,10 +8,15 @@
  * This script renames any array-valued key in a branchMap entry that is not
  * named `locations` to `locations`.
  */
-import { readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 const NYC_OUTPUT_DIR = '.nyc_output';
+
+if (!existsSync(NYC_OUTPUT_DIR)) {
+  console.log('[coverage-normalize] .nyc_output not found — skipping.');
+  process.exit(0);
+}
 
 let filesFixed = 0;
 let entriesFixed = 0;

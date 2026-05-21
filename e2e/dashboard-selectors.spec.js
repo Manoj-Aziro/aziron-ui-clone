@@ -110,8 +110,8 @@ test.describe('Dashboard — Database Selector', () => {
       timeout: 10000,
     });
 
-    // Database selector renders with a Database icon
-    const dbBtn = page.locator('button').filter({ has: page.locator('.lucide-database') });
+    // Scope to <main> — the sidebar "Model Registry" item also uses .lucide-database
+    const dbBtn = page.locator('main button').filter({ has: page.locator('.lucide-database') });
     await expect(dbBtn).toBeVisible({ timeout: 5000 });
   });
 

@@ -540,7 +540,7 @@ export default function Customers() {
         actions={
           <>
             {userIsArAdmin && (
-              <Button variant="outline" onClick={handleCreate}>
+              <Button data-testid="customer-add-button" variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('customers.addButton')}
               </Button>
@@ -615,7 +615,7 @@ export default function Customers() {
                 {t('customers.clearSearch')}
               </Button>
             ) : userIsArAdmin ? (
-              <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
+              <Button data-testid="customer-add-button" onClick={handleCreate}>{t('customers.addButton')}</Button>
             ) : null}
           </EmptyContent>
         </Empty>

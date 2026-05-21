@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
+import { readAuthToken, BACKEND_BASE_URL, PROVIDER_TOKEN_DEFAULTS, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
 import { DocumentViewerPage } from './pages/DocumentViewerPage.js';
 
 // ─── Test agent config ─────────────────────────────────────────────────────
@@ -44,11 +44,6 @@ const CV_SYSTEM_PROMPT = [
   }),
 ].join('\n');
 
-const PROVIDER_TOKEN_DEFAULTS = {
-  anthropic: 'anthropic-token-1',
-  openai: 'openai-token-1',
-};
-
 // Trigger message sent in every test's beforeEach
 const TRIGGER_MSG = 'format my cv';
 
@@ -70,31 +65,13 @@ test.describe('CV Agent — Document Data', () => {
 
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
     try {
-      // Discover available provider/model
-      let provider = 'openai';
-      let model = 'gpt-4o';
-      const discoveryRes = await context.request
-        .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
-          headers: { Authorization: `Bearer ${token}` },
-          timeout: 10000,
-        })
-        .catch(() => null);
-      if (discoveryRes?.ok()) {
-        const discovery = await discoveryRes.json();
-        const data = discovery?.data?.data ?? discovery?.data ?? {};
-        const firstProvider = Object.keys(data)[0];
-        if (firstProvider) {
-          provider = firstProvider;
-          const modelList = data[firstProvider]?.[0]?.models ?? [];
-          if (modelList.length > 0) model = modelList[0];
-        }
-      }
-
+      const { provider, model } = await discoverFirstProviderAndModel(context, token);
       const agentPayload = {
         name: CV_AGENT_NAME,
         description: 'E2E test agent for CV document data functionality.',
         provider,
         model,
+        ...(PROVIDER_TOKEN_DEFAULTS[provider] ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] } : {}),
         config: {
           system_prompt: CV_SYSTEM_PROMPT,
           mcp_tools_enabled: false,
@@ -112,23 +89,9 @@ test.describe('CV Agent — Document Data', () => {
         retry_count: 0,
         metadata: { category: 'recruitment', use_case: 'cv_processing' },
       };
-
-      if (PROVIDER_TOKEN_DEFAULTS[provider]) {
-        agentPayload.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
-      }
-
-      const res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
-        headers: { Authorization: `Bearer ${token}` },
-        data: agentPayload,
-      });
-
-      if (!res.ok()) {
-        console.warn(`[cv-agent-document] Agent creation failed (${res.status()}) — tests will skip`);
-        return;
-      }
-
-      const body = await res.json();
-      testAgent = body.data ?? body;
+      testAgent = await createTestAgent(context, token, agentPayload);
+    } catch (e) {
+      console.warn(`[cv-agent-document] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       await context.close();
     }

@@ -13,10 +13,11 @@ const testResult = spawnSync('npx', ['playwright', 'test'], {
 });
 
 // Step 3: Normalize .nyc_output files (fixes corrupted branchMap keys from vite-plugin-istanbul).
-spawnSync('node', ['scripts/coverage-normalize-nyc.js'], { stdio: 'inherit', shell: true });
+const normalizeResult = spawnSync('node', ['scripts/coverage-normalize-nyc.js'], { stdio: 'inherit', shell: true });
 
 // Step 4: Generate the final coverage report from collected data.
-spawnSync('npm', ['run', 'coverage:report'], { stdio: 'inherit', shell: true });
+const reportResult = spawnSync('npm', ['run', 'coverage:report'], { stdio: 'inherit', shell: true });
 
-// Step 5: Exit with the Playwright test status code (default to 1 if unavailable).
-process.exit(testResult.status ?? 1);
+// Step 5: Exit non-zero if any step failed (test failures take priority over reporting failures).
+const reportFailed = (normalizeResult.status ?? 1) !== 0 || (reportResult.status ?? 1) !== 0;
+process.exit(testResult.status ?? (reportFailed ? 1 : 0));

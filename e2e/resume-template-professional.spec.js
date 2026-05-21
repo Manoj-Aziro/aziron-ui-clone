@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
+import { readAuthToken, BACKEND_BASE_URL, PROVIDER_TOKEN_DEFAULTS, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
 import { DocumentViewerPage } from './pages/DocumentViewerPage.js';
 import { ResumeTemplatePage } from './pages/ResumeTemplatePage.js';
 import { PROFESSIONAL_FULL } from './fixtures/resume-section-data.js';
@@ -20,11 +20,6 @@ const SYSTEM_PROMPT = [
 
 const TRIGGER_MSG = 'show my resume';
 
-const PROVIDER_TOKEN_DEFAULTS = {
-  anthropic: 'anthropic-token-1',
-  openai: 'openai-token-1',
-};
-
 // ─── Shared setup ────────────────────────────────────────────────────────────
 
 test.describe('Resume Template — Professional', () => {
@@ -43,31 +38,13 @@ test.describe('Resume Template — Professional', () => {
 
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
     try {
-      // Discover available provider/model
-      let provider = 'openai';
-      let model = 'gpt-4o';
-      const discoveryRes = await context.request
-        .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
-          headers: { Authorization: `Bearer ${token}` },
-          timeout: 10000,
-        })
-        .catch(() => null);
-      if (discoveryRes?.ok()) {
-        const discovery = await discoveryRes.json();
-        const data = discovery?.data?.data ?? discovery?.data ?? {};
-        const firstProvider = Object.keys(data)[0];
-        if (firstProvider) {
-          provider = firstProvider;
-          const modelList = data[firstProvider]?.[0]?.models ?? [];
-          if (modelList.length > 0) model = modelList[0];
-        }
-      }
-
+      const { provider, model } = await discoverFirstProviderAndModel(context, token);
       const agentPayload = {
         name: AGENT_NAME,
         description: 'E2E agent for Professional resume template rendering tests.',
         provider,
         model,
+        ...(PROVIDER_TOKEN_DEFAULTS[provider] ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] } : {}),
         config: {
           system_prompt: SYSTEM_PROMPT,
           mcp_tools_enabled: false,
@@ -84,23 +61,9 @@ test.describe('Resume Template — Professional', () => {
         timeout: 120,
         retry_count: 0,
       };
-
-      if (PROVIDER_TOKEN_DEFAULTS[provider]) {
-        agentPayload.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
-      }
-
-      const res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
-        headers: { Authorization: `Bearer ${token}` },
-        data: agentPayload,
-      });
-
-      if (!res.ok()) {
-        console.warn(`[resume-template-professional] Agent creation failed (${res.status()}) — tests will skip`);
-        return;
-      }
-
-      const body = await res.json();
-      testAgent = body.data ?? body;
+      testAgent = await createTestAgent(context, token, agentPayload);
+    } catch (e) {
+      console.warn(`[resume-template-professional] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       await context.close();
     }

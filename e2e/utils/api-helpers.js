@@ -37,7 +37,7 @@ export const PROVIDER_TOKEN_DEFAULTS = {
  * Calls the discovery endpoint and returns the first available provider and model.
  * Falls back to openai/gpt-4o if the endpoint is unreachable.
  *
- * @param {import('@playwright/test').APIRequestContext} context
+ * @param {import('@playwright/test').BrowserContext} context
  * @param {string} token
  * @returns {Promise<{ provider: string, model: string }>}
  */
@@ -67,7 +67,7 @@ export async function discoverFirstProviderAndModel(context, token) {
  * Creates a test agent via the API, handling 409 conflicts by deleting the stale
  * agent (matched by name) and retrying once.
  *
- * @param {import('@playwright/test').APIRequestContext} context
+ * @param {import('@playwright/test').BrowserContext} context
  * @param {string} token
  * @param {Record<string, any>} agentData - must include at least `name`
  * @returns {Promise<{ id: string, name: string }>}

@@ -302,8 +302,13 @@ test.describe('Edit Agent Tests', () => {
     });
 
     test('can change the agent name', async ({ agentsPage }) => {
-      await agentsPage.page.locator('#agent-name').fill('Updated Agent Name');
-      await expect(agentsPage.page.locator('#agent-name')).toHaveValue('Updated Agent Name');
+      // Wait for any background agent-data refetch to settle before editing,
+      // otherwise the form resets to fetched values mid-assertion.
+      await agentsPage.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+      const nameInput = agentsPage.page.locator('#agent-name');
+      await nameInput.click({ clickCount: 3 }); // select all existing text
+      await nameInput.pressSequentially('Updated Agent Name'); // fires real key events React picks up
+      await expect(nameInput).toHaveValue('Updated Agent Name', { timeout: 5000 });
     });
 
     test('can change the description', async ({ agentsPage }) => {

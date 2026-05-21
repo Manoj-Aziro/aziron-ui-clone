@@ -23,6 +23,13 @@ export class AgentChatPage {
   async gotoAgent(agentId) {
     await this.page.goto('/agents');
     await expect(this.page).toHaveURL(/\/agents/, { timeout: 15000 });
+    // Wait for the agents list to render before clicking the specific card — the
+    // list is fetched asynchronously and may not be in the DOM yet when the URL
+    // assertion passes.
+    await this.page.locator('[data-testid^="agent-card-"]').first().waitFor({
+      state: 'attached',
+      timeout: 30000,
+    });
     await this.page.getByTestId(`agent-card-${agentId}`).click();
     await expect(this.chatInput).toBeVisible({ timeout: 15000 });
   }
