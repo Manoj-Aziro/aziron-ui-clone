@@ -39,6 +39,10 @@ export function CellStatusTape({ status, startedAt, finishedAt, execCount }) {
     dotClass = 'bg-emerald-500';
     label = 'done';
     elapsedMs = startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
+  } else if (status === 'cancelled') {
+    dotClass = 'bg-amber-500';
+    label = 'cancelled';
+    elapsedMs = startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
   } else if (status === 'error') {
     dotClass = 'bg-red-500';
     label = 'error';

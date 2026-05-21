@@ -524,11 +524,17 @@ export function NotebookEditor({ token, initialNotebook, historyContainerRef, on
             if (runAllLogsRef.current !== null) runAllLogsRef.current.push(line);
           },
           (result) => {
+            const status =
+              result.status === 'success'
+                ? 'success'
+                : result.status === 'cancelled'
+                  ? 'cancelled'
+                  : 'error';
             setCellOutputs((prev) => ({
               ...prev,
               [cell.id]: {
                 ...prev[cell.id],
-                status: result.status === 'success' ? 'success' : 'error',
+                status,
                 finishedAt: performance.now(),
               },
             }));

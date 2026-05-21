@@ -397,6 +397,13 @@ export const kernelExecuteCell = (
   const url = `${base}/api/v1/notebooks/${encodeURIComponent(notebookId)}/kernel/execute/stream`;
   let cancelled = false;
   let reader = null;
+  let finished = false;
+
+  const finish = (result) => {
+    if (finished) return;
+    finished = true;
+    onDone(result);
+  };
 
   (async () => {
     try {
@@ -416,7 +423,7 @@ export const kernelExecuteCell = (
       });
 
       if (!res.ok) {
-        onDone({ status: 'error' });
+        finish({ status: 'error' });
         return;
       }
 
@@ -448,14 +455,14 @@ export const kernelExecuteCell = (
               }
             } else if (currentEvent === 'done') {
               try {
-                onDone(JSON.parse(data));
+                finish(JSON.parse(data));
               } catch {
-                onDone({ status: 'success' });
+                finish({ status: 'success' });
               }
               return;
             } else if (currentEvent === 'error') {
               onLog(`ERROR: ${data}`);
-              onDone({ status: 'error' });
+              finish({ status: 'error' });
               return;
             }
             currentEvent = 'message'; // reset after each data line
@@ -463,14 +470,15 @@ export const kernelExecuteCell = (
         }
       }
 
-      if (!cancelled) onDone({ status: 'success' });
+      finish({ status: cancelled ? 'cancelled' : 'success' });
     } catch {
-      if (!cancelled) onDone({ status: 'error' });
+      finish({ status: cancelled ? 'cancelled' : 'error' });
     }
   })();
 
   return () => {
     cancelled = true;
+    finish({ status: 'cancelled' });
     reader?.cancel?.();
   };
 };
@@ -518,4 +526,3 @@ export const getNotebookRunDetail = (runIdOrName) =>
  */
 export const kernelShutdown = (notebookId) =>
   apiClient.delete(`/api/v1/notebooks/${encodeURIComponent(notebookId)}/kernel`);
-
