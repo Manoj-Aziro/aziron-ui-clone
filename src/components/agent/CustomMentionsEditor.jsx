@@ -3,6 +3,7 @@ import {
   useImperativeHandle,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useMemo,
@@ -27,6 +28,7 @@ import {
   $createTextNode,
   $getSelection,
   KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
   COMMAND_PRIORITY_HIGH,
   CLICK_COMMAND,
   $isRangeSelection,
@@ -39,6 +41,7 @@ import { cn } from '@/lib/utils';
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
+import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -272,6 +275,203 @@ function ClipboardPlugin({ onFilePaste }) {
 
 ClipboardPlugin.propTypes = {
   onFilePaste: PropTypes.func,
+};
+
+// ---------------------------------------------------------------------------
+// Mock user data — replace with an API call when ready
+// ---------------------------------------------------------------------------
+const MOCK_USERS = [
+  {
+    id: '1',
+    name: 'Alice Johnson',
+    firstName: 'Alice',
+    lastName: 'Johnson',
+    email: 'alice@example.com',
+    color: '#6366f1',
+  },
+  {
+    id: '2',
+    name: 'Bob Smith',
+    firstName: 'Bob',
+    lastName: 'Smith',
+    email: 'bob@example.com',
+    color: '#0ea5e9',
+  },
+  {
+    id: '3',
+    name: 'Carol Williams',
+    firstName: 'Carol',
+    lastName: 'Williams',
+    email: 'carol@example.com',
+    color: '#10b981',
+  },
+  {
+    id: '4',
+    name: 'David Lee',
+    firstName: 'David',
+    lastName: 'Lee',
+    email: 'david@example.com',
+    color: '#f59e0b',
+  },
+  {
+    id: '5',
+    name: 'Eva Martinez',
+    firstName: 'Eva',
+    lastName: 'Martinez',
+    email: 'eva@example.com',
+    color: '#ef4444',
+  },
+  {
+    id: '6',
+    name: 'Frank Brown',
+    firstName: 'Frank',
+    lastName: 'Brown',
+    email: 'frank@example.com',
+    color: '#8b5cf6',
+  },
+];
+
+/**
+ * Plugin that detects `@` typing and shows UserPickerDropdown at the cursor.
+ * On selection the `@query` text is replaced with `@Name ` (plain text).
+ * Positions the dropdown above the cursor when there is room, otherwise below,
+ * and clamps horizontally so it never overflows the viewport.
+ */
+function AtMentionPlugin({ users }) {
+  const [editor] = useLexicalComposerContext();
+  const [mentionState, setMentionState] = useState(null);
+  // mentionState: { query, x, y, nodeKey, atIndex }
+  const dropdownRef = useRef(null);
+
+  // Reposition by direct DOM mutation — avoids setState-in-effect lint errors
+  useLayoutEffect(() => {
+    const el = dropdownRef.current;
+    if (!el || !mentionState) return;
+
+    const { x, y } = mentionState;
+    const vpWidth = window.innerWidth;
+    const elH = el.offsetHeight;
+    const elW = el.offsetWidth;
+    const GAP = 6;
+    const LINE_H = 22; // approximate cursor line height
+
+    // Prefer above the cursor; fall back to below when there isn't enough room
+    const top = y - elH - GAP >= 0 ? y - elH - GAP : y + LINE_H + GAP;
+
+    // Clamp horizontally so the dropdown never overflows the viewport
+    let left = x;
+    if (left + elW > vpWidth - 8) left = vpWidth - elW - 8;
+    left = Math.max(8, left);
+
+    el.style.top = `${top}px`;
+    el.style.left = `${left}px`;
+    el.style.visibility = 'visible';
+  }, [mentionState]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!mentionState) return;
+    return editor.registerCommand(
+      KEY_ESCAPE_COMMAND,
+      () => {
+        setMentionState(null);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+  }, [editor, mentionState]);
+
+  // Track cursor to detect `@` being typed
+  useEffect(() => {
+    return editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+          setMentionState(null);
+          return;
+        }
+
+        const anchor = selection.anchor;
+        if (anchor.type !== 'text') {
+          setMentionState(null);
+          return;
+        }
+
+        const node = anchor.getNode();
+        const textUpToCursor = node.getTextContent().slice(0, anchor.offset);
+        const atIndex = textUpToCursor.lastIndexOf('@');
+
+        if (atIndex === -1) {
+          setMentionState(null);
+          return;
+        }
+
+        const query = textUpToCursor.slice(atIndex + 1);
+        // Dismiss if there is a space between `@` and cursor (user moved on)
+        if (query.includes(' ')) {
+          setMentionState(null);
+          return;
+        }
+
+        // Position dropdown at the cursor using the DOM selection
+        const domSel = window.getSelection();
+        if (!domSel || domSel.rangeCount === 0) {
+          setMentionState(null);
+          return;
+        }
+        const rect = domSel.getRangeAt(0).getBoundingClientRect();
+
+        setMentionState({
+          query,
+          x: rect.left,
+          y: rect.top,
+          nodeKey: node.getKey(),
+          atIndex,
+        });
+      });
+    });
+  }, [editor]);
+
+  const handleSelect = useCallback(
+    (user) => {
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !mentionState) return;
+
+        const anchor = selection.anchor;
+        const node = anchor.getNode();
+        if (node.getKey() !== mentionState.nodeKey) return;
+
+        const full = node.getTextContent();
+        const before = full.slice(0, mentionState.atIndex);
+        const after = full.slice(anchor.offset);
+        const inserted = `${before}@${user.name} ${after}`;
+
+        node.setTextContent(inserted);
+        const newOffset = mentionState.atIndex + user.name.length + 2; // @ + name + space
+        node.select(newOffset, newOffset);
+      });
+      setMentionState(null);
+    },
+    [editor, mentionState]
+  );
+
+  if (!mentionState) return null;
+
+  return createPortal(
+    <div
+      ref={dropdownRef}
+      className="fixed z-[10000]"
+      style={{ visibility: 'hidden', top: 0, left: 0 }}
+    >
+      <UserPickerDropdown users={users} query={mentionState.query} onSelect={handleSelect} />
+    </div>,
+    document.body
+  );
+}
+
+AtMentionPlugin.propTypes = {
+  users: PropTypes.array,
 };
 
 /**
@@ -899,6 +1099,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           <CustomValueSyncPlugin value={value} mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
           <ClipboardPlugin onFilePaste={onFilePaste} />
+          <AtMentionPlugin users={MOCK_USERS} />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
           <BeautifulMentionsPlugin
