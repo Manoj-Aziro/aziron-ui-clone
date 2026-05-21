@@ -217,6 +217,63 @@ function SelectionActionPlugin({ onAddToVault }) {
 SelectionActionPlugin.propTypes = {
   onAddToVault: PropTypes.func.isRequired,
 };
+
+/**
+ * Plugin to intercept clipboard paste events and forward files to the parent.
+ * Text pastes fall through to Lexical's default handling.
+ */
+
+function ClipboardPlugin({ onFilePaste }) {
+  const [editor] = useLexicalComposerContext();
+
+  const handlePaste = useCallback(
+    (event) => {
+      if (!onFilePaste) return;
+
+      const clipboardData = event.clipboardData;
+      if (!clipboardData) return;
+
+      const files = [];
+
+      // Files directly available
+      files.push(...Array.from(clipboardData.files));
+
+      // Fallback from clipboard items
+      Array.from(clipboardData.items).forEach((item) => {
+        if (item.kind === 'file') {
+          const file = item.getAsFile();
+
+          if (
+            file &&
+            !files.some((f) => f.name === file.name && f.size === file.size && f.type === file.type)
+          ) {
+            files.push(file);
+          }
+        }
+      });
+
+      if (files.length > 0) {
+        event.preventDefault();
+        files.forEach(onFilePaste);
+      }
+    },
+    [onFilePaste]
+  );
+
+  useEffect(() => {
+    return editor.registerRootListener((rootElement, prevRootElement) => {
+      prevRootElement?.removeEventListener('paste', handlePaste);
+      rootElement?.addEventListener('paste', handlePaste);
+    });
+  }, [editor, handlePaste]);
+
+  return null;
+}
+
+ClipboardPlugin.propTypes = {
+  onFilePaste: PropTypes.func,
+};
+
 /**
  * Plugin to track mention trigger characters and trigger dropdown on click
  */
@@ -569,6 +626,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     value,
     onChange,
     onKeyDown,
+    onFilePaste,
     placeholder,
     disabled = false,
     className,
@@ -840,6 +898,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
           <CustomValueSyncPlugin value={value} mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
+          <ClipboardPlugin onFilePaste={onFilePaste} />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
           <BeautifulMentionsPlugin
@@ -883,6 +942,7 @@ CustomMentionsEditor.propTypes = {
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  onFilePaste: PropTypes.func,
 };
 
 export default CustomMentionsEditor;

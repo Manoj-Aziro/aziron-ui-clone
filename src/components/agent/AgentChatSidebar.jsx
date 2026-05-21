@@ -929,6 +929,39 @@ export function AgentChatSidebar({
     }
   }, [voice]);
 
+  // Paste handler — runs the same validation as FileUploadPreview before uploading
+  const handleFilePaste = useCallback(
+    (file) => {
+      if (awaitingApproval) return;
+
+      // 1. File type + size validation (mirrors FileUploadPreview.handleFileChange)
+      const fileValidationError = validateFile(file, {
+        maxSizeMB: MAX_FILE_SIZE_MB,
+        allowedMimeTypes: ALLOWED_FILE_TYPES,
+        acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
+      });
+
+      if (fileValidationError) {
+        setUploadError(`${file.name}: ${fileValidationError}`);
+        return;
+      }
+
+      // 2. Cumulative total-size check (mirrors handleFileSelect)
+      const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
+      if (!isValid) {
+        setUploadError(
+          `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
+        );
+        return;
+      }
+
+      // 3. All checks passed — reuse the existing upload logic
+      handleFileSelect(file);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [awaitingApproval, uploadedFiles]
+  );
+
   if (!activeConversationAgent) {
     return null;
   }
@@ -1795,6 +1828,7 @@ export function AgentChatSidebar({
                                   });
                                 }}
                                 onKeyDown={handleKeyDown}
+                                onFilePaste={awaitingApproval ? undefined : handleFilePaste}
                                 placeholder={
                                   isHumanApprovalPending
                                     ? isApprovalActionPending
