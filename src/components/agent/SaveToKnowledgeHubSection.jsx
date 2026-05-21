@@ -136,7 +136,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
-    <div className="px-2 py-3">
+    <div data-testid="save-to-kb-section" className="px-2 py-3">
       {/* Toggle + hub selector row */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         {/* Left: toggle + label + file count */}
@@ -159,7 +159,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
               Save to Knowledge Hub
             </label>
             {isEnabled && (
-              <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+              <p data-testid="save-to-kb-file-count" className="text-xs text-muted-foreground leading-tight mt-0.5">
                 {fileCount} file{fileCount !== 1 ? 's' : ''} will be saved
               </p>
             )}
@@ -172,6 +172,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
             <Popover open={isDropdownOpen} onOpenChange={(open) => setIsDropdownOpen(open)}>
               <PopoverTrigger asChild>
                 <button
+                  data-testid="save-to-kb-hub-trigger"
                   type="button"
                   disabled={isUploading}
                   className={cn(
@@ -182,6 +183,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
                   )}
                 >
                   <span
+                    data-testid="save-to-kb-hub-name"
                     className={cn(
                       'truncate max-w-[130px] md:text-xs',
                       displayName ? 'text-foreground' : 'text-muted-foreground'
