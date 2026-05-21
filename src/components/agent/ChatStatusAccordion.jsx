@@ -68,6 +68,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        data-testid="chat-status-reasoning-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
@@ -90,12 +91,13 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Timeline rows */}
       {expanded && (
-        <div className="relative flex flex-col -ml-0.5">
+        <div data-testid="chat-status-reasoning-content" className="relative flex flex-col -ml-0.5">
           {rows.slice(0, visibleCount).map((row, i) => {
             const isLast = i === Math.min(visibleCount, rows.length) - 1;
             return (
               <div
                 key={row.id}
+                data-testid={`chat-status-reasoning-row-${i}`}
                 className="flex gap-3"
                 style={{ animation: 'tlSlideIn 0.28s ease both' }}
               >
@@ -277,6 +279,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        data-testid="chat-status-toolcall-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
@@ -289,7 +292,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
         <span className="text-base font-medium text-foreground">
           Tool Execution{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
-        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono tabular-nums">
+        <span
+          data-testid="chat-status-toolcall-badge"
+          className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono tabular-nums"
+        >
           <span className="text-warning">{doneCount}</span>
           <span className="text-warning">/</span>
           <span className="text-warning">{steps.length}</span>
@@ -301,7 +307,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Timeline rows */}
       {expanded && (
-        <div className="relative flex flex-col -ml-0.5">
+        <div data-testid="chat-status-toolcall-content" className="relative flex flex-col -ml-0.5">
           {steps.slice(0, visibleCount).map((step, i) => {
             const isOpen = openIds.has(step.id || i);
             const isLast = i === Math.min(visibleCount, steps.length) - 1;
@@ -313,6 +319,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
             const triggerRow = (
               <button
+                data-testid={`chat-status-step-trigger-${i}`}
                 onClick={() => toggle(step.id || i)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
@@ -415,12 +422,14 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   )}
 
                   {isOpen && step.content && (
-                    <StepContent
-                      content={step.content}
-                      shikiTheme={shikiTheme}
-                      isCollapsible={isCollapsible}
-                      onCollapse={() => collapse(stepKey)}
-                    />
+                    <div data-testid={`chat-status-step-content-${i}`}>
+                      <StepContent
+                        content={step.content}
+                        shikiTheme={shikiTheme}
+                        isCollapsible={isCollapsible}
+                        onCollapse={() => collapse(stepKey)}
+                      />
+                    </div>
                   )}
                 </div>
               </div>
