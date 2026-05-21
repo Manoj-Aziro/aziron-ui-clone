@@ -12,8 +12,11 @@ const testResult = spawnSync('npx', ['playwright', 'test'], {
   env: { ...process.env, VITE_E2E_COVERAGE: 'true' },
 });
 
-// Step 3: Generate the final coverage report from collected data.
+// Step 3: Normalize .nyc_output files (fixes corrupted branchMap keys from vite-plugin-istanbul).
+spawnSync('node', ['scripts/coverage-normalize-nyc.js'], { stdio: 'inherit', shell: true });
+
+// Step 4: Generate the final coverage report from collected data.
 spawnSync('npm', ['run', 'coverage:report'], { stdio: 'inherit', shell: true });
 
-// Step 4: Exit with the Playwright test status code (default to 1 if unavailable).
+// Step 5: Exit with the Playwright test status code (default to 1 if unavailable).
 process.exit(testResult.status ?? 1);
