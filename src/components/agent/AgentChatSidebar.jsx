@@ -503,10 +503,14 @@ export function AgentChatSidebar({
   const kbSectionRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
+  const [kbSelectedHubId, setKbSelectedHubId] = useState(null);
 
   const handleKbEnabledChange = useCallback((enabled) => {
     setKbEnabled(enabled);
-    if (!enabled) setSelectedKbFileIds(new Set());
+    if (!enabled) {
+      setSelectedKbFileIds(new Set());
+      setKbSelectedHubId(null);
+    }
   }, []);
 
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -1725,26 +1729,52 @@ export function AgentChatSidebar({
                                         {uploadedFiles.length > 1 ? 's' : ''}
                                       </span>
                                     </div>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        actions.clearUploadedFiles({
-                                          agentId: activeConversationAgent.id,
-                                        });
-                                        setUploadError(null);
-                                        setEditorExtraHeight(0);
-                                        setKbEnabled(false);
-                                        setSelectedKbFileIds(new Set());
-                                      }}
-                                      className={cn(
-                                        '!h-auto !py-0 !px-1',
-                                        '!text-xs !font-medium !leading-none'
-                                      )}
-                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                    >
-                                      Clear all
-                                    </Button>
+                                    <div className="flex items-center gap-1">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          const allIds = uploadedFiles.map((f) => f.id);
+                                          const isAllSelected =
+                                            allIds.length > 0 &&
+                                            allIds.every((id) => selectedKbFileIds.has(id));
+                                          setSelectedKbFileIds(
+                                            isAllSelected ? new Set() : new Set(allIds)
+                                          );
+                                        }}
+                                        className={cn(
+                                          '!h-auto !py-0 !px-1',
+                                          '!text-xs !font-medium !leading-none'
+                                        )}
+                                        disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                      >
+                                        {uploadedFiles.length > 0 &&
+                                        uploadedFiles.every((f) => selectedKbFileIds.has(f.id))
+                                          ? 'Deselect All'
+                                          : 'Select All'}
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          actions.clearUploadedFiles({
+                                            agentId: activeConversationAgent.id,
+                                          });
+                                          setUploadError(null);
+                                          setEditorExtraHeight(0);
+                                          setKbEnabled(false);
+                                          setSelectedKbFileIds(new Set());
+                                          setKbSelectedHubId(null);
+                                        }}
+                                        className={cn(
+                                          '!h-auto !py-0 !px-1',
+                                          '!text-xs !font-medium !leading-none'
+                                        )}
+                                        disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                      >
+                                        Clear all
+                                      </Button>
+                                    </div>
                                   </div>
                                   <div className="flex gap-3 overflow-x-auto pb-1">
                                     {uploadedFiles.map((fileObj) => {
@@ -1781,6 +1811,7 @@ export function AgentChatSidebar({
                                   selectedFileIds={selectedKbFileIds}
                                   onEnabledChange={handleKbEnabledChange}
                                   setSelectedKbFileIds={setSelectedKbFileIds}
+                                  onHubChange={(hubId) => setKbSelectedHubId(hubId)}
                                 />
                               </div>
                             </>
@@ -1970,7 +2001,10 @@ export function AgentChatSidebar({
                                         ? true
                                         : awaitingApproval
                                           ? !message.trim() || isApprovalActionPending
-                                          : !message.trim() && uploadedFiles.length === 0)
+                                          : (kbEnabled &&
+                                              selectedKbFileIds.size > 0 &&
+                                              !kbSelectedHubId) ||
+                                            (!message.trim() && uploadedFiles.length === 0))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
