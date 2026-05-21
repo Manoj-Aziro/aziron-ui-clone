@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  setSelectedKbFileIds: vi.fn(),
   hubs: [{ id: 'hub-1', name: 'Hub One', collections: [{ name: 'collection_a' }] }],
 }));
 
@@ -87,6 +88,7 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
         onEnabledChange={onEnabledChange}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -115,6 +117,7 @@ describe('SaveToKnowledgeHubSection', () => {
         ]}
         selectedFileIds={new Set(['f2'])}
         onEnabledChange={onEnabledChange}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -140,6 +143,7 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'missing' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -157,6 +161,7 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -169,6 +174,7 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
         isExpanded
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -185,6 +191,7 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -195,5 +202,29 @@ describe('SaveToKnowledgeHubSection', () => {
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Upload failed');
     });
+  });
+
+  it('calls setSelectedKbFileIds with all file IDs when hub is selected', () => {
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[
+          { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
+          { id: 'f2', name: 'b.txt', status: 'completed', fileRefId: 'ref-2' },
+        ]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+    fireEvent.click(screen.getByText('Select Hub One'));
+
+    expect(mocks.setSelectedKbFileIds).toHaveBeenCalledWith(expect.any(Function));
+
+    // Verify the callback correctly adds file IDs to a Set
+    const callback = mocks.setSelectedKbFileIds.mock.calls[0][0];
+    const prevSet = new Set();
+    const newSet = callback(prevSet);
+    expect(newSet.has('f1')).toBe(true);
+    expect(newSet.has('f2')).toBe(true);
   });
 });

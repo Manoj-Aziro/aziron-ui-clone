@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  setSelectedKbFileIds: vi.fn(),
   hubs: [
     { id: 'hub-1', name: 'Hub One', collections: [{ name: 'collection_a' }] },
     { id: 'hub-2', name: 'Hub Two', collections: [{ name: 'collection_b' }] },
@@ -86,6 +87,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
           { id: 'f2', name: 'b.txt', status: 'uploaded', fileRefId: 'ref-2' },
         ]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -97,6 +99,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -113,6 +116,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f3', name: 'c.txt', status: 'failed', fileRefId: 'ref-3' },
           { id: 'f4', name: 'd.txt', status: 'completed', fileRefId: 'ref-4' },
         ]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -125,6 +129,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     const { rerender } = render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -138,6 +143,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     const { container } = render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -157,6 +163,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
           { id: 'f2', name: 'b.txt', status: 'completed', fileRefId: 'ref-2' },
         ]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -179,6 +186,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -204,6 +212,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f3', name: 'c.txt', status: 'pending', fileRefId: 'ref-3' },
         ]}
         selectedFileIds={new Set(['f1', 'f2'])}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -226,6 +235,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -245,6 +255,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
         isExpanded={true}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -264,6 +275,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -292,6 +304,7 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 

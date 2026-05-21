@@ -1773,6 +1773,7 @@ export function AgentChatSidebar({
                                   isExpanded={isExpanded}
                                   selectedFileIds={selectedKbFileIds}
                                   onEnabledChange={handleKbEnabledChange}
+                                  setSelectedKbFileIds={setSelectedKbFileIds}
                                 />
                               </div>
                             </>
