@@ -56,6 +56,7 @@ import {
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
+  anyTrue,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -1375,6 +1376,12 @@ export function AgentChatSidebar({
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
   const groupedMessages = groupImportantEvents(messages);
   const isVoiceFocusMode = voicePanelOpen && voice.isActive;
+  const isNewChatDisabled = anyTrue(
+    isHumanApprovalPending,
+    isApprovalActionPending,
+    status === 'loading',
+    status === 'streaming'
+  );
 
   return (
     <Group orientation="horizontal">
@@ -1831,6 +1838,7 @@ export function AgentChatSidebar({
                                       aria-label="Start new conversation"
                                       data-testid="agent-chat-new"
                                       className="h-8 w-8"
+                                      disabled={isNewChatDisabled}
                                     >
                                       <Plus className="h-4 w-4" />
                                     </Button>
