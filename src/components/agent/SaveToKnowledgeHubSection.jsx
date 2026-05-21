@@ -25,7 +25,14 @@ import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPop
  * Reusable — place below any file thumbnail strip (footer, user message, etc.).
  */
 export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubSection(
-  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, setSelectedKbFileIds },
+  {
+    uploadedFiles,
+    isExpanded,
+    onEnabledChange,
+    selectedFileIds,
+    setDisableSend,
+    setSelectedKbFileIds,
+  },
   ref
 ) {
   const toggleId = useId();
@@ -44,6 +51,10 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
 
   const handleToggle = (val) => {
     setIsEnabled(val);
+    setDisableSend(() => ({
+      isSaveToKhEnabled: val,
+      isSelectedHub: false,
+    }));
     onEnabledChange?.(val);
     if (val) {
       toast.error('Please select at least one file to save to Knowledge Hub');
@@ -57,6 +68,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
 
   const handleSelectHub = (hubId, hub) => {
     setSelectedHubId(hubId);
+    setDisableSend(() => ({ isSaveToKhEnabled: isEnabled, isSelectedHub: hubId ? true : false }));
     setSelectedKbFileIds((prev) => {
       const newSet = new Set(prev);
       uploadedFiles.forEach((file) => {
@@ -136,7 +148,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
-    <div className="px-2 py-3">
+    <div className="px-2 py-3" data-testid="save-to-khub-section">
       {/* Toggle + hub selector row */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         {/* Left: toggle + label + file count */}
@@ -147,6 +159,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
             disabled={isUploading}
             id={toggleId}
             className={cn(!isExpanded && 'scale-75 origin-left -mr-3')}
+            data-testid="save-to-khub-toggle"
           />
           <div className="flex flex-col justify-center">
             <label
@@ -159,7 +172,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
               Save to Knowledge Hub
             </label>
             {isEnabled && (
-              <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+              <p className="text-xs text-muted-foreground leading-tight mt-0.5" data-testid="save-to-khub-file-count">
                 {fileCount} file{fileCount !== 1 ? 's' : ''} will be saved
               </p>
             )}
@@ -174,6 +187,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
                 <button
                   type="button"
                   disabled={isUploading}
+                  data-testid="hub-selector-button"
                   className={cn(
                     'flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 justify-between',
                     isExpanded ? 'text-sm min-w-[170px]' : 'text-xs min-w-[140px]',
@@ -233,6 +247,7 @@ SaveToKnowledgeHubSection.propTypes = {
       fileRefId: PropTypes.string,
     })
   ),
+  setDisableSend: PropTypes.func.isRequired,
   setSelectedKbFileIds: PropTypes.func.isRequired,
 };
 
