@@ -38,5 +38,23 @@
   "moreOptions": "その他のオプション",
   "loadingAgent": "エージェントを読み込み中...",
   "loadAgentError": "エージェントの読み込みに失敗しました。",
-  "edit": "編集"
+  "edit": "編集",
+  "publishDialog": {
+    "title": "このエージェントを公開しますか?",
+    "description": "を公開すると、ログインしているすべてのユーザーが Agents 一覧で利用できるようになります。",
+    "visibilityTitle": "すべてのユーザーに公開",
+    "visibilityDescription": "ログインしているユーザーなら誰でも Agents ページからこのエージェントを見つけて実行できます。",
+    "configTitle": "現在のエージェント設定が共有されます",
+    "configDescription": "ユーザーはこのエージェントの現在保存されている設定で利用します。",
+    "cancel": "キャンセル",
+    "confirm": "公開",
+    "defaultName": "このエージェント"
+  },
+  "unpublishDialog": {
+    "title": "\"{{name}}\" の公開を停止しますか?",
+    "description": "{{name}} は他のユーザーには表示されなくなり、公開一覧からも外れます。",
+    "cancel": "公開のままにする",
+    "confirm": "公開停止",
+    "defaultName": "このエージェント"
+  }
 }
