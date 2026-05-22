@@ -200,6 +200,7 @@ describe('Dashboard page', () => {
       expect(mocks.landingProps).toBeTruthy();
     });
 
+    expect(mocks.landingProps.webSearchEnabled).toBe(false);
     await mocks.landingProps.onSubmit(' hello world ');
 
     expect(mocks.navigate).toHaveBeenCalledWith('/dashboard/generated-conv', { replace: false });
@@ -208,6 +209,7 @@ describe('Dashboard page', () => {
         conversationId: 'generated-conv',
         message: 'hello world',
         provider: 'openai',
+        webSearchEnabled: false,
       })
     );
   });
