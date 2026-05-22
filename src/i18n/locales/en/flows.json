@@ -79,5 +79,12 @@
     "stepsCount": "{{count}} steps",
     "startNode": "Start Node"
   },
+  "deleteDialog": {
+    "title": "Delete \"{{name}}\"?",
+    "description": "This flow and all its run history will be permanently deleted.",
+    "confirm": "Delete",
+    "success": "Flow \"{{name}}\" deleted",
+    "defaultFlowName": "this flow"
+  },
   "moreOptions": "More options"
 }

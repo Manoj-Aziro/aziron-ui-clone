@@ -80,5 +80,12 @@
     "startNode": "開始ノード",
     "notSet": "未設定"
   },
+  "deleteDialog": {
+    "title": "\"{{name}}\" を削除しますか?",
+    "description": "このフローとすべての実行履歴は完全に削除されます。",
+    "confirm": "削除",
+    "success": "フロー \"{{name}}\" を削除しました",
+    "defaultFlowName": "このフロー"
+  },
   "moreOptions": "その他のオプション"
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, memo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ChevronDown,
   Globe,
@@ -35,6 +36,7 @@ const STATUS_BADGE = {
 function TopBar({
   flow,
   onBack,
+  onDeleteFlow,
   isRunning,
   onSaveFlowSettings,
   versionHistory = [],
@@ -55,6 +57,7 @@ function TopBar({
   onForkFlow,
   isLoading = false,
 }) {
+  const { t } = useTranslation('flows');
   const [workspaceFullscreen, setWorkspaceFullscreen] = useState(false);
   const [forkOpen, setForkOpen] = useState(false);
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
@@ -62,6 +65,7 @@ function TopBar({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeletePending, setIsDeletePending] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
@@ -246,6 +250,31 @@ function TopBar({
     hasCssFullscreenRef.current = true;
     setWorkspaceFullscreen(true);
   }, [fullscreenTargetRef, workspaceFullscreen]);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!onDeleteFlow || isDeletePending) {
+      return;
+    }
+
+    try {
+      setIsDeletePending(true);
+      await onDeleteFlow(flow);
+      setConfirmDelete(false);
+      onBack?.();
+    } finally {
+      setIsDeletePending(false);
+    }
+  }, [flow, isDeletePending, onBack, onDeleteFlow]);
+
+  const handleDeleteDialogOpenChange = useCallback(
+    (open) => {
+      if (!open && !isDeletePending) {
+        setConfirmDelete(false);
+      }
+    },
+    [isDeletePending]
+  );
+
   return (
     <>
       <div className="flex flex-shrink-0 items-center gap-2 w-[100%] justify-between">
@@ -461,16 +490,15 @@ function TopBar({
 
       {confirmDelete && (
         <ConfirmDialog
-          title={`Delete "${flow.name}"?`}
-          message="This flow will be permanently deleted. This action cannot be undone."
-          confirmLabel="Delete Flow"
-          confirmClass="flex-1 h-10 rounded-[8px] bg-[#ef4444] text-sm font-medium text-white transition-colors hover:bg-[#dc2626]"
-          onConfirm={() => {
-            showToast?.(`Flow "${flow.name}" deleted`);
-            setConfirmDelete(false);
-            onBack?.();
-          }}
-          onCancel={() => setConfirmDelete(false)}
+          open={confirmDelete}
+          onClose={handleDeleteDialogOpenChange}
+          onConfirm={handleConfirmDelete}
+          title={t('deleteDialog.title', {
+            name: flow?.name || t('deleteDialog.defaultFlowName'),
+          })}
+          description={t('deleteDialog.description')}
+          confirmText={t('deleteDialog.confirm')}
+          loading={isDeletePending}
         />
       )}
 

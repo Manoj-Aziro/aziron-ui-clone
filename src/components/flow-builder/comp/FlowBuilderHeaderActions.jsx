@@ -2,9 +2,11 @@ import TopBar from '@/components/flow-builder/comp/Header';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
-import { publishFlow, unpublishFlow } from '@/services/apiService';
+import { deleteFlow, publishFlow, unpublishFlow } from '@/services/apiService';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
 import { useState, useEffect } from 'react';
 
@@ -29,6 +31,8 @@ export function FlowBuilderHeaderActions({
   isBuilderChatSidebarOpen,
   onToggleBuilderSidebar,
 }) {
+  const { t } = useTranslation('flows');
+  const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const pageMode = useAppSelector(selectPageMode);
   const [flowVisibility, setFlowVisibility] = useState(
@@ -124,6 +128,27 @@ export function FlowBuilderHeaderActions({
     }
   };
 
+  const handleDeleteFlow = async () => {
+    const flowId = flowHeaderConfig.flowId;
+    const flowName = flowHeaderConfig.flowName || t('deleteDialog.defaultFlowName');
+
+    if (!flowId) {
+      const error = new Error('Unable to delete flow: missing flow id.');
+      toast.error(error.message);
+      throw error;
+    }
+
+    try {
+      await deleteFlow(flowId);
+      toast.success(t('deleteDialog.success', { name: flowName }));
+      navigate('/flows');
+    } catch (error) {
+      const message = getApiErrorMessage(error, t('list.error.loadFailed'));
+      toast.error(message);
+      throw error;
+    }
+  };
+
   return (
     <TopBar
       flow={{
@@ -161,6 +186,7 @@ export function FlowBuilderHeaderActions({
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
       onPublishFlow={handlePublishFlow}
       onUnpublishFlow={handleUnpublishFlow}
+      onDeleteFlow={flowHeaderConfig.flowId ? handleDeleteFlow : undefined}
     />
   );
 }
