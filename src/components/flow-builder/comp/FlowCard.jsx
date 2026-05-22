@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, GitFork, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
+import { Clock, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,28 +11,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { useAuthUser } from '@/hooks/use-auth';
 import { FlowAccessBadge } from './FlowBadges';
 import { getTimeAgo } from '../utils';
 
-export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlow }) {
+export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
   const { t } = useTranslation('flows');
-  const authUser = useAuthUser();
 
   const [open, setOpen] = useState(false);
-
-  // Get current user ID
-  const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
-
-  // Check if current user owns this flow
-  const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
-
-  // Show fork option only if user doesn't own the flow
-  const canFork = !isOwner && Boolean(onForkFlow);
-
-  // Show edit/delete options only if user owns the flow
-  const canEdit = isOwner && Boolean(onEditFlow);
-  const canDelete = isOwner && Boolean(onDeleteFlow);
+  const canEdit = Boolean(onEditFlow);
+  const canDelete = Boolean(onDeleteFlow);
 
   const rawVersion = flow.version ? String(flow.version) : '';
 
@@ -132,21 +119,6 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
                   >
                     <Pencil className="size-3.5 text-muted-foreground" />
                     Edit flow
-                  </button>
-                )}
-
-                {canFork && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setOpen(false);
-                      onForkFlow?.(flow);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <GitFork className="size-3.5 text-muted-foreground" />
-                    Fork
                   </button>
                 )}
 
