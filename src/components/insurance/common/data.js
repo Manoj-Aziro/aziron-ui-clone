@@ -793,20 +793,6 @@ export const REPORT_DEFS = {
   },
 };
 
-export const DEFAULT_INSURER = {
-  name: 'Star Health and Allied Insurance',
-  policyNumber: 'P/161123/01/2026/004821',
-  policyType: 'group',
-  contactPerson: 'Ramesh Subramaniam',
-  contactEmail: 'ramesh.s@starhealth.in',
-  contactPhone: '+91 98400 12345',
-  effectiveDate: '2026-04-01',
-  expiryDate: '2027-03-31',
-  maxCoverage: 500000,
-  tpaName: 'Family Health Plan (TPA) Ltd.',
-  networkHospitals: '8,200+',
-};
-
 export const DEFAULT_DOCS = [
   {
     id: 1,

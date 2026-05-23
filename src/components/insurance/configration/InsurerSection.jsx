@@ -1,81 +1,105 @@
-import { useState } from 'react';
-import { Building2, X, Save, Edit2, CheckCircle2 } from 'lucide-react';
-import { DEFAULT_INSURER } from '../common/data';
-import { FormField } from './FormField';
-import { TextInput } from './TextInput';
-import { SelectInput } from './SelectInput';
+import { useState, useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Building2, Loader2 } from 'lucide-react';
+import {
+  Form,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormControl,
+  FormDescription,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { DatePicker } from '@/components/invoice/DatePicker';
 import { InsurerStatusChips } from './InsurerStatusChips';
 import { SectionCard } from './SectionCard';
+import { fetchInsurerDetails, updateInsurerDetails } from './api';
+import InsurerSectionActions from './InsurerSectionActions';
 
-function InsurerSectionActions({ editing, saved, onStartEdit, onCancelEdit, onSave }) {
-  if (editing) {
-    return (
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onCancelEdit}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
-        >
-          <X size={13} />
-          <span>Cancel</span>
-        </button>
-        <button
-          onClick={onSave}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-        >
-          <Save size={13} />
-          <span>Save</span>
-        </button>
-      </div>
-    );
-  }
+const INSURER_QUERY_KEY = ['insurer-details'];
 
-  return (
-    <div className="flex items-center gap-2">
-      {saved && (
-        <span className="flex items-center gap-1 text-xs text-success">
-          <CheckCircle2 size={13} />
-          <span>Changes saved</span>
-        </span>
-      )}
-      <button
-        onClick={onStartEdit}
-        className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
-      >
-        <Edit2 size={13} />
-        <span>Edit</span>
-      </button>
-    </div>
-  );
+function parseDate(value) {
+  if (!value) return undefined;
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? undefined : d;
 }
 
+function formatDate(date) {
+  if (!date) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+const POLICY_TYPE_OPTIONS = [
+  { value: 'group', label: 'Group Mediclaim' },
+  { value: 'individual', label: 'Individual' },
+  { value: 'family_floater', label: 'Family Floater' },
+  { value: 'top_up', label: 'Top-up / Super Top-up' },
+];
+
+const FIELD_CLASSNAME =
+  'rounded-xl border-border bg-background text-sm shadow-none focus-visible:ring-2 focus-visible:ring-primary/30';
+
 export function InsurerSection() {
-  const [data, setData] = useState(DEFAULT_INSURER);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(data);
   const [saved, setSaved] = useState(false);
 
-  const field = (key) => ({
-    value: editing ? draft[key] : data[key],
-    onChange: (v) => setDraft((d) => ({ ...d, [key]: v })),
-    disabled: !editing,
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: INSURER_QUERY_KEY,
+    queryFn: fetchInsurerDetails,
   });
 
-  const handleSave = () => {
-    setData(draft);
-    setEditing(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+  const form = useForm({
+    mode: 'onChange',
+  });
+
+  useEffect(() => {
+    if (data) {
+      form.reset(data);
+    }
+  }, [data, form]);
+
+  const mutation = useMutation({
+    mutationFn: updateInsurerDetails,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: INSURER_QUERY_KEY });
+      setEditing(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    },
+  });
+
+  const handleSave = (values) => {
+    mutation.mutate(values);
   };
 
   const handleCancelEdit = () => {
+    if (data) {
+      form.reset(data);
+    }
     setEditing(false);
-    setDraft(data);
   };
 
   const handleStartEdit = () => {
+    if (data) {
+      form.reset(data);
+    }
     setEditing(true);
-    setDraft(data);
+    setSaved(false);
   };
+
+  const showActions = !isLoading && !isError;
 
   return (
     <SectionCard
@@ -83,62 +107,265 @@ export function InsurerSection() {
       title="Health Insurer Details"
       subtitle="Provide details of your health insurance provider and policy"
       action={
-        <InsurerSectionActions
-          editing={editing}
-          saved={saved}
-          onStartEdit={handleStartEdit}
-          onCancelEdit={handleCancelEdit}
-          onSave={handleSave}
-        />
+        showActions ? (
+          <InsurerSectionActions
+            editing={editing}
+            saved={saved}
+            isSaving={mutation.isPending}
+            onStartEdit={handleStartEdit}
+            onCancelEdit={handleCancelEdit}
+            onSave={form.handleSubmit(handleSave)}
+          />
+        ) : null
       }
     >
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        <FormField label="Insurer Name" required>
-          <TextInput {...field('name')} placeholder="e.g. Star Health Insurance" />
-        </FormField>
+      {isLoading && (
+        <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          Loading insurer details…
+        </div>
+      )}
 
-        <FormField label="Policy Number" required>
-          <TextInput {...field('policyNumber')} placeholder="e.g. P/161123/01/2026/..." />
-        </FormField>
-        <FormField label="Policy Type" required>
-          <SelectInput
-            value={editing ? draft.policyType : data.policyType}
-            onChange={(v) => setDraft((d) => ({ ...d, policyType: v }))}
-            options={[
-              { value: 'group', label: 'Group Mediclaim' },
-              { value: 'individual', label: 'Individual' },
-              { value: 'family_floater', label: 'Family Floater' },
-              { value: 'top_up', label: 'Top-up / Super Top-up' },
-            ]}
-          />
-        </FormField>
-        <FormField label="Contact Person">
-          <TextInput {...field('contactPerson')} placeholder="e.g. Ramesh Subramaniam" />
-        </FormField>
-        <FormField label="Contact Email">
-          <TextInput {...field('contactEmail')} type="email" placeholder="rm@insurer.com" />
-        </FormField>
-        <FormField label="Contact Phone">
-          <TextInput {...field('contactPhone')} placeholder="+91 XXXXX XXXXX" />
-        </FormField>
-        <FormField label="Policy Effective Date" required>
-          <TextInput {...field('effectiveDate')} type="date" />
-        </FormField>
-        <FormField label="Policy Expiry Date" required>
-          <TextInput {...field('expiryDate')} type="date" />
-        </FormField>
-        <FormField label="Sum insured per member (₹/year)">
-          <TextInput {...field('maxCoverage')} type="number" placeholder="500000" />
-        </FormField>
-        <FormField label="TPA name" hint="TPA (third-party administrator) handles claims">
-          <TextInput {...field('tpaName')} placeholder="e.g. Medi Assist" />
-        </FormField>
-        <FormField label="Network Hospitals">
-          <TextInput {...field('networkHospitals')} placeholder="e.g. 8,200+" />
-        </FormField>
-      </div>
+      {isError && (
+        <div className="flex flex-col items-center justify-center py-10 gap-2">
+          <p className="text-sm text-destructive">
+            {error?.message || 'Failed to load insurer details.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
-      {!editing && <InsurerStatusChips data={data} />}
+      {data && (
+        <>
+          <Form {...form}>
+            <form
+              onSubmit={form.handleSubmit(handleSave)}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+            >
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Insurer Name *</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="e.g. Star Health Insurance"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="policyNumber"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Policy Number *</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="e.g. P/161123/01/2026/..."
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="policyType"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Policy Type *</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange} disabled={!editing}>
+                      <FormControl>
+                        <SelectTrigger className={`w-full h-9 ${FIELD_CLASSNAME}`}>
+                          <SelectValue placeholder="Select policy type">
+                            {POLICY_TYPE_OPTIONS.find((o) => o.value === field.value)?.label}
+                          </SelectValue>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {POLICY_TYPE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="contactPerson"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Contact Person</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="e.g. Ramesh Subramaniam"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="contactEmail"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Contact Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="email"
+                        disabled={!editing}
+                        placeholder="rm@insurer.com"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="contactPhone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Contact Phone</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="+91 XXXXX XXXXX"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="effectiveDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Policy Effective Date *</FormLabel>
+                    <FormControl>
+                      <DatePicker
+                        value={parseDate(field.value)}
+                        onChange={(date) => field.onChange(formatDate(date))}
+                        placeholder="Select effective date"
+                        disabled={!editing ? true : () => false}
+                        className={`w-full h-9 px-3 py-0 text-sm md:text-sm hover:bg-background hover:text-foreground ${FIELD_CLASSNAME}`}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="expiryDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Policy Expiry Date *</FormLabel>
+                    <FormControl>
+                      <DatePicker
+                        value={parseDate(field.value)}
+                        onChange={(date) => field.onChange(formatDate(date))}
+                        placeholder="Select expiry date"
+                        disabled={!editing ? true : () => false}
+                        className={`w-full h-9 px-3 py-0 text-sm md:text-sm hover:bg-background hover:text-foreground ${FIELD_CLASSNAME}`}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="maxCoverage"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sum insured per member (₹/year)</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="number"
+                        disabled={!editing}
+                        placeholder="500000"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="tpaName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>TPA name</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="e.g. Medi Assist"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      TPA (third-party administrator) handles claims
+                    </FormDescription>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="networkHospitals"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Network Hospitals</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        disabled={!editing}
+                        placeholder="e.g. 8,200+"
+                        className={FIELD_CLASSNAME}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            </form>
+          </Form>
+
+          {!editing && <InsurerStatusChips data={data} />}
+        </>
+      )}
     </SectionCard>
   );
 }
