@@ -1,7 +1,55 @@
 import { Building2, TrendingUp, TrendingDown } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrency } from '../common/utils';
 
-export function LocationCostTable({ rows, showWarning }) {
+export function LocationCostTable({ rows, showWarning, isLoading }) {
+  if (isLoading) {
+    return (
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-border space-y-2">
+          <Skeleton className="h-4 w-32 bg-secondary" />
+          <Skeleton className="h-3 w-48 bg-secondary" />
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              {[
+                'Location',
+                'Employees',
+                'Enrolled',
+                'Enrollment rate',
+                'Premium',
+                'Change vs prior period',
+                'Avg premium per enrolled',
+              ].map((h) => (
+                <th
+                  key={h}
+                  className="px-5 py-3 text-left text-xs font-semibold text-muted-foreground whitespace-nowrap"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <tr key={i} className="border-b border-border">
+                <td className="px-5 py-3">
+                  <Skeleton className="h-3 w-24 bg-secondary" />
+                </td>
+                {Array.from({ length: 6 }).map((__, j) => (
+                  <td key={j} className="px-5 py-3">
+                    <Skeleton className="h-3 w-12 bg-secondary" />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="px-5 py-4 border-b border-border">

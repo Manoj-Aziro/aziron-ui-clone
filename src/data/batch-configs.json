@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "label": "Batch 1",
+    "dateRange": "Apr 1 – 15, 2026",
+    "startDate": "2026-04-01",
+    "endDate": "2026-04-15",
+    "status": "completed",
+    "totalPremium": 293000
+  },
+  {
+    "id": 2,
+    "label": "Batch 2",
+    "dateRange": "Apr 16 – 30, 2026",
+    "startDate": "2026-04-16",
+    "endDate": "2026-04-30",
+    "status": "completed",
+    "totalPremium": 211000
+  },
+  {
+    "id": 3,
+    "label": "Batch 3",
+    "dateRange": "May 1 – 15, 2026",
+    "startDate": "2026-05-01",
+    "endDate": "2026-05-15",
+    "status": "completed",
+    "totalPremium": 238000
+  },
+  {
+    "id": 4,
+    "label": "Batch 4",
+    "dateRange": "May 16 – 31, 2026",
+    "startDate": "2026-05-16",
+    "endDate": "2026-05-31",
+    "status": "active",
+    "totalPremium": 215000
+  }
+]

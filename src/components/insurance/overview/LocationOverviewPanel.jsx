@@ -1,19 +1,34 @@
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LabelList } from 'recharts';
 import { CHART, STATUS_STACK } from '../common/data';
 import LocationStatusTooltip from './LocationStatusTooltip';
 
-const data = [
-  { short: 'BLR', total: 142, completed: 98, pending: 34, missed: 10 },
-  { short: 'HYD', total: 89, completed: 72, pending: 12, missed: 5 },
-  { short: 'CHN', total: 64, completed: 45, pending: 15, missed: 4 },
-  { short: 'PUN', total: 53, completed: 38, pending: 10, missed: 5 },
-  { short: 'DEL', total: 41, completed: 30, pending: 7, missed: 4 },
-];
-
 export default function LocationOverviewPanel({
+  data = [],
   subtitle = 'Enrollment status and premium by location · Q1 2026 Batch',
+  isLoading,
 }) {
+  if (isLoading) {
+    return (
+      <Card hoverable={false} className="p-5 shadow-none space-y-4">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-28 bg-secondary" />
+          <Skeleton className="h-3 w-48 bg-secondary" />
+        </div>
+        <Skeleton className="h-[200px] w-full rounded-lg bg-secondary" />
+        <div className="flex flex-wrap gap-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              <Skeleton className="size-2 rounded-sm bg-secondary" />
+              <Skeleton className="h-3 w-16 bg-secondary" />
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+  }
+
   if (data.length === 0) {
     return (
       <Card hoverable={false} className="p-5 shadow-none">

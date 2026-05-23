@@ -1,19 +1,63 @@
-import { useState } from 'react';
-import { ShieldCheck, X, Save, Edit2, CheckCircle2 } from 'lucide-react';
-import { DEFAULT_FALLBACK_COVERAGE } from '../common/data';
-import { TextInput } from './TextInput';
+import { useState, useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ShieldCheck, X, Save, Edit2, CheckCircle2, Loader2 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Input } from '@/components/ui/input';
+import { fetchDefaultCoverage, updateDefaultCoverage } from './api-default-coverage';
+
+const COVERAGE_QUERY_KEY = ['default-coverage'];
+
+const FIELD_CLASSNAME =
+  'rounded-xl border-border bg-background text-sm shadow-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
 export function DefaultCoverageSection() {
-  const [data, setData] = useState(DEFAULT_FALLBACK_COVERAGE);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(data);
   const [saved, setSaved] = useState(false);
 
-  const handleSave = () => {
-    setData(draft);
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: COVERAGE_QUERY_KEY,
+    queryFn: fetchDefaultCoverage,
+  });
+
+  const form = useForm({
+    mode: 'onChange',
+  });
+
+  useEffect(() => {
+    if (data) {
+      form.reset(data);
+    }
+  }, [data, form]);
+
+  const mutation = useMutation({
+    mutationFn: updateDefaultCoverage,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: COVERAGE_QUERY_KEY });
+      setEditing(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    },
+  });
+
+  const handleSave = (values) => {
+    mutation.mutate(values);
+  };
+
+  const handleCancelEdit = () => {
+    if (data) {
+      form.reset(data);
+    }
     setEditing(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+  };
+
+  const handleStartEdit = () => {
+    if (data) {
+      form.reset(data);
+    }
+    setEditing(true);
+    setSaved(false);
   };
 
   return (
@@ -40,43 +84,65 @@ export function DefaultCoverageSection() {
           <label className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">
             Sum insured (₹)
           </label>
-          <TextInput
-            value={editing ? draft.sumInsured : data.sumInsured}
-            onChange={(v) => setDraft((d) => ({ ...d, sumInsured: v === '' ? '' : Number(v) }))}
-            disabled={!editing}
-            type="number"
-            placeholder="200000"
-          />
+
+          {isLoading && <Skeleton className="h-9 w-full rounded-xl bg-secondary" />}
+
+          {isError && (
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-destructive">Failed to load</p>
+              <button
+                type="button"
+                onClick={() => refetch()}
+                className="text-xs text-muted-foreground hover:text-foreground underline"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {data && (
+            <Input
+              {...form.register('sumInsured')}
+              type="number"
+              disabled={!editing}
+              placeholder="200000"
+              className={FIELD_CLASSNAME}
+            />
+          )}
         </div>
+
         <div className="flex items-center gap-1.5 self-end">
           {editing ? (
             <>
               <button
-                onClick={() => {
-                  setEditing(false);
-                  setDraft(data);
-                }}
+                type="button"
+                disabled={mutation.isPending}
+                onClick={handleCancelEdit}
                 aria-label="Cancel"
-                className="size-9 rounded-xl text-muted-foreground border border-border hover:bg-muted transition-colors flex items-center justify-center"
+                className="size-9 rounded-xl text-muted-foreground border border-border hover:bg-muted transition-colors flex items-center justify-center disabled:opacity-50"
               >
                 <X size={14} />
               </button>
               <button
-                onClick={handleSave}
+                type="button"
+                disabled={mutation.isPending}
+                onClick={form.handleSubmit(handleSave)}
                 aria-label="Save"
-                className="size-9 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center justify-center"
+                className="size-9 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors flex items-center justify-center disabled:opacity-50"
               >
-                <Save size={14} />
+                {mutation.isPending ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Save size={14} />
+                )}
               </button>
             </>
           ) : (
             <>
               {saved && <CheckCircle2 size={14} className="text-success mr-1" aria-label="Saved" />}
               <button
-                onClick={() => {
-                  setEditing(true);
-                  setDraft(data);
-                }}
+                type="button"
+                onClick={handleStartEdit}
                 aria-label="Edit default coverage"
                 className="size-9 rounded-xl text-muted-foreground border border-border hover:bg-muted transition-colors flex items-center justify-center"
               >

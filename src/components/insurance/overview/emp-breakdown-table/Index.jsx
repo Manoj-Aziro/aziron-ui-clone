@@ -15,6 +15,7 @@ export default function EmpBreakDownTable({
   fromDate,
   toDate,
   onClearStatusFilter,
+  employeeDependents,
 }) {
   const {
     search,
@@ -30,6 +31,7 @@ export default function EmpBreakDownTable({
     filterMode,
     batchEnrollmentClosed,
     statusFilter,
+    employeeDependents,
   });
 
   const statusFilterLabel = statusFilter

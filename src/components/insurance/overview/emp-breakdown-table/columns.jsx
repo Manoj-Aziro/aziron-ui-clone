@@ -3,7 +3,6 @@ import { StatusPill } from './StatusPill';
 import { cn } from '@/lib/utils';
 import { DEP_COLORS } from '../../common/data';
 import { isEnrollmentClosed } from '../../common/utils';
-import { DEMO_DEPENDENTS } from './demoData';
 
 function fmtCurrencyFull(n) {
   return new Intl.NumberFormat('en-IN', {
@@ -11,10 +10,6 @@ function fmtCurrencyFull(n) {
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(n);
-}
-
-function getDependents(empId) {
-  return DEMO_DEPENDENTS[empId] ?? { spouse: 0, father: 0, mother: 0, children: 0 };
 }
 
 function DependentCell({ count, color }) {
@@ -27,7 +22,11 @@ function DependentCell({ count, color }) {
   );
 }
 
-export function createColumns(filterMode, batchEnrollmentClosed) {
+export function createColumns(filterMode, batchEnrollmentClosed, employeeDependents = {}) {
+  function getDependents(empId) {
+    return employeeDependents[empId] ?? { spouse: 0, father: 0, mother: 0, children: 0 };
+  }
+
   return [
     {
       accessorKey: 'name',

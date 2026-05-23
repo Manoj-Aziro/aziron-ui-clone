@@ -7,9 +7,24 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Skeleton } from '@/components/ui/skeleton';
 import { CHART } from '../common/data';
 
-export function PremiumTrendChart({ data }) {
+export function PremiumTrendChart({ data, isLoading }) {
+  if (isLoading) {
+    return (
+      <div className="bg-card border border-border rounded-xl p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-40 bg-secondary" />
+            <Skeleton className="h-3 w-56 bg-secondary" />
+          </div>
+        </div>
+        <Skeleton className="h-[180px] w-full rounded-lg bg-secondary" />
+      </div>
+    );
+  }
+
   return (
     <div className="bg-card border border-border rounded-xl p-5">
       <div className="flex items-center justify-between mb-4">

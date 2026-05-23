@@ -1,20 +1,21 @@
-import { BATCH_CONFIGS, EMPLOYEES, LOCATION_SHORT } from './data';
+import { LOCATION_SHORT } from './data';
 
-export function getBatchTriplet(activeBatchId) {
-  const index = BATCH_CONFIGS.findIndex((b) => b.id === activeBatchId);
-  const safeIndex = index >= 0 ? index : BATCH_CONFIGS.length - 1;
+export function getBatchTriplet(activeBatchId, batchConfigs = []) {
+  const configs = batchConfigs.length > 0 ? batchConfigs : [];
+  const index = configs.findIndex((b) => b.id === activeBatchId);
+  const safeIndex = index >= 0 ? index : configs.length - 1;
   return {
     index: safeIndex,
-    previous: safeIndex > 0 ? BATCH_CONFIGS[safeIndex - 1] : null,
-    current: BATCH_CONFIGS[safeIndex],
-    next: safeIndex < BATCH_CONFIGS.length - 1 ? BATCH_CONFIGS[safeIndex + 1] : null,
+    previous: safeIndex > 0 ? configs[safeIndex - 1] : null,
+    current: configs[safeIndex] ?? null,
+    next: safeIndex < configs.length - 1 ? configs[safeIndex + 1] : null,
   };
 }
 
-export function getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate }) {
-  if (filterMode === 'batch') return EMPLOYEES.filter((e) => e.batch === activeBatch);
+export function getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees }) {
+  if (filterMode === 'batch') return employees.filter((e) => e.batch === activeBatch);
 
-  return EMPLOYEES.filter((e) => {
+  return employees.filter((e) => {
     const employeeDeadline = new Date(e.deadline);
     return employeeDeadline >= fromDate && employeeDeadline <= toDate;
   });
@@ -39,7 +40,6 @@ export function buildLocationOverviewData(employees, { batch: selectedBatch, fil
         total: 0,
       };
     }
-    const empBatch = BATCH_CONFIGS.find((b) => b.id === emp.batch);
     const enrollmentClosed =
       filterMode === 'batch'
         ? isEnrollmentClosed(emp, selectedBatch)

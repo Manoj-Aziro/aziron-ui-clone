@@ -1,7 +1,48 @@
 import { DEP_COLORS } from '../common/data';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrencyFull } from './utils';
 
-export function DependentCostTable({ rows, totals, subtitle }) {
+export function DependentCostTable({ rows, totals, subtitle, isLoading }) {
+  if (isLoading) {
+    return (
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-border space-y-2">
+          <Skeleton className="h-4 w-40 bg-secondary" />
+          <Skeleton className="h-3 w-56 bg-secondary" />
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border bg-muted/30">
+              {['Dependent type', 'Count', 'Premium'].map((h) => (
+                <th
+                  key={h}
+                  className="px-5 py-3 text-xs font-semibold text-muted-foreground whitespace-nowrap text-left"
+                >
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 5 }).map((_, i) => (
+              <tr key={i} className="border-b border-border">
+                <td className="px-5 py-3">
+                  <Skeleton className="h-3 w-24 bg-secondary" />
+                </td>
+                <td className="px-5 py-3 text-right">
+                  <Skeleton className="h-3 w-8 bg-secondary ml-auto" />
+                </td>
+                <td className="px-5 py-3 text-right">
+                  <Skeleton className="h-3 w-16 bg-secondary ml-auto" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="px-5 py-4 border-b border-border">

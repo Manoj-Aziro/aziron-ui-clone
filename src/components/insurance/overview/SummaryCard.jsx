@@ -1,4 +1,5 @@
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { fmtCurrency } from '../common/utils.js';
 
@@ -9,7 +10,37 @@ export default function SummaryCard({
   toDate,
   rangePremium,
   perfPct,
+  isLoading,
 }) {
+  if (isLoading) {
+    return (
+      <Card
+        hoverable={false}
+        className="rounded-xl border border-border border-l-4 border-l-primary bg-card p-5 shadow-sm space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <Skeleton className="h-3 w-28 bg-secondary" />
+          <Skeleton className="h-5 w-16 rounded-full bg-secondary" />
+        </div>
+        <Skeleton className="h-5 w-32 bg-secondary" />
+        <Skeleton className="h-3 w-40 bg-secondary" />
+        <div className="space-y-3">
+          <div className="rounded-xl bg-muted/50 p-4 space-y-2">
+            <Skeleton className="h-3 w-20 bg-secondary" />
+            <Skeleton className="h-8 w-24 bg-secondary" />
+          </div>
+          <div className="rounded-xl bg-muted/50 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-3 w-28 bg-secondary" />
+              <Skeleton className="h-4 w-10 bg-secondary" />
+            </div>
+            <Skeleton className="h-2 w-full rounded-full bg-secondary" />
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <Card
       hoverable={false}

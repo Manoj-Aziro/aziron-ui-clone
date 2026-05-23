@@ -1,23 +1,38 @@
 import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Settings } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useMemo, useState } from 'react';
-import { BATCH_CONFIGS } from './data';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/invoice/DatePicker';
+import { fetchBatchConfigs } from './api-batches';
+import { fetchEmployees } from '../overview/api-employees';
 import { getBatchTriplet, getFilteredEmployees, onNavigate } from './utils';
 import { INSURANCE_PAGES } from './constants';
 
-export default function InsuranceHeader() {
-  const [filterMode, setFilterMode] = useState('batch');
-  const [activeBatch, setActiveBatch] = useState('all');
-  const [fromDate, setFromDate] = useState(new Date('2026-04-01'));
-  const [toDate, setToDate] = useState(new Date('2026-05-18'));
+export default function InsuranceHeader({
+  filterMode,
+  setFilterMode,
+  activeBatch,
+  setActiveBatch,
+  fromDate,
+  setFromDate,
+  toDate,
+  setToDate,
+}) {
+  const { data: employees } = useQuery({
+    queryKey: ['employees'],
+    queryFn: fetchEmployees,
+  });
 
   const filteredEmployeeCount = useMemo(
-    () => getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate }).length,
-    [filterMode, activeBatch, fromDate, toDate]
+    () =>
+      employees
+        ? getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees }).length
+        : 0,
+    [employees, filterMode, activeBatch, fromDate, toDate]
   );
 
   return (
@@ -44,8 +59,6 @@ export default function InsuranceHeader() {
 function InsuranceTitle() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // const filterProps = { filterMode, activeBatch, fromDate, toDate };
-
   const handleRefresh = () => {
     setIsRefreshing(true);
     window.setTimeout(() => setIsRefreshing(false), 1200);
@@ -54,11 +67,9 @@ function InsuranceTitle() {
   return (
     <div className="flex flex-1 min-h-0 flex-col overflow-y-auto">
       <div className="flex w-full min-h-0 flex-col">
-
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-foreground">Insurance Management</h1>
-
             <p className="text-sm text-muted-foreground">
               Open Enrollment 2026 · Track enrollment and premium across batches
             </p>
@@ -106,6 +117,16 @@ function EnrollmentFilterBar({
   setToDate,
   employeeCount = 20,
 }) {
+  const {
+    data: batchConfigs,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['batch-configs'],
+    queryFn: fetchBatchConfigs,
+  });
+
   return (
     <Card hoverable={false} className="flex flex-wrap items-center gap-3 p-3 shadow-none">
       <div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
@@ -132,7 +153,34 @@ function EnrollmentFilterBar({
       <div className="hidden sm:block w-px h-6 bg-border flex-shrink-0" />
 
       {filterMode === 'batch' ? (
-        <BatchFilterSection activeBatch={activeBatch} setActiveBatch={setActiveBatch} />
+        isLoading ? (
+          <div className="flex items-center gap-2 flex-1">
+            <Skeleton className="size-8 rounded-md bg-secondary" />
+            <div className="grid flex-1 min-w-0 grid-cols-3 gap-2">
+              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+            </div>
+            <Skeleton className="size-8 rounded-md bg-secondary" />
+          </div>
+        ) : isError ? (
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-destructive">Failed to load batches</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="text-xs text-muted-foreground hover:text-foreground underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <BatchFilterSection
+            batchConfigs={batchConfigs}
+            activeBatch={activeBatch}
+            setActiveBatch={setActiveBatch}
+          />
+        )
       ) : (
         <DateRangeFilter
           fromDate={fromDate}
@@ -151,10 +199,11 @@ function EnrollmentFilterBar({
   );
 }
 
-function BatchFilterSection({ activeBatch, setActiveBatch }) {
-  const { index, previous, current, next } = getBatchTriplet(activeBatch);
+function BatchFilterSection({ batchConfigs, activeBatch, setActiveBatch }) {
+  const configs = batchConfigs || [];
+  const { index, previous, current, next } = getBatchTriplet(activeBatch, configs);
   const canGoPrev = index > 0;
-  const canGoNext = index < BATCH_CONFIGS.length - 1;
+  const canGoNext = index < configs.length - 1;
 
   return (
     <>
@@ -162,7 +211,7 @@ function BatchFilterSection({ activeBatch, setActiveBatch }) {
         type="button"
         variant="outline"
         size="icon"
-        onClick={() => canGoPrev && setActiveBatch(BATCH_CONFIGS[index - 1].id)}
+        onClick={() => canGoPrev && setActiveBatch(configs[index - 1].id)}
         disabled={!canGoPrev}
         aria-label="Previous batch"
         className="flex-shrink-0"
@@ -192,7 +241,7 @@ function BatchFilterSection({ activeBatch, setActiveBatch }) {
         type="button"
         variant="outline"
         size="icon"
-        onClick={() => canGoNext && setActiveBatch(BATCH_CONFIGS[index + 1].id)}
+        onClick={() => canGoNext && setActiveBatch(configs[index + 1].id)}
         disabled={!canGoNext}
         aria-label="Next batch"
         className="flex-shrink-0"

@@ -1,21 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { BATCH_CONFIGS, REPORT_DEFS, EMPLOYEES } from '../common/data';
+import { REPORT_DEFS } from '../common/data';
 import { getFilteredEmployees, buildReportScope } from './utils';
 
-export function ReportDownloadsPanel({ filterMode, activeBatch, fromDate, toDate, layout = 'sidebar' }) {
+export function ReportDownloadsPanel({
+  filterMode,
+  activeBatch,
+  fromDate,
+  toDate,
+  layout = 'sidebar',
+  employees = [],
+  batchConfigs = [],
+  employeeDependents = {},
+  isLoading,
+}) {
   const isHorizontal = layout === 'horizontal';
   const [format, setFormat] = useState('xlsx');
   const [busyId, setBusyId] = useState(null);
   const [readyId, setReadyId] = useState(null);
 
-  const batch = BATCH_CONFIGS.find((b) => b.id === activeBatch);
+  const batch = useMemo(
+    () => batchConfigs.find((b) => b.id === activeBatch),
+    [batchConfigs, activeBatch]
+  );
+
   const filteredEmps = useMemo(
-    () => getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate }),
-    [filterMode, activeBatch, fromDate, toDate]
+    () =>
+      employees.length > 0
+        ? getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees })
+        : [],
+    [employees, filterMode, activeBatch, fromDate, toDate]
   );
 
   useEffect(() => {
@@ -46,6 +64,37 @@ export function ReportDownloadsPanel({ filterMode, activeBatch, fromDate, toDate
 
   const ext = format === 'xlsx' ? 'xlsx' : 'pdf';
   const formatLabel = format === 'xlsx' ? 'Excel' : 'PDF';
+
+  if (isLoading) {
+    return (
+      <Card hoverable={false} className="overflow-hidden p-0 shadow-none">
+        <CardHeader className="border-b border-border">
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-8 rounded-xl bg-secondary" />
+            <div className="space-y-2 flex-1">
+              <Skeleton className="h-4 w-32 bg-secondary" />
+              <Skeleton className="h-3 w-48 bg-secondary" />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-4 space-y-3">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <Skeleton className="size-9 rounded-lg bg-secondary" />
+                <div className="space-y-2 flex-1">
+                  <Skeleton className="h-4 w-24 bg-secondary" />
+                  <Skeleton className="h-3 w-full bg-secondary" />
+                </div>
+              </div>
+              <Skeleton className="h-3 w-40 bg-secondary" />
+              <Skeleton className="h-9 w-full rounded-lg bg-secondary" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card hoverable={false} className="overflow-hidden p-0 shadow-none">
@@ -109,6 +158,8 @@ export function ReportDownloadsPanel({ filterMode, activeBatch, fromDate, toDate
               fromDate,
               toDate,
               filteredCount: filteredEmps.length,
+              batchConfigs,
+              employees,
             });
             const Icon = def.icon;
             const isBusy = busyId === id;

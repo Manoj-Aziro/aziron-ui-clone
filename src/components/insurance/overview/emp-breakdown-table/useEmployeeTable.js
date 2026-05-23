@@ -9,7 +9,13 @@ import { createColumns } from './columns';
 
 const DEP_TABLE_PAGE_SIZE = 5;
 
-export function useEmployeeTable({ employees, filterMode, batchEnrollmentClosed, statusFilter }) {
+export function useEmployeeTable({
+  employees,
+  filterMode,
+  batchEnrollmentClosed,
+  statusFilter,
+  employeeDependents,
+}) {
   const [globalFilter, setGlobalFilter] = useState('');
   const [pagination, setPagination] = useState({
     pageIndex: 0,
@@ -22,8 +28,8 @@ export function useEmployeeTable({ employees, filterMode, batchEnrollmentClosed,
   }, [employees, statusFilter, globalFilter]);
 
   const columns = useMemo(
-    () => createColumns(filterMode, batchEnrollmentClosed),
-    [filterMode, batchEnrollmentClosed]
+    () => createColumns(filterMode, batchEnrollmentClosed, employeeDependents),
+    [filterMode, batchEnrollmentClosed, employeeDependents]
   );
 
   const table = useReactTable({

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BATCH_CONFIGS, DEP_COLORS, OVERVIEW_STATUS_META } from '../common/data';
+import { useMemo, useState, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { DEP_COLORS } from '../common/data';
 import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
 import { MetricCard } from '../common/MetricCard';
 import { CheckCircle2, Clock, Users, X } from 'lucide-react';
 import {
@@ -10,37 +12,47 @@ import {
   isEnrollmentClosed,
   isPastEnrollmentDeadline,
 } from '../common/utils.js';
+import { fetchEmployees, fetchEmployeeDependents } from './api-employees';
 import EmpBreakDownTable from './emp-breakdown-table/Index';
 import SummaryCard from './SummaryCard';
 import LocationOverviewPanel from './LocationOverviewPanel';
-import { DEMO_EMPLOYEES } from './emp-breakdown-table/demoData';
 import DependentDonutChart from './dependent-donut-chart/DependentDonutChar';
 
-const depChartData = [
-  { name: 'Spouse', value: 19, color: DEP_COLORS.spouse },
-  { name: 'Father', value: 33, color: DEP_COLORS.father },
-  { name: 'Mother', value: 88, color: DEP_COLORS.mother },
-  { name: 'Children', value: 122, color: DEP_COLORS.children },
-];
-
 export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate }) {
-  const batch = BATCH_CONFIGS.find((b) => b.id === activeBatch);
-
-  /** Metric card filter: null = all, or pending / completed / missed */
   const [statusFilter, setStatusFilter] = useState(null);
 
-  useEffect(() => {
-    setStatusFilter(null);
-  }, [filterMode, activeBatch, fromDate, toDate]);
+  const {
+    data: employees,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['employees'],
+    queryFn: fetchEmployees,
+  });
 
-  const toggleStatusFilter = (key) => {
+  const { data: employeeDependents } = useQuery({
+    queryKey: ['employee-dependents'],
+    queryFn: fetchEmployeeDependents,
+  });
+
+  const toggleStatusFilter = useCallback((key) => {
     setStatusFilter((prev) => (prev === key ? null : key));
-  };
+  }, []);
 
   const filteredEmps = useMemo(
-    () => getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate }),
-    [filterMode, activeBatch, fromDate, toDate]
+    () =>
+      employees
+        ? getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees })
+        : [],
+    [employees, filterMode, activeBatch, fromDate, toDate]
   );
+
+  const batch = useMemo(() => {
+    if (!employees || filterMode !== 'batch') return null;
+    return employees.find((b) => b.id === activeBatch);
+  }, [employees, filterMode, activeBatch]);
 
   const batchEnrollmentClosed =
     batch && (batch.status === 'completed' || isPastEnrollmentDeadline(batch.endDate));
@@ -70,47 +82,14 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
     });
   }, [filteredEmps, statusFilter, filterMode, batchEnrollmentClosed]);
 
-  const statusFilterLabel = statusFilter
-    ? (OVERVIEW_STATUS_META[statusFilter]?.label ?? statusFilter)
-    : null;
-
-  // ── Dependents table: search + pagination ────────────────────────────────
-  const DEP_TABLE_PAGE_SIZE = 5;
-  const [depSearch, setDepSearch] = useState('');
-  const [depPage, setDepPage] = useState(1);
-
-  // Reset search and page when upstream filters change
-  useEffect(() => {
-    setDepSearch('');
-    setDepPage(1);
-  }, [filterMode, activeBatch, fromDate, toDate, statusFilter]);
-
-  const depSearchedEmps = useMemo(() => {
-    const q = depSearch.trim().toLowerCase();
-    if (!q) return tableEmps;
-    return tableEmps.filter(
-      (e) => e.name.toLowerCase().includes(q) || e.dept.toLowerCase().includes(q)
-    );
-  }, [tableEmps, depSearch]);
-
-  const depTotalPages = Math.max(1, Math.ceil(depSearchedEmps.length / DEP_TABLE_PAGE_SIZE));
-
-  // Clamp page if total pages shrank
-  const depCurrentPage = Math.min(depPage, depTotalPages);
-
-  const depPagedEmps = useMemo(() => {
-    const start = (depCurrentPage - 1) * DEP_TABLE_PAGE_SIZE;
-    return depSearchedEmps.slice(start, start + DEP_TABLE_PAGE_SIZE);
-  }, [depSearchedEmps, depCurrentPage]);
-
-  // Premium for date-range mode (sum of approved employee costs)
   const rangePremium = useMemo(
     () => filteredEmps.filter((e) => e.status === 'approved').reduce((s, e) => s + e.cost, 0),
     [filteredEmps]
   );
 
   const locationOverview = useMemo(
-    () => buildLocationOverviewData(filteredEmps, { batch, filterMode }),
+    () =>
+      filteredEmps.length > 0 ? buildLocationOverviewData(filteredEmps, { batch, filterMode }) : [],
     [filteredEmps, batch, filterMode]
   );
 
@@ -121,17 +100,84 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
 
   const perfPct = metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0;
 
-  /** Pending only applies while a batch is open or employees are still in flight. */
   const showPendingMetric =
     filterMode === 'range'
       ? metrics.pending > 0
       : batch?.status === 'active' || metrics.pending > 0;
 
-  /** Missed is only meaningful after enrollment has closed. */
   const showMissedMetric =
     filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
 
   const metricColCount = 1 + (showPendingMetric ? 1 : 0) + 1 + (showMissedMetric ? 1 : 0);
+
+  // Compute dependent chart data from employee dependents
+  const depChartData = useMemo(() => {
+    if (!employeeDependents || !filteredEmps.length) {
+      return [
+        { name: 'Spouse', value: 0, color: DEP_COLORS.spouse },
+        { name: 'Father', value: 0, color: DEP_COLORS.father },
+        { name: 'Mother', value: 0, color: DEP_COLORS.mother },
+        { name: 'Children', value: 0, color: DEP_COLORS.children },
+      ];
+    }
+
+    const agg = { spouse: 0, father: 0, mother: 0, children: 0 };
+    filteredEmps.forEach((emp) => {
+      const d = employeeDependents[emp.id];
+      if (d) {
+        agg.spouse += d.spouse;
+        agg.father += d.father;
+        agg.mother += d.mother;
+        agg.children += d.children;
+      }
+    });
+
+    return [
+      { name: 'Spouse', value: agg.spouse, color: DEP_COLORS.spouse },
+      { name: 'Father', value: agg.father, color: DEP_COLORS.father },
+      { name: 'Mother', value: agg.mother, color: DEP_COLORS.mother },
+      { name: 'Children', value: agg.children, color: DEP_COLORS.children },
+    ];
+  }, [employeeDependents, filteredEmps]);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          <div className="lg:col-span-2 space-y-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 w-full rounded-xl bg-secondary" />
+              ))}
+            </div>
+            <Skeleton className="h-80 w-full rounded-xl bg-secondary" />
+            <Skeleton className="h-64 w-full rounded-xl bg-secondary" />
+          </div>
+          <div className="space-y-4">
+            <Skeleton className="h-48 w-full rounded-xl bg-secondary" />
+            <Skeleton className="h-64 w-full rounded-xl bg-secondary" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-3">
+        <p className="text-sm text-destructive">
+          {error?.message || 'Failed to load overview data.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -187,7 +233,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
 
           {/* Employee breakdown table */}
           <EmpBreakDownTable
-            employees={DEMO_EMPLOYEES}
+            employees={tableEmps}
             filterMode={filterMode}
             batchEnrollmentClosed={batchEnrollmentClosed}
             statusFilter={statusFilter}
@@ -195,6 +241,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
             fromDate={fromDate?.toLocaleDateString?.() || fromDate}
             toDate={toDate?.toLocaleDateString?.() || toDate}
             onClearStatusFilter={() => setStatusFilter(null)}
+            employeeDependents={employeeDependents ?? {}}
           />
 
           {/* Dependent distribution donut */}
@@ -217,9 +264,14 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
             toDate={toDate}
             rangePremium={rangePremium}
             perfPct={perfPct}
+            isLoading={isLoading}
           />
 
-          <LocationOverviewPanel data={locationOverview} subtitle={locationSubtitle} />
+          <LocationOverviewPanel
+            data={locationOverview}
+            subtitle={locationSubtitle}
+            isLoading={isLoading}
+          />
         </div>
       </div>
     </div>

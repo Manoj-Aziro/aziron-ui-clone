@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, Loader2 } from 'lucide-react';
+import { Building2 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Form,
   FormField,
@@ -25,6 +26,8 @@ import { fetchInsurerDetails, updateInsurerDetails } from './api';
 import InsurerSectionActions from './InsurerSectionActions';
 
 const INSURER_QUERY_KEY = ['insurer-details'];
+
+const SKELETON_CSS = 'h-9 w-full rounded-xl bg-secondary';
 
 function parseDate(value) {
   if (!value) return undefined;
@@ -119,13 +122,6 @@ export function InsurerSection() {
         ) : null
       }
     >
-      {isLoading && (
-        <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          Loading insurer details…
-        </div>
-      )}
-
       {isError && (
         <div className="flex flex-col items-center justify-center py-10 gap-2">
           <p className="text-sm text-destructive">
@@ -141,55 +137,65 @@ export function InsurerSection() {
         </div>
       )}
 
-      {data && (
-        <>
-          <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit(handleSave)}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-            >
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Insurer Name *</FormLabel>
-                    <FormControl>
+      {!isError && (
+        <Form {...form}>
+          <form
+            onSubmit={form.handleSubmit(handleSave)}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+          >
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Insurer Name *</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="e.g. Star Health Insurance"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="policyNumber"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Number *</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="policyNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Policy Number *</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="e.g. P/161123/01/2026/..."
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="policyType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Type *</FormLabel>
+            <FormField
+              control={form.control}
+              name="policyType"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Policy Type *</FormLabel>
+                  {isLoading ? (
+                    <Skeleton className={SKELETON_CSS} />
+                  ) : (
                     <Select value={field.value} onValueChange={field.onChange} disabled={!editing}>
                       <FormControl>
                         <SelectTrigger className={`w-full h-9 ${FIELD_CLASSNAME}`}>
@@ -206,35 +212,43 @@ export function InsurerSection() {
                         ))}
                       </SelectContent>
                     </Select>
-                  </FormItem>
-                )}
-              />
+                  )}
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="contactPerson"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Contact Person</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="contactPerson"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contact Person</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="e.g. Ramesh Subramaniam"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="contactEmail"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Contact Email</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="contactEmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contact Email</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         type="email"
@@ -242,36 +256,44 @@ export function InsurerSection() {
                         placeholder="rm@insurer.com"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="contactPhone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Contact Phone</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="contactPhone"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contact Phone</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="+91 XXXXX XXXXX"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="effectiveDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Effective Date *</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="effectiveDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Policy Effective Date *</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <DatePicker
                         value={parseDate(field.value)}
                         onChange={(date) => field.onChange(formatDate(date))}
@@ -279,18 +301,22 @@ export function InsurerSection() {
                         disabled={!editing ? true : () => false}
                         className={`w-full h-9 px-3 py-0 text-sm md:text-sm hover:bg-background hover:text-foreground ${FIELD_CLASSNAME}`}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="expiryDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Policy Expiry Date *</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="expiryDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Policy Expiry Date *</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <DatePicker
                         value={parseDate(field.value)}
                         onChange={(date) => field.onChange(formatDate(date))}
@@ -298,18 +324,22 @@ export function InsurerSection() {
                         disabled={!editing ? true : () => false}
                         className={`w-full h-9 px-3 py-0 text-sm md:text-sm hover:bg-background hover:text-foreground ${FIELD_CLASSNAME}`}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="maxCoverage"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Sum insured per member (₹/year)</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="maxCoverage"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Sum insured per member (₹/year)</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         type="number"
@@ -317,55 +347,61 @@ export function InsurerSection() {
                         placeholder="500000"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="tpaName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>TPA name</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="tpaName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>TPA name</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="e.g. Medi Assist"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                    <FormDescription>
-                      TPA (third-party administrator) handles claims
-                    </FormDescription>
-                  </FormItem>
-                )}
-              />
+                    )}
+                  </FormControl>
+                  <FormDescription>TPA (third-party administrator) handles claims</FormDescription>
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="networkHospitals"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Network Hospitals</FormLabel>
-                    <FormControl>
+            <FormField
+              control={form.control}
+              name="networkHospitals"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Network Hospitals</FormLabel>
+                  <FormControl>
+                    {isLoading ? (
+                      <Skeleton className={SKELETON_CSS} />
+                    ) : (
                       <Input
                         {...field}
                         disabled={!editing}
                         placeholder="e.g. 8,200+"
                         className={FIELD_CLASSNAME}
                       />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-            </form>
-          </Form>
-
-          {!editing && <InsurerStatusChips data={data} />}
-        </>
+                    )}
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </form>
+        </Form>
       )}
+
+      {data && !editing && <InsurerStatusChips data={data} />}
     </SectionCard>
   );
 }

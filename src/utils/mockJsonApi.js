@@ -1,10 +1,28 @@
 import insurerDefault from '@/data/insurer-default.json';
+import premiumSlabs from '@/data/premium-slabs.json';
+import documents from '@/data/documents.json';
+import batchConfig from '@/data/batch-config.json';
+import defaultCoverage from '@/data/default-coverage.json';
+import batchConfigs from '@/data/batch-configs.json';
+import employees from '@/data/employees.json';
+import employeeDependents from '@/data/employee-dependents.json';
+import batchTrend from '@/data/batch-trend.json';
+import locationCost from '@/data/location-cost.json';
 
 const STORAGE_PREFIX = 'mock_json_';
-const DEFAULT_DELAY_MS = 300;
+const DEFAULT_DELAY_MS = 30_000;
 
 const DEFAULT_JSON_MAP = {
   'insurer-default': insurerDefault,
+  'premium-slabs': premiumSlabs,
+  documents,
+  'batch-config': batchConfig,
+  'default-coverage': defaultCoverage,
+  'batch-configs': batchConfigs,
+  employees,
+  'employee-dependents': employeeDependents,
+  'batch-trend': batchTrend,
+  'location-cost': locationCost,
 };
 
 function delay(ms = DEFAULT_DELAY_MS) {
@@ -30,8 +48,8 @@ export async function readJson(path) {
   }
 
   const defaultData = DEFAULT_JSON_MAP[path];
-  if (defaultData) {
-    return { ...defaultData };
+  if (defaultData !== undefined) {
+    return JSON.parse(JSON.stringify(defaultData));
   }
 
   throw new Error(`No default JSON found for path: ${path}`);

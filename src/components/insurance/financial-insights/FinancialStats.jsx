@@ -1,4 +1,5 @@
 import { DollarSign, Users, BarChart2 } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fmtCurrency } from '../common/utils';
 
 export function FinancialStats({
@@ -7,7 +8,24 @@ export function FinancialStats({
   utilizationPct,
   totalEnrolled,
   totalEmployees,
+  isLoading,
 }) {
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="bg-card border border-border rounded-xl p-5 flex items-start gap-3">
+            <Skeleton className="size-10 rounded-xl bg-secondary flex-shrink-0" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3 w-24 bg-secondary" />
+              <Skeleton className="h-8 w-20 bg-secondary" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div className="bg-card border border-border rounded-xl p-5 flex items-start gap-3">
