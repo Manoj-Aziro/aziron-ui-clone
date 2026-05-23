@@ -17,12 +17,7 @@ const textVariants = cva('', {
   },
 });
 
-export default function Text({
-  children,
-  className = '',
-  variant,
-  ...props
-}) {
+export default function Text({ children, className = '', variant, ...props }) {
   return (
     <p className={cn(textVariants({ variant }), className)} {...props}>
       {children}
@@ -33,11 +28,5 @@ export default function Text({
 Text.propTypes = {
   children: PropTypes.node.isRequired,
   className: PropTypes.string,
-  variant: PropTypes.oneOf([
-    'default',
-    'muted',
-    'small',
-    'body',
-    'large',
-  ]),
+  variant: PropTypes.oneOf(['default', 'muted', 'small', 'body', 'large']),
 };

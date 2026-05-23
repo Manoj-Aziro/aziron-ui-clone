@@ -1,25 +1,28 @@
 import { Card } from '@/components/ui/card';
+import Flex from '@/components/ui/flex';
+import Text from '@/components/ui/text';
+import { Title } from '@/components/ui/title';
 
 export function SectionCard({ icon: Icon, title, subtitle, children, action }) {
   return (
     <Card hoverable={false} className="rounded-2xl overflow-hidden">
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-        <div className="flex items-center gap-3 min-w-0">
+      <Flex className="items-center justify-between px-6 py-4 border-b border-border">
+        <Flex className="items-center gap-3 min-w-0">
           <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
             <Icon size={16} className="text-primary" />
           </div>
 
           <div>
-            <p className="text-sm font-semibold text-foreground">Health Insurer Details</p>
+            <Title slot="h6">{title}</Title>
 
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Primary insurer and policy information for the enrollment program
-            </p>
+            <Text variant="muted" className="md:text-sm mt-0.5">
+              {subtitle}
+            </Text>
           </div>
-        </div>
+        </Flex>
 
         {action}
-      </div>
+      </Flex>
 
       <div className="p-6">{children}</div>
     </Card>
