@@ -476,6 +476,7 @@ export function CreateApiKeyCard({
                   Enter the API key issued by the provider. It will be encrypted and never shown
                   again.
                 </p>
+                {apiKeyError && <p className="text-xs text-destructive mt-1">{apiKeyError}</p>}
               </div>
               <p className="text-sm flex gap-4">
                 <div className="h-3 w-3">

@@ -14,6 +14,7 @@ import {
   Vault,
   Bot,
   BookText,
+  Database,
   Store,
   Shield,
 } from 'lucide-react';
@@ -312,6 +313,24 @@ export function SidebarLeft({ data, ...props }) {
               'Launch your development environment with VS Code'
             ),
             featureKey: 'workspace',
+          },
+          {
+            title: t('navigation:sidebar.items.notebooks.label', 'Notebooks'),
+            url: '/notebooks',
+            icon: BookText,
+            description: t(
+              'navigation:sidebar.items.notebooks.description',
+              'Author and run ML notebooks with marimo'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.models.label', 'Model Registry'),
+            url: '/models',
+            icon: Database,
+            description: t(
+              'navigation:sidebar.items.models.description',
+              'View and promote registered ML models'
+            ),
           },
           {
             title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),

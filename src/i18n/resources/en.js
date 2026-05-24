@@ -12,6 +12,7 @@ import enAgentChat from '../locales/en/agent/agent-chat.json';
 import enFlows from '../locales/en/flows.json';
 import enKnowledgeHub from '../locales/en/features/knowledgeHub.json';
 import enNotifications from '../locales/en/features/notifications.json';
+import enMarketplace from '../locales/en/marketplace.json';
 import enWorkspace from '../locales/en/workspace.json';
 import enLogs from '../locales/en/logs.json';
 import enVaults from '../locales/en/vaults.json';
@@ -43,6 +44,7 @@ const enResources = {
   flows: enFlows,
   knowledgeHub: enKnowledgeHub,
   notifications: enNotifications,
+  marketplace: enMarketplace,
   workspace: enWorkspace,
   logs: enLogs,
   vaults: enVaults,

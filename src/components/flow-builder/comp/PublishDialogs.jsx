@@ -20,7 +20,6 @@ export function PublishDialogs({
   setPublishBusy,
   onPublishFlow,
   onUnpublishFlow,
-  showToast,
 }) {
   return (
     <>
@@ -80,11 +79,10 @@ export function PublishDialogs({
               type="button"
               className="min-h-10 flex-1 gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
               disabled={publishBusy}
-              onClick={() => {
+              onClick={async () => {
                 setPublishBusy(true);
                 try {
-                  onPublishFlow?.();
-                  showToast?.('Flow published — now visible in the Flows list.');
+                  await onPublishFlow?.();
                   setPublishOpen(false);
                 } finally {
                   setPublishBusy(false);
@@ -133,11 +131,10 @@ export function PublishDialogs({
               variant="secondary"
               className="min-h-10 flex-1"
               disabled={publishBusy}
-              onClick={() => {
+              onClick={async () => {
                 setPublishBusy(true);
                 try {
-                  onUnpublishFlow?.();
-                  showToast?.('Flow unpublished — hidden from the public list.');
+                  await onUnpublishFlow?.();
                   setUnpublishOpen(false);
                 } finally {
                   setPublishBusy(false);

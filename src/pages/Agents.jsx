@@ -24,12 +24,12 @@ import { useAppDispatch } from '@/hooks/useRedux';
 import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
-import { getAgents, deleteAgent } from '@/services/apiService';
+import { getAgents, deleteAgent, publishAgent, unpublishAgent } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Edit, Globe, GlobeLock, Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ProviderIcon } from '@/components/icons/provider-icon';
@@ -65,6 +65,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const [open, setOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [publishLoading, setPublishLoading] = useState(false);
+  const isPublic = agent.visibility === 'public';
   const avatar = getAgentAvatar(agent);
   const createdDate = formatCreatedDate(agent.created_at);
 
@@ -87,6 +89,30 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     } finally {
       setDeleteLoading(false);
       setDeleteOpen(false);
+    }
+  };
+
+  const handlePublishToggle = async () => {
+    setOpen(false);
+    setPublishLoading(true);
+    try {
+      if (isPublic) {
+        await unpublishAgent(agentId);
+        toast.success(t('unpublishSuccess', 'Agent unpublished'));
+      } else {
+        await publishAgent(agentId);
+        toast.success(t('publishSuccess', 'Agent published'));
+      }
+      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+    } catch (err) {
+      toast.error(
+        err?.message ||
+          (isPublic
+            ? t('unpublishError', 'Failed to unpublish agent')
+            : t('publishError', 'Failed to publish agent'))
+      );
+    } finally {
+      setPublishLoading(false);
     }
   };
 
@@ -173,6 +199,18 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
                 >
                   <Edit className="h-4 w-4" />
                   {t('edit')}
+                </button>
+                <button
+                  data-testid={`agent-publish-${agentId}`}
+                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                  disabled={publishLoading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handlePublishToggle();
+                  }}
+                >
+                  {isPublic ? <GlobeLock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
+                  {isPublic ? t('unpublish', 'Unpublish') : t('publish', 'Publish')}
                 </button>
                 <button
                   data-testid={`agent-delete-${agentId}`}
@@ -404,11 +442,17 @@ export default function Agents() {
         <section className="space-y-6 px-4 py-6 lg:px-8">
           <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="space-y-2">
-              <h1 className="text-3xl font-semibold text-foreground" data-testid="agents-heading">{t('listTitle')}</h1>
+              <h1 className="text-3xl font-semibold text-foreground" data-testid="agents-heading">
+                {t('listTitle')}
+              </h1>
               <p className="text-muted-foreground">{t('listSubtitle')}</p>
             </div>
             <div className="flex-shrink-0">
-              <Button variant="primary" onClick={() => openCreateAgentDialog()} data-testid="create-agent-button">
+              <Button
+                variant="primary"
+                onClick={() => openCreateAgentDialog()}
+                data-testid="create-agent-button"
+              >
                 <Plus className="h-4 w-4" />
                 {t('createButton')}
               </Button>
