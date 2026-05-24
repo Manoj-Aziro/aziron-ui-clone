@@ -2,7 +2,6 @@ import { useMemo, useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DEP_COLORS } from '../common/data';
 import { cn } from '@/lib/utils';
-import { Skeleton } from '@/components/ui/skeleton';
 import { MetricCard } from '../common/MetricCard';
 import { CheckCircle2, Clock, Users, X } from 'lucide-react';
 import {
@@ -201,6 +200,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
               variant="primary"
               active={statusFilter === null}
               onClick={() => setStatusFilter(null)}
+              color={'bg-primary/10'}
             />
             {showPendingMetric && (
               <MetricCard

@@ -3,6 +3,19 @@ import { Card } from '@/components/ui/card';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+const METRIC_VARIANT_STYLES = {
+  primary: { icon: 'text-primary', iconBg: 'bg-primary/10', bar: 'border-b-primary' },
+  success: { icon: 'text-success', iconBg: 'bg-success/10', bar: 'border-b-success' },
+  warning: { icon: 'text-warning', iconBg: 'bg-warning/10', bar: 'border-b-warning' },
+  destructive: {
+    icon: 'text-destructive',
+    iconBg: 'bg-destructive/10',
+    bar: 'border-b-destructive',
+  },
+  info: { icon: 'text-info', iconBg: 'bg-info/10', bar: 'border-b-info' },
+  muted: { icon: 'text-muted-foreground', iconBg: 'bg-muted', bar: 'border-b-muted-foreground' },
+};
+
 export function MetricCard({
   icon: Icon,
   label,
@@ -15,14 +28,17 @@ export function MetricCard({
   active,
   isLoading,
   isError,
+  variant = 'primary',
 }) {
+  const variantStyles = variant
+    ? (METRIC_VARIANT_STYLES[variant] ?? METRIC_VARIANT_STYLES.primary)
+    : null;
+
   if (isLoading) {
     return (
       <Card
         hoverable={false}
-        className={cn(
-          'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl'
-        )}
+        className={cn('relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl')}
       >
         <div className="flex items-start gap-3 p-4">
           <Skeleton className="size-10 rounded-xl bg-secondary flex-shrink-0 mt-0.5" />
@@ -38,11 +54,11 @@ export function MetricCard({
 
   return (
     <Card
-      hoverable={false}
       onClick={onClick}
       className={cn(
-        'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl',
-        active && 'ring-2'
+        'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl hover:cursor-pointer border-b-4',
+        active && 'ring-primary ring-2',
+        variantStyles?.bar
       )}
       style={{
         background: active ? bg : undefined,
@@ -52,10 +68,12 @@ export function MetricCard({
     >
       <div className="flex items-start gap-3 p-4">
         <div
-          className="size-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
-          style={{ background: bg }}
+          className={cn(
+            'size-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+            variantStyles.iconBg
+          )}
         >
-          <Icon size={17} style={{ color }} />
+          <Icon size={17} className={variantStyles.icon} />
         </div>
 
         <div className="min-w-0 flex-1">
@@ -79,11 +97,6 @@ export function MetricCard({
           </div>
         )}
       </div>
-
-      <div
-        className="absolute bottom-0 left-0 right-0 h-0.5 rounded-b-2xl"
-        style={{ background: color, opacity: 0.2 }}
-      />
     </Card>
   );
 }
