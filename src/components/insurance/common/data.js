@@ -3,12 +3,12 @@ import { FileDown, FileSpreadsheet, FileBadge, FileText, Paperclip } from 'lucid
 export const OVERVIEW_STATUS_META = {
   pending: {
     label: 'Pending',
-    badge: 'border-warning-ring bg-warning/10 text-warning',
+    badge: 'border-warning bg-warning/10 text-warning',
     dot: 'bg-warning',
   },
   completed: {
     label: 'Enrolled',
-    badge: 'border-success-ring bg-success/10 text-success',
+    badge: 'border-success bg-success/10 text-success',
     dot: 'bg-success',
   },
   missed: {
