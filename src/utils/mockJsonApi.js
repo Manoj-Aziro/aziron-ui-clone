@@ -10,7 +10,7 @@ import batchTrend from '@/data/batch-trend.json';
 import locationCost from '@/data/location-cost.json';
 
 const STORAGE_PREFIX = 'mock_json_';
-const DEFAULT_DELAY_MS = 30_000;
+const DEFAULT_DELAY_MS = 1000;
 
 const DEFAULT_JSON_MAP = {
   'insurer-default': insurerDefault,

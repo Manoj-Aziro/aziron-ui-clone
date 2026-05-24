@@ -10,7 +10,7 @@ import { createColumns } from './columns';
 const DEP_TABLE_PAGE_SIZE = 5;
 
 export function useEmployeeTable({
-  employees,
+  employees = [],
   filterMode,
   batchEnrollmentClosed,
   statusFilter,

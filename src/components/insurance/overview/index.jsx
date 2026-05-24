@@ -146,16 +146,17 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
           <div className="lg:col-span-2 space-y-5">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 w-full rounded-xl bg-secondary" />
-              ))}
+              <MetricCard isLoading />
+              <MetricCard isLoading />
+              <MetricCard isLoading />
+              <MetricCard isLoading />
             </div>
-            <Skeleton className="h-80 w-full rounded-xl bg-secondary" />
-            <Skeleton className="h-64 w-full rounded-xl bg-secondary" />
+            <EmpBreakDownTable isLoading />
+            <DependentDonutChart data={[]} isLoading />
           </div>
-          <div className="space-y-4">
-            <Skeleton className="h-48 w-full rounded-xl bg-secondary" />
-            <Skeleton className="h-64 w-full rounded-xl bg-secondary" />
+          <div className="space-y-4 lg:sticky lg:top-6 self-start">
+            <SummaryCard isLoading />
+            <LocationOverviewPanel isLoading />
           </div>
         </div>
       </div>

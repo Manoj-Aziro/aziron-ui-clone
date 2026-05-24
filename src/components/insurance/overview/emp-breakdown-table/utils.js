@@ -1,4 +1,4 @@
-export function getEmptyMessage({ search, employees, statusFilter, filterMode }) {
+export function getEmptyMessage({ search, employees = [], statusFilter, filterMode }) {
   if (search.trim()) {
     return `No employees match "${search.trim()}".`;
   }

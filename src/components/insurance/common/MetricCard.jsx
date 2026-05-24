@@ -16,6 +16,26 @@ export function MetricCard({
   isLoading,
   isError,
 }) {
+  if (isLoading) {
+    return (
+      <Card
+        hoverable={false}
+        className={cn(
+          'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl'
+        )}
+      >
+        <div className="flex items-start gap-3 p-4">
+          <Skeleton className="size-10 rounded-xl bg-secondary flex-shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-3 w-20 bg-secondary" />
+            <Skeleton className="h-7 w-12 bg-secondary" />
+          </div>
+        </div>
+        <Skeleton className="absolute bottom-0 left-0 right-0 h-0.5 rounded-b-2xl bg-secondary" />
+      </Card>
+    );
+  }
+
   return (
     <Card
       hoverable={false}
@@ -41,9 +61,7 @@ export function MetricCard({
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground font-medium leading-none mb-1.5">{label}</p>
 
-          {isLoading ? (
-            <Skeleton className="h-6 w-16 bg-primary opacity-10" />
-          ) : isError ? (
+          {isError ? (
             <p>error</p>
           ) : (
             <p className="text-2xl font-bold text-foreground leading-none">{value}</p>
