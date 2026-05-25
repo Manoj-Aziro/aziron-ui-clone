@@ -25,7 +25,7 @@ import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPop
  * Reusable — place below any file thumbnail strip (footer, user message, etc.).
  */
 export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubSection(
-  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, setSelectedKbFileIds, onHubChange },
+  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, onHubChange },
   ref
 ) {
   const toggleId = useId();
@@ -236,7 +236,6 @@ SaveToKnowledgeHubSection.propTypes = {
       fileRefId: PropTypes.string,
     })
   ),
-  setSelectedKbFileIds: PropTypes.func.isRequired,
 };
 
 SaveToKnowledgeHubSection.defaultProps = {

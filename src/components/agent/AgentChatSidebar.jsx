@@ -1734,24 +1734,37 @@ export function AgentChatSidebar({
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => {
-                                          const allIds = uploadedFiles.map((f) => f.id);
-                                          const isAllSelected =
-                                            allIds.length > 0 &&
-                                            allIds.every((id) => selectedKbFileIds.has(id));
+                                          // Only select files with savable statuses (uploaded/completed)
+                                          const savableFiles = uploadedFiles.filter(
+                                            (f) =>
+                                              f.status === 'uploaded' || f.status === 'completed'
+                                          );
+                                          const savableIds = savableFiles.map((f) => f.id);
+                                          const isAllSavableSelected =
+                                            savableIds.length > 0 &&
+                                            savableIds.every((id) => selectedKbFileIds.has(id));
                                           setSelectedKbFileIds(
-                                            isAllSelected ? new Set() : new Set(allIds)
+                                            isAllSavableSelected ? new Set() : new Set(savableIds)
                                           );
                                         }}
                                         className={cn(
                                           '!h-auto !py-0 !px-1',
                                           '!text-xs !font-medium !leading-none'
                                         )}
-                                        disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                        disabled={uploadedFiles.some(
+                                          (f) => f.status === 'uploading'
+                                        )}
                                       >
-                                        {uploadedFiles.length > 0 &&
-                                        uploadedFiles.every((f) => selectedKbFileIds.has(f.id))
-                                          ? 'Deselect All'
-                                          : 'Select All'}
+                                        {(() => {
+                                          const savableFiles = uploadedFiles.filter(
+                                            (f) =>
+                                              f.status === 'uploaded' || f.status === 'completed'
+                                          );
+                                          return savableFiles.length > 0 &&
+                                            savableFiles.every((f) => selectedKbFileIds.has(f.id))
+                                            ? 'Deselect All'
+                                            : 'Select All';
+                                        })()}
                                       </Button>
                                       <Button
                                         variant="ghost"
@@ -1770,7 +1783,9 @@ export function AgentChatSidebar({
                                           '!h-auto !py-0 !px-1',
                                           '!text-xs !font-medium !leading-none'
                                         )}
-                                        disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                        disabled={uploadedFiles.some(
+                                          (f) => f.status === 'uploading'
+                                        )}
                                       >
                                         Clear all
                                       </Button>
