@@ -7,6 +7,7 @@ import { Search, X } from 'lucide-react';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
+import { MarketplacePrecheckModal } from '@/components/marketplace/marketplace-precheck-modal';
 import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent-card';
 import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
 import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
@@ -148,6 +149,8 @@ export default function Marketplace() {
   const [forkTarget, setForkTarget] = useState(null);
   const [forkError, setForkError] = useState('');
   const [forkSubmitting, setForkSubmitting] = useState(false);
+  const [precheckContext, setPrecheckContext] = useState(null);
+  const precheckResolverRef = useRef(null);
 
   const querySignature = `${urlOnly}|${urlSearch}|${urlLimit}`;
 
@@ -368,7 +371,46 @@ export default function Marketplace() {
 
   const hasFilters = activeChips.length > 0;
 
-  const handleOpenFork = (asset, type) => {
+  const settlePrecheck = useCallback((isAllowed) => {
+    const resolver = precheckResolverRef.current;
+    precheckResolverRef.current = null;
+    setPrecheckContext(null);
+
+    if (typeof resolver === 'function') {
+      resolver(isAllowed);
+    }
+  }, []);
+
+  const openPrecheckGate = useCallback(({ action, asset, message = '' }) => {
+    if (!asset?.id || precheckResolverRef.current) {
+      return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+      precheckResolverRef.current = resolve;
+      setPrecheckContext({
+        action,
+        asset: {
+          id: asset.id,
+          name: asset.name || '',
+        },
+        executeMessage: typeof message === 'string' ? message : '',
+      });
+    });
+  }, []);
+
+  const handleOpenFork = async (asset, type) => {
+    if (type === 'agent') {
+      const canProceed = await openPrecheckGate({
+        action: 'fork',
+        asset,
+      });
+
+      if (!canProceed) {
+        return;
+      }
+    }
+
     setForkError('');
     setForkTarget({
       id: asset.id,
@@ -377,6 +419,32 @@ export default function Marketplace() {
       type,
     });
   };
+
+  const handleBeforeMarketplaceExecute = useCallback(
+    async ({ message, agent: executeAgent }) => {
+      const targetAgent = executeAgent || selectedAgent;
+
+      if (!targetAgent?.id) {
+        return false;
+      }
+
+      return openPrecheckGate({
+        action: 'execute',
+        asset: targetAgent,
+        message,
+      });
+    },
+    [openPrecheckGate, selectedAgent]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (precheckResolverRef.current) {
+        precheckResolverRef.current(false);
+        precheckResolverRef.current = null;
+      }
+    };
+  }, []);
 
   const handleSubmitFork = async ({ name, description }) => {
     if (!forkTarget?.id) {
@@ -633,6 +701,15 @@ export default function Marketplace() {
             }}
             onSubmit={handleSubmitFork}
           />
+
+          <MarketplacePrecheckModal
+            open={Boolean(precheckContext)}
+            action={precheckContext?.action || 'fork'}
+            asset={precheckContext?.asset || null}
+            executeMessage={precheckContext?.executeMessage || ''}
+            onClose={() => settlePrecheck(false)}
+            onContinue={() => settlePrecheck(true)}
+          />
         </section>
       </ResizableLayout.LeftPanel>
 
@@ -642,6 +719,7 @@ export default function Marketplace() {
             <AgentChatSidebar
               key={selectedAgent.id}
               agent={selectedAgent}
+              onBeforeExecute={handleBeforeMarketplaceExecute}
               onClose={clearAgentSelection}
               className="flex"
             />
