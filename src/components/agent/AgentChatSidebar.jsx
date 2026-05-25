@@ -1106,6 +1106,8 @@ export function AgentChatSidebar({
   };
 
   const handleStopMessage = () => {
+    setKbEnabled(false);
+
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
       activeRequestRef.current = null;
@@ -1755,42 +1757,44 @@ export function AgentChatSidebar({
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1">
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => {
-                                          // Only select files with savable statuses (uploaded/completed)
-                                          const savableFiles = uploadedFiles.filter(
-                                            (f) =>
-                                              f.status === 'uploaded' || f.status === 'completed'
-                                          );
-                                          const savableIds = savableFiles.map((f) => f.id);
-                                          const isAllSavableSelected =
-                                            savableIds.length > 0 &&
-                                            savableIds.every((id) => selectedKbFileIds.has(id));
-                                          setSelectedKbFileIds(
-                                            isAllSavableSelected ? new Set() : new Set(savableIds)
-                                          );
-                                        }}
-                                        className={cn(
-                                          '!h-auto !py-0 !px-1',
-                                          '!text-xs !font-medium !leading-none'
-                                        )}
-                                        disabled={uploadedFiles.some(
-                                          (f) => f.status === 'uploading'
-                                        )}
-                                      >
-                                        {(() => {
-                                          const savableFiles = uploadedFiles.filter(
-                                            (f) =>
-                                              f.status === 'uploaded' || f.status === 'completed'
-                                          );
-                                          return savableFiles.length > 0 &&
-                                            savableFiles.every((f) => selectedKbFileIds.has(f.id))
-                                            ? 'Deselect All'
-                                            : 'Select All';
-                                        })()}
-                                      </Button>
+                                      {kbEnabled && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => {
+                                            // Only select files with savable statuses (uploaded/completed)
+                                            const savableFiles = uploadedFiles.filter(
+                                              (f) =>
+                                                f.status === 'uploaded' || f.status === 'completed'
+                                            );
+                                            const savableIds = savableFiles.map((f) => f.id);
+                                            const isAllSavableSelected =
+                                              savableIds.length > 0 &&
+                                              savableIds.every((id) => selectedKbFileIds.has(id));
+                                            setSelectedKbFileIds(
+                                              isAllSavableSelected ? new Set() : new Set(savableIds)
+                                            );
+                                          }}
+                                          className={cn(
+                                            '!h-auto !py-0 !px-1',
+                                            '!text-xs !font-medium !leading-none'
+                                          )}
+                                          disabled={uploadedFiles.some(
+                                            (f) => f.status === 'uploading'
+                                          )}
+                                        >
+                                          {(() => {
+                                            const savableFiles = uploadedFiles.filter(
+                                              (f) =>
+                                                f.status === 'uploaded' || f.status === 'completed'
+                                            );
+                                            return savableFiles.length > 0 &&
+                                              savableFiles.every((f) => selectedKbFileIds.has(f.id))
+                                              ? 'Deselect All'
+                                              : 'Select All';
+                                          })()}
+                                        </Button>
+                                      )}
                                       <Button
                                         variant="ghost"
                                         size="sm"
