@@ -261,10 +261,14 @@ function TopBar({
       await onDeleteFlow(flow);
       setConfirmDelete(false);
       onBack?.();
+    } catch (error) {
+      console.error('Failed to delete flow:', error);
+      showToast?.(error?.message || 'Failed to delete flow. Please try again.');
+      // Dialog remains open for retry
     } finally {
       setIsDeletePending(false);
     }
-  }, [flow, isDeletePending, onBack, onDeleteFlow]);
+  }, [flow, isDeletePending, onBack, onDeleteFlow, showToast]);
 
   const handleDeleteDialogOpenChange = useCallback(
     (open) => {
