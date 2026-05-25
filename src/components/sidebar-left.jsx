@@ -15,6 +15,7 @@ import {
   Bot,
   BookText,
   Database,
+  User,
   Store,
   Shield,
 } from 'lucide-react';
@@ -494,6 +495,16 @@ export function SidebarLeft({ data, ...props }) {
     navigate('/login', { replace: true });
   };
 
+  const handleOpenProfile = () => {
+    navigate('/profile');
+    // Close sidebar on both mobile (sheet) and desktop
+    // if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+    //   sidebar.setOpenMobile(false);
+    // } else if (sidebar?.setOpen) {
+    //   sidebar.setOpen(false);
+    // }
+  };
+
   const handleOpenSettings = () => {
     navigate('/settings');
 
@@ -572,6 +583,10 @@ export function SidebarLeft({ data, ...props }) {
                     'z-50'
                   )}
                 >
+                  <DropdownMenuItem onSelect={handleOpenProfile}>
+                    <User className="h-4 w-4" />
+                    <span>{t('navigation:header.profile', 'My Profile')}</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />
                     <span>{t('navigation:header.settings', 'Settings')}</span>
