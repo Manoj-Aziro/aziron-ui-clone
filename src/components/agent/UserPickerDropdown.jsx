@@ -1,59 +1,115 @@
+import { useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { getInitials } from '@/utils/profile';
+import { Loader2 } from 'lucide-react';
 
-function UserPickerDropdown({ users = [], query = '', onSelect }) {
+function UserPickerDropdown({
+  users = [],
+  query = '',
+  onSelect,
+  onLoadMore,
+  hasMore = false,
+  loadingMore = false,
+  activeIndex = 0,
+}) {
+  const listRef = useRef(null);
+  const sentinelRef = useRef(null);
+
   const filtered = users.filter(
     (u) =>
-      u.name.toLowerCase().includes(query.toLowerCase()) ||
-      u.email.toLowerCase().includes(query.toLowerCase())
+      !query ||
+      u.name?.toLowerCase().includes(query.toLowerCase()) ||
+      u.email?.toLowerCase().includes(query.toLowerCase())
   );
 
-  if (filtered.length === 0) return null;
+  // Observe the sentinel element — when it enters the viewport trigger load-more
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    const list = listRef.current;
+    if (!sentinel || !list || !onLoadMore || !hasMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          onLoadMore();
+        }
+      },
+      { root: list, threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [onLoadMore, hasMore, filtered.length]);
+
+  // Scroll the active (keyboard-highlighted) item into view
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const el = list.querySelector(`[data-index="${activeIndex}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
+  if (filtered.length === 0 && !loadingMore) return null;
 
   return (
     <div
-      className="bg-white border border-[#e2e8f0] rounded-[8px] shadow-[0px_4px_16px_0px_rgba(0,0,0,0.08)] overflow-y-auto"
-      style={{ maxHeight: 260 }}
+      ref={listRef}
+      className="bg-popover text-popover-foreground border border-border rounded-lg"
     >
-      {filtered.map((user, idx) => (
-        <button
-          key={user.id}
-          type="button"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            onSelect(user);
-          }}
-          className={`w-full flex items-center gap-2.5 px-3 py-2 hover:bg-[#f8fafc] text-left transition-colors ${
-            idx !== 0 ? 'border-t border-[#f1f5f9]' : ''
-          }`}
-        >
-          <Avatar className="h-[30px] w-[30px]">
-            <AvatarImage src={user.avatar} alt={user.name} />
+      <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border sticky top-0 bg-popover rounded-t-lg">
+        Suggestions
+      </div>
+      <div className="overflow-y-auto" style={{ maxHeight: 260 }}>
+        {filtered.map((user, idx) => (
+          <button
+            key={user.id}
+            type="button"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onSelect(user);
+            }}
+            data-index={idx}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
+              idx !== 0 ? 'border-t border-border' : ''
+            } ${idx === activeIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
+          >
+            <Avatar className="h-[30px] w-[30px]">
+              <AvatarImage src={user.avatar} alt={user.name} />
 
-            <AvatarFallback
-              className="text-xs font-medium text-white"
-              style={{
-                backgroundColor: user.color || '#64748b',
-              }}
-            >
-              {getInitials({
-                firstName: user?.firstName,
-                lastName: user?.lastName,
-                username: user?.name,
-              })}
-            </AvatarFallback>
-          </Avatar>
+              <AvatarFallback
+                className="text-xs font-medium text-primary-foreground"
+                style={{
+                  backgroundColor: user.color || 'var(--muted-foreground)',
+                }}
+              >
+                {getInitials({
+                  firstName: user?.firstName,
+                  lastName: user?.lastName,
+                  username: user?.name,
+                })}
+              </AvatarFallback>
+            </Avatar>
 
-          <div className="flex flex-col min-w-0 gap-0.5">
-            <span className="text-sm font-medium text-[#0f172a] leading-5 truncate">
-              {user.name}
-            </span>
+            <div className="flex flex-col min-w-0 gap-0.5">
+              <span className="text-sm font-medium text-foreground leading-5 truncate">
+                {user.name}
+              </span>
 
-            <span className="text-xs text-[#64748b] leading-4 truncate">{user.email}</span>
-          </div>
-        </button>
-      ))}
+              <span className="text-xs text-muted-foreground leading-4 truncate">{user.email}</span>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Intersection sentinel — triggers onLoadMore when scrolled into view */}
+      {hasMore && <div ref={sentinelRef} className="h-1" />}
+
+      {loadingMore && (
+        <div className="flex items-center justify-center py-2 text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      )}
     </div>
   );
 }
@@ -71,6 +127,10 @@ UserPickerDropdown.propTypes = {
   ),
   query: PropTypes.string,
   onSelect: PropTypes.func.isRequired,
+  onLoadMore: PropTypes.func,
+  hasMore: PropTypes.bool,
+  loadingMore: PropTypes.bool,
+  activeIndex: PropTypes.number,
 };
 
 export default UserPickerDropdown;

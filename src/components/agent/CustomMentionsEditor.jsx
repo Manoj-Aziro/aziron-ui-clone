@@ -29,10 +29,15 @@ import {
   $getSelection,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
+  KEY_ARROW_DOWN_COMMAND,
+  KEY_ARROW_UP_COMMAND,
   COMMAND_PRIORITY_HIGH,
+  COMMAND_PRIORITY_CRITICAL,
   CLICK_COMMAND,
   $isRangeSelection,
   $createParagraphNode,
+  DecoratorNode,
+  $nodesOfType,
 } from 'lexical';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -42,6 +47,7 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
+import { searchUsers } from '@/services/userService';
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -278,70 +284,236 @@ ClipboardPlugin.propTypes = {
 };
 
 // ---------------------------------------------------------------------------
-// Mock user data — replace with an API call when ready
+// Normalise a raw user object from the API into the shape UserPickerDropdown expects
 // ---------------------------------------------------------------------------
-const MOCK_USERS = [
-  {
-    id: '1',
-    name: 'Alice Johnson',
-    firstName: 'Alice',
-    lastName: 'Johnson',
-    email: 'alice@example.com',
-    color: '#6366f1',
-  },
-  {
-    id: '2',
-    name: 'Bob Smith',
-    firstName: 'Bob',
-    lastName: 'Smith',
-    email: 'bob@example.com',
-    color: '#0ea5e9',
-  },
-  {
-    id: '3',
-    name: 'Carol Williams',
-    firstName: 'Carol',
-    lastName: 'Williams',
-    email: 'carol@example.com',
-    color: '#10b981',
-  },
-  {
-    id: '4',
-    name: 'David Lee',
-    firstName: 'David',
-    lastName: 'Lee',
-    email: 'david@example.com',
-    color: '#f59e0b',
-  },
-  {
-    id: '5',
-    name: 'Eva Martinez',
-    firstName: 'Eva',
-    lastName: 'Martinez',
-    email: 'eva@example.com',
-    color: '#ef4444',
-  },
-  {
-    id: '6',
-    name: 'Frank Brown',
-    firstName: 'Frank',
-    lastName: 'Brown',
-    email: 'frank@example.com',
-    color: '#8b5cf6',
-  },
-];
+function normalizeUser(u) {
+  const firstName = u.firstName ?? u.first_name ?? '';
+  const lastName = u.lastName ?? u.last_name ?? '';
+  const name = u.name ?? u.username ?? `${firstName} ${lastName}`.trim();
+  return {
+    id: u.id,
+    name,
+    firstName,
+    lastName,
+    email: u.email ?? '',
+    avatar: u.avatar ?? u.profile_picture ?? undefined,
+    color: u.color ?? undefined,
+  };
+}
+
+function normalizeUsersResponse(response) {
+  if (Array.isArray(response)) return response.map(normalizeUser);
+  if (Array.isArray(response?.items)) return response.items.map(normalizeUser);
+  if (Array.isArray(response?.users)) return response.users.map(normalizeUser);
+  if (Array.isArray(response?.data)) return response.data.map(normalizeUser);
+  return [];
+}
+
+// ---------------------------------------------------------------------------
+// UserMentionNode — inline decorator that shows @Name but serializes @email
+// ---------------------------------------------------------------------------
+function UserMentionChip({ name }) {
+  return (
+    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 text-xs font-medium">
+      @{name}
+    </span>
+  );
+}
+
+UserMentionChip.propTypes = {
+  name: PropTypes.string.isRequired,
+};
+
+class UserMentionNode extends DecoratorNode {
+  static getType() {
+    return 'user-mention';
+  }
+
+  static clone(node) {
+    return new UserMentionNode(node.__name, node.__email, node.__key);
+  }
+
+  static isInline() {
+    return true;
+  }
+
+  constructor(name, email, key) {
+    super(key);
+    this.__name = name;
+    this.__email = email;
+  }
+
+  createDOM() {
+    return document.createElement('span');
+  }
+
+  updateDOM() {
+    return false;
+  }
+
+  // What gets written into the raw text / sent to the backend
+  getTextContent() {
+    return `@${this.__email}`;
+  }
+
+  static importJSON(serializedNode) {
+    return new UserMentionNode(serializedNode.name, serializedNode.email);
+  }
+
+  exportJSON() {
+    return {
+      ...super.exportJSON(),
+      type: 'user-mention',
+      version: 1,
+      name: this.__name,
+      email: this.__email,
+    };
+  }
+
+  decorate() {
+    return <UserMentionChip name={this.__name} />;
+  }
+}
+
+function $createUserMentionNode(name, email) {
+  return new UserMentionNode(name, email);
+}
 
 /**
  * Plugin that detects `@` typing and shows UserPickerDropdown at the cursor.
- * On selection the `@query` text is replaced with `@Name ` (plain text).
- * Positions the dropdown above the cursor when there is room, otherwise below,
- * and clamps horizontally so it never overflows the viewport.
+ * Inserts a UserMentionNode (displays @Name, serializes @email to backend).
+ * Supports infinite-scroll pagination: next page loads when the list is scrolled to the bottom.
  */
-function AtMentionPlugin({ users }) {
+const USER_MENTION_LIMIT = 30;
+
+function AtMentionPlugin() {
   const [editor] = useLexicalComposerContext();
   const [mentionState, setMentionState] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [baseUsers, setBaseUsers] = useState([]); // initial "" results — used when query < 3 chars
+  // tracks the query string used for the current paginated result set
+  const currentQueryRef = useRef('');
+  const lastQueryRef = useRef(''); // tracks query text to skip cursor-only updates
+  // latest-value refs — safe to read inside registered commands without stale closure
+  const filteredUsersRef = useRef([]);
+  const activeIndexRef = useRef(0);
   // mentionState: { query, x, y, nodeKey, atIndex }
   const dropdownRef = useRef(null);
+
+  // Compute the locally-filtered list (same filter as UserPickerDropdown)
+  const _mentionQuery = mentionState?.query ?? '';
+  // For < 3-char queries always show the initial "all users" list so re-opening
+  // the dropdown after a previous search never shows stale filtered results.
+  const _baseList = _mentionQuery.length >= 3 ? users : baseUsers;
+  const filteredUsers = _mentionQuery
+    ? _baseList.filter(
+        (u) =>
+          u.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
+          u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
+      )
+    : _baseList;
+  // Keep latest-value refs in sync after every render (useLayoutEffect avoids the render-phase ref warning)
+  useLayoutEffect(() => {
+    filteredUsersRef.current = filteredUsers;
+    activeIndexRef.current = activeIndex;
+  });
+
+  // Fetch users on mount with empty query — result stored as the permanent base list
+  useEffect(() => {
+    searchUsers('', USER_MENTION_LIMIT, 0)
+      .then((data) => {
+        const normalized = normalizeUsersResponse(data);
+        setBaseUsers(normalized);
+        setUsers(normalized);
+        setHasMore(normalized.length === USER_MENTION_LIMIT);
+        setOffset(USER_MENTION_LIMIT);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Debounced search — fires when query reaches 3+ characters (resets pagination)
+  const debouncedSearch = useMemo(
+    () =>
+      debounce((query) => {
+        searchUsers(query, USER_MENTION_LIMIT, 0)
+          .then((data) => {
+            const normalized = normalizeUsersResponse(data);
+            setUsers(normalized);
+            setHasMore(normalized.length === USER_MENTION_LIMIT);
+            setOffset(USER_MENTION_LIMIT);
+          })
+          .catch(() => {});
+      }, 500),
+    []
+  );
+
+  useEffect(() => {
+    if (!mentionState) {
+      debouncedSearch.cancel();
+      lastQueryRef.current = '';
+      return;
+    }
+    const query = mentionState.query;
+    // Skip if only cursor position changed — query text is identical
+    if (query === lastQueryRef.current) return;
+    lastQueryRef.current = query;
+    if (query.length >= 3) {
+      currentQueryRef.current = query;
+      debouncedSearch(query);
+    } else {
+      debouncedSearch.cancel();
+    }
+  }, [mentionState, debouncedSearch]);
+
+  // Load next page when user scrolls to the bottom of the dropdown
+  const handleLoadMore = useCallback(() => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    searchUsers(currentQueryRef.current, USER_MENTION_LIMIT, offset)
+      .then((data) => {
+        const normalized = normalizeUsersResponse(data);
+        setUsers((prev) => [...prev, ...normalized]);
+        setHasMore(normalized.length === USER_MENTION_LIMIT);
+        setOffset((prev) => prev + USER_MENTION_LIMIT);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingMore(false));
+  }, [loadingMore, hasMore, offset]);
+
+  // Arrow-key navigation inside the dropdown
+  useEffect(() => {
+    if (!mentionState) return;
+    const removeDown = editor.registerCommand(
+      KEY_ARROW_DOWN_COMMAND,
+      (e) => {
+        const len = filteredUsersRef.current.length;
+        if (len === 0) return false;
+        e?.preventDefault();
+        setActiveIndex((prev) => (prev + 1) % len);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+    const removeUp = editor.registerCommand(
+      KEY_ARROW_UP_COMMAND,
+      (e) => {
+        const len = filteredUsersRef.current.length;
+        if (len === 0) return false;
+        e?.preventDefault();
+        setActiveIndex((prev) => (prev - 1 + len) % len);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+    return () => {
+      removeDown();
+      removeUp();
+    };
+  }, [editor, mentionState]);
 
   // Reposition by direct DOM mutation — avoids setState-in-effect lint errors
   useLayoutEffect(() => {
@@ -432,8 +604,19 @@ function AtMentionPlugin({ users }) {
     });
   }, [editor]);
 
+  // Insert a UserMentionNode so the editor shows @Name but serializes @email
   const handleSelect = useCallback(
     (user) => {
+      // Prevent inserting the same user more than once
+      let alreadyMentioned = false;
+      editor.getEditorState().read(() => {
+        alreadyMentioned = $nodesOfType(UserMentionNode).some((n) => n.__email === user.email);
+      });
+      if (alreadyMentioned) {
+        setMentionState(null);
+        return;
+      }
+
       editor.update(() => {
         const selection = $getSelection();
         if (!$isRangeSelection(selection) || !mentionState) return;
@@ -445,16 +628,41 @@ function AtMentionPlugin({ users }) {
         const full = node.getTextContent();
         const before = full.slice(0, mentionState.atIndex);
         const after = full.slice(anchor.offset);
-        const inserted = `${before}@${user.name} ${after}`;
 
-        node.setTextContent(inserted);
-        const newOffset = mentionState.atIndex + user.name.length + 2; // @ + name + space
-        node.select(newOffset, newOffset);
+        const mentionNode = $createUserMentionNode(user.name, user.email);
+        const afterNode = $createTextNode(after || ' ');
+
+        if (before) {
+          node.setTextContent(before);
+          node.insertAfter(mentionNode);
+        } else {
+          node.replace(mentionNode);
+        }
+        mentionNode.insertAfter(afterNode);
+        afterNode.select(after ? 0 : 1, after ? 0 : 1);
       });
       setMentionState(null);
     },
     [editor, mentionState]
   );
+
+  // Enter key selects the active item — CRITICAL priority beats the send-message handler
+  useEffect(() => {
+    if (!mentionState) return;
+    return editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (e) => {
+        const filtered = filteredUsersRef.current;
+        if (filtered.length === 0) return false;
+        const user = filtered[activeIndexRef.current] ?? filtered[0];
+        if (!user) return false;
+        e?.preventDefault();
+        handleSelect(user);
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    );
+  }, [editor, mentionState, handleSelect]);
 
   if (!mentionState) return null;
 
@@ -464,15 +672,21 @@ function AtMentionPlugin({ users }) {
       className="fixed z-[10000]"
       style={{ visibility: 'hidden', top: 0, left: 0 }}
     >
-      <UserPickerDropdown users={users} query={mentionState.query} onSelect={handleSelect} />
+      <UserPickerDropdown
+        users={users}
+        query={mentionState.query}
+        onSelect={handleSelect}
+        onLoadMore={handleLoadMore}
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        activeIndex={activeIndex}
+      />
     </div>,
     document.body
   );
 }
 
-AtMentionPlugin.propTypes = {
-  users: PropTypes.array,
-};
+AtMentionPlugin.propTypes = {};
 
 /**
  * Plugin to track mention trigger characters and trigger dropdown on click
@@ -974,7 +1188,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       onError: (error) => {
         console.error('Lexical error:', error);
       },
-      nodes: [CustomMentionNode, replacement],
+      nodes: [CustomMentionNode, replacement, UserMentionNode],
     };
   }, []);
 
@@ -1099,7 +1313,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           <CustomValueSyncPlugin value={value} mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
           <ClipboardPlugin onFilePaste={onFilePaste} />
-          <AtMentionPlugin users={MOCK_USERS} />
+          <AtMentionPlugin />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
           <BeautifulMentionsPlugin
