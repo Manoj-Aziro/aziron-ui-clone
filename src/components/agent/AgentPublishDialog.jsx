@@ -68,6 +68,25 @@ export function AgentPublishDialog({ open, onOpenChange, agentName, busy = false
                 </p>
               </div>
             </div>
+            <Separator className="my-3" />
+
+            <div className="flex gap-3">
+              <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0 flex-1 text-left">
+                <p className="font-medium text-foreground">
+                  {t(
+                    'publishDialog.secretsTitle',
+                    'Secrets and variables will not be shared publicly'
+                  )}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  {t(
+                    'publishDialog.secretsDescription',
+                    'Only the public agent surface is shared — your stored secrets and variables remain private.'
+                  )}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 

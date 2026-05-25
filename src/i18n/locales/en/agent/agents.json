@@ -46,6 +46,8 @@
     "visibilityDescription": "Anyone logged in can find and run this agent from the Agents page.",
     "configTitle": "Latest agent configuration will be shared",
     "configDescription": "Users will access this agent with its current saved setup.",
+    "secretsTitle": "Secrets and variables will not be shared publicly",
+    "secretsDescription": "Only the public agent surface is shared — your stored secrets and variables remain private.",
     "cancel": "Cancel",
     "confirm": "Publish",
     "defaultName": "This agent"

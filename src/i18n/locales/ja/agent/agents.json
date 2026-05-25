@@ -46,6 +46,8 @@
     "visibilityDescription": "ログインしているユーザーなら誰でも Agents ページからこのエージェントを見つけて実行できます。",
     "configTitle": "現在のエージェント設定が共有されます",
     "configDescription": "ユーザーはこのエージェントの現在保存されている設定で利用します。",
+    "secretsTitle": "シークレットと変数は公開されません",
+    "secretsDescription": "公開されるのはエージェントの公開部分のみで、保存されたシークレットと変数は非公開のままです。",
     "cancel": "キャンセル",
     "confirm": "公開",
     "defaultName": "このエージェント"
