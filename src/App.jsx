@@ -33,6 +33,7 @@ const ResourcesPage = lazy(() => import('@/pages/Resources'));
 const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
+const ProfilePage = lazy(() => import('@/pages/Profile'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
@@ -225,6 +226,7 @@ function App() {
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+                <Route path="profile" element={<ProfilePage />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
                 <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />

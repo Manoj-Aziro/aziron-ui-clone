@@ -27,6 +27,8 @@ export const API_ENDPOINTS = {
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
+    GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
+    GET_ACTIVITY: (userId) => `/api/v1/users/${userId}/activity`,
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
