@@ -147,6 +147,7 @@ describe('CustomMentionsEditor', () => {
         disabled
         placeholder="Disabled"
         mentionData={[]}
+        testId="content-editable"
       />
     );
 

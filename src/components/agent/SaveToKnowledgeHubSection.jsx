@@ -45,6 +45,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const handleToggle = (val) => {
     setIsEnabled(val);
     onEnabledChange?.(val);
+
     if (!val) {
       setSelectedHubId(null);
       setSelectedHubName(null);
@@ -149,6 +150,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
             disabled={isUploading}
             id={toggleId}
             className={cn(!isExpanded && 'scale-75 origin-left -mr-3')}
+            data-testid="save-to-khub-toggle"
           />
           <div className="flex flex-col justify-center">
             <label
@@ -161,7 +163,10 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
               Save to Knowledge Hub
             </label>
             {isEnabled && (
-              <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+              <p
+                className="text-xs text-muted-foreground leading-tight mt-0.5"
+                data-testid="save-to-khub-file-count"
+              >
                 {fileCount} file{fileCount !== 1 ? 's' : ''} will be saved
               </p>
             )}
