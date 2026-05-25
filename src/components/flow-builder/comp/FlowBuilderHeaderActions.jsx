@@ -2,8 +2,27 @@ import TopBar from '@/components/flow-builder/comp/Header';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { toast } from 'sonner';
 import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
+import { publishFlow, unpublishFlow } from '@/services/apiService';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
+import { useState, useEffect } from 'react';
+
+const getApiErrorMessage = (error, fallback) =>
+  error?.response?.data?.message || error?.message || fallback;
+
+const normalizeVersionId = (versionValue) => {
+  if (versionValue === null || versionValue === undefined) {
+    return null;
+  }
+
+  const value = String(versionValue).trim();
+  if (!value) {
+    return null;
+  }
+
+  return value.startsWith('v') ? value.slice(1) : value;
+};
 
 export function FlowBuilderHeaderActions({
   flowHeaderConfig,
@@ -12,6 +31,14 @@ export function FlowBuilderHeaderActions({
 }) {
   const dispatch = useAppDispatch();
   const pageMode = useAppSelector(selectPageMode);
+  const [flowVisibility, setFlowVisibility] = useState(
+    flowHeaderConfig.flowVisibility || 'private'
+  );
+
+  // Sync local state with prop when it changes
+  useEffect(() => {
+    setFlowVisibility(flowHeaderConfig.flowVisibility || 'private');
+  }, [flowHeaderConfig.flowVisibility]);
 
   const flowVersionValue =
     flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel ?? 'v0.1';
@@ -34,12 +61,75 @@ export function FlowBuilderHeaderActions({
     return 'idle';
   })();
 
+  const handlePublishFlow = async () => {
+    const flowId = flowHeaderConfig.flowId;
+
+    // Find the actual version object by selectedVersion or flowVersionLabel
+    let versionId = null;
+    const selectedVersionValue =
+      flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel;
+    if (Array.isArray(flowHeaderConfig.versions) && selectedVersionValue) {
+      const foundVersion = flowHeaderConfig.versions.find(
+        (v) =>
+          String(v.value) === String(selectedVersionValue) ||
+          String(v.label) === String(selectedVersionValue)
+      );
+      versionId = foundVersion?.id || foundVersion?.uuid || null;
+    }
+    // Fallback to normalized version if not found
+    if (!versionId) {
+      versionId = normalizeVersionId(selectedVersionValue);
+    }
+
+    if (!flowId) {
+      const error = new Error('Unable to publish flow: missing flow id.');
+      toast.error(error.message);
+      throw error;
+    }
+
+    if (!versionId) {
+      const error = new Error('Unable to publish flow: missing version id.');
+      toast.error(error.message);
+      throw error;
+    }
+
+    try {
+      await publishFlow(flowId, { version_id: versionId });
+      setFlowVisibility('public');
+      toast.success('Flow published successfully.');
+    } catch (error) {
+      const message = getApiErrorMessage(error, 'Failed to publish flow.');
+      toast.error(message);
+      throw error;
+    }
+  };
+
+  const handleUnpublishFlow = async () => {
+    const flowId = flowHeaderConfig.flowId;
+
+    if (!flowId) {
+      const error = new Error('Unable to unpublish flow: missing flow id.');
+      toast.error(error.message);
+      throw error;
+    }
+
+    try {
+      await unpublishFlow(flowId);
+      setFlowVisibility('private');
+      toast.success('Flow unpublished successfully.');
+    } catch (error) {
+      const message = getApiErrorMessage(error, 'Failed to unpublish flow.');
+      toast.error(message);
+      throw error;
+    }
+  };
+
   return (
     <TopBar
       flow={{
         name: flowHeaderConfig.flowName || 'Untitled Flow',
         status: flowBadgeStatus,
-        visibility: 'private',
+        visibility: flowVisibility,
         version: String(flowVersionValue),
         steps: [{}],
       }}
@@ -69,6 +159,8 @@ export function FlowBuilderHeaderActions({
       pageMode={flowHeaderConfig.pageMode || pageMode}
       onSetPageMode={(mode) => dispatch(setPageMode(mode))}
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
+      onPublishFlow={handlePublishFlow}
+      onUnpublishFlow={handleUnpublishFlow}
     />
   );
 }

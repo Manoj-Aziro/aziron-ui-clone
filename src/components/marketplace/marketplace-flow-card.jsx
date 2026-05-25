@@ -1,5 +1,6 @@
 import { ArrowRight, GitFork, MoreVertical, Users, Workflow } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -24,6 +25,7 @@ function getStatusClassName(value) {
 }
 
 export function MarketplaceFlowCard({ flow, onFork }) {
+  const { t } = useTranslation('marketplace');
   const canFork = Boolean(flow?.can_fork);
 
   return (
@@ -40,14 +42,14 @@ export function MarketplaceFlowCard({ flow, onFork }) {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="truncate text-sm font-semibold text-foreground">
-                    {flow?.name || 'Untitled Flow'}
+                    {flow?.name || t('card.untitledFlow')}
                   </p>
                   <span className="inline-flex shrink-0 rounded-md bg-cyan-500/[12%] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-400">
-                    Flow
+                    {t('card.flow')}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {Number(flow?.step_count || 0)} steps
+                  {t('card.steps', { count: Number(flow?.step_count || 0) })}
                   {flow?.latest_version ? ` · v${flow.latest_version}` : ''}
                 </p>
               </div>
@@ -56,7 +58,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
             <div className="flex items-center gap-1.5">
               {flow?.is_owned_by_me ? (
                 <span className="inline-flex shrink-0 items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  Owned
+                  {t('card.owned')}
                 </span>
               ) : null}
 
@@ -67,7 +69,9 @@ export function MarketplaceFlowCard({ flow, onFork }) {
                     variant="ghost"
                     size="icon"
                     className="size-8 text-muted-foreground hover:text-foreground"
-                    aria-label={`Open actions for ${flow?.name || 'flow'}`}
+                    aria-label={t('card.openActions', {
+                      name: flow?.name || t('card.flow').toLowerCase(),
+                    })}
                   >
                     <MoreVertical className="size-4" aria-hidden />
                   </Button>
@@ -89,7 +93,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
                     disabled={!canFork}
                   >
                     <GitFork className="size-3.5" aria-hidden />
-                    Clone
+                    {t('card.fork')}
                   </button>
                 </PopoverContent>
               </Popover>
@@ -98,7 +102,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
         </div>
 
         <p className="line-clamp-3 min-h-[3.75rem] flex-1 text-xs leading-relaxed text-muted-foreground">
-          {flow?.description || 'No description provided.'}
+          {flow?.description || t('card.noDescription')}
         </p>
 
         <div className="flex min-h-[1.625rem] shrink-0 flex-wrap items-center gap-1.5">
@@ -108,27 +112,27 @@ export function MarketplaceFlowCard({ flow, onFork }) {
               getStatusClassName(flow?.status)
             )}
           >
-            {flow?.status || 'unknown'}
+            {flow?.status || t('card.unknown')}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
             <GitFork className="size-3" aria-hidden />
-            {Number(flow?.fork_count || 0)} forks
+            {t('card.forks', { count: Number(flow?.fork_count || 0) })}
           </span>
           <span className="inline-flex rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-            {flow?.visibility || 'unknown'}
+            {flow?.visibility || t('card.unknown')}
           </span>
         </div>
 
         <div className="mt-auto flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3 text-[11px]">
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Users className="size-3" aria-hidden />
-            {Number(flow?.execution_count || 0)} uses
+            {t('card.uses', { count: Number(flow?.execution_count || 0) })}
           </span>
         </div>
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5">
-        <span className="text-[11px] text-muted-foreground">Quick action</span>
+        <span className="text-[11px] text-muted-foreground">{t('card.quickAction')}</span>
         <Button
           type="button"
           variant="ghost"
@@ -147,7 +151,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
           }}
         >
           <GitFork className="size-3" aria-hidden />
-          Clone
+          {t('card.fork')}
           <ArrowRight className="size-3" aria-hidden />
         </Button>
       </div>

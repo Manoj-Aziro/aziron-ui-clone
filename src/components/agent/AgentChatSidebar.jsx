@@ -56,6 +56,7 @@ import {
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
+  anyTrue,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -389,10 +390,28 @@ export function AgentChatSidebar({
   });
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
+  const [disableSend, setDisableSend] = useState({
+    isSaveToKhEnabled: false,
+    isSelectedHub: false,
+  });
   const isUploading = useMemo(
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
+
+  const isDisableSend = useMemo(() => {
+    let isConditionMet = false;
+
+    if (uploadedFiles.length > 0 && disableSend.isSaveToKhEnabled) {
+      isConditionMet = true;
+    }
+
+    if (disableSend.isSaveToKhEnabled && disableSend.isSelectedHub) {
+      isConditionMet = false;
+    }
+
+    return isConditionMet;
+  }, [disableSend, uploadedFiles.length]);
 
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -1376,6 +1395,14 @@ export function AgentChatSidebar({
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
   );
 
+  const isSubDisabled = isHumanApprovalPending
+    ? true
+    : awaitingApproval
+      ? !message.trim() || isApprovalActionPending
+      : !message.trim() && uploadedFiles.length === 0;
+
+  const isSendBtnDisabled = isSending || isUploading || isSubDisabled || isDisableSend;
+
   const headerContent = (
     <>
       <AgentIcon avatar={avatar} />
@@ -1408,6 +1435,12 @@ export function AgentChatSidebar({
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
   const groupedMessages = groupImportantEvents(messages);
   const isVoiceFocusMode = voicePanelOpen && voice.isActive;
+  const isNewChatDisabled = anyTrue(
+    isHumanApprovalPending,
+    isApprovalActionPending,
+    status === 'loading',
+    status === 'streaming'
+  );
 
   return (
     <Group orientation="horizontal">
@@ -1426,7 +1459,6 @@ export function AgentChatSidebar({
                     size="icon"
                     onClick={() => {
                       setPreviewData(null);
-                      // setLeftSidebarOpen(true);
                     }}
                     aria-label="Close preview"
                   >
@@ -1806,6 +1838,8 @@ export function AgentChatSidebar({
                                   isExpanded={isExpanded}
                                   selectedFileIds={selectedKbFileIds}
                                   onEnabledChange={handleKbEnabledChange}
+                                  setDisableSend={setDisableSend}
+                                  setSelectedKbFileIds={setSelectedKbFileIds}
                                 />
                               </div>
                             </>
@@ -1864,6 +1898,7 @@ export function AgentChatSidebar({
                                       aria-label="Start new conversation"
                                       data-testid="agent-chat-new"
                                       className="h-8 w-8"
+                                      disabled={isNewChatDisabled}
                                     >
                                       <Plus className="h-4 w-4" />
                                     </Button>
@@ -1988,15 +2023,7 @@ export function AgentChatSidebar({
                                     onClick={
                                       isSending || isUploading ? handleStopMessage : handleSend
                                     }
-                                    disabled={
-                                      !isSending &&
-                                      !isUploading &&
-                                      (isHumanApprovalPending
-                                        ? true
-                                        : awaitingApproval
-                                          ? !message.trim() || isApprovalActionPending
-                                          : !message.trim() && uploadedFiles.length === 0)
-                                    }
+                                    disabled={isSendBtnDisabled}
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
                                     data-testid="agent-chat-send"

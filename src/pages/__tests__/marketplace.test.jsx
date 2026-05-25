@@ -5,8 +5,38 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import Marketplace from '../Marketplace';
 
+const translations = {
+  toolbar: {
+    flows: 'Flows',
+  },
+  search: {
+    aria: 'Search marketplace',
+  },
+  card: {
+    fork: 'Fork',
+  },
+  forkModal: {
+    forkNow: 'Fork Now',
+  },
+  toast: {
+    forkSuccess: 'Fork created successfully.',
+  },
+};
+
+function t(key, options = {}) {
+  const nested = key.split('.').reduce((acc, part) => acc?.[part], translations);
+  const value = typeof nested === 'string' ? nested : key;
+
+  return value.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, token) => String(options[token] ?? ''));
+}
+
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  sidebarState: {
+    selectedAgent: null,
+    selectAgent: vi.fn(),
+    clearAgentSelection: vi.fn(),
+  },
   getMarketplaceAssets: vi.fn(),
   forkMarketplaceAgent: vi.fn(),
   forkMarketplaceFlow: vi.fn(),
@@ -24,10 +54,42 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t }),
+}));
+
 vi.mock('@/services/apiService', () => ({
   getMarketplaceAssets: (...args) => mocks.getMarketplaceAssets(...args),
   forkMarketplaceAgent: (...args) => mocks.forkMarketplaceAgent(...args),
   forkMarketplaceFlow: (...args) => mocks.forkMarketplaceFlow(...args),
+}));
+
+vi.mock('@/components/app-layout/useAgentSidebar', () => ({
+  useAgentSidebar: () => mocks.sidebarState,
+}));
+
+vi.mock('@/components/agent/AgentChatSidebar', () => ({
+  default: ({ agent, onClose }) => (
+    <div>
+      <div data-testid="marketplace-chat-sidebar">Sidebar:{agent?.name}</div>
+      <button onClick={onClose}>CloseSidebar</button>
+    </div>
+  ),
+}));
+
+vi.mock('@/layouts/resize-layout', () => {
+  const ResizableLayout = ({ children }) => <div>{children}</div>;
+  const LeftPanel = ({ children }) => <div>{children}</div>;
+  const RightPanel = ({ children }) => <div>{children}</div>;
+
+  ResizableLayout.LeftPanel = LeftPanel;
+  ResizableLayout.RightPanel = RightPanel;
+
+  return { ResizableLayout };
+});
+
+vi.mock('@/components/stick-to-bottom', () => ({
+  default: ({ children }) => <div>{children}</div>,
 }));
 
 vi.mock('sonner', () => {
@@ -77,6 +139,11 @@ describe('Marketplace page', () => {
   beforeEach(() => {
     vi.useRealTimers();
     mocks.navigate.mockReset();
+    mocks.sidebarState = {
+      selectedAgent: null,
+      selectAgent: vi.fn(),
+      clearAgentSelection: vi.fn(),
+    };
     mocks.getMarketplaceAssets.mockReset();
     mocks.forkMarketplaceAgent.mockReset();
     mocks.forkMarketplaceFlow.mockReset();
@@ -140,7 +207,7 @@ describe('Marketplace page', () => {
       expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
     });
 
-    await user.click(screen.getByRole('button', { name: 'Flows' }));
+    await user.click(screen.getByRole('button', { name: t('toolbar.flows') }));
 
     await waitFor(() => {
       expect(mocks.getMarketplaceAssets).toHaveBeenLastCalledWith({
@@ -160,7 +227,7 @@ describe('Marketplace page', () => {
       expect(mocks.getMarketplaceAssets).toHaveBeenCalledTimes(1);
     });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search marketplace' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: t('search.aria') }), {
       target: { value: 'resume' },
     });
 
@@ -177,7 +244,35 @@ describe('Marketplace page', () => {
     );
   });
 
-  it('shows yet to implement toast on clone action', async () => {
+  it('submits fork request and navigates to the new agent', async () => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceAgent.mockResolvedValueOnce({ data: { id: 'forked-a-1' } });
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: t('forkModal.forkNow') })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: t('forkModal.forkNow') }));
+
+    await waitFor(() => {
+      expect(mocks.forkMarketplaceAgent).toHaveBeenCalledWith('a-1', {
+        name: 'Agent One',
+        description: 'Agent description',
+      });
+    });
+
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(t('toast.forkSuccess'));
+    expect(mocks.navigate).toHaveBeenCalledWith('/agents/forked-a-1/edit');
+  });
+
+  it('opens agent chat sidebar when marketplace agent card is selected', async () => {
     const user = userEvent.setup();
     renderMarketplace('/marketplace?only=agent');
 
@@ -185,27 +280,32 @@ describe('Marketplace page', () => {
       expect(screen.getByText('Agent One')).toBeInTheDocument();
     });
 
-    await user.click(screen.getAllByRole('button', { name: 'Clone' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
+
+    expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a-1', name: 'Agent One' })
+    );
+  });
+
+  it('renders chat sidebar when a marketplace agent is selected', async () => {
+    mocks.sidebarState.selectedAgent = { id: 'a-1', name: 'Agent One' };
+    renderMarketplace('/marketplace?only=agent');
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Clone Now' })).toBeInTheDocument();
+      expect(screen.getByTestId('marketplace-chat-sidebar')).toHaveTextContent('Sidebar:Agent One');
     });
-
-    await user.click(screen.getByRole('button', { name: 'Clone Now' }));
-
-    expect(mocks.toast).toHaveBeenCalledWith('Yet to implement. Please check back later.');
   });
 
   it('focuses search input on slash key press', async () => {
     renderMarketplace('/marketplace');
 
     await waitFor(() => {
-      expect(screen.getByRole('searchbox', { name: 'Search marketplace' })).toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: t('search.aria') })).toBeInTheDocument();
     });
 
     fireEvent.keyDown(document, { key: '/' });
 
-    expect(screen.getByRole('searchbox', { name: 'Search marketplace' })).toHaveFocus();
+    expect(screen.getByRole('searchbox', { name: t('search.aria') })).toHaveFocus();
   });
 
   it('loads more items on scroll near bottom', async () => {

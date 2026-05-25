@@ -1,0 +1,86 @@
+{
+    "hero": {
+        "title": "Build faster with pre-made agents & flows.",
+        "subtitle": "Browse public assets, fork what you need, and customize in your workspace within minutes.",
+        "press": "Press",
+        "jumpToSearch": "anywhere to jump to search"
+    },
+    "search": {
+        "placeholder": "Search agents, flows, tags...",
+        "aria": "Search marketplace",
+        "clear": "Clear search"
+    },
+    "toolbar": {
+        "all": "All",
+        "agents": "Agents",
+        "flows": "Flows"
+    },
+    "filters": {
+        "remove": "Remove filter: {{label}}",
+        "clearAll": "Clear all"
+    },
+    "results": {
+        "count_one": "{{count}} result",
+        "count_other": "{{count}} results",
+        "loading": "Loading...",
+        "assets": "assets",
+        "agents": "agents",
+        "flows": "flows",
+        "noneFound": "No {{type}} found.",
+        "summary": "{{start}}-{{end}} of {{total}} {{type}}",
+        "loadMore": "Load more",
+        "endReached": "You have reached the end."
+    },
+    "empty": {
+        "noResults": "No results for \"{{query}}\"",
+        "noAssets": "No marketplace assets yet",
+        "hint": "Try changing the mode, resetting search, or checking back later."
+    },
+    "card": {
+        "agent": "Agent",
+        "flow": "Flow",
+        "owned": "Owned",
+        "untitledAgent": "Untitled Agent",
+        "untitledFlow": "Untitled Flow",
+        "unknownProvider": "Unknown provider",
+        "noDescription": "No description provided.",
+        "unknown": "unknown",
+        "fork": "Fork",
+        "forks": "{{count}} forks",
+        "quickAction": "Quick action",
+        "uses": "{{count}} uses",
+        "steps": "{{count}} steps",
+        "openActions": "Open actions for {{name}}"
+    },
+    "forkModal": {
+        "assetAgent": "Agent",
+        "assetFlow": "Flow",
+        "title": "Fork {{assetTitle}}",
+        "description": "Create your own copy and continue editing in your workspace.",
+        "name": "Name",
+        "descriptionLabel": "Description",
+        "optional": "(optional)",
+        "namePlaceholder": "My {{type}} fork",
+        "descriptionPlaceholder": "What will this fork do differently?",
+        "cancel": "Cancel",
+        "forking": "Forking...",
+        "forkNow": "Fork Now"
+    },
+    "errors": {
+        "list400": "Invalid marketplace query. Please adjust filters and try again.",
+        "list401": "Please sign in to access marketplace assets.",
+        "list403": "You do not have permission to view marketplace assets.",
+        "list404": "Marketplace assets could not be found.",
+        "listFallback": "Failed to load marketplace. Please try again.",
+        "fork400": "Fork request is invalid. Please check the name and try again.",
+        "fork401": "Please sign in to fork assets.",
+        "fork403": "Fork is not allowed for this asset.",
+        "fork404": "The selected asset could not be found.",
+        "fork409": "A fork with this name already exists. Choose a different name.",
+        "forkFallback": "Request failed. Please try again.",
+        "forkMissingId": "Fork succeeded but no asset id was returned."
+    },
+    "toast": {
+        "forkSuccess": "Fork created successfully."
+    }
+}

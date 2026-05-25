@@ -38,6 +38,7 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
@@ -48,11 +49,12 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+    PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
   },
   MARKETPLACE: {
     LIST: '/api/v1/marketplace',
-    FORK_AGENT: (agentId) => `/api/v1/marketplace/agents/${agentId}/fork`,
-    FORK_FLOW: (flowId) => `/api/v1/marketplace/flows/${flowId}/fork`,
+    FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
+    FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
@@ -87,6 +89,14 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/env-variables',
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+  },
+  ML_MODELS: {
+    GET_ALL: '/api/v1/models',
+    REGISTER: '/api/v1/models',
+    GET_VERSIONS: (name) => `/api/v1/models/${encodeURIComponent(name)}/versions`,
+    PROMOTE: (name) => `/api/v1/models/${encodeURIComponent(name)}/promote`,
+    PREDICT: (name) => `/api/v1/models/${encodeURIComponent(name)}/predict`,
+    DELETE: (name) => `/api/v1/models/${encodeURIComponent(name)}`,
   },
   SETTINGS: {
     API_KEY: {
@@ -422,6 +432,9 @@ export const KHUB_RESOURCES = 'kHubResources';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 
+export const PWA_DB_NAME = 'aziron-pwa-db';
+export const PWA_STORE_NAME = 'pwa-preferences';
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';
@@ -473,7 +486,7 @@ export const PROFILE_TABS = [
 export const VS_CODE_REDIRECT_DELAY_MS = 800;
 export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
 
-export const ENV_VALUE = 'prod';
+export const ENV_VALUE = 'dev';
 
 export const DISABLE_FEATURES = [
   'api-keys',

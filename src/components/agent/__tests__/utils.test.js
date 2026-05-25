@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  anyTrue,
   calculateTotalFileSize,
   createFileAttachmentInfo,
   createFileObject,
@@ -317,5 +318,61 @@ describe('agent utils', () => {
 
     logSpy.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  describe('anyTrue', () => {
+    it('returns false for no arguments', () => {
+      expect(anyTrue()).toBe(false);
+    });
+
+    it('returns false when all values are false', () => {
+      expect(anyTrue(false, false, false)).toBe(false);
+    });
+
+    it('returns true when at least one value is true', () => {
+      expect(anyTrue(false, true, false)).toBe(true);
+    });
+
+    it('returns true when multiple values are true', () => {
+      expect(anyTrue(true, true, true)).toBe(true);
+    });
+
+    it('returns false for falsy values', () => {
+      expect(anyTrue(0, '', null, undefined, NaN)).toBe(false);
+    });
+
+    it('returns true for truthy values', () => {
+      expect(anyTrue(1, 'hello', true)).toBe(true);
+    });
+
+    it('works with boolean expressions', () => {
+      const status = 'loading';
+      expect(anyTrue(status === 'loading', status === 'streaming')).toBe(true);
+      expect(anyTrue(status === 'idle', status === 'streaming')).toBe(false);
+    });
+
+    it('works with mixed expressions and variables', () => {
+      const isPending = false;
+      const isLoading = true;
+      const hasError = false;
+
+      expect(anyTrue(isPending, isLoading, hasError)).toBe(true);
+      expect(anyTrue(isPending, hasError)).toBe(false);
+    });
+
+    it('handles complex real-world scenarios', () => {
+      const isHumanApprovalPending = true;
+      const isApprovalActionPending = false;
+      const status = 'idle';
+
+      const isDisabled = anyTrue(
+        isHumanApprovalPending,
+        isApprovalActionPending,
+        status === 'loading',
+        status === 'streaming'
+      );
+
+      expect(isDisabled).toBe(true);
+    });
   });
 });
