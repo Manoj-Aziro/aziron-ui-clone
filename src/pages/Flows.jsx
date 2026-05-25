@@ -134,7 +134,7 @@ function Flows() {
       toast.success(t('deleteDialog.success', { name: deletingName }));
     } catch (deleteError) {
       const message =
-        deleteError instanceof Error ? deleteError.message : t('list.error.loadFailed');
+        deleteError instanceof Error ? deleteError.message : t('deleteDialog.error');
       toast.error(message);
     } finally {
       setDeletingFlowId(null);

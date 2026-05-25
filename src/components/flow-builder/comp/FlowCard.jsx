@@ -11,15 +11,19 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
+import { useAuthUser } from '@/hooks/use-auth';
 import { FlowAccessBadge } from './FlowBadges';
 import { getTimeAgo } from '../utils';
 
 export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
   const { t } = useTranslation('flows');
+  const authUser = useAuthUser();
 
   const [open, setOpen] = useState(false);
-  const canEdit = Boolean(onEditFlow);
-  const canDelete = Boolean(onDeleteFlow);
+  const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
+  const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
+  const canEdit = isOwner && Boolean(onEditFlow);
+  const canDelete = isOwner && Boolean(onDeleteFlow);
 
   const rawVersion = flow.version ? String(flow.version) : '';
 

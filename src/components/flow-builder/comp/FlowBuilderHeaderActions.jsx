@@ -133,8 +133,9 @@ export function FlowBuilderHeaderActions({
     const flowName = flowHeaderConfig.flowName || t('deleteDialog.defaultFlowName');
 
     if (!flowId) {
-      const error = new Error('Unable to delete flow: missing flow id.');
-      toast.error(error.message);
+      const errorMessage = t('deleteDialog.missingFlowId') || 'Unable to delete flow. Please try again.';
+      toast.error(errorMessage);
+      const error = new Error(errorMessage);
       throw error;
     }
 
@@ -143,7 +144,7 @@ export function FlowBuilderHeaderActions({
       toast.success(t('deleteDialog.success', { name: flowName }));
       navigate('/flows');
     } catch (error) {
-      const message = getApiErrorMessage(error, t('list.error.loadFailed'));
+      const message = getApiErrorMessage(error, t('deleteDialog.error'));
       toast.error(message);
       throw error;
     }

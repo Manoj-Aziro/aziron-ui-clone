@@ -7,6 +7,9 @@
     "searchPlaceholder": "フローを検索...",
     "empty": {
       "buttonLabel": "フローの作成"
+    },
+    "error": {
+      "loadFailed": "フローを読み込めませんでした。もう一度お試しください。"
     }
   },
   "create": {
@@ -85,6 +88,8 @@
     "description": "このフローとすべての実行履歴は完全に削除されます。",
     "confirm": "削除",
     "success": "フロー \"{{name}}\" を削除しました",
+    "error": "フロー削除に失敗しました。もう一度お試しください。",
+    "missingFlowId": "フローを削除できません。もう一度お試しください。",
     "defaultFlowName": "このフロー"
   },
   "moreOptions": "その他のオプション"
