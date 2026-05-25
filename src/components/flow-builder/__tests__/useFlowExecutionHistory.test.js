@@ -1,17 +1,19 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFlowExecutionHistory } from '../useFlowExecutionHistory';
+import { useFlowExecutionHistory } from '../hooks/useFlowExecutionHistory';
 
 const mockDispatch = vi.fn();
 const mockGetFlowExecutions = vi.fn();
 const mockGetExecutionDetail = vi.fn();
 const mockGetExecutionConversation = vi.fn();
+const mockStopExecution = vi.fn();
 
 vi.mock('@/services/apiService', () => ({
   getFlowExecutions: (...args) => mockGetFlowExecutions(...args),
   getExecutionDetail: (...args) => mockGetExecutionDetail(...args),
   getExecutionConversation: (...args) => mockGetExecutionConversation(...args),
+  stopExecution: (...args) => mockStopExecution(...args),
 }));
 
 vi.mock('@/hooks/useRedux', () => ({
@@ -32,6 +34,7 @@ vi.mock('@/redux/slices/flowChatSlice', () => ({
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),
+    success: vi.fn(),
   },
 }));
 
@@ -347,6 +350,79 @@ describe('useFlowExecutionHistory', () => {
               input_type: 'choice',
             }),
           }),
+        }),
+      })
+    );
+  });
+
+  it('reloads selected execution details after stopping the selected execution', async () => {
+    mockGetFlowExecutions.mockResolvedValue({
+      data: {
+        executions: [
+          {
+            id: 'exec-1',
+            status: 'running',
+            created_at: '2026-04-15T10:00:00Z',
+          },
+        ],
+      },
+    });
+
+    mockGetExecutionConversation
+      .mockResolvedValueOnce({ data: { messages: [] } })
+      .mockResolvedValueOnce({ data: { messages: [] } });
+
+    mockGetExecutionDetail
+      .mockResolvedValueOnce({
+        data: {
+          id: 'exec-1',
+          status: 'running',
+          current_node: 'node-1',
+          node_statuses: {
+            'node-1': 'running',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          id: 'exec-1',
+          status: 'cancelled',
+          current_node: '',
+          node_statuses: {
+            'node-1': 'stopped',
+          },
+        },
+      });
+
+    mockStopExecution.mockResolvedValue({});
+
+    const { result } = renderHook(() =>
+      useFlowExecutionHistory({ flowId: 'flow-1', nodes: [], flowExecution: null })
+    );
+
+    await flushAsyncState();
+
+    await act(async () => {
+      await result.current.handleExecutionSelect(result.current.executionHistory[0]);
+    });
+
+    mockGetExecutionDetail.mockClear();
+    mockGetExecutionConversation.mockClear();
+
+    await act(async () => {
+      await result.current.handleStopExecution('exec-1');
+    });
+
+    expect(mockStopExecution).toHaveBeenCalledWith('exec-1');
+    expect(mockGetFlowExecutions).toHaveBeenCalledTimes(2);
+    expect(mockGetExecutionDetail).toHaveBeenCalledTimes(1);
+    expect(mockGetExecutionConversation).toHaveBeenCalledTimes(1);
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'flowChat/setFlowExecutionSnapshot',
+        payload: expect.objectContaining({
+          executionId: 'exec-1',
+          flowStatus: 'cancelled',
         }),
       })
     );

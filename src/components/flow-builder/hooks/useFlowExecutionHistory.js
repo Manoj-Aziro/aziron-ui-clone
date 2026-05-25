@@ -340,6 +340,14 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         await stopExecutionApi(normalizedExecutionId);
         toast.success('Execution stopped successfully.');
         await fetchExecutionHistory();
+
+        if (selectedExecutionId === normalizedExecutionId) {
+          await loadExecutionSelection(normalizedExecutionId, {
+            showLoading: false,
+            notifyOnError: false,
+            includeConversation: true,
+          });
+        }
       } catch (error) {
         console.error('Failed to stop execution:', error);
         toast.error('Failed to stop execution. Please try again.');
@@ -347,7 +355,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         setStoppingExecutionId(null);
       }
     },
-    [fetchExecutionHistory]
+    [fetchExecutionHistory, loadExecutionSelection, selectedExecutionId]
   );
 
   const selectedExecutionStatus =
