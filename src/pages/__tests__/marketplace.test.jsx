@@ -86,22 +86,10 @@ vi.mock('@/components/app-layout/useAgentSidebar', () => ({
 }));
 
 vi.mock('@/components/agent/AgentChatSidebar', () => ({
-  default: ({ agent, onClose, onBeforeExecute }) => (
+  default: ({ agent, onClose }) => (
     <div>
       <div data-testid="marketplace-chat-sidebar">Sidebar:{agent?.name}</div>
       <button onClick={onClose}>CloseSidebar</button>
-      <button
-        onClick={() =>
-          onBeforeExecute?.({
-            action: 'execute',
-            trigger: 'execute',
-            message: 'run with this message',
-            agent,
-          })
-        }
-      >
-        ExecuteFromSidebar
-      </button>
     </div>
   ),
 }));
@@ -411,22 +399,19 @@ describe('Marketplace page', () => {
     expect(screen.getByRole('button', { name: t('precheck.variables.save') })).toBeInTheDocument();
   });
 
-  it('runs execute precheck with current message from sidebar action', async () => {
+  it('runs execute precheck before opening marketplace agent sidebar', async () => {
     const user = userEvent.setup();
-    mocks.sidebarState.selectedAgent = { id: 'a-1', name: 'Agent One' };
-
     renderMarketplace('/marketplace?only=agent');
 
     await waitFor(() => {
-      expect(screen.getByTestId('marketplace-chat-sidebar')).toBeInTheDocument();
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'ExecuteFromSidebar' }));
+    await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
 
     await waitFor(() => {
       expect(mocks.precheckMarketplaceAgent).toHaveBeenCalledWith('a-1', {
         action: 'execute',
-        message: 'run with this message',
       });
     });
 
@@ -434,6 +419,12 @@ describe('Marketplace page', () => {
       expect(
         screen.queryByRole('button', { name: t('precheck.footer.continue') })
       ).not.toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a-1', name: 'Agent One' })
+      );
     });
   });
 
@@ -447,9 +438,11 @@ describe('Marketplace page', () => {
 
     await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
 
-    expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'a-1', name: 'Agent One' })
-    );
+    await waitFor(() => {
+      expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a-1', name: 'Agent One' })
+      );
+    });
   });
 
   it('renders chat sidebar when a marketplace agent is selected', async () => {

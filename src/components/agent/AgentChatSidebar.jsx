@@ -331,7 +331,6 @@ export function AgentChatSidebar({
   executeAgent = null,
   activeTab = 'chat',
   onActiveTabChange,
-  onBeforeExecute,
   enableExecuteTab = false,
   onClose,
   selectedNode,
@@ -957,26 +956,13 @@ export function AgentChatSidebar({
   const avatar = getAgentAvatar(activeConversationAgent);
   const isSending = status === 'loading';
 
-  const submitAwaitingApproval = async (inputValue) => {
+  const submitAwaitingApproval = (inputValue) => {
     if (!activeConversationAgent?.id || !awaitingApproval) {
       return;
     }
 
     if (isApprovalActionPending) {
       return;
-    }
-
-    if (typeof onBeforeExecute === 'function') {
-      const isAllowed = await onBeforeExecute({
-        action: 'execute',
-        trigger: 'next_step',
-        message: inputValue,
-        agent: activeConversationAgent,
-      });
-
-      if (!isAllowed) {
-        return;
-      }
     }
 
     actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
@@ -1016,19 +1002,6 @@ export function AgentChatSidebar({
 
     // Must have either message or files (or awaiting approval response)
     if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
-
-    if (typeof onBeforeExecute === 'function') {
-      const isAllowed = await onBeforeExecute({
-        action: 'execute',
-        trigger: awaitingApproval ? 'next_step' : 'execute',
-        message: trimmed,
-        agent: activeConversationAgent,
-      });
-
-      if (!isAllowed) {
-        return;
-      }
-    }
 
     // Handle flow execution approval response
     if (awaitingApproval) {
@@ -2091,7 +2064,6 @@ AgentChatSidebar.propTypes = {
   }),
   activeTab: PropTypes.string,
   onActiveTabChange: PropTypes.func,
-  onBeforeExecute: PropTypes.func,
   enableExecuteTab: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
   onGeneratedFlowExecute: PropTypes.func,

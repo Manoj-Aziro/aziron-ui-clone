@@ -420,21 +420,24 @@ export default function Marketplace() {
     });
   };
 
-  const handleBeforeMarketplaceExecute = useCallback(
-    async ({ message, agent: executeAgent }) => {
-      const targetAgent = executeAgent || selectedAgent;
-
-      if (!targetAgent?.id) {
-        return false;
+  const handleOpenAgentWithPrecheck = useCallback(
+    async (agent) => {
+      if (!agent?.id) {
+        return;
       }
 
-      return openPrecheckGate({
+      const canProceed = await openPrecheckGate({
         action: 'execute',
-        asset: targetAgent,
-        message,
+        asset: agent,
       });
+
+      if (!canProceed) {
+        return;
+      }
+
+      selectAgent(agent);
     },
-    [openPrecheckGate, selectedAgent]
+    [openPrecheckGate, selectAgent]
   );
 
   useEffect(() => {
@@ -646,7 +649,7 @@ export default function Marketplace() {
                                 <MarketplaceAgentCard
                                   agent={item}
                                   onFork={handleOpenFork}
-                                  onSelect={selectAgent}
+                                  onSelect={handleOpenAgentWithPrecheck}
                                 />
                               ) : (
                                 <MarketplaceFlowCard flow={item} onFork={handleOpenFork} />
@@ -719,7 +722,6 @@ export default function Marketplace() {
             <AgentChatSidebar
               key={selectedAgent.id}
               agent={selectedAgent}
-              onBeforeExecute={handleBeforeMarketplaceExecute}
               onClose={clearAgentSelection}
               className="flex"
             />
