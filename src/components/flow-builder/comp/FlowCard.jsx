@@ -40,7 +40,7 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
   const lastExecutionTime =
     flow?.last_execution?.completed_at || flow?.last_execution?.started_at || flow?.lastRun;
 
-  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : '-';
+  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : 'Never';
 
   const lastExecStatus = flow?.last_execution?.status || '';
 
