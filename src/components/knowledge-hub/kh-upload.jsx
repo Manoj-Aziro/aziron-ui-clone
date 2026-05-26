@@ -43,9 +43,12 @@ export function KHubUpload() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Show name and description fields when editing an empty hub (0 collections)
+  // Show name and description fields when editing a hub with no collections or no table data
+  // This covers both: initially empty hubs and hubs where all collections were deleted
   const showNameDescFields =
-    mode === FILE_UPLOAD_MODE.EDIT && resource && !resource?.collections?.length;
+    mode === FILE_UPLOAD_MODE.EDIT &&
+    resource &&
+    (!resource?.collections?.length || tableData?.length === 0);
 
   const methods = useForm({
     defaultValues: {
