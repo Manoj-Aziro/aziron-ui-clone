@@ -6,7 +6,6 @@ import { Loader2 } from 'lucide-react';
 
 function UserPickerDropdown({
   users = [],
-  query = '',
   onSelect,
   onLoadMore,
   hasMore = false,
@@ -15,13 +14,6 @@ function UserPickerDropdown({
 }) {
   const listRef = useRef(null);
   const sentinelRef = useRef(null);
-
-  const filtered = users.filter(
-    (u) =>
-      !query ||
-      u.name?.toLowerCase().includes(query.toLowerCase()) ||
-      u.email?.toLowerCase().includes(query.toLowerCase())
-  );
 
   // Observe the sentinel element — when it enters the viewport trigger load-more
   useEffect(() => {
@@ -40,7 +32,7 @@ function UserPickerDropdown({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [onLoadMore, hasMore, filtered.length]);
+  }, [onLoadMore, hasMore, users.length]);
 
   // Scroll the active (keyboard-highlighted) item into view
   useEffect(() => {
@@ -50,7 +42,7 @@ function UserPickerDropdown({
     if (el) el.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
-  if (filtered.length === 0 && !loadingMore) return null;
+  if (users.length === 0 && !loadingMore) return null;
 
   return (
     <div
@@ -61,7 +53,7 @@ function UserPickerDropdown({
         Suggestions
       </div>
       <div className="overflow-y-auto" style={{ maxHeight: 260 }}>
-        {filtered.map((user, idx) => (
+        {users.map((user, idx) => (
           <button
             key={user.id}
             type="button"
@@ -125,7 +117,6 @@ UserPickerDropdown.propTypes = {
       color: PropTypes.string,
     })
   ),
-  query: PropTypes.string,
   onSelect: PropTypes.func.isRequired,
   onLoadMore: PropTypes.func,
   hasMore: PropTypes.bool,

@@ -673,8 +673,7 @@ function AtMentionPlugin() {
       style={{ visibility: 'hidden', top: 0, left: 0 }}
     >
       <UserPickerDropdown
-        users={users}
-        query={mentionState.query}
+        users={filteredUsers}
         onSelect={handleSelect}
         onLoadMore={handleLoadMore}
         hasMore={hasMore}
