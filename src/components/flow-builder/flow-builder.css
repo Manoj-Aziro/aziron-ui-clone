@@ -287,14 +287,17 @@
 }
 
 .flow-node:hover {
-  border-color: rgba(96, 165, 250, 0.45);
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 10px 30px rgba(15, 18, 26, 0.15);
   transform: translateY(-1px);
 }
 
 .flow-node--selected {
-  border-color: #457be5;
+  border-color: var(--primary);
   box-shadow:
-    0 0 0 1px #457be5,
+    0 0 0 1px var(--primary),
     0 10px 30px rgba(15, 18, 26, 0.15);
   border-bottom-left-radius: 0.95rem;
   border-bottom-right-radius: 0.95rem;
@@ -365,6 +368,15 @@
   box-shadow:
     0 0 0 2px #067647,
     0 10px 30px rgba(6, 118, 71, 0.3);
+}
+
+.flow-node--selected[data-status='Completed'],
+.flow-node--selected[data-status='Success'],
+.flow-node--selected[data-status='Failed'] {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 10px 30px rgba(15, 18, 26, 0.15);
 }
 
 .flow-node[data-status='Success'] {
@@ -1402,6 +1414,7 @@
   height: 20vh !important;
   overflow: scroll;
   background: var(--background) !important;
+  margin: 0% !important;
 }
 
 .stream-code-container > div:first-child > pre > code > span {

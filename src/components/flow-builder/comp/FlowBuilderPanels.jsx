@@ -150,7 +150,7 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
         'flow-builder__sidebar relative',
         !selectedNode && 'flow-builder__sidebar--collapsed'
       )}
-      style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
+      style={{ right: 0, overflow: 'hidden', maxHeight: '100%' }}
     >
       {selectedNode ? (
         <>
