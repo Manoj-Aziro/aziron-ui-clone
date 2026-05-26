@@ -80,6 +80,10 @@ export const getExecutionConversation = (executionId) => {
   return apiClient.get(API_ENDPOINTS.EXECUTIONS.GET_CONVERSATION(executionId));
 };
 
+export const stopExecution = (executionId) => {
+  return apiClient.post(API_ENDPOINTS.EXECUTIONS.STOP(executionId));
+};
+
 export const createFlow = (data) => {
   return apiClient.post(API_ENDPOINTS.FLOWS.CREATE, data);
 };

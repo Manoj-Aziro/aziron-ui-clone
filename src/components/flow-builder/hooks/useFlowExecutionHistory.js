@@ -6,6 +6,7 @@ import {
   getExecutionConversation,
   getExecutionDetail,
 } from '@/services/apiService';
+import { stopExecution as stopExecutionApi } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
 import {
   setAgentConversationHistory,
@@ -40,6 +41,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const [executionHistoryError, setExecutionHistoryError] = useState(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState(null);
   const [isExecutionConversationLoading, setIsExecutionConversationLoading] = useState(false);
+  const [stoppingExecutionId, setStoppingExecutionId] = useState(null);
 
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
@@ -328,6 +330,34 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     [loadExecutionSelection]
   );
 
+  const handleStopExecution = useCallback(
+    async (executionId) => {
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (!normalizedExecutionId) return;
+
+      setStoppingExecutionId(normalizedExecutionId);
+      try {
+        await stopExecutionApi(normalizedExecutionId);
+        toast.success('Execution stopped successfully.');
+        await fetchExecutionHistory();
+
+        if (selectedExecutionId === normalizedExecutionId) {
+          await loadExecutionSelection(normalizedExecutionId, {
+            showLoading: false,
+            notifyOnError: false,
+            includeConversation: true,
+          });
+        }
+      } catch (error) {
+        console.error('Failed to stop execution:', error);
+        toast.error('Failed to stop execution. Please try again.');
+      } finally {
+        setStoppingExecutionId(null);
+      }
+    },
+    [fetchExecutionHistory, loadExecutionSelection, selectedExecutionId]
+  );
+
   const selectedExecutionStatus =
     executionHistory.find((execution) => execution.id === selectedExecutionId)?.status ?? null;
 
@@ -363,5 +393,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     isExecutionConversationLoading,
     fetchExecutionHistory,
     handleExecutionSelect,
+    stoppingExecutionId,
+    handleStopExecution,
   };
 }
