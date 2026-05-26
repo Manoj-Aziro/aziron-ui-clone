@@ -99,6 +99,23 @@ const toEpoch = (value) => {
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
 };
 
+const parseNodeOutputPayload = (value) => {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  if (typeof value !== 'string') return null;
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return null;
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
 export const findMatchingFlowApprovalAgentId = (chats = {}, executionId, nodeId) => {
   const normalizedExecutionId = String(executionId || '').trim();
   const normalizedNodeId = String(nodeId || '').trim();
@@ -765,6 +782,119 @@ const flowChatSlice = createSlice({
         },
       });
     },
+    addFlowNodeResult(state, action) {
+      const { agentId, nodeId, nodeName, nodeType, nodeOutput, executionId } = action.payload;
+      const flowState = ensureFlowChatState(state, agentId);
+      const normalizedNodeOutput = parseNodeOutputPayload(nodeOutput) || nodeOutput || {};
+
+      // If a flow-node-result message was already created for this nodeId by an
+      // earlier streaming panel (appendNodePanel), update it in place — merging
+      // the final node_output over the live-accumulated one — instead of pushing
+      // a duplicate card.
+      const existingIdx = (flowState.messages || []).findIndex(
+        (m) =>
+          m?.model === 'flow-node-result' &&
+          m?.metadata?.nodeId === nodeId &&
+          (executionId == null || m?.metadata?.executionId === executionId),
+      );
+      if (existingIdx !== -1) {
+        const existing = flowState.messages[existingIdx];
+        const livePanels = existing?.metadata?.nodeOutput?.panels;
+        const finalPanels = normalizedNodeOutput?.panels;
+        // Live-emitted panels are the truth for ordering and content; the final
+        // payload typically carries the same set but may include additional keys.
+        const mergedPanels =
+          Array.isArray(livePanels) && livePanels.length
+            ? livePanels
+            : finalPanels;
+        flowState.messages[existingIdx] = {
+          ...existing,
+          metadata: {
+            ...existing.metadata,
+            eventType: 'node_completed',
+            nodeName: nodeName || existing.metadata?.nodeName || '',
+            nodeType: nodeType || existing.metadata?.nodeType || '',
+            nodeOutput: {
+              ...(normalizedNodeOutput || {}),
+              ...(mergedPanels ? { panels: mergedPanels } : {}),
+            },
+          },
+        };
+        return;
+      }
+
+      flowState.messages.push({
+        id: generateId(),
+        sender: 'agent',
+        data: `Node **${nodeName || nodeId}** completed`,
+        model: 'flow-node-result',
+        error: false,
+        metadata: {
+          eventType: 'node_completed',
+          nodeId: nodeId || '',
+          nodeName: nodeName || '',
+          nodeType: nodeType || '',
+          nodeOutput: normalizedNodeOutput,
+          executionId: executionId || null,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    },
+    // appendNodePanel: append a single live-streamed panel (chart/table/etc.)
+    // to the flow-node-result card for `nodeId`. If no card exists yet for that
+    // node, create a stub one and push the first panel onto it. Subsequent
+    // panels mutate the same card in place, so the chat shows panels arriving
+    // one by one while the node is still running.
+    appendNodePanel(state, action) {
+      const { agentId, nodeId, nodeName, nodeType, panel, executionId } = action.payload || {};
+      if (!agentId || !nodeId || !panel || typeof panel !== 'object') return;
+      const flowState = ensureFlowChatState(state, agentId);
+
+      const idx = (flowState.messages || []).findIndex(
+        (m) =>
+          m?.model === 'flow-node-result' &&
+          m?.metadata?.nodeId === nodeId &&
+          (executionId == null || m?.metadata?.executionId === executionId),
+      );
+
+      if (idx === -1) {
+        flowState.messages.push({
+          id: generateId(),
+          sender: 'agent',
+          data: `Node **${nodeName || nodeId}** running…`,
+          model: 'flow-node-result',
+          error: false,
+          metadata: {
+            eventType: 'node_progress',
+            nodeId,
+            nodeName: nodeName || '',
+            nodeType: nodeType || '',
+            executionId: executionId || null,
+            timestamp: new Date().toISOString(),
+            nodeOutput: {
+              status: 'running',
+              panels: [panel],
+            },
+          },
+        });
+        return;
+      }
+
+      const existing = flowState.messages[idx];
+      const prevPanels = Array.isArray(existing?.metadata?.nodeOutput?.panels)
+        ? existing.metadata.nodeOutput.panels
+        : [];
+      flowState.messages[idx] = {
+        ...existing,
+        metadata: {
+          ...existing.metadata,
+          nodeOutput: {
+            ...(existing.metadata?.nodeOutput || {}),
+            panels: [...prevPanels, panel],
+          },
+        },
+      };
+    },
     addExecutionConversationMessage(state, action) {
       const { agentId, message } = action.payload ?? {};
       if (!agentId || !message || typeof message !== 'object') {
@@ -819,6 +949,58 @@ const flowChatSlice = createSlice({
             timestamp: executionMessageTimestamp,
           },
         });
+
+        // For node_completed events, the backend (sse_stream.go enrichMessage)
+        // attaches the node's full output under metadata.node_output. Mirror
+        // the live SSE branch in flowChatThunk: when the output is "rich"
+        // (artifact_path / metrics / panels / …) emit a separate
+        // flow-node-result message so FlowNodeResultCard renders the
+        // <video>/<chart>/<table> inline. Without this the chat shows only
+        // plain "Completed: …" text for runs triggered outside the chat
+        // (e.g. via aziron-cli flows execute).
+        const incomingMetadata =
+          message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+        const nodeOutputRaw =
+          parseNodeOutputPayload(incomingMetadata.node_output ?? incomingMetadata.nodeOutput) ||
+          null;
+        // code_block-style envelopes wrap the real return value under .output.
+        const effectiveNodeOutput =
+          nodeOutputRaw && typeof nodeOutputRaw === 'object'
+            ? nodeOutputRaw.output && typeof nodeOutputRaw.output === 'object'
+              ? parseNodeOutputPayload(nodeOutputRaw.output) || nodeOutputRaw.output
+              : nodeOutputRaw
+            : null;
+        const eventType = String(message?.event_type || message?.eventType || '').trim();
+        const isRichOutput =
+          effectiveNodeOutput &&
+          (effectiveNodeOutput.inference_metrics ||
+            effectiveNodeOutput.metrics ||
+            effectiveNodeOutput.artifact_path ||
+            effectiveNodeOutput.artifact_url ||
+            effectiveNodeOutput.training_metrics ||
+            effectiveNodeOutput.result ||
+            effectiveNodeOutput.adaptive_card ||
+            effectiveNodeOutput.media_type ||
+            (Array.isArray(effectiveNodeOutput.panels) && effectiveNodeOutput.panels.length));
+        if (eventType === 'node_completed' && isRichOutput) {
+          flowState.messages.push({
+            id: `${executionMessageId || generateId()}-result`,
+            sender: 'agent',
+            role: 'assistant',
+            data: `Node **${message?.node_name || messageNodeId}** completed`,
+            model: 'flow-node-result',
+            error: false,
+            metadata: {
+              eventType: 'node_completed',
+              nodeId: messageNodeId || '',
+              nodeName: message?.node_name || message?.nodeName || '',
+              nodeType: incomingMetadata?.node_type || incomingMetadata?.nodeType || '',
+              nodeOutput: effectiveNodeOutput,
+              executionId: messageExecutionId || null,
+              timestamp: executionMessageTimestamp,
+            },
+          });
+        }
       }
 
       if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
@@ -1366,6 +1548,8 @@ export const {
   recordFlowGenerationEvent,
   setFlowExecutionSnapshot,
   addFlowNotification,
+  addFlowNodeResult,
+  appendNodePanel,
   addExecutionConversationMessage,
   setFlowApprovalActionPending,
   clearFlowApprovalActionPending,

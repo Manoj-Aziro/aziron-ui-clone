@@ -7,6 +7,9 @@
     "searchPlaceholder": "Search flows...",
     "empty": {
       "buttonLabel": "Create Flow"
+    },
+    "error": {
+      "loadFailed": "Unable to load flows. Please try again."
     }
   },
   "create": {
@@ -78,6 +81,15 @@
     "updated": "Updated",
     "stepsCount": "{{count}} steps",
     "startNode": "Start Node"
+  },
+  "deleteDialog": {
+    "title": "Delete \"{{name}}\"?",
+    "description": "This flow and all its run history will be permanently deleted.",
+    "confirm": "Delete",
+    "success": "Flow \"{{name}}\" deleted",
+    "error": "Failed to delete flow. Please try again.",
+    "missingFlowId": "Unable to delete flow. Please try again.",
+    "defaultFlowName": "this flow"
   },
   "moreOptions": "More options"
 }

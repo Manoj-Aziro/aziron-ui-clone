@@ -108,6 +108,7 @@ function FlowBuilderCanvas({
     isFlowHydrationLoading,
     selectedVersion,
     setSelectedVersion,
+    flowVisibility,
     loadedFlowRawRef,
     hasAppliedInitialFitRef,
     hasAppliedWideFlowWrapRef,
@@ -219,6 +220,8 @@ function FlowBuilderCanvas({
     isExecutionConversationLoading,
     fetchExecutionHistory,
     handleExecutionSelect,
+    stoppingExecutionId,
+    handleStopExecution,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
 
   // ── Node execution sync ───────────────────────────────────────────────────
@@ -333,6 +336,7 @@ function FlowBuilderCanvas({
     setFlowMetadata,
     isFlowHydrationLoading,
     flowId,
+    flowVisibility,
     flowVersionLabel,
     availableVersions,
     selectedVersion,
@@ -637,6 +641,8 @@ function FlowBuilderCanvas({
           onRefresh={fetchExecutionHistory}
           onSelectExecution={handleExecutionSelect}
           onSwitchToChat={() => dispatch(setBuilderSidebarTab('chat'))}
+          onStopExecution={handleStopExecution}
+          stoppingExecutionId={stoppingExecutionId}
           view={executionDockView}
           open={isExecutionHistoryOpen}
           onOpenChange={(nextOpen) => {

@@ -3,9 +3,12 @@ import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
 import { Card } from '@/components/ui/card';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { useAppSelector } from '@/hooks/useRedux';
-import { selectSelectedNode, selectBuilderSidebarTab, selectPanelDock } from '@/redux/slices/flowBuilderSlice';
+import {
+  selectSelectedNode,
+  selectBuilderSidebarTab,
+  selectPanelDock,
+} from '@/redux/slices/flowBuilderSlice';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
-import PanelDockSelector from './PanelDockSelector';
 import StickToBottom from '@/components/stick-to-bottom';
 
 /**
@@ -59,7 +62,7 @@ export function FlowsBuilderView({
 
       {isBuilderChatSidebarOpen && (
         <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="">
-          <StickToBottom data-testid="flow-chat-sidebar" className="flex h-[100cqh] flex-col">
+          <StickToBottom data-testid="flow-chat-sidebar" className="flex h-[100%] flex-col">
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
@@ -76,7 +79,6 @@ export function FlowsBuilderView({
               onGeneratedFlowExecute={onGeneratedFlowExecute}
               flowContext={flowContext}
             />
-            <PanelDockSelector />
           </StickToBottom>
         </ResizableLayout.RightPanel>
       )}
