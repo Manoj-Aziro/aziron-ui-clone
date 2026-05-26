@@ -44,7 +44,8 @@ export function KHubUpload() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Show name and description fields when editing an empty hub (0 collections)
-  const showNameDescFields = mode === FILE_UPLOAD_MODE.EDIT && resource;
+  const showNameDescFields =
+    mode === FILE_UPLOAD_MODE.EDIT && resource && !resource?.collections?.length;
 
   const methods = useForm({
     defaultValues: {
@@ -166,6 +167,7 @@ export function KHubUpload() {
             </Text>
 
             <Button
+              type="button"
               variant="outline"
               onClick={handleFileUpload}
               className="ring-offset-border ring-2 ring-[var(--background)] ring-offset-2 rounded-2xl"
@@ -188,6 +190,7 @@ export function KHubUpload() {
             {iconsArr.map((service) => (
               <Button
                 key={service.alt}
+                type="button"
                 variant="outline"
                 className={cn(
                   'bg-transparent size-20 lg:size-28 md:flex-[0_0_calc(33.33%-0.833rem)]'
