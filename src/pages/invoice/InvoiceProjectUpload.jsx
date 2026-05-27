@@ -22,39 +22,70 @@ import { cn } from '@/lib/utils';
 
 const DOCUMENT_TYPES = [
   {
-    id: 'contract',
-    label: 'Contract',
-    description: 'Project contract or agreement document',
+    id: 'PO',
+    label: 'PO (Purchase Order)',
+    shortLabel: 'PO',
+    description: 'Official authorization from the client to initiate work and payments',
   },
   {
-    id: 'sow',
-    label: 'Statement of Work (SOW)',
-    description: 'Detailed scope and deliverables',
+    id: 'MSA',
+    label: 'MSA (Master Service Agreement)',
+    shortLabel: 'MSA',
+    description: 'Governs the overall legal and commercial relationship',
   },
   {
-    id: 'po',
-    label: 'Purchase Order',
-    description: 'Customer purchase order',
+    id: 'SOW',
+    label: 'SOW (Statement of Work)',
+    shortLabel: 'SOW',
+    description: 'Defines scope, deliverables, timelines, and ownership',
   },
   {
-    id: 'msa',
-    label: 'Master Service Agreement',
-    description: 'Framework agreement document',
+    id: 'Proposal',
+    label: 'Proposal / Project Proposal',
+    shortLabel: 'Proposal',
+    description: 'Initial solution approach, estimation, and pricing',
   },
   {
-    id: 'nda',
-    label: 'Non-Disclosure Agreement',
+    id: 'Quotation',
+    label: 'Quotation / Pricing Sheet',
+    shortLabel: 'Quotation',
+    description: 'Commercial pricing details',
+  },
+  {
+    id: 'Contract',
+    label: 'Contract Agreement',
+    shortLabel: 'Contract',
+    description: 'Formal signed engagement contract',
+  },
+  {
+    id: 'RateCard',
+    label: 'Rate Card',
+    shortLabel: 'Rate Card',
+    description: 'Resource pricing structure',
+  },
+  {
+    id: 'CR',
+    label: 'Change Request (CR)',
+    shortLabel: 'CR',
+    description: 'Scope change approval document',
+  },
+  {
+    id: 'NDA',
+    label: 'NDA (Non-Disclosure Agreement)',
+    shortLabel: 'NDA',
     description: 'Confidentiality agreement',
   },
   {
-    id: 'invoice',
-    label: 'Invoice',
-    description: 'Project-related invoice',
+    id: 'SLA',
+    label: 'Service Level Agreement (SLA)',
+    shortLabel: 'SLA',
+    description: 'Support and response commitments',
   },
   {
-    id: 'other',
-    label: 'Other',
-    description: 'General project document',
+    id: 'Renewal',
+    label: 'Renewal Agreement',
+    shortLabel: 'Renewal',
+    description: 'Agreement extension or renewal terms',
   },
 ];
 
@@ -68,7 +99,7 @@ function createUploadId() {
 
 function getProjectDocumentTypeLabel(typeId) {
   const type = DOCUMENT_TYPES.find((t) => t.id === typeId);
-  return type?.label || typeId;
+  return type?.shortLabel ?? typeId;
 }
 
 export default function InvoiceProjectUpload() {
@@ -226,9 +257,9 @@ export default function InvoiceProjectUpload() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {/* Left Panel: Document Preview */}
-        <Card className="flex h-full min-h-[480px] flex-col">
+        <Card className="flex h-full min-h-[min(560px,70vh)] flex-col overflow-hidden lg:min-h-0">
           <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border py-3">
             <CardTitle className="text-sm font-semibold">Document preview</CardTitle>
             {uploads.length > 0 && !showAddSlot && (
@@ -325,7 +356,7 @@ export default function InvoiceProjectUpload() {
                   </p>
                 )}
 
-                <div className="flex justify-end">
+                <div className="flex justify-start">
                   <Button
                     type="button"
                     disabled={!stagingType || !stagingFile}
@@ -340,7 +371,7 @@ export default function InvoiceProjectUpload() {
 
             {uploads.length > 0 && (
               <div className="flex flex-1 flex-col gap-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-center gap-2">
                   <Badge variant="secondary">
                     {getProjectDocumentTypeLabel(activeUpload.documentType)}
                   </Badge>
@@ -398,24 +429,34 @@ export default function InvoiceProjectUpload() {
           </CardContent>
         </Card>
 
-        {/* Right Panel: Document Info */}
-        <Card className="flex h-full min-h-[480px] flex-col">
-          <CardHeader className="border-b border-border py-3">
-            <CardTitle className="text-sm font-semibold">Document information</CardTitle>
+        {/* Right Panel: Extracted Data */}
+        <Card className="flex h-full min-h-[min(560px,70vh)] flex-col overflow-hidden lg:min-h-0">
+          <CardHeader className="shrink-0 border-b border-border py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-sm font-semibold">Extracted data</CardTitle>
+              {activeUpload && (
+                <Badge variant="outline" className="max-w-[200px] truncate text-xs font-normal">
+                  {getProjectDocumentTypeLabel(activeUpload.documentType)} · {activeUpload.fileName}
+                </Badge>
+              )}
+            </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Upload documents related to this project for record keeping.
+              Select a document type, choose a file, and click Upload on the left. Extracted fields
+              will appear here for review and editing. Use Add more files to upload additional
+              documents in this project.
             </p>
           </CardHeader>
 
-          <CardContent className="flex-1 p-6">
+          <CardContent className="min-h-0 flex-1 overflow-y-auto p-4">
             {uploads.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Select a document type and choose a file on the left panel to get started.
+                Select a document type, choose a file, and click Upload on the left. Extracted
+                fields will appear here for review and editing.
               </p>
             ) : (
               <div className="space-y-4">
                 <div>
-                  <p className="text-sm font-medium">Uploaded files ({uploads.length})</p>
+                  <p className="text-sm font-medium">Document information</p>
                   <div className="mt-2 space-y-2">
                     {uploads.map((upload, idx) => (
                       <div
@@ -449,20 +490,27 @@ export default function InvoiceProjectUpload() {
         </Card>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-        <Button type="button" variant="ghost" onClick={handleCancelClick}>
-          Cancel
-        </Button>
-        <div className="flex flex-wrap items-center gap-2">
-          {uploads.length > 1 && savedDocIds.size > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {savedDocIds.size} of {uploads.length} saved
-            </span>
+      <div className="shrink-0 border-t border-border pt-4">
+        <div className="flex flex-col gap-2">
+          {!canSave && uploads.length > 0 && (
+            <p className="text-xs text-muted-foreground">Upload a document before you can save.</p>
           )}
-          <Button type="button" disabled={!canSave} onClick={handleSaveDocument}>
-            <Check className="mr-2 h-4 w-4" />
-            Save document{uploads.length > 1 ? ' & continue' : ''}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button type="button" variant="outline" onClick={handleCancelClick}>
+              Cancel
+            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {uploads.length > 1 && savedDocIds.size > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {savedDocIds.size} of {uploads.length} saved
+                </span>
+              )}
+              <Button type="button" disabled={!canSave} onClick={handleSaveDocument}>
+                <Check className="mr-2 h-4 w-4" />
+                Save document{uploads.length > 1 ? ' & continue' : ''}
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
 

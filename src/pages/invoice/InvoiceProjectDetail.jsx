@@ -349,7 +349,7 @@ export default function InvoiceProjectDetail() {
         </div>
         {userIsArAdmin && project?.id ? (
           <div className="flex gap-2">
-            <Button variant="outline" asChild>
+            <Button asChild>
               <Link to={`/invoice-projects/${project.id}/upload`}>
                 <Upload className="mr-2 h-4 w-4" />
                 Upload document

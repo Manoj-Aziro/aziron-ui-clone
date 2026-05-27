@@ -4,11 +4,7 @@ function Card({ ref, className, ...props }) {
   return (
     <div
       ref={ref}
-      className={cn(
-        'rounded-xl border bg-card text-card-foreground shadow',
-        'hover:shadow-lg hover:bg-sidebar',
-        className
-      )}
+      className={cn('rounded-xl border bg-card text-card-foreground shadow', className)}
       {...props}
     />
   );
