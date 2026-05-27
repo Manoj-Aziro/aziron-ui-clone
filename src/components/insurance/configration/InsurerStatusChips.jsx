@@ -10,16 +10,11 @@ export function InsurerStatusChips({ data }) {
     year: 'numeric',
   });
   const chips = [
-    { id: 'policy', label: 'Policy in force', ok: true },
+    { id: 'policy', label: 'Coverage active', ok: true },
     {
       id: 'expiry',
-      label: expiryOk ? `Renews ${expiryFormatted}` : `Expired ${expiryFormatted}`,
+      label: expiryOk ? `Valid through ${expiryFormatted}` : `Expired ${expiryFormatted}`,
       ok: expiryOk,
-    },
-    {
-      id: 'tpa',
-      label: data.tpaName ? `TPA: ${data.tpaName}` : 'No TPA on file',
-      ok: !!data.tpaName,
     },
   ];
   return (

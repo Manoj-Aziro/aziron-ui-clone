@@ -8,6 +8,8 @@ import { useNavigate } from 'react-router-dom';
 import Container from '../common/Container';
 import { Title } from '@/components/ui/title';
 import Text from '@/components/ui/text';
+import SetupProgress from './SetupProgress';
+import SectionJumpNav from './SectionJump';
 
 function PageHeader() {
   const nav = useNavigate();
@@ -20,17 +22,15 @@ function PageHeader() {
       >
         <ArrowLeft size={13} />
 
-        <span>
-
-          Back to dashboard
-        </span>
+        <span>Back to dashboard</span>
       </button>
 
       <div className="flex items-center gap-2">
         <Title>Insurance setup</Title>
 
         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/25">
-          Open enrollment · 2026
+          {/* TODO: the year should be dynamic  */}
+          Plan year 2026
         </span>
       </div>
 
@@ -47,18 +47,20 @@ export default function InsuranceConfigPage() {
       <div className="space-y-5">
         <PageHeader />
 
+        <SectionJumpNav />
+
+        <SetupProgress />
+
         <div className="space-y-5">
           <InsurerSection />
 
+          <DefaultCoverageSection />
+
           <PremiumSlabsSection />
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start [&>*]:min-w-0">
-            <DocumentsSection />
+          <BatchDurationSection />
 
-            <BatchDurationSection />
-          </div>
-
-          <DefaultCoverageSection />
+          <DocumentsSection />
         </div>
       </div>
     </Container>

@@ -10,6 +10,7 @@ const textVariants = cva('', {
       small: 'text-xs',
       body: 'text-sm md:text-base',
       large: 'text-base md:text-lg',
+      xxs: 'text-[11px]',
     },
   },
   defaultVariants: {
@@ -28,5 +29,5 @@ export default function Text({ children, className = '', variant, ...props }) {
 Text.propTypes = {
   children: PropTypes.node.isRequired,
   className: PropTypes.string,
-  variant: PropTypes.oneOf(['default', 'muted', 'small', 'body', 'large']),
+  variant: PropTypes.oneOf(['default', 'muted', 'small', 'body', 'large', 'xxs']),
 };
