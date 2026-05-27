@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { ArrowLeft, Edit, Upload } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
 import { fetchProject, updateProject } from '@/redux/slices/projectSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
@@ -37,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { ProjectTimeline } from '@/components/invoice/ProjectTimeline';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
   toIsoDateStart,
@@ -48,6 +50,83 @@ import {
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+
+// Generate mock timeline entries for current project
+const generateMockTimelineEntries = (projectId) => [
+  {
+    id: 'tl-1',
+    projectId: String(projectId),
+    timestamp: '2026-05-27T10:30:00Z',
+    userName: 'Admin',
+    action: 'created',
+    changeType: 'created_manual',
+    summary: 'Project created manually',
+    documentRef: null,
+    changes: null,
+    version: 1,
+  },
+  {
+    id: 'tl-2',
+    projectId: String(projectId),
+    timestamp: '2026-05-27T14:15:00Z',
+    userName: 'Admin',
+    action: 'document_uploaded',
+    changeType: 'document_uploaded',
+    summary: 'MSA uploaded — 8 fields updated',
+    documentRef: { type: 'MSA', fileName: 'hemendra naik.pdf', documentId: 'doc-1' },
+    changes: [
+      {
+        field: 'governing_law',
+        label: 'Governing Law',
+        previousValue: '—',
+        newValue: '— — State of Delaware, USA',
+      },
+      {
+        field: 'ip_ownership',
+        label: 'IP Ownership',
+        previousValue: '—',
+        newValue: '— — Work product assigned to customer upon payment',
+      },
+      {
+        field: 'termination_notice',
+        label: 'Termination Notice Period',
+        previousValue: '—',
+        newValue: '— — 60 days',
+      },
+      {
+        field: 'total_contract_value',
+        label: 'Total Contract Value',
+        previousValue: '—',
+        newValue: '— — $950,000',
+      },
+      {
+        field: 'payment_terms',
+        label: 'Payment Terms',
+        previousValue: '—',
+        newValue: 'Net 30 days',
+      },
+      {
+        field: 'liability_cap',
+        label: 'Liability Cap',
+        previousValue: '—',
+        newValue: '$500,000',
+      },
+      {
+        field: 'warranties',
+        label: 'Warranties',
+        previousValue: '—',
+        newValue: 'Standard warranties apply',
+      },
+      {
+        field: 'confidentiality',
+        label: 'Confidentiality',
+        previousValue: '—',
+        newValue: '5 years post-termination',
+      },
+    ],
+    version: 3,
+  },
+];
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -160,6 +239,8 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
+const VALID_TABS = new Set(['details', 'timeline']);
+
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -168,10 +249,13 @@ export default function InvoiceProjectDetail() {
   const userIsArAdmin = isArAdmin(authUser);
   const { currentProject } = useSelector((state) => state.project);
   const { allCustomers } = useSelector((state) => state.customer);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab');
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState(VALID_TABS.has(tabFromUrl) ? tabFromUrl : 'details');
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
   );
@@ -182,6 +266,29 @@ export default function InvoiceProjectDetail() {
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
   });
+
+  const syncTabToUrl = useCallback(
+    (tab) => {
+      const next = new URLSearchParams();
+      if (VALID_TABS.has(tab)) next.set('tab', tab);
+      setSearchParams(next, { replace: true });
+      setActiveTab(tab);
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (VALID_TABS.has(tabFromUrl)) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [tabFromUrl]);
+
+  const handleTabChange = useCallback(
+    (tab) => {
+      syncTabToUrl(tab);
+    },
+    [syncTabToUrl]
+  );
 
   useEffect(() => {
     const id = String(projectId ?? '').trim();
@@ -345,7 +452,10 @@ export default function InvoiceProjectDetail() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {project?.name || 'Project Details'}
           </h1>
-          <p className="text-sm text-muted-foreground">Read-only project details.</p>
+          <p className="text-sm text-muted-foreground">
+            Project details, documents, and change timeline. Upload contracts to compare extracted
+            data with this record.
+          </p>
         </div>
         {userIsArAdmin && project?.id ? (
           <div className="flex gap-2">
@@ -357,43 +467,61 @@ export default function InvoiceProjectDetail() {
             </Button>
             <Button variant="outline" onClick={openEditDialog}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit Project
+              Edit
             </Button>
           </div>
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-2">
-        <DetailField label="Project Name" value={project?.name} />
-        <DetailField label="Project Code" value={project?.project_code} />
-        <div>
-          <p className="text-sm text-muted-foreground">Customer</p>
-          {customer?.id ? (
-            <Link
-              className="font-medium text-primary hover:underline"
-              to={`/invoice-customers/${customer.id}`}
-            >
-              {customer.name}
-            </Link>
-          ) : (
-            <p className="font-medium">{project?.customer?.name || '-'}</p>
-          )}
-        </div>
-        <DetailField
-          label="Billing Type"
-          value={project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
-        />
-        <DetailField label="Status" value={project?.status} />
-        <DetailField label="Credit Period (Days)" value={project?.credit_period_days} />
-        <DetailField
-          label="GST"
-          value={project?.gst_applicable ? `Yes (${project?.gst_percentage || 0}%)` : 'No'}
-        />
-        <DetailField label="Priority" value={project?.priority} />
-        <DetailField label="Start Date" value={project?.start_date} />
-        <DetailField label="End Date" value={project?.end_date} />
-        <DetailField label="Project Manager" value={project?.project_manager} />
-      </div>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="details">Project details</TabsTrigger>
+          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="details" className="mt-4">
+          <div className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-2">
+            <DetailField label="Project Name" value={project?.name} />
+            <DetailField label="Project Code" value={project?.project_code} />
+            <div>
+              <p className="text-sm text-muted-foreground">Customer</p>
+              {customer?.id ? (
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  to={`/invoice-customers/${customer.id}`}
+                >
+                  {customer.name}
+                </Link>
+              ) : (
+                <p className="font-medium">{project?.customer?.name || '-'}</p>
+              )}
+            </div>
+            <DetailField
+              label="Billing Type"
+              value={
+                project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'
+              }
+            />
+            <DetailField label="Status" value={project?.status} />
+            <DetailField label="Credit Period (Days)" value={project?.credit_period_days} />
+            <DetailField
+              label="GST"
+              value={project?.gst_applicable ? `Yes (${project?.gst_percentage || 0}%)` : 'No'}
+            />
+            <DetailField label="Priority" value={project?.priority} />
+            <DetailField label="Start Date" value={project?.start_date} />
+            <DetailField label="End Date" value={project?.end_date} />
+            <DetailField label="Project Manager" value={project?.project_manager} />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="timeline" className="mt-4">
+          <ProjectTimeline
+            projectId={String(project?.id)}
+            entries={generateMockTimelineEntries(project?.id)}
+          />
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
