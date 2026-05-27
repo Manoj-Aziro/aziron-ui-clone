@@ -276,11 +276,21 @@ export default function Dashboard() {
     };
   }, []);
 
+  const collectionFetchTicketRef = useRef(0);
+
   const handleSelectDatabase = useCallback(
     async (dbId) => {
+      // Each selection gets a unique ticket; after the async call we verify
+      // the ticket is still current before committing state, so a response
+      // from a superseded selection is silently discarded.
+      const ticket = ++collectionFetchTicketRef.current;
+
       setSelectedDatabase(dbId);
+      // Clear immediately so we never show collections for a previous database
+      // while the new request is in flight.
+      setSelectedDatabaseCollections([]);
+
       if (!dbId) {
-        setSelectedDatabaseCollections([]);
         return;
       }
 
@@ -296,6 +306,8 @@ export default function Dashboard() {
       // Also fetch from the detail endpoint to ensure up-to-date collection IDs
       try {
         const response = await getVectorDatabaseCollections(dbId);
+        // Discard if the user has already selected a different database
+        if (ticket !== collectionFetchTicketRef.current) return;
         const responseData = response?.data;
         const rawCollections =
           responseData?.data?.collections ??
@@ -312,6 +324,7 @@ export default function Dashboard() {
           setSelectedDatabaseCollections([]);
         }
       } catch {
+        if (ticket !== collectionFetchTicketRef.current) return;
         // Keep whatever we already set from embedded collections
         if (embeddedCollections.length === 0) {
           setSelectedDatabaseCollections([]);

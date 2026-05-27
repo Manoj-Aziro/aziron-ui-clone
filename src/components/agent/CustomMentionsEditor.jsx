@@ -410,17 +410,30 @@ function CustomValueSyncPlugin({ value, mentionData }) {
 
           if (pendingMentions.length === 0) return;
 
-          // Collect values that are already stored as mention nodes
-          const existingMentionValues = new Set();
+          // Count values that are already stored as mention nodes so duplicate
+          // {{KEY}} occurrences are only considered satisfied when each occurrence
+          // is represented by a corresponding mention node.
+          const existingMentionCounts = new Map();
           for (const p of root.getChildren()) {
             for (const child of p.getChildren?.() ?? []) {
               if (typeof child.getValue === 'function') {
-                existingMentionValues.add(child.getValue());
+                const value = child.getValue();
+                existingMentionCounts.set(value, (existingMentionCounts.get(value) || 0) + 1);
               }
             }
           }
-          // All patterns already have mention nodes — nothing to do
-          if (pendingMentions.every((key) => existingMentionValues.has(key))) return;
+          const pendingMentionCounts = new Map();
+          for (const key of pendingMentions) {
+            pendingMentionCounts.set(key, (pendingMentionCounts.get(key) || 0) + 1);
+          }
+          // All patterns already have enough mention nodes — nothing to do
+          if (
+            [...pendingMentionCounts.entries()].every(
+              ([key, count]) => (existingMentionCounts.get(key) || 0) >= count
+            )
+          ) {
+            return;
+          }
           // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
