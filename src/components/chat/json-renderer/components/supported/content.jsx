@@ -7,8 +7,14 @@ export function TextRenderer({ element }) {
 
 export function HeadingRenderer({ element }) {
   const props = propsOf(element);
+  const Tag = `h${props.level || 3}`;
+  const style = props.style || {};
+  // Prefer children, then text/title
+  const content = props.children ? str(props.children) : str(props.text || props.title);
   return (
-    <h3 className="text-base font-semibold text-foreground">{str(props.text || props.title)}</h3>
+    <Tag className="font-semibold text-foreground" style={style}>
+      {content}
+    </Tag>
   );
 }
 
@@ -84,8 +90,14 @@ export function AvatarRenderer({ element }) {
 
 export function BadgeRenderer({ element }) {
   const props = propsOf(element);
+
+  const style = props.style || {};
+
   return (
-    <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
+    <span
+      className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary"
+      style={style}
+    >
       {str(props.text || props.label)}
     </span>
   );
