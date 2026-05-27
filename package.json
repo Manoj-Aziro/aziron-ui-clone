@@ -95,6 +95,7 @@
     "i18next": "^25.10.5",
     "i18next-browser-languagedetector": "^8.2.1",
     "idb": "^8.0.3",
+    "jsonrepair": "^3.14.0",
     "jwt-decode": "^4.0.0",
     "lexical": "^0.40.0",
     "lexical-beautiful-mentions": "^0.1.48",

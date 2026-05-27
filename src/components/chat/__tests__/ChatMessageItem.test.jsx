@@ -12,11 +12,24 @@ vi.mock('next-themes', () => ({
 }));
 
 vi.mock('streamdown', () => ({
-  Streamdown: ({ children }) => <div data-testid="streamdown">{children}</div>,
+  Streamdown: ({ children, rehypePlugins, components }) => (
+    <div
+      data-testid="streamdown"
+      data-rehype-count={Array.isArray(rehypePlugins) ? String(rehypePlugins.length) : '0'}
+      data-has-fence-renderer={components?.['fence-renderer'] ? 'true' : 'false'}
+    >
+      {children}
+    </div>
+  ),
 }));
 
 vi.mock('@streamdown/code', () => ({
   code: {},
+}));
+
+vi.mock('../renderers/streamdownConfig', () => ({
+  STREAMDOWN_COMPONENTS: { 'fence-renderer': () => null },
+  STREAMDOWN_REHYPE_PLUGINS: [() => {}],
 }));
 
 vi.mock('@/utils/document-data', () => ({
@@ -178,6 +191,13 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={msg} />);
 
       expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
+
+    it('should wire structured fence renderer into Streamdown', () => {
+      render(<ChatMessageItem message={mockAgentMessage} />);
+
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-rehype-count', '1');
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-has-fence-renderer', 'true');
     });
   });
 
