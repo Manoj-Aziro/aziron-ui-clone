@@ -394,6 +394,7 @@ export const sendDashboardMessage = createAsyncThunk(
       provider,
       model,
       databaseId = '',
+      vectordbCollections = [],
       toolCategories = [],
       allowedTools = [],
       maxIterations,
@@ -479,7 +480,7 @@ export const sendDashboardMessage = createAsyncThunk(
         timeout: coercePositiveInteger(timeout, DEFAULT_TIMEOUT_SECONDS),
       },
       database_id: databaseIdValue,
-      vectordb_collections: [],
+      vectordb_collections: Array.isArray(vectordbCollections) ? vectordbCollections : [],
     };
 
     if (normalizedAllowedTools.length > 0) {

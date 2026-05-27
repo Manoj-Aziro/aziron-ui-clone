@@ -47,6 +47,8 @@ export const getConversationDetail = (conversationId) =>
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
+export const getVectorDatabaseCollections = (dbId) =>
+  apiClient.get(API_ENDPOINTS.DATABASES.COLLECTIONS(dbId));
 
 export const getFlows = () => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_ALL);
@@ -146,16 +148,24 @@ export const listModels = (stage) => {
   const params = stage ? `?stage=${encodeURIComponent(stage)}` : '';
   return apiClient.get(`${API_ENDPOINTS.ML_MODELS.GET_ALL}${params}`);
 };
-export const getModelVersions = (name) =>
-  apiClient.get(API_ENDPOINTS.ML_MODELS.GET_VERSIONS(name));
+export const getModelVersions = (name) => apiClient.get(API_ENDPOINTS.ML_MODELS.GET_VERSIONS(name));
 export const promoteModel = (name, fromStage, toStage) =>
-  apiClient.post(API_ENDPOINTS.ML_MODELS.PROMOTE(name), { from_stage: fromStage, to_stage: toStage });
+  apiClient.post(API_ENDPOINTS.ML_MODELS.PROMOTE(name), {
+    from_stage: fromStage,
+    to_stage: toStage,
+  });
 
 export const registerModel = (data) => apiClient.post(API_ENDPOINTS.ML_MODELS.REGISTER, data);
 
 export const deleteModel = (name) => apiClient.delete(API_ENDPOINTS.ML_MODELS.DELETE(name));
 
-export const predictModel = (name, input, inputType = 'text', stage = 'production', taskParams = null) => {
+export const predictModel = (
+  name,
+  input,
+  inputType = 'text',
+  stage = 'production',
+  taskParams = null
+) => {
   const body = { input, input_type: inputType, stage };
   if (taskParams) body.task_params = taskParams;
   return apiClient.post(API_ENDPOINTS.ML_MODELS.PREDICT(name), body);
@@ -237,7 +247,13 @@ export const getNotebookContent = (name) =>
 export const updateNotebookContent = (name, content) =>
   apiClient.put(`/api/v1/notebooks/${encodeURIComponent(name)}/content`, { content });
 
-export const buildNotebookStreamUrl = ({ name, run_name, parameters = {}, timeout_seconds = 120, token }) => {
+export const buildNotebookStreamUrl = ({
+  name,
+  run_name,
+  parameters = {},
+  timeout_seconds = 120,
+  token,
+}) => {
   const base = getBackendBaseUrl();
   const params = new URLSearchParams({
     name,
@@ -256,8 +272,7 @@ export const buildNotebookStreamUrl = ({ name, run_name, parameters = {}, timeou
 
 // ─── Notebook AI Chat Panel API ───────────────────────────────────────────────
 
-export const getNotebookAIModels = () =>
-  apiClient.get('/api/v1/search/discovery/models');
+export const getNotebookAIModels = () => apiClient.get('/api/v1/search/discovery/models');
 
 /**
  * Stream a single block generation from the AI.
@@ -265,7 +280,11 @@ export const getNotebookAIModels = () =>
  * @param {(chunk: { type: string, chunk: string }) => void} onChunk
  * @param {() => void} onDone
  */
-export const notebookAIGenerate = async ({ prompt, context, type, model, token }, onChunk, onDone) => {
+export const notebookAIGenerate = async (
+  { prompt, context, type, model, token },
+  onChunk,
+  onDone
+) => {
   const base = getBackendBaseUrl();
   const res = await fetch(`${base}/api/v1/notebooks/ai/generate`, {
     method: 'POST',
@@ -299,7 +318,9 @@ export const notebookAIGenerate = async ({ prompt, context, type, model, token }
             return;
           }
           onChunk(parsed);
-        } catch { /* ignore malformed SSE lines */ }
+        } catch {
+          /* ignore malformed SSE lines */
+        }
       }
     }
   }
@@ -346,7 +367,9 @@ export const notebookAIGenerateNotebook = async ({ prompt, model, token }, onBlo
             return;
           }
           onBlock(parsed);
-        } catch { /* ignore malformed SSE lines */ }
+        } catch {
+          /* ignore malformed SSE lines */
+        }
       }
     }
   }
@@ -357,7 +380,15 @@ export const notebookAIGenerateNotebook = async ({ prompt, model, token }, onBlo
  * POST /api/v1/notebooks/ai/cell-diff
  * Returns { operations: [{action, cell_type, content}], explanation }
  */
-export const notebookAICellDiff = async ({ prompt, cellSource, cellType, cellIndex, contextCells, model, token }) => {
+export const notebookAICellDiff = async ({
+  prompt,
+  cellSource,
+  cellType,
+  cellIndex,
+  contextCells,
+  model,
+  token,
+}) => {
   const base = getBackendBaseUrl();
   const res = await fetch(`${base}/api/v1/notebooks/ai/cell-diff`, {
     method: 'POST',
@@ -411,7 +442,7 @@ export const kernelExecuteCell = (
   },
   onLog,
   onDone,
-  onRunStarted = null, // (runId) => void  — fired when the backend stamps a notebook_runs row
+  onRunStarted = null // (runId) => void  — fired when the backend stamps a notebook_runs row
 ) => {
   const base = getBackendBaseUrl();
   const url = `${base}/api/v1/notebooks/${encodeURIComponent(notebookId)}/kernel/execute/stream`;
@@ -506,7 +537,14 @@ export const kernelExecuteCell = (
 // ─── Notebook run lifecycle (DB-backed) ──────────────────────────────────────
 
 /** Create a fresh notebook_runs row in 'running' state. Returns { id, run_name, notebook_id }. */
-export const createNotebookRun = ({ notebookId, notebookName, runName, kind = 'run-all', parentRunId = null, cellId = null }) =>
+export const createNotebookRun = ({
+  notebookId,
+  notebookName,
+  runName,
+  kind = 'run-all',
+  parentRunId = null,
+  cellId = null,
+}) =>
   apiClient.post('/api/v1/notebooks/runs', {
     notebook_id: notebookId,
     notebook_name: notebookName,
@@ -525,7 +563,11 @@ export const finalizeNotebookRun = (runId, { status, durationSeconds = null, std
   });
 
 /** List runs for the org, optionally scoped to a notebook UUID. */
-export const listNotebookRunsFiltered = ({ notebookId = null, includeChildren = false, limit = 100 } = {}) => {
+export const listNotebookRunsFiltered = ({
+  notebookId = null,
+  includeChildren = false,
+  limit = 100,
+} = {}) => {
   const params = new URLSearchParams();
   if (notebookId) params.set('notebook_id', notebookId);
   if (includeChildren) params.set('include_children', 'true');

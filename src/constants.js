@@ -69,6 +69,7 @@ export const API_ENDPOINTS = {
   },
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
+    COLLECTIONS: (dbId) => `/api/v1/vectordb/${dbId}/collections`,
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',

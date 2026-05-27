@@ -394,8 +394,34 @@ function CustomValueSyncPlugin({ value, mentionData }) {
         const currentText = root.getTextContent();
         const normalizedValue = value ?? '';
 
+        // Build the valid mention keys set early so we can use it in the skip check below
+        const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
+
         if (currentText === normalizedValue) {
-          return;
+          // Even when text matches, pasted {{VAR}} tokens may still be plain text nodes
+          // rather than mention nodes. Check if any valid mention patterns exist in the
+          // value that are NOT yet represented as mention nodes in the editor.
+          const pendingMentions =
+            validMentionKeys.size > 0
+              ? [...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)]
+                  .map((m) => m[1])
+                  .filter((key) => validMentionKeys.has(key))
+              : [];
+
+          if (pendingMentions.length === 0) return;
+
+          // Collect values that are already stored as mention nodes
+          const existingMentionValues = new Set();
+          for (const p of root.getChildren()) {
+            for (const child of p.getChildren?.() ?? []) {
+              if (typeof child.getValue === 'function') {
+                existingMentionValues.add(child.getValue());
+              }
+            }
+          }
+          // All patterns already have mention nodes — nothing to do
+          if (pendingMentions.every((key) => existingMentionValues.has(key))) return;
+          // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
         root.clear();
@@ -407,9 +433,6 @@ function CustomValueSyncPlugin({ value, mentionData }) {
 
           const braceRegex = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
           const slashRegex = /\/([A-Z_][A-Z0-9_]*)/g;
-
-          // Create a map of valid mention keys for quick lookup
-          const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
 
           let index = 0;
 
@@ -690,13 +713,11 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       CustomVaultMentionComponent
     );
 
-    // Ensure serialized mention text preserves closing braces for "{{" triggers
-    CustomMentionNode.prototype.getTextContent = function getTextContentWithClosingBraces() {
-      const trigger = this.getTrigger();
+    // Ensure serialized mention text always outputs "{{VALUE}}" format
+    // regardless of whether the user triggered via "/" or "{{"
+    CustomMentionNode.prototype.getTextContent = function getTextContentAsApiFormat() {
       const value = this.getValue();
-      const baseText = `${trigger}${value}`;
-      const closing = trigger === '{{' ? '}}' : '';
-      return `${baseText}${closing}`;
+      return `{{${value}}}`;
     };
 
     return {
