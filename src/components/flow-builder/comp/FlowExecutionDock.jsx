@@ -389,7 +389,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                             <TableHead className="w-[78px] sm:w-[96px] text-right">
                               Duration
                             </TableHead>
-                            <TableHead className="w-[100px] text-left">Status</TableHead>
+                            <TableHead className="w-[100px] text-center">Status</TableHead>
                             <TableHead className="w-[48px] text-center" />
                           </TableRow>
                         </TableHeader>
