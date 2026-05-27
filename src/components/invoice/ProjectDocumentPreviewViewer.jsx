@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { getDocumentPreviewKind, normalizePreviewBlob } from '@/lib/projectDocumentPreview';
 import { getFileFromStorage } from '@/lib/projectFileStorage';
+import { sanitizeHTML } from '@/utils';
 import { cn } from '@/lib/utils';
 
 async function resolveBlob(upload) {
@@ -98,7 +99,7 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
           if (!html) {
             setError('This document has no readable preview content.');
           } else {
-            setDocxHtml(html);
+            setDocxHtml(sanitizeHTML(html));
           }
 
           const dl = URL.createObjectURL(blob);
@@ -173,6 +174,7 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
           title={`Preview of ${upload.fileName}`}
           src={previewSrc}
           className="min-h-[min(480px,55vh)] w-full flex-1 rounded-lg border border-border bg-background"
+          sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
         />
       </div>
     );

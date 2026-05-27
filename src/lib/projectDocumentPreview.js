@@ -16,10 +16,10 @@ export function getDocumentPreviewKind(fileName, mimeType = '') {
   if (lower.endsWith('.doc') && !lower.endsWith('.docx')) {
     return 'doc-legacy';
   }
+  // Only match Word documents, not other Office formats (like XLSX)
   if (
     mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     mime.includes('wordprocessingml') ||
-    mime.includes('officedocument') ||
     lower.endsWith('.docx')
   ) {
     return 'docx';
@@ -37,12 +37,28 @@ export function supportsObjectUrlPreview(fileName, mimeType = '') {
 export function normalizePreviewBlob(blob, fileName) {
   const kind = getDocumentPreviewKind(fileName, blob.type ?? '');
   if (blob.type && blob.type !== 'application/octet-stream') return blob;
-  const types = {
-    pdf: 'application/pdf',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    image: 'image/png',
-  };
-  if (kind === 'pdf') return new Blob([blob], { type: types.pdf });
-  if (kind === 'docx') return new Blob([blob], { type: types.docx });
+
+  if (kind === 'pdf') {
+    return new Blob([blob], { type: 'application/pdf' });
+  }
+  if (kind === 'docx') {
+    return new Blob([blob], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+  }
+  if (kind === 'image') {
+    const ext = (fileName ?? '').toLowerCase().split('.').pop();
+    const mimeMap = {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      gif: 'image/gif',
+      webp: 'image/webp',
+      bmp: 'image/bmp',
+      svg: 'image/svg+xml',
+    };
+    const detectedMime = mimeMap[ext] || 'image/png';
+    return new Blob([blob], { type: detectedMime });
+  }
   return blob;
 }

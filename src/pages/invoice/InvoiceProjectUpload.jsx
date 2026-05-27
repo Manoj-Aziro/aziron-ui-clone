@@ -1,11 +1,19 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
 import { ArrowLeft, Upload, FileText, X, Check, Plus, Trash2 } from 'lucide-react';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -17,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ProjectDocumentPreviewViewer } from '@/components/invoice/ProjectDocumentPreviewViewer';
 import { saveFileToStorage, deleteFileFromStorage } from '@/lib/projectFileStorage';
-import { supportsObjectUrlPreview } from '@/lib/projectDocumentPreview';
+import { fetchProject } from '@/redux/slices/projectSlice';
 import { cn } from '@/lib/utils';
 
 const DOCUMENT_TYPES = [
@@ -105,11 +113,16 @@ function getProjectDocumentTypeLabel(typeId) {
 export default function InvoiceProjectUpload() {
   const { projectId } = useParams();
   const navigate = useNavigate();
-  const { allProjects } = useSelector((state) => state.project);
+  const dispatch = useDispatch();
+  const { currentProject, allProjects } = useSelector((state) => state.project);
+  const [isLoadingProject, setIsLoadingProject] = useState(true);
 
   const project = useMemo(
-    () => allProjects?.find((p) => String(p.id) === String(projectId)),
-    [allProjects, projectId]
+    () =>
+      currentProject?.id === String(projectId)
+        ? currentProject
+        : allProjects?.find((p) => String(p.id) === String(projectId)),
+    [currentProject, allProjects, projectId]
   );
 
   const [uploads, setUploads] = useState([]);
@@ -128,6 +141,65 @@ export default function InvoiceProjectUpload() {
   const canNext = activeIndex < uploads.length - 1;
   const pendingUploadCount = uploads.filter((u) => !savedDocIds.has(u.id)).length;
   const canSave = uploads.length > 0 && activeUpload;
+
+  // Fetch project data on mount to handle hard refresh
+  useEffect(() => {
+    const id = String(projectId ?? '').trim();
+    if (!id) {
+      navigate('/invoice-projects', { replace: true });
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadProject = async () => {
+      if (!project) {
+        try {
+          setIsLoadingProject(true);
+          await dispatch(fetchProject(id)).unwrap();
+        } catch (error) {
+          console.error('Failed to load project:', error);
+          if (!cancelled) {
+            navigate('/invoice-projects', { replace: true });
+          }
+        } finally {
+          if (!cancelled) {
+            setIsLoadingProject(false);
+          }
+        }
+      } else {
+        setIsLoadingProject(false);
+      }
+    };
+
+    loadProject();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, navigate, project, projectId]);
+
+  // Cleanup IndexedDB on unmount for unsaved uploads
+  useEffect(() => {
+    return () => {
+      uploads.forEach((upload) => {
+        if (!savedDocIds.has(upload.id)) {
+          deleteFileFromStorage(upload.id).catch(() => {});
+        }
+      });
+    };
+  }, [uploads, savedDocIds]);
+
+  if (isLoadingProject) {
+    return (
+      <section className="space-y-4 px-4 py-6 lg:px-8">
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <p className="text-sm text-muted-foreground">Loading project...</p>
+        </div>
+      </section>
+    );
+  }
 
   if (!project) {
     return <Navigate to="/invoice-projects" replace />;
@@ -169,9 +241,6 @@ export default function InvoiceProjectUpload() {
       file: stagingFile,
       fileName: stagingFile.name,
       documentType: stagingType,
-      previewUrl: supportsObjectUrlPreview(stagingFile.name, stagingFile.type)
-        ? URL.createObjectURL(stagingFile)
-        : null,
     };
 
     // Save to IndexedDB for persistence
@@ -188,7 +257,6 @@ export default function InvoiceProjectUpload() {
 
   function removeAt(index) {
     const removed = uploads[index];
-    if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
     deleteFileFromStorage(removed.id).catch(() => {});
     const next = uploads.filter((_, i) => i !== index);
     setUploads(next);
@@ -290,13 +358,13 @@ export default function InvoiceProjectUpload() {
                     </SelectTrigger>
                     <SelectContent className="max-h-[min(320px,60vh)]">
                       {DOCUMENT_TYPES.map((type) => (
-                        <SelectItem key={type.id} value={type.id} className="items-start py-2">
-                          <div className="flex flex-col gap-0.5 text-left">
+                        <SelectItem key={type.id} value={type.id}>
+                          <span className="flex flex-col gap-0.5 text-left">
                             <span className="font-medium">{type.label}</span>
                             <span className="text-xs font-normal text-muted-foreground">
                               {type.description}
                             </span>
-                          </div>
+                          </span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -521,32 +589,36 @@ export default function InvoiceProjectUpload() {
       </div>
 
       {/* Discard Dialog */}
-      {discardDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <Card className="w-full max-w-md">
-            <CardHeader>
-              <CardTitle>Discard unsaved documents?</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                You have {pendingUploadCount} unsaved document{pendingUploadCount !== 1 ? 's' : ''}.
-                Leaving now will discard them.
-              </p>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setDiscardDialogOpen(false)}>
-                  Keep editing
-                </Button>
-                <Button
-                  variant="destructive"
-                  onClick={() => navigate(`/invoice-projects/${project.id}`)}
-                >
-                  Discard & leave
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <Dialog open={discardDialogOpen} onOpenChange={setDiscardDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Discard unsaved documents?</DialogTitle>
+            <DialogDescription>
+              You have {pendingUploadCount} unsaved document{pendingUploadCount !== 1 ? 's' : ''}.
+              Leaving now will discard them.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDiscardDialogOpen(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                // Cleanup unsaved uploads from IndexedDB
+                uploads.forEach((upload) => {
+                  if (!savedDocIds.has(upload.id)) {
+                    deleteFileFromStorage(upload.id).catch(() => {});
+                  }
+                });
+                navigate(`/invoice-projects/${project.id}`);
+              }}
+            >
+              Discard & leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
