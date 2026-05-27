@@ -371,19 +371,25 @@ export default function InvoiceProjectUpload() {
 
             {uploads.length > 0 && (
               <div className="flex flex-1 flex-col gap-3">
-                <div className="flex items-center justify-center gap-2">
-                  <Badge variant="secondary">
-                    {getProjectDocumentTypeLabel(activeUpload.documentType)}
-                  </Badge>
-                  <span className="text-sm font-medium">{activeUpload.fileName}</span>
-                </div>
+                <div className="relative flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-muted/20">
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+                    <div className="flex flex-wrap items-center justify-center gap-2 px-1">
+                      <Badge variant="secondary">
+                        {getProjectDocumentTypeLabel(activeUpload.documentType)}
+                      </Badge>
+                      <span className="max-w-full truncate text-center text-sm font-medium">
+                        {activeUpload.fileName}
+                      </span>
+                    </div>
 
-                <div className="flex min-h-[360px] flex-1 flex-col">
-                  <ProjectDocumentPreviewViewer
-                    key={activeUpload.id}
-                    upload={activeUpload}
-                    className="h-full min-h-[360px] w-full"
-                  />
+                    <div className="h-[min(480px,55vh)] min-w-0 overflow-y-auto">
+                      <ProjectDocumentPreviewViewer
+                        key={activeUpload.id}
+                        upload={activeUpload}
+                        className="h-full w-full"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {uploads.length > 1 && (
