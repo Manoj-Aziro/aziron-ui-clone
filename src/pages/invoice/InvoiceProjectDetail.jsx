@@ -6,7 +6,6 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
 import { fetchProject, updateProject } from '@/redux/slices/projectSlice';
@@ -416,10 +415,11 @@ export default function InvoiceProjectDetail() {
 
   if (isLoading) {
     return (
-      <section className="space-y-4 px-4 py-6 lg:px-8">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
+      <section className="flex min-h-[50vh] items-center justify-center px-4 py-6 lg:px-8">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-sm text-muted-foreground">Loading project details...</p>
+        </div>
       </section>
     );
   }

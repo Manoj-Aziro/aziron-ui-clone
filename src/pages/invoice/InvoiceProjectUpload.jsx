@@ -134,6 +134,8 @@ export default function InvoiceProjectUpload() {
   const [saveError, setSaveError] = useState(null);
   const [savedDocIds, setSavedDocIds] = useState(new Set());
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef(null);
 
   const activeUpload = uploads[activeIndex];
@@ -192,9 +194,9 @@ export default function InvoiceProjectUpload() {
 
   if (isLoadingProject) {
     return (
-      <section className="space-y-4 px-4 py-6 lg:px-8">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <section className="flex min-h-[50vh] items-center justify-center px-4 py-6 lg:px-8">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           <p className="text-sm text-muted-foreground">Loading project...</p>
         </div>
       </section>
@@ -235,6 +237,8 @@ export default function InvoiceProjectUpload() {
       return;
     }
 
+    setIsUploading(true);
+
     const id = createUploadId();
     const entry = {
       id,
@@ -244,15 +248,25 @@ export default function InvoiceProjectUpload() {
     };
 
     // Save to IndexedDB for persistence
-    saveFileToStorage(id, stagingFile).catch(() => {
-      // Non-fatal - file remains in memory
-    });
-
-    const nextUploads = [...uploads, entry];
-    setUploads(nextUploads);
-    setActiveIndex(nextUploads.length - 1);
-    resetStaging();
-    setShowAddSlot(false);
+    saveFileToStorage(id, stagingFile)
+      .then(() => {
+        const nextUploads = [...uploads, entry];
+        setUploads(nextUploads);
+        setActiveIndex(nextUploads.length - 1);
+        resetStaging();
+        setShowAddSlot(false);
+      })
+      .catch(() => {
+        // Non-fatal - file remains in memory
+        const nextUploads = [...uploads, entry];
+        setUploads(nextUploads);
+        setActiveIndex(nextUploads.length - 1);
+        resetStaging();
+        setShowAddSlot(false);
+      })
+      .finally(() => {
+        setIsUploading(false);
+      });
   }
 
   function removeAt(index) {
@@ -282,26 +296,33 @@ export default function InvoiceProjectUpload() {
       return;
     }
 
-    // TODO: Implement actual upload to backend
-    // For now, just mark as saved and show success
-    const docLabel = getProjectDocumentTypeLabel(activeUpload.documentType);
-    toast.success(`${docLabel} uploaded to ${project.name}`, {
-      description: `${activeUpload.fileName} saved successfully.`,
-    });
+    setIsSaving(true);
 
-    const nextSaved = new Set(savedDocIds);
-    nextSaved.add(activeUpload.id);
-    setSavedDocIds(nextSaved);
+    // Simulate async save operation
+    setTimeout(() => {
+      // TODO: Implement actual upload to backend
+      // For now, just mark as saved and show success
+      const docLabel = getProjectDocumentTypeLabel(activeUpload.documentType);
+      toast.success(`${docLabel} uploaded to ${project.name}`, {
+        description: `${activeUpload.fileName} saved successfully.`,
+      });
 
-    const remaining = uploads.filter((u) => !nextSaved.has(u.id));
-    if (remaining.length === 0) {
-      toast.success('All documents saved to this project.');
-      navigate(`/invoice-projects/${project.id}`, { replace: true });
-      return;
-    }
+      const nextSaved = new Set(savedDocIds);
+      nextSaved.add(activeUpload.id);
+      setSavedDocIds(nextSaved);
 
-    const idx = uploads.findIndex((u) => u.id === remaining[0].id);
-    if (idx >= 0) setActiveIndex(idx);
+      const remaining = uploads.filter((u) => !nextSaved.has(u.id));
+      if (remaining.length === 0) {
+        toast.success('All documents saved to this project.');
+        navigate(`/invoice-projects/${project.id}`, { replace: true });
+        return;
+      }
+
+      const idx = uploads.findIndex((u) => u.id === remaining[0].id);
+      if (idx >= 0) setActiveIndex(idx);
+
+      setIsSaving(false);
+    }, 500);
   }
 
   return (
@@ -427,11 +448,20 @@ export default function InvoiceProjectUpload() {
                 <div className="flex justify-start">
                   <Button
                     type="button"
-                    disabled={!stagingType || !stagingFile}
+                    disabled={!stagingType || !stagingFile || isUploading}
                     onClick={commitStagingUpload}
                   >
-                    <Upload className="mr-2 h-4 w-4" />
-                    Upload
+                    {isUploading ? (
+                      <>
+                        <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        Uploading...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="mr-2 h-4 w-4" />
+                        Upload
+                      </>
+                    )}
                   </Button>
                 </div>
               </div>
@@ -579,9 +609,18 @@ export default function InvoiceProjectUpload() {
                   {savedDocIds.size} of {uploads.length} saved
                 </span>
               )}
-              <Button type="button" disabled={!canSave} onClick={handleSaveDocument}>
-                <Check className="mr-2 h-4 w-4" />
-                Save document{uploads.length > 1 ? ' & continue' : ''}
+              <Button type="button" disabled={!canSave || isSaving} onClick={handleSaveDocument}>
+                {isSaving ? (
+                  <>
+                    <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Check className="mr-2 h-4 w-4" />
+                    Save document{uploads.length > 1 ? ' & continue' : ''}
+                  </>
+                )}
               </Button>
             </div>
           </div>
