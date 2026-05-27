@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, Edit } from 'lucide-react';
+import { ArrowLeft, Edit, Upload } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -348,10 +348,18 @@ export default function InvoiceProjectDetail() {
           <p className="text-sm text-muted-foreground">Read-only project details.</p>
         </div>
         {userIsArAdmin && project?.id ? (
-          <Button variant="outline" onClick={openEditDialog}>
-            <Edit className="mr-2 h-4 w-4" />
-            Edit Project
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link to={`/invoice-projects/${project.id}/upload`}>
+                <Upload className="mr-2 h-4 w-4" />
+                Upload document
+              </Link>
+            </Button>
+            <Button variant="outline" onClick={openEditDialog}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit Project
+            </Button>
+          </div>
         ) : null}
       </div>
 
