@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
+import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -398,14 +399,16 @@ function CustomValueSyncPlugin({ value, mentionData }) {
         const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
 
         if (currentText === normalizedValue) {
-          // Even when text matches, pasted {{VAR}} tokens may still be plain text nodes
-          // rather than mention nodes. Check if any valid mention patterns exist in the
-          // value that are NOT yet represented as mention nodes in the editor.
+          // Even when text matches, pasted /VAR or {{VAR}} tokens may still be
+          // plain text nodes rather than mention nodes.  Check both patterns.
           const pendingMentions =
             validMentionKeys.size > 0
-              ? [...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)]
-                  .map((m) => m[1])
-                  .filter((key) => validMentionKeys.has(key))
+              ? [
+                  ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
+                  ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
+                    (m) => m[1]
+                  ),
+                ].filter((key) => validMentionKeys.has(key))
               : [];
 
           if (pendingMentions.length === 0) return;
@@ -873,6 +876,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           )}
           <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
           <CustomValueSyncPlugin value={value} mentionData={mentionData} />
+          <VaultMentionConvertPlugin mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
