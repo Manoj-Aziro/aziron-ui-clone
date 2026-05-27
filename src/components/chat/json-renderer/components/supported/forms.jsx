@@ -21,7 +21,6 @@ export function InputRenderer({ element }) {
   const props = propsOf(element);
   return (
     <input
-      readOnly
       value={str(props.value)}
       placeholder={str(props.placeholder)}
       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -33,7 +32,6 @@ export function TextareaRenderer({ element }) {
   const props = propsOf(element);
   return (
     <textarea
-      readOnly
       value={str(props.value)}
       placeholder={str(props.placeholder)}
       className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -44,19 +42,110 @@ export function TextareaRenderer({ element }) {
 export function SelectRenderer({ element }) {
   const props = propsOf(element);
   return (
-    <div className="rounded-md border border-input bg-background px-3 py-2 text-sm">
-      {str(props.value || props.placeholder)}
+    <select
+      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+      value={props.value || ''}
+      required={!!props.required}
+    >
+      {props.placeholder && (
+        <option value="" disabled hidden>
+          {props.placeholder}
+        </option>
+      )}
+      {(props.options || []).map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function MultiSelectRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <select
+      multiple
+      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+      value={props.value || []}
+    >
+      {(props.options || []).map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function CheckboxRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={!!props.checked || !!props.defaultChecked} />
+      {str(props.label)}
+    </label>
+  );
+}
+
+export function RadioRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <div className="flex flex-col gap-1">
+      {Array.isArray(props.options)
+        ? props.options.map((opt) => (
+            <label key={opt.value} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name={props.name}
+                value={opt.value}
+                checked={props.value === opt.value || props.defaultValue === opt.value}
+              />
+              {opt.label}
+            </label>
+          ))
+        : null}
     </div>
   );
 }
 
-export const MultiSelectRenderer = SelectRenderer;
-export const CheckboxRenderer = SelectRenderer;
-export const RadioRenderer = SelectRenderer;
-export const SwitchRenderer = SelectRenderer;
+export function SwitchRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" role="switch" checked={!!props.checked || !!props.defaultChecked} />
+      {str(props.label)}
+    </label>
+  );
+}
+
 export const SliderRenderer = ProgressRenderer;
-export const DatePickerRenderer = SelectRenderer;
-export const TimePickerRenderer = SelectRenderer;
+
+export function DatePickerRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <input
+      type="date"
+      value={props.value}
+      placeholder={str(props.placeholder)}
+      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+      required={!!props.required}
+    />
+  );
+}
+
+export function TimePickerRenderer({ element }) {
+  const props = propsOf(element);
+  return (
+    <input
+      type="time"
+      value={props.value}
+      placeholder={str(props.placeholder)}
+      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+      required={!!props.required}
+    />
+  );
+}
 
 export function ButtonRenderer({ element }) {
   const props = propsOf(element);
