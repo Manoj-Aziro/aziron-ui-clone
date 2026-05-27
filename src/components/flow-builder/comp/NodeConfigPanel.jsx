@@ -82,11 +82,11 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
       ? nodeExecutionDetails.nodeInput?.node_config?.code
       : '';
   const nodeInputCodeLanguage =
-    nodeExecutionDetails?.nodeInput &&
+    (nodeExecutionDetails?.nodeInput &&
     typeof nodeExecutionDetails.nodeInput === 'object' &&
     nodeExecutionDetails.nodeInput !== null
       ? nodeExecutionDetails.nodeInput?.node_config?.language
-      : '';
+      : '') || 'code';
   const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
   const payloadStreamdownClass =
     'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap stream-code-container';
