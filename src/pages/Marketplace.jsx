@@ -382,8 +382,15 @@ export default function Marketplace() {
   }, []);
 
   const openPrecheckGate = useCallback(({ action, asset, message = '' }) => {
-    if (!asset?.id || precheckResolverRef.current) {
+    if (!asset?.id) {
       return Promise.resolve(false);
+    }
+
+    // If a precheck is already in flight, cancel it and log for debugging
+    if (precheckResolverRef.current) {
+      console.warn('[Marketplace] Cancelling previous precheck gate before opening a new one.');
+      precheckResolverRef.current(false); // Cancel previous
+      precheckResolverRef.current = null;
     }
 
     return new Promise((resolve) => {

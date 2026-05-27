@@ -74,7 +74,7 @@ export function useMarketplacePrecheck({ open, assetId, action, message }) {
 
   const checks = useMemo(
     () => (Array.isArray(precheckResult?.checks) ? precheckResult.checks : []),
-    [precheckResult?.checks]
+    [precheckResult]
   );
 
   const blockedChecks = useMemo(

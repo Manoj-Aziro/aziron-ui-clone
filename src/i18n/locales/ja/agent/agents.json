@@ -41,7 +41,7 @@
   "edit": "編集",
   "publishDialog": {
     "title": "このエージェントを公開しますか?",
-    "description": "を公開すると、ログインしているすべてのユーザーが Agents 一覧で利用できるようになります。",
+    "description": "公開すると、ログインしているすべてのユーザーが Agents 一覧で利用できるようになります。",
     "visibilityTitle": "すべてのユーザーに公開",
     "visibilityDescription": "ログインしているユーザーなら誰でも Agents ページからこのエージェントを見つけて実行できます。",
     "configTitle": "現在のエージェント設定が共有されます",
