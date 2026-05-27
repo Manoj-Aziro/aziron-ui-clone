@@ -19,6 +19,11 @@ export const APP_DESCRIPTION =
   'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
 export const APP_TITLE = 'Build Intelligent Automation';
 
+export const API = 'api';
+export const VERSION = 'v1';
+
+export const API_VER_ONE = `/${API}/${VERSION}`;
+
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
@@ -501,4 +506,9 @@ export const DISABLE_FEATURES = [
 export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
 
-export const ROOT_PAGES = { DASHBOARD: 'dashboard', FLOWS: 'FLows', AGENTS: 'Agents', INSURANCE: 'insurance' };
+export const ROOT_PAGES = {
+  DASHBOARD: 'dashboard',
+  FLOWS: 'FLows',
+  AGENTS: 'Agents',
+  INSURANCE: 'insurance',
+};

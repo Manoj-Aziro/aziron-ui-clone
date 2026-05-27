@@ -10,6 +10,8 @@ import { Title } from '@/components/ui/title';
 import Text from '@/components/ui/text';
 import SetupProgress from './SetupProgress';
 import SectionJumpNav from './SectionJump';
+import PremiumMatrixSection from './premium-matrix/PremiumMatrix';
+import { DEFAULT_PREMIUM_MATRIX } from './premium-matrix/utils';
 
 function PageHeader() {
   const nav = useNavigate();
@@ -56,7 +58,7 @@ export default function InsuranceConfigPage() {
 
           <DefaultCoverageSection />
 
-          <PremiumSlabsSection />
+          <PremiumMatrixSection />
 
           <BatchDurationSection />
 

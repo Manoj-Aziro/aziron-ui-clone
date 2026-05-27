@@ -25,6 +25,8 @@ import { SectionCard } from './SectionCard';
 import { fetchInsurerDetails, updateInsurerDetails } from './api';
 import InsurerSectionActions from './InsurerSectionActions';
 import Text from '@/components/ui/text';
+import apiClient from '@/lib/apiClient';
+import { CONFIG_ENDPOINTS } from '../common/api-contsants';
 
 const INSURER_QUERY_KEY = ['insurer-details'];
 
@@ -54,6 +56,19 @@ const POLICY_TYPE_OPTIONS = [
 const FIELD_CLASSNAME =
   'rounded-xl border-border bg-background text-sm shadow-none focus-visible:ring-2 focus-visible:ring-primary/30';
 
+const { ACTIVE_POLICY } = CONFIG_ENDPOINTS;
+
+async function fetchInsurerDetailsSec() {
+  const { data } = await apiClient.get(ACTIVE_POLICY);
+
+  const { policies } = data || {};
+
+  const [activePolicy] = policies.filter((policy) => policy.is_active);
+
+  console.log('Active policy data:', activePolicy);
+  return data;
+}
+
 export function InsurerSection() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -61,7 +76,10 @@ export function InsurerSection() {
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: INSURER_QUERY_KEY,
-    queryFn: fetchInsurerDetails,
+    queryFn: () => {
+      fetchInsurerDetailsSec();
+      return fetchInsurerDetails();
+    },
   });
 
   const form = useForm({
@@ -143,7 +161,7 @@ export function InsurerSection() {
           <form onSubmit={form.handleSubmit(handleSave)} className="space-y-4">
             <fieldset className="grid md:grid-cols-2 gap-4">
               <section className="md:col-span-2">
-                <legend className='text-[12px] font-bold'>Policy details</legend>
+                <legend className="text-[12px] font-bold">Policy details</legend>
                 <Text variant="xxs">Insurer identity and coverage period</Text>
               </section>
 
