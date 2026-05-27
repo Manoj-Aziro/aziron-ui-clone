@@ -174,7 +174,6 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
           title={`Preview of ${upload.fileName}`}
           src={previewSrc}
           className="min-h-[min(480px,55vh)] w-full flex-1 rounded-lg border border-border bg-background"
-          sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
         />
       </div>
     );

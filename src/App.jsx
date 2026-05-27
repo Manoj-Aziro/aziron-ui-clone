@@ -277,15 +277,10 @@ function App() {
                 <Route path="invoice-projects">
                   <Route index element={<ProjectsPage />} />
                   <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
+                  <Route element={<RequireArAdmin />}>
+                    <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
+                  </Route>
                 </Route>
-              </Route>
-              <Route element={<RequireArAdmin />}>
-                <Route
-                  path="invoice-projects/:projectId/upload"
-                  element={<InvoiceProjectUploadPage />}
-                />
-              </Route>
-              <Route element={<RequireFinance />}>
                 <Route path="currency-rates" element={<CurrencyRatesPage />} />
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
