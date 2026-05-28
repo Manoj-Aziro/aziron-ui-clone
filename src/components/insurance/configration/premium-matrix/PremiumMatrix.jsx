@@ -1,19 +1,16 @@
-import { useMemo, useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   ageBandsValidationError,
   clonePremiumMatrix,
   coverageColumnLabel,
   coverageSumInsuredInr,
-  DEFAULT_PREMIUM_MATRIX,
   defaultNewAgeBand,
   DISCARD_CHANGES_DIALOG,
-  loadPremiumMatrixFromStorage,
   nextCoverageLakh,
   parsePremiumMatrixCsv,
   premiumMatricesEqual,
   premiumMatrixCsvTemplate,
   premiumMatrixValidationError,
-  savePremiumMatrixToStorage,
 } from './utils';
 import { cn } from '@/lib/utils';
 import { AlertCircle, Check, FileSpreadsheet, Plus, Trash2, Upload, X } from 'lucide-react';
@@ -26,20 +23,63 @@ import AgeBandCell from './AgeBandCell';
 import MatrixPremiumInput from './MatrixPremiumInput';
 import MatrixNumInput from './MatrixNumInput';
 import PremiumCell from './PremiumCell';
+import { useQuery } from '@tanstack/react-query';
+import apiClient from '@/lib/apiClient';
+import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
 
 const showToast = () => console.log('Toast: action successful');
-const onDataChange = () => DEFAULT_PREMIUM_MATRIX;
+
+const { PREMIUM_GRID } = CONFIG_ENDPOINTS;
+
+async function getPremiumMatrix() {
+  try {
+    const { data } = await apiClient.get(PREMIUM_GRID);
+    const { premiums } = data || {};
+    if (!premiums?.length) return { coverageColumns: [], ageBands: [] };
+
+    const sumInsuredMap = new Map();
+    const bandsMap = new Map();
+
+    premiums.forEach((pre) => {
+      const { premium_amount, sum_insured, age_group, age_group_id, sum_insured_id } = pre;
+      const { amount } = sum_insured || {};
+      const { min_age, max_age } = age_group || {};
+
+      if (!sumInsuredMap.has(sum_insured_id)) {
+        sumInsuredMap.set(sum_insured_id, {
+          id: sum_insured_id,
+          lakh: amount / 100000,
+        });
+      }
+
+      if (!bandsMap.has(age_group_id)) {
+        bandsMap.set(age_group_id, {
+          id: age_group_id,
+          ageFrom: min_age,
+          ageTo: max_age,
+          premiums: {},
+        });
+      }
+      const band = bandsMap.get(age_group_id);
+      band.premiums[sum_insured_id] = premium_amount;
+    });
+
+    const coverageColumns = Array.from(sumInsuredMap.values()).sort((a, b) => a.lakh - b.lakh);
+    const ageBands = Array.from(bandsMap.values()).sort((a, b) => a.ageFrom - b.ageFrom);
+
+    return { coverageColumns, ageBands };
+  } catch (error) {
+    console.error(error);
+    throw error;
+  }
+}
 
 export default function PremiumMatrixSection() {
-  const initialSaved = useMemo(() => loadPremiumMatrixFromStorage() ?? DEFAULT_PREMIUM_MATRIX, []);
-  const [saved, setSaved] = useState(initialSaved);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(() => clonePremiumMatrix(initialSaved));
+  const [draft, setDraft] = useState(null);
   const [matrixError, setMatrixError] = useState('');
   const [addBandMode, setAddBandMode] = useState(false);
-  const [newBand, setNewBand] = useState(() =>
-    defaultNewAgeBand(initialSaved.ageBands, initialSaved.coverageColumns)
-  );
+  const [newBand, setNewBand] = useState(() => defaultNewAgeBand([], []));
   const [confirmDeleteBand, setConfirmDeleteBand] = useState(null);
   const [confirmDeleteColumn, setConfirmDeleteColumn] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -50,22 +90,18 @@ export default function PremiumMatrixSection() {
   const [bandDraft, setBandDraft] = useState(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const [manageCoveragesOpen, setManageCoveragesOpen] = useState(false);
-  const nextBandId = useRef(initialSaved.ageBands.length + 1);
-  const nextColId = useRef(Math.max(0, ...initialSaved.coverageColumns.map((c) => c.id)) + 1);
+  const nextBandId = useRef(1);
+  const nextColId = useRef(1);
 
-  const matrix = editing ? draft : saved;
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['premiumMatrix'],
+    queryFn: getPremiumMatrix,
+  });
+
+  const apiMatrix = data || { coverageColumns: [], ageBands: [] };
+  const matrix = editing && draft ? draft : apiMatrix;
   const { coverageColumns, ageBands } = matrix;
-  const dirty = editing && !premiumMatricesEqual(draft, saved);
-
-  useEffect(() => {
-    onDataChange?.(saved);
-  }, [saved, onDataChange]);
-
-  useEffect(() => {
-    if (!loadPremiumMatrixFromStorage()) {
-      savePremiumMatrixToStorage(initialSaved);
-    }
-  }, [initialSaved]);
+  const dirty = editing && draft && !premiumMatricesEqual(draft, apiMatrix);
 
   useEffect(() => {
     if (!editing) return;
@@ -93,13 +129,13 @@ export default function PremiumMatrixSection() {
   };
 
   const startEdit = () => {
-    setDraft(clonePremiumMatrix(saved));
+    setDraft(clonePremiumMatrix(apiMatrix));
     setMatrixError('');
     setEditing(true);
   };
 
   const discardEdit = () => {
-    setDraft(clonePremiumMatrix(saved));
+    setDraft(null);
     setEditing(false);
     setAddBandMode(false);
     setEditingBandId(null);
@@ -122,16 +158,12 @@ export default function PremiumMatrixSection() {
       setMatrixError(err);
       return;
     }
-    const next = clonePremiumMatrix(draft);
-    setSaved(next);
-    savePremiumMatrixToStorage(next);
     setEditing(false);
     setAddBandMode(false);
     setEditingBandId(null);
     setBandDraft(null);
     setMatrixError('');
     setSavedFlash(true);
-    onSaved?.();
     showToast?.('Saved: premium matrix');
     setTimeout(() => setSavedFlash(false), 2500);
   };
@@ -212,7 +244,8 @@ export default function PremiumMatrixSection() {
     const next = {
       coverageColumns: coverageColumns.filter((c) => c.id !== colId),
       ageBands: ageBands.map((b) => {
-        const { [colId]: _removed, ...premiums } = b.premiums ?? {};
+        const premiums = { ...b.premiums };
+        delete premiums[colId];
         return { ...b, premiums };
       }),
     };
@@ -259,7 +292,7 @@ export default function PremiumMatrixSection() {
 
   const openImport = () => {
     if (!editing) startEdit();
-    setImportText(premiumMatrixCsvTemplate(editing ? draft : saved));
+    setImportText(premiumMatrixCsvTemplate(editing && draft ? draft : apiMatrix));
     setImportError('');
     setImportOpen(true);
   };
@@ -281,6 +314,45 @@ export default function PremiumMatrixSection() {
     setImportOpen(false);
     showToast?.('Premium matrix imported — save to apply');
   };
+
+  if (isLoading) {
+    return (
+      <SectionCard
+        id="section-premium"
+        icon={FileSpreadsheet}
+        title="Premium matrix"
+        subtitle="Loading premium matrix..."
+      >
+        <p className="text-sm text-muted-foreground">
+          Please wait while we load the premium matrix.
+        </p>
+      </SectionCard>
+    );
+  }
+
+  if (isError) {
+    return (
+      <SectionCard
+        id="section-premium"
+        icon={FileSpreadsheet}
+        title="Premium matrix"
+        subtitle="Failed to load premium matrix"
+      >
+        <div className="flex flex-col items-center justify-center py-10 gap-2">
+          <p className="text-sm text-destructive">
+            {error?.message || 'Failed to load premium matrix.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      </SectionCard>
+    );
+  }
 
   return (
     <>
@@ -429,7 +501,7 @@ export default function PremiumMatrixSection() {
                   >
                     <td className="sticky left-0 z-[1] bg-card group-hover:bg-muted/15 px-3 py-2.5 border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                       <AgeBandCell
-                        band={rowActive && bandDraft ? bandDraft : band}
+                        band={rowActive && bandDraft ? { ...band, ...bandDraft } : band}
                         editing={rowActive}
                         readOnly={!editing}
                         dimmed={rowDimmed}

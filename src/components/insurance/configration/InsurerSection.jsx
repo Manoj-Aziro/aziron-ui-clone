@@ -65,7 +65,7 @@ async function fetchInsurerDetailsSec() {
 
   const [activePolicy] = policies.filter((policy) => policy.is_active);
 
-  console.log('Active policy data:', activePolicy);
+  // console.log('Active policy data:', activePolicy);
   return data;
 }
 

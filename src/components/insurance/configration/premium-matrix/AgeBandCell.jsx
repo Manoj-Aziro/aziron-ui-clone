@@ -4,14 +4,14 @@ import { cn } from '@/lib/utils';
 
 export default function AgeBandCell({
   band,
-  editing,
-  readOnly,
-  dimmed,
-  onStartEdit,
-  onCancel,
-  onSave,
-  onChange,
-  onDoubleClick,
+  editing = false,
+  readOnly = false,
+  dimmed = false,
+  onStartEdit = () => { },
+  onCancel = () => { },
+  onSave = () => { },
+  onChange = () => { },
+  onDoubleClick = () => { },
 }) {
   if (editing) {
     return (
