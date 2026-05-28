@@ -1,4 +1,3 @@
-
 const SECTION_NAV = [
   { id: 'section-insurer', label: 'Insurer & contacts' },
   { id: 'section-default-coverage', label: 'Default coverage' },
@@ -6,6 +5,13 @@ const SECTION_NAV = [
   { id: 'section-windows', label: 'Enrollment windows' },
   { id: 'section-documents', label: 'Supporting documents' },
 ];
+
+function scrollToSection(id) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
 
 export default function SectionJumpNav() {
   return (
@@ -16,12 +22,13 @@ export default function SectionJumpNav() {
       <ul className="flex flex-wrap gap-2">
         {SECTION_NAV.map(({ id, label }) => (
           <li key={id}>
-            <a
-              href={`#${id}`}
+            <button
+              type="button"
+              onClick={() => scrollToSection(id)}
               className="inline-flex h-8 items-center px-3 rounded-full text-xs font-medium text-muted-foreground border border-border hover:bg-muted hover:text-foreground transition-colors"
             >
               {label}
-            </a>
+            </button>
           </li>
         ))}
       </ul>

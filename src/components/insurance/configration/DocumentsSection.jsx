@@ -70,6 +70,7 @@ export function DocumentsSection() {
 
   return (
     <SectionCard
+      id="section-documents"
       icon={Upload}
       title="Supporting Documents"
       subtitle="Policy documents, SLAs, enrollment forms, and claims guides"

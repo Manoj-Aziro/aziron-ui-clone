@@ -357,7 +357,7 @@ export function coverageColumnsSummary(columns) {
 
 export const DISCARD_CHANGES_DIALOG = {
   title: 'Discard unsaved changes?',
-  message: 'You have unsaved edits. If you leave now, your changes will be lost.',
-  confirmLabel: 'Discard changes',
-  cancelLabel: 'Keep editing',
+  description: 'You have unsaved edits. If you leave now, your changes will be lost.',
+  confirmText: 'Discard changes',
+  cancelText: 'Keep editing',
 };

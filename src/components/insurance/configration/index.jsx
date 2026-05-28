@@ -56,7 +56,9 @@ export default function InsuranceConfigPage() {
         <div className="space-y-5">
           <InsurerSection />
 
-          <DefaultCoverageSection />
+          <div id="section-default-coverage" className="scroll-mt-24">
+            <DefaultCoverageSection />
+          </div>
 
           <PremiumMatrixSection />
 

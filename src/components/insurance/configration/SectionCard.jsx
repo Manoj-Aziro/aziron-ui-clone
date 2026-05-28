@@ -3,9 +3,9 @@ import Flex from '@/components/ui/flex';
 import Text from '@/components/ui/text';
 import { Title } from '@/components/ui/title';
 
-export function SectionCard({ icon: Icon, title, subtitle, children, action }) {
+export function SectionCard({ id, icon: Icon, title, subtitle, children, action }) {
   return (
-    <Card hoverable={false} className="rounded-2xl overflow-hidden">
+    <Card id={id} hoverable={false} className="rounded-2xl overflow-hidden scroll-mt-24">
       <Flex className="items-center justify-between px-6 py-4 border-b border-border">
         <Flex className="items-center gap-3 min-w-0">
           <div className="size-9 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">

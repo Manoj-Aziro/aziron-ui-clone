@@ -22,7 +22,6 @@ import {
 import { DatePicker } from '@/components/invoice/DatePicker';
 import { InsurerStatusChips } from './InsurerStatusChips';
 import { SectionCard } from './SectionCard';
-import { fetchInsurerDetails, updateInsurerDetails } from './api';
 import InsurerSectionActions from './InsurerSectionActions';
 import Text from '@/components/ui/text';
 import apiClient from '@/lib/apiClient';
@@ -46,6 +45,16 @@ function formatDate(date) {
   return `${year}-${month}-${day}`;
 }
 
+function normalizeDateString(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 const POLICY_TYPE_OPTIONS = [
   { value: 'group', label: 'Group Mediclaim' },
   { value: 'individual', label: 'Individual' },
@@ -65,8 +74,7 @@ async function fetchInsurerDetailsSec() {
 
   const [activePolicy] = policies.filter((policy) => policy.is_active);
 
-  // console.log('Active policy data:', activePolicy);
-  return data;
+  return activePolicy;
 }
 
 export function InsurerSection() {
@@ -77,8 +85,8 @@ export function InsurerSection() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: INSURER_QUERY_KEY,
     queryFn: () => {
-      fetchInsurerDetailsSec();
-      return fetchInsurerDetails();
+      return fetchInsurerDetailsSec();
+      // return fetchInsurerDetails();
     },
   });
 
@@ -88,12 +96,20 @@ export function InsurerSection() {
 
   useEffect(() => {
     if (data) {
-      form.reset(data);
+      form.reset({
+        ...data,
+        effective_date: normalizeDateString(data.effective_date),
+        expiry_date: normalizeDateString(data.expiry_date),
+      });
     }
   }, [data, form]);
 
   const mutation = useMutation({
-    mutationFn: updateInsurerDetails,
+    mutationFn: async (payload) => {
+      const { policyId, ...body } = payload;
+      const { data: responseData } = await apiClient.put(`${ACTIVE_POLICY}/${policyId}`, body);
+      return responseData;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: INSURER_QUERY_KEY });
       setEditing(false);
@@ -103,7 +119,19 @@ export function InsurerSection() {
   });
 
   const handleSave = (values) => {
-    mutation.mutate(values);
+    if (!data?.id) return;
+
+    const payload = {
+      policyId: data.id,
+      name: values.name,
+      policy_number: values.policy_number,
+      contact_person: values.contact_person,
+      contact_email: values.contact_email,
+      expiry_date: normalizeDateString(values.expiry_date),
+      is_active: data.is_active,
+    };
+
+    mutation.mutate(payload);
   };
 
   const handleCancelEdit = () => {
@@ -125,6 +153,7 @@ export function InsurerSection() {
 
   return (
     <SectionCard
+      id="section-insurer"
       icon={Building2}
       title="Health Insurer Details"
       subtitle="Provide details of your health insurance provider and policy"
@@ -173,6 +202,7 @@ export function InsurerSection() {
                     <FormLabel className="text-[12px]">
                       Insurer Name <span className="text-destructive">*</span>
                     </FormLabel>
+
                     <FormControl>
                       {isLoading ? (
                         <Skeleton className={SKELETON_CSS} />
@@ -191,7 +221,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="policyNumber"
+                name="policy_number"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Policy Number *</FormLabel>
@@ -213,7 +243,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="effectiveDate"
+                name="effective_date"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Policy Effective Date *</FormLabel>
@@ -236,7 +266,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="expiryDate"
+                name="expiry_date"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Policy Expiry Date *</FormLabel>
@@ -259,6 +289,7 @@ export function InsurerSection() {
             </fieldset>
 
             {data && !editing && <InsurerStatusChips data={data} />}
+
             <fieldset className="grid md:grid-cols-3 gap-4">
               <section className="md:col-span-3">
                 <legend>Insurer contact</legend>
@@ -267,7 +298,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactPerson"
+                name="contact_person"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Insurer contact name</FormLabel>
@@ -289,7 +320,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactEmail"
+                name="contact_email"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Insurer contact Email</FormLabel>
@@ -312,7 +343,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactPhone"
+                name="contact_phone"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Insurer Contact Phone</FormLabel>
@@ -341,7 +372,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactPerson"
+                name="contact_person"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>HR contact name</FormLabel>
@@ -363,7 +394,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactEmail"
+                name="contact_email"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>HR contact email</FormLabel>
@@ -386,7 +417,7 @@ export function InsurerSection() {
 
               <FormField
                 control={form.control}
-                name="contactPhone"
+                name="contact_phone"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>HR contact Phone</FormLabel>

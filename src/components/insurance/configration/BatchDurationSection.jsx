@@ -75,6 +75,7 @@ export function BatchDurationSection() {
 
   return (
     <SectionCard
+      id="section-windows"
       icon={Clock}
       title="Enrollment windows"
       subtitle="How long employees have to enroll each period, and when reminders go out"
