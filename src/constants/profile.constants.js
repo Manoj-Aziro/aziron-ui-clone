@@ -110,7 +110,7 @@ export const PROFILE_HEADER_GRADIENT =
   'linear-gradient(90deg, var(--chart-5) 0%, var(--primary) 52%, var(--chart-4) 100%)';
 
 export const INSURANCE_HERO_GRADIENT =
-  'linear-gradient(127.24deg, var(--primary) 0%, var(--chart-4) 100%)';
+  'linear-gradient(142deg, #2f5bff 0%, #6f63cf 48%, #e1282f 100%)';
 
 export const GLASS_BORDER = 'rgba(255,255,255,0.24)';
 export const GLASS_BG = 'rgba(255,255,255,0.14)';

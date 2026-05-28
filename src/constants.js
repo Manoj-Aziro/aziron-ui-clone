@@ -84,6 +84,16 @@ export const API_ENDPOINTS = {
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
   },
+  GMI: {
+    ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
+    ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
+    ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
+    ENROLLMENT_SUBMIT: '/api/v1/gmi/enrollment/submit',
+    PREMIUM_CALCULATE: '/api/v1/gmi/premiums/calculate',
+    PENDING_ENROLLMENT: '/api/v1/gmi/user/pending_enrollment',
+    USER_DETAILS: '/api/v1/gmi/user/details',
+  },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,

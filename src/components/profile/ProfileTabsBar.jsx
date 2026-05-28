@@ -3,7 +3,12 @@ import { Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-export default function ProfileTabsBar({ isInsurance, t, onSettingsClick }) {
+export default function ProfileTabsBar({
+  isInsurance,
+  t,
+  onSettingsClick,
+  showInsuranceTab = true,
+}) {
   return (
     <div className="relative z-10 flex w-full items-center justify-between border-b border-border bg-card">
       <div
@@ -20,12 +25,14 @@ export default function ProfileTabsBar({ isInsurance, t, onSettingsClick }) {
           >
             {t('profile:tabs.overview', 'Overview')}
           </TabsTrigger>
-          <TabsTrigger
-            value="insurance"
-            className="relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
-          >
-            {t('profile:tabs.insurance', 'Insurance')}
-          </TabsTrigger>
+          {showInsuranceTab ? (
+            <TabsTrigger
+              value="insurance"
+              className="relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
+            >
+              {t('profile:tabs.insurance', 'Insurance')}
+            </TabsTrigger>
+          ) : null}
         </TabsList>
 
         <Button

@@ -19,6 +19,11 @@ export async function fetchProfileOverview(userId) {
   return response?.data ?? response;
 }
 
+export async function fetchGmiUserDetails() {
+  const response = await apiClient.get(API_ENDPOINTS.GMI.USER_DETAILS);
+  return response?.data ?? response;
+}
+
 export async function fetchProfileActivity(userId) {
   if (!userId) {
     throw new Error('Missing user id');
@@ -28,4 +33,9 @@ export async function fetchProfileActivity(userId) {
   return response?.data ?? response;
 }
 
-export default { fetchUserProfile, fetchProfileOverview, fetchProfileActivity };
+export default {
+  fetchUserProfile,
+  fetchProfileOverview,
+  fetchGmiUserDetails,
+  fetchProfileActivity,
+};
