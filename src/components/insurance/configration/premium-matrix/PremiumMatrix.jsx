@@ -7,7 +7,6 @@ import {
   DEFAULT_PREMIUM_MATRIX,
   defaultNewAgeBand,
   DISCARD_CHANGES_DIALOG,
-  formatMatrixPremiumInr,
   loadPremiumMatrixFromStorage,
   nextCoverageLakh,
   parsePremiumMatrixCsv,
@@ -26,6 +25,7 @@ import CoverageColumnsBar from './CoverageColumnsBar';
 import AgeBandCell from './AgeBandCell';
 import MatrixPremiumInput from './MatrixPremiumInput';
 import MatrixNumInput from './MatrixNumInput';
+import PremiumCell from './PremiumCell';
 
 const showToast = () => console.log('Toast: action successful');
 const onDataChange = () => DEFAULT_PREMIUM_MATRIX;
@@ -52,7 +52,6 @@ export default function PremiumMatrixSection() {
   const [manageCoveragesOpen, setManageCoveragesOpen] = useState(false);
   const nextBandId = useRef(initialSaved.ageBands.length + 1);
   const nextColId = useRef(Math.max(0, ...initialSaved.coverageColumns.map((c) => c.id)) + 1);
-  const premiumFocusRefs = useRef({});
 
   const matrix = editing ? draft : saved;
   const { coverageColumns, ageBands } = matrix;
@@ -163,14 +162,6 @@ export default function PremiumMatrixSection() {
     setDraftMatrix(next);
     setMatrixError('');
     showToast?.('Sum insured updated');
-  };
-
-  const focusPremiumBelow = (bandId, colId) => {
-    const bandIdx = ageBands.findIndex((b) => b.id === bandId);
-    if (bandIdx < 0 || bandIdx >= ageBands.length - 1) return;
-    const nextBand = ageBands[bandIdx + 1];
-    const key = `${nextBand.id}-${colId}`;
-    premiumFocusRefs.current[key]?.focus();
   };
 
   const addCoverageColumn = () => {
@@ -379,7 +370,7 @@ export default function PremiumMatrixSection() {
             <colgroup>
               <col className="w-[9.5rem]" />
               {coverageColumns.map((col) => (
-                <col key={col.id} className="min-w-[5.5rem]" />
+                <col key={col.id} className="min-w-[9rem]" />
               ))}
               <col className="w-10" />
             </colgroup>
@@ -464,21 +455,13 @@ export default function PremiumMatrixSection() {
                         key={col.id}
                         className={cn('px-3 py-2.5', colIdx % 2 === 1 && 'bg-muted/10')}
                       >
-                        {editing ? (
-                          <MatrixPremiumInput
-                            ref={(el) => {
-                              premiumFocusRefs.current[`${band.id}-${col.id}`] = el;
-                            }}
-                            value={band.premiums?.[col.id] ?? ''}
-                            onChange={(v) => updatePremium(band.id, col.id, v)}
-                            onEnterDown={() => focusPremiumBelow(band.id, col.id)}
-                            ariaLabel={`Premium for ages ${band.ageFrom}–${band.ageTo}, ${coverageColumnLabel(col.lakh)}`}
-                          />
-                        ) : (
-                          <p className="text-xs text-right tabular-nums text-foreground pr-1">
-                            {formatMatrixPremiumInr(band.premiums?.[col.id]) || '—'}
-                          </p>
-                        )}
+                        <PremiumCell
+                          key={`${band.id}-${col.id}-${editing}`}
+                          value={band.premiums?.[col.id]}
+                          readOnly={!editing}
+                          onSave={(v) => updatePremium(band.id, col.id, v)}
+                          ariaLabel={`Premium for ages ${band.ageFrom}–${band.ageTo}, ${coverageColumnLabel(col.lakh)}`}
+                        />
                       </td>
                     ))}
                     <td className="px-2 py-2.5 text-right">
