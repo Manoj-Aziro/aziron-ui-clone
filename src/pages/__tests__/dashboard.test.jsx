@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   getDiscoveryModels: vi.fn(),
   getDiscoveryTools: vi.fn(),
   getVectorDatabases: vi.fn(),
+  getVectorDatabaseCollections: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
@@ -92,6 +93,7 @@ vi.mock('@/services/apiService', () => ({
   getDiscoveryModels: (...args) => mocks.getDiscoveryModels(...args),
   getDiscoveryTools: (...args) => mocks.getDiscoveryTools(...args),
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
+  getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -145,6 +147,9 @@ describe('Dashboard page', () => {
     });
     mocks.getVectorDatabases.mockResolvedValue({ data: { data: [] } });
     mocks.getDiscoveryTools.mockResolvedValue({ data: { data: [] } });
+    mocks.getVectorDatabaseCollections.mockResolvedValue({
+      data: { collections: [] },
+    });
 
     mocks.createConversationId.mockReturnValue('generated-conv');
     mocks.normalizeModelSections.mockReturnValue([{ provider: 'openai', models: ['gpt'] }]);
@@ -270,6 +275,84 @@ describe('Dashboard page', () => {
       expect(mocks.toastInfo).toHaveBeenCalledWith('retryingMessage');
       expect(mocks.toastSuccess).toHaveBeenCalledWith('shareFunctionalityComingSoon');
     });
+  });
+
+  it('selects a database, fetches its collections, and includes them in the send payload', async () => {
+    mocks.normalizeDatabaseOptions.mockReturnValue([
+      { id: 'db-1', name: 'Primary DB', collections: [{ id: 'col-embedded' }] },
+    ]);
+    mocks.getVectorDatabaseCollections.mockResolvedValue({
+      data: { collections: [{ id: 'col-1' }, { id: 'col-2' }] },
+    });
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    // Select a database — triggers embedded seed + async fetch
+    await mocks.landingProps.onSelectDatabase('db-1');
+
+    await waitFor(() => {
+      expect(mocks.getVectorDatabaseCollections).toHaveBeenCalledWith('db-1');
+    });
+
+    // Submit a message after database selection
+    await mocks.landingProps.onSubmit('check pods');
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        databaseId: 'db-1',
+        vectordbCollections: ['col-1', 'col-2'],
+      })
+    );
+  });
+
+  it('discards stale collection responses when database is switched rapidly', async () => {
+    mocks.normalizeDatabaseOptions.mockReturnValue([
+      { id: 'db-1', name: 'DB One', collections: [] },
+      { id: 'db-2', name: 'DB Two', collections: [] },
+    ]);
+
+    let resolveDb1;
+    // db-1 fetch hangs until we manually resolve it
+    mocks.getVectorDatabaseCollections.mockImplementationOnce(
+      () => new Promise((res) => { resolveDb1 = res; })
+    );
+    // db-2 fetch resolves immediately
+    mocks.getVectorDatabaseCollections.mockResolvedValueOnce({
+      data: { collections: [{ id: 'col-db2' }] },
+    });
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    // Select db-1 (hangs), then immediately switch to db-2
+    mocks.landingProps.onSelectDatabase('db-1');
+    await mocks.landingProps.onSelectDatabase('db-2');
+
+    await waitFor(() => {
+      expect(mocks.getVectorDatabaseCollections).toHaveBeenCalledWith('db-2');
+    });
+
+    // Now let the stale db-1 response arrive
+    resolveDb1({ data: { collections: [{ id: 'col-db1' }] } });
+
+    await mocks.landingProps.onSubmit('check pods');
+
+    // The payload must reflect db-2's collections, not the stale db-1 result
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        databaseId: 'db-2',
+        vectordbCollections: ['col-db2'],
+      })
+    );
   });
 
   it('surfaces voice errors via toast', async () => {

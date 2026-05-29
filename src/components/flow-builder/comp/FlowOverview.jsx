@@ -206,7 +206,6 @@ export default function FlowOverview() {
   /* ---------------------------------------------------------------------- */
   /* Null-safe flow normalization                                           */
   /* ---------------------------------------------------------------------- */
-
   const safeFlow = flow ?? {
     status: 'idle',
     steps: [],
@@ -430,8 +429,9 @@ export default function FlowOverview() {
 
                 <div>
                   <p className="text-xs text-slate-400">Last Run</p>
-
-                  <p className="text-xs font-medium">{getTimeAgo(safeFlow.lastRun) || 'Never'}</p>
+                  <p className="text-xs font-medium">
+                    {safeFlow?.lastRun ? getTimeAgo(safeFlow.lastRun) : 'Never'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -592,8 +592,9 @@ export default function FlowOverview() {
 
             <div>
               <p className="text-xs text-slate-400">Last Run</p>
-
-              <p className="text-xs font-medium">{getTimeAgo(safeFlow.lastRun) || 'Never'}</p>
+              <p className="text-xs font-medium">
+                {safeFlow?.lastRun ? getTimeAgo(safeFlow.lastRun) : 'Never'}
+              </p>
             </div>
           </div>
         </div>

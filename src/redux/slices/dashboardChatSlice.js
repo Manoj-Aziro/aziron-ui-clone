@@ -394,6 +394,7 @@ export const sendDashboardMessage = createAsyncThunk(
       provider,
       model,
       databaseId = '',
+      vectordbCollections = [],
       toolCategories = [],
       allowedTools = [],
       webSearchEnabled = false,
@@ -482,7 +483,7 @@ export const sendDashboardMessage = createAsyncThunk(
         web_search_enabled: Boolean(webSearchEnabled),
       },
       database_id: databaseIdValue,
-      vectordb_collections: [],
+      vectordb_collections: Array.isArray(vectordbCollections) ? vectordbCollections : [],
     };
 
     if (normalizedAllowedTools.length > 0) {

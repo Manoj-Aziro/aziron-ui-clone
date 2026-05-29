@@ -58,6 +58,7 @@ export const API_ENDPOINTS = {
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
+    STOP: (executionId) => `/api/v1/executions/${executionId}/stop`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -68,6 +69,7 @@ export const API_ENDPOINTS = {
   },
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
+    COLLECTIONS: (dbId) => `/api/v1/vectordb/${dbId}/collections`,
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
