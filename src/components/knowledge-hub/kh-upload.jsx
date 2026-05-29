@@ -18,8 +18,9 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { initDB } from './utils';
 import { uploadFiles } from './utils/form-utils';
 import apiClient from '@/lib/apiClient';
-import { toggleModal } from '@/redux/slices/kHubSlice';
+import { toggleModal, setCloudConnections, setTabValue } from '@/redux/slices/kHubSlice';
 import { queryClient } from '@/lib/queryUtils';
+import { toast } from 'sonner';
 import {
   DB_NAME,
   DEFAULT_CHUNK_OVERLAP,
@@ -42,6 +43,23 @@ export function KHubUpload() {
   } = useSelector((state) => state.kHub);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleCloudIconClick = async (alt) => {
+    if (alt !== 'OneDrive') return;
+    try {
+      const res = await apiClient.get('/api/v1/app-connections');
+      const msConns = (res.data?.connections || []).filter((c) => c.provider === 'microsoft');
+      if (msConns.length > 0) {
+        dispatch(setCloudConnections(msConns));
+        dispatch(setTabValue('cloud-connections'));
+      } else {
+        const authRes = await apiClient.post('/api/v1/app-connections/microsoft/start');
+        window.location.href = authRes.data.auth_url;
+      }
+    } catch {
+      toast.error('Failed to connect to OneDrive');
+    }
+  };
 
   // Show name and description fields when editing a hub with no collections or no table data
   // This covers both: initially empty hubs and hubs where all collections were deleted
@@ -196,8 +214,12 @@ export function KHubUpload() {
                 type="button"
                 variant="outline"
                 className={cn(
-                  'bg-transparent size-20 lg:size-28 md:flex-[0_0_calc(33.33%-0.833rem)]'
+                  'bg-transparent size-20 lg:size-28 md:flex-[0_0_calc(33.33%-0.833rem)]',
+                  service.alt !== 'OneDrive' && 'opacity-40 cursor-not-allowed'
                 )}
+                onClick={() => handleCloudIconClick(service.alt)}
+                disabled={service.alt !== 'OneDrive'}
+                title={service.alt === 'OneDrive' ? 'Connect OneDrive' : `${service.alt} — coming soon`}
               >
                 <img src={service.src} alt={service.alt} width={50} height={50} />
               </Button>

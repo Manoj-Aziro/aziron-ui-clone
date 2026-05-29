@@ -173,7 +173,7 @@ export function ProjectDocumentPreviewViewer({ upload, className }) {
         <iframe
           title={`Preview of ${upload.fileName}`}
           src={previewSrc}
-          className="min-h-[min(480px,55vh)] w-full flex-1 rounded-lg border border-border bg-background"
+          className="h-full min-h-0 w-full flex-1 rounded-lg border border-border bg-background"
         />
       </div>
     );

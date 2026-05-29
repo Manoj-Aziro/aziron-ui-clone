@@ -12,6 +12,7 @@ import {
   getVscodeCallbackUri,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import { joinBackendUrl } from '@/lib/backendUrl';
 
 const VS_CODE_REDIRECT_DELAY_MS = 800;
 const DASHBOARD_REDIRECT_DELAY_MS = 2000;
@@ -64,6 +65,24 @@ function AuthCallback() {
       toast.error('Authentication failed: No authorization code received');
       navigate('/login');
       return;
+    }
+
+    // Detect app-connection OAuth state (has provider field "p" encoded in base64 part before ".")
+    try {
+      const state = params.get('state');
+      const parts = state?.split('.');
+      if (parts?.length === 2) {
+        const decoded = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
+        if (decoded?.p) {
+          // App-connect flow — hand off to backend which will exchange code + redirect back
+          window.location.replace(
+            joinBackendUrl(`/api/v1/app-connections/${decoded.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`)
+          );
+          return;
+        }
+      }
+    } catch {
+      // Not an app-connect state; fall through to SSO login
     }
 
     // Mark as processed before dispatching to prevent race conditions

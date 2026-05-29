@@ -1,9 +1,9 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
+import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser, isInterviewAdminUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
@@ -59,6 +59,13 @@ const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/Proj
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
+
+// Interview Management Pages (Admin / az_ta_admin only)
+const InterviewDashboardPage = lazy(() => import('@/pages/interview/InterviewDashboard'));
+const RequisitionsPage = lazy(() => import('@/pages/interview/Requisitions'));
+const CandidatesPage = lazy(() => import('@/pages/interview/Candidates'));
+const ApplicationsPage = lazy(() => import('@/pages/interview/Applications'));
+const SessionsPage = lazy(() => import('@/pages/interview/Sessions'));
 
 const handleGlobalAppError = (error) => {
   recoverFromChunkLoadError(error).catch(() => {
@@ -122,6 +129,21 @@ function RequireInvoiceReportsAccess() {
   return <Outlet />;
 }
 
+function RequireInterviewAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isInterviewAdminUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -165,8 +187,41 @@ function RequireFeature({ featureKey }) {
 function AuthCallbackRedirect() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  // null = still checking, true = app-connect (redirecting to backend), false = normal SSO
+  const [appConnect, setAppConnect] = useState(null);
 
-  // Already logged in = skip login page entirely
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (code && state) {
+      try {
+        const parts = state.split('.');
+        if (parts.length === 2) {
+          const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+          const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+          const payload = JSON.parse(atob(padded));
+          if (payload?.p) {
+            // App-connect OAuth — hand off to backend to exchange code + save connection
+            setAppConnect(true);
+            const backendUrl = (import.meta.env?.VITE_BACKEND_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+            window.location.replace(
+              `${backendUrl}/api/v1/app-connections/${payload.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
+            );
+            return;
+          }
+        }
+      } catch {
+        // Not an app-connect state; fall through
+      }
+    }
+    setAppConnect(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Render nothing while detecting which flow this is
+  if (appConnect === null || appConnect === true) return null;
+
+  // Normal SSO flow
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -285,6 +340,20 @@ function App() {
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
                   <Route path="advance" element={<AdvancePaymentsPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Interview Management Routes (Admin / az_ta_admin only) */}
+            <Route element={<RequireInterviewAdmin />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="interview">
+                  <Route index element={<Navigate to="/interview/requisitions" replace />} />
+                  <Route path="dashboard" element={<InterviewDashboardPage />} />
+                  <Route path="requisitions" element={<RequisitionsPage />} />
+                  <Route path="candidates" element={<CandidatesPage />} />
+                  <Route path="applications" element={<ApplicationsPage />} />
+                  <Route path="sessions" element={<SessionsPage />} />
                 </Route>
               </Route>
             </Route>

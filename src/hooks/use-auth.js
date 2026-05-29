@@ -49,6 +49,12 @@ export function isArAdmin(user) {
   return getUserGroupAccessKeys(user).has('ar_admin');
 }
 
+export function isInterviewAdminUser(user) {
+  const isAdmin = isAdminUser(user);
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return isAdmin || groupAccessKeys.has('az_ta_admin');
+}
+
 export function isStakeholdersUser(user) {
   const groupAccessKeys = getUserGroupAccessKeys(user);
   return [...groupAccessKeys].some((accessKey) => STAKEHOLDERS_ACCESS_KEYS.has(accessKey));

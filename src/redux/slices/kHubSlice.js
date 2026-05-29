@@ -16,6 +16,7 @@ const initialState = {
   isInitialPage: false,
   resourcesData: [],
   tabValue: DEFAULT_TAB,
+  previousTab: null,
   resource: null,
   fileValidationError: null,
   isLoading: false,
@@ -23,28 +24,47 @@ const initialState = {
   selectionResetToken: 0,
   isFetchingFiles: false,
   fetchFilesError: null,
+
+  // ── Cloud storage (OneDrive) ─────────────────────────────────────────────
+  cloudConnections: [],        // AppConnection[] for provider=microsoft
+  selectedConnection: null,    // currently chosen AppConnection
+  cloudFiles: [],              // cloudstorage.Item[] from listing
+  selectedCloudItems: [],      // items selected for ingestion
+  isFetchingCloudFiles: false,
+  cloudFolderPath: '/',
+  cloudFolderItemId: '',
+  cloudFolderDriveId: '',      // remote drive ID for shared folder navigation
+  cloudFolderHistory: [],      // [{path, itemId, name, driveId}] breadcrumb stack
+  cloudLocation: 'my-drive',  // 'my-drive' | 'shared'
+
+  // ── Vectorization status per hub ─────────────────────────────────────────
+  // { [vectorDBId]: VectorFileMetadata[] }
+  fileStatusMap: {},
+  isFetchingFileStatuses: false,
+
+  // ── Document viewer ──────────────────────────────────────────────────────
+  viewerFile: null,            // VectorFileMetadata augmented with vector_db_id
+
 };
 
+// ── Async thunks ─────────────────────────────────────────────────────────────
+
 /**
- * Async thunk to fetch files from API and IndexedDB
- * Combines server-side collections with local IndexedDB files
+ * Fetches KHub files (collections) from API + IndexedDB — existing thunk, unchanged.
  */
 export const fetchKHubFiles = createAsyncThunk(
   'kHub/fetchFiles',
   async ({ resourceId, mode }, { rejectWithValue }) => {
     try {
-      // Skip if in ADD mode
       if (mode === FILE_UPLOAD_MODE.ADD) {
         return [];
       }
 
-      // Fetch API and IndexedDB data in parallel
       const [apiResponse, db] = await Promise.all([
         apiClient.get(`/api/v1/vectordb/${resourceId}/collections`),
         initDB(DB_NAME),
       ]);
 
-      // Format API data
       const formattedData = apiResponse.data.data.collections.map((e) => ({
         name: e?.name || 'N/A',
         size: e?.metadata?.file_size || null,
@@ -54,12 +74,10 @@ export const fetchKHubFiles = createAsyncThunk(
         isChecked: false,
       }));
 
-      // Get IndexedDB data (readonly transaction for better performance)
       const tx = db.transaction(STORE_NAME, 'readonly');
       const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
       await tx.done;
 
-      // Format IndexedDB data
       const serializedData = dataFromStore.map((e) => ({
         name: e?.name || 'N/A',
         size: e?.size || null,
@@ -68,7 +86,6 @@ export const fetchKHubFiles = createAsyncThunk(
         isChecked: false,
       }));
 
-      // Combine and return both datasets
       return [...formattedData, ...serializedData];
     } catch (error) {
       console.error('Failed to fetch KHub files:', error);
@@ -77,20 +94,91 @@ export const fetchKHubFiles = createAsyncThunk(
   }
 );
 
+/**
+ * Lists files/folders from an OneDrive connection.
+ * GET /api/v1/cloud-storage/{connectionId}/files?itemId=&path=&driveId=&location=
+ */
+export const fetchCloudFiles = createAsyncThunk(
+  'kHub/fetchCloudFiles',
+  async ({ connectionId, itemId = '', path = '/', driveId = '', location = '' }, { rejectWithValue }) => {
+    try {
+      const params = new URLSearchParams();
+      if (itemId) params.set('itemId', itemId);
+      if (path && path !== '/') params.set('path', path);
+      if (driveId) params.set('driveId', driveId);
+      if (location) params.set('location', location);
+      const res = await apiClient.get(
+        `/api/v1/cloud-storage/${connectionId}/files?${params.toString()}`
+      );
+      return res.data.items || [];
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.error || 'Failed to list OneDrive files');
+    }
+  }
+);
+
+/**
+ * Fetches vectorization status for all files in a knowledge hub.
+ * GET /api/v1/vectordb/{vectorDBId}/files
+ */
+export const fetchFileStatuses = createAsyncThunk(
+  'kHub/fetchFileStatuses',
+  async (vectorDBId, { rejectWithValue }) => {
+    try {
+      const res = await apiClient.get(`/api/v1/vectordb/${vectorDBId}/files`);
+      return { vectorDBId, files: res.data.files || [] };
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.error || 'Failed to fetch file statuses');
+    }
+  }
+);
+
+/**
+ * Sends selected OneDrive files to the knowledge hub for vectorization.
+ * POST /api/v1/vectordb/{vectorDBId}/ingest-from-cloud
+ */
+export const ingestCloudFiles = createAsyncThunk(
+  'kHub/ingestCloudFiles',
+  async ({ vectorDBId, connectionId, items, config = {} }, { rejectWithValue }) => {
+    try {
+      const res = await apiClient.post(`/api/v1/vectordb/${vectorDBId}/ingest-from-cloud`, {
+        connection_id: connectionId,
+        items: items.map((i) => ({
+          item_id: i.id,
+          name: i.name,
+          size: i.size,
+          mime_type: i.mime_type || i.mimeType || '',
+        })),
+        collection_strategy: config.collection_strategy || 'separate',
+        embedding_config: {
+          provider: config.embedding_provider || 'openai',
+          model: config.embedding_model || 'text-embedding-3-small',
+          chunk_size: config.chunk_size || 1000,
+          chunk_overlap: config.chunk_overlap || 200,
+        },
+      });
+      return res.data;
+    } catch (err) {
+      return rejectWithValue(err.response?.data?.error || 'Failed to ingest files');
+    }
+  }
+);
+
+// ── Slice ─────────────────────────────────────────────────────────────────────
+
 const kHubSlice = createSlice({
   name: 'kHub',
   initialState,
   reducers: {
+    // ── Existing actions ──────────────────────────────────────────────────
     addFilesFromFolders(state, action) {
       state.tableData = action.payload;
     },
     removeTableDataById(state, action) {
       const tableData = state.tableData.filter((obj) => action.payload !== obj.id);
-
       if (tableData.length === 0) {
         state.tabValue = DEFAULT_TAB;
       }
-
       state.tableData = tableData;
     },
     toggleCheckbox(state, action) {
@@ -100,12 +188,17 @@ const kHubSlice = createSlice({
       state.tableData = [];
     },
     toggleModal(state, action) {
-      // reset all the states on close of modal
       if (!action.payload) {
         state.tableData = [];
         removeDb(DB_NAME);
         state.resource = null;
         state.fileValidationError = null;
+        // Reset cloud state when modal closes
+        state.cloudFiles = [];
+        state.selectedCloudItems = [];
+        state.cloudFolderPath = '/';
+        state.cloudFolderItemId = '';
+        state.cloudFolderHistory = [];
       }
       state.isModalOpen = action.payload;
     },
@@ -116,6 +209,7 @@ const kHubSlice = createSlice({
       state.resourcesData = action.payload;
     },
     setTabValue(state, action) {
+      state.previousTab = state.tabValue;
       state.tabValue = action.payload;
     },
     setResource(state, action) {
@@ -133,30 +227,153 @@ const kHubSlice = createSlice({
     incrementSelectionResetToken(state) {
       state.selectionResetToken += 1;
     },
+
+    // ── Cloud storage actions ─────────────────────────────────────────────
+    setCloudConnections(state, action) {
+      state.cloudConnections = action.payload || [];
+    },
+    setSelectedConnection(state, action) {
+      state.selectedConnection = action.payload;
+      // Reset file list when connection changes
+      state.cloudFiles = [];
+      state.selectedCloudItems = [];
+      state.cloudFolderPath = '/';
+      state.cloudFolderItemId = '';
+      state.cloudFolderDriveId = '';
+      state.cloudFolderHistory = [];
+      state.cloudLocation = 'my-drive';
+    },
+    setCloudLocation(state, action) {
+      state.cloudLocation = action.payload;
+      state.cloudFiles = [];
+      state.cloudFolderPath = '/';
+      state.cloudFolderItemId = '';
+      state.cloudFolderDriveId = '';
+      state.cloudFolderHistory = [];
+    },
+    toggleCloudItemSelection(state, action) {
+      const item = action.payload;
+      const idx = state.selectedCloudItems.findIndex((i) => i.id === item.id);
+      if (idx >= 0) {
+        state.selectedCloudItems.splice(idx, 1);
+      } else {
+        state.selectedCloudItems.push(item);
+      }
+    },
+    setAllCloudItemsSelected(state, action) {
+      // action.payload: array of all selectable (non-folder) items on current page
+      state.selectedCloudItems = action.payload || [];
+    },
+    clearCloudItems(state) {
+      state.selectedCloudItems = [];
+    },
+    navigateCloudFolder(state, action) {
+      const { path, itemId, name, driveId = '' } = action.payload;
+      state.cloudFolderHistory.push({
+        path: state.cloudFolderPath,
+        itemId: state.cloudFolderItemId,
+        driveId: state.cloudFolderDriveId,
+        name: state.cloudFolderHistory.length === 0 ? 'Home' : name,
+      });
+      state.cloudFolderPath = path;
+      state.cloudFolderItemId = itemId;
+      state.cloudFolderDriveId = driveId;
+      state.cloudFiles = [];
+    },
+    navigateCloudFolderBack(state) {
+      const prev = state.cloudFolderHistory.pop();
+      if (prev) {
+        state.cloudFolderPath = prev.path;
+        state.cloudFolderItemId = prev.itemId;
+        state.cloudFolderDriveId = prev.driveId || '';
+        state.cloudFiles = [];
+      }
+    },
+    resetCloudNavigation(state) {
+      state.cloudFolderPath = '/';
+      state.cloudFolderItemId = '';
+      state.cloudFolderHistory = [];
+      state.cloudFiles = [];
+    },
+
+    // ── File status actions ───────────────────────────────────────────────
+    setFileStatusMap(state, action) {
+      const { vectorDBId, files } = action.payload;
+      state.fileStatusMap[vectorDBId] = files;
+    },
+    updateFileStatus(state, action) {
+      const { vectorDBId, fileId, status } = action.payload;
+      const files = state.fileStatusMap[vectorDBId];
+      if (files) {
+        const file = files.find((f) => f.id === fileId);
+        if (file) file.status = status;
+      }
+    },
+
+    // ── Document viewer actions ───────────────────────────────────────────
+    setViewerFile(state, action) {
+      state.viewerFile = action.payload;
+    },
+    clearViewerFile(state) {
+      state.viewerFile = null;
+    },
+
   },
-  extraReducers: (builder) => {  // ✅ CORRECT - at same level as reducers
+  extraReducers: (builder) => {
+    // fetchKHubFiles
     builder
-      // Handle fetchKHubFiles pending
       .addCase(fetchKHubFiles.pending, (state) => {
         state.isFetchingFiles = true;
         state.fetchFilesError = null;
       })
-      // Handle fetchKHubFiles fulfilled
       .addCase(fetchKHubFiles.fulfilled, (state, action) => {
         state.isFetchingFiles = false;
         state.tableData = action.payload;
         state.fetchFilesError = null;
       })
-      // Handle fetchKHubFiles rejected
       .addCase(fetchKHubFiles.rejected, (state, action) => {
         state.isFetchingFiles = false;
         state.fetchFilesError = action.payload;
         state.tableData = [];
       });
+
+    // fetchCloudFiles
+    builder
+      .addCase(fetchCloudFiles.pending, (state) => {
+        state.isFetchingCloudFiles = true;
+      })
+      .addCase(fetchCloudFiles.fulfilled, (state, action) => {
+        state.isFetchingCloudFiles = false;
+        state.cloudFiles = action.payload;
+      })
+      .addCase(fetchCloudFiles.rejected, (state) => {
+        state.isFetchingCloudFiles = false;
+        state.cloudFiles = [];
+      });
+
+    // fetchFileStatuses
+    builder
+      .addCase(fetchFileStatuses.pending, (state) => {
+        state.isFetchingFileStatuses = true;
+      })
+      .addCase(fetchFileStatuses.fulfilled, (state, action) => {
+        state.isFetchingFileStatuses = false;
+        const { vectorDBId, files } = action.payload;
+        state.fileStatusMap[vectorDBId] = files;
+      })
+      .addCase(fetchFileStatuses.rejected, (state) => {
+        state.isFetchingFileStatuses = false;
+      });
+
+    // ingestCloudFiles — reset cloud selection after successful ingest
+    builder.addCase(ingestCloudFiles.fulfilled, (state) => {
+      state.selectedCloudItems = [];
+    });
   },
 });
 
 export const {
+  // Existing
   addFilesFromFolders,
   removeTableDataById,
   toggleCheckbox,
@@ -170,6 +387,22 @@ export const {
   setIsLoading,
   setSelectedHubs,
   incrementSelectionResetToken,
+  // Cloud storage
+  setCloudConnections,
+  setSelectedConnection,
+  setCloudLocation,
+  toggleCloudItemSelection,
+  setAllCloudItemsSelected,
+  clearCloudItems,
+  navigateCloudFolder,
+  navigateCloudFolderBack,
+  resetCloudNavigation,
+  // File status
+  setFileStatusMap,
+  updateFileStatus,
+  // Document viewer
+  setViewerFile,
+  clearViewerFile,
 } = kHubSlice.actions;
 
 export default kHubSlice.reducer;

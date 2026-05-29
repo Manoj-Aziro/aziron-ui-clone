@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, Edit, Upload } from 'lucide-react';
+import { ArrowLeft, Edit, FileText, Loader2, Upload } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { ProjectTimeline } from '@/components/invoice/ProjectTimeline';
+import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
   toIsoDateStart,
@@ -46,6 +47,8 @@ import {
   toOptionalNumber,
   toTrimmedString,
 } from './shared/formValueTransforms';
+import { getValidAccessToken } from '@/lib/apiClient';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -238,7 +241,7 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
-const VALID_TABS = new Set(['details', 'timeline']);
+const VALID_TABS = new Set(['details', 'timeline', 'documents']);
 
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
@@ -261,6 +264,11 @@ export default function InvoiceProjectDetail() {
   const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
+
+  const [documents, setDocuments] = useState([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [docsError, setDocsError] = useState(null);
+  const [selectedDocId, setSelectedDocId] = useState(null);
 
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
@@ -288,6 +296,38 @@ export default function InvoiceProjectDetail() {
     },
     [syncTabToUrl]
   );
+
+  useEffect(() => {
+    if (activeTab !== 'documents' || !projectId) return;
+    let cancelled = false;
+    setDocsLoading(true);
+    setDocsError(null);
+    (async () => {
+      try {
+        const token = await getValidAccessToken();
+        const baseUrl = getBackendBaseUrl();
+        const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error ?? `Failed to load documents (${res.status})`);
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          setDocuments(Array.isArray(data) ? data : (data.documents ?? []));
+          setSelectedDocId((prev) => prev ?? data?.[0]?.id ?? data?.documents?.[0]?.id ?? null);
+        }
+      } catch (err) {
+        if (!cancelled) setDocsError(err.message);
+      } finally {
+        if (!cancelled) setDocsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, projectId]);
 
   useEffect(() => {
     const id = String(projectId ?? '').trim();
@@ -477,6 +517,7 @@ export default function InvoiceProjectDetail() {
         <TabsList>
           <TabsTrigger value="details">Project details</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="mt-4">
@@ -520,6 +561,109 @@ export default function InvoiceProjectDetail() {
             projectId={String(project?.id)}
             entries={generateMockTimelineEntries(project?.id)}
           />
+        </TabsContent>
+
+        <TabsContent value="documents" className="mt-4">
+          {docsLoading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-sm">Loading documents…</span>
+            </div>
+          ) : docsError ? (
+            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
+          ) : documents.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+              <FileText className="h-8 w-8" />
+              <p className="text-sm">No documents yet.</p>
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/invoice-projects/${projectId}/upload`}>Upload documents</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="grid h-[calc(100svh-20rem)] grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+              {/* Document list */}
+              <div className="flex flex-col gap-1 rounded-lg border border-border p-2 overflow-y-auto h-full min-h-0">
+                {documents.map((doc) => {
+                  const isSelected = doc.id === selectedDocId;
+                  const statusColors = {
+                    completed:
+                      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+                    extracting: 'bg-blue-100 text-blue-700',
+                    processing: 'bg-blue-100 text-blue-700',
+                    pending: 'bg-yellow-100 text-yellow-700',
+                    failed: 'bg-red-100 text-red-700',
+                  };
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => setSelectedDocId(doc.id)}
+                      className={`w-full text-left rounded-md px-3 py-2.5 transition-colors ${
+                        isSelected
+                          ? 'bg-primary/10 border border-primary/30'
+                          : 'hover:bg-muted/50 border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="text-xs font-medium text-foreground truncate">
+                          {doc.document_type ?? doc.documentType ?? 'Document'}
+                        </span>
+                        <span
+                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
+                            statusColors[doc.extraction_status ?? doc.extractionStatus] ??
+                            statusColors.pending
+                          }`}
+                        >
+                          {doc.extraction_status ?? doc.extractionStatus ?? 'pending'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {doc.file_name ?? doc.fileName ?? ''}
+                      </p>
+                      {doc.version && (
+                        <p className="text-[10px] text-muted-foreground mt-0.5">v{doc.version}</p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Document detail */}
+              <div className="overflow-y-auto h-full min-h-0">
+                {(() => {
+                  const doc = documents.find((d) => d.id === selectedDocId);
+                  if (!doc)
+                    return (
+                      <div className="py-8 text-center text-sm text-muted-foreground">
+                        Select a document to view details.
+                      </div>
+                    );
+                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+                  const isLoading = ['pending', 'extracting', 'processing'].includes(status);
+                  const fileInfo = {
+                    id: doc.id,
+                    projectId,
+                    documentType: doc.document_type ?? doc.documentType,
+                    fileName: doc.file_name ?? doc.fileName,
+                    fileSize: doc.file_size ?? doc.fileSize,
+                    mimeType: doc.mime_type ?? doc.mimeType,
+                    version: doc.version,
+                    azironCollectionId: doc.aziron_collection_id ?? doc.azironCollectionId,
+                    azironFileMetadataId: doc.aziron_file_metadata_id ?? doc.azironFileMetadataId,
+                    extractionStatus: status,
+                    createdAt: doc.created_at ?? doc.createdAt,
+                  };
+                  return (
+                    <DynamicMetadataViewer
+                      fileInfo={fileInfo}
+                      metadata={doc.extracted_metadata ?? doc.extractedMetadata ?? {}}
+                      loading={isLoading}
+                    />
+                  );
+                })()}
+              </div>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 

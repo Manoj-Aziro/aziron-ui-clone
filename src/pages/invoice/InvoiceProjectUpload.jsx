@@ -1,11 +1,14 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
-import { ArrowLeft, Upload, FileText, X, Check, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Upload, FileText, X, Check, Plus, Trash2, Loader2, RefreshCw } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
+import { getValidAccessToken } from '@/lib/apiClient';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
 import {
   Dialog,
   DialogContent,
@@ -22,7 +25,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ProjectDocumentPreviewViewer } from '@/components/invoice/ProjectDocumentPreviewViewer';
 import { saveFileToStorage, deleteFileFromStorage } from '@/lib/projectFileStorage';
 import { fetchProject } from '@/redux/slices/projectSlice';
@@ -131,18 +133,32 @@ export default function InvoiceProjectUpload() {
   const [stagingFile, setStagingFile] = useState(null);
   const [stagingError, setStagingError] = useState(null);
   const [showAddSlot, setShowAddSlot] = useState(true);
-  const [saveError, setSaveError] = useState(null);
   const [savedDocIds, setSavedDocIds] = useState(new Set());
+  // Per-upload: IDs currently being POSTed to the backend
+  const [savingIds, setSavingIds] = useState(new Set());
+  // Per-upload: IDs whose metadata the user has confirmed/reviewed
+  const [confirmedIds, setConfirmedIds] = useState(new Set());
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const [deletingIds, setDeletingIds] = useState(new Set());
   const fileInputRef = useRef(null);
 
   const activeUpload = uploads[activeIndex];
   const canPrev = activeIndex > 0;
   const canNext = activeIndex < uploads.length - 1;
-  const pendingUploadCount = uploads.filter((u) => !savedDocIds.has(u.id)).length;
-  const canSave = uploads.length > 0 && activeUpload;
+  // Unconfirmed: uploaded but user hasn't reviewed extraction yet
+  const pendingUploadCount = uploads.filter(
+    (u) => savedDocIds.has(u.id) && !confirmedIds.has(u.id) && !u.uploadError
+  ).length;
+  // All uploaded docs are confirmed (or failed) — safe to leave
+  const allConfirmed =
+    uploads.length > 0 &&
+    uploads.every(
+      (u) =>
+        confirmedIds.has(u.id) ||
+        u.uploadError ||
+        u.extractionStatus === 'failed'
+    );
 
   // Fetch project data on mount to handle hard refresh
   useEffect(() => {
@@ -192,6 +208,76 @@ export default function InvoiceProjectUpload() {
     };
   }, [uploads, savedDocIds]);
 
+  // ── Polling for extraction status ─────────────────────────────────────────
+  const pollRef = useRef(null);
+
+  const pollExtractionStatus = useCallback(async () => {
+    const pending = uploads.filter(
+      (u) => u.savedDocId && ['pending', 'extracting', 'processing'].includes(u.extractionStatus)
+    );
+    if (pending.length === 0) return;
+
+    let token;
+    try {
+      token = await getValidAccessToken();
+    } catch {
+      return;
+    }
+
+    const baseUrl = getBackendBaseUrl();
+
+    await Promise.all(
+      pending.map(async (u) => {
+        try {
+          const res = await fetch(
+            `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${u.savedDocId}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (!res.ok) return;
+          const json = await res.json();
+          const doc = json.data ?? json;
+          const newStatus = doc.extraction_status ?? u.extractionStatus;
+          const newMetadata = doc.extracted_metadata ?? {};
+
+          if (newStatus !== u.extractionStatus) {
+            setUploads((prev) =>
+              prev.map((item) =>
+                item.id === u.id
+                  ? {
+                      ...item,
+                      extractionStatus: newStatus,
+                      extractedMetadata: newMetadata,
+                      // capture extra doc fields for metadata viewer
+                      docVersion: doc.version,
+                      fileSize: doc.file_size,
+                      mimeType: doc.mime_type,
+                      azironCollectionId: doc.aziron_collection_id,
+                      azironFileMetadataId: doc.aziron_file_metadata_id,
+                      createdAt: doc.created_at,
+                    }
+                  : item
+              )
+            );
+          }
+        } catch {
+          // non-fatal
+        }
+      })
+    );
+  }, [uploads, projectId]);
+
+  useEffect(() => {
+    const hasPending = uploads.some(
+      (u) => u.savedDocId && ['pending', 'extracting', 'processing'].includes(u.extractionStatus)
+    );
+    if (hasPending) {
+      pollRef.current = setInterval(pollExtractionStatus, 3000);
+    } else {
+      clearInterval(pollRef.current);
+    }
+    return () => clearInterval(pollRef.current);
+  }, [uploads, pollExtractionStatus]);
+
   if (isLoadingProject) {
     return (
       <section className="flex min-h-[50vh] items-center justify-center px-4 py-6 lg:px-8">
@@ -239,34 +325,75 @@ export default function InvoiceProjectUpload() {
 
     setIsUploading(true);
 
-    const id = createUploadId();
+    const uploadId = createUploadId();
+    const capturedFile = stagingFile;
+    const capturedType = stagingType;
     const entry = {
-      id,
-      file: stagingFile,
-      fileName: stagingFile.name,
-      documentType: stagingType,
+      id: uploadId,
+      file: capturedFile,
+      fileName: capturedFile.name,
+      documentType: capturedType,
     };
 
-    // Save to IndexedDB for persistence
-    saveFileToStorage(id, stagingFile)
-      .then(() => {
-        const nextUploads = [...uploads, entry];
-        setUploads(nextUploads);
-        setActiveIndex(nextUploads.length - 1);
-        resetStaging();
-        setShowAddSlot(false);
-      })
-      .catch(() => {
-        // Non-fatal - file remains in memory
-        const nextUploads = [...uploads, entry];
-        setUploads(nextUploads);
-        setActiveIndex(nextUploads.length - 1);
-        resetStaging();
-        setShowAddSlot(false);
-      })
-      .finally(() => {
-        setIsUploading(false);
-      });
+    // Immediately start backend upload after staging commit
+    const startBackendUpload = () => {
+      setSavingIds((prev) => new Set([...prev, uploadId]));
+      (async () => {
+        try {
+          const token = await getValidAccessToken();
+          const baseUrl = getBackendBaseUrl();
+          const form = new FormData();
+          form.append('file', capturedFile, capturedFile.name);
+          form.append('document_type', capturedType);
+          const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            body: form,
+          });
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.error ?? `Upload failed (${res.status})`);
+          }
+          const json = await res.json();
+          const serverDocId = json.data?.id ?? null;
+          setUploads((prev) =>
+            prev.map((u) =>
+              u.id === uploadId
+                ? { ...u, savedDocId: serverDocId, extractionStatus: 'pending', extractedMetadata: {} }
+                : u
+            )
+          );
+          setSavedDocIds((prev) => new Set([...prev, uploadId]));
+          toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
+        } catch (err) {
+          setUploads((prev) =>
+            prev.map((u) =>
+              u.id === uploadId ? { ...u, uploadError: err.message } : u
+            )
+          );
+          toast.error(`Upload failed: ${err.message}`);
+        } finally {
+          setSavingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(uploadId);
+            return next;
+          });
+        }
+      })();
+    };
+
+    const afterStage = () => {
+      const nextUploads = [...uploads, entry];
+      setUploads(nextUploads);
+      setActiveIndex(nextUploads.length - 1);
+      resetStaging();
+      setShowAddSlot(false);
+      setIsUploading(false);
+      startBackendUpload();
+    };
+
+    // Save to IndexedDB for persistence (non-fatal if it fails)
+    saveFileToStorage(uploadId, capturedFile).then(afterStage).catch(afterStage);
   }
 
   function removeAt(index) {
@@ -288,67 +415,85 @@ export default function InvoiceProjectUpload() {
     navigate(`/invoice-projects/${project.id}`);
   }
 
-  function handleSaveDocument() {
-    setSaveError(null);
+  function handleConfirmDocument(upload) {
+    setConfirmedIds((prev) => new Set([...prev, upload.id]));
+    toast.success('Document confirmed.');
+  }
 
-    if (!uploads.length || !activeUpload) {
-      setSaveError('Upload at least one document before saving.');
-      return;
-    }
-
-    setIsSaving(true);
-
-    // Simulate async save operation
-    setTimeout(() => {
-      // TODO: Implement actual upload to backend
-      // For now, just mark as saved and show success
-      const docLabel = getProjectDocumentTypeLabel(activeUpload.documentType);
-      toast.success(`${docLabel} uploaded to ${project.name}`, {
-        description: `${activeUpload.fileName} saved successfully.`,
-      });
-
-      const nextSaved = new Set(savedDocIds);
-      nextSaved.add(activeUpload.id);
-      setSavedDocIds(nextSaved);
-
-      const remaining = uploads.filter((u) => !nextSaved.has(u.id));
-      if (remaining.length === 0) {
-        toast.success('All documents saved to this project.');
-        navigate(`/invoice-projects/${project.id}`, { replace: true });
-        return;
+  async function handleRetryExtraction(upload) {
+    if (!upload.savedDocId) return;
+    try {
+      const token = await getValidAccessToken();
+      const baseUrl = getBackendBaseUrl();
+      const res = await fetch(
+        `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/retry`,
+        { method: 'POST', headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? `Retry failed (${res.status})`);
       }
+      setUploads((prev) =>
+        prev.map((u) =>
+          u.id === upload.id ? { ...u, extractionStatus: 'pending' } : u
+        )
+      );
+    } catch (err) {
+      toast.error(err.message ?? 'Failed to retry extraction');
+    }
+  }
 
-      const idx = uploads.findIndex((u) => u.id === remaining[0].id);
-      if (idx >= 0) setActiveIndex(idx);
-
-      setIsSaving(false);
-    }, 500);
+  async function handleDeleteDocument(upload) {
+    if (!upload.savedDocId) return;
+    setDeletingIds((prev) => new Set([...prev, upload.id]));
+    try {
+      const token = await getValidAccessToken();
+      const baseUrl = getBackendBaseUrl();
+      const res = await fetch(
+        `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok && res.status !== 204) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? `Delete failed (${res.status})`);
+      }
+      setUploads((prev) => prev.filter((u) => u.id !== upload.id));
+      setSavedDocIds((prev) => {
+        const next = new Set(prev);
+        next.delete(upload.id);
+        return next;
+      });
+      deleteFileFromStorage(upload.id).catch(() => {});
+      toast.success(`${getProjectDocumentTypeLabel(upload.documentType)} deleted`);
+    } catch (err) {
+      toast.error(`Delete failed: ${err.message}`);
+    } finally {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(upload.id);
+        return next;
+      });
+    }
   }
 
   return (
-    <section className="space-y-6 px-4 py-6 lg:px-8">
-      <Button variant="ghost" onClick={() => navigate(`/invoice-projects/${project.id}`)}>
-        <ArrowLeft className="mr-2 h-4 w-4" />
-        Back to {project.name}
-      </Button>
-
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Upload document</h1>
-        <p className="text-sm text-muted-foreground">
-          Add documents to {project.name}. Select a document type and upload files.
-        </p>
+    <section className="flex h-full flex-col gap-4 overflow-hidden px-4 py-6 lg:px-8">
+      <div className="shrink-0">
+        <Button variant="ghost" onClick={() => navigate(`/invoice-projects/${project.id}`)}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to {project.name}
+        </Button>
+        <div className="mt-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Upload document</h1>
+          <p className="text-sm text-muted-foreground">
+            Add documents to {project.name}. Select a document type and upload files.
+          </p>
+        </div>
       </div>
 
-      {saveError && (
-        <Alert variant="destructive">
-          <AlertTitle>Cannot save</AlertTitle>
-          <AlertDescription>{saveError}</AlertDescription>
-        </Alert>
-      )}
-
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+      <div className="min-h-0 flex-1 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {/* Left Panel: Document Preview */}
-        <Card className="flex h-full min-h-[min(560px,70vh)] flex-col overflow-hidden lg:min-h-0">
+        <Card className="flex h-full flex-col overflow-hidden">
           <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border py-3">
             <CardTitle className="text-sm font-semibold">Document preview</CardTitle>
             {uploads.length > 0 && !showAddSlot && (
@@ -480,7 +625,14 @@ export default function InvoiceProjectUpload() {
                       </span>
                     </div>
 
-                    <div className="h-[min(480px,55vh)] min-w-0 overflow-y-auto">
+                    {(savedDocIds.has(activeUpload.id) || savingIds.has(activeUpload.id)) && (
+                      <UploadProgressBar
+                        status={activeUpload.extractionStatus}
+                        isSaving={savingIds.has(activeUpload.id)}
+                      />
+                    )}
+
+                    <div className="min-h-0 flex-1 overflow-hidden">
                       <ProjectDocumentPreviewViewer
                         key={activeUpload.id}
                         upload={activeUpload}
@@ -534,7 +686,7 @@ export default function InvoiceProjectUpload() {
         </Card>
 
         {/* Right Panel: Extracted Data */}
-        <Card className="flex h-full min-h-[min(560px,70vh)] flex-col overflow-hidden lg:min-h-0">
+        <Card className="flex h-full flex-col overflow-hidden">
           <CardHeader className="shrink-0 border-b border-border py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold">Extracted data</CardTitle>
@@ -545,20 +697,20 @@ export default function InvoiceProjectUpload() {
               )}
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Select a document type, choose a file, and click Upload on the left. Extracted fields
-              will appear here for review and editing. Use Add more files to upload additional
-              documents in this project.
+              Select a document type and file, then click Upload. Extraction begins immediately.
+              Review the extracted fields and click <strong>Confirm document</strong> when ready.
             </p>
           </CardHeader>
 
           <CardContent className="min-h-0 flex-1 overflow-y-auto p-4">
             {uploads.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                Select a document type, choose a file, and click Upload on the left. Extracted
-                fields will appear here for review and editing.
+                Select a document type, choose a file, and click Upload on the left. Extraction
+                starts immediately and results will appear here for review.
               </p>
             ) : (
               <div className="space-y-4">
+                {/* File card list */}
                 <div>
                   <p className="text-sm font-medium">Document information</p>
                   <div className="mt-2 space-y-2">
@@ -566,9 +718,10 @@ export default function InvoiceProjectUpload() {
                       <div
                         key={upload.id}
                         className={cn(
-                          'flex items-center justify-between rounded-md border p-2 text-sm',
+                          'flex cursor-pointer items-center justify-between rounded-md border p-2 text-sm',
                           idx === activeIndex ? 'border-primary bg-primary/5' : 'border-border'
                         )}
+                        onClick={() => setActiveIndex(idx)}
                       >
                         <div className="flex items-center gap-2">
                           <FileText className="h-4 w-4 text-muted-foreground" />
@@ -579,15 +732,122 @@ export default function InvoiceProjectUpload() {
                             </p>
                           </div>
                         </div>
-                        {savedDocIds.has(upload.id) && (
-                          <Badge variant="outline" className="text-xs">
-                            Saved
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-2">
+                          <ExtractionStatusBadge
+                            status={upload.extractionStatus}
+                            saved={savedDocIds.has(upload.id)}
+                            uploading={savingIds.has(upload.id)}
+                          />
+                          {confirmedIds.has(upload.id) && upload.extractionStatus === 'completed' && (
+                            <Check className="h-3.5 w-3.5 text-green-500" />
+                          )}
+                          {upload.extractionStatus === 'completed' && savedDocIds.has(upload.id) && (
+                            <button
+                              type="button"
+                              className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              disabled={deletingIds.has(upload.id)}
+                              onClick={(e) => { e.stopPropagation(); handleDeleteDocument(upload); }}
+                            >
+                              {deletingIds.has(upload.id) ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
+
+                {/* Active upload extraction panel */}
+                {activeUpload && (() => {
+                  const status = activeUpload.extractionStatus;
+                  const isSavedDoc = savedDocIds.has(activeUpload.id);
+
+                  if (!isSavedDoc) {
+                    // Currently uploading to backend
+                    if (savingIds.has(activeUpload.id)) {
+                      return (
+                        <div className="flex items-center gap-3 rounded-lg border border-border p-4 text-sm">
+                          <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                          <span>Uploading document to server…</span>
+                        </div>
+                      );
+                    }
+                    // Upload failed
+                    if (activeUpload.uploadError) {
+                      return (
+                        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+                          <p className="font-medium">Upload failed</p>
+                          <p className="mt-1 text-xs">{activeUpload.uploadError}</p>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }
+
+                  const fileInfo = {
+                    id: activeUpload.savedDocId,
+                    projectId,
+                    documentType: activeUpload.documentType,
+                    fileName: activeUpload.fileName,
+                    fileSize: activeUpload.fileSize,
+                    mimeType: activeUpload.mimeType,
+                    version: activeUpload.docVersion,
+                    azironCollectionId: activeUpload.azironCollectionId,
+                    azironFileMetadataId: activeUpload.azironFileMetadataId,
+                    extractionStatus: status,
+                    createdAt: activeUpload.createdAt,
+                  };
+
+                  if (['pending', 'extracting', 'processing'].includes(status)) {
+                    return (
+                      <DynamicMetadataViewer fileInfo={fileInfo} metadata={{}} loading={true} />
+                    );
+                  }
+
+                  if (status === 'failed') {
+                    return (
+                      <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+                        <p className="text-sm font-medium text-destructive">Extraction failed</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="self-start"
+                          onClick={() => handleRetryExtraction(activeUpload)}
+                        >
+                          <RefreshCw className="mr-2 h-4 w-4" />
+                          Retry extraction
+                        </Button>
+                      </div>
+                    );
+                  }
+
+                  if (status === 'completed') {
+                    return (
+                      <div className="flex flex-col gap-3">
+                        <DynamicMetadataViewer
+                          fileInfo={fileInfo}
+                          metadata={activeUpload.extractedMetadata ?? {}}
+                          loading={false}
+                        />
+                        {!confirmedIds.has(activeUpload.id) && (
+                          <div className="flex justify-end pt-2 border-t border-border">
+                            <Button type="button" onClick={() => handleConfirmDocument(activeUpload)}>
+                              <Check className="mr-2 h-4 w-4" />
+                              Confirm document
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return null;
+                })()}
               </div>
             )}
           </CardContent>
@@ -595,34 +855,27 @@ export default function InvoiceProjectUpload() {
       </div>
 
       <div className="shrink-0 border-t border-border pt-4">
-        <div className="flex flex-col gap-2">
-          {!canSave && uploads.length > 0 && (
-            <p className="text-xs text-muted-foreground">Upload a document before you can save.</p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button type="button" variant="outline" onClick={handleCancelClick}>
-              Cancel
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button type="button" variant="outline" onClick={handleCancelClick}>
+            Cancel
+          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {uploads.length > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {confirmedIds.size} of {uploads.length} confirmed
+              </span>
+            )}
+            <Button
+              type="button"
+              disabled={!allConfirmed}
+              onClick={() => {
+                toast.success('All documents saved to this project.');
+                navigate(`/invoice-projects/${project.id}`, { replace: true });
+              }}
+            >
+              <Check className="mr-2 h-4 w-4" />
+              Done
             </Button>
-            <div className="flex flex-wrap items-center gap-2">
-              {uploads.length > 1 && savedDocIds.size > 0 && (
-                <span className="text-xs text-muted-foreground">
-                  {savedDocIds.size} of {uploads.length} saved
-                </span>
-              )}
-              <Button type="button" disabled={!canSave || isSaving} onClick={handleSaveDocument}>
-                {isSaving ? (
-                  <>
-                    <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Check className="mr-2 h-4 w-4" />
-                    Save document{uploads.length > 1 ? ' & continue' : ''}
-                  </>
-                )}
-              </Button>
-            </div>
           </div>
         </div>
       </div>
@@ -633,31 +886,101 @@ export default function InvoiceProjectUpload() {
           <DialogHeader>
             <DialogTitle>Discard unsaved documents?</DialogTitle>
             <DialogDescription>
-              You have {pendingUploadCount} unsaved document{pendingUploadCount !== 1 ? 's' : ''}.
-              Leaving now will discard them.
+              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} with
+              unreviewed extraction results. Your files are saved to the server and can be reviewed
+              later from the project page.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDiscardDialogOpen(false)}>
-              Keep editing
+              Stay and review
             </Button>
             <Button
-              variant="destructive"
+              variant="default"
               onClick={() => {
-                // Cleanup unsaved uploads from IndexedDB
-                uploads.forEach((upload) => {
-                  if (!savedDocIds.has(upload.id)) {
-                    deleteFileFromStorage(upload.id).catch(() => {});
-                  }
-                });
                 navigate(`/invoice-projects/${project.id}`);
               }}
             >
-              Discard & leave
+              Leave anyway
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+// ─── UploadProgressBar ──────────────────────────────────────────────────────────────────
+
+function UploadProgressBar({ status, isSaving }) {
+  const steps = ['Uploading', 'Extracting', 'Processing', 'Complete'];
+
+  let stepIdx = 0;
+  if (isSaving) stepIdx = 0;
+  else if (status === 'pending' || status === 'extracting') stepIdx = 1;
+  else if (status === 'processing') stepIdx = 2;
+  else if (status === 'completed') stepIdx = 3;
+
+  const failed = status === 'failed';
+  const pct = failed ? 100 : (stepIdx / (steps.length - 1)) * 100;
+
+  return (
+    <div className="px-1 py-1">
+      <div className="relative mb-2 h-1 rounded-full bg-muted">
+        <div
+          className={cn(
+            'absolute inset-y-0 left-0 rounded-full transition-all duration-700',
+            failed ? 'bg-destructive' : stepIdx === steps.length - 1 ? 'bg-green-500' : 'bg-primary',
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <div className="flex justify-between">
+        {steps.map((label, i) => (
+          <span
+            key={label}
+            className={cn(
+              'text-[9px] font-medium',
+              failed && i === stepIdx
+                ? 'text-destructive'
+                : i < stepIdx || stepIdx === steps.length - 1
+                ? 'text-primary'
+                : i === stepIdx
+                ? 'text-foreground'
+                : 'text-muted-foreground',
+            )}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── ExtractionStatusBadge ────────────────────────────────────────────────────
+
+function ExtractionStatusBadge({ status, saved, uploading }) {
+  if (uploading) {
+    return (
+      <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400">
+        Uploading
+      </span>
+    );
+  }
+  if (!saved) return null;
+
+  const map = {
+    pending:    { label: 'Pending',    className: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400' },
+    processing: { label: 'Extracting', className: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400' },
+    completed:  { label: 'Extracted',  className: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400' },
+    failed:     { label: 'Failed',     className: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400' },
+  };
+
+  const entry = map[status] ?? { label: 'Saved', className: '' };
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${entry.className}`}>
+      {entry.label}
+    </span>
   );
 }

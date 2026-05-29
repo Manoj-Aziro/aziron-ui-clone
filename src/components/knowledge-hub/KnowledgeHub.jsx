@@ -56,10 +56,10 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       return;
     }
     setIsBulkDeleting(true);
+    dispatch(setSelectedHubs([]));
+    dispatch(incrementSelectionResetToken());
     try {
       await Promise.all(ids.map((id) => deleteKnowledgeHub(id)));
-      dispatch(setSelectedHubs([]));
-      dispatch(incrementSelectionResetToken());
       setConfirmOpen(false);
     } finally {
       setIsBulkDeleting(false);
@@ -147,21 +147,21 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       <Button
         data-obj=""
         type="button"
-        variant={selectedCount > 0 ? 'destructive' : 'primary'}
+        variant={isTitleBtn && selectedCount > 0 ? 'destructive' : 'primary'}
         className="gap-2"
         onClick={handlePrimaryAction}
       >
-        {selectedCount > 0 ? <Trash2 /> : <Plus />}
+        {isTitleBtn && selectedCount > 0 ? <Trash2 /> : <Plus />}
         <span>
-          {selectedCount > 0
+          {isTitleBtn && selectedCount > 0
             ? `${t('deleteSeclected', 'Delete Selected')} (${selectedCount})`
             : t('addKnowlegeHub', 'Add Knowledge Hub')}
         </span>
       </Button>
 
       <Dialog open={mode} onOpenChange={(open) => dispatch(toggleModal(open))} className="py-3">
-        <DialogContent className="lg:max-w-3xl pt-5">
-          <DialogHeader className="px-6">
+        <DialogContent className="lg:max-w-3xl pt-5 overflow-hidden flex flex-col">
+          <DialogHeader className="px-6 shrink-0">
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
               //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
@@ -177,10 +177,10 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
             />
           </DialogHeader>
 
-          <Tabs activationMode="manual" value={tabValue}>
+          <Tabs activationMode="manual" value={tabValue} className="flex-1 min-h-0">
             {tabsList.map((tab) => (
               <TabsContent
-                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 mt-2"
+                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 mt-0"
                 key={tab.val}
                 value={tab.val}
               >
