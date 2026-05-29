@@ -1,57 +1,10 @@
-﻿import { useCallback } from 'react';
-
+﻿import { FlowEditProvider } from '@/components/flow-builder/FlowEditProvider';
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
-import { FlowBuilderContextProvider } from '@/components/flow-builder/FlowBuilderContextProvider';
-import { useFlowBuilderHeaderActions, useFlowEditPage } from '@/components/flow-builder/hooks';
 
 export default function FlowEdit() {
-  const {
-    flowBuilderKey,
-    flowId,
-    initialFlowData,
-    isBuilderChatSidebarOpen,
-    flowContext,
-    setFlowContext,
-    flowHeaderConfig,
-    setFlowHeaderConfig,
-    clearAgentSelection,
-    handleSubmit,
-    handleFlowExecute,
-    handleSelectedVersionChange,
-  } = useFlowEditPage();
-
-  const handleToggleBuilderSidebar = useCallback(() => {
-    if (isBuilderChatSidebarOpen) {
-      clearAgentSelection();
-      return;
-    }
-
-    flowHeaderConfig?.onExecuteFlow?.();
-  }, [clearAgentSelection, flowHeaderConfig, isBuilderChatSidebarOpen]);
-
-  useFlowBuilderHeaderActions({
-    isBuilderView: true,
-    flowHeaderConfig,
-    isBuilderChatSidebarOpen,
-    onToggleBuilderSidebar: handleToggleBuilderSidebar,
-  });
-
   return (
-    <FlowBuilderContextProvider
-      flowContext={flowContext}
-      onFlowContextChange={setFlowContext}
-      onSubmit={handleSubmit}
-      onExecute={handleFlowExecute}
-      onSelectedVersionChange={handleSelectedVersionChange}
-      onHeaderConfigChange={setFlowHeaderConfig}
-      onCloseSidebar={clearAgentSelection}
-    >
-      <FlowsBuilderView
-        flowBuilderKey={flowBuilderKey}
-        flowId={flowId}
-        initialFlowData={initialFlowData}
-        isCreatePage={false}
-      />
-    </FlowBuilderContextProvider>
+    <FlowEditProvider>
+      <FlowsBuilderView />
+    </FlowEditProvider>
   );
 }

@@ -1,4 +1,5 @@
-﻿import { useDispatch } from 'react-redux';
+﻿import { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
@@ -13,19 +14,16 @@ import {
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import { useAgentSidebar } from '@/components/app-layout';
 import StickToBottom from '@/components/stick-to-bottom';
+import { useFlowBuilderHeaderActions } from '@/components/flow-builder/hooks';
 
 /**
- * FlowsBuilderView — smart layout.
+ * FlowsBuilderView — zero-prop smart layout.
  *
- * All drilled props have been eliminated:
- *  - selectedAgent / isBuilderChatSidebarOpen  -> derived via useAgentSidebar()
- *  - generatedFlowExecuteAgent / hasActivatedExecuteTab -> from FlowBuilderContext
- *  - onBuilderSidebarTabChange -> replaced by direct dispatch(setBuilderSidebarTab)
- *  - flow-specific AgentChatSidebar props      -> AgentChatSidebar reads from context/Redux
- *
- * Parent only passes truly page-unique props: flowBuilderKey, flowId, initialFlowData, isCreatePage.
+ * All state and page identity are read from FlowBuilderContext
+ * (provided by FlowEditProvider or FlowCreateProvider).
+ * No props needed — everything flows through context.
  */
-export function FlowsBuilderView({ flowBuilderKey, flowId, initialFlowData, isCreatePage }) {
+export function FlowsBuilderView() {
   const dispatch = useDispatch();
 
   const builderSidebarTab = useAppSelector(selectBuilderSidebarTab);
@@ -34,7 +32,12 @@ export function FlowsBuilderView({ flowBuilderKey, flowId, initialFlowData, isCr
   const { selectedAgent, isAgentSidebarOpen } = useAgentSidebar();
 
   const ctx = useFlowBuilderContext();
+  const flowBuilderKey = ctx?.flowBuilderKey;
+  const flowId = ctx?.flowId ?? null;
+  const initialFlowData = ctx?.initialFlowData ?? null;
+  const isCreatePage = ctx?.isCreatePage ?? false;
   const onCloseSidebar = ctx?.onCloseSidebar;
+  const flowHeaderConfig = ctx?.flowHeaderConfig ?? null;
   const generatedFlowExecuteAgent = ctx?.generatedFlowExecuteAgent ?? null;
   const hasActivatedExecuteTab = ctx?.hasActivatedExecuteTab ?? false;
 
@@ -57,6 +60,21 @@ export function FlowsBuilderView({ flowBuilderKey, flowId, initialFlowData, isCr
           selectedAgent.flowChatMode !== 'create' &&
           String(selectedAgent.id) === String(flowId)
       );
+
+  const handleToggleBuilderSidebar = useCallback(() => {
+    if (isBuilderChatSidebarOpen) {
+      onCloseSidebar?.();
+      return;
+    }
+    flowHeaderConfig?.onExecuteFlow?.();
+  }, [isBuilderChatSidebarOpen, onCloseSidebar, flowHeaderConfig]);
+
+  useFlowBuilderHeaderActions({
+    isBuilderView: true,
+    flowHeaderConfig,
+    isBuilderChatSidebarOpen,
+    onToggleBuilderSidebar: handleToggleBuilderSidebar,
+  });
 
   const handleBuilderSidebarTabChange = (tab) => {
     dispatch(setBuilderSidebarTab(tab));
