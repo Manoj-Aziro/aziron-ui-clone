@@ -284,6 +284,37 @@ export function SelfInsuranceSection({ selfDetails }) {
   );
 }
 
+export const normalizeRelation = (r) => String(r || '').trim().toLowerCase();
+
+export const getDisplayRelation = (relation) => {
+  const normalized = normalizeRelation(relation);
+  if (normalized === 'father') return 'Father';
+  if (normalized === 'mother') return 'Mother';
+  if (normalized === 'spouse') return 'Spouse';
+  if (normalized === 'child1') return 'Child 1';
+  if (normalized === 'child2') return 'Child 2';
+  if (normalized.startsWith('child')) return 'Child';
+  return String(relation || 'Dependent').replace(/^./, (c) => c.toUpperCase());
+};
+
+const getAvailableRelations = (members) => {
+  const normalized = members.map((m) => normalizeRelation(m.relation));
+  const hasFather = normalized.includes('father');
+  const hasMother = normalized.includes('mother');
+  const hasSpouse = normalized.includes('spouse');
+  const hasChild1 = normalized.includes('child1');
+  const hasChild2 = normalized.includes('child2');
+
+  const options = [];
+  if (!hasFather) options.push('Father');
+  if (!hasMother) options.push('Mother');
+  if (!hasSpouse) options.push('Spouse');
+  if (!hasChild1) options.push('Child 1');
+  if (!hasChild2) options.push('Child 2');
+
+  return options;
+};
+
 export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = [] }) {
   const [showFamilyMenu, setShowFamilyMenu] = useState(false);
   const [selectedRelation, setSelectedRelation] = useState('');
@@ -326,12 +357,21 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
   const handleSelectRelation = (relation) => {
     setShowFamilyMenu(false);
     setValidationAttempted(false);
-    setSelectedRelation(relation);
+
+    let actualRelation = relation;
+    if (normalizeRelation(relation) === 'child 1') {
+      actualRelation = 'Child1';
+    } else if (normalizeRelation(relation) === 'child 2') {
+      actualRelation = 'Child2';
+    }
+
+    const genderKey = actualRelation.startsWith('Child') ? 'Child' : actualRelation;
+    setSelectedRelation(actualRelation);
     setFamilyDraft({
       fullName: '',
       dob: '',
       age: '',
-      gender: RELATION_GENDER_MAP[relation] ?? 'Not specified',
+      gender: RELATION_GENDER_MAP[genderKey] ?? 'Not specified',
     });
   };
 
@@ -384,7 +424,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     setShowFamilyMenu(false);
     setValidationAttempted(false);
     setEditingMemberId(member?.id || '');
-    setSelectedRelation(member?.relation || 'Dependent');
+    setSelectedRelation(member?.relation || '');
     setFamilyDraft({
       fullName: member?.name || '',
       dob: memberDob,
@@ -405,68 +445,175 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     );
   };
 
+  const getMemberDisplayName = (member) => {
+    if (normalizeRelation(member.relation).startsWith('child')) {
+      const children = familyMembers.filter((m) =>
+        normalizeRelation(m.relation).startsWith('child')
+      );
+      const childIndex = children.findIndex((m) => m.id === member.id);
+      return childIndex >= 0 ? `Child ${childIndex + 1}` : getDisplayRelation(member.relation);
+    }
+    return getDisplayRelation(member.relation);
+  };
+
+  const renderFamilyForm = (isEdit, relationLabel) => (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Name <span className="text-destructive">*</span>
+        </label>
+        <input
+          type="text"
+          value={familyDraft.fullName}
+          onChange={(event) =>
+            setFamilyDraft((prev) => ({
+              ...prev,
+              fullName: event.target.value,
+            }))
+          }
+          placeholder="Full name"
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
+            ? 'border-destructive/70'
+            : 'border-border'
+            }`}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Date of Birth <span className="text-destructive">*</span>
+        </label>
+        <input
+          type="date"
+          value={familyDraft.dob}
+          onChange={(event) => {
+            const dob = event.target.value;
+            setFamilyDraft((prev) => ({
+              ...prev,
+              dob,
+              age: getAgeFromDob(dob),
+            }));
+          }}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.dob
+            ? 'border-destructive/70'
+            : 'border-border'
+            }`}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Age (auto-calculated)
+        </label>
+        <input
+          type="text"
+          readOnly
+          value={familyDraft.age || '-'}
+          className="h-12 w-full rounded-xl border border-border bg-muted/50 px-4 text-sm text-muted-foreground outline-none"
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div id="enroll-section-family" className="scroll-mt-28 space-y-4">
       {familyMembers.map((member, index) => (
-        <section key={member.id} className="rounded-2xl border border-success/30 bg-card p-5">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-foreground">{member.relation}</h3>
-            <div className="flex items-center gap-3">
-              <SectionStatus />
+        <section
+          key={member.id}
+          className={`rounded-2xl border bg-card p-5 ${
+            editingMemberId === member.id
+              ? 'border-primary/40 border-dashed'
+              : 'border-success/30'
+          }`}
+        >
+          {editingMemberId === member.id ? (
+            <>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h3 className="text-2 font-semibold text-foreground">
+                  Edit {getDisplayRelation(member.relation)}
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleDiscard}
+                  className="text-sm font-semibold text-destructive transition-colors hover:text-destructive/80"
+                >
+                  Discard
+                </button>
+              </div>
+              {renderFamilyForm(true, member.relation)}
               <button
                 type="button"
-                aria-label={`Edit ${member.relation}`}
-                onClick={() => handleEditFamilyMember(member)}
-                className="rounded-md border border-border bg-card p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                onClick={handleSaveFamilyMember}
+                disabled={!isDraftValid}
+                className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Pencil className="size-3.5" aria-hidden="true" />
+                Update family member
               </button>
-              <button
-                type="button"
-                onClick={() => handleRemoveFamilyMember(member.id, index)}
-                aria-label={`Remove ${member.relation}`}
-                className="rounded-md border border-border bg-card p-1.5 text-destructive transition-colors hover:text-destructive/80"
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Name
-              </dt>
-              <dd className="mt-1 text-sm font-medium text-foreground">{member.name}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Date of Birth
-              </dt>
-              <dd className="mt-1 text-sm font-medium text-foreground">{member.dob}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Age
-              </dt>
-              <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
-            </div>
-            {/*
-            <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Gender
-              </dt>
-              <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
-            </div>
-            */}
-          </dl>
+            </>
+          ) : (
+            <>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {getMemberDisplayName(member)}
+                </h3>
+                <div className="flex items-center gap-3">
+                  <SectionStatus />
+                  <button
+                    type="button"
+                    aria-label={`Edit ${getMemberDisplayName(member)}`}
+                    onClick={() => handleEditFamilyMember(member)}
+                    className="rounded-md border border-border bg-card p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <Pencil className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFamilyMember(member.id, index)}
+                    aria-label={`Remove ${getMemberDisplayName(member)}`}
+                    className="rounded-md border border-border bg-card p-1.5 text-destructive transition-colors hover:text-destructive/80"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Name
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-foreground">{member.name}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Date of Birth
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-foreground">{member.dob}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Age
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
+                </div>
+                {/*
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Gender
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
+                </div>
+                */}
+              </dl>
+            </>
+          )}
         </section>
       ))}
 
-      {selectedRelation ? (
+      {selectedRelation && !editingMemberId ? (
         <section className="scroll-mt-28 rounded-2xl border border-primary/40 border-dashed bg-card px-6 py-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h3 className="text-2 font-semibold text-foreground">
-              {editingMemberId ? `Edit ${selectedRelation}` : `Add ${selectedRelation}`}
+              Add {getDisplayRelation(selectedRelation)}
             </h3>
             <button
               type="button"
@@ -476,83 +623,14 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               Discard
             </button>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Name <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="text"
-                value={familyDraft.fullName}
-                onChange={(event) =>
-                  setFamilyDraft((prev) => ({
-                    ...prev,
-                    fullName: event.target.value,
-                  }))
-                }
-                placeholder="Full name"
-                className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-                  ? 'border-destructive/70'
-                  : 'border-border'
-                  }`}
-              />
-            </div>
-
-            {/*
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Gender
-              </label>
-              <div className="flex h-12 w-full items-center gap-2 rounded-xl border border-border bg-muted/50 px-4 text-sm text-foreground">
-                <span>{familyDraft.gender || 'Not specified'}</span>
-                <span className="text-muted-foreground">(from relationship)</span>
-              </div>
-            </div>
-            */}
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Date of Birth <span className="text-destructive">*</span>
-              </label>
-              <input
-                type="date"
-                value={familyDraft.dob}
-                onChange={(event) => {
-                  const dob = event.target.value;
-                  setFamilyDraft((prev) => ({
-                    ...prev,
-                    dob,
-                    age: getAgeFromDob(dob),
-                  }));
-                }}
-                className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.dob
-                  ? 'border-destructive/70'
-                  : 'border-border'
-                  }`}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Age (auto-calculated)
-              </label>
-              <input
-                type="text"
-                readOnly
-                value={familyDraft.age || '-'}
-                className="h-12 w-full rounded-xl border border-border bg-muted/50 px-4 text-sm text-muted-foreground outline-none"
-              />
-            </div>
-          </div>
-
+          {renderFamilyForm(false, selectedRelation)}
           <button
             type="button"
             onClick={handleSaveFamilyMember}
             disabled={!isDraftValid}
             className="mt-5 inline-flex h-12 min-w-[220px] items-center justify-center rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {editingMemberId ? 'Update family member' : 'Save family member'}
+            Save family member
           </button>
         </section>
       ) : null}
@@ -562,11 +640,14 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
           type="button"
           aria-haspopup="menu"
           aria-expanded={showFamilyMenu}
+          disabled={getAvailableRelations(familyMembers).length === 0}
           onClick={() => setShowFamilyMenu((prev) => !prev)}
           className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-card py-3.5 text-sm font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="size-[18px]" aria-hidden="true" />
-          Add Family Member
+          {getAvailableRelations(familyMembers).length === 0
+            ? 'All family members added'
+            : 'Add Family Member'}
           <ChevronDown
             className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
               }`}
@@ -580,7 +661,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             aria-label="Select family member type"
             className="absolute left-0 right-0 z-20 mt-2 rounded-xl border border-border bg-card p-1.5 shadow-lg"
           >
-            {FAMILY_MEMBER_OPTIONS.map((option) => (
+            {getAvailableRelations(familyMembers).map((option) => (
               <button
                 key={option}
                 type="button"
@@ -591,6 +672,11 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                 {option}
               </button>
             ))}
+            {getAvailableRelations(familyMembers).length === 0 && (
+              <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                All family member slots filled
+              </p>
+            )}
           </div>
         ) : null}
       </div>
@@ -972,7 +1058,7 @@ export function StickySummary({
                       className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
                     >
                       <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
-                        {member.relation || 'Dependent'}
+                        {getDisplayRelation(member.relation)}
                       </p>
 
                       <div className="mt-2 divide-y divide-border/40 text-[11px]">

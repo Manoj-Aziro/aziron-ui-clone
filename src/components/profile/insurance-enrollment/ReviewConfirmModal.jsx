@@ -9,6 +9,7 @@ import {
   formatCurrency,
   getAnnualPremium,
 } from './constants';
+import { getDisplayRelation } from './EnrollmentFormSections';
 
 export default function ReviewConfirmModal({
   isOpen,
@@ -167,7 +168,9 @@ export default function ReviewConfirmModal({
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className="text-sm text-muted-foreground">{member.relation}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {getDisplayRelation(member.relation)}
+                        </span>
                       </td>
                       <td className="px-4 py-3 text-right text-sm font-semibold text-foreground">
                         +{formatCurrency(Number(member.premium || 0))}
