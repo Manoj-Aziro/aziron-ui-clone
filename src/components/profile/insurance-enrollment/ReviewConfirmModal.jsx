@@ -43,7 +43,7 @@ export default function ReviewConfirmModal({
     : familyMembers.map((member) => ({
         id: member.id,
         name: member.name,
-        meta: `${member.dob || '-'} · ${member.gender || '-'}`,
+        meta: `${member.dob || '-'}`, // · ${member.gender || '-'}`,
         relation: member.relation,
         premium: DEPENDENT_PREMIUM,
       }));
@@ -140,7 +140,7 @@ export default function ReviewConfirmModal({
                           {selfDetails?.name || 'Employee'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {selfDetails?.dob || '-'} · {selfDetails?.gender || '-'}
+                          {selfDetails?.dob || '-'} {/* · {selfDetails?.gender || '-'} */}
                         </p>
                       </div>
                     </td>

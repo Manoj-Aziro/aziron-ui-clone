@@ -2,8 +2,12 @@ import { ArrowRight, Calendar, ChevronDown, CircleCheck, Eye, Info, Lock } from 
 
 import { Card, CardContent } from '@/components/ui/card';
 import { INSURANCE_STAT_CARDS } from '@/constants/profile.constants';
+import {
+  formatDeadlineDate,
+  getDaysLeftText,
+} from '@/components/profile/insurance-enrollment/EnrollmentFormSections';
 
-function DeadlineInfo({ showDeadlineInfo }) {
+function DeadlineInfo({ showDeadlineInfo, deadlineLabel, batchLabel }) {
   if (!showDeadlineInfo) {
     return null;
   }
@@ -19,7 +23,7 @@ function DeadlineInfo({ showDeadlineInfo }) {
             If you miss the deadline - employee-only plan applies automatically
           </h4>
           <p className="mt-2 text-sm text-foreground/80">
-            After Jun 15, 2026 (May 1 - May 15), if you have{' '}
+            After {deadlineLabel} ({batchLabel}), if you have{' '}
             <strong className="font-semibold">not completed</strong> enrollment, the system will
             automatically assign the <strong className="font-semibold">employee-only</strong>{' '}
             corporate insurance option. You will be{' '}
@@ -113,14 +117,19 @@ export default function InsuranceDetailsCard({
   setShowDeadlineInfo,
   setPolicyOpen,
   onContinueEnrollment,
+  enrollmentDeadline,
+  batchName,
 }) {
+  const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
+  const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
+  const batchLabel = batchName || 'Batch 1';
   return (
     <div className="flex flex-col rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur-md lg:w-2/3">
       <div className="flex flex-col px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:px-6 lg:py-5">
         <div className="mb-4 flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[1.2px] text-foreground/80">
             <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
-            Open Enrollment - Closes May 15
+            Open Enrollment - Closes {deadlineLabel}
           </span>
           <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent" />
         </div>
@@ -138,16 +147,16 @@ export default function InsuranceDetailsCard({
             <Calendar className="mt-0.5 size-3.5 shrink-0 text-primary" />
             <div>
               <p className="text-sm font-semibold text-foreground">
-                Enrollment closes <strong className="font-semibold">Jun 15, 2026</strong>
-                <span className="font-normal text-foreground/70"> - Batch 1</span>
+                Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
+                <span className="font-normal text-foreground/70"> - {batchLabel}</span>
               </p>
               <p className="mt-0.5 text-xs text-foreground/70">
-                Window: May 1 - May 15 (end of day, your local time)
+                Complete enrollment before the deadline (end of day, your local time)
               </p>
             </div>
           </div>
           <span className="self-start rounded-full border border-border bg-card px-2.5 py-1 text-xs font-bold tabular-nums text-foreground sm:self-center">
-            26 days left
+            {daysLeftLabel}
           </span>
         </div>
 
@@ -179,7 +188,11 @@ export default function InsuranceDetailsCard({
               }`}
             />
           </button>
-          <DeadlineInfo showDeadlineInfo={showDeadlineInfo} />
+          <DeadlineInfo
+            showDeadlineInfo={showDeadlineInfo}
+            deadlineLabel={deadlineLabel}
+            batchLabel={batchLabel}
+          />
         </div>
 
         <InsuranceStatCards />

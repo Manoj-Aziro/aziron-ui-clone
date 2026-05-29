@@ -65,21 +65,6 @@ export function EnrollmentHeader({ userData, mobile }) {
             .
           </p>
         </div>
-        <div
-          className="inline-flex flex-col items-end gap-0.5 rounded-xl border border-success/30 bg-success/10 px-3 py-2"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          title="Draft is stored in this browser only. Clearing site data will remove it."
-        >
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-success">
-            <span className="size-1.5 rounded-full bg-success/100" />
-            All changes saved
-          </span>
-          <span className="max-w-[200px] text-right text-[10px] font-medium leading-tight text-success opacity-90">
-            On this device - saved just now (12:00 PM)
-          </span>
-        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted px-4 py-2.5">
@@ -103,7 +88,7 @@ export function EnrollmentHeader({ userData, mobile }) {
   );
 }
 
-const formatDeadlineDate = (value) => {
+export const formatDeadlineDate = (value) => {
   if (!value) {
     return 'Jun 15, 2026';
   }
@@ -120,7 +105,7 @@ const formatDeadlineDate = (value) => {
   });
 };
 
-const getDaysLeftText = (value) => {
+export const getDaysLeftText = (value) => {
   if (!value) {
     return '25 days left';
   }
@@ -211,7 +196,7 @@ export function SelfInsuranceSection({ selfDetails }) {
         ? `${selfDetails.age} years`
         : SELF_FIELDS[1]?.value || '-',
     },
-    { label: 'Gender', value: selfDetails?.gender || SELF_FIELDS[2]?.value || '-' },
+    // { label: 'Gender', value: selfDetails?.gender || SELF_FIELDS[2]?.value || '-' },
   ];
 
   return (
@@ -465,12 +450,14 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               </dt>
               <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
             </div>
+            {/*
             <div>
               <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Gender
               </dt>
               <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
             </div>
+            */}
           </dl>
         </section>
       ))}
@@ -512,6 +499,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               />
             </div>
 
+            {/*
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 Gender
@@ -521,6 +509,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                 <span className="text-muted-foreground">(from relationship)</span>
               </div>
             </div>
+            */}
 
             <div className="space-y-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1005,12 +994,14 @@ export function StickySummary({
                             {getSummaryAge(member)}
                           </span>
                         </div>
+                        {/*
                         <div className="flex items-center justify-between py-1.5">
                           <span className="font-semibold text-muted-foreground">Gender</span>
                           <span className="font-semibold text-foreground">
                             {member.gender || '-'}
                           </span>
                         </div>
+                        */}
                       </div>
                     </div>
                   ))}

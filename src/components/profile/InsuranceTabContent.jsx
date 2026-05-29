@@ -1,6 +1,18 @@
 import { TabsContent } from '@/components/ui/tabs';
+import { useEnrollmentPrefill } from '@/hooks/useInsuranceGmiPolicy';
 import { InsuranceDetailsCard, InsuranceHeroCard } from './insurance-tab';
 import InsuranceEnrollment from './InsuranceEnrollment';
+
+const normalizeText = (value) => String(value || '').trim().toLowerCase();
+
+const pickDraftEnrollment = (enrollments = []) => {
+  if (!Array.isArray(enrollments) || enrollments.length === 0) {
+    return null;
+  }
+  return (
+    enrollments.find((item) => normalizeText(item?.status) === 'draft') || enrollments[0]
+  );
+};
 
 export default function InsuranceTabContent({
   displayName,
@@ -13,6 +25,11 @@ export default function InsuranceTabContent({
   insuranceViewMode = 'overview',
   submittedEnrollmentId,
 }) {
+  const { data: prefillData } = useEnrollmentPrefill();
+  const draftEnrollment = pickDraftEnrollment(prefillData?.enrollments);
+  const enrollmentDeadline = draftEnrollment?.enrollment_deadline || '';
+  const batchName = draftEnrollment?.batch_name || '';
+
   if (insuranceViewMode === 'enrollment') {
     return (
       <TabsContent value="insurance" className="m-0 bg-background/70 p-2 md:p-3 lg:p-4">
@@ -42,6 +59,8 @@ export default function InsuranceTabContent({
           setShowDeadlineInfo={setShowDeadlineInfo}
           setPolicyOpen={setPolicyOpen}
           onContinueEnrollment={onContinueEnrollment}
+          enrollmentDeadline={enrollmentDeadline}
+          batchName={batchName}
         />
       </div>
     </TabsContent>
