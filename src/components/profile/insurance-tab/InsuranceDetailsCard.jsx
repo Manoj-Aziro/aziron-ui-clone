@@ -122,7 +122,14 @@ export default function InsuranceDetailsCard({
 }) {
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
-  const batchLabel = batchName || 'Batch 1';
+
+  const formatBatchName = (raw) => {
+    if (!raw) return 'Batch 1';
+    const cleaned = String(raw).replace(/_/g, ' ').trim();
+    return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const batchLabel = formatBatchName(batchName);
   return (
     <div className="flex flex-col rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur-md lg:w-2/3">
       <div className="flex flex-col px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:px-6 lg:py-5">
@@ -183,9 +190,8 @@ export default function InsuranceDetailsCard({
           >
             <span>What if I miss the deadline?</span>
             <ChevronDown
-              className={`size-4 shrink-0 text-foreground/70 transition-transform ${
-                showDeadlineInfo ? 'rotate-180' : ''
-              }`}
+              className={`size-4 shrink-0 text-foreground/70 transition-transform ${showDeadlineInfo ? 'rotate-180' : ''
+                }`}
             />
           </button>
           <DeadlineInfo

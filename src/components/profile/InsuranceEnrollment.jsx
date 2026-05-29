@@ -443,6 +443,7 @@ export default function InsuranceEnrollment({
   const userData = prefillData?.user_data || {};
   const selfSummaryRows = buildSelfSummaryRows(selfDetails);
   const enrollmentDeadline = selectedEnrollment?.enrollment_deadline || '';
+  const batchName = selectedEnrollment?.batch_name || '';
   const familySectionKey = initialFamilyMembers
     .map((member) => member?.id || `${member?.relation}-${member?.dob}`)
     .join('|');
@@ -673,8 +674,8 @@ export default function InsuranceEnrollment({
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <div className="mx-auto max-w-[1320px] space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
               <EnrollmentHeader userData={userData} mobile={selfDetails?.mobile} />
-              <EnrollmentDeadline enrollmentDeadline={enrollmentDeadline} />
-              <DeadlineAlert />
+              <EnrollmentDeadline enrollmentDeadline={enrollmentDeadline} batchName={batchName} />
+              {/* <DeadlineAlert /> */}
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
                 <div className="min-w-0 space-y-4">

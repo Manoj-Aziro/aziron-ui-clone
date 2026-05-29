@@ -122,9 +122,15 @@ export const getDaysLeftText = (value) => {
   return `${days} day${days === 1 ? '' : 's'} left`;
 };
 
-export function EnrollmentDeadline({ enrollmentDeadline }) {
+export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
+
+  const formatBatchLabel = (raw) => {
+    if (!raw) return 'Batch 1';
+    const cleaned = String(raw).replace(/_/g, ' ').trim();
+    return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
+  };
 
   return (
     <div
@@ -137,10 +143,10 @@ export function EnrollmentDeadline({ enrollmentDeadline }) {
         <div>
           <p className="text-xs font-medium text-foreground">
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
-            <span className="font-normal text-muted-foreground"> - Batch 1</span>
+            <span className="font-normal text-muted-foreground"> - {formatBatchLabel(batchName)}</span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Window: May 1 - May 15 (end of day, your local time)
+            Complete enrollment before the deadline (end of day, your local time)
           </p>
         </div>
       </div>
@@ -225,7 +231,7 @@ export function SelfInsuranceSection({ selfDetails }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <SectionStatus />
+          {/* <SectionStatus /> */}
           <ChevronDown
             className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
               }`}
@@ -557,7 +563,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                   {getMemberDisplayName(member)}
                 </h3>
                 <div className="flex items-center gap-3">
-                  <SectionStatus />
+                  {/* <SectionStatus /> */}
                   <button
                     type="button"
                     aria-label={`Edit ${getMemberDisplayName(member)}`}
