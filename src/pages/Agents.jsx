@@ -382,7 +382,6 @@ export default function Agents() {
   const pendingHistorySelection = location.state?.pendingHistorySelection;
 
   const isSidebarOpen = Boolean(selectedAgent);
-  const isFlowAgent = selectedAgent?.name === 'Flow';
 
   useEffect(() => {
     if (!pendingHistorySelection?.id) {
@@ -441,37 +440,33 @@ export default function Agents() {
   return (
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
-        {isFlowAgent ? (
-          <AgentLeftPanel agent={selectedAgent} />
-        ) : (
-          <section className="space-y-6 px-4 py-6 lg:px-8">
-            <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div className="space-y-2">
-                <h1 className="text-3xl font-semibold text-foreground" data-testid="agents-heading">
-                  {t('listTitle')}
-                </h1>
-                <p className="text-muted-foreground">{t('listSubtitle')}</p>
-              </div>
-              <div className="flex-shrink-0">
-                <Button
-                  variant="primary"
-                  onClick={() => openCreateAgentDialog()}
-                  data-testid="create-agent-button"
-                >
-                  <Plus className="h-4 w-4" />
-                  {t('createButton')}
-                </Button>
-              </div>
-            </header>
+        <section className="space-y-6 px-4 py-6 lg:px-8">
+          <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-2">
+              <h1 className="text-3xl font-semibold text-foreground" data-testid="agents-heading">
+                {t('listTitle')}
+              </h1>
+              <p className="text-muted-foreground">{t('listSubtitle')}</p>
+            </div>
+            <div className="flex-shrink-0">
+              <Button
+                variant="primary"
+                onClick={() => openCreateAgentDialog()}
+                data-testid="create-agent-button"
+              >
+                <Plus className="h-4 w-4" />
+                {t('createButton')}
+              </Button>
+            </div>
+          </header>
 
-            <SuspenseWithErrBry
-              fallback={<AgentsSkeleton />}
-              errorFallback={({ error }) => <ErrorFallback error={error} />}
-            >
-              <AgentsGrid />
-            </SuspenseWithErrBry>
-          </section>
-        )}
+          <SuspenseWithErrBry
+            fallback={<AgentsSkeleton />}
+            errorFallback={({ error }) => <ErrorFallback error={error} />}
+          >
+            <AgentsGrid />
+          </SuspenseWithErrBry>
+        </section>
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
