@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/invoice/DatePicker';
 import { fetchBatchConfigs } from './api-batches';
 import { fetchEmployees } from '../overview/api-employees';
-import { getBatchTriplet, getFilteredEmployees, onNavigate } from './utils';
+import { getBatchTriplet, getFilteredEmployees } from './utils';
 import { INSURANCE_PAGES } from './constants';
 
 export default function InsuranceHeader({
@@ -92,7 +92,6 @@ function InsuranceTitle() {
               type="button"
               variant="outline"
               size="lg"
-              onClick={() => onNavigate?.('insurance-config')}
             >
               <Link to="/insurance/configuration" className="flex items-center gap-1">
                 <Settings size={13} />
