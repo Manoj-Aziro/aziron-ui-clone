@@ -56,10 +56,14 @@ describe('dashboard-data utils', () => {
   });
 
   it('normalizes database options', () => {
-    const raw = [{ id: 'db-1', name: ' Primary DB ' }, { name: 'Fallback DB' }, { id: 'x' }];
+    const raw = [
+      { id: 'db-1', name: ' Primary DB ', collections: [{ id: 'col-1' }] },
+      { name: 'Fallback DB' },
+      { id: 'x' },
+    ];
     expect(normalizeDatabaseOptions(raw)).toEqual([
-      { id: 'db-1', name: 'Primary DB' },
-      { id: 'Fallback DB', name: 'Fallback DB' },
+      { id: 'db-1', name: 'Primary DB', collections: [{ id: 'col-1' }] },
+      { id: 'Fallback DB', name: 'Fallback DB', collections: [] },
     ]);
     expect(normalizeDatabaseOptions(null)).toEqual([]);
   });

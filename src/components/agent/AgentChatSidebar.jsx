@@ -521,10 +521,14 @@ export function AgentChatSidebar({
   const kbSectionRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
+  const [kbSelectedHubId, setKbSelectedHubId] = useState(null);
 
   const handleKbEnabledChange = useCallback((enabled) => {
     setKbEnabled(enabled);
-    if (!enabled) setSelectedKbFileIds(new Set());
+    if (!enabled) {
+      setSelectedKbFileIds(new Set());
+      setKbSelectedHubId(null);
+    }
   }, []);
 
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -948,39 +952,6 @@ export function AgentChatSidebar({
     }
   }, [voice]);
 
-  // Paste handler — runs the same validation as FileUploadPreview before uploading
-  const handleFilePaste = useCallback(
-    (file) => {
-      if (awaitingApproval) return;
-
-      // 1. File type + size validation (mirrors FileUploadPreview.handleFileChange)
-      const fileValidationError = validateFile(file, {
-        maxSizeMB: MAX_FILE_SIZE_MB,
-        allowedMimeTypes: ALLOWED_FILE_TYPES,
-        acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
-      });
-
-      if (fileValidationError) {
-        setUploadError(`${file.name}: ${fileValidationError}`);
-        return;
-      }
-
-      // 2. Cumulative total-size check (mirrors handleFileSelect)
-      const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
-      if (!isValid) {
-        setUploadError(
-          `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
-        );
-        return;
-      }
-
-      // 3. All checks passed — reuse the existing upload logic
-      handleFileSelect(file);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [awaitingApproval, uploadedFiles]
-  );
-
   if (!activeConversationAgent) {
     return null;
   }
@@ -1135,6 +1106,8 @@ export function AgentChatSidebar({
   };
 
   const handleStopMessage = () => {
+    setKbEnabled(false);
+
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
       activeRequestRef.current = null;
@@ -1783,26 +1756,69 @@ export function AgentChatSidebar({
                                         {uploadedFiles.length > 1 ? 's' : ''}
                                       </span>
                                     </div>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        actions.clearUploadedFiles({
-                                          agentId: activeConversationAgent.id,
-                                        });
-                                        setUploadError(null);
-                                        setEditorExtraHeight(0);
-                                        setKbEnabled(false);
-                                        setSelectedKbFileIds(new Set());
-                                      }}
-                                      className={cn(
-                                        '!h-auto !py-0 !px-1',
-                                        '!text-xs !font-medium !leading-none'
+                                    <div className="flex items-center gap-1">
+                                      {kbEnabled && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => {
+                                            // Only select files with savable statuses (uploaded/completed)
+                                            const savableFiles = uploadedFiles.filter(
+                                              (f) =>
+                                                f.status === 'uploaded' || f.status === 'completed'
+                                            );
+                                            const savableIds = savableFiles.map((f) => f.id);
+                                            const isAllSavableSelected =
+                                              savableIds.length > 0 &&
+                                              savableIds.every((id) => selectedKbFileIds.has(id));
+                                            setSelectedKbFileIds(
+                                              isAllSavableSelected ? new Set() : new Set(savableIds)
+                                            );
+                                          }}
+                                          className={cn(
+                                            '!h-auto !py-0 !px-1',
+                                            '!text-xs !font-medium !leading-none'
+                                          )}
+                                          disabled={uploadedFiles.some(
+                                            (f) => f.status === 'uploading'
+                                          )}
+                                        >
+                                          {(() => {
+                                            const savableFiles = uploadedFiles.filter(
+                                              (f) =>
+                                                f.status === 'uploaded' || f.status === 'completed'
+                                            );
+                                            return savableFiles.length > 0 &&
+                                              savableFiles.every((f) => selectedKbFileIds.has(f.id))
+                                              ? 'Deselect All'
+                                              : 'Select All';
+                                          })()}
+                                        </Button>
                                       )}
-                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                    >
-                                      Clear all
-                                    </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          actions.clearUploadedFiles({
+                                            agentId: activeConversationAgent.id,
+                                          });
+                                          setUploadError(null);
+                                          setEditorExtraHeight(0);
+                                          setKbEnabled(false);
+                                          setSelectedKbFileIds(new Set());
+                                          setKbSelectedHubId(null);
+                                        }}
+                                        className={cn(
+                                          '!h-auto !py-0 !px-1',
+                                          '!text-xs !font-medium !leading-none'
+                                        )}
+                                        disabled={uploadedFiles.some(
+                                          (f) => f.status === 'uploading'
+                                        )}
+                                      >
+                                        Clear all
+                                      </Button>
+                                    </div>
                                   </div>
                                   <div className="flex gap-3 overflow-x-auto pb-1">
                                     {uploadedFiles.map((fileObj) => {
@@ -1840,6 +1856,7 @@ export function AgentChatSidebar({
                                   onEnabledChange={handleKbEnabledChange}
                                   setDisableSend={setDisableSend}
                                   setSelectedKbFileIds={setSelectedKbFileIds}
+                                  onHubChange={(hubId) => setKbSelectedHubId(hubId)}
                                 />
                               </div>
                             </>
@@ -1862,7 +1879,6 @@ export function AgentChatSidebar({
                                   });
                                 }}
                                 onKeyDown={handleKeyDown}
-                                onFilePaste={awaitingApproval ? undefined : handleFilePaste}
                                 placeholder={
                                   isHumanApprovalPending
                                     ? isApprovalActionPending
@@ -2023,7 +2039,18 @@ export function AgentChatSidebar({
                                     onClick={
                                       isSending || isUploading ? handleStopMessage : handleSend
                                     }
-                                    disabled={isSendBtnDisabled}
+                                    disabled={
+                                      !isSending &&
+                                      !isUploading &&
+                                      (isHumanApprovalPending
+                                        ? true
+                                        : awaitingApproval
+                                          ? !message.trim() || isApprovalActionPending
+                                          : (kbEnabled &&
+                                              selectedKbFileIds.size > 0 &&
+                                              !kbSelectedHubId) ||
+                                            (!message.trim() && uploadedFiles.length === 0))
+                                    }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
                                     data-testid="agent-chat-send"

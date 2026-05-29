@@ -127,6 +127,7 @@ export const normalizeDatabaseOptions = (rawData) => {
       return {
         id: idCandidate || name,
         name,
+        collections: Array.isArray(entry.collections) ? entry.collections : [],
       };
     })
     .filter(Boolean);

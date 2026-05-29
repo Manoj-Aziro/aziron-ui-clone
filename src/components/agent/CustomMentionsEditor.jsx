@@ -48,6 +48,7 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -864,8 +865,49 @@ function CustomValueSyncPlugin({ value, mentionData }) {
         const currentText = root.getTextContent();
         const normalizedValue = value ?? '';
 
+        // Build the valid mention keys set early so we can use it in the skip check below
+        const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
+
         if (currentText === normalizedValue) {
-          return;
+          // Even when text matches, pasted /VAR or {{VAR}} tokens may still be
+          // plain text nodes rather than mention nodes.  Check both patterns.
+          const pendingMentions =
+            validMentionKeys.size > 0
+              ? [
+                  ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
+                  ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
+                    (m) => m[1]
+                  ),
+                ].filter((key) => validMentionKeys.has(key))
+              : [];
+
+          if (pendingMentions.length === 0) return;
+
+          // Count values that are already stored as mention nodes so duplicate
+          // {{KEY}} occurrences are only considered satisfied when each occurrence
+          // is represented by a corresponding mention node.
+          const existingMentionCounts = new Map();
+          for (const p of root.getChildren()) {
+            for (const child of p.getChildren?.() ?? []) {
+              if (typeof child.getValue === 'function') {
+                const value = child.getValue();
+                existingMentionCounts.set(value, (existingMentionCounts.get(value) || 0) + 1);
+              }
+            }
+          }
+          const pendingMentionCounts = new Map();
+          for (const key of pendingMentions) {
+            pendingMentionCounts.set(key, (pendingMentionCounts.get(key) || 0) + 1);
+          }
+          // All patterns already have enough mention nodes — nothing to do
+          if (
+            [...pendingMentionCounts.entries()].every(
+              ([key, count]) => (existingMentionCounts.get(key) || 0) >= count
+            )
+          ) {
+            return;
+          }
+          // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
         root.clear();
@@ -877,9 +919,6 @@ function CustomValueSyncPlugin({ value, mentionData }) {
 
           const braceRegex = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
           const slashRegex = /\/([A-Z_][A-Z0-9_]*)/g;
-
-          // Create a map of valid mention keys for quick lookup
-          const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
 
           let index = 0;
 
@@ -1039,8 +1078,8 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     value,
     onChange,
     onKeyDown,
-    onFilePaste,
     placeholder,
+    onFilePaste,
     disabled = false,
     className,
     mentionData = [],
@@ -1161,13 +1200,11 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       CustomVaultMentionComponent
     );
 
-    // Ensure serialized mention text preserves closing braces for "{{" triggers
-    CustomMentionNode.prototype.getTextContent = function getTextContentWithClosingBraces() {
-      const trigger = this.getTrigger();
+    // Ensure serialized mention text always outputs "{{VALUE}}" format
+    // regardless of whether the user triggered via "/" or "{{"
+    CustomMentionNode.prototype.getTextContent = function getTextContentAsApiFormat() {
       const value = this.getValue();
-      const baseText = `${trigger}${value}`;
-      const closing = trigger === '{{' ? '}}' : '';
-      return `${baseText}${closing}`;
+      return `{{${value}}}`;
     };
 
     return {
@@ -1310,6 +1347,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           )}
           <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
           <CustomValueSyncPlugin value={value} mentionData={mentionData} />
+          <VaultMentionConvertPlugin mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
           <ClipboardPlugin onFilePaste={onFilePaste} />
           <AtMentionPlugin />
@@ -1346,6 +1384,7 @@ CustomMentionsEditor.propTypes = {
   placeholder: PropTypes.string,
   disabled: PropTypes.bool,
   className: PropTypes.string,
+  onFilePaste: PropTypes.func,
   mentionData: PropTypes.arrayOf(
     PropTypes.shape({
       id: PropTypes.string.isRequired,
@@ -1356,7 +1395,6 @@ CustomMentionsEditor.propTypes = {
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
-  onFilePaste: PropTypes.func,
 };
 
 export default CustomMentionsEditor;

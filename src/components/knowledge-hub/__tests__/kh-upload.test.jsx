@@ -31,10 +31,56 @@ vi.mock('../utils', () => ({
     { src: '/gdrive.svg', alt: 'Google Drive' },
     { src: '/notion.svg', alt: 'Notion' },
   ],
+  initDB: vi.fn(),
 }));
 
 vi.mock('../utils/form-utils', () => ({
   handleInput: (...args) => mocks.handleInput(...args),
+  uploadFiles: vi.fn(),
+}));
+
+vi.mock('./comp/editable-input', () => ({
+  default: ({ name, placeholder }) => (
+    <input data-testid="editable-input" name={name} placeholder={placeholder} />
+  ),
+}));
+
+vi.mock('./comp/editable-textarea', () => ({
+  default: ({ name, placeholder }) => (
+    <textarea data-testid="editable-textarea" name={name} placeholder={placeholder} />
+  ),
+}));
+
+vi.mock('./kh-footer', () => ({
+  default: ({ loading }) => <div data-testid="kh-footer">Footer {loading ? '(loading)' : ''}</div>,
+}));
+
+vi.mock('react-hook-form', () => ({
+  FormProvider: ({ children }) => <div data-testid="form-provider">{children}</div>,
+  useForm: () => ({
+    handleSubmit: (fn) => (e) => {
+      e.preventDefault();
+      fn({});
+    },
+    watch: () => ({}),
+  }),
+}));
+
+vi.mock('@/lib/apiClient', () => ({
+  default: {
+    put: vi.fn(),
+    post: vi.fn(),
+  },
+}));
+
+vi.mock('@/redux/slices/kHubSlice', () => ({
+  toggleModal: vi.fn(),
+}));
+
+vi.mock('@/lib/queryUtils', () => ({
+  queryClient: {
+    invalidateQueries: vi.fn(),
+  },
 }));
 
 vi.mock('@/components/drop-zone', () => ({

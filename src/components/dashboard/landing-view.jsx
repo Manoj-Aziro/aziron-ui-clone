@@ -13,6 +13,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import WebSearchToggle from './web-search-toggle';
 import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
 
@@ -44,6 +45,8 @@ function LandingView({
   isModelLoading,
   selectedTool,
   onSelectTool,
+  webSearchEnabled,
+  onToggleWebSearch,
   toolCategories,
   isToolLoading,
   selectedDatabase,
@@ -134,6 +137,8 @@ function LandingView({
                       categories={toolCategories}
                       isLoading={isToolLoading}
                     />
+
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
@@ -248,6 +253,8 @@ LandingView.propTypes = {
   isModelLoading: PropTypes.bool.isRequired,
   selectedTool: PropTypes.string.isRequired,
   onSelectTool: PropTypes.func.isRequired,
+  webSearchEnabled: PropTypes.bool,
+  onToggleWebSearch: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
   selectedDatabase: PropTypes.string.isRequired,
@@ -268,6 +275,7 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  webSearchEnabled: false,
   isVoiceActive: false,
   onVoiceActivate: undefined,
   onVoiceDeactivate: undefined,
