@@ -10,7 +10,6 @@ import { unwrapFlowPayload } from '@/components/flow-builder/normalizers';
 import { useAppDispatch } from '@/hooks/useRedux';
 import {
   setPageMode,
-  setBuilderSidebarTab,
   resetFlowBuilder,
 } from '@/redux/slices/flowBuilderSlice';
 
@@ -183,7 +182,5 @@ export function useFlowEditPage() {
     handleSubmit,
     handleFlowExecute,
     handleSelectedVersionChange,
-    // Dispatcher for builderSidebarTab (used by FlowsBuilderView to report tab changes)
-    onBuilderSidebarTabChange: (tab) => dispatch(setBuilderSidebarTab(tab)),
   };
 }

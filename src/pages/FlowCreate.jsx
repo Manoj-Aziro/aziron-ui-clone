@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+﻿import { useCallback } from 'react';
 
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
 import { FlowBuilderContextProvider } from '@/components/flow-builder/FlowBuilderContextProvider';
@@ -9,13 +9,12 @@ export default function FlowCreate() {
     flowBuilderKey,
     flowId,
     initialFlowData,
-    selectedAgent,
+    isBuilderChatSidebarOpen,
     flowContext,
     setFlowContext,
     flowHeaderConfig,
     setFlowHeaderConfig,
     hasActivatedExecuteTab,
-    isBuilderChatSidebarOpen,
     generatedFlowExecuteAgent,
     clearAgentSelection,
     handleSubmit,
@@ -23,7 +22,6 @@ export default function FlowCreate() {
     handleSelectedVersionChange,
     handleGeneratedFlowExecute,
     openAIChat,
-    onBuilderSidebarTabChange,
   } = useFlowCreatePage();
 
   const handleToggleBuilderSidebar = useCallback(() => {
@@ -53,17 +51,14 @@ export default function FlowCreate() {
       onCloseSidebar={clearAgentSelection}
       onGeneratedFlowExecute={handleGeneratedFlowExecute}
       onOpenAIChat={openAIChat}
+      generatedFlowExecuteAgent={generatedFlowExecuteAgent}
+      hasActivatedExecuteTab={hasActivatedExecuteTab}
     >
       <FlowsBuilderView
         flowBuilderKey={flowBuilderKey}
         flowId={flowId}
         initialFlowData={initialFlowData}
-        isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
-        selectedAgent={selectedAgent}
         isCreatePage
-        generatedFlowExecuteAgent={generatedFlowExecuteAgent}
-        hasActivatedExecuteTab={hasActivatedExecuteTab}
-        onBuilderSidebarTabChange={onBuilderSidebarTabChange}
       />
     </FlowBuilderContextProvider>
   );

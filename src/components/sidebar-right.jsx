@@ -11,7 +11,7 @@ import {
   setSelectedNode as setSelectedNodeAction,
   selectPanelDock,
 } from '@/redux/slices/flowBuilderSlice';
-import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
+import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowNodeDetailsSidebar';
 import FlowOverview from './flow-builder/comp/FlowOverview';
 import PanelDockSelector from './flow-builder/comp/PanelDockSelector';
 

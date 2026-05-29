@@ -12,7 +12,7 @@ import {
   setAgentConversationHistory,
   setFlowExecutionSnapshot,
 } from '@/redux/slices/flowChatSlice';
-import { setFlowExecutionsRaw } from '@/redux/slices/flowBuilderSlice';
+import { setFlowExecutionsRaw, setExecutionHistory as setExecutionHistoryRedux } from '@/redux/slices/flowBuilderSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
@@ -36,7 +36,7 @@ const isExecutionRunning = (statusValue) =>
 export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const dispatch = useAppDispatch();
 
-  const [executionHistory, setExecutionHistory] = useState([]);
+  const [executionHistory, setExecutionHistoryLocal] = useState([]);
   const [isExecutionHistoryLoading, setIsExecutionHistoryLoading] = useState(false);
   const [executionHistoryError, setExecutionHistoryError] = useState(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState(null);
@@ -46,6 +46,18 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
   const isExecutionSelectionRequestInFlightRef = useRef(false);
+
+  // Wrapper: keeps local state in sync AND writes plain-array updates to Redux
+  // so other components (e.g. FlowBuilder overview) can read via selectExecutionHistory.
+  const setExecutionHistory = useCallback(
+    (next) => {
+      setExecutionHistoryLocal(next);
+      if (typeof next !== 'function') {
+        dispatch(setExecutionHistoryRedux(next));
+      }
+    },
+    [dispatch]
+  );
 
   const upsertExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
     const normalizedExecutionId = String(executionId || '').trim();

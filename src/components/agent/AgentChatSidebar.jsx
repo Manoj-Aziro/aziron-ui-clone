@@ -39,7 +39,9 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
 import { useSelector } from 'react-redux';
-import { useAppDispatch } from '@/hooks/useRedux';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { selectSelectedNode } from '@/redux/slices/flowBuilderSlice';
+import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
 import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
@@ -347,6 +349,20 @@ export function AgentChatSidebar({
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
+
+  // Resolve flow-specific props from FlowBuilderContext when not provided directly.
+  // useFlowBuilderContext() returns null outside a flow page, so this is safe for
+  // Agents.jsx / Marketplace.jsx which don't wrap with FlowBuilderContextProvider.
+  const flowBuilderCtx = useFlowBuilderContext();
+  const _reduxSelectedNode = useAppSelector(selectSelectedNode);
+  const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedSelectedNode =
+    selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
+  const resolvedCurrentExecutingNode =
+    currentExecutingNode ?? resolvedFlowContext?.currentExecutingNode ?? null;
+  const resolvedHandleUpdateNode = handleUpdateNode ?? resolvedFlowContext?.onUpdateNode ?? null;
+  const resolvedOnGeneratedFlowExecute =
+    onGeneratedFlowExecute ?? flowBuilderCtx?.onGeneratedFlowExecute ?? null;
   const showExecuteTab =
     enableExecuteTab &&
     agent?.isFlow === true &&
@@ -1094,7 +1110,7 @@ export function AgentChatSidebar({
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
           ...(activeConversationAgent?.isFlow && {
-            selectedNode: flowContext?.selectedNode || null,
+            selectedNode: resolvedFlowContext?.selectedNode || null,
           }),
         })
       );
@@ -1484,14 +1500,14 @@ export function AgentChatSidebar({
             headerActions={headerActions}
             showHeader={!isFlowContext}
             floatingCloseIcon={isFlowContext}
-            selectedNode={selectedNode}
-            currentExecutingNode={currentExecutingNode}
-            handleUpdateNode={handleUpdateNode}
+            selectedNode={resolvedSelectedNode}
+            currentExecutingNode={resolvedCurrentExecutingNode}
+            handleUpdateNode={resolvedHandleUpdateNode}
             activeTab={activeTab}
             onActiveTabChange={onActiveTabChange}
             chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
             showExecuteTab={showExecuteTab}
-            flowContext={flowContext}
+            flowContext={resolvedFlowContext}
             onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
@@ -1585,7 +1601,7 @@ export function AgentChatSidebar({
                               <FlowGenerationProgress
                                 events={flowGenerationEvents}
                                 isStreaming={status === 'loading'}
-                                onExecute={onGeneratedFlowExecute}
+                                onExecute={resolvedOnGeneratedFlowExecute}
                               />
                             </div>
                           </div>

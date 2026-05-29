@@ -1,0 +1,153 @@
+﻿import { useEffect, useMemo, useRef } from 'react';
+import { TerminalSquare } from 'lucide-react';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { formatLogTime, getLogDotClass } from '../utils';
+import { PanelEmptyState } from './PanelEmptyState';
+import { useAppSelector } from '@/hooks/useRedux';
+import { selectActiveFlowId } from '@/redux/slices/flowBuilderSlice';
+
+// ─── Session-scoped accumulated events ───────────────────────────────────────
+let sessionFlowEvents = [];
+
+const getFlowLogEventKey = (logEvent) => {
+  if (!logEvent || typeof logEvent !== 'object') return '';
+  if (logEvent.id !== undefined && logEvent.id !== null && String(logEvent.id).trim()) {
+    return `id:${String(logEvent.id).trim()}`;
+  }
+  return [
+    logEvent.timestamp || '',
+    logEvent.eventType || '',
+    logEvent.nodeId || '',
+    logEvent.nodeName || '',
+    logEvent.message || '',
+    logEvent.nodeOutput?.message || '',
+  ].join('|');
+};
+
+const appendSessionFlowEvents = (incomingFlowEvents) => {
+  if (!Array.isArray(incomingFlowEvents) || incomingFlowEvents.length === 0) {
+    return sessionFlowEvents;
+  }
+  const nextSessionFlowEvents = [...sessionFlowEvents];
+  const existingKeys = new Set(nextSessionFlowEvents.map(getFlowLogEventKey));
+  incomingFlowEvents.forEach((event) => {
+    const eventKey = getFlowLogEventKey(event);
+    if (!eventKey || existingKeys.has(eventKey)) return;
+    existingKeys.add(eventKey);
+    nextSessionFlowEvents.push(event);
+  });
+  sessionFlowEvents = nextSessionFlowEvents;
+  return sessionFlowEvents;
+};
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function ExecutionLogsPanel() {
+  const flowId = useAppSelector(selectActiveFlowId);
+  const flowExecution = useAppSelector((state) =>
+    flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
+  );
+
+  const flowEvents = flowExecution?.events || [];
+  const flowExecutionId = flowExecution?.executionId || null;
+
+  const logsScrollRef = useRef(null);
+  const accumulatedFlowEvents = appendSessionFlowEvents(flowEvents);
+  const hasLogs = accumulatedFlowEvents.length > 0;
+
+  const shortExecutionId = useMemo(() => {
+    if (!flowExecutionId) return null;
+    return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
+  }, [flowExecutionId]);
+
+  useEffect(() => {
+    if (!hasLogs || !logsScrollRef.current) return;
+    logsScrollRef.current.scrollTop = logsScrollRef.current.scrollHeight;
+  }, [accumulatedFlowEvents.length, hasLogs]);
+
+  return (
+    <div className="mt-1 h-[30vh] overflow-y-auto">
+      <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
+        {!hasLogs && (
+          <PanelEmptyState
+            icon={
+              <TerminalSquare className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+            }
+            title="No logs yet"
+            description="Run this flow once to see execution events here."
+          />
+        )}
+
+        {hasLogs && (
+          <div className="flow-builder__execution-history-table-wrap">
+            <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-8 text-center" />
+                  <TableHead className="hidden sm:table-cell w-[124px] text-center">
+                    Execution ID
+                  </TableHead>
+                  <TableHead className="w-[104px] sm:w-[132px] text-right">Time</TableHead>
+                  <TableHead className="text-left">Event</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {flowEvents.map((logEvent, index) => {
+                  const timeLabel = formatLogTime(logEvent.timestamp);
+                  const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
+                  const messageText =
+                    logEvent.message ||
+                    (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
+                    '';
+                  const dotClass = getLogDotClass(logEvent.eventType);
+                  const isFailureEvent = dotClass === 'bg-red-500';
+
+                  return (
+                    <TableRow
+                      key={logEvent.id || `flow-log-${index}`}
+                      className="hover:bg-muted/40 transition-colors"
+                    >
+                      <TableCell className="w-8">
+                        <span
+                          className={cn('h-2 w-2 rounded-full block mx-auto', dotClass)}
+                          aria-hidden="true"
+                        />
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell w-[124px] font-mono text-xs text-muted-foreground truncate">
+                        {shortExecutionId || '—'}
+                      </TableCell>
+                      <TableCell className="w-[104px] sm:w-[132px] font-mono text-xs tabular-nums text-muted-foreground text-right">
+                        {timeLabel}
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          'font-mono text-xs max-w-0 truncate',
+                          isFailureEvent
+                            ? 'text-red-500 dark:text-red-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        )}
+                        title={messageText ? `[${nodeLabel}] ${messageText}` : `[${nodeLabel}]`}
+                      >
+                        <span className="sm:hidden mr-1 text-[10px] text-muted-foreground">
+                          {shortExecutionId || '—'}
+                        </span>
+                        [{nodeLabel}]{messageText ? ` ${messageText}` : ''}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

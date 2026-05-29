@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FlowBuilderContextProvider
  *
  * Wrap every flow page root (<FlowEdit />, <FlowCreate />) with this provider
@@ -22,6 +22,8 @@ import { FlowBuilderContext } from './FlowBuilderContext';
  * @param {function} onHeaderConfigChange     - FlowBuilder publishes its header config
  * @param {function} onFlowContextChange      - FlowBuilder reports flow/executing-node updates
  * @param {function} onOpenAIChat             - Opens the AI chat sidebar (create page only)
+ * @param {object}   generatedFlowExecuteAgent - Agent used to execute an AI-generated flow (create page only)
+ * @param {boolean}  hasActivatedExecuteTab    - Whether the execute tab has been activated (create page only)
  */
 export function FlowBuilderContextProvider({
   flowContext,
@@ -33,6 +35,8 @@ export function FlowBuilderContextProvider({
   onHeaderConfigChange,
   onFlowContextChange,
   onOpenAIChat,
+  generatedFlowExecuteAgent = null,
+  hasActivatedExecuteTab = false,
   children,
 }) {
   const value = useMemo(
@@ -46,6 +50,8 @@ export function FlowBuilderContextProvider({
       onHeaderConfigChange,
       onFlowContextChange,
       onOpenAIChat,
+      generatedFlowExecuteAgent,
+      hasActivatedExecuteTab,
     }),
     [
       flowContext,
@@ -57,6 +63,8 @@ export function FlowBuilderContextProvider({
       onHeaderConfigChange,
       onFlowContextChange,
       onOpenAIChat,
+      generatedFlowExecuteAgent,
+      hasActivatedExecuteTab,
     ]
   );
 

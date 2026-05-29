@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+﻿import { useCallback } from 'react';
 
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
 import { FlowBuilderContextProvider } from '@/components/flow-builder/FlowBuilderContextProvider';
@@ -9,17 +9,15 @@ export default function FlowEdit() {
     flowBuilderKey,
     flowId,
     initialFlowData,
-    selectedAgent,
+    isBuilderChatSidebarOpen,
     flowContext,
     setFlowContext,
     flowHeaderConfig,
     setFlowHeaderConfig,
-    isBuilderChatSidebarOpen,
     clearAgentSelection,
     handleSubmit,
     handleFlowExecute,
     handleSelectedVersionChange,
-    onBuilderSidebarTabChange,
   } = useFlowEditPage();
 
   const handleToggleBuilderSidebar = useCallback(() => {
@@ -47,18 +45,12 @@ export default function FlowEdit() {
       onSelectedVersionChange={handleSelectedVersionChange}
       onHeaderConfigChange={setFlowHeaderConfig}
       onCloseSidebar={clearAgentSelection}
-      onGeneratedFlowExecute={undefined}
     >
       <FlowsBuilderView
         flowBuilderKey={flowBuilderKey}
         flowId={flowId}
         initialFlowData={initialFlowData}
-        isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
-        selectedAgent={selectedAgent}
         isCreatePage={false}
-        generatedFlowExecuteAgent={null}
-        hasActivatedExecuteTab={false}
-        onBuilderSidebarTabChange={onBuilderSidebarTabChange}
       />
     </FlowBuilderContextProvider>
   );

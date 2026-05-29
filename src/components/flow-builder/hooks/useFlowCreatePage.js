@@ -268,7 +268,6 @@ export function useFlowCreatePage() {
     flowBuilderKey: `create:${generatedFlowIdLocal ?? 'draft'}`,
     flowId: generatedFlowIdLocal,
     initialFlowData: generatedFlowData,
-    selectedAgent,
     // flowContext is passed to FlowBuilderContextProvider in FlowCreate.jsx — not prop-drilled
     flowContext,
     setFlowContext,
@@ -283,7 +282,5 @@ export function useFlowCreatePage() {
     handleSelectedVersionChange,
     handleGeneratedFlowExecute,
     openAIChat,
-    // Dispatcher for builderSidebarTab
-    onBuilderSidebarTabChange: (tab) => dispatch(setBuilderSidebarTab(tab)),
   };
 }

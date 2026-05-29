@@ -17,3 +17,4 @@ export * from './useFlowCanvasHandlers';
 export * from './useFlowExecutionStrip';
 export * from './useFlowReduxSync';
 export * from './useFlowSubmit';
+export * from './useFlowsPage';
