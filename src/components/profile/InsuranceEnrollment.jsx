@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
-import { useActivePolicyDetails, useEnrollmentPrefill } from '@/hooks/useInsuranceGmiPolicy';
+import {
+  useActivePolicyDetails,
+  useEnrollmentPrefill,
+  GMI_ENROLLMENT_PREFILL_QUERY_KEY,
+} from '@/hooks/useInsuranceGmiPolicy';
 import {
   calculatePremiumFromApi,
   fetchMyEnrollment,
@@ -142,14 +147,20 @@ const resolveCoverageIdFromEnrollment = (enrollment, policyData) => {
   }
 
   const directCoverageId =
-    enrollment.sum_insured_id || enrollment.coverage_id || enrollment.selected_coverage;
+    enrollment.sum_insured_id ||
+    enrollment.self_sum_insured_id ||
+    enrollment.coverage_id ||
+    enrollment.selected_coverage;
 
   if (directCoverageId) {
     return directCoverageId;
   }
 
   const rawAmount =
-    enrollment.sum_insured_amount || enrollment.coverage_amount || enrollment.amount;
+    enrollment.sum_insured_amount ||
+    enrollment.self_sum_insured_amount ||
+    enrollment.coverage_amount ||
+    enrollment.amount;
   const amount = Number(rawAmount);
 
   if (!Number.isFinite(amount) || !Array.isArray(policyData?.coverageOptions)) {
@@ -287,6 +298,28 @@ const buildPremiumCalculationPayload = ({ enrollmentId, selectedCoverage, family
 const formatCurrencyValue = (value) =>
   `₹${new Intl.NumberFormat('en-IN').format(Number(value || 0))}`;
 
+const COVERAGE_DRAFT_KEY = 'gmi_coverage_draft';
+
+const getLocalCoverageDraft = () => {
+  try {
+    return localStorage.getItem(COVERAGE_DRAFT_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+
+const setLocalCoverageDraft = (value) => {
+  try {
+    if (value) {
+      localStorage.setItem(COVERAGE_DRAFT_KEY, value);
+    } else {
+      localStorage.removeItem(COVERAGE_DRAFT_KEY);
+    }
+  } catch {
+    // ignore
+  }
+};
+
 const pickSubmittedEnrollment = (payload) => {
   if (Array.isArray(payload?.enrollments) && payload.enrollments.length > 0) {
     return (
@@ -382,6 +415,7 @@ export default function InsuranceEnrollment({
   submittedEnrollmentId,
 }) {
   // Fetch policy data with API
+  const queryClient = useQueryClient();
   const { data: policyData, isLoading } = useActivePolicyDetails();
   const { data: prefillData } = useEnrollmentPrefill();
   const draft = normalizeEnrollmentDraft(initialDraft);
@@ -389,7 +423,9 @@ export default function InsuranceEnrollment({
 
   const [initialFamilyMembers, setInitialFamilyMembers] = useState(draft.familyMembers);
   const [familyMembersSummary, setFamilyMembersSummary] = useState(draft.familyMembers);
-  const [selectedCoverage, setSelectedCoverage] = useState(draft.selectedCoverage);
+  const [selectedCoverage, setSelectedCoverage] = useState(
+    getLocalCoverageDraft() || draft.selectedCoverage
+  );
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [submittedEnrollment, setSubmittedEnrollment] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -423,7 +459,10 @@ export default function InsuranceEnrollment({
       setFamilyMembersSummary(prefillDraft.familyMembers);
     }
 
-    if (prefillDraft.selectedCoverage) {
+    const localCoverage = getLocalCoverageDraft();
+    if (localCoverage) {
+      setSelectedCoverage(localCoverage);
+    } else if (prefillDraft.selectedCoverage) {
       setSelectedCoverage(prefillDraft.selectedCoverage);
     }
 
@@ -537,6 +576,11 @@ export default function InsuranceEnrollment({
     };
   }, [selectedCoverage, familyMembersSummary, enrollmentId]);
 
+  const handleCoverageChange = (value) => {
+    setSelectedCoverage(value);
+    setLocalCoverageDraft(value);
+  };
+
   const handleSaveDraft = async () => {
     if (!enrollmentId) {
       setSaveDraftSuccess('');
@@ -546,6 +590,8 @@ export default function InsuranceEnrollment({
 
     const payload = {
       enrollment_id: enrollmentId,
+      sum_insured_id: selectedCoverage,
+      self_sum_insured_id: selectedCoverage,
       dependents: buildDraftDependentsPayload(familyMembersSummary),
     };
 
@@ -555,6 +601,7 @@ export default function InsuranceEnrollment({
       setSaveDraftSuccess('');
       await saveEnrollmentDraft(payload);
       setSaveDraftSuccess('Draft saved successfully.');
+      queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
     } catch {
       setSaveDraftError('Unable to save draft right now. Please try again.');
     } finally {
@@ -594,6 +641,7 @@ export default function InsuranceEnrollment({
           policyData,
         })
       );
+      setLocalCoverageDraft('');
       setShowReviewModal(false);
     } catch {
       setSubmitError('Unable to submit enrollment right now. Please try again.');
@@ -640,7 +688,7 @@ export default function InsuranceEnrollment({
                     policyData={policyData}
                     isLoadingPolicy={isLoading}
                     selectedCoverage={selectedCoverage}
-                    onCoverageChange={setSelectedCoverage}
+                    onCoverageChange={handleCoverageChange}
                   />
                   <ConsentAndActions
                     hasFamilyMember={hasFamilyMember}
