@@ -38,28 +38,32 @@ export function DocumentsSection() {
     const maxId = docs.reduce((m, d) => Math.max(m, d.id), 0);
     let idCounter = maxId;
 
-    Array.from(files).forEach((file) => {
-      const id = ++idCounter;
-      setUploading(file.name);
-      setTimeout(() => {
-        const updated = [
-          ...docs,
-          {
-            id,
-            name: file.name,
-            type: 'Other',
-            size:
-              file.size > 1048576
-                ? `${(file.size / 1048576).toFixed(1)} MB`
-                : `${Math.round(file.size / 1024)} KB`,
-            date: new Date().toISOString().split('T')[0],
-            status: 'pending',
-          },
-        ];
-        mutation.mutate(updated);
-        setUploading(null);
-      }, 900);
+    const fileList = Array.from(files);
+    const newDocs = fileList.map((file) => {
+      idCounter += 1;
+      return {
+        id: idCounter,
+        name: file.name,
+        type: 'Other',
+        size:
+          file.size > 1048576
+            ? `${(file.size / 1048576).toFixed(1)} MB`
+            : `${Math.round(file.size / 1024)} KB`,
+        date: new Date().toISOString().split('T')[0],
+        status: 'pending',
+      };
     });
+
+    setUploading(
+      fileList.length > 1 ? `${fileList.length} files` : fileList[0]?.name
+    );
+
+    setTimeout(() => {
+      const currentDocs = queryClient.getQueryData(DOCS_QUERY_KEY) ?? [];
+      const updated = [...currentDocs, ...newDocs];
+      mutation.mutate(updated);
+      setUploading(null);
+    }, 900);
   };
 
   const removeDoc = (id) => {

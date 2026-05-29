@@ -517,8 +517,5 @@ export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
 
 export const ROOT_PAGES = {
-  DASHBOARD: 'dashboard',
-  FLOWS: 'FLows',
-  AGENTS: 'Agents',
   INSURANCE: 'insurance',
 };

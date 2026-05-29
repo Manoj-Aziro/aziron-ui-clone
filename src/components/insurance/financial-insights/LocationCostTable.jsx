@@ -87,7 +87,9 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
         <tbody>
           {rows.map((d) => {
             const delta = d.cost - d.prev;
-            const deltaPct = Math.round((delta / d.prev) * 100);
+            const deltaPct = d.prev ? Math.round((delta / d.prev) * 100) : null;
+            const enrollmentRate = d.employees ? Math.round((d.enrolled / d.employees) * 100) : 0;
+            const avgPremium = d.enrolled ? Math.round(d.cost / d.enrolled) : null;
             return (
               <tr
                 key={d.location}
@@ -111,12 +113,12 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
                       <div
                         className="h-1.5 rounded-full bg-primary"
                         style={{
-                          width: `${Math.round((d.enrolled / d.employees) * 100)}%`,
+                          width: `${enrollmentRate}%`,
                         }}
                       />
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {Math.round((d.enrolled / d.employees) * 100)}%
+                      {enrollmentRate}%
                     </span>
                   </div>
                 </td>
@@ -126,17 +128,21 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
                   </span>
                 </td>
                 <td className="px-5 py-3">
-                  <span
-                    className={`inline-flex items-center gap-0.5 text-xs font-semibold ${delta >= 0 ? 'text-success' : 'text-destructive'}`}
-                  >
-                    {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-                    {delta >= 0 ? '+' : ''}
-                    {deltaPct}%
-                  </span>
+                  {deltaPct !== null ? (
+                    <span
+                      className={`inline-flex items-center gap-0.5 text-xs font-semibold ${delta >= 0 ? 'text-success' : 'text-destructive'}`}
+                    >
+                      {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+                      {delta >= 0 ? '+' : ''}
+                      {deltaPct}%
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </td>
                 <td className="px-5 py-3">
                   <span className="text-xs text-muted-foreground">
-                    {fmtCurrency(Math.round(d.cost / d.enrolled))}
+                    {avgPremium !== null ? fmtCurrency(avgPremium) : '—'}
                   </span>
                 </td>
               </tr>

@@ -74,9 +74,9 @@ export const AVATAR_STYLES = [
   'bg-chart-chart-4/15 text-chart-chart-4',
   'bg-destructive/15 text-destructive',
   'bg-accent text-accent-foreground',
-  'bg-chart-chart-3/15 text-chart-chart-3',
-  'bg-chart-chart-2/15 text-chart-chart-2',
-  'bg-chart-chart-5/15 text-chart-chart-5',
+  'bg-chart-3 text-chart-3',
+  'bg-chart-2 text-chart-2',
+  'bg-chart-5 text-chart-5',
 ];
 
 export const STATUS_STACK = {

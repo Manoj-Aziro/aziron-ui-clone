@@ -11,7 +11,10 @@ export function fmtCurrencyFull(n) {
 
 export function getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees }) {
   if (filterMode === 'batch') return employees.filter((e) => e.batch === activeBatch);
-  return employees.filter((e) => e.deadline >= fromDate && e.deadline <= toDate);
+  return employees.filter((e) => {
+    const employeeDeadline = new Date(e.deadline);
+    return employeeDeadline >= fromDate && employeeDeadline <= toDate;
+  });
 }
 
 export function buildDependentCostDistribution(employees, employeeDependents = {}) {
@@ -89,10 +92,24 @@ export function buildLocationCostFromEmployees(employees, locationCostData = [])
     .sort((a, b) => b.cost - a.cost);
 }
 
+function toSafeDateString(date) {
+  if (!date) return '';
+  if (typeof date === 'string') return date;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function buildReportScope(
   reportId,
   { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
 ) {
+  const fromStr = toSafeDateString(fromDate);
+  const toStr = toSafeDateString(toDate);
+
   if (reportId === 'batch') {
     if (filterMode === 'batch' && batch) {
       return {
@@ -102,9 +119,9 @@ export function buildReportScope(
       };
     }
     return {
-      subtitle: `${fromDate} – ${toDate}`,
+      subtitle: `${fromStr} – ${toStr}`,
       employees: filteredCount,
-      filename: `insurance-range-${fromDate}-${toDate}`,
+      filename: `insurance-range-${fromStr}-${toStr}`,
     };
   }
   const batchCount =
@@ -115,7 +132,7 @@ export function buildReportScope(
     subtitle:
       filterMode === 'batch'
         ? `Batches 1 – ${activeBatch} · Open Enrollment 2026`
-        : `${fromDate} – ${toDate}`,
+        : `${fromStr} – ${toStr}`,
     employees: employees.length,
     batches: batchCount,
     filename: 'insurance-consolidated-2026',

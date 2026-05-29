@@ -306,7 +306,6 @@ function App() {
                 </Route>
               </Route>
             </Route>
-
           </Routes>
         </Suspense>
       </BrowserRouter>
