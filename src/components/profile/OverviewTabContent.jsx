@@ -310,11 +310,11 @@ export default function OverviewTabContent() {
                   label="Joining date"
                   value={loading ? 'â€¦' : info.joining_date}
                 />
-                <InfoRow
-                  icon={Hash}
-                  label="Employee ID"
-                  value={loading ? 'â€¦' : info.employee_id}
-                />
+                {/* <InfoRow */}
+                {/*   icon={Hash} */}
+                {/*   label="Employee ID" */}
+                {/*   value={loading ? 'â€¦' : info.employee_id} */}
+                {/* /> */}
               </CardContent>
             </Card>
 
