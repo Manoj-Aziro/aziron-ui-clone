@@ -74,8 +74,7 @@ export default function PolicyPreviewSheet({ policyOpen, setPolicyOpen, handlePr
             }}
             className="w-full h-12 rounded-2xl text-sm font-semibold text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90"
             style={{
-              background:
-                'linear-gradient(173.46deg, var(--primary) 0%, var(--chart-chart-4) 100%)',
+              background: 'linear-gradient(173.46deg, var(--primary) 0%, var(--chart-4) 100%)',
             }}
           >
             Continue Enrollment <ArrowRight size={15} />

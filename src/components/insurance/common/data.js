@@ -19,7 +19,7 @@ export const OVERVIEW_STATUS_META = {
 };
 
 export const DEP_COLORS = {
-  employee: 'var(--chart-chart-2)',
+  employee: 'var(--chart-2)',
   spouse: 'var(--primary)',
   father: 'var(--warning)',
   mother: 'var(--destructive)',
