@@ -1,4 +1,4 @@
-import { normalizeComponentType } from './normalizeComponentType';
+import { normalizeComponentType } from '../utils/normalizeComponentType';
 
 export const createRegistryProxy = (registry, fallbackRenderer) =>
   new Proxy(registry, {

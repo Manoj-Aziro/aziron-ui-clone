@@ -3,8 +3,8 @@ import { JSONUIProvider, Renderer } from '@json-render/react';
 
 import FallbackRenderer from './components/FallbackRenderer';
 import { JSON_RENDERER_COMPONENTS } from './components/supported/registry';
-import { createRegistryProxy } from './functions/createRegistryProxy';
-import { ensureLowerCaseElementTypes, resolveSpec } from './functions/spec';
+import { createRegistryProxy } from './utils/createRegistryProxy';
+import { ensureLowerCaseElementTypes, resolveSpec } from './utils/spec';
 
 // AI-generated component trees can introduce new or misspelled component types
 // before the registry is updated. Proxy fallback keeps those payloads renderable

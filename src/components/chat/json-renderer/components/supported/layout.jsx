@@ -1,3 +1,4 @@
+import { extractJsonRendererStyle } from '../../utils/getProps';
 import { propsOf, str } from './helpers';
 
 export function RootRenderer({ element, children }) {
@@ -34,8 +35,16 @@ export function SectionRenderer({ element, children }) {
   );
 }
 
-export function RowRenderer({ children }) {
-  return <div className="grid gap-2 md:grid-cols-2">{children}</div>;
+export function RowRenderer({ element, children }) {
+  const style = extractJsonRendererStyle(element);
+
+  console.log('element', element);
+
+  return (
+    <div className="grid gap-2 md:grid-cols-2" style={style}>
+      {children}
+    </div>
+  );
 }
 
 export function ColumnRenderer({ children }) {
