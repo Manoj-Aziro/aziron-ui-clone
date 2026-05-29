@@ -310,6 +310,7 @@ export default function OverviewTabContent() {
                   label="Joining date"
                   value={loading ? 'â€¦' : info.joining_date}
                 />
+                {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
                 {/* <InfoRow */}
                 {/*   icon={Hash} */}
                 {/*   label="Employee ID" */}

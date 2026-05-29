@@ -21,10 +21,6 @@ export function getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate
   });
 }
 
-export function onNavigate(pageId) {
-  console.log('Navigate to:', pageId);
-}
-
 export function buildLocationOverviewData(employees, { batch: selectedBatch, filterMode }) {
   const byLoc = {};
   employees.forEach((emp) => {

@@ -88,11 +88,7 @@ function InsuranceTitle() {
               {isRefreshing ? 'Refreshing…' : 'Refresh'}
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-            >
+            <Button type="button" variant="outline" size="lg">
               <Link to="/insurance/configuration" className="flex items-center gap-1">
                 <Settings size={13} />
                 Configuration
