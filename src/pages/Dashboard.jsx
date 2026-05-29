@@ -12,7 +12,12 @@ import {
   sendDashboardMessage,
   setActiveConversation,
 } from '@/redux/slices/dashboardChatSlice';
-import { getDiscoveryModels, getDiscoveryTools, getVectorDatabases } from '@/services/apiService';
+import {
+  getDiscoveryModels,
+  getDiscoveryTools,
+  getVectorDatabases,
+  getVectorDatabaseCollections,
+} from '@/services/apiService';
 import {
   createConversationId,
   normalizeModelSections,
@@ -38,6 +43,7 @@ export default function Dashboard() {
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
+  const [selectedDatabaseCollections, setSelectedDatabaseCollections] = useState([]);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [optimisticVaults, setOptimisticVaults] = useState([]);
@@ -233,12 +239,15 @@ export default function Dashboard() {
         setDatabaseOptions(options);
         setSelectedDatabase((previous) => {
           if (!previous) return '';
-          return options.some((option) => option.id === previous) ? previous : '';
+          const stillValid = options.some((option) => option.id === previous);
+          if (!stillValid) setSelectedDatabaseCollections([]);
+          return stillValid ? previous : '';
         });
       } else {
         console.error('Failed to load vector databases:', databasesResult.reason);
         setDatabaseOptions([]);
         setSelectedDatabase('');
+        setSelectedDatabaseCollections([]);
       }
       setIsDatabaseLoading(false);
 
@@ -266,6 +275,64 @@ export default function Dashboard() {
       isMounted = false;
     };
   }, []);
+
+  const collectionFetchTicketRef = useRef(0);
+
+  const handleSelectDatabase = useCallback(
+    async (dbId) => {
+      // Each selection gets a unique ticket; after the async call we verify
+      // the ticket is still current before committing state, so a response
+      // from a superseded selection is silently discarded.
+      const ticket = ++collectionFetchTicketRef.current;
+
+      setSelectedDatabase(dbId);
+      // Clear immediately so we never show collections for a previous database
+      // while the new request is in flight.
+      setSelectedDatabaseCollections([]);
+
+      if (!dbId) {
+        return;
+      }
+
+      // Immediately seed from embedded collections in the list response (synchronous)
+      const embeddedOption = databaseOptions.find((db) => db.id === dbId);
+      const embeddedCollections = (embeddedOption?.collections || [])
+        .map((col) => (typeof col === 'string' ? col : col?.id || col?.name))
+        .filter(Boolean);
+      if (embeddedCollections.length > 0) {
+        setSelectedDatabaseCollections(embeddedCollections);
+      }
+
+      // Also fetch from the detail endpoint to ensure up-to-date collection IDs
+      try {
+        const response = await getVectorDatabaseCollections(dbId);
+        // Discard if the user has already selected a different database
+        if (ticket !== collectionFetchTicketRef.current) return;
+        const responseData = response?.data;
+        const rawCollections =
+          responseData?.data?.collections ??
+          responseData?.collections ??
+          (Array.isArray(responseData?.data) ? responseData.data : null) ??
+          [];
+        const collectionIds = rawCollections
+          .map((col) => (typeof col === 'string' ? col : col?.id || col?.name))
+          .filter(Boolean);
+        // Use detail endpoint result if non-empty, otherwise keep embedded
+        if (collectionIds.length > 0) {
+          setSelectedDatabaseCollections(collectionIds);
+        } else if (embeddedCollections.length === 0) {
+          setSelectedDatabaseCollections([]);
+        }
+      } catch {
+        if (ticket !== collectionFetchTicketRef.current) return;
+        // Keep whatever we already set from embedded collections
+        if (embeddedCollections.length === 0) {
+          setSelectedDatabaseCollections([]);
+        }
+      }
+    },
+    [databaseOptions]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || hasHydrated) {
@@ -416,6 +483,7 @@ export default function Dashboard() {
             provider,
             model: selectedModel,
             databaseId: selectedDatabase || '',
+            vectordbCollections: selectedDatabaseCollections,
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
             vaultKeys: allVaults?.map((v) => v.key) || [],
@@ -441,6 +509,7 @@ export default function Dashboard() {
       modelSections,
       selectedModel,
       selectedDatabase,
+      selectedDatabaseCollections,
       selectedTool,
       toolCategories,
       allVaults,
@@ -595,7 +664,7 @@ export default function Dashboard() {
         toolCategories={toolCategories}
         isToolLoading={isToolLoading}
         selectedDatabase={selectedDatabase}
-        onSelectDatabase={setSelectedDatabase}
+        onSelectDatabase={handleSelectDatabase}
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
         fullName={fullName}
@@ -629,7 +698,7 @@ export default function Dashboard() {
       toolCategories={toolCategories}
       isToolLoading={isToolLoading}
       selectedDatabase={selectedDatabase}
-      onSelectDatabase={setSelectedDatabase}
+      onSelectDatabase={handleSelectDatabase}
       databaseOptions={databaseOptions}
       isDatabaseLoading={isDatabaseLoading}
       vaultVariables={allVaults}

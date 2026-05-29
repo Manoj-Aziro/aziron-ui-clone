@@ -11,12 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { IconChevronDown, IconChevronUp, IconBook2, IconX } from '@tabler/icons-react';
 import { NODE_LIBRARY_MAP } from '../node-library';
 import { AgentIcon } from '../../agent-icon';
-import {
-  FALLBACK_ICONS,
-  ICON_ACCENTS,
-  getHashedIconIndex,
-  getHashedAccentIndex,
-} from '../utils';
+import { FALLBACK_ICONS, ICON_ACCENTS, getHashedIconIndex, getHashedAccentIndex } from '../utils';
 
 /**
  * Node Configuration Panel Component
@@ -49,8 +44,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
     const baseIndex = getHashedAccentIndex(node.id);
 
     if (node.data?.nodeIndex !== undefined) {
-      const adjustedIndex =
-        (baseIndex + Math.floor(node.data.nodeIndex / 3)) % ICON_ACCENTS.length;
+      const adjustedIndex = (baseIndex + Math.floor(node.data.nodeIndex / 3)) % ICON_ACCENTS.length;
       return ICON_ACCENTS[adjustedIndex];
     }
 
@@ -78,8 +72,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
   const hasStreamOutput =
-    (nodeExecutionDetails?.nodeOutput !== undefined &&
-      nodeExecutionDetails?.nodeOutput !== null) ||
+    (nodeExecutionDetails?.nodeOutput !== undefined && nodeExecutionDetails?.nodeOutput !== null) ||
     (isFailedStatus && !!nodeExecutionDetails);
   const hasExecutionPayload = hasStreamInput || hasStreamOutput;
   const nodeInputConfigCode =
@@ -89,11 +82,11 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
       ? nodeExecutionDetails.nodeInput?.node_config?.code
       : '';
   const nodeInputCodeLanguage =
-    nodeExecutionDetails?.nodeInput &&
+    (nodeExecutionDetails?.nodeInput &&
     typeof nodeExecutionDetails.nodeInput === 'object' &&
     nodeExecutionDetails.nodeInput !== null
       ? nodeExecutionDetails.nodeInput?.node_config?.language
-      : '';
+      : '') || 'code';
   const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
   const payloadStreamdownClass =
     'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap stream-code-container';
@@ -234,86 +227,76 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
         )}
       </div>
 
-
-
       <Separator />
 
-{/* Latest Stream Execution Payload */}
-{hasExecutionPayload && (
-  <div>
-    {hasNodeInputCode && (
-      <IOSection label="node_config.code" defaultOpen>
-        <div className="overflow-auto rounded-[8px] border border-border">
-          <div className="flex items-center justify-between border-b border-border bg-muted/50 px-3 py-1.5">
-            <span className="text-[9px] font-mono text-muted-foreground">
-              {nodeInputCodeLanguage || 'code'}
-            </span>
-          </div>
+      {/* Latest Stream Execution Payload */}
+      {hasExecutionPayload && (
+        <div className="overflow-y-auto">
+          {hasNodeInputCode && (
+            <IOSection label="node config code" defaultOpen code={nodeInputCodeLanguage}>
+              <div className="overflow-auto rounded-[8px] border border-border">
+                <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background">
+                  <Streamdown
+                    className={payloadStreamdownClass}
+                    controls={payloadStreamdownControls}
+                    plugins={{
+                      code,
+                    }}
+                    shikiTheme={shikiTheme}
+                  >
+                    {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
+                  </Streamdown>
+                </div>
+              </div>
+            </IOSection>
+          )}
 
-          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background">
-            <Streamdown
-              className={payloadStreamdownClass}
-              controls={payloadStreamdownControls}
-              plugins={{
-                code,
-              }}
-              shikiTheme={shikiTheme}
-            >
-              {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
-            </Streamdown>
-          </div>
+          {hasStreamInput && (
+            <IOSection label="Node Input" defaultOpen>
+              <div className="overflow-hidden rounded-xl border border-border">
+                <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
+                  <Streamdown
+                    className={payloadStreamdownClass}
+                    controls={payloadStreamdownControls}
+                    plugins={{
+                      code,
+                    }}
+                    shikiTheme={shikiTheme}
+                  >
+                    {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
+                  </Streamdown>
+                </div>
+              </div>
+            </IOSection>
+          )}
+
+          {hasStreamOutput && (
+            <IOSection label="Node Output" defaultOpen>
+              <div className="overflow-hidden rounded-xl border border-border">
+                <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
+                  <Streamdown
+                    className={payloadStreamdownClass}
+                    controls={payloadStreamdownControls}
+                    plugins={{
+                      code,
+                    }}
+                    shikiTheme={shikiTheme}
+                  >
+                    {toPayloadMarkdown(
+                      nodeExecutionDetails?.nodeOutput !== undefined
+                        ? nodeExecutionDetails.nodeOutput
+                        : {
+                            error: 'Execution failed',
+                            details: nodeExecutionDetails,
+                          }
+                    )}
+                  </Streamdown>
+                </div>
+              </div>
+            </IOSection>
+          )}
         </div>
-      </IOSection>
-    )}
-
-    {hasStreamInput && (
-      <IOSection label="Node Input" defaultOpen>
-        <div className="overflow-hidden rounded-xl border border-border">
-
-          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
-            <Streamdown
-              className={payloadStreamdownClass}
-              controls={payloadStreamdownControls}
-              plugins={{
-                code,
-              }}
-              shikiTheme={shikiTheme}
-            >
-              {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
-            </Streamdown>
-          </div>
-        </div>
-      </IOSection>
-    )}
-
-    {hasStreamOutput && (
-      <IOSection label="Node Output" defaultOpen>
-        <div className="overflow-hidden rounded-xl border border-border">
-
-          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
-            <Streamdown
-              className={payloadStreamdownClass}
-              controls={payloadStreamdownControls}
-              plugins={{
-                code,
-              }}
-              shikiTheme={shikiTheme}
-            >
-              {toPayloadMarkdown(
-                nodeExecutionDetails?.nodeOutput !== undefined
-                  ? nodeExecutionDetails.nodeOutput
-                  : {
-                      error: 'Execution failed',
-                      details: nodeExecutionDetails,
-                    }
-              )}
-            </Streamdown>
-          </div>
-        </div>
-      </IOSection>
-    )}
-  </div>
-)}
+      )}
 
       {shouldShowConfigSection && (
         <>
@@ -391,19 +374,14 @@ NodeConfigPanel.propTypes = {
 
 export const MemoNodeConfigPanel = memo(NodeConfigPanel);
 
-
-function IOSection({
-  label,
-  children,
-  defaultOpen = true,
-}) {
+function IOSection({ label, children, defaultOpen = true, code = 'json' }) {
   const [open, setOpen] = useState(defaultOpen);
 
   return (
     <div className="border-b border-border">
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
+        onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between px-4 py-2.5 transition-colors hover:bg-muted/30"
       >
         <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
@@ -412,7 +390,7 @@ function IOSection({
 
         <div className="flex items-center gap-2">
           <span className="rounded bg-muted px-1.5 py-px text-[9px] font-medium text-muted-foreground">
-            json
+            {code}
           </span>
 
           <IconChevronDown
