@@ -43,6 +43,7 @@ export default function Dashboard() {
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [selectedDatabaseCollections, setSelectedDatabaseCollections] = useState([]);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -486,6 +487,7 @@ export default function Dashboard() {
             vectordbCollections: selectedDatabaseCollections,
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
+            webSearchEnabled,
             vaultKeys: allVaults?.map((v) => v.key) || [],
             voiceMode,
           })
@@ -512,6 +514,7 @@ export default function Dashboard() {
       selectedDatabaseCollections,
       selectedTool,
       toolCategories,
+      webSearchEnabled,
       allVaults,
     ]
   );
@@ -602,6 +605,7 @@ export default function Dashboard() {
           const originalDatabaseId = originalMetadata.databaseId || '';
           const originalToolCategories = originalMetadata.toolCategories || [];
           const originalAllowedTools = originalMetadata.allowedTools || [];
+          const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
           const originalVaultKeys = allVaults?.map((v) => v.key) || [];
 
           // Send the previous user message with original configuration
@@ -615,6 +619,7 @@ export default function Dashboard() {
               databaseId: originalDatabaseId,
               toolCategories: originalToolCategories,
               allowedTools: originalAllowedTools,
+              webSearchEnabled: originalWebSearchEnabled,
               vaultKeys: originalVaultKeys,
             })
           ).finally(() => {
@@ -661,6 +666,8 @@ export default function Dashboard() {
         isModelLoading={isModelLoading}
         selectedTool={selectedTool}
         onSelectTool={setSelectedTool}
+        webSearchEnabled={webSearchEnabled}
+        onToggleWebSearch={setWebSearchEnabled}
         toolCategories={toolCategories}
         isToolLoading={isToolLoading}
         selectedDatabase={selectedDatabase}
@@ -695,6 +702,8 @@ export default function Dashboard() {
       isModelLoading={isModelLoading}
       selectedTool={selectedTool}
       onSelectTool={setSelectedTool}
+      webSearchEnabled={webSearchEnabled}
+      onToggleWebSearch={setWebSearchEnabled}
       toolCategories={toolCategories}
       isToolLoading={isToolLoading}
       selectedDatabase={selectedDatabase}
