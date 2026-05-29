@@ -1,6 +1,6 @@
 import { useState, useMemo, useId, forwardRef, useImperativeHandle, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, ChevronDown } from 'lucide-react';
+import { Loader2, ChevronDown, Info } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Switch } from '@/components/ui/switch';
@@ -25,14 +25,7 @@ import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPop
  * Reusable — place below any file thumbnail strip (footer, user message, etc.).
  */
 export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubSection(
-  {
-    uploadedFiles,
-    isExpanded,
-    onEnabledChange,
-    selectedFileIds,
-    setDisableSend,
-    setSelectedKbFileIds,
-  },
+  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, onHubChange },
   ref
 ) {
   const toggleId = useId();
@@ -51,34 +44,21 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
 
   const handleToggle = (val) => {
     setIsEnabled(val);
-    setDisableSend(() => ({
-      isSaveToKhEnabled: val,
-      isSelectedHub: false,
-    }));
     onEnabledChange?.(val);
-    if (val) {
-      toast.error('Please select at least one file to save to Knowledge Hub');
-    }
+
     if (!val) {
       setSelectedHubId(null);
       setSelectedHubName(null);
       setIsDropdownOpen(false);
+      onHubChange?.(null);
     }
   };
 
   const handleSelectHub = (hubId, hub) => {
     setSelectedHubId(hubId);
-    setDisableSend(() => ({ isSaveToKhEnabled: isEnabled, isSelectedHub: hubId ? true : false }));
-    setSelectedKbFileIds((prev) => {
-      const newSet = new Set(prev);
-      uploadedFiles.forEach((file) => {
-        newSet.add(file.id);
-      });
-
-      return newSet;
-    });
     setSelectedHubName(hub?.name ?? null);
     setIsDropdownOpen(false);
+    onHubChange?.(hubId);
   };
 
   const save = useCallback(async () => {
@@ -148,7 +128,18 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
-    <div className="px-2 py-3" data-testid="save-to-khub-section">
+    <div className="px-2 py-3">
+      {/* Info banner: shown when KB is enabled, files are checked, but no hub is selected yet */}
+      {isEnabled && fileCount > 0 && !selectedHubId && (
+        <div className="mb-2 flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-800 px-3 py-2">
+          <Info className="h-3.5 w-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-blue-700 dark:text-blue-300 leading-tight">
+            You have chosen file(s) to Save to Knowledge Hub. So please select any existing hub or
+            create one to add to it.
+          </p>
+        </div>
+      )}
+
       {/* Toggle + hub selector row */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         {/* Left: toggle + label + file count */}
@@ -172,7 +163,10 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
               Save to Knowledge Hub
             </label>
             {isEnabled && (
-              <p className="text-xs text-muted-foreground leading-tight mt-0.5" data-testid="save-to-khub-file-count">
+              <p
+                className="text-xs text-muted-foreground leading-tight mt-0.5"
+                data-testid="save-to-khub-file-count"
+              >
                 {fileCount} file{fileCount !== 1 ? 's' : ''} will be saved
               </p>
             )}
@@ -186,13 +180,12 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  disabled={isUploading}
-                  data-testid="hub-selector-button"
+                  disabled={isUploading || fileCount === 0}
                   className={cn(
                     'flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 justify-between',
                     isExpanded ? 'text-sm min-w-[170px]' : 'text-xs min-w-[140px]',
                     'bg-background hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    isUploading && 'opacity-50 cursor-not-allowed'
+                    (isUploading || fileCount === 0) && 'opacity-50 cursor-not-allowed'
                   )}
                 >
                   <span
@@ -237,6 +230,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
 SaveToKnowledgeHubSection.propTypes = {
   isExpanded: PropTypes.bool,
   onEnabledChange: PropTypes.func,
+  onHubChange: PropTypes.func,
   selectedFileIds: PropTypes.instanceOf(Set),
   uploadedFiles: PropTypes.arrayOf(
     PropTypes.shape({
@@ -247,8 +241,6 @@ SaveToKnowledgeHubSection.propTypes = {
       fileRefId: PropTypes.string,
     })
   ),
-  setDisableSend: PropTypes.func.isRequired,
-  setSelectedKbFileIds: PropTypes.func.isRequired,
 };
 
 SaveToKnowledgeHubSection.defaultProps = {

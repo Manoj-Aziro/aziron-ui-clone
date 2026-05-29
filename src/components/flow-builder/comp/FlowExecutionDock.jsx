@@ -1,6 +1,13 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+﻿import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, RefreshCw, ChevronDown, ChevronRight, TerminalSquare } from 'lucide-react';
+import {
+  Loader2,
+  RefreshCw,
+  ChevronDown,
+  ChevronRight,
+  TerminalSquare,
+  Square,
+} from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 
@@ -20,8 +27,10 @@ import {
   getExecutionDurationMs,
   getLogDotClass,
 } from '../utils';
+import { normalizeFlowStatusFromExecution } from '../normalizers';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PanelEmptyState } from './PanelEmptyState';
+import { StopExecutionDialog } from './StopExecutionDialog';
 
 const formatExecutionTimestamp = (value) => {
   if (!value) return 'Unknown time';
@@ -153,6 +162,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   onRefresh,
   onSelectExecution,
   onSwitchToChat,
+  onStopExecution,
+  stoppingExecutionId,
   open,
   onOpenChange,
   onViewChange,
@@ -165,6 +176,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   const activeView = view === 'history' ? 'history' : 'logs';
   const historyScrollRef = useRef(null);
   const logsScrollRef = useRef(null);
+
+  const [stopDialogExecutionId, setStopDialogExecutionId] = useState(null);
 
   /** Returns seconds elapsed between first and last event timestamps */
   const computeDuration = (events) => {
@@ -367,16 +380,17 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                       <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-[148px] sm:w-[220px]">
+                            <TableHead className="w-[100px] sm:w-[100px]">
                               Date &amp; Time
                             </TableHead>
-                            <TableHead className="hidden sm:table-cell w-[124px] text-left">
+                            <TableHead className="hidden sm:table-cell w-[200px] text-left">
                               Execution ID
                             </TableHead>
                             <TableHead className="w-[78px] sm:w-[96px] text-right">
                               Duration
                             </TableHead>
-                            <TableHead className="w-[100px] text-left">Status</TableHead>
+                            <TableHead className="w-[100px] text-center">Status</TableHead>
+                            <TableHead className="w-[48px] text-center" />
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -389,6 +403,9 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                             const durationLabel = formatDurationLabel(
                               getExecutionDurationMs(execution)
                             );
+                            const isRunningExecution =
+                              normalizeFlowStatusFromExecution(execution.status) === 'running';
+                            const isStoppingThis = stoppingExecutionId === execution.id;
                             return (
                               <TableRow
                                 key={execution.id || fallbackId}
@@ -412,7 +429,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                                   </span>
                                 </TableCell>
                                 <TableCell
-                                  className="hidden sm:table-cell font-mono text-xs sm:text-sm truncate"
+                                  className="hidden sm:table-cell font-mono text-xs sm:text-sm text-left"
                                   title={idLabel}
                                 >
                                   {idLabel}
@@ -429,6 +446,27 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                                   >
                                     {statusLabel}
                                   </span>
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  {isRunningExecution && (
+                                    <button
+                                      type="button"
+                                      className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setStopDialogExecutionId(execution.id);
+                                      }}
+                                      disabled={isStoppingThis}
+                                      aria-label="Stop execution"
+                                      title="Stop execution"
+                                    >
+                                      {isStoppingThis ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Square className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                  )}
                                 </TableCell>
                               </TableRow>
                             );
@@ -534,6 +572,17 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
           </AccordionContent>
         </AccordionItem>
       </Accordion>
+      <StopExecutionDialog
+        open={Boolean(stopDialogExecutionId)}
+        onClose={() => setStopDialogExecutionId(null)}
+        onConfirm={async () => {
+          if (stopDialogExecutionId && typeof onStopExecution === 'function') {
+            await onStopExecution(stopDialogExecutionId);
+          }
+          setStopDialogExecutionId(null);
+        }}
+        loading={stoppingExecutionId === stopDialogExecutionId && Boolean(stoppingExecutionId)}
+      />
     </section>
   );
 });
@@ -568,6 +617,8 @@ FlowExecutionDock.propTypes = {
   error: PropTypes.string,
   onRefresh: PropTypes.func,
   onSelectExecution: PropTypes.func.isRequired,
+  onStopExecution: PropTypes.func,
+  stoppingExecutionId: PropTypes.string,
   onSwitchToChat: PropTypes.func,
   onViewChange: PropTypes.func,
   view: PropTypes.oneOf(['logs', 'history']),
@@ -585,6 +636,8 @@ FlowExecutionDock.defaultProps = {
   isConversationLoading: false,
   error: null,
   onRefresh: undefined,
+  onStopExecution: undefined,
+  stoppingExecutionId: null,
   onSwitchToChat: undefined,
   onViewChange: undefined,
   view: 'logs',

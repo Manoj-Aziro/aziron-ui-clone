@@ -34,6 +34,7 @@ export const API_ENDPOINTS = {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
     GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
     GET_ACTIVITY: (userId) => `/api/v1/users/${userId}/activity`,
+    SEARCH: '/api/v1/users',
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
@@ -65,6 +66,7 @@ export const API_ENDPOINTS = {
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
+    STOP: (executionId) => `/api/v1/executions/${executionId}/stop`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -75,6 +77,7 @@ export const API_ENDPOINTS = {
   },
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
+    COLLECTIONS: (dbId) => `/api/v1/vectordb/${dbId}/collections`,
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
@@ -387,10 +390,11 @@ export const ALLOWED_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
 
 /**
  * Document file types enumeration

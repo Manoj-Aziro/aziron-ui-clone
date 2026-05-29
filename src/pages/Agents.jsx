@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
+import AgentLeftPanel from '@/components/agent/AgentLeftPanel';
 import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
@@ -327,7 +328,7 @@ function AgentsGrid() {
                 key={agent.id}
                 agent={agent}
                 isSelected={selectedAgent?.id === agent.id}
-                onSelect={() => selectAgent(agent)}
+                onSelect={() => startTransition(() => selectAgent(agent))}
               />
             ))}
         </div>
