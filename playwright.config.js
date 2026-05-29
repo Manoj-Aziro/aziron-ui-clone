@@ -63,10 +63,10 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
-    // Coverage runs must start a fresh server so VITE_E2E_COVERAGE=true is inherited
-    // from the parent process. Reusing a running uninstrumented server silently
-    // produces zero coverage — window.__coverage__ is undefined in every test.
-    // Stop any running 'npm run dev' before running coverage commands.
-    reuseExistingServer: process.env.VITE_E2E_COVERAGE !== 'true',
+    // E2E_FRESH_SERVER is set exclusively by scripts/e2e-coverage.js so that
+    // coverage runs start a fresh Vite server with VITE_E2E_COVERAGE=true baked in.
+    // Regular `npx playwright test` always reuses an existing server regardless of
+    // what VITE_* vars may be set in the shell.
+    reuseExistingServer: process.env.E2E_FRESH_SERVER !== 'true',
   },
 });

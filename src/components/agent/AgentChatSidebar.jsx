@@ -1759,6 +1759,7 @@ export function AgentChatSidebar({
                                     <div className="flex items-center gap-1">
                                       {kbEnabled && (
                                         <Button
+                                          data-testid="kb-select-all-files"
                                           variant="ghost"
                                           size="sm"
                                           onClick={() => {

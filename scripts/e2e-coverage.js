@@ -6,10 +6,12 @@ import process from 'node:process';
 spawnSync('node', ['scripts/coverage-clean.js'], { stdio: 'inherit', shell: true });
 
 // Step 2: Run Playwright E2E tests with coverage collection enabled.
+// E2E_FRESH_SERVER=true tells playwright.config.js to start a fresh Vite server
+// (reuseExistingServer: false) so VITE_E2E_COVERAGE=true is baked into the server.
 const testResult = spawnSync('npx', ['playwright', 'test'], {
   stdio: 'inherit',
   shell: true,
-  env: { ...process.env, VITE_E2E_COVERAGE: 'true' },
+  env: { ...process.env, VITE_E2E_COVERAGE: 'true', E2E_FRESH_SERVER: 'true' },
 });
 
 // Step 3: Normalize .nyc_output files (fixes corrupted branchMap keys from vite-plugin-istanbul).
