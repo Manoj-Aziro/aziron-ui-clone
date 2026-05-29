@@ -138,6 +138,10 @@ export default function InvoiceProjectUpload() {
   const [savingIds, setSavingIds] = useState(new Set());
   // Per-upload: IDs whose metadata the user has confirmed/reviewed
   const [confirmedIds, setConfirmedIds] = useState(new Set());
+  const [confirmingIds, setConfirmingIds] = useState(new Set());
+  // map of upload.id → JSON string for user-editable metadata
+  const [editMetadataMap, setEditMetadataMap] = useState({});
+  const [editModeIds, setEditModeIds] = useState(new Set());
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [deletingIds, setDeletingIds] = useState(new Set());
@@ -415,9 +419,59 @@ export default function InvoiceProjectUpload() {
     navigate(`/invoice-projects/${project.id}`);
   }
 
-  function handleConfirmDocument(upload) {
-    setConfirmedIds((prev) => new Set([...prev, upload.id]));
-    toast.success('Document confirmed.');
+  async function handleConfirmDocument(upload) {
+    if (!upload.savedDocId) {
+      toast.error('Document not yet saved to server.');
+      return;
+    }
+    setConfirmingIds((prev) => new Set([...prev, upload.id]));
+    try {
+      const token = await getValidAccessToken();
+      const baseUrl = getBackendBaseUrl();
+
+      // Resolve metadata: use edited JSON if present, otherwise original extracted metadata.
+      let metadata = upload.extractedMetadata ?? {};
+      if (editMetadataMap[upload.id] !== undefined) {
+        try {
+          metadata = JSON.parse(editMetadataMap[upload.id]);
+        } catch {
+          toast.error('Invalid JSON — please fix the metadata before confirming.');
+          return;
+        }
+      }
+
+      const res = await fetch(
+        `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ metadata }),
+        }
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error ?? `Confirm failed (${res.status})`);
+      }
+
+      // Sync updated metadata back into upload state so the viewer reflects edits.
+      if (editMetadataMap[upload.id] !== undefined) {
+        const parsed = JSON.parse(editMetadataMap[upload.id]);
+        setUploads((prev) =>
+          prev.map((u) => (u.id === upload.id ? { ...u, extractedMetadata: parsed } : u))
+        );
+      }
+
+      setConfirmedIds((prev) => new Set([...prev, upload.id]));
+      setEditModeIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
+      toast.success('Document confirmed and saved.');
+    } catch (err) {
+      toast.error(err.message ?? 'Failed to confirm document');
+    } finally {
+      setConfirmingIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
+    }
   }
 
   async function handleRetryExtraction(upload) {
@@ -827,6 +881,13 @@ export default function InvoiceProjectUpload() {
                   }
 
                   if (status === 'completed') {
+                    const isConfirmed = confirmedIds.has(activeUpload.id);
+                    const isConfirming = confirmingIds.has(activeUpload.id);
+                    const inEditMode = editModeIds.has(activeUpload.id);
+                    const currentJsonStr =
+                      editMetadataMap[activeUpload.id] ??
+                      JSON.stringify(activeUpload.extractedMetadata ?? {}, null, 2);
+
                     return (
                       <div className="flex flex-col gap-3">
                         <DynamicMetadataViewer
@@ -834,14 +895,66 @@ export default function InvoiceProjectUpload() {
                           metadata={activeUpload.extractedMetadata ?? {}}
                           loading={false}
                         />
-                        {!confirmedIds.has(activeUpload.id) && (
-                          <div className="flex justify-end pt-2 border-t border-border">
-                            <Button type="button" onClick={() => handleConfirmDocument(activeUpload)}>
-                              <Check className="mr-2 h-4 w-4" />
-                              Confirm document
-                            </Button>
+
+                        {/* Inline JSON editor */}
+                        {inEditMode && (
+                          <div className="flex flex-col gap-1.5">
+                            <p className="text-xs text-muted-foreground">
+                              Edit the extracted JSON below. Changes will be saved when you confirm.
+                            </p>
+                            <textarea
+                              className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary min-h-[200px] resize-y"
+                              value={currentJsonStr}
+                              onChange={(e) =>
+                                setEditMetadataMap((prev) => ({
+                                  ...prev,
+                                  [activeUpload.id]: e.target.value,
+                                }))
+                              }
+                              spellCheck={false}
+                            />
                           </div>
                         )}
+
+                        <div className="flex items-center justify-between pt-2 border-t border-border">
+                          {/* Edit toggle (hidden once confirmed) */}
+                          {!isConfirmed && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setEditModeIds((prev) => {
+                                  const s = new Set(prev);
+                                  inEditMode ? s.delete(activeUpload.id) : s.add(activeUpload.id);
+                                  return s;
+                                })
+                              }
+                            >
+                              {inEditMode ? 'Hide editor' : 'Edit / add details'}
+                            </Button>
+                          )}
+
+                          {isConfirmed ? (
+                            <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-green-600 dark:text-green-400">
+                              <Check className="h-3.5 w-3.5" />
+                              Confirmed
+                            </span>
+                          ) : (
+                            <Button
+                              type="button"
+                              disabled={isConfirming}
+                              onClick={() => handleConfirmDocument(activeUpload)}
+                              className="ml-auto"
+                            >
+                              {isConfirming ? (
+                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</>
+                              ) : (
+                                <><Check className="mr-2 h-4 w-4" />Confirm document</>
+                              )}
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     );
                   }

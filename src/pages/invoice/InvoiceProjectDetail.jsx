@@ -270,6 +270,19 @@ export default function InvoiceProjectDetail() {
   const [docsError, setDocsError] = useState(null);
   const [selectedDocId, setSelectedDocId] = useState(null);
 
+  const sortedDocs = useMemo(() => {
+    const byType = {};
+    for (const doc of documents) {
+      const type = doc.document_type ?? doc.documentType ?? 'Document';
+      if (!byType[type]) byType[type] = [];
+      byType[type].push(doc);
+    }
+    for (const type of Object.keys(byType)) {
+      byType[type].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+    }
+    return Object.values(byType).flat();
+  }, [documents]);
+
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
   });
@@ -306,7 +319,7 @@ export default function InvoiceProjectDetail() {
       try {
         const token = await getValidAccessToken();
         const baseUrl = getBackendBaseUrl();
-        const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents`, {
+        const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok) {
@@ -315,8 +328,13 @@ export default function InvoiceProjectDetail() {
         }
         const data = await res.json();
         if (!cancelled) {
-          setDocuments(Array.isArray(data) ? data : (data.documents ?? []));
-          setSelectedDocId((prev) => prev ?? data?.[0]?.id ?? data?.documents?.[0]?.id ?? null);
+          const docs = Array.isArray(data) ? data : (data.documents ?? data.data ?? []);
+          setDocuments(docs);
+          // Pre-select: first is_current doc, or highest version of first type
+          const firstCurrent =
+            docs.find((d) => d.is_current ?? d.isCurrent) ??
+            [...docs].sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+          setSelectedDocId((prev) => prev ?? firstCurrent?.id ?? null);
         }
       } catch (err) {
         if (!cancelled) setDocsError(err.message);
@@ -583,8 +601,14 @@ export default function InvoiceProjectDetail() {
             <div className="grid h-[calc(100svh-20rem)] grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
               {/* Document list */}
               <div className="flex flex-col gap-1 rounded-lg border border-border p-2 overflow-y-auto h-full min-h-0">
-                {documents.map((doc) => {
+                {sortedDocs.map((doc) => {
                   const isSelected = doc.id === selectedDocId;
+                  const docType = doc.document_type ?? doc.documentType ?? 'Document';
+                  const fileName = doc.file_name ?? doc.fileName ?? '';
+                  const fileSize = doc.file_size ?? doc.fileSize;
+                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+                  const isCurrent = doc.is_current ?? doc.isCurrent ?? false;
+                  const createdAt = doc.created_at ?? doc.createdAt;
                   const statusColors = {
                     completed:
                       'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
@@ -592,6 +616,12 @@ export default function InvoiceProjectDetail() {
                     processing: 'bg-blue-100 text-blue-700',
                     pending: 'bg-yellow-100 text-yellow-700',
                     failed: 'bg-red-100 text-red-700',
+                  };
+                  const fmtBytes = (b) => {
+                    if (!b) return '';
+                    if (b < 1024) return `${b} B`;
+                    if (b < 1048576) return `${Math.round(b / 1024)} KB`;
+                    return `${(b / 1048576).toFixed(1)} MB`;
                   };
                   return (
                     <button
@@ -604,25 +634,50 @@ export default function InvoiceProjectDetail() {
                           : 'hover:bg-muted/50 border border-transparent'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-0.5">
-                        <span className="text-xs font-medium text-foreground truncate">
-                          {doc.document_type ?? doc.documentType ?? 'Document'}
-                        </span>
+                      {/* Type + version + current badge + status */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-foreground shrink-0">
+                            {docType}
+                          </span>
+                          {doc.version != null && (
+                            <span className="text-[10px] font-mono bg-muted px-1 rounded text-muted-foreground shrink-0">
+                              v{doc.version}
+                            </span>
+                          )}
+                          {isCurrent && (
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-primary/10 text-primary font-medium shrink-0 leading-none">
+                              current
+                            </span>
+                          )}
+                        </div>
                         <span
                           className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                            statusColors[doc.extraction_status ?? doc.extractionStatus] ??
-                            statusColors.pending
+                            statusColors[status] ?? statusColors.pending
                           }`}
                         >
-                          {doc.extraction_status ?? doc.extractionStatus ?? 'pending'}
+                          {status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-muted-foreground truncate">
-                        {doc.file_name ?? doc.fileName ?? ''}
-                      </p>
-                      {doc.version && (
-                        <p className="text-[10px] text-muted-foreground mt-0.5">v{doc.version}</p>
-                      )}
+                      {/* Filename */}
+                      <p className="text-[11px] text-muted-foreground truncate mt-1">{fileName}</p>
+                      {/* File size + date */}
+                      <div className="flex items-center gap-3 mt-0.5">
+                        {fileSize ? (
+                          <span className="text-[10px] text-muted-foreground">
+                            {fmtBytes(fileSize)}
+                          </span>
+                        ) : null}
+                        {createdAt ? (
+                          <span className="text-[10px] text-muted-foreground">
+                            {new Date(createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        ) : null}
+                      </div>
                     </button>
                   );
                 })}
