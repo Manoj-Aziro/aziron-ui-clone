@@ -7,8 +7,10 @@ export function getDisplayName(authUser) {
 }
 
 export function getInitials(displayName) {
-  return displayName
+  const safeName = typeof displayName === 'string' ? displayName : '';
+  return safeName
     .split(' ')
+    .filter(Boolean)
     .map((namePart) => namePart[0])
     .join('')
     .toUpperCase()

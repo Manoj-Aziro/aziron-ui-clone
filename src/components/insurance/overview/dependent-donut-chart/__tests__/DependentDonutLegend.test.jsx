@@ -56,4 +56,15 @@ describe('DependentDonutLegend', () => {
     render(<DependentDonutLegend data={single} total={10} />);
     expect(screen.getByText('Employee')).toBeInTheDocument();
   });
+
+  it('renders zero-width bars when total is 0', () => {
+    const zeroData = [
+      { name: 'Employee', value: 0, color: '#4f46e5' },
+      { name: 'Spouse', value: 0, color: '#10b981' },
+    ];
+    const { container } = render(<DependentDonutLegend data={zeroData} total={0} />);
+    const bars = container.querySelectorAll('div[style*="width"]');
+    expect(bars[0].style.width).toBe('0%');
+    expect(bars[1].style.width).toBe('0%');
+  });
 });

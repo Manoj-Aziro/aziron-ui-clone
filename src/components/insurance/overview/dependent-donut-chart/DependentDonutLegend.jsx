@@ -21,7 +21,7 @@ export default function DependentDonutLegend({ data, total }) {
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{
-                width: `${(d.value / total) * 100}%`,
+                width: `${total > 0 ? (d.value / total) * 100 : 0}%`,
                 backgroundColor: d.color,
               }}
             />

@@ -86,7 +86,8 @@ export function formatSubmissionDate(date) {
 }
 
 export function getInitials(name) {
-  return name
+  const safeName = typeof name === 'string' ? name : '';
+  return safeName
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
