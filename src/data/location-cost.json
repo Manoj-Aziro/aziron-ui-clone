@@ -1,0 +1,7 @@
+[
+  { "location": "Bangalore", "short": "BLR", "employees": 72, "enrolled": 61, "cost": 412000, "prev": 387000 },
+  { "location": "Chennai", "short": "MAA", "employees": 48, "enrolled": 38, "cost": 264000, "prev": 249000 },
+  { "location": "Hyderabad", "short": "HYD", "employees": 55, "enrolled": 44, "cost": 298000, "prev": 311000 },
+  { "location": "Noida", "short": "NOI", "employees": 39, "enrolled": 29, "cost": 197000, "prev": 181000 },
+  { "location": "Kolkata", "short": "CCU", "employees": 34, "enrolled": 25, "cost": 151000, "prev": 143000 }
+]
