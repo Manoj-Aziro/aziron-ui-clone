@@ -47,6 +47,13 @@ vi.mock('../database-selector', () => ({
 vi.mock('../tool-selector', () => ({
   default: () => <div>ToolSelector</div>,
 }));
+vi.mock('../web-search-toggle', () => ({
+  default: ({ enabled, onToggle }) => (
+    <button type="button" onClick={() => onToggle(!enabled)}>
+      WebSearchToggle:{String(enabled)}
+    </button>
+  ),
+}));
 
 vi.mock('@/components/voice/VoiceMicButton', () => ({
   VoiceMicButton: ({ onClick }) => (
@@ -80,6 +87,8 @@ const defaultProps = {
   isModelLoading: false,
   selectedTool: '',
   onSelectTool: vi.fn(),
+  webSearchEnabled: false,
+  onToggleWebSearch: vi.fn(),
   toolCategories: [],
   isToolLoading: false,
   selectedDatabase: '',

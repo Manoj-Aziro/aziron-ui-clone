@@ -10,4 +10,11 @@ export async function fetchUserProfile(userId) {
   return response?.data ?? response;
 }
 
-export default { fetchUserProfile };
+export async function searchUsers(search = '', limit = 30, offset = 0) {
+  const response = await apiClient.get(API_ENDPOINTS.USERS.SEARCH, {
+    params: { search, limit, offset },
+  });
+  return response?.data ?? response;
+}
+
+export default { fetchUserProfile, searchUsers };
