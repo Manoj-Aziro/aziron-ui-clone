@@ -246,6 +246,18 @@ function App() {
               </Route>
             </Route>
 
+            {/* Insurance Routes — admin configuration and read-only overview */}
+            <Route element={<RequireAuth />}>
+              <Route path={INSURANCE}>
+                <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
+                <Route element={<InsuranceLayout />}>
+                  <Route path={OVERVIEW} element={<OverviewPage />} />
+                  <Route path={FINANCES} element={<FinancialInsightsPage />} />
+                </Route>
+                <Route path={CONFIG} element={<ConfigurationPage />} />
+              </Route>
+            </Route>
+
             {/* Invoice Reports Routes */}
             <Route element={<RequireInvoiceReportsAccess />}>
               <Route path="/" element={<AppLayout />}>
@@ -295,16 +307,6 @@ function App() {
               </Route>
             </Route>
 
-            <Route path={INSURANCE}>
-              <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
-
-              <Route element={<InsuranceLayout />}>
-                <Route path={OVERVIEW} element={<OverviewPage />} />
-                <Route path={FINANCES} element={<FinancialInsightsPage />} />
-              </Route>
-
-              <Route path={CONFIG} element={<ConfigurationPage />} />
-            </Route>
           </Routes>
         </Suspense>
       </BrowserRouter>

@@ -432,7 +432,7 @@ export default function InsuranceEnrollment({
 
   const hasFamilyMember = familyMembersSummary.length > 0;
   const hasCoverage = selectedCoverage !== '';
-  const enrollmentId = prefillData?.enrollments?.[0]?.id || selectedEnrollment?.id;
+  const enrollmentId = selectedEnrollment?.id;
   const selectedCoverageOption = policyData?.coverageOptions?.find(
     (item) => item.id === selectedCoverage
   );

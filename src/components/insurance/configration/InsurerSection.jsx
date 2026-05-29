@@ -84,10 +84,7 @@ export function InsurerSection() {
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: INSURER_QUERY_KEY,
-    queryFn: () => {
-      return fetchInsurerDetailsSec();
-      // return fetchInsurerDetails();
-    },
+    queryFn: fetchInsurerDetailsSec,
   });
 
   const form = useForm({

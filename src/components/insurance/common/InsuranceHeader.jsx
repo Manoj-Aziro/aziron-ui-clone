@@ -48,7 +48,7 @@ export default function InsuranceHeader({
         setFromDate={setFromDate}
         toDate={toDate}
         setToDate={setToDate}
-        employeeCount={filteredEmployeeCount || 20}
+        employeeCount={filteredEmployeeCount ?? 20}
       />
 
       <InsuranceNav />

@@ -314,6 +314,10 @@ export function usePremiumMatrix() {
       setMatrixError(err);
       return;
     }
+    // Persist draft to query cache so exiting edit mode doesn't flash old API data
+    if (draft) {
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], draft);
+    }
     setEditing(false);
     setAddBandMode(false);
     setEditingBandId(null);
