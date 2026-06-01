@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Loader2, Briefcase, Check, ChevronsUpDown, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { marked } from 'marked';
@@ -317,7 +316,6 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 function Requisitions() {
-  const navigate = useNavigate();
   const [requisitions, setRequisitions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -364,7 +362,7 @@ function Requisitions() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this requisition?')) return;
+    if (!window.confirm('Delete this requisition?')) return;
     try {
       await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.REQUISITION(id));
       toast.success('Deleted');
@@ -434,13 +432,8 @@ function Requisitions() {
               </TableRow>
             ) : (
               filtered.map((req) => (
-                <TableRow key={req.id} className="cursor-pointer hover:bg-muted/40">
-                  <TableCell
-                    className="font-medium"
-                    onClick={() => navigate(`/interview/requisitions/${req.id}`)}
-                  >
-                    {req.title}
-                  </TableCell>
+                <TableRow key={req.id} className="hover:bg-muted/40">
+                  <TableCell className="font-medium">{req.title}</TableCell>
                   <TableCell>{req.department || '—'}</TableCell>
                   <TableCell>{req.location || '—'}</TableCell>
                   <TableCell>

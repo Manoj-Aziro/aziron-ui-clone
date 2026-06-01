@@ -275,11 +275,11 @@ export default function InvoiceProjectUpload() {
       (u) => u.savedDocId && ['pending', 'extracting', 'processing'].includes(u.extractionStatus)
     );
     if (hasPending) {
-      pollRef.current = setInterval(pollExtractionStatus, 3000);
+      pollRef.current = window.setInterval(pollExtractionStatus, 3000);
     } else {
-      clearInterval(pollRef.current);
+      window.clearInterval(pollRef.current);
     }
-    return () => clearInterval(pollRef.current);
+    return () => window.clearInterval(pollRef.current);
   }, [uploads, pollExtractionStatus]);
 
   if (isLoadingProject) {
@@ -400,14 +400,74 @@ export default function InvoiceProjectUpload() {
     saveFileToStorage(uploadId, capturedFile).then(afterStage).catch(afterStage);
   }
 
-  function removeAt(index) {
+  async function removeAt(index) {
     const removed = uploads[index];
+    if (!removed) return;
+
+    if (savingIds.has(removed.id)) {
+      toast.error('Wait for the upload to finish before removing this file.');
+      return;
+    }
+
+    setDeletingIds((prev) => new Set([...prev, removed.id]));
+
+    try {
+      if (removed.savedDocId) {
+        const token = await getValidAccessToken();
+        const baseUrl = getBackendBaseUrl();
+        const res = await fetch(
+          `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${removed.savedDocId}`,
+          { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok && res.status !== 204) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error ?? `Delete failed (${res.status})`);
+        }
+      }
+    } catch (err) {
+      toast.error(`Remove failed: ${err.message}`);
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(removed.id);
+        return next;
+      });
+      return;
+    }
+
     deleteFileFromStorage(removed.id).catch(() => {});
     const next = uploads.filter((_, i) => i !== index);
     setUploads(next);
+    setSavedDocIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(removed.id);
+      return updated;
+    });
+    setConfirmedIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(removed.id);
+      return updated;
+    });
+    setEditModeIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(removed.id);
+      return updated;
+    });
+    setEditMetadataMap((prev) => {
+      const updated = { ...prev };
+      delete updated[removed.id];
+      return updated;
+    });
+    setDeletingIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(removed.id);
+      return updated;
+    });
     setActiveIndex(Math.max(0, Math.min(activeIndex, next.length - 1)));
     if (next.length === 0) {
       setShowAddSlot(true);
+    }
+    if (removed.savedDocId) {
+      toast.success(`${getProjectDocumentTypeLabel(removed.documentType)} removed`);
     }
   }
 
@@ -728,10 +788,15 @@ export default function InvoiceProjectUpload() {
                     variant="ghost"
                     size="sm"
                     className="text-destructive"
+                    disabled={savingIds.has(activeUpload.id) || deletingIds.has(activeUpload.id)}
                     onClick={() => removeAt(activeIndex)}
                   >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Remove this file
+                    {deletingIds.has(activeUpload.id) ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="mr-2 h-4 w-4" />
+                    )}
+                    {savingIds.has(activeUpload.id) ? 'Uploading...' : 'Remove this file'}
                   </Button>
                 </div>
               </div>

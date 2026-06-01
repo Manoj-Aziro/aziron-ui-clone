@@ -37,7 +37,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
-import { ProjectTimeline } from '@/components/invoice/ProjectTimeline';
 import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
@@ -52,83 +51,6 @@ import { getBackendBaseUrl } from '@/lib/backendUrl';
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
-
-// Generate mock timeline entries for current project
-const generateMockTimelineEntries = (projectId) => [
-  {
-    id: 'tl-1',
-    projectId: String(projectId),
-    timestamp: '2026-05-27T10:30:00Z',
-    userName: 'Admin',
-    action: 'created',
-    changeType: 'created_manual',
-    summary: 'Project created manually',
-    documentRef: null,
-    changes: null,
-    version: 1,
-  },
-  {
-    id: 'tl-2',
-    projectId: String(projectId),
-    timestamp: '2026-05-27T14:15:00Z',
-    userName: 'Admin',
-    action: 'document_uploaded',
-    changeType: 'document_uploaded',
-    summary: 'MSA uploaded — 8 fields updated',
-    documentRef: { type: 'MSA', fileName: 'hemendra naik.pdf', documentId: 'doc-1' },
-    changes: [
-      {
-        field: 'governing_law',
-        label: 'Governing Law',
-        previousValue: '—',
-        newValue: '— — State of Delaware, USA',
-      },
-      {
-        field: 'ip_ownership',
-        label: 'IP Ownership',
-        previousValue: '—',
-        newValue: '— — Work product assigned to customer upon payment',
-      },
-      {
-        field: 'termination_notice',
-        label: 'Termination Notice Period',
-        previousValue: '—',
-        newValue: '— — 60 days',
-      },
-      {
-        field: 'total_contract_value',
-        label: 'Total Contract Value',
-        previousValue: '—',
-        newValue: '— — $950,000',
-      },
-      {
-        field: 'payment_terms',
-        label: 'Payment Terms',
-        previousValue: '—',
-        newValue: 'Net 30 days',
-      },
-      {
-        field: 'liability_cap',
-        label: 'Liability Cap',
-        previousValue: '—',
-        newValue: '$500,000',
-      },
-      {
-        field: 'warranties',
-        label: 'Warranties',
-        previousValue: '—',
-        newValue: 'Standard warranties apply',
-      },
-      {
-        field: 'confidentiality',
-        label: 'Confidentiality',
-        previousValue: '—',
-        newValue: '5 years post-termination',
-      },
-    ],
-    version: 3,
-  },
-];
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -241,7 +163,7 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
-const VALID_TABS = new Set(['details', 'timeline', 'documents']);
+const VALID_TABS = new Set(['details', 'documents']);
 
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
@@ -511,8 +433,8 @@ export default function InvoiceProjectDetail() {
             {project?.name || 'Project Details'}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Project details, documents, and change timeline. Upload contracts to compare extracted
-            data with this record.
+            Project details and documents. Upload contracts to compare extracted data with this
+            record.
           </p>
         </div>
         {userIsArAdmin && project?.id ? (
@@ -534,7 +456,6 @@ export default function InvoiceProjectDetail() {
       <Tabs value={activeTab} onValueChange={handleTabChange}>
         <TabsList>
           <TabsTrigger value="details">Project details</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>
 
@@ -572,13 +493,6 @@ export default function InvoiceProjectDetail() {
             <DetailField label="End Date" value={project?.end_date} />
             <DetailField label="Project Manager" value={project?.project_manager} />
           </div>
-        </TabsContent>
-
-        <TabsContent value="timeline" className="mt-4">
-          <ProjectTimeline
-            projectId={String(project?.id)}
-            entries={generateMockTimelineEntries(project?.id)}
-          />
         </TabsContent>
 
         <TabsContent value="documents" className="mt-4">
