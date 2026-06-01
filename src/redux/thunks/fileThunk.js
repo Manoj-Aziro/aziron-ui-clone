@@ -67,7 +67,7 @@ export const convertFilesToBase64 = createAsyncThunk(
 // File upload thunk - uploads files immediately when selected
 export const uploadAgentFiles = createAsyncThunk(
   'chat/uploadAgentFiles',
-  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch }) => {
+  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch, requestId }) => {
     try {
       const state = getState();
       const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
@@ -79,6 +79,15 @@ export const uploadAgentFiles = createAsyncThunk(
       // Import file upload service and preview generator dynamically
       const fileUploadService = await import('@/services/fileUploadService');
       const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
+      const agentUploadStorage = await import('@/lib/agentUploadStorage');
+
+      // Persist each file to IDB so uploads survive a page refresh
+      await Promise.all(
+        files.map((file, index) => {
+          const fileId = `${requestId}-${index}-${file.name}`;
+          return agentUploadStorage.saveAgentUpload(agentId, requestId, file, index, fileId);
+        })
+      );
 
       // Generate previews for all files before upload
       const previewPromises = files.map((file) => generateFilePreview(file));
@@ -101,7 +110,7 @@ export const uploadAgentFiles = createAsyncThunk(
         stateAfterPending.agentChat?.chats?.[agentId] ??
         stateAfterPending.flowChat?.chats?.[agentId];
       const uploadingFileIds = (agentStateAfterPending?.uploadedFiles ?? [])
-        .filter((f) => f.status === 'uploading')
+        .filter((f) => f.status === 'uploading' && f.id.startsWith(requestId + '-'))
         .map((f) => f.id);
 
       // Real-time upload progress tracking using axios onUploadProgress
@@ -139,8 +148,14 @@ export const uploadAgentFiles = createAsyncThunk(
       const uploadedFiles = fileEntries.map((entry, index) => {
         const result =
           uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name);
+        const fileId = `${requestId}-${index}-${entry.name}`;
 
         if (!result || !result.file_metadata_id) {
+          agentUploadStorage.updateAgentUpload(fileId, {
+            status: 'error',
+            error: 'Upload failed - no metadata returned',
+            progress: 100,
+          });
           return {
             ...entry,
             status: 'error',
@@ -150,12 +165,21 @@ export const uploadAgentFiles = createAsyncThunk(
           };
         }
 
-        return {
-          ...entry,
-          status: result?.status === 'uploaded' ? 'uploaded' : 'error',
+        const finalStatus = result?.status === 'uploaded' ? 'uploaded' : 'error';
+        agentUploadStorage.updateAgentUpload(fileId, {
+          status: finalStatus,
           fileMetadataId: result.file_metadata_id,
           progress: 100,
-          error: result?.status !== 'uploaded' ? 'Upload failed' : null,
+          error: finalStatus !== 'uploaded' ? 'Upload failed' : null,
+          preview: entry.preview,
+        });
+
+        return {
+          ...entry,
+          status: finalStatus,
+          fileMetadataId: result.file_metadata_id,
+          progress: 100,
+          error: finalStatus !== 'uploaded' ? 'Upload failed' : null,
           preview: entry.preview, // Include preview data from generation
         };
       });

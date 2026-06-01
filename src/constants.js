@@ -483,6 +483,9 @@ export const DB_NAME = 'kHubFilesDB';
 export const PWA_DB_NAME = 'aziron-pwa-db';
 export const PWA_STORE_NAME = 'pwa-preferences';
 
+export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
+export const AGENT_UPLOADS_STORE = 'agentUploads';
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
+import MetadataKeyValueEditor from '@/components/invoice/MetadataKeyValueEditor';
 import { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { DOCUMENT_TYPES, getDocumentTypeConfig } from '@/constants/documentTypeSchemas';
@@ -28,7 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { ProjectDocumentPreviewViewer } from '@/components/invoice/ProjectDocumentPreviewViewer';
-import { saveFileToStorage, deleteFileFromStorage } from '@/lib/projectFileStorage';
+import { saveFileToStorage, deleteFileFromStorage, getFilesForProject, updateFileRecord } from '@/lib/projectFileStorage';
 import { fetchProject } from '@/redux/slices/projectSlice';
 import { cn } from '@/lib/utils';
 
@@ -75,6 +76,8 @@ export default function InvoiceProjectUpload() {
   // map of upload.id → JSON string for user-editable metadata
   const [editMetadataMap, setEditMetadataMap] = useState({});
   const [editModeIds, setEditModeIds] = useState(new Set());
+  // 'form' (default) | 'json' toggle per upload id
+  const [editorViewMap, setEditorViewMap] = useState({});
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [deletingIds, setDeletingIds] = useState(new Set());
@@ -133,6 +136,44 @@ export default function InvoiceProjectUpload() {
       cancelled = true;
     };
   }, [dispatch, navigate, project, projectId]);
+
+  // B9/B10: Rehydrate in-progress uploads from IndexedDB after a page refresh
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+
+    getFilesForProject(String(projectId)).then((records) => {
+      if (cancelled || !records.length) return;
+
+      // Only restore records that haven't already been loaded into state
+      setUploads((prev) => {
+        const existingIds = new Set(prev.map((u) => u.id));
+        const toAdd = records
+          .filter((r) => !existingIds.has(r.id))
+          .map((r) => ({
+            id: r.id,
+            file: new File([r.blob], r.fileName, { type: r.fileType }),
+            fileName: r.fileName,
+            documentType: r.documentType ?? '',
+            savedDocId: r.savedDocId ?? null,
+            extractionStatus: r.extractionStatus ?? null,
+            extractedMetadata: {},
+          }));
+        if (!toAdd.length) return prev;
+        return [...prev, ...toAdd];
+      });
+
+      // Restore savedDocIds set
+      setSavedDocIds((prev) => {
+        const next = new Set(prev);
+        records.forEach((r) => { if (r.savedDocId) next.add(r.id); });
+        return next;
+      });
+    });
+
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   // Cleanup IndexedDB on unmount for unsaved uploads
   useEffect(() => {
@@ -195,6 +236,12 @@ export default function InvoiceProjectUpload() {
                   : item
               )
             );
+            // B9: keep IDB in sync; clear the record once extraction reaches a terminal state
+            if (newStatus === 'completed' || newStatus === 'failed') {
+              deleteFileFromStorage(u.id).catch(() => {});
+            } else {
+              updateFileRecord(u.id, { extractionStatus: newStatus });
+            }
           }
         } catch {
           // non-fatal
@@ -300,6 +347,8 @@ export default function InvoiceProjectUpload() {
                 : u
             )
           );
+          // B10: persist savedDocId back to IDB so a refresh can resume polling
+          updateFileRecord(uploadId, { savedDocId: serverDocId, extractionStatus: 'pending' });
           setSavedDocIds((prev) => new Set([...prev, uploadId]));
           toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
         } catch (err) {
@@ -330,7 +379,10 @@ export default function InvoiceProjectUpload() {
     };
 
     // Save to IndexedDB for persistence (non-fatal if it fails)
-    saveFileToStorage(uploadId, capturedFile).then(afterStage).catch(afterStage);
+    saveFileToStorage(uploadId, capturedFile, {
+      projectId: String(projectId),
+      documentType: capturedType,
+    }).then(afterStage).catch(afterStage);
   }
 
   function removeUploadFromLocalState(upload, index = uploads.findIndex((u) => u.id === upload.id)) {
@@ -867,35 +919,98 @@ export default function InvoiceProjectUpload() {
                       editMetadataMap[activeUpload.id] ??
                       JSON.stringify(activeUpload.extractedMetadata ?? {}, null, 2);
 
+                    // Live metadata: reflects edits from the form, JSON editor, or inline viewer
+                    const liveMetadata = (() => {
+                      if (editMetadataMap[activeUpload.id] !== undefined) {
+                        try { return JSON.parse(editMetadataMap[activeUpload.id]); } catch {}
+                      }
+                      return activeUpload.extractedMetadata ?? {};
+                    })();
+
+                    const editorView = editorViewMap[activeUpload.id] ?? 'form';
+
                     return (
                       <div className="flex flex-col gap-3">
                         <DynamicMetadataViewer
                           fileInfo={fileInfo}
-                          metadata={activeUpload.extractedMetadata ?? {}}
+                          metadata={liveMetadata}
                           loading={false}
+                          editable={inEditMode && !isConfirmed}
+                          onMetadataChange={(newMetadata) =>
+                            setEditMetadataMap((prev) => ({
+                              ...prev,
+                              [activeUpload.id]: JSON.stringify(newMetadata, null, 2),
+                            }))
+                          }
                         />
 
-                        {/* Inline JSON editor */}
+                        {/* Editor panel: shown when user clicks "Edit / add details" */}
                         {inEditMode && (
-                          <div className="flex flex-col gap-1.5">
-                            <p className="text-xs text-muted-foreground">
-                              Edit the extracted JSON below. Changes will be saved when you confirm.
-                            </p>
-                            <textarea
-                              className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary min-h-[200px] resize-y"
-                              value={currentJsonStr}
-                              onChange={(e) =>
-                                setEditMetadataMap((prev) => ({
-                                  ...prev,
-                                  [activeUpload.id]: e.target.value,
-                                }))
-                              }
-                              spellCheck={false}
-                            />
+                          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+                            {/* Form / JSON mode toggle */}
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditorViewMap((prev) => ({ ...prev, [activeUpload.id]: 'form' }))
+                                }
+                                className={cn(
+                                  'rounded px-3 py-1 text-xs font-medium transition-colors',
+                                  editorView === 'form'
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'text-muted-foreground hover:bg-muted'
+                                )}
+                              >
+                                Form
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditorViewMap((prev) => ({ ...prev, [activeUpload.id]: 'json' }))
+                                }
+                                className={cn(
+                                  'rounded px-3 py-1 text-xs font-medium transition-colors',
+                                  editorView === 'json'
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'text-muted-foreground hover:bg-muted'
+                                )}
+                              >
+                                JSON
+                              </button>
+                            </div>
+
+                            {editorView === 'form' ? (
+                              <MetadataKeyValueEditor
+                                value={currentJsonStr}
+                                onChange={(newJson) =>
+                                  setEditMetadataMap((prev) => ({
+                                    ...prev,
+                                    [activeUpload.id]: newJson,
+                                  }))
+                                }
+                              />
+                            ) : (
+                              <div className="flex flex-col gap-1.5">
+                                <p className="text-xs text-muted-foreground">
+                                  Edit the extracted JSON directly. Changes apply when you confirm.
+                                </p>
+                                <textarea
+                                  className="min-h-[200px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                  value={currentJsonStr}
+                                  onChange={(e) =>
+                                    setEditMetadataMap((prev) => ({
+                                      ...prev,
+                                      [activeUpload.id]: e.target.value,
+                                    }))
+                                  }
+                                  spellCheck={false}
+                                />
+                              </div>
+                            )}
                           </div>
                         )}
 
-                        <div className="flex items-center justify-between pt-2 border-t border-border">
+                        <div className="flex items-center justify-between border-t border-border pt-2">
                           {/* Edit toggle (hidden once confirmed) */}
                           {!isConfirmed && (
                             <Button

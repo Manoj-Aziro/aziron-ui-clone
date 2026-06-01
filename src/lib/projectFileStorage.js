@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'aziron-project-files';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // bumped to add projectId index
 const STORE_NAME = 'files';
 
 let dbPromise = null;
@@ -16,7 +16,14 @@ function openDB() {
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        store.createIndex('byProjectId', 'projectId', { unique: false });
+      } else if (e.oldVersion < 2) {
+        // Migrate: add index on existing store
+        const store = e.target.transaction.objectStore(STORE_NAME);
+        if (!store.indexNames.contains('byProjectId')) {
+          store.createIndex('byProjectId', 'projectId', { unique: false });
+        }
       }
     };
     req.onsuccess = (e) => resolve(e.target.result);
@@ -32,9 +39,10 @@ function openDB() {
  * Save a File to IndexedDB.
  * @param {string} id - The upload slot ID
  * @param {File} file
+ * @param {{ projectId?: string, documentType?: string, savedDocId?: string, extractionStatus?: string }} [meta]
  * @returns {Promise<void>}
  */
-export async function saveFileToStorage(id, file) {
+export async function saveFileToStorage(id, file, meta = {}) {
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -45,6 +53,10 @@ export async function saveFileToStorage(id, file) {
         fileName: file.name,
         fileType: file.type,
         size: file.size,
+        projectId: meta.projectId ?? null,
+        documentType: meta.documentType ?? null,
+        savedDocId: meta.savedDocId ?? null,
+        extractionStatus: meta.extractionStatus ?? null,
         savedAt: new Date().toISOString(),
       });
       tx.oncomplete = () => resolve();
@@ -120,5 +132,51 @@ export async function clearAllFiles() {
     });
   } catch {
     // Non-fatal
+  }
+}
+
+/**
+ * Partially update a stored file record (e.g. to persist savedDocId or extractionStatus).
+ * @param {string} id
+ * @param {Partial<{ projectId: string, documentType: string, savedDocId: string, extractionStatus: string }>} updates
+ * @returns {Promise<void>}
+ */
+export async function updateFileRecord(id, updates) {
+  try {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const record = getReq.result;
+        if (record) store.put({ ...record, ...updates });
+        resolve();
+      };
+      getReq.onerror = () => reject(getReq.error);
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Retrieve all file records belonging to a project.
+ * @param {string} projectId
+ * @returns {Promise<Array<{ id: string, blob: Blob, fileName: string, fileType: string, size: number, savedDocId: string|null, documentType: string|null, extractionStatus: string|null }>>}
+ */
+export async function getFilesForProject(projectId) {
+  try {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const index = tx.objectStore(STORE_NAME).index('byProjectId');
+      const req = index.getAll(projectId);
+      req.onsuccess = () => resolve(req.result ?? []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return [];
   }
 }

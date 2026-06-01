@@ -82,6 +82,8 @@ import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
 import StickToBottom from '../stick-to-bottom';
+import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';
+import { useFileStatusPoller } from '@/hooks/useFileStatusPoller';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -414,6 +416,11 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
+
+  // Restore any in-progress uploads that were persisted to IDB before a page refresh
+  useAgentUploadRehydration(activeConversationAgent?.id);
+  // Poll backend for file-processing updates; clears IDB when files reach terminal state
+  useFileStatusPoller(activeConversationAgent?.id, uploadedFiles, activeConversationAgent);
 
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);

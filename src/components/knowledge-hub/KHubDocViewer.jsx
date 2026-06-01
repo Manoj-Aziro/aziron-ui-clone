@@ -353,9 +353,6 @@ export default function KHubDocViewer() {
 
       {/* Body */}
       <div className="flex flex-1 min-h-0">
-        {/* ToC */}
-        <TocPanel toc={toc} />
-
         {/* Content */}
         <div className="flex-1 min-w-0 relative" onMouseUp={handleMouseUp}>
           {loadingFile ? (
