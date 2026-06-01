@@ -42,6 +42,8 @@ vi.mock('@/constants', () => ({
       LIST: '/marketplace',
       FORK_AGENT: (id) => `/marketplace/agents/${id}/fork`,
       FORK_FLOW: (id) => `/marketplace/flows/${id}/fork`,
+      PRECHECK_AGENT: (id) => `/marketplace/${id}/precheck?type=agent`,
+      PRECHECK_FLOW: (id) => `/marketplace/${id}/precheck?type=flow`,
     },
     EXECUTIONS: {
       GET_ONE: (id) => `/executions/${id}`,
@@ -151,6 +153,8 @@ describe('apiService', () => {
     api.getMarketplaceAssets({ only: 'invalid', search: '   ' });
     api.forkMarketplaceAgent('a10', { name: 'Fork A', description: 'desc' });
     api.forkMarketplaceFlow('f10', { name: 'Fork F' });
+    api.precheckMarketplaceAgent('a10', { action: 'execute' });
+    api.precheckMarketplaceFlow('f10', { action: 'execute' });
 
     expect(apiClientMock.get).toHaveBeenCalledWith('/marketplace', {
       params: {
@@ -167,6 +171,12 @@ describe('apiService', () => {
     });
     expect(apiClientMock.post).toHaveBeenCalledWith('/marketplace/flows/f10/fork', {
       name: 'Fork F',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/marketplace/a10/precheck?type=agent', {
+      action: 'execute',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/marketplace/f10/precheck?type=flow', {
+      action: 'execute',
     });
   });
 

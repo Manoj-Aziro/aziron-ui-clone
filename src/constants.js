@@ -63,6 +63,7 @@ export const API_ENDPOINTS = {
     FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
     FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
     PRECHECK_AGENT: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=agent`,
+    PRECHECK_FLOW: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,

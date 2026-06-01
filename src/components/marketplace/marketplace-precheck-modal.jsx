@@ -110,6 +110,7 @@ export function MarketplacePrecheckModal({
   } = useMarketplacePrecheck({
     open,
     assetId: asset?.id,
+    assetType: asset?.type,
     action,
     message: executeMessage,
   });
@@ -323,7 +324,10 @@ export function MarketplacePrecheckModal({
                           className="space-y-1.5 rounded-lg border border-border bg-background px-3 py-3"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <label htmlFor={fieldId} className="text-sm font-medium text-foreground">
+                            <label
+                              htmlFor={fieldId}
+                              className="text-sm font-medium text-foreground"
+                            >
                               {variableKey}
                             </label>
 
@@ -403,9 +407,13 @@ export function MarketplacePrecheckModal({
                   </div>
 
                   {hasPartialSaveError ? (
-                    <p className="text-xs text-destructive">{t('precheck.variables.partialError')}</p>
+                    <p className="text-xs text-destructive">
+                      {t('precheck.variables.partialError')}
+                    </p>
                   ) : (
-                    <p className="text-xs text-muted-foreground">{t('precheck.variables.rerunHint')}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('precheck.variables.rerunHint')}
+                    </p>
                   )}
                 </div>
               ) : null}
@@ -496,6 +504,7 @@ MarketplacePrecheckModal.propTypes = {
   asset: PropTypes.shape({
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     name: PropTypes.string,
+    type: PropTypes.oneOf(['agent', 'flow']),
   }),
   executeMessage: PropTypes.string,
   onClose: PropTypes.func.isRequired,

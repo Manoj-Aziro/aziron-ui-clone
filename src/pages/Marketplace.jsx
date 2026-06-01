@@ -400,6 +400,7 @@ export default function Marketplace() {
         asset: {
           id: asset.id,
           name: asset.name || '',
+          type: String(asset.type || '').toLowerCase() === 'flow' ? 'flow' : 'agent',
         },
         executeMessage: typeof message === 'string' ? message : '',
       });
@@ -410,7 +411,10 @@ export default function Marketplace() {
     if (type === 'agent') {
       const canProceed = await openPrecheckGate({
         action: 'fork',
-        asset,
+        asset: {
+          ...asset,
+          type: 'agent',
+        },
       });
 
       if (!canProceed) {
@@ -435,7 +439,10 @@ export default function Marketplace() {
 
       const canProceed = await openPrecheckGate({
         action: 'execute',
-        asset: agent,
+        asset: {
+          ...agent,
+          type: 'agent',
+        },
       });
 
       if (!canProceed) {
@@ -448,8 +455,20 @@ export default function Marketplace() {
   );
 
   const handleOpenFlow = useCallback(
-    (flow) => {
+    async (flow) => {
       if (!flow?.id) {
+        return;
+      }
+
+      const canProceed = await openPrecheckGate({
+        action: 'execute',
+        asset: {
+          ...flow,
+          type: 'flow',
+        },
+      });
+
+      if (!canProceed) {
         return;
       }
 
@@ -466,7 +485,7 @@ export default function Marketplace() {
         state: { flowData: flowSummary, pageMode: 'edit' },
       });
     },
-    [navigate]
+    [navigate, openPrecheckGate]
   );
 
   useEffect(() => {

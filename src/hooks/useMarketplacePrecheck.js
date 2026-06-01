@@ -1,7 +1,12 @@
 import { trace } from '@opentelemetry/api';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { createVault, precheckMarketplaceAgent, updateVault } from '@/services/apiService';
+import {
+  createVault,
+  precheckMarketplaceAgent,
+  precheckMarketplaceFlow,
+  updateVault,
+} from '@/services/apiService';
 
 export const PRECHECK_STATES = {
   IDLE: 'idle',
@@ -65,7 +70,7 @@ function getNextPrecheckState(result) {
   return PRECHECK_STATES.PRECHECK_FAILED;
 }
 
-export function useMarketplacePrecheck({ open, assetId, action, message }) {
+export function useMarketplacePrecheck({ open, assetId, action, message, assetType = 'agent' }) {
   const [uiState, setUiState] = useState(PRECHECK_STATES.IDLE);
   const [precheckResult, setPrecheckResult] = useState(null);
   const [precheckError, setPrecheckError] = useState('');
@@ -137,7 +142,12 @@ export function useMarketplacePrecheck({ open, assetId, action, message }) {
       });
 
       try {
-        const response = await precheckMarketplaceAgent(assetId, {
+        const precheckRequest =
+          String(assetType || '').toLowerCase() === 'flow'
+            ? precheckMarketplaceFlow
+            : precheckMarketplaceAgent;
+
+        const response = await precheckRequest(assetId, {
           action,
           ...(typeof message === 'string' && message.trim() ? { message: message.trim() } : {}),
         });
@@ -165,7 +175,7 @@ export function useMarketplacePrecheck({ open, assetId, action, message }) {
         setUiState(PRECHECK_STATES.PRECHECK_FAILED);
       }
     },
-    [action, assetId, message]
+    [action, assetId, assetType, message]
   );
 
   const saveVariables = useCallback(
