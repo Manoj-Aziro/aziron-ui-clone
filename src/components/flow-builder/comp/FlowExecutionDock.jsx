@@ -6,7 +6,7 @@ import { DockHeader } from './DockHeader';
 import { ExecutionHistoryPanel } from './ExecutionHistoryPanel';
 import { ExecutionLogsPanel } from './ExecutionLogsPanel';
 import { useAppSelector } from '@/hooks/useRedux';
-import { selectActiveFlowId } from '@/redux/slices/flowBuilderSlice';
+import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import { useFlowExecutionHistory } from '../hooks/useFlowExecutionHistory';
 
 export const FlowExecutionDock = memo(function FlowExecutionDock({
@@ -20,7 +20,11 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
   // Lift execution history hook here so DockHeader can access fetchExecutionHistory
   // for the refresh button without further prop drilling.
-  const flowId = useAppSelector(selectActiveFlowId);
+  // Read flowId from FlowBuilderContext (synchronous render-time value) rather
+  // than selectActiveFlowId (written by a useEffect) to avoid one-render stale
+  // data on fast flow navigation.
+  const flowBuilderCtx = useFlowBuilderContext();
+  const flowId = flowBuilderCtx?.flowId || null;
   const flowExecution = useAppSelector((state) =>
     flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
   );
@@ -34,6 +38,9 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
       onViewChange,
       activeView,
       // history hook surface — DockHeader uses fetchExecutionHistory + isExecutionHistoryLoading
+      // flowExecution is exposed so DockHeader can read status/events without a
+      // separate (potentially stale) Redux selector.
+      flowExecution,
       ...historyHook,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,11 +68,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
             className="flow-builder__execution-history-item flex flex-col flex-1 h-2"
           >
             <AccordionContent className="flow-builder__execution-history-content">
-              {activeView === 'history' ? (
-                <ExecutionHistoryPanel />
-              ) : (
-                <ExecutionLogsPanel />
-              )}
+              {activeView === 'history' ? <ExecutionHistoryPanel /> : <ExecutionLogsPanel />}
             </AccordionContent>
           </AccordionItem>
         </Accordion>

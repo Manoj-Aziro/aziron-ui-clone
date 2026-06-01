@@ -49,6 +49,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const [hasMoreExecutions, setHasMoreExecutions] = useState(false);
   const [isLoadingMoreExecutions, setIsLoadingMoreExecutions] = useState(false);
   const paginationLimitRef = useRef(10);
+  const isLoadingMoreExecutionsInFlightRef = useRef(false);
 
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
@@ -227,12 +228,23 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     if (!hasMoreExecutions || isLoadingMoreExecutions || isExecutionHistoryLoading) {
       return;
     }
+    // Guard with a synchronous ref flag — state updates are async so the
+    // scroll handler can fire multiple times before isLoadingMoreExecutions
+    // flips to true, causing duplicate overlapping fetches.
+    if (isLoadingMoreExecutionsInFlightRef.current) {
+      return;
+    }
+    isLoadingMoreExecutionsInFlightRef.current = true;
     const nextOffset = paginationOffset + paginationLimitRef.current;
-    await fetchExecutionHistory({
-      limit: paginationLimitRef.current,
-      offset: nextOffset,
-      append: true,
-    });
+    try {
+      await fetchExecutionHistory({
+        limit: paginationLimitRef.current,
+        offset: nextOffset,
+        append: true,
+      });
+    } finally {
+      isLoadingMoreExecutionsInFlightRef.current = false;
+    }
   }, [
     hasMoreExecutions,
     isLoadingMoreExecutions,

@@ -2,8 +2,6 @@
 import { Loader2, ChevronDown, ChevronRight, TerminalSquare, RefreshCw } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useFlowExecutionDock } from './FlowExecutionDockContext';
-import { useAppSelector } from '@/hooks/useRedux';
-import { selectActiveFlowId } from '@/redux/slices/flowBuilderSlice';
 
 const computeDuration = (events) => {
   if (!Array.isArray(events) || events.length < 2) return null;
@@ -60,12 +58,8 @@ export function DockHeader() {
     onViewChange,
     fetchExecutionHistory,
     isExecutionHistoryLoading,
+    flowExecution,
   } = useFlowExecutionDock();
-
-  const flowId = useAppSelector(selectActiveFlowId);
-  const flowExecution = useAppSelector((state) =>
-    flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
-  );
 
   const flowStatus = flowExecution?.flowStatus ?? null;
   const duration = useMemo(() => computeDuration(flowExecution?.events), [flowExecution?.events]);

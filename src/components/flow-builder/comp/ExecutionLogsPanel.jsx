@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { formatLogTime, getLogDotClass } from '../utils';
 import { PanelEmptyState } from './PanelEmptyState';
 import { useAppSelector } from '@/hooks/useRedux';
-import { selectActiveFlowId } from '@/redux/slices/flowBuilderSlice';
+import { useFlowBuilderContext } from '../useFlowBuilderContext';
 
 const getFlowLogEventKey = (logEvent) => {
   if (!logEvent || typeof logEvent !== 'object') return '';
@@ -71,7 +71,14 @@ const accumulatedFlowEventsReducer = (state, action) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function ExecutionLogsPanel() {
-  const flowId = useAppSelector(selectActiveFlowId);
+  // Derive flowId from FlowBuilderContext (synchronous, set at render time by
+  // FlowModeProvider) rather than from selectActiveFlowId (written via a
+  // useEffect in useFlowReduxSync). On fast navigation the Redux value can
+  // still refer to the previous flow, causing the accumulator to merge logs
+  // from the wrong flow before the effect fires.
+  const flowBuilderCtx = useFlowBuilderContext();
+  const flowId = flowBuilderCtx?.flowId || null;
+
   const flowExecution = useAppSelector((state) =>
     flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
   );
