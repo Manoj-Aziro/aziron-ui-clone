@@ -17,9 +17,10 @@ import { useFlowBuilderContext } from '../useFlowBuilderContext';
 const getFlowLogEventKey = (logEvent) => {
   if (!logEvent || typeof logEvent !== 'object') return '';
   if (logEvent.id !== undefined && logEvent.id !== null && String(logEvent.id).trim()) {
-    return `id:${String(logEvent.id).trim()}`;
+    return `id:${String(logEvent.executionId || '')}:${String(logEvent.id).trim()}`;
   }
   return [
+    logEvent.executionId || '',
     logEvent.timestamp || '',
     logEvent.eventType || '',
     logEvent.nodeId || '',
@@ -109,6 +110,11 @@ export function ExecutionLogsPanel() {
     return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
   }, [flowExecutionId]);
 
+  const formatShortId = (id) => {
+    if (!id) return null;
+    return String(id).replace(/-/g, '').slice(0, 8);
+  };
+
   useEffect(() => {
     if (!hasLogs || !logsScrollRef.current) return;
     logsScrollRef.current.scrollTop = logsScrollRef.current.scrollHeight;
@@ -159,7 +165,7 @@ export function ExecutionLogsPanel() {
                         />
                       </TableCell>
                       <TableCell className="hidden sm:table-cell w-[124px] font-mono text-xs text-muted-foreground truncate">
-                        {shortExecutionId || '—'}
+                        {formatShortId(logEvent.executionId) || shortExecutionId || '—'}
                       </TableCell>
                       <TableCell className="w-[104px] sm:w-[132px] font-mono text-xs tabular-nums text-muted-foreground text-right">
                         {timeLabel}
@@ -174,7 +180,7 @@ export function ExecutionLogsPanel() {
                         title={messageText ? `[${nodeLabel}] ${messageText}` : `[${nodeLabel}]`}
                       >
                         <span className="sm:hidden mr-1 text-[10px] text-muted-foreground">
-                          {shortExecutionId || '—'}
+                          {formatShortId(logEvent.executionId) || shortExecutionId || '—'}
                         </span>
                         [{nodeLabel}]{messageText ? ` ${messageText}` : ''}
                       </TableCell>

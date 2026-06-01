@@ -35,8 +35,11 @@ const isExecutionRunning = (statusValue) =>
  * @param {object} params
  * @param {string|null} params.flowId
  * @param {Array} params.nodes  - current canvas nodes
+ * @param {boolean} [params.enabled=true] - when false, defers the initial fetch
+ *   until it becomes true (e.g. dock not yet opened). Once a fetch has been
+ *   triggered for the current flowId it stays enabled regardless.
  */
-export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
+export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled = true }) {
   const dispatch = useAppDispatch();
 
   const [executionHistory, setExecutionHistoryLocal] = useState([]);
@@ -52,6 +55,10 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const isLoadingMoreExecutionsInFlightRef = useRef(false);
 
   const executionHistoryRequestIdRef = useRef(0);
+  const appendRequestIdRef = useRef(0);
+  // Tracks whether the initial fetch has been triggered for the current flowId.
+  // Resets to false whenever flowId changes so a new flow gets a fresh fetch.
+  const hasFetchedRef = useRef(false);
   const executionSelectionRequestIdRef = useRef(0);
   const isExecutionSelectionRequestInFlightRef = useRef(false);
 
@@ -156,10 +163,21 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
       }
 
       const isInitialFetch = offset === 0 && !append;
-      if (isInitialFetch) {
-        setIsExecutionHistoryLoading(true);
-      } else {
+
+      // Use a dedicated request token for append-mode fetches so their
+      // finally block can always clear isLoadingMoreExecutions, even when a
+      // concurrent refresh has bumped executionHistoryRequestIdRef.
+      let appendRequestId;
+      if (append) {
+        appendRequestId = appendRequestIdRef.current + 1;
+        appendRequestIdRef.current = appendRequestId;
         setIsLoadingMoreExecutions(true);
+      } else {
+        // A fresh / refresh fetch supersedes any in-flight append.
+        appendRequestIdRef.current += 1;
+        if (isInitialFetch) {
+          setIsExecutionHistoryLoading(true);
+        }
       }
 
       setExecutionHistoryError(null);
@@ -171,9 +189,14 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
           limit,
           offset,
         });
-        if (requestId !== executionHistoryRequestIdRef.current) {
-          return;
+
+        // Stale-response guard scoped to its own token type.
+        if (append) {
+          if (appendRequestId !== appendRequestIdRef.current) return;
+        } else {
+          if (requestId !== executionHistoryRequestIdRef.current) return;
         }
+
         const responsePayload = response?.data ?? response;
 
         dispatch(setFlowExecutionsRaw(responsePayload));
@@ -185,7 +208,13 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         setPaginationOffset(offset);
 
         if (append && offset > 0) {
-          setExecutionHistory((prev) => [...prev, ...nextExecutionHistory]);
+          // Deduplicate by id to avoid duplicate rows when new executions
+          // arrive between page fetches and shift the offset window.
+          setExecutionHistory((prev) => {
+            const existingIds = new Set(prev.map((e) => e.id));
+            const deduped = nextExecutionHistory.filter((e) => !existingIds.has(e.id));
+            return deduped.length > 0 ? [...prev, ...deduped] : prev;
+          });
         } else {
           setExecutionHistory(nextExecutionHistory);
         }
@@ -202,8 +231,10 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
           });
         }
       } catch (error) {
-        if (requestId !== executionHistoryRequestIdRef.current) {
-          return;
+        if (append) {
+          if (appendRequestId !== appendRequestIdRef.current) return;
+        } else {
+          if (requestId !== executionHistoryRequestIdRef.current) return;
         }
         console.error('Failed to fetch flow executions:', error);
         if (offset === 0) {
@@ -211,11 +242,15 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         }
         setExecutionHistoryError(error?.message || 'Unable to load execution history.');
       } finally {
-        if (requestId === executionHistoryRequestIdRef.current) {
-          if (isInitialFetch) {
-            setIsExecutionHistoryLoading(false);
-          } else {
+        // Clear loading flags unconditionally for their own token — a
+        // concurrent request of the other type cannot orphan this flag.
+        if (append) {
+          if (appendRequestId === appendRequestIdRef.current) {
             setIsLoadingMoreExecutions(false);
+          }
+        } else {
+          if (requestId === executionHistoryRequestIdRef.current) {
+            setIsExecutionHistoryLoading(false);
           }
         }
       }
@@ -253,28 +288,33 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     fetchExecutionHistory,
   ]);
 
-  // Reset and fetch when flowId changes
+  // Reset state when flowId changes; clear the "has fetched" gate so the
+  // next enable=true trigger fires a fresh fetch for the new flow.
   useEffect(() => {
-    if (!flowId) {
-      executionHistoryRequestIdRef.current += 1;
-      executionSelectionRequestIdRef.current += 1;
-      setExecutionHistory([]);
-      setExecutionHistoryError(null);
-      setSelectedExecutionId(null);
-      setIsExecutionHistoryLoading(false);
-      setIsExecutionConversationLoading(false);
-      setPaginationOffset(0);
-      setHasMoreExecutions(false);
-      setIsLoadingMoreExecutions(false);
-      isExecutionSelectionRequestInFlightRef.current = false;
-      return;
-    }
-
+    hasFetchedRef.current = false;
+    executionHistoryRequestIdRef.current += 1;
+    appendRequestIdRef.current += 1;
+    executionSelectionRequestIdRef.current += 1;
+    setExecutionHistory([]);
+    setExecutionHistoryError(null);
+    setSelectedExecutionId(null);
+    setIsExecutionHistoryLoading(false);
+    setIsExecutionConversationLoading(false);
     setPaginationOffset(0);
-
-    fetchExecutionHistory({ limit: paginationLimitRef.current, offset: 0, append: false });
+    setHasMoreExecutions(false);
+    setIsLoadingMoreExecutions(false);
+    isExecutionSelectionRequestInFlightRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowId]);
+
+  // Trigger the initial fetch once enabled becomes true (and only once per flowId).
+  useEffect(() => {
+    if (!flowId || !enabled || hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
+    setPaginationOffset(0);
+    fetchExecutionHistory({ limit: paginationLimitRef.current, offset: 0, append: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowId, enabled]);
 
   // Sync currently active execution into table rows without refetching
   // the full history list. Full list refresh is manual via Refresh button.
