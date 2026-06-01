@@ -33,15 +33,17 @@ const mergeUniqueFlowEvents = (existingFlowEvents, incomingFlowEvents) => {
   if (!Array.isArray(incomingFlowEvents) || incomingFlowEvents.length === 0) {
     return existingFlowEvents;
   }
+  const existingKeys = new Set(existingFlowEvents.map(getFlowLogEventKey));
+  let didAppend = false;
   const nextFlowEvents = [...existingFlowEvents];
-  const existingKeys = new Set(nextFlowEvents.map(getFlowLogEventKey));
   incomingFlowEvents.forEach((event) => {
     const eventKey = getFlowLogEventKey(event);
     if (!eventKey || existingKeys.has(eventKey)) return;
     existingKeys.add(eventKey);
     nextFlowEvents.push(event);
+    didAppend = true;
   });
-  return nextFlowEvents;
+  return didAppend ? nextFlowEvents : existingFlowEvents;
 };
 
 const initialAccumulatedFlowEventsState = {

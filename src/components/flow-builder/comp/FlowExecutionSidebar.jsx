@@ -125,10 +125,11 @@ FlowExecutionSidebar.propTypes = {
   sidebarRef: PropTypes.shape({ current: PropTypes.any }),
   executedNodes: PropTypes.array.isRequired,
   currentExecutingNode: PropTypes.object,
-  isDebugMode: PropTypes.bool.isRequired,
+  isDebugMode: PropTypes.bool,
 };
 
 FlowExecutionSidebar.defaultProps = {
   sidebarRef: undefined,
   currentExecutingNode: null,
+  isDebugMode: false,
 };

@@ -90,6 +90,15 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
       : null
   );
 
+  useEffect(() => {
+    if (!isEditLikeMode) return;
+    setSelectedFlowVersion(
+      preloadedVersionValue != null && `${preloadedVersionValue}`.trim()
+        ? String(preloadedVersionValue)
+        : null
+    );
+  }, [isEditLikeMode, preloadedVersionValue, routeFlowId]);
+
   const generatedFlowId = useAppSelector((state) => {
     if (!isCreateMode || !flowCreatorAgent) return null;
     return (
