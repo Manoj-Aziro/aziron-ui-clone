@@ -137,7 +137,11 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
       });
     }
 
-    await uploadFiles(upldFrm, dbId);
+    // Only call upload/multiple when there are actual local files to upload.
+    // Cloud-ingested files are already processed via /ingest-from-cloud.
+    if (upldFrm.getAll('files').length > 0) {
+      await uploadFiles(upldFrm, dbId);
+    }
 
     toast.success('Knowledge Hub created successfully.');
 
@@ -147,6 +151,8 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
       queryKey: [KHUB_RESOURCES],
       refetchType: 'all',
     });
+
+    return dbId;
   } catch (error) {
     let msg = 'An unexpected error occurred.';
 

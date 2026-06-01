@@ -1,35 +1,125 @@
 import KHubResources from '@/components/knowledge-hub/KHubResources';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
+import KHubDocViewer from '@/components/knowledge-hub/KHubDocViewer';
+import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
-import Flex from '@/components/ui/flex';
-import Text from '@/components/ui/text';
-import { Title } from '@/components/ui/title';
+import StickToBottom from '@/components/stick-to-bottom';
 import { cn } from '@/lib/utils';
-import { Plus } from 'lucide-react';
+import { fetchMicrosoftConnections } from '@/lib/appConnections';
+import { MessageSquare, Plus } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { toggleModal, setTabValue } from '@/redux/slices/kHubSlice';
+import { useEffect, useState } from 'react';
+import { toggleModal, setTabValue, setCloudConnections } from '@/redux/slices/kHubSlice';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 
 export default function KnowledgeHub() {
-  const { isInitialPage } = useSelector((state) => state.kHub);
+  const dispatch = useDispatch();
+  const { isInitialPage, viewerFile } = useSelector((state) => state.kHub);
+  const [chatVisible, setChatVisible] = useState(true);
+  const [selectedHubId, setSelectedHubId] = useState(null);
+  const { knowledgeHub: hubs } = useKnowledgeHub();
+  const selectedHub = hubs?.find((h) => h.id === selectedHubId) ?? hubs?.[0] ?? null;
+  const kbAgent = selectedHub
+    ? {
+        id: selectedHub.id,
+        name: selectedHub.name,
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-6',
+        isFlow: false,
+        isKnowledgeHub: true,
+        quick_prompts: [],
+        is_preview: false,
+      }
+    : null;
+
+  // Handle return from Microsoft OAuth — open connection list tab
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('onedrive_auth') === 'success') {
+      fetchMicrosoftConnections().then((connections) => {
+        dispatch(setCloudConnections(connections));
+        dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
+        dispatch(setTabValue('cloud-connections'));
+        window.history.replaceState({}, '', window.location.pathname);
+      }).catch(() => {});
+    }
+  }, [dispatch]);
+
+  // Full-page document viewer — replaces hub list + chat panel entirely
+  if (viewerFile) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden">
+        <KHubDocViewer />
+      </div>
+    );
+  }
 
   return (
-    <>
-      {!isInitialPage && <KhubHeader />}
+    <div className="flex h-full overflow-hidden">
+      {/* Left: Hub list */}
+      <div className={cn('flex flex-col min-w-0 flex-1 overflow-hidden', chatVisible && 'lg:flex-[2]')}>
+        {!isInitialPage && <KhubHeader />}
 
-      <SuspenseWithErrBry
-        fallback={<LoadingScreen className="min-h-96 max-h-full bg-transparent" />}
-      >
-        <main className={cn(isInitialPage && 'h-full')}>
-          {!isInitialPage && <KHubResources />}
+        <SuspenseWithErrBry
+          fallback={<LoadingScreen className="min-h-96 max-h-full bg-transparent" />}
+        >
+          <main className={cn('overflow-auto flex-1', isInitialPage && 'h-full')}>
+            {!isInitialPage && <KHubResources />}
+            {isInitialPage && <KnowledgeHubInitial />}
+          </main>
+        </SuspenseWithErrBry>
+      </div>
 
-          {isInitialPage && <KnowledgeHubInitial />}
-        </main>
-      </SuspenseWithErrBry>
-    </>
+      {/* Right: Chat panel */}
+      {!isInitialPage && chatVisible && (
+        <div className="hidden lg:flex flex-col flex-[1] min-w-[300px] max-w-[400px] border-l overflow-hidden">
+          {/* Hub selector */}
+          <div className="flex items-center gap-2 px-3 py-2 border-b shrink-0">
+            <select
+              value={selectedHubId ?? selectedHub?.id ?? ''}
+              onChange={(e) => setSelectedHubId(e.target.value)}
+              className="flex-1 text-xs border rounded px-2 py-1 bg-background outline-none"
+            >
+              {hubs?.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setChatVisible(false)}
+              className="text-muted-foreground hover:text-foreground text-lg leading-none px-1"
+              title="Close chat"
+            >
+              ×
+            </button>
+          </div>
+          {kbAgent && (
+            <StickToBottom className="w-full flex-1 min-h-0">
+              <AgentChatSidebar key={kbAgent.id} agent={kbAgent} onClose={() => setChatVisible(false)} />
+            </StickToBottom>
+          )}
+        </div>
+      )}
+
+      {/* Floating chat button when panel is hidden */}
+      {!isInitialPage && !chatVisible && (
+        <Button
+          variant="primary"
+          size="icon"
+          className="fixed bottom-6 right-6 rounded-full h-12 w-12 shadow-lg z-10"
+          onClick={() => setChatVisible(true)}
+          title="Open Knowledge Chat"
+        >
+          <MessageSquare className="h-5 w-5" />
+        </Button>
+      )}
+    </div>
   );
 }
 

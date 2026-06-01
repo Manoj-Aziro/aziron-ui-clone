@@ -159,5 +159,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    optimizeDeps: {
+      include: ['style-to-js', 'docx-preview'],
+    },
   };
 });

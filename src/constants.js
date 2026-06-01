@@ -193,6 +193,35 @@ export const API_ENDPOINTS = {
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
   },
+  INTERVIEW: {
+    // Requisitions
+    REQUISITIONS: '/api/v1/requisitions',
+    REQUISITION: (id) => `/api/v1/requisitions/${id}`,
+    // Candidates
+    CANDIDATES: '/api/v1/candidates',
+    CANDIDATE: (id) => `/api/v1/candidates/${id}`,
+    // Applications
+    APPLICATIONS: '/api/v1/applications',
+    APPLICATION: (id) => `/api/v1/applications/${id}`,
+    // Interview Plans
+    PLANS: '/api/v1/plans',
+    PLAN: (id) => `/api/v1/plans/${id}`,
+    // Interview Sessions
+    SESSIONS: '/api/v1/sessions',
+    SESSION: (id) => `/api/v1/sessions/${id}`,
+    SESSION_START: (id) => `/api/v1/sessions/${id}/start`,
+    SESSION_COMPLETE: (id) => `/api/v1/sessions/${id}/complete`,
+    SESSION_CANCEL: (id) => `/api/v1/sessions/${id}/cancel`,
+    // Evaluations
+    EVALUATIONS: '/api/v1/evaluations',
+    EVALUATION: (id) => `/api/v1/evaluations/${id}`,
+    // Decisions
+    DECISIONS: '/api/v1/decisions',
+    DECISION: (id) => `/api/v1/decisions/${id}`,
+  },
+  FILES: {
+    EXTRACT_TEXT: '/api/v1/files/extract',
+  },
 };
 
 const CURRENCY_METADATA = {
