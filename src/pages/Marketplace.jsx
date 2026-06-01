@@ -447,6 +447,28 @@ export default function Marketplace() {
     [openPrecheckGate, selectAgent]
   );
 
+  const handleOpenFlow = useCallback(
+    (flow) => {
+      if (!flow?.id) {
+        return;
+      }
+
+      const flowSummary = {
+        id: flow.id,
+        name: flow.name,
+        description: flow.description,
+        latest_version: flow.latest_version,
+        latestVersion: flow.latestVersion,
+        version: flow.version,
+      };
+
+      navigate(appRoutes.flowEdit(flow.id), {
+        state: { flowData: flowSummary, pageMode: 'edit' },
+      });
+    },
+    [navigate]
+  );
+
   useEffect(() => {
     return () => {
       if (precheckResolverRef.current) {
@@ -659,7 +681,11 @@ export default function Marketplace() {
                                   onSelect={handleOpenAgentWithPrecheck}
                                 />
                               ) : (
-                                <MarketplaceFlowCard flow={item} onFork={handleOpenFork} />
+                                <MarketplaceFlowCard
+                                  flow={item}
+                                  onFork={handleOpenFork}
+                                  onSelect={handleOpenFlow}
+                                />
                               )}
                             </li>
                           ))}

@@ -309,6 +309,31 @@ describe('Marketplace page', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/agents/forked-a-1/edit');
   });
 
+  it('opens flow editor when a marketplace flow card is selected', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Flow One/i }));
+
+    expect(mocks.navigate).toHaveBeenCalledWith('/flows/f-1', {
+      state: {
+        flowData: {
+          id: 'f-1',
+          name: 'Flow One',
+          description: 'Flow description',
+          latest_version: '2',
+          latestVersion: undefined,
+          version: undefined,
+        },
+        pageMode: 'edit',
+      },
+    });
+  });
+
   it('keeps fork blocked when precheck returns blocked', async () => {
     const user = userEvent.setup();
     mocks.precheckMarketplaceAgent.mockResolvedValueOnce({
@@ -383,7 +408,9 @@ describe('Marketplace page', () => {
       });
     });
 
-    expect(screen.queryByRole('button', { name: t('precheck.variables.save') })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: t('precheck.variables.save') })
+    ).not.toBeInTheDocument();
 
     expect(
       screen.queryByPlaceholderText(t('precheck.variables.placeholder'))
