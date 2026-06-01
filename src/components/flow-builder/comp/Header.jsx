@@ -81,11 +81,9 @@ function TopBar({
 
   const authUser = useAuthUser();
   const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
-  const hasFlowOwner = flow?.user_id !== null && flow?.user_id !== undefined;
   const isOwnedByCurrentUser =
-    !hasFlowOwner || (currentUserId && String(currentUserId) === String(flow.user_id));
-  const canFork = hasFlowOwner && !isOwnedByCurrentUser && Boolean(onForkFlow);
-
+    currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
+  const canFork = !isOwnedByCurrentUser && Boolean(onForkFlow);
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
     : (STATUS_BADGE[flow.status] ?? STATUS_BADGE.idle);

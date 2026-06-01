@@ -352,7 +352,7 @@ export function AgentChatSidebar({
 
   // Resolve flow-specific props from FlowBuilderContext when not provided directly.
   // useFlowBuilderContext() returns null outside a flow page, so this is safe for
-  // Agents.jsx / Marketplace.jsx which don't wrap with FlowBuilderContextProvider.
+  // Agents.jsx / Marketplace.jsx which don't wrap with FlowModeProvider.
   const flowBuilderCtx = useFlowBuilderContext();
   const _reduxSelectedNode = useAppSelector(selectSelectedNode);
   const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;

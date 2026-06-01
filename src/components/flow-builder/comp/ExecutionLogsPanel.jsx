@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef } from 'react';
+﻿import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { TerminalSquare } from 'lucide-react';
 import {
   Table,
@@ -13,9 +13,6 @@ import { formatLogTime, getLogDotClass } from '../utils';
 import { PanelEmptyState } from './PanelEmptyState';
 import { useAppSelector } from '@/hooks/useRedux';
 import { selectActiveFlowId } from '@/redux/slices/flowBuilderSlice';
-
-// ─── Session-scoped accumulated events ───────────────────────────────────────
-let sessionFlowEvents = [];
 
 const getFlowLogEventKey = (logEvent) => {
   if (!logEvent || typeof logEvent !== 'object') return '';
@@ -32,20 +29,42 @@ const getFlowLogEventKey = (logEvent) => {
   ].join('|');
 };
 
-const appendSessionFlowEvents = (incomingFlowEvents) => {
+const mergeUniqueFlowEvents = (existingFlowEvents, incomingFlowEvents) => {
   if (!Array.isArray(incomingFlowEvents) || incomingFlowEvents.length === 0) {
-    return sessionFlowEvents;
+    return existingFlowEvents;
   }
-  const nextSessionFlowEvents = [...sessionFlowEvents];
-  const existingKeys = new Set(nextSessionFlowEvents.map(getFlowLogEventKey));
+  const nextFlowEvents = [...existingFlowEvents];
+  const existingKeys = new Set(nextFlowEvents.map(getFlowLogEventKey));
   incomingFlowEvents.forEach((event) => {
     const eventKey = getFlowLogEventKey(event);
     if (!eventKey || existingKeys.has(eventKey)) return;
     existingKeys.add(eventKey);
-    nextSessionFlowEvents.push(event);
+    nextFlowEvents.push(event);
   });
-  sessionFlowEvents = nextSessionFlowEvents;
-  return sessionFlowEvents;
+  return nextFlowEvents;
+};
+
+const initialAccumulatedFlowEventsState = {
+  flowKey: null,
+  events: [],
+};
+
+const accumulatedFlowEventsReducer = (state, action) => {
+  if (action?.type !== 'sync') return state;
+
+  const nextFlowKey =
+    action.flowId === null || action.flowId === undefined ? null : String(action.flowId);
+  const baseEvents = state.flowKey === nextFlowKey ? state.events : [];
+  const nextEvents = mergeUniqueFlowEvents(baseEvents, action.flowEvents);
+
+  if (state.flowKey === nextFlowKey && state.events === nextEvents) {
+    return state;
+  }
+
+  return {
+    flowKey: nextFlowKey,
+    events: nextEvents,
+  };
 };
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -55,11 +74,25 @@ export function ExecutionLogsPanel() {
     flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
   );
 
-  const flowEvents = flowExecution?.events || [];
+  const flowEvents = flowExecution?.events;
   const flowExecutionId = flowExecution?.executionId || null;
 
   const logsScrollRef = useRef(null);
-  const accumulatedFlowEvents = appendSessionFlowEvents(flowEvents);
+  const [accumulatedFlowEventsState, dispatchAccumulatedFlowEvents] = useReducer(
+    accumulatedFlowEventsReducer,
+    initialAccumulatedFlowEventsState
+  );
+
+  useEffect(() => {
+    dispatchAccumulatedFlowEvents({
+      type: 'sync',
+      flowId,
+      flowEvents: Array.isArray(flowEvents) ? flowEvents : [],
+    });
+  }, [flowEvents, flowId]);
+
+  const accumulatedFlowEvents = accumulatedFlowEventsState.events;
+
   const hasLogs = accumulatedFlowEvents.length > 0;
 
   const shortExecutionId = useMemo(() => {
@@ -77,9 +110,7 @@ export function ExecutionLogsPanel() {
       <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
         {!hasLogs && (
           <PanelEmptyState
-            icon={
-              <TerminalSquare className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-            }
+            icon={<TerminalSquare className="h-8 w-8 text-muted-foreground" aria-hidden="true" />}
             title="No logs yet"
             description="Run this flow once to see execution events here."
           />
@@ -99,13 +130,11 @@ export function ExecutionLogsPanel() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {flowEvents.map((logEvent, index) => {
+                {accumulatedFlowEvents.map((logEvent, index) => {
                   const timeLabel = formatLogTime(logEvent.timestamp);
                   const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
                   const messageText =
-                    logEvent.message ||
-                    (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
-                    '';
+                    logEvent.message || (logEvent.nodeOutput && logEvent.nodeOutput.message) || '';
                   const dotClass = getLogDotClass(logEvent.eventType);
                   const isFailureEvent = dotClass === 'bg-red-500';
 

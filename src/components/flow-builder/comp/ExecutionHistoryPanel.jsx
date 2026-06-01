@@ -218,8 +218,3 @@ export function ExecutionHistoryPanel() {
     </div>
   );
 }
-
-
-ExecutionHistoryPanel.defaultProps = {
-  nodes: [],
-};

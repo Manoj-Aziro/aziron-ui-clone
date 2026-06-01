@@ -71,13 +71,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
 // ─────────────────────────────────────────────────────────────────────────────
-function FlowBuilderCanvas({
-  flowId,
-  initialNodes,
-  initialEdges,
-  initialFlowData,
-  isCreatePage,
-}) {
+function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData, isCreatePage }) {
   const { resolvedTheme, theme } = useTheme();
   const isDarkFlowTheme = String(resolvedTheme || theme || '').includes('dark');
 
@@ -85,7 +79,7 @@ function FlowBuilderCanvas({
   // Read pageMode from Redux — written by useFlowReduxSync, setPageMode dispatched by useFlowSubmit
   const pageMode = useAppSelector(selectPageMode);
 
-  // All callback props come from the nearest FlowBuilderContextProvider —
+  // All callback props come from the nearest FlowModeProvider (FlowBuilderContext.Provider) —
   // no prop drilling needed between FlowsBuilderView → FlowBuilder → canvas.
   const ctx = useFlowBuilderContext();
   const onOpenAIChat = ctx?.onOpenAIChat;

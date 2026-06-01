@@ -11,9 +11,9 @@ import {
   setSelectedNode as setSelectedNodeAction,
   selectPanelDock,
 } from '@/redux/slices/flowBuilderSlice';
-import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowNodeDetailsSidebar';
 import FlowOverview from './flow-builder/comp/FlowOverview';
 import PanelDockSelector from './flow-builder/comp/PanelDockSelector';
+import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
 
 export function SidebarRight({
   isExpanded = false,
@@ -73,10 +73,10 @@ export function SidebarRight({
     panelDock === 'left'
       ? 'lg:border-r'
       : panelDock === 'top'
-      ? 'lg:border-b'
-      : panelDock === 'bottom'
-      ? 'lg:border-t'
-      : 'lg:border-l';
+        ? 'lg:border-b'
+        : panelDock === 'bottom'
+          ? 'lg:border-t'
+          : 'lg:border-l';
 
   return (
     <Sidebar

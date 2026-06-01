@@ -12,7 +12,10 @@ import {
   setAgentConversationHistory,
   setFlowExecutionSnapshot,
 } from '@/redux/slices/flowChatSlice';
-import { setFlowExecutionsRaw, setExecutionHistory as setExecutionHistoryRedux } from '@/redux/slices/flowBuilderSlice';
+import {
+  setFlowExecutionsRaw,
+  setExecutionHistory as setExecutionHistoryRedux,
+} from '@/redux/slices/flowBuilderSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
@@ -51,10 +54,16 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   // so other components (e.g. FlowBuilder overview) can read via selectExecutionHistory.
   const setExecutionHistory = useCallback(
     (next) => {
-      setExecutionHistoryLocal(next);
-      if (typeof next !== 'function') {
-        dispatch(setExecutionHistoryRedux(next));
+      if (typeof next === 'function') {
+        setExecutionHistoryLocal((prev) => {
+          const computed = next(prev);
+          dispatch(setExecutionHistoryRedux(computed));
+          return computed;
+        });
+        return;
       }
+      setExecutionHistoryLocal(next);
+      dispatch(setExecutionHistoryRedux(next));
     },
     [dispatch]
   );
