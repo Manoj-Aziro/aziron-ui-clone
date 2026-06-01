@@ -45,6 +45,10 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const [selectedExecutionId, setSelectedExecutionId] = useState(null);
   const [isExecutionConversationLoading, setIsExecutionConversationLoading] = useState(false);
   const [stoppingExecutionId, setStoppingExecutionId] = useState(null);
+  const [paginationOffset, setPaginationOffset] = useState(0);
+  const [hasMoreExecutions, setHasMoreExecutions] = useState(false);
+  const [isLoadingMoreExecutions, setIsLoadingMoreExecutions] = useState(false);
+  const paginationLimitRef = useRef(10);
 
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
@@ -68,54 +72,57 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     [dispatch]
   );
 
-  const upsertExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
-    const normalizedExecutionId = String(executionId || '').trim();
-    if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
-      return;
-    }
-    const duration =
-      detailPayload?.duration ?? detailPayload?.durationMs ?? detailPayload?.duration_ms ?? null;
-    const nextStatus =
-      detailPayload.status ??
-      detailPayload.flow_status ??
-      detailPayload.flowStatus ??
-      detailPayload.state;
-    const nextCreatedAt =
-      detailPayload.started_at ??
-      detailPayload.startedAt ??
-      detailPayload.created_at ??
-      detailPayload.createdAt ??
-      detailPayload.completed_at ??
-      detailPayload.completedAt ??
-      detailPayload.timestamp;
+  const upsertExecutionHistoryEntry = useCallback(
+    (executionId, detailPayload) => {
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
+        return;
+      }
+      const duration =
+        detailPayload?.duration ?? detailPayload?.durationMs ?? detailPayload?.duration_ms ?? null;
+      const nextStatus =
+        detailPayload.status ??
+        detailPayload.flow_status ??
+        detailPayload.flowStatus ??
+        detailPayload.state;
+      const nextCreatedAt =
+        detailPayload.started_at ??
+        detailPayload.startedAt ??
+        detailPayload.created_at ??
+        detailPayload.createdAt ??
+        detailPayload.completed_at ??
+        detailPayload.completedAt ??
+        detailPayload.timestamp;
 
-    setExecutionHistory((currentExecutionHistory) =>
-      currentExecutionHistory.some((execution) => execution.id === normalizedExecutionId)
-        ? currentExecutionHistory.map((execution) =>
-            execution.id !== normalizedExecutionId
-              ? execution
-              : {
-                  ...execution,
-                  ...(nextStatus !== undefined && nextStatus !== null
-                    ? { status: String(nextStatus) }
-                    : {}),
-                  ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
-                  ...(duration !== undefined && duration !== null ? { duration } : {}),
-                }
-          )
-        : [
-            {
-              id: normalizedExecutionId,
-              label: normalizedExecutionId,
-              status:
-                nextStatus !== undefined && nextStatus !== null ? String(nextStatus) : 'running',
-              createdAt: nextCreatedAt || new Date().toISOString(),
-              duration: duration,
-            },
-            ...currentExecutionHistory,
-          ]
-    );
-  }, []);
+      setExecutionHistory((currentExecutionHistory) =>
+        currentExecutionHistory.some((execution) => execution.id === normalizedExecutionId)
+          ? currentExecutionHistory.map((execution) =>
+              execution.id !== normalizedExecutionId
+                ? execution
+                : {
+                    ...execution,
+                    ...(nextStatus !== undefined && nextStatus !== null
+                      ? { status: String(nextStatus) }
+                      : {}),
+                    ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
+                    ...(duration !== undefined && duration !== null ? { duration } : {}),
+                  }
+            )
+          : [
+              {
+                id: normalizedExecutionId,
+                label: normalizedExecutionId,
+                status:
+                  nextStatus !== undefined && nextStatus !== null ? String(nextStatus) : 'running',
+                createdAt: nextCreatedAt || new Date().toISOString(),
+                duration: duration,
+              },
+              ...currentExecutionHistory,
+            ]
+      );
+    },
+    [setExecutionHistory]
+  );
 
   const resetExecutionSnapshot = useCallback(
     (agentId) => {
@@ -136,53 +143,103 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     [dispatch]
   );
 
-  const fetchExecutionHistory = useCallback(async () => {
-    if (!flowId) {
-      setExecutionHistory([]);
-      setExecutionHistoryError(null);
-      setSelectedExecutionId(null);
-      return;
-    }
-
-    setIsExecutionHistoryLoading(true);
-    setExecutionHistoryError(null);
-    const requestId = executionHistoryRequestIdRef.current + 1;
-    executionHistoryRequestIdRef.current = requestId;
-
-    try {
-      const response = await getFlowExecutions(flowId);
-      if (requestId !== executionHistoryRequestIdRef.current) {
+  const fetchExecutionHistory = useCallback(
+    async ({ limit = paginationLimitRef.current, offset = 0, append = false } = {}) => {
+      if (!flowId) {
+        setExecutionHistory([]);
+        setExecutionHistoryError(null);
+        setSelectedExecutionId(null);
+        setPaginationOffset(0);
+        setHasMoreExecutions(false);
         return;
       }
-      const responsePayload = response?.data ?? response;
 
-      dispatch(setFlowExecutionsRaw(responsePayload));
+      const isInitialFetch = offset === 0 && !append;
+      if (isInitialFetch) {
+        setIsExecutionHistoryLoading(true);
+      } else {
+        setIsLoadingMoreExecutions(true);
+      }
 
-      const nextExecutionHistory = normalizeFlowExecutionHistory(responsePayload);
-      setExecutionHistory(nextExecutionHistory);
+      setExecutionHistoryError(null);
+      const requestId = executionHistoryRequestIdRef.current + 1;
+      executionHistoryRequestIdRef.current = requestId;
 
-      setSelectedExecutionId((previousExecutionId) => {
-        if (!previousExecutionId) {
-          return previousExecutionId;
+      try {
+        const response = await getFlowExecutions(flowId, {
+          limit,
+          offset,
+        });
+        if (requestId !== executionHistoryRequestIdRef.current) {
+          return;
+        }
+        const responsePayload = response?.data ?? response;
+
+        dispatch(setFlowExecutionsRaw(responsePayload));
+
+        const nextExecutionHistory = normalizeFlowExecutionHistory(responsePayload);
+        const hasMore = Boolean(responsePayload?.has_more ?? false);
+
+        setHasMoreExecutions(hasMore);
+        setPaginationOffset(offset);
+
+        if (append && offset > 0) {
+          setExecutionHistory((prev) => [...prev, ...nextExecutionHistory]);
+        } else {
+          setExecutionHistory(nextExecutionHistory);
         }
 
-        return nextExecutionHistory.some((execution) => execution.id === previousExecutionId)
-          ? previousExecutionId
-          : null;
-      });
-    } catch (error) {
-      if (requestId !== executionHistoryRequestIdRef.current) {
-        return;
+        if (!append) {
+          setSelectedExecutionId((previousExecutionId) => {
+            if (!previousExecutionId) {
+              return previousExecutionId;
+            }
+
+            return nextExecutionHistory.some((execution) => execution.id === previousExecutionId)
+              ? previousExecutionId
+              : null;
+          });
+        }
+      } catch (error) {
+        if (requestId !== executionHistoryRequestIdRef.current) {
+          return;
+        }
+        console.error('Failed to fetch flow executions:', error);
+        if (offset === 0) {
+          setExecutionHistory([]);
+        }
+        setExecutionHistoryError(error?.message || 'Unable to load execution history.');
+      } finally {
+        if (requestId === executionHistoryRequestIdRef.current) {
+          if (isInitialFetch) {
+            setIsExecutionHistoryLoading(false);
+          } else {
+            setIsLoadingMoreExecutions(false);
+          }
+        }
       }
-      console.error('Failed to fetch flow executions:', error);
-      setExecutionHistory([]);
-      setExecutionHistoryError(error?.message || 'Unable to load execution history.');
-    } finally {
-      if (requestId === executionHistoryRequestIdRef.current) {
-        setIsExecutionHistoryLoading(false);
-      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [flowId, dispatch]
+  );
+
+  const loadMoreExecutions = useCallback(async () => {
+    if (!hasMoreExecutions || isLoadingMoreExecutions || isExecutionHistoryLoading) {
+      return;
     }
-  }, [flowId]);
+    const nextOffset = paginationOffset + paginationLimitRef.current;
+    await fetchExecutionHistory({
+      limit: paginationLimitRef.current,
+      offset: nextOffset,
+      append: true,
+    });
+  }, [
+    hasMoreExecutions,
+    isLoadingMoreExecutions,
+    isExecutionHistoryLoading,
+    paginationOffset,
+    fetchExecutionHistory,
+  ]);
 
   // Reset and fetch when flowId changes
   useEffect(() => {
@@ -194,12 +251,18 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
       setSelectedExecutionId(null);
       setIsExecutionHistoryLoading(false);
       setIsExecutionConversationLoading(false);
+      setPaginationOffset(0);
+      setHasMoreExecutions(false);
+      setIsLoadingMoreExecutions(false);
       isExecutionSelectionRequestInFlightRef.current = false;
       return;
     }
 
-    fetchExecutionHistory();
-  }, [fetchExecutionHistory, flowId]);
+    setPaginationOffset(0);
+
+    fetchExecutionHistory({ limit: paginationLimitRef.current, offset: 0, append: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowId]);
 
   // Sync currently active execution into table rows without refetching
   // the full history list. Full list refresh is manual via Refresh button.
@@ -416,5 +479,8 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     handleExecutionSelect,
     stoppingExecutionId,
     handleStopExecution,
+    hasMoreExecutions,
+    isLoadingMoreExecutions,
+    loadMoreExecutions,
   };
 }

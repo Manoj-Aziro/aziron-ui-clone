@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Loader2, Square } from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
@@ -59,13 +59,34 @@ export function ExecutionHistoryPanel() {
     handleExecutionSelect,
     stoppingExecutionId,
     handleStopExecution,
+    hasMoreExecutions,
+    isLoadingMoreExecutions,
+    loadMoreExecutions,
   } = useFlowExecutionDock();
 
   const [stopDialogExecutionId, setStopDialogExecutionId] = useState(null);
   const hasExecutions = Array.isArray(executionHistory) && executionHistory.length > 0;
 
+  const scrollContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!scrollContainerRef.current) return;
+
+    const handleScroll = (e) => {
+      const element = e.target;
+      const isNearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+      if (isNearBottom && hasMoreExecutions && !isLoadingMoreExecutions) {
+        loadMoreExecutions();
+      }
+    };
+
+    const container = scrollContainerRef.current;
+    container.addEventListener('scroll', handleScroll);
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [hasMoreExecutions, isLoadingMoreExecutions, loadMoreExecutions]);
+
   return (
-    <div className="mt-1 h-[30vh] overflow-y-auto">
+    <div ref={scrollContainerRef} className="mt-1 h-[30vh] overflow-y-auto">
       <div className="overflow-y-auto space-y-2">
         {executionHistoryError && (
           <p className="flow-builder__execution-history-error">{executionHistoryError}</p>
@@ -203,6 +224,13 @@ export function ExecutionHistoryPanel() {
           </div>
         )}
       </div>
+
+      {isLoadingMoreExecutions && (
+        <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Loading more executions...</span>
+        </div>
+      )}
 
       <StopExecutionDialog
         open={Boolean(stopDialogExecutionId)}
