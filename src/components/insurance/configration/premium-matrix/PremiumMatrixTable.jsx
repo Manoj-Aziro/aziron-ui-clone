@@ -63,6 +63,7 @@ export default function PremiumMatrixTable({
               aria-hidden
             />
           </tr>
+
           <tr className="border-b border-border bg-muted/30">
             {coverageColumns.map((col, idx) => (
               <th
@@ -70,6 +71,7 @@ export default function PremiumMatrixTable({
                 scope="col"
                 className={cn(
                   'sticky top-[1.625rem] bg-muted/30 px-2 py-2 text-center text-xs font-bold text-foreground tabular-nums',
+                  'text-right px-4',
                   idx > 0 && 'border-l border-border/40',
                   idx % 2 === 1 && 'bg-muted/50'
                 )}

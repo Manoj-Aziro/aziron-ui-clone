@@ -53,6 +53,8 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
     return employees.find((b) => b.id === activeBatch);
   }, [employees, filterMode, activeBatch]);
 
+  console.log('Batch info:', batch);
+
   const batchEnrollmentClosed =
     batch && (batch.status === 'completed' || isPastEnrollmentDeadline(batch.endDate));
 
