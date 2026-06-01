@@ -1,0 +1,10 @@
+[
+  { "label": "Feb B1", "cost": 2480, "submissions": 98 },
+  { "label": "Feb B2", "cost": 2310, "submissions": 112 },
+  { "label": "Mar B1", "cost": 2650, "submissions": 119 },
+  { "label": "Mar B2", "cost": 2540, "submissions": 107 },
+  { "label": "Apr B1", "cost": 2930, "submissions": 124 },
+  { "label": "Apr B2", "cost": 2110, "submissions": 131 },
+  { "label": "May B1", "cost": 2380, "submissions": 127 },
+  { "label": "May B2", "cost": 2150, "submissions": 118 }
+]

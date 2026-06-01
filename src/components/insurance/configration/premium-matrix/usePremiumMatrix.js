@@ -1,0 +1,747 @@
+import { useEffect, useState, useRef } from 'react';
+import {
+  ageBandsValidationError,
+  clonePremiumMatrix,
+  coverageColumnLabel,
+  defaultNewAgeBand,
+  nextCoverageLakh,
+  parsePremiumMatrixCsv,
+  premiumMatricesEqual,
+  premiumMatrixCsvTemplate,
+  premiumMatrixValidationError,
+} from './utils';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import apiClient from '@/lib/apiClient';
+import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
+
+const showToast = () => console.log('Toast: action successful');
+const PREMIUM_MATRIX_QUERY_KEY = 'premiumMatrix';
+const { PREMIUM_GRID, AGE_GROUPS, SUM_INSURED } = CONFIG_ENDPOINTS;
+
+async function getPremiumMatrix() {
+  try {
+    const { data } = await apiClient.get(PREMIUM_GRID);
+    const { premiums } = data || {};
+
+    if (!premiums?.length) return { coverageColumns: [], ageBands: [], cellRecordMap: {} };
+
+    const sumInsuredMap = new Map();
+    const bandsMap = new Map();
+    const cellRecordMap = {};
+
+    premiums.forEach((pre) => {
+      const {
+        id,
+        premium_amount,
+        sum_insured,
+        age_group,
+        age_group_id,
+        sum_insured_id,
+        company_share,
+        employee_share,
+      } = pre;
+      const { amount } = sum_insured || {};
+      const { min_age, max_age, policy_id } = age_group || {};
+
+      if (!sumInsuredMap.has(sum_insured_id)) {
+        const { description, is_default } = sum_insured || {};
+        sumInsuredMap.set(sum_insured_id, {
+          id: sum_insured_id,
+          lakh: amount / 100000,
+          description,
+          isDefault: is_default,
+        });
+      }
+
+      if (!bandsMap.has(age_group_id)) {
+        bandsMap.set(age_group_id, {
+          id: age_group_id,
+          ageFrom: min_age,
+          ageTo: max_age,
+          policyId: policy_id,
+          premiums: {},
+        });
+      }
+      const band = bandsMap.get(age_group_id);
+      band.premiums[sum_insured_id] = premium_amount;
+
+      cellRecordMap[`${age_group_id}|${sum_insured_id}`] = {
+        recordId: id,
+        companyShare: company_share ?? 0,
+        employeeShare: employee_share ?? 0,
+      };
+    });
+
+    const coverageColumns = Array.from(sumInsuredMap.values()).sort((a, b) => a.lakh - b.lakh);
+    const ageBands = Array.from(bandsMap.values()).sort((a, b) => a.ageFrom - b.ageFrom);
+
+    return { coverageColumns, ageBands, cellRecordMap };
+  } catch (error) {
+    console.error(error);
+    throw error;
+  }
+}
+
+export function usePremiumMatrix() {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [matrixError, setMatrixError] = useState('');
+  const [addBandMode, setAddBandMode] = useState(false);
+  const [newBand, setNewBand] = useState(() => defaultNewAgeBand([], []));
+  const [confirmDeleteBand, setConfirmDeleteBand] = useState(null);
+  const [confirmDeleteColumn, setConfirmDeleteColumn] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState('');
+  const [editingBandId, setEditingBandId] = useState(null);
+  const [bandDraft, setBandDraft] = useState(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [manageCoveragesOpen, setManageCoveragesOpen] = useState(false);
+  const nextBandId = useRef(1);
+  const nextColId = useRef(1);
+
+  const {
+    data,
+    isPending: isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: [PREMIUM_MATRIX_QUERY_KEY],
+    queryFn: getPremiumMatrix,
+    staleTime: 0,
+  });
+
+  const queryClient = useQueryClient();
+
+  const updatePremiumMutation = useMutation({
+    mutationFn: ({ recordId, payload }) => apiClient.put(`${PREMIUM_GRID}/${recordId}`, payload),
+    onMutate: async ({ payload }) => {
+      const { age_group_id, sum_insured_id, premium_amount } = payload;
+
+      const previousData = queryClient.getQueryData([PREMIUM_MATRIX_QUERY_KEY]);
+      const previousDraft = draft;
+
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          ageBands: old.ageBands.map((b) =>
+            b.id === age_group_id
+              ? { ...b, premiums: { ...b.premiums, [sum_insured_id]: premium_amount } }
+              : b
+          ),
+        };
+      });
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          ageBands: prev.ageBands.map((b) =>
+            b.id === age_group_id
+              ? { ...b, premiums: { ...b.premiums, [sum_insured_id]: premium_amount } }
+              : b
+          ),
+        };
+      });
+
+      return { previousData, previousDraft };
+    },
+    onError: (err, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
+      }
+      if (context?.previousDraft) {
+        setDraft(context.previousDraft);
+      }
+      showToast?.(err?.message || 'Failed to update premium');
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
+  const updateAgeGroupMutation = useMutation({
+    mutationFn: ({ ageGroupId, payload }) => apiClient.put(`${AGE_GROUPS}/${ageGroupId}`, payload),
+    onMutate: async ({ ageGroupId, payload }) => {
+      const { min_age, max_age } = payload;
+
+      const previousData = queryClient.getQueryData([PREMIUM_MATRIX_QUERY_KEY]);
+      const previousDraft = draft;
+
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          ageBands: old.ageBands.map((b) =>
+            b.id === ageGroupId ? { ...b, ageFrom: min_age, ageTo: max_age } : b
+          ),
+        };
+      });
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          ageBands: prev.ageBands.map((b) =>
+            b.id === ageGroupId ? { ...b, ageFrom: min_age, ageTo: max_age } : b
+          ),
+        };
+      });
+
+      return { previousData, previousDraft };
+    },
+    onError: (err, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
+      }
+      if (context?.previousDraft) {
+        setDraft(context.previousDraft);
+      }
+      showToast?.(err?.message || 'Failed to update age group');
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
+  const updateSumInsuredMutation = useMutation({
+    mutationFn: ({ sumInsuredId, payload }) =>
+      apiClient.put(`${SUM_INSURED}/${sumInsuredId}`, payload),
+    onMutate: async ({ sumInsuredId, payload }) => {
+      const { amount } = payload;
+      const lakh = amount / 100000;
+
+      const previousData = queryClient.getQueryData([PREMIUM_MATRIX_QUERY_KEY]);
+      const previousDraft = draft;
+
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          coverageColumns: old.coverageColumns.map((c) =>
+            c.id === sumInsuredId ? { ...c, lakh, name: payload.name } : c
+          ),
+        };
+      });
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          coverageColumns: prev.coverageColumns.map((c) =>
+            c.id === sumInsuredId ? { ...c, lakh, name: payload.name } : c
+          ),
+        };
+      });
+
+      return { previousData, previousDraft };
+    },
+    onError: (err, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
+      }
+      if (context?.previousDraft) {
+        setDraft(context.previousDraft);
+      }
+      showToast?.(err?.message || 'Failed to update sum insured');
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
+  const apiMatrix = data || { coverageColumns: [], ageBands: [], cellRecordMap: {} };
+  const matrix = editing && draft ? draft : apiMatrix;
+  const { coverageColumns, ageBands } = matrix;
+  const cellRecordMap = matrix.cellRecordMap || {};
+  const dirty = editing && draft && !premiumMatricesEqual(draft, apiMatrix);
+
+  useEffect(() => {
+    if (!editing) return;
+    const t = setTimeout(() => {
+      const err = premiumMatrixValidationError(draft);
+      setMatrixError(err ?? '');
+    }, 300);
+    return () => clearTimeout(t);
+  }, [draft, editing]);
+
+  const setDraftMatrix = (updater) => {
+    setDraft((m) => (typeof updater === 'function' ? updater(m) : updater));
+  };
+
+  const applyMatrix = (next, toastMsg) => {
+    const err = premiumMatrixValidationError(next);
+    if (err) {
+      setMatrixError(err);
+      return false;
+    }
+    setDraftMatrix(next);
+    setMatrixError('');
+    if (toastMsg) showToast?.(toastMsg);
+    return true;
+  };
+
+  const startEdit = () => {
+    setDraft(clonePremiumMatrix(apiMatrix));
+    setMatrixError('');
+    setEditing(true);
+  };
+
+  const discardEdit = () => {
+    setDraft(null);
+    setEditing(false);
+    setAddBandMode(false);
+    setEditingBandId(null);
+    setBandDraft(null);
+    setMatrixError('');
+    setConfirmCancel(false);
+  };
+
+  const requestCancel = () => {
+    if (dirty) {
+      setConfirmCancel(true);
+      return;
+    }
+    discardEdit();
+  };
+
+  const handleSave = () => {
+    const err = premiumMatrixValidationError(draft);
+    if (err) {
+      setMatrixError(err);
+      return;
+    }
+    // Persist draft to query cache so exiting edit mode doesn't flash old API data
+    if (draft) {
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], draft);
+    }
+    setEditing(false);
+    setAddBandMode(false);
+    setEditingBandId(null);
+    setBandDraft(null);
+    setMatrixError('');
+    setSavedFlash(true);
+    showToast?.('Saved: premium matrix');
+    setTimeout(() => setSavedFlash(false), 2500);
+  };
+
+  const updatePremium = (bandId, colId, raw) => {
+    if (!editing) return;
+    const val = raw === '' ? '' : Number(raw);
+
+    const key = `${bandId}|${colId}`;
+    const meta = cellRecordMap[key];
+
+    if (meta?.recordId) {
+      updatePremiumMutation.mutate({
+        recordId: meta.recordId,
+        payload: {
+          age_group_id: bandId,
+          sum_insured_id: colId,
+          premium_amount: Number(val),
+          company_share: meta.companyShare,
+          employee_share: meta.employeeShare,
+        },
+      });
+    } else {
+      setDraftMatrix((m) => ({
+        ...m,
+        ageBands: m.ageBands.map((b) =>
+          b.id === bandId
+            ? { ...b, premiums: { ...b.premiums, [colId]: val === '' ? '' : val } }
+            : b
+        ),
+      }));
+    }
+  };
+
+  const changeColumnLakh = (colId, lakh) => {
+    if (!editing) return;
+    const next = {
+      ...draft,
+      coverageColumns: coverageColumns.map((c) =>
+        c.id === colId ? { ...c, lakh: Number(lakh) } : c
+      ),
+    };
+    if (next.coverageColumns.filter((c) => Number(c.lakh) === Number(lakh)).length > 1) {
+      setMatrixError(`Duplicate coverage column: ${coverageColumnLabel(lakh)}.`);
+      return;
+    }
+
+    const col = coverageColumns.find((c) => c.id === colId);
+    if (col) {
+      const amount = Number(lakh) * 100000;
+      updateSumInsuredMutation.mutate({
+        sumInsuredId: colId,
+        payload: {
+          amount,
+          name: `${lakh} Lakhs`,
+          description: col.description || `Coverage of ${lakh} lakh rupees`,
+          is_default: col.isDefault ?? false,
+        },
+      });
+    }
+
+    setDraftMatrix(next);
+    setMatrixError('');
+    showToast?.('Sum insured updated');
+  };
+
+  const addCoverageColumn = () => {
+    const lakh = nextCoverageLakh(coverageColumns);
+    const id = nextColId.current;
+    nextColId.current += 1;
+    const lastColId = coverageColumns[coverageColumns.length - 1]?.id;
+    const next = {
+      coverageColumns: [...coverageColumns, { id, lakh }],
+      ageBands: ageBands.map((b) => ({
+        ...b,
+        premiums: {
+          ...b.premiums,
+          [id]:
+            lastColId != null && b.premiums[lastColId] != null && b.premiums[lastColId] !== ''
+              ? b.premiums[lastColId]
+              : 5000,
+        },
+      })),
+    };
+    setDraftMatrix(next);
+    setMatrixError('');
+    showToast?.('Sum insured column added');
+  };
+
+  const saveBandEdit = () => {
+    if (editingBandId == null || !bandDraft) return;
+
+    const band = ageBands.find((b) => b.id === editingBandId);
+    if (!band) return;
+
+    const ageFrom = +bandDraft.ageFrom;
+    const ageTo = +bandDraft.ageTo;
+
+    // Validate locally before calling API
+    const next = {
+      ...draft,
+      ageBands: ageBands.map((b) => (b.id === editingBandId ? { ...b, ageFrom, ageTo } : b)),
+    };
+    const ageErr = ageBandsValidationError(next.ageBands);
+    if (ageErr) {
+      setMatrixError(ageErr);
+      return;
+    }
+
+    // If this is an API-backed band (has policyId), call PUT
+    if (band.policyId) {
+      updateAgeGroupMutation.mutate({
+        ageGroupId: editingBandId,
+        payload: {
+          policy_id: band.policyId,
+          name: `${ageFrom}-${ageTo}`,
+          min_age: ageFrom,
+          max_age: ageTo,
+        },
+      });
+    } else {
+      // Locally added band, just update draft
+      setDraftMatrix(next);
+    }
+
+    setEditingBandId(null);
+    setBandDraft(null);
+    setMatrixError('');
+  };
+
+  const removeCoverageColumn = (colId) => {
+    if (coverageColumns.length <= 1) return;
+    const next = {
+      coverageColumns: coverageColumns.filter((c) => c.id !== colId),
+      ageBands: ageBands.map((b) => {
+        const premiums = { ...b.premiums };
+        delete premiums[colId];
+        return { ...b, premiums };
+      }),
+    };
+    applyMatrix(next, 'Coverage column removed');
+    setConfirmDeleteColumn(null);
+  };
+
+  const addAgeBandMutation = useMutation({
+    mutationFn: async ({ ageFrom, ageTo, premiums }) => {
+      const policyId = ageBands[0]?.policyId;
+
+      // 1. Create age group
+      const ageGroupResponse = await apiClient.post(AGE_GROUPS, {
+        policy_id: policyId,
+        name: `${ageFrom}-${ageTo}`,
+        min_age: ageFrom,
+        max_age: ageTo,
+      });
+
+      const ageGroupData = ageGroupResponse?.data ?? ageGroupResponse;
+      const ageGroupId =
+        ageGroupData?.age_group?.id || ageGroupData?.id || ageGroupData?.age_group_id;
+      if (!ageGroupId) {
+        throw new Error('Age group created but no ID returned');
+      }
+
+      // 2. Create premium records for each coverage column
+      const premiumPromises = coverageColumns.map((col) => {
+        const premiumAmount =
+          premiums[col.id] === '' || premiums[col.id] == null ? 0 : Number(premiums[col.id]);
+        return apiClient.post(PREMIUM_GRID, {
+          age_group_id: ageGroupId,
+          sum_insured_id: col.id,
+          premium_amount: premiumAmount,
+          company_share: 0,
+          employee_share: 0,
+        });
+      });
+
+      await Promise.all(premiumPromises);
+      return ageGroupData;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PREMIUM_MATRIX_QUERY_KEY] });
+      refetch();
+      setDraft(null);
+      setEditing(false);
+      setEditingBandId(null);
+      setBandDraft(null);
+      setNewBand(defaultNewAgeBand(ageBands, coverageColumns));
+      setAddBandMode(false);
+      setMatrixError('');
+      showToast?.('Age band added');
+    },
+    onError: (err) => {
+      showToast?.(err?.message || 'Failed to add age band');
+    },
+  });
+
+  const addAgeBand = () => {
+    const ageFrom = +newBand.ageFrom;
+    const ageTo = +newBand.ageTo;
+    const premiums = {};
+    for (const col of coverageColumns) {
+      premiums[col.id] = newBand.premiums[col.id] === '' ? '' : +newBand.premiums[col.id];
+    }
+
+    // Validate locally before calling API
+    const candidate = {
+      id: -1, // placeholder
+      ageFrom,
+      ageTo,
+      premiums,
+    };
+    const next = { ...draft, ageBands: [...ageBands, candidate] };
+    const ageErr = ageBandsValidationError(next.ageBands);
+    if (ageErr) {
+      setMatrixError(ageErr);
+      return;
+    }
+    const fullErr = premiumMatrixValidationError(next);
+    if (fullErr) {
+      setMatrixError(fullErr);
+      return;
+    }
+
+    addAgeBandMutation.mutate({ ageFrom, ageTo, premiums });
+  };
+
+  const deleteAgeBandMutation = useMutation({
+    mutationFn: async ({ ageGroupId }) => {
+      // 1. Fetch latest premium data to build an up-to-date cellRecordMap
+      // (avoids stale-closure issues if user deletes before refetch completes)
+      const { data } = await apiClient.get(PREMIUM_GRID);
+      const { premiums } = data || {};
+
+      const freshCellRecordMap = {};
+      if (premiums?.length) {
+        premiums.forEach((pre) => {
+          const { id, age_group_id, sum_insured_id, company_share, employee_share } = pre;
+          freshCellRecordMap[`${age_group_id}|${sum_insured_id}`] = {
+            recordId: id,
+            companyShare: company_share ?? 0,
+            employeeShare: employee_share ?? 0,
+          };
+        });
+      }
+
+      const recordIds = [];
+      for (const key of Object.keys(freshCellRecordMap)) {
+        if (key.startsWith(`${ageGroupId}|`)) {
+          const meta = freshCellRecordMap[key];
+          if (meta?.recordId) {
+            recordIds.push(meta.recordId);
+          }
+        }
+      }
+
+      // 2. Delete all premium records for this age group (sequentially to avoid race conditions)
+      if (recordIds.length > 0) {
+        for (const recordId of recordIds) {
+          await apiClient.delete(`${PREMIUM_GRID}/${recordId}`);
+        }
+      }
+
+      // 3. Delete the age group
+      await apiClient.delete(`${AGE_GROUPS}/${ageGroupId}`);
+
+      return { ageGroupId };
+    },
+    onMutate: async ({ ageGroupId }) => {
+      const previousData = queryClient.getQueryData([PREMIUM_MATRIX_QUERY_KEY]);
+      const previousDraft = draft;
+
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], (old) => {
+        if (!old) return old;
+        const nextCellRecordMap = { ...old.cellRecordMap };
+        for (const key of Object.keys(nextCellRecordMap)) {
+          if (key.startsWith(`${ageGroupId}|`)) {
+            delete nextCellRecordMap[key];
+          }
+        }
+        return {
+          ...old,
+          ageBands: old.ageBands.filter((b) => b.id !== ageGroupId),
+          cellRecordMap: nextCellRecordMap,
+        };
+      });
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const nextCellRecordMap = { ...prev.cellRecordMap };
+        for (const key of Object.keys(nextCellRecordMap)) {
+          if (key.startsWith(`${ageGroupId}|`)) {
+            delete nextCellRecordMap[key];
+          }
+        }
+        return {
+          ...prev,
+          ageBands: prev.ageBands.filter((b) => b.id !== ageGroupId),
+          cellRecordMap: nextCellRecordMap,
+        };
+      });
+
+      return { previousData, previousDraft };
+    },
+    onError: (err, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
+      }
+      if (context?.previousDraft) {
+        setDraft(context.previousDraft);
+      }
+      showToast?.(err?.message || 'Failed to delete age band');
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
+  const removeAgeBand = (id) => {
+    if (editingBandId === id) {
+      setEditingBandId(null);
+      setBandDraft(null);
+    }
+    deleteAgeBandMutation.mutate({ ageGroupId: id });
+    setConfirmDeleteBand(null);
+  };
+
+  const openImport = () => {
+    if (!editing) startEdit();
+    setImportText(premiumMatrixCsvTemplate(editing && draft ? draft : apiMatrix));
+    setImportError('');
+    setImportOpen(true);
+  };
+
+  const runImport = () => {
+    const existingIds = coverageColumns.map((c) => c.id);
+    const result = parsePremiumMatrixCsv(importText, existingIds);
+    if (result.error) {
+      setImportError(result.error);
+      return;
+    }
+    const maxBand = Math.max(0, ...result.matrix.ageBands.map((b) => b.id));
+    const maxCol = Math.max(0, ...result.matrix.coverageColumns.map((c) => c.id));
+    nextBandId.current = maxBand;
+    nextColId.current = maxCol + 1;
+    setDraftMatrix(result.matrix);
+    if (!editing) setEditing(true);
+    setMatrixError('');
+    setImportOpen(false);
+    showToast?.('Premium matrix imported — save to apply');
+  };
+
+  return {
+    // Data
+    matrix,
+    coverageColumns,
+    ageBands,
+    cellRecordMap,
+    isLoading,
+    isError,
+    error,
+    refetch,
+
+    // State
+    editing,
+    draft,
+    matrixError,
+    addBandMode,
+    newBand,
+    confirmDeleteBand,
+    confirmDeleteColumn,
+    confirmCancel,
+    importOpen,
+    importText,
+    importError,
+    editingBandId,
+    bandDraft,
+    savedFlash,
+    manageCoveragesOpen,
+    dirty,
+
+    // Setters
+    setEditing,
+    setDraft,
+    setMatrixError,
+    setAddBandMode,
+    setNewBand,
+    setConfirmDeleteBand,
+    setConfirmDeleteColumn,
+    setConfirmCancel,
+    setImportOpen,
+    setImportText,
+    setImportError,
+    setEditingBandId,
+    setBandDraft,
+    setSavedFlash,
+    setManageCoveragesOpen,
+
+    // Handlers
+    startEdit,
+    discardEdit,
+    requestCancel,
+    handleSave,
+    updatePremium,
+    changeColumnLakh,
+    addCoverageColumn,
+    saveBandEdit,
+    removeCoverageColumn,
+    addAgeBand,
+    addAgeBandMutation,
+    deleteAgeBandMutation,
+    removeAgeBand,
+    openImport,
+    runImport,
+    setDraftMatrix,
+    applyMatrix,
+    PREMIUM_MATRIX_QUERY_KEY,
+    getPremiumMatrix,
+  };
+}
+
+export { PREMIUM_MATRIX_QUERY_KEY, getPremiumMatrix };
