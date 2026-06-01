@@ -20,7 +20,7 @@ import { useFlowBuilderHeaderActions } from '@/components/flow-builder/hooks';
  * FlowsBuilderView — zero-prop smart layout.
  *
  * All state and page identity are read from FlowBuilderContext
- * (provided by FlowEditProvider or FlowCreateProvider).
+ * (provided by FlowModeProvider).
  * No props needed — everything flows through context.
  */
 export function FlowsBuilderView() {
@@ -45,20 +45,20 @@ export function FlowsBuilderView() {
   const isBuilderChatSidebarOpen = isCreatePage
     ? Boolean(
         isAgentSidebarOpen &&
-          selectedAgent &&
-          (selectedAgent.flowChatMode === 'create' ||
-            (selectedAgent?.isFlow &&
-              selectedAgent?.flowChatMode === 'execute' &&
-              flowId &&
-              String(selectedAgent.id) === String(flowId)))
+        selectedAgent &&
+        (selectedAgent.flowChatMode === 'create' ||
+          (selectedAgent?.isFlow &&
+            selectedAgent?.flowChatMode === 'execute' &&
+            flowId &&
+            String(selectedAgent.id) === String(flowId)))
       )
     : Boolean(
         flowId &&
-          isAgentSidebarOpen &&
-          selectedAgent &&
-          selectedAgent.isFlow &&
-          selectedAgent.flowChatMode !== 'create' &&
-          String(selectedAgent.id) === String(flowId)
+        isAgentSidebarOpen &&
+        selectedAgent &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode !== 'create' &&
+        String(selectedAgent.id) === String(flowId)
       );
 
   const handleToggleBuilderSidebar = useCallback(() => {

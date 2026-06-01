@@ -1,10 +1,10 @@
-﻿import { FlowCreateProvider } from '@/components/flow-builder/FlowCreateProvider';
+﻿import { FlowModeProvider } from '@/components/flow-builder/FlowModeProvider';
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
 
 export default function FlowCreate() {
   return (
-    <FlowCreateProvider>
+    <FlowModeProvider mode="create">
       <FlowsBuilderView />
-    </FlowCreateProvider>
+    </FlowModeProvider>
   );
 }

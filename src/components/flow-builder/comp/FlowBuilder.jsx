@@ -94,6 +94,7 @@ function FlowBuilderCanvas({
   const onSelectedVersionChange = ctx?.onSelectedVersionChange;
   const onHeaderConfigChange = ctx?.onHeaderConfigChange;
   const onFlowContextChange = ctx?.onFlowContextChange;
+  const canEnterEditMode = ctx?.canEnterEditMode ?? true;
 
   // ── Core graph state ─────────────────────────────────────────────────────
   const {
@@ -345,6 +346,7 @@ function FlowBuilderCanvas({
     handleSaveVersion,
     hasUnsavedChanges,
     pageMode,
+    canEnterEditMode,
   });
 
   // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────

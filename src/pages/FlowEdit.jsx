@@ -1,10 +1,10 @@
-﻿import { FlowEditProvider } from '@/components/flow-builder/FlowEditProvider';
+﻿import { FlowModeProvider } from '@/components/flow-builder/FlowModeProvider';
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
 
 export default function FlowEdit() {
   return (
-    <FlowEditProvider>
+    <FlowModeProvider mode="edit">
       <FlowsBuilderView />
-    </FlowEditProvider>
+    </FlowModeProvider>
   );
 }
