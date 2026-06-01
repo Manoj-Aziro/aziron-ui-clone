@@ -58,9 +58,12 @@ export const getFlow = (flowId) => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_ONE(flowId));
 };
 
-export const getFlowExecutions = (flowId) => {
+export const getFlowExecutions = (flowId, { limit, offset } = {}) => {
+  const params = { debug: false };
+  if (typeof limit === 'number') params.limit = limit;
+  if (typeof offset === 'number') params.offset = offset;
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_EXECUTIONS(flowId), {
-    params: { debug: false },
+    params,
   });
 };
 
