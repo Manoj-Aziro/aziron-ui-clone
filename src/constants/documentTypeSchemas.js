@@ -8,18 +8,99 @@
  */
 
 export const DOCUMENT_TYPES = [
-  { value: "PO",       label: "Purchase Order" },
-  { value: "MSA",      label: "Master Service Agreement" },
-  { value: "SOW",      label: "Statement of Work" },
-  { value: "Proposal", label: "Proposal" },
-  { value: "Quotation",label: "Quotation" },
-  { value: "Contract", label: "Contract" },
-  { value: "RateCard", label: "Rate Card" },
-  { value: "CR",       label: "Change Request" },
-  { value: "NDA",      label: "Non-Disclosure Agreement" },
-  { value: "SLA",      label: "Service Level Agreement" },
-  { value: "Renewal",  label: "Renewal" },
+  {
+    value: "PO",
+    id: "PO",
+    label: "Purchase Order",
+    displayLabel: "PO (Purchase Order)",
+    shortLabel: "PO",
+    description: "Official authorization from the client to initiate work and payments",
+  },
+  {
+    value: "MSA",
+    id: "MSA",
+    label: "Master Service Agreement",
+    displayLabel: "MSA (Master Service Agreement)",
+    shortLabel: "MSA",
+    description: "Governs the overall legal and commercial relationship",
+  },
+  {
+    value: "SOW",
+    id: "SOW",
+    label: "Statement of Work",
+    displayLabel: "SOW (Statement of Work)",
+    shortLabel: "SOW",
+    description: "Defines scope, deliverables, timelines, and ownership",
+  },
+  {
+    value: "Proposal",
+    id: "Proposal",
+    label: "Proposal",
+    displayLabel: "Proposal / Project Proposal",
+    shortLabel: "Proposal",
+    description: "Initial solution approach, estimation, and pricing",
+  },
+  {
+    value: "Quotation",
+    id: "Quotation",
+    label: "Quotation",
+    displayLabel: "Quotation / Pricing Sheet",
+    shortLabel: "Quotation",
+    description: "Commercial pricing details",
+  },
+  {
+    value: "Contract",
+    id: "Contract",
+    label: "Contract",
+    displayLabel: "Contract Agreement",
+    shortLabel: "Contract",
+    description: "Formal signed engagement contract",
+  },
+  {
+    value: "RateCard",
+    id: "RateCard",
+    label: "Rate Card",
+    displayLabel: "Rate Card",
+    shortLabel: "Rate Card",
+    description: "Resource pricing structure",
+  },
+  {
+    value: "CR",
+    id: "CR",
+    label: "Change Request",
+    displayLabel: "Change Request (CR)",
+    shortLabel: "CR",
+    description: "Scope change approval document",
+  },
+  {
+    value: "NDA",
+    id: "NDA",
+    label: "Non-Disclosure Agreement",
+    displayLabel: "NDA (Non-Disclosure Agreement)",
+    shortLabel: "NDA",
+    description: "Confidentiality agreement",
+  },
+  {
+    value: "SLA",
+    id: "SLA",
+    label: "Service Level Agreement",
+    displayLabel: "Service Level Agreement (SLA)",
+    shortLabel: "SLA",
+    description: "Support and response commitments",
+  },
+  {
+    value: "Renewal",
+    id: "Renewal",
+    label: "Renewal",
+    displayLabel: "Renewal Agreement",
+    shortLabel: "Renewal",
+    description: "Agreement extension or renewal terms",
+  },
 ];
+
+export function getDocumentTypeConfig(typeId) {
+  return DOCUMENT_TYPES.find((type) => type.value === typeId || type.id === typeId) ?? null;
+}
 
 // ── Common fields shared by all document types ────────────────────────────────
 const COMMON_FIELDS = [

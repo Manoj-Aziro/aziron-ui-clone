@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
 import { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { DOCUMENT_TYPES, getDocumentTypeConfig } from '@/constants/documentTypeSchemas';
+import { deleteProjectDocument } from '@/lib/projectDocuments';
 import {
   Dialog,
   DialogContent,
@@ -30,75 +32,6 @@ import { saveFileToStorage, deleteFileFromStorage } from '@/lib/projectFileStora
 import { fetchProject } from '@/redux/slices/projectSlice';
 import { cn } from '@/lib/utils';
 
-const DOCUMENT_TYPES = [
-  {
-    id: 'PO',
-    label: 'PO (Purchase Order)',
-    shortLabel: 'PO',
-    description: 'Official authorization from the client to initiate work and payments',
-  },
-  {
-    id: 'MSA',
-    label: 'MSA (Master Service Agreement)',
-    shortLabel: 'MSA',
-    description: 'Governs the overall legal and commercial relationship',
-  },
-  {
-    id: 'SOW',
-    label: 'SOW (Statement of Work)',
-    shortLabel: 'SOW',
-    description: 'Defines scope, deliverables, timelines, and ownership',
-  },
-  {
-    id: 'Proposal',
-    label: 'Proposal / Project Proposal',
-    shortLabel: 'Proposal',
-    description: 'Initial solution approach, estimation, and pricing',
-  },
-  {
-    id: 'Quotation',
-    label: 'Quotation / Pricing Sheet',
-    shortLabel: 'Quotation',
-    description: 'Commercial pricing details',
-  },
-  {
-    id: 'Contract',
-    label: 'Contract Agreement',
-    shortLabel: 'Contract',
-    description: 'Formal signed engagement contract',
-  },
-  {
-    id: 'RateCard',
-    label: 'Rate Card',
-    shortLabel: 'Rate Card',
-    description: 'Resource pricing structure',
-  },
-  {
-    id: 'CR',
-    label: 'Change Request (CR)',
-    shortLabel: 'CR',
-    description: 'Scope change approval document',
-  },
-  {
-    id: 'NDA',
-    label: 'NDA (Non-Disclosure Agreement)',
-    shortLabel: 'NDA',
-    description: 'Confidentiality agreement',
-  },
-  {
-    id: 'SLA',
-    label: 'Service Level Agreement (SLA)',
-    shortLabel: 'SLA',
-    description: 'Support and response commitments',
-  },
-  {
-    id: 'Renewal',
-    label: 'Renewal Agreement',
-    shortLabel: 'Renewal',
-    description: 'Agreement extension or renewal terms',
-  },
-];
-
 const ACCEPT = '.pdf,.doc,.docx,.png,.jpg,.jpeg';
 const MAX_FILE_SIZE_MB = 25;
 const MAX_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
@@ -108,7 +41,7 @@ function createUploadId() {
 }
 
 function getProjectDocumentTypeLabel(typeId) {
-  const type = DOCUMENT_TYPES.find((t) => t.id === typeId);
+  const type = getDocumentTypeConfig(typeId);
   return type?.shortLabel ?? typeId;
 }
 
@@ -400,6 +333,37 @@ export default function InvoiceProjectUpload() {
     saveFileToStorage(uploadId, capturedFile).then(afterStage).catch(afterStage);
   }
 
+  function removeUploadFromLocalState(upload, index = uploads.findIndex((u) => u.id === upload.id)) {
+    deleteFileFromStorage(upload.id).catch(() => {});
+
+    const next = uploads.filter((u) => u.id !== upload.id);
+    setUploads(next);
+    setSavedDocIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(upload.id);
+      return updated;
+    });
+    setConfirmedIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(upload.id);
+      return updated;
+    });
+    setEditModeIds((prev) => {
+      const updated = new Set(prev);
+      updated.delete(upload.id);
+      return updated;
+    });
+    setEditMetadataMap((prev) => {
+      const updated = { ...prev };
+      delete updated[upload.id];
+      return updated;
+    });
+    setActiveIndex(Math.max(0, Math.min(activeIndex, next.length - 1, index)));
+    if (next.length === 0) {
+      setShowAddSlot(true);
+    }
+  }
+
   async function removeAt(index) {
     const removed = uploads[index];
     if (!removed) return;
@@ -413,16 +377,7 @@ export default function InvoiceProjectUpload() {
 
     try {
       if (removed.savedDocId) {
-        const token = await getValidAccessToken();
-        const baseUrl = getBackendBaseUrl();
-        const res = await fetch(
-          `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${removed.savedDocId}`,
-          { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
-        );
-        if (!res.ok && res.status !== 204) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error ?? `Delete failed (${res.status})`);
-        }
+        await deleteProjectDocument(projectId, removed.savedDocId);
       }
     } catch (err) {
       toast.error(`Remove failed: ${err.message}`);
@@ -434,38 +389,12 @@ export default function InvoiceProjectUpload() {
       return;
     }
 
-    deleteFileFromStorage(removed.id).catch(() => {});
-    const next = uploads.filter((_, i) => i !== index);
-    setUploads(next);
-    setSavedDocIds((prev) => {
-      const updated = new Set(prev);
-      updated.delete(removed.id);
-      return updated;
-    });
-    setConfirmedIds((prev) => {
-      const updated = new Set(prev);
-      updated.delete(removed.id);
-      return updated;
-    });
-    setEditModeIds((prev) => {
-      const updated = new Set(prev);
-      updated.delete(removed.id);
-      return updated;
-    });
-    setEditMetadataMap((prev) => {
-      const updated = { ...prev };
-      delete updated[removed.id];
-      return updated;
-    });
+    removeUploadFromLocalState(removed, index);
     setDeletingIds((prev) => {
       const updated = new Set(prev);
       updated.delete(removed.id);
       return updated;
     });
-    setActiveIndex(Math.max(0, Math.min(activeIndex, next.length - 1)));
-    if (next.length === 0) {
-      setShowAddSlot(true);
-    }
     if (removed.savedDocId) {
       toast.success(`${getProjectDocumentTypeLabel(removed.documentType)} removed`);
     }
@@ -561,23 +490,8 @@ export default function InvoiceProjectUpload() {
     if (!upload.savedDocId) return;
     setDeletingIds((prev) => new Set([...prev, upload.id]));
     try {
-      const token = await getValidAccessToken();
-      const baseUrl = getBackendBaseUrl();
-      const res = await fetch(
-        `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}`,
-        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok && res.status !== 204) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `Delete failed (${res.status})`);
-      }
-      setUploads((prev) => prev.filter((u) => u.id !== upload.id));
-      setSavedDocIds((prev) => {
-        const next = new Set(prev);
-        next.delete(upload.id);
-        return next;
-      });
-      deleteFileFromStorage(upload.id).catch(() => {});
+      await deleteProjectDocument(projectId, upload.savedDocId);
+      removeUploadFromLocalState(upload);
       toast.success(`${getProjectDocumentTypeLabel(upload.documentType)} deleted`);
     } catch (err) {
       toast.error(`Delete failed: ${err.message}`);
@@ -640,7 +554,7 @@ export default function InvoiceProjectUpload() {
                       {DOCUMENT_TYPES.map((type) => (
                         <SelectItem key={type.id} value={type.id}>
                           <span className="flex flex-col gap-0.5 text-left">
-                            <span className="font-medium">{type.label}</span>
+                            <span className="font-medium">{type.displayLabel ?? type.label}</span>
                             <span className="text-xs font-normal text-muted-foreground">
                               {type.description}
                             </span>

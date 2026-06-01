@@ -18,6 +18,7 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { initDB } from './utils';
 import { uploadFiles } from './utils/form-utils';
 import apiClient from '@/lib/apiClient';
+import { fetchMicrosoftConnections, startMicrosoftConnection } from '@/lib/appConnections';
 import { toggleModal, setCloudConnections, setTabValue } from '@/redux/slices/kHubSlice';
 import { queryClient } from '@/lib/queryUtils';
 import { toast } from 'sonner';
@@ -47,14 +48,12 @@ export function KHubUpload() {
   const handleCloudIconClick = async (alt) => {
     if (alt !== 'OneDrive') return;
     try {
-      const res = await apiClient.get('/api/v1/app-connections');
-      const msConns = (res.data?.connections || []).filter((c) => c.provider === 'microsoft');
+      const msConns = await fetchMicrosoftConnections();
       if (msConns.length > 0) {
         dispatch(setCloudConnections(msConns));
         dispatch(setTabValue('cloud-connections'));
       } else {
-        const authRes = await apiClient.post('/api/v1/app-connections/microsoft/start');
-        window.location.href = authRes.data.auth_url;
+        window.location.href = await startMicrosoftConnection();
       }
     } catch {
       toast.error('Failed to connect to OneDrive');

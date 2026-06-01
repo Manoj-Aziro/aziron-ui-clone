@@ -1,7 +1,7 @@
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import { Button } from '@/components/ui/button';
 import Flex from '@/components/ui/flex';
-import apiClient from '@/lib/apiClient';
+import { fetchMicrosoftConnections, startMicrosoftConnection } from '@/lib/appConnections';
 import { setSelectedConnection, setTabValue, setCloudConnections } from '@/redux/slices/kHubSlice';
 import { ChevronRight } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -20,8 +20,7 @@ export default function KhConnectionsList() {
 
   const handleAddConnection = async () => {
     try {
-      const res = await apiClient.post('/api/v1/app-connections/microsoft/start');
-      window.location.href = res.data.auth_url;
+      window.location.href = await startMicrosoftConnection();
     } catch {
       toast.error('Failed to start OneDrive connection');
     }
@@ -29,9 +28,7 @@ export default function KhConnectionsList() {
 
   const handleRefresh = async () => {
     try {
-      const res = await apiClient.get('/api/v1/app-connections');
-      const msConns = (res.data?.connections || []).filter((c) => c.provider === 'microsoft');
-      dispatch(setCloudConnections(msConns));
+      dispatch(setCloudConnections(await fetchMicrosoftConnections()));
     } catch {
       toast.error('Failed to refresh connections');
     }

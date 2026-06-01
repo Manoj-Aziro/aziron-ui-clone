@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
+import { DOCUMENT_TYPES } from '@/constants/documentTypeSchemas';
 import {
   Table,
   TableBody,
@@ -39,20 +40,6 @@ const TIMELINE_CHANGE_TYPES = [
   { id: 'field_updated', label: 'Field updates' },
   { id: 'document_uploaded', label: 'Document uploads' },
   { id: 'delta_applied', label: 'AI updates applied' },
-];
-
-const DOCUMENT_TYPES = [
-  { id: 'PO', label: 'PO (Purchase Order)' },
-  { id: 'MSA', label: 'MSA (Master Service Agreement)' },
-  { id: 'SOW', label: 'SOW (Statement of Work)' },
-  { id: 'Proposal', label: 'Proposal / Project Proposal' },
-  { id: 'Quotation', label: 'Quotation / Pricing Sheet' },
-  { id: 'Contract', label: 'Contract Agreement' },
-  { id: 'RateCard', label: 'Rate Card' },
-  { id: 'CR', label: 'Change Request (CR)' },
-  { id: 'NDA', label: 'NDA (Non-Disclosure Agreement)' },
-  { id: 'SLA', label: 'Service Level Agreement (SLA)' },
-  { id: 'Renewal', label: 'Renewal Agreement' },
 ];
 
 function formatTimelineDate(iso) {
@@ -333,7 +320,7 @@ export function ProjectTimeline({ projectId, entries }) {
                     <SelectItem value="all">All types</SelectItem>
                     {DOCUMENT_TYPES.map((t) => (
                       <SelectItem key={t.id} value={t.id}>
-                        {t.label}
+                        {t.displayLabel ?? t.label}
                       </SelectItem>
                     ))}
                   </SelectGroup>

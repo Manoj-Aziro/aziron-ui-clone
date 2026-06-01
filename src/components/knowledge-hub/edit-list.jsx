@@ -10,6 +10,7 @@ import {
 } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
+import { startMicrosoftConnection } from '@/lib/appConnections';
 import {
   setSelectedConnection,
   toggleModal,
@@ -219,8 +220,7 @@ export default function EditList() {
 function CloudAddView({ selectedConnection, cloudConnections, dispatch, onSuccess }) {
   const handleConnectNew = async () => {
     try {
-      const res = await apiClient.post('/api/v1/app-connections/microsoft/start');
-      window.location.href = res.data.auth_url;
+      window.location.href = await startMicrosoftConnection();
     } catch {
       toast.error('Failed to start OneDrive connection');
     }

@@ -7,7 +7,7 @@ import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
 import StickToBottom from '@/components/stick-to-bottom';
 import { cn } from '@/lib/utils';
-import apiClient from '@/lib/apiClient';
+import { fetchMicrosoftConnections } from '@/lib/appConnections';
 import { MessageSquare, Plus } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -40,9 +40,8 @@ export default function KnowledgeHub() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('onedrive_auth') === 'success') {
-      apiClient.get('/api/v1/app-connections').then((res) => {
-        const msConns = (res.data?.connections || []).filter((c) => c.provider === 'microsoft');
-        dispatch(setCloudConnections(msConns));
+      fetchMicrosoftConnections().then((connections) => {
+        dispatch(setCloudConnections(connections));
         dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
         dispatch(setTabValue('cloud-connections'));
         window.history.replaceState({}, '', window.location.pathname);
