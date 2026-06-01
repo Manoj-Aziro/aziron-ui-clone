@@ -19,6 +19,11 @@ export const APP_DESCRIPTION =
   'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
 export const APP_TITLE = 'Build Intelligent Automation';
 
+export const API = 'api';
+export const VERSION = 'v1';
+
+export const API_VER_ONE = `/${API}/${VERSION}`;
+
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
@@ -27,6 +32,9 @@ export const API_ENDPOINTS = {
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
+    GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
+    GET_ACTIVITY: (userId) => `/api/v1/users/${userId}/activity`,
+    SEARCH: '/api/v1/users',
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
@@ -59,6 +67,7 @@ export const API_ENDPOINTS = {
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
+    STOP: (executionId) => `/api/v1/executions/${executionId}/stop`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -69,6 +78,7 @@ export const API_ENDPOINTS = {
   },
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
+    COLLECTIONS: (dbId) => `/api/v1/vectordb/${dbId}/collections`,
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
@@ -77,6 +87,16 @@ export const API_ENDPOINTS = {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
+  },
+  GMI: {
+    ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
+    ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
+    ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
+    ENROLLMENT_SUBMIT: '/api/v1/gmi/enrollment/submit',
+    PREMIUM_CALCULATE: '/api/v1/gmi/premiums/calculate',
+    PENDING_ENROLLMENT: '/api/v1/gmi/user/pending_enrollment',
+    USER_DETAILS: '/api/v1/gmi/user/details',
   },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
@@ -371,10 +391,11 @@ export const ALLOWED_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
 
 /**
  * Document file types enumeration
@@ -499,3 +520,7 @@ export const DISABLE_FEATURES = [
 
 export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
+
+export const ROOT_PAGES = {
+  INSURANCE: 'insurance',
+};

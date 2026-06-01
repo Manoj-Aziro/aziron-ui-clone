@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
@@ -375,7 +375,7 @@ function AgentsGrid() {
                 key={agent.id}
                 agent={agent}
                 isSelected={selectedAgent?.id === agent.id}
-                onSelect={() => selectAgent(agent)}
+                onSelect={() => startTransition(() => selectAgent(agent))}
               />
             ))}
         </div>

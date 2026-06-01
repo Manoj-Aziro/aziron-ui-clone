@@ -58,5 +58,16 @@
     "cancel": "Keep published",
     "confirm": "Unpublish",
     "defaultName": "this agent"
-  }
+  },
+  "delete": "Delete",
+  "deleteTitle": "Delete Agent",
+  "deleteConfirm": "Are you sure you want to delete this agent? This action cannot be undone.",
+  "deleteSuccess": "Agent deleted",
+  "deleteError": "Failed to delete agent",
+  "publish": "Publish",
+  "unpublish": "Unpublish",
+  "publishSuccess": "Agent published",
+  "publishError": "Failed to publish agent",
+  "unpublishSuccess": "Agent unpublished",
+  "unpublishError": "Failed to unpublish agent"
 }

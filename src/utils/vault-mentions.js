@@ -18,7 +18,7 @@ export function convertVaultMentions(message, vaultKeys = null) {
   // ([A-Z_][A-Z0-9_]{1,})      - Variable name: all uppercase letters, digits, and underscores (min 2 chars)
   // (?=\s|[,;.!?()[\]{}"']|$) - Followed by whitespace, punctuation, or end (lookahead, not captured)
   const mentionPattern =
-    /(?:^|\s|[,;.!?()[\]{}"'])(\/([A-Z_][A-Z0-9_]{1,}))(?=\s|[,;.!?()[\]{}"']|$)/g;
+    /(?:^|\s|[,;:.!?()[\]{}"'])(\/([A-Z_][A-Z0-9_]{1,}))(?=\s|[,;:.!?()[\]{}"']|$)/g;
 
   // If vault keys are provided, create a Set for O(1) lookup
   const validKeys = vaultKeys ? new Set(vaultKeys) : null;

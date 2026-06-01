@@ -47,6 +47,8 @@ export const getConversationDetail = (conversationId) =>
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
+export const getVectorDatabaseCollections = (dbId) =>
+  apiClient.get(API_ENDPOINTS.DATABASES.COLLECTIONS(dbId));
 
 export const getFlows = () => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_ALL);
@@ -78,6 +80,10 @@ export const getExecutionDetail = (executionId) => {
 
 export const getExecutionConversation = (executionId) => {
   return apiClient.get(API_ENDPOINTS.EXECUTIONS.GET_CONVERSATION(executionId));
+};
+
+export const stopExecution = (executionId) => {
+  return apiClient.post(API_ENDPOINTS.EXECUTIONS.STOP(executionId));
 };
 
 export const createFlow = (data) => {
