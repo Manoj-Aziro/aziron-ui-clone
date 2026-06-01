@@ -25,10 +25,11 @@ export class AgentChatPage {
     await expect(this.page).toHaveURL(/\/agents/, { timeout: 15000 });
     // Wait for the agents list to render before clicking the specific card — the
     // list is fetched asynchronously and may not be in the DOM yet when the URL
-    // assertion passes.
+    // assertion passes. Use 60 s so coverage-instrumented builds (slower JS execution)
+    // don't race against the default 30 s test timeout.
     await this.page.locator('[data-testid^="agent-card-"]').first().waitFor({
       state: 'attached',
-      timeout: 30000,
+      timeout: 60000,
     });
     await this.page.getByTestId(`agent-card-${agentId}`).click();
     await expect(this.chatInput).toBeVisible({ timeout: 15000 });
@@ -40,10 +41,13 @@ export class AgentChatPage {
     await this.sendButton.click();
   }
 
-  /** Waits until the send button returns to "Send message" state (streaming ended). */
-  async waitForResponse() {
+  /**
+   * Waits until the send button returns to "Send message" state (streaming ended).
+   * @param {{ timeout?: number }} [opts]
+   */
+  async waitForResponse(opts = {}) {
     await expect(this.sendButton).toHaveAttribute('aria-label', 'Send message', {
-      timeout: 60000,
+      timeout: opts.timeout ?? 60000,
     });
   }
 }

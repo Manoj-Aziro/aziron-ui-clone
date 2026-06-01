@@ -130,7 +130,10 @@ test.describe('CV Agent — Document Data', () => {
 
     await agentChatPage.gotoAgent(testAgent.id);
     await agentChatPage.sendMessage(TRIGGER_MSG);
-    await agentChatPage.waitForResponse();
+    // CV-document generation runs a long LLM stream — under coverage instrumentation
+    // it routinely exceeds the default 60 s wait. Allow up to 120 s here; the outer
+    // test.setTimeout(90000) values are bumped per-test to 150000 where needed.
+    await agentChatPage.waitForResponse({ timeout: 120000 });
 
     // The DocumentPreview card renders inside ChatMessageItem for agent messages
     // that contain a valid document payload. The "Preview" button is the most
@@ -547,7 +550,10 @@ test.describe('CV Agent — Document Data', () => {
     });
 
     test('clicking Download as DOCX triggers a file download', async ({ agentChatPage, page }) => {
-      test.setTimeout(90000);
+      // CV-document LLM stream + DOCX download can exceed 90 s under coverage
+      // instrumentation. The inner waitForResponse allows up to 120 s, so the
+      // test needs headroom above that.
+      test.setTimeout(180000);
       const viewer = await setupDocumentViewer(agentChatPage, page);
       if (!viewer) return;
 

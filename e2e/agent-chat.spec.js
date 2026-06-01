@@ -684,6 +684,10 @@ test.describe('Agent Chat Tests', () => {
 
   test.describe('Agent Chat — Voice Toggle', () => {
     test.beforeEach(async ({ agentChatPage }) => {
+      // Coverage-instrumented builds execute JS more slowly; give the agent list
+      // extra time to load so the 60 s waitFor in gotoAgent doesn't exhaust the
+      // default 30 s test timeout.
+      test.setTimeout(90000);
       await agentChatPage.gotoAgent(testAgent.id);
     });
 

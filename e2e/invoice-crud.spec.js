@@ -483,17 +483,24 @@ test.describe('Projects — Add Project dialog (adaptive)', () => {
 
     await expect(dialog).not.toBeVisible({ timeout: 10000 });
 
-    // Verify via direct API call
+    // Verify via the POST response body itself — re-querying the list endpoint is
+    // racy under default sort/pagination and shape-dependent (data vs items). The
+    // create response returns the saved project, so it's the deterministic source
+    // of truth for both the assertion and the cleanup id captured in afterAll.
+    const createBody = await createRes.json().catch(() => ({}));
+    const createdProject = createBody.data ?? createBody;
+    expect(createdProject?.name).toBe(PROJECT_NAME);
+    expect(createdProject?.id).toBeTruthy();
+    createdProjectId = String(createdProject.id);
+
+    // Cross-check: the project should also be retrievable by its new id (proves
+    // it was actually persisted, not just echoed back in the POST response).
     const token = readAuthToken();
-    const listRes = await request.get(`${BACKEND_BASE_URL}/api/v1/ar/projects?limit=100`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    expect(listRes.status()).toBeLessThan(400);
-    const listBody = await listRes.json();
-    const projects = listBody.data ?? listBody.items ?? (Array.isArray(listBody) ? listBody : []);
-    const created = projects.find((/** @type {any} */ p) => p.name === PROJECT_NAME);
-    expect(created).toBeTruthy();
-    if (created) createdProjectId = String(created.id);
+    const getRes = await request.get(
+      `${BACKEND_BASE_URL}/api/v1/ar/projects/${createdProjectId}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    expect(getRes.status()).toBeLessThan(400);
   });
 });
 

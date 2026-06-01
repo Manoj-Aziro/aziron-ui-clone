@@ -188,6 +188,9 @@ test.describe('Flow Chat Tests', () => {
     });
 
     test('can send a second message in the same session', async ({ flowChatPage, page }) => {
+      // Two sequential LLM streams under coverage instrumentation can exceed the
+      // default 30 s test timeout — waitForResponse alone allows up to 60 s.
+      test.setTimeout(150000);
       await flowChatPage.sendMessage('ping-e2e-flow-first');
       await flowChatPage.waitForResponse();
       const msg2 = 'ping-e2e-flow-second';

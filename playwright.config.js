@@ -63,10 +63,12 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
-    // E2E_FRESH_SERVER is set exclusively by scripts/e2e-coverage.js so that
-    // coverage runs start a fresh Vite server with VITE_E2E_COVERAGE=true baked in.
-    // Regular `npx playwright test` always reuses an existing server regardless of
-    // what VITE_* vars may be set in the shell.
-    reuseExistingServer: process.env.E2E_FRESH_SERVER !== 'true',
+    // Local default: reuse whatever is on port 3000 so tests always run whether or
+    // not a dev server is already up. CI: always start a fresh, self-contained server.
+    // Coverage runs: `scripts/e2e-coverage.js` sets E2E_FRESH_SERVER=true so Playwright
+    // boots a new server with VITE_E2E_COVERAGE=true — required for vite-plugin-istanbul
+    // to instrument the bundle. Reusing an uninstrumented dev server silently produces
+    // no coverage data.
+    reuseExistingServer: !process.env.CI && !process.env.E2E_FRESH_SERVER,
   },
 });

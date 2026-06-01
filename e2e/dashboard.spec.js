@@ -79,6 +79,10 @@ test.describe('Dashboard Chat — Message Sending', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeEach(async ({ dashboardPage }) => {
+    // expectLoaded() waits 30 s for chat-input + 15 s for model discovery. Under
+    // coverage-instrumented builds the dashboard takes longer to leave the
+    // "Loading..." state, so bump the per-test timeout to give those waits room.
+    test.setTimeout(90000);
     await dashboardPage.goto();
     await dashboardPage.expectLoaded();
   });
@@ -91,7 +95,7 @@ test.describe('Dashboard Chat — Message Sending', () => {
   test('sent message text appears in the conversation', async ({ dashboardPage, page }) => {
     const msg = 'ping-e2e-dashboard-001';
     await dashboardPage.sendMessageAndWait(msg);
-    await expect(page.getByText(msg)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(msg).first()).toBeVisible({ timeout: 10000 });
   });
 
   test('send button shows Stop state while streaming', async ({ dashboardPage, page }) => {

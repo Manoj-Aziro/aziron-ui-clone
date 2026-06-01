@@ -185,7 +185,10 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.hubTrigger).toBeVisible({ timeout: 5000 });
     });
 
-    test('toggling switch ON shows initial reminder toast', async ({ agentChatPage, page }) => {
+    test('toggling switch ON and selecting files shows hub-selection reminder banner', async ({
+      agentChatPage,
+      page,
+    }) => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
@@ -193,8 +196,14 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
 
+      // The component renders an inline info banner (not a toast) when KB is enabled,
+      // files are selected, but no hub has been chosen yet. Selecting files via the
+      // "Select All" button triggers the banner.
       await saveToKb.toggle.click();
-      await expect(page.getByText(/select at least one file/i)).toBeVisible({ timeout: 5000 });
+      await page.getByTestId('kb-select-all-files').click();
+      await expect(
+        page.getByText(/select any existing hub or create one/i)
+      ).toBeVisible({ timeout: 5000 });
     });
 
     test('toggling switch OFF hides hub selector', async ({ agentChatPage, page }) => {
@@ -230,6 +239,9 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
+      // Hub trigger is disabled while fileCount === 0 — select files via "Select All"
+      // so the trigger becomes clickable.
+      await saveToKb.selectAllFiles.click();
       await expect(saveToKb.hubTrigger).toBeVisible({ timeout: 5000 });
 
       await saveToKb.hubTrigger.click();
@@ -248,6 +260,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
+      await saveToKb.selectAllFiles.click();
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubSearch).toBeVisible({ timeout: 5000 });
 
@@ -266,6 +279,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
+      await saveToKb.selectAllFiles.click();
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubSearch).toBeVisible({ timeout: 5000 });
 
@@ -290,6 +304,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
+      await saveToKb.selectAllFiles.click();
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubItem(testHub.id)).toBeAttached({ timeout: 5000 });
 
@@ -312,6 +327,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await attachFileAndWaitForUpload(page);
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
+      await saveToKb.selectAllFiles.click();
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.createHubBtn).toBeVisible({ timeout: 5000 });
 

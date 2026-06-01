@@ -183,10 +183,19 @@ test.describe('Create Agent — Step 1 Advanced: Quick Prompts', () => {
 });
 
 test.describe('Create Agent — Step 2: Attach Vector DB', () => {
-  test.beforeEach(async ({ agentsPage }) => {
+  test.beforeEach(async ({ agentsPage, page }) => {
+    // Coverage-instrumented bundles are slower; allow the wizard navigation + vector DB
+    // fetch to complete without racing the default 30 s timeout.
+    test.setTimeout(60000);
     await agentsPage.goto();
     await agentsPage.clickCreate();
     await agentsPage.completeStep1AndNext();
+    // The Step 2 view renders "Loading vector databases..." until the GET completes.
+    // Every test below asserts against post-load content (label, Optional marker,
+    // Create Database button, etc.), so wait for the spinner to disappear once here.
+    await expect(page.getByText('Loading vector databases...')).not.toBeVisible({
+      timeout: 20000,
+    });
   });
 
   test('step indicator shows Step 2 of 4', async ({ page }) => {

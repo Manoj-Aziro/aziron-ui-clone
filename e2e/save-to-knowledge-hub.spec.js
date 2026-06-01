@@ -296,12 +296,10 @@ test.describe('Save to Knowledge Hub', () => {
       await page.getByTestId('kb-select-all-files').click();
       await page.getByTestId('save-to-kb-hub-trigger').click();
 
-      // At least one of these should be visible once the popover opens.
-      const searchInput = page.getByTestId('kb-hub-selector-search');
-      const createBtn = page.getByTestId('kb-hub-selector-create-btn');
-      const noHubsText = page.getByTestId('kb-hub-no-hubs-text');
-
-      await expect(searchInput.or(createBtn).or(noHubsText)).toBeVisible({ timeout: 5000 });
+      // The search input is always rendered in the popover regardless of hub list state.
+      // Using a single locator avoids the strict-mode violation that .or() triggers when
+      // multiple matching elements (e.g. search + create-btn) are both visible.
+      await expect(page.getByTestId('kb-hub-selector-search')).toBeVisible({ timeout: 5000 });
     });
 
     test('hub dropdown shows search input', async ({ page }) => {

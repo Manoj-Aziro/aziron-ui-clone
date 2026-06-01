@@ -5,10 +5,11 @@ export class SaveToKbPage {
   /** @param {Page} page */
   constructor(page) {
     this.page = page;
-    this.section      = page.getByTestId('save-to-kb-section');
-    this.toggle       = page.getByRole('switch', { name: 'Save to Knowledge Hub' });
-    this.fileCount    = page.getByTestId('save-to-kb-file-count');
-    this.hubTrigger   = page.getByTestId('save-to-kb-hub-trigger');
+    this.section        = page.getByTestId('save-to-khub-section');
+    this.toggle         = page.getByRole('switch', { name: 'Save to Knowledge Hub' });
+    this.fileCount      = page.getByTestId('save-to-khub-file-count');
+    this.selectAllFiles = page.getByTestId('kb-select-all-files');
+    this.hubTrigger     = page.getByTestId('save-to-kb-hub-trigger');
     this.hubName      = page.getByTestId('save-to-kb-hub-name');
     this.hubSearch    = page.getByTestId('kb-hub-selector-search');
     this.hubList      = page.getByTestId('kb-hub-selector-list');
