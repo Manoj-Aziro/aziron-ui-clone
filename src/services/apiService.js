@@ -138,6 +138,14 @@ export const forkMarketplaceAgent = (agentId, data) => {
 export const forkMarketplaceFlow = (flowId, data) => {
   return apiClient.post(API_ENDPOINTS.MARKETPLACE.FORK_FLOW(flowId), data);
 };
+
+export const precheckMarketplaceAgent = (assetId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.PRECHECK_AGENT(assetId), data);
+};
+
+export const precheckMarketplaceFlow = (assetId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.PRECHECK_FLOW(assetId), data);
+};
 // Vaults API
 export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
 export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));

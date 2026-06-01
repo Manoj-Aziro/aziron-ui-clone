@@ -66,6 +66,45 @@
         "forking": "Forking...",
         "forkNow": "Fork Now"
     },
+    "precheck": {
+        "titleFork": "Precheck before fork",
+        "titleExecute": "Precheck before execute",
+        "description": "Running readiness checks for {{assetName}} before continuing.",
+        "running": "Running compatibility checks...",
+        "blockedSection": "Blocked checks",
+        "blockedHeading": "Blocked checks must be resolved before you continue",
+        "failedSection": "Fix required checks",
+        "fixRequiredHeading": "Some checks need attention",
+        "passedHeading": "Precheck passed",
+        "passedDescription": "All required checks passed. You can continue safely.",
+        "forkWarning": "Fork can continue, but this agent may require additional setup before execution.",
+        "summary": {
+            "status": "Status",
+            "passed": "Passed",
+            "failed": "Failed",
+            "blocked": "Blocked"
+        },
+        "variables": {
+            "heading": "Variables required",
+            "description": "Provide values for missing or inaccessible variables.",
+            "add": "Add",
+            "addAria": "Add value for {{variableKey}}",
+            "placeholder": "Enter variable value",
+            "save": "Save variables",
+            "saving": "Saving...",
+            "partialError": "Some variables failed to save. Fix and retry.",
+            "rerunHint": "After saving, rerun the precheck."
+        },
+        "toolCapability": {
+            "heading": "Tool capability setup required",
+            "description": "Some capabilities are unavailable. Configure required tools and rerun precheck."
+        },
+        "footer": {
+            "close": "Close",
+            "rerun": "Rerun precheck",
+            "continue": "Continue"
+        }
+    },
     "errors": {
         "list400": "Invalid marketplace query. Please adjust filters and try again.",
         "list401": "Please sign in to access marketplace assets.",
