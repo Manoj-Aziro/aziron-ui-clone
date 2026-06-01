@@ -150,12 +150,14 @@ export const uploadAgentFiles = createAsyncThunk(
           };
         }
 
+        const completedStatus = ['uploaded', 'completed'].includes(result.status);
+
         return {
           ...entry,
-          status: result?.status === 'uploaded' ? 'uploaded' : 'error',
+          status: completedStatus ? 'uploaded' : 'error',
           fileMetadataId: result.file_metadata_id,
           progress: 100,
-          error: result?.status !== 'uploaded' ? 'Upload failed' : null,
+          error: completedStatus ? null : 'Upload failed',
           preview: entry.preview, // Include preview data from generation
         };
       });
