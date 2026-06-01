@@ -81,9 +81,12 @@ function TopBar({
 
   const authUser = useAuthUser();
   const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
+  // If flow has no owner (user_id absent/null) treat it as editable by anyone.
+  // Only lock it down when an owner is explicitly set and doesn't match.
+  const hasFlowOwner = flow?.user_id !== null && flow?.user_id !== undefined;
   const isOwnedByCurrentUser =
-    currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
-  const canFork = !isOwnedByCurrentUser && Boolean(onForkFlow);
+    !hasFlowOwner || (Boolean(currentUserId) && String(currentUserId) === String(flow.user_id));
+  const canFork = hasFlowOwner && !isOwnedByCurrentUser && Boolean(onForkFlow);
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
     : (STATUS_BADGE[flow.status] ?? STATUS_BADGE.idle);

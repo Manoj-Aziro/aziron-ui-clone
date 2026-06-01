@@ -406,7 +406,7 @@ export function AgentChatSidebar({
   });
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
-  const [disableSend, setDisableSend] = useState({
+  const [, setDisableSend] = useState({
     isSaveToKhEnabled: false,
     isSelectedHub: false,
   });
@@ -414,20 +414,6 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
-
-  const isDisableSend = useMemo(() => {
-    let isConditionMet = false;
-
-    if (uploadedFiles.length > 0 && disableSend.isSaveToKhEnabled) {
-      isConditionMet = true;
-    }
-
-    if (disableSend.isSaveToKhEnabled && disableSend.isSelectedHub) {
-      isConditionMet = false;
-    }
-
-    return isConditionMet;
-  }, [disableSend, uploadedFiles.length]);
 
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -667,6 +653,17 @@ export function AgentChatSidebar({
     setHistoryError(null);
     // Clear upload errors when switching agents
     setUploadError(null);
+    // Reset all stale UI state so the previous flow's preview, files,
+    // KB toggle and open panels don't bleed into the newly selected flow.
+    setPreviewData(null);
+    setSelectedFiles([]);
+    setIsDragging(false);
+    setEditorExtraHeight(0);
+    setIsHistoryOpen(false);
+    setKbEnabled(false);
+    setSelectedKbFileIds(new Set());
+    setKbSelectedHubId(null);
+    setVoicePanelOpen(false);
   }, [activeConversationAgent?.id, authenticatedUserId]);
 
   // Fetch top conversation history for selected agent
@@ -1383,14 +1380,6 @@ export function AgentChatSidebar({
   const isPreviewEnabled = Boolean(
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
   );
-
-  const isSubDisabled = isHumanApprovalPending
-    ? true
-    : awaitingApproval
-      ? !message.trim() || isApprovalActionPending
-      : !message.trim() && uploadedFiles.length === 0;
-
-  const isSendBtnDisabled = isSending || isUploading || isSubDisabled || isDisableSend;
 
   const headerContent = (
     <>
