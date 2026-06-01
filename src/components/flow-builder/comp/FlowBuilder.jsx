@@ -34,10 +34,12 @@ import { useTheme } from 'next-themes';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { cn } from '@/lib/utils';
 import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import {
   selectPageMode,
   setFlowOverview,
   setBuilderSidebarTab,
+  selectExecutionHistory,
 } from '@/redux/slices/flowBuilderSlice';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
@@ -46,7 +48,6 @@ import {
   useDecoratedGraph,
   useExecutionAutoCenter,
   useFlowExecutionController,
-  useFlowExecutionHistory,
   useFlowHeaderConfig,
   useFlowNodeSync,
   useFlowVersions,
@@ -61,7 +62,7 @@ import { nodeTypes, edgeTypes } from './FlowNodes';
 import { AddNodePicker } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
-import { FlowExecutionSidebar } from './FlowBuilderPanels';
+import { FlowExecutionSidebar } from './FlowExecutionSidebar';
 
 import '../flow-builder.css';
 import { InfoIcon, Plus } from 'lucide-react';
@@ -70,25 +71,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
 // ─────────────────────────────────────────────────────────────────────────────
-function FlowBuilderCanvas({
-  flowId,
-  initialNodes,
-  initialEdges,
-  initialFlowData,
-  isCreatePage,
-  onOpenAIChat,
-  onSubmit,
-  onExecute,
-  onSelectedVersionChange,
-  onHeaderConfigChange,
-  onFlowContextChange,
-}) {
+function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData, isCreatePage }) {
   const { resolvedTheme, theme } = useTheme();
   const isDarkFlowTheme = String(resolvedTheme || theme || '').includes('dark');
 
   const dispatch = useAppDispatch();
   // Read pageMode from Redux — written by useFlowReduxSync, setPageMode dispatched by useFlowSubmit
   const pageMode = useAppSelector(selectPageMode);
+
+  // All callback props come from the nearest FlowModeProvider (FlowBuilderContext.Provider) —
+  // no prop drilling needed between FlowsBuilderView → FlowBuilder → canvas.
+  const ctx = useFlowBuilderContext();
+  const onOpenAIChat = ctx?.onOpenAIChat;
+  const onSubmit = ctx?.onSubmit;
+  const onExecute = ctx?.onExecute;
+  const onSelectedVersionChange = ctx?.onSelectedVersionChange;
+  const onHeaderConfigChange = ctx?.onHeaderConfigChange;
+  const onFlowContextChange = ctx?.onFlowContextChange;
+  const canEnterEditMode = ctx?.canEnterEditMode ?? true;
 
   // ── Core graph state ─────────────────────────────────────────────────────
   const {
@@ -211,18 +211,8 @@ function FlowBuilderCanvas({
       onSelectedVersionChange,
     });
 
-  // ── Execution history ─────────────────────────────────────────────────────
-  const {
-    executionHistory,
-    isExecutionHistoryLoading,
-    executionHistoryError,
-    selectedExecutionId,
-    isExecutionConversationLoading,
-    fetchExecutionHistory,
-    handleExecutionSelect,
-    stoppingExecutionId,
-    handleStopExecution,
-  } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
+  // ── Execution history (owned by ExecutionHistoryPanel; read count from Redux) ───
+  const executionHistory = useAppSelector(selectExecutionHistory);
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
@@ -350,6 +340,7 @@ function FlowBuilderCanvas({
     handleSaveVersion,
     hasUnsavedChanges,
     pageMode,
+    canEnterEditMode,
   });
 
   // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
@@ -630,19 +621,7 @@ function FlowBuilderCanvas({
 
       {flowId && (
         <FlowExecutionDock
-          executions={executionHistory}
-          flowEvents={flowExecution?.events || []}
-          flowExecutionId={flowExecution?.executionId}
-          flowStatus={flowExecution?.flowStatus}
-          selectedExecutionId={selectedExecutionId}
-          isLoading={isExecutionHistoryLoading}
-          isConversationLoading={isExecutionConversationLoading}
-          error={executionHistoryError}
-          onRefresh={fetchExecutionHistory}
-          onSelectExecution={handleExecutionSelect}
-          onSwitchToChat={() => dispatch(setBuilderSidebarTab('chat'))}
-          onStopExecution={handleStopExecution}
-          stoppingExecutionId={stoppingExecutionId}
+          nodes={nodes}
           view={executionDockView}
           open={isExecutionHistoryOpen}
           onOpenChange={(nextOpen) => {
@@ -680,12 +659,6 @@ export default function FlowBuilder({
   initialEdges,
   initialFlowData,
   isCreatePage,
-  onOpenAIChat,
-  onSubmit,
-  onExecute,
-  onSelectedVersionChange,
-  onHeaderConfigChange,
-  onFlowContextChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -695,12 +668,6 @@ export default function FlowBuilder({
         initialEdges={initialEdges}
         initialFlowData={initialFlowData}
         isCreatePage={isCreatePage}
-        onOpenAIChat={onOpenAIChat}
-        onSubmit={onSubmit}
-        onExecute={onExecute}
-        onSelectedVersionChange={onSelectedVersionChange}
-        onHeaderConfigChange={onHeaderConfigChange}
-        onFlowContextChange={onFlowContextChange}
       />
     </ReactFlowProvider>
   );

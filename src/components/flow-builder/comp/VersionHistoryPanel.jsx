@@ -6,7 +6,7 @@ export function VersionHistoryPanel({ versionHistory = [], onRestoreVersion, onC
     <PopoverContent
       align="start"
       sideOffset={8}
-      className="w-[min(92vw,340px)] overflow-hidden rounded-xl p-0"
+      className="w-[min(92vw,270px)] overflow-hidden rounded-xl p-0"
     >
       <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
         <History size={14} className="text-muted-foreground" aria-hidden />

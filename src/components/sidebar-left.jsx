@@ -15,7 +15,9 @@ import {
   Bot,
   BookText,
   Database,
+  User,
   Store,
+  Shield,
 } from 'lucide-react';
 
 import {
@@ -42,7 +44,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
 
@@ -194,6 +195,17 @@ const DEFAULT_DATA = {
       items: [
         {
           type: 'conv-history',
+        },
+      ],
+    },
+    {
+      label: 'ADMIN',
+      items: [
+        {
+          title: 'Insurance',
+          url: '/insurance/overview',
+          icon: Shield,
+          description: 'Manage insurance enrollment and financial insights.',
         },
       ],
     },
@@ -456,6 +468,20 @@ export function SidebarLeft({ data, ...props }) {
           },
         ],
       },
+      {
+        label: t('navigation:sidebar.groups.admin', 'ADMIN'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
+            url: '/insurance/overview',
+            icon: Shield,
+            description: t(
+              'navigation:sidebar.items.insurance.description',
+              'Manage insurance enrollment and financial insights.'
+            ),
+          },
+        ],
+      },
     ],
     navSecondary: [
       {
@@ -504,6 +530,16 @@ export function SidebarLeft({ data, ...props }) {
     logout();
     toast.success(t('common:messages.signedOut', 'Signed out successfully.'));
     navigate('/login', { replace: true });
+  };
+
+  const handleOpenProfile = () => {
+    navigate('/profile');
+    // Close sidebar on both mobile (sheet) and desktop
+    // if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+    //   sidebar.setOpenMobile(false);
+    // } else if (sidebar?.setOpen) {
+    //   sidebar.setOpen(false);
+    // }
   };
 
   const handleOpenSettings = () => {
@@ -585,6 +621,10 @@ export function SidebarLeft({ data, ...props }) {
                     'z-50'
                   )}
                 >
+                  <DropdownMenuItem onSelect={handleOpenProfile}>
+                    <User className="h-4 w-4" />
+                    <span>{t('navigation:header.profile', 'My Profile')}</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />
                     <span>{t('navigation:header.settings', 'Settings')}</span>

@@ -39,7 +39,9 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
 import { useSelector } from 'react-redux';
-import { useAppDispatch } from '@/hooks/useRedux';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { selectSelectedNode } from '@/redux/slices/flowBuilderSlice';
+import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
 import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
@@ -347,6 +349,20 @@ export function AgentChatSidebar({
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
+
+  // Resolve flow-specific props from FlowBuilderContext when not provided directly.
+  // useFlowBuilderContext() returns null outside a flow page, so this is safe for
+  // Agents.jsx / Marketplace.jsx which don't wrap with FlowModeProvider.
+  const flowBuilderCtx = useFlowBuilderContext();
+  const _reduxSelectedNode = useAppSelector(selectSelectedNode);
+  const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedSelectedNode =
+    selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
+  const resolvedCurrentExecutingNode =
+    currentExecutingNode ?? resolvedFlowContext?.currentExecutingNode ?? null;
+  const resolvedHandleUpdateNode = handleUpdateNode ?? resolvedFlowContext?.onUpdateNode ?? null;
+  const resolvedOnGeneratedFlowExecute =
+    onGeneratedFlowExecute ?? flowBuilderCtx?.onGeneratedFlowExecute ?? null;
   const showExecuteTab =
     enableExecuteTab &&
     agent?.isFlow === true &&
@@ -390,7 +406,7 @@ export function AgentChatSidebar({
   });
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
-  const [disableSend, setDisableSend] = useState({
+  const [, setDisableSend] = useState({
     isSaveToKhEnabled: false,
     isSelectedHub: false,
   });
@@ -398,20 +414,6 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
-
-  const isDisableSend = useMemo(() => {
-    let isConditionMet = false;
-
-    if (uploadedFiles.length > 0 && disableSend.isSaveToKhEnabled) {
-      isConditionMet = true;
-    }
-
-    if (disableSend.isSaveToKhEnabled && disableSend.isSelectedHub) {
-      isConditionMet = false;
-    }
-
-    return isConditionMet;
-  }, [disableSend, uploadedFiles.length]);
 
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -651,6 +653,17 @@ export function AgentChatSidebar({
     setHistoryError(null);
     // Clear upload errors when switching agents
     setUploadError(null);
+    // Reset all stale UI state so the previous flow's preview, files,
+    // KB toggle and open panels don't bleed into the newly selected flow.
+    setPreviewData(null);
+    setSelectedFiles([]);
+    setIsDragging(false);
+    setEditorExtraHeight(0);
+    setIsHistoryOpen(false);
+    setKbEnabled(false);
+    setSelectedKbFileIds(new Set());
+    setKbSelectedHubId(null);
+    setVoicePanelOpen(false);
   }, [activeConversationAgent?.id, authenticatedUserId]);
 
   // Fetch top conversation history for selected agent
@@ -1094,7 +1107,7 @@ export function AgentChatSidebar({
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
           ...(activeConversationAgent?.isFlow && {
-            selectedNode: flowContext?.selectedNode || null,
+            selectedNode: resolvedFlowContext?.selectedNode || null,
           }),
         })
       );
@@ -1368,14 +1381,6 @@ export function AgentChatSidebar({
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
   );
 
-  const isSubDisabled = isHumanApprovalPending
-    ? true
-    : awaitingApproval
-      ? !message.trim() || isApprovalActionPending
-      : !message.trim() && uploadedFiles.length === 0;
-
-  const isSendBtnDisabled = isSending || isUploading || isSubDisabled || isDisableSend;
-
   const headerContent = (
     <>
       <AgentIcon avatar={avatar} />
@@ -1484,14 +1489,14 @@ export function AgentChatSidebar({
             headerActions={headerActions}
             showHeader={!isFlowContext}
             floatingCloseIcon={isFlowContext}
-            selectedNode={selectedNode}
-            currentExecutingNode={currentExecutingNode}
-            handleUpdateNode={handleUpdateNode}
+            selectedNode={resolvedSelectedNode}
+            currentExecutingNode={resolvedCurrentExecutingNode}
+            handleUpdateNode={resolvedHandleUpdateNode}
             activeTab={activeTab}
             onActiveTabChange={onActiveTabChange}
             chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
             showExecuteTab={showExecuteTab}
-            flowContext={flowContext}
+            flowContext={resolvedFlowContext}
             onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
@@ -1585,7 +1590,7 @@ export function AgentChatSidebar({
                               <FlowGenerationProgress
                                 events={flowGenerationEvents}
                                 isStreaming={status === 'loading'}
-                                onExecute={onGeneratedFlowExecute}
+                                onExecute={resolvedOnGeneratedFlowExecute}
                               />
                             </div>
                           </div>
@@ -2243,13 +2248,46 @@ HistoryPopover.propTypes = {
 
 function ScrollToBottom({ className, status, messages, ...props }) {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  const [showButton, setShowButton] = useState(false);
+
+  const updateShowButton = useCallback(() => {
+    if (status === 'loading' || status === 'streaming' || messages.length === 0) {
+      setShowButton(false);
+      return;
+    }
+
+    const container = document.getElementById('stick-to-bottom-content');
+    if (!container) {
+      setShowButton(false);
+      return;
+    }
+
+    const { scrollHeight, clientHeight } = container;
+    setShowButton(scrollHeight > clientHeight + 1 && !isAtBottom);
+  }, [isAtBottom, messages.length, status]);
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(updateShowButton);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [updateShowButton]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const onResize = () => updateShowButton();
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, [updateShowButton]);
 
   if (status === 'loading' || status === 'streaming') return null;
 
   if (messages.length === 0) return null;
 
   return (
-    !isAtBottom && (
+    showButton && (
       <Button
         variant="primary"
         className={cn(
