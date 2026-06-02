@@ -187,12 +187,31 @@ export default function KHubResources() {
 
   const { fileStatusMap } = useSelector((s) => s.kHub);
 
-  // Background-poll file statuses for all hubs (including those with 0 collections, e.g. just ingested).
+  // Keep a ref so the interval callback always reads the latest fileStatusMap
+  // without becoming a stale closure.
+  const fileStatusMapRef = useRef(fileStatusMap);
+  fileStatusMapRef.current = fileStatusMap;
+
+  const ACTIVE_STATUSES = new Set(['uploaded', 'processing', 'queued_for_extraction']);
+
+  // Background-poll file statuses: seed all hubs once on mount, then only
+  // re-poll hubs that still have files in a non-terminal state (uploaded /
+  // processing / queued_for_extraction). Completed/failed hubs are skipped.
   useEffect(() => {
     if (!data?.length) return;
-    const poll = () => data.forEach((h) => dispatch(fetchFileStatuses(h.id)));
-    poll();
-    const id = setInterval(poll, 4000);
+
+    // Initial fetch for every hub so fileStatusMap is populated on first render.
+    data.forEach((h) => dispatch(fetchFileStatuses(h.id)));
+
+    const id = setInterval(() => {
+      data.forEach((h) => {
+        const files = fileStatusMapRef.current[h.id];
+        // Re-poll if not yet fetched (undefined) or has at least one active file.
+        if (!files || files.some((f) => ACTIVE_STATUSES.has(f.status))) {
+          dispatch(fetchFileStatuses(h.id));
+        }
+      });
+    }, 4000);
     return () => clearInterval(id);
   }, [data, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
