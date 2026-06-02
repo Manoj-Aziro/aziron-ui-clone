@@ -121,7 +121,7 @@ function FullDocxViewer({ arrayBuffer }) {
 }
 
 // ── Legacy .doc viewer (mammoth → HTML) ──────────────────────────────────────
-function FullDocViewer({ arrayBuffer, fileName, streamUrl }) {
+function FullDocViewer({ arrayBuffer, fileName, onDownload }) {
   const containerRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -142,7 +142,7 @@ function FullDocViewer({ arrayBuffer, fileName, streamUrl }) {
     return () => { cancelled = true; };
   }, [arrayBuffer]);
 
-  if (failed) return <UnsupportedView fileName={fileName} streamUrl={streamUrl} />;
+  if (failed) return <UnsupportedView fileName={fileName} onDownload={onDownload} />;
 
   return (
     <div className="overflow-y-auto h-full px-8 py-6 bg-white dark:bg-background">
@@ -201,17 +201,15 @@ function CsvViewer({ text }) {
 }
 
 // ── Unsupported file ─────────────────────────────────────────────────────────
-function UnsupportedView({ fileName, streamUrl }) {
+function UnsupportedView({ fileName, onDownload }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-4 text-muted-foreground">
       <FileText className="h-12 w-12 opacity-40" />
       <p className="text-sm font-medium">{fileName}</p>
       <p className="text-xs">Preview not available for this file type.</p>
-      <a href={streamUrl} download={fileName} className="inline-flex items-center gap-2">
-        <Button variant="outline" size="sm">
-          <Download className="h-4 w-4 mr-1" /> Download
-        </Button>
-      </a>
+      <Button variant="outline" size="sm" onClick={onDownload}>
+        <Download className="h-4 w-4 mr-1" /> Download
+      </Button>
     </div>
   );
 }
@@ -366,6 +364,27 @@ export default function KHubDocViewer() {
     dispatch(setCurrentQuery({ agentId: vectorDbId, query: selectedText }));
   };
 
+  const handleDownload = useCallback(() => {
+    if (!streamUrl) return;
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    fetch(streamUrl, { headers })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      })
+      .catch(() => toast.error('Download failed'));
+  }, [streamUrl, token, fileName]);
+
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Top bar */}
@@ -376,11 +395,9 @@ export default function KHubDocViewer() {
         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
         <span className="font-medium text-sm truncate flex-1">{fileName}</span>
         {streamUrl && (
-          <a href={streamUrl} download={fileName} className="shrink-0">
-            <Button variant="ghost" size="icon" className="h-7 w-7" title="Download">
-              <Download className="h-4 w-4" />
-            </Button>
-          </a>
+          <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Download" onClick={handleDownload}>
+            <Download className="h-4 w-4" />
+          </Button>
         )}
       </div>
 
@@ -397,25 +414,25 @@ export default function KHubDocViewer() {
             <div className="flex flex-col items-center justify-center h-full gap-2 text-destructive">
               <p className="text-sm">Failed to load: {loadError}</p>
               {streamUrl && (
-                <a href={streamUrl} download={fileName}>
-                  <Button variant="outline" size="sm"><Download className="h-4 w-4 mr-1" />Download</Button>
-                </a>
+                <Button variant="outline" size="sm" onClick={handleDownload}>
+                  <Download className="h-4 w-4 mr-1" />Download
+                </Button>
               )}
             </div>
           ) : !isSupported ? (
-            <UnsupportedView fileName={fileName} streamUrl={streamUrl} />
+            <UnsupportedView fileName={fileName} onDownload={handleDownload} />
           ) : ext === 'pdf' && blobUrl ? (
             <FullPdfViewer blobUrl={blobUrl} />
           ) : ext === 'docx' && arrayBuffer ? (
             <FullDocxViewer arrayBuffer={arrayBuffer} />
           ) : ext === 'doc' && arrayBuffer ? (
-            <FullDocViewer arrayBuffer={arrayBuffer} fileName={fileName} streamUrl={streamUrl} />
+            <FullDocViewer arrayBuffer={arrayBuffer} fileName={fileName} onDownload={handleDownload} />
           ) : ['txt', 'md'].includes(ext) ? (
             <TextViewer text={textContent} ext={ext} />
           ) : ext === 'csv' ? (
             <CsvViewer text={textContent} />
           ) : (
-            <UnsupportedView fileName={fileName} streamUrl={streamUrl} />
+            <UnsupportedView fileName={fileName} onDownload={handleDownload} />
           )}
 
           {/* Floating selection toolbar */}
