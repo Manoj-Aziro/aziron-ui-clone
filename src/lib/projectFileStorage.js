@@ -15,11 +15,15 @@ function openDB() {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
+      // Step 1 — create the object store if this is a fresh DB.
+      // Use an independent if-block (not else-if) so future version migrations
+      // can be chained as additional independent if (oldVersion < N) blocks.
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
+      // Step 2 — v1→v2 migration: add the byProjectId index.
+      // Runs for both fresh DBs (oldVersion 0) and existing v1 DBs.
       if (e.oldVersion < 2) {
-        // Migrate: add index on existing or newly created store
         const store = e.target.transaction.objectStore(STORE_NAME);
         if (!store.indexNames.contains('byProjectId')) {
           store.createIndex('byProjectId', 'projectId', { unique: false });

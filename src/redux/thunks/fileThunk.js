@@ -70,6 +70,7 @@ export const uploadAgentFiles = createAsyncThunk(
   async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch, requestId }) => {
     try {
       const state = getState();
+      const isFlowChat = !state.agentChat?.chats?.[agentId] && !!state.flowChat?.chats?.[agentId];
       const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
 
       if (!agentState) {
@@ -81,13 +82,18 @@ export const uploadAgentFiles = createAsyncThunk(
       const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
       const agentUploadStorage = await import('@/lib/agentUploadStorage');
 
-      // Persist each file to IDB so uploads survive a page refresh
-      await Promise.all(
-        files.map((file, index) => {
-          const fileId = `${requestId}-${index}-${file.name}`;
-          return agentUploadStorage.saveAgentUpload(agentId, requestId, file, index, fileId);
-        })
-      );
+      // Persist each file to IDB so uploads survive a page refresh.
+      // Skip IDB persistence for flow chats — rehydration and cleanup are only
+      // wired up for agent chats, so flow-chat records would accumulate in IDB
+      // indefinitely with no code path to restore or remove them.
+      if (!isFlowChat) {
+        await Promise.all(
+          files.map((file, index) => {
+            const fileId = `${requestId}-${index}-${file.name}`;
+            return agentUploadStorage.saveAgentUpload(agentId, requestId, file, index, fileId);
+          })
+        );
+      }
 
       // Generate previews for all files before upload
       const previewPromises = files.map((file) => generateFilePreview(file));
@@ -151,11 +157,13 @@ export const uploadAgentFiles = createAsyncThunk(
         const fileId = `${requestId}-${index}-${entry.name}`;
 
         if (!result || !result.file_metadata_id) {
-          agentUploadStorage.updateAgentUpload(fileId, {
-            status: 'error',
-            error: 'Upload failed - no metadata returned',
-            progress: 100,
-          });
+          if (!isFlowChat) {
+            agentUploadStorage.updateAgentUpload(fileId, {
+              status: 'error',
+              error: 'Upload failed - no metadata returned',
+              progress: 100,
+            });
+          }
           return {
             ...entry,
             status: 'error',
@@ -167,13 +175,15 @@ export const uploadAgentFiles = createAsyncThunk(
 
         const completedStatus = ['uploaded', 'completed'].includes(result.status);
         const finalStatus = completedStatus ? 'uploaded' : 'error';
-        agentUploadStorage.updateAgentUpload(fileId, {
-          status: finalStatus,
-          fileMetadataId: result.file_metadata_id,
-          progress: 100,
-          error: completedStatus ? null : 'Upload failed',
-          preview: entry.preview,
-        });
+        if (!isFlowChat) {
+          agentUploadStorage.updateAgentUpload(fileId, {
+            status: finalStatus,
+            fileMetadataId: result.file_metadata_id,
+            progress: 100,
+            error: completedStatus ? null : 'Upload failed',
+            preview: entry.preview,
+          });
+        }
 
         return {
           ...entry,

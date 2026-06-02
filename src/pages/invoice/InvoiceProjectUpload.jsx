@@ -91,14 +91,16 @@ export default function InvoiceProjectUpload() {
   const pendingUploadCount = uploads.filter(
     (u) => savedDocIds.has(u.id) && !['completed', 'failed'].includes(u.extractionStatus) && !u.uploadError
   ).length;
-  // All uploads have reached a terminal state — safe to leave
+  // All uploads have reached a terminal state AND any auto-confirm POST has
+  // completed — safe to leave. Gating on confirmedIds prevents navigating away
+  // while the silent confirm request is still in-flight.
   const allDone =
     uploads.length > 0 &&
     uploads.every(
       (u) =>
-        u.extractionStatus === 'completed' ||
         u.uploadError ||
-        u.extractionStatus === 'failed'
+        u.extractionStatus === 'failed' ||
+        (u.extractionStatus === 'completed' && confirmedIds.has(u.id))
     );
 
   // Fetch project data on mount to handle hard refresh

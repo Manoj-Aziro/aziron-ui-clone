@@ -47,6 +47,16 @@ export function useAgentUploadRehydration(agentId) {
           continue;
         }
 
+        // A record stuck in 'uploading' with no fileMetadataId means the upload
+        // request never completed (tab closed mid-flight). The thunk promise is
+        // gone so there is no code path to assign a fileMetadataId after refresh.
+        // Surface these as 'interrupted' so the UI can inform the user rather
+        // than showing an infinite uploading spinner.
+        if (record.status === 'uploading' && !record.fileMetadataId) {
+          toRestore.push({ ...record, fileRefId: null, status: 'interrupted' });
+          continue;
+        }
+
         // Re-register the Blob so in-memory tools can access the file again
         let fileRefId = null;
         if (record.blob) {

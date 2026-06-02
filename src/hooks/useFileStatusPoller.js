@@ -34,19 +34,26 @@ export function useFileStatusPoller(agentId, uploadedFiles, agent, intervalMs = 
   const filesToPoll = uploadedFiles.filter(
     (f) => f.fileMetadataId && POLL_STATUSES.has(f.status)
   );
-
+  // Stable key based on actual IDs — catches the case where count stays the
+  // same but the set of IDs changes (one file finishes, another enters).
   const fileIdsKey = filesToPoll.map((f) => f.fileMetadataId).join(',');
 
-  const poll = useCallback(async () => {
-    if (!agentId || !filesToPoll.length) return;
+  // Keep a ref so the polling callback always reads the latest list without
+  // becoming a stale closure inside setInterval.
+  const filesToPollRef = useRef(filesToPoll);
+  filesToPollRef.current = filesToPoll;
 
-    const fileMetadataIds = filesToPoll.map((f) => f.fileMetadataId);
+  const poll = useCallback(async () => {
+    const files = filesToPollRef.current;
+    if (!agentId || !files.length) return;
+
+    const fileMetadataIds = files.map((f) => f.fileMetadataId);
     try {
       await dispatch(checkFilesStatus({ agentId, fileMetadataIds, agent }));
     } catch {
       // Dispatch errors are handled by the rejected reducer
     }
-  }, [agentId, filesToPoll, agent, dispatch]);
+  }, [agentId, agent, dispatch]);
 
   // Clear IDB records for any file that just reached a terminal state
   useEffect(() => {
