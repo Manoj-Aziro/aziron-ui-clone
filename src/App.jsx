@@ -42,7 +42,9 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
 const ModelsPage = lazy(() => import('@/pages/Models'));
-const ProfilePage = lazy(() => import('@/pages/Profile'));
+const ProfileLayout = lazy(() => import('@/components/profile/ProfileLayout'));
+const ProfileOverviewPage = lazy(() => import('@/pages/ProfileOverview'));
+const ProfileInsurancePage = lazy(() => import('@/pages/ProfileInsurance'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
@@ -306,7 +308,11 @@ function App() {
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
-                <Route path="profile/*" element={<ProfilePage />} />
+                <Route path="profile" element={<ProfileLayout />}>
+                  <Route index element={<ProfileOverviewPage />} />
+                  <Route path="insurance" element={<ProfileInsurancePage />} />
+                  <Route path="*" element={<Navigate to="/profile" replace />} />
+                </Route>
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
                 <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />

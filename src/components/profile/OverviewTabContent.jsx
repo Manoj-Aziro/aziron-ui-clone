@@ -5,7 +5,6 @@ import {
   Building2,
   Calendar,
   CreditCard,
-  Hash,
   Mail,
   MapPin,
   Phone,
@@ -17,7 +16,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { TabsContent } from '@/components/ui/tabs';
+
 import { useAuthUser } from '@/hooks/use-auth';
 import {
   fetchGmiUserDetails,
@@ -288,123 +287,121 @@ export default function OverviewTabContent() {
   const activityItems = activity.length > 0 ? activity : MOCK_ACTIVITY;
 
   return (
-    <TabsContent value="overview" className="mt-0">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_1.8fr]">
-          {/* LEFT COLUMN */}
-          <div className="space-y-5">
-            {/* INFO card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Info
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 pb-5">
-                <InfoRow icon={User} label="Full name" value={loading ? 'â€¦' : info.full_name} />
-                <InfoRow icon={Phone} label="Mobile" value={loading ? 'â€¦' : info.mobile} />
-                <InfoRow icon={Mail} label="E-mail" value={loading ? 'â€¦' : info.email} />
-                <InfoRow icon={MapPin} label="Location" value={loading ? 'â€¦' : info.location} />
-                <InfoRow
-                  icon={Calendar}
-                  label="Joining date"
-                  value={loading ? 'â€¦' : info.joining_date}
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_1.8fr]">
+        {/* LEFT COLUMN */}
+        <div className="space-y-5">
+          {/* INFO card */}
+          <Card className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Info
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 pb-5">
+              <InfoRow icon={User} label="Full name" value={loading ? 'â€¦' : info.full_name} />
+              <InfoRow icon={Phone} label="Mobile" value={loading ? 'â€¦' : info.mobile} />
+              <InfoRow icon={Mail} label="E-mail" value={loading ? 'â€¦' : info.email} />
+              <InfoRow icon={MapPin} label="Location" value={loading ? 'â€¦' : info.location} />
+              <InfoRow
+                icon={Calendar}
+                label="Joining date"
+                value={loading ? 'â€¦' : info.joining_date}
+              />
+              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
+              {/* <InfoRow */}
+              {/*   icon={Hash} */}
+              {/*   label="Employee ID" */}
+              {/*   value={loading ? 'â€¦' : info.employee_id} */}
+              {/* /> */}
+            </CardContent>
+          </Card>
+
+          {/* REPORTING STRUCTURE card */}
+          <Card className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Reporting Structure
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 pb-5">
+              <div>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
+                <ReportPersonRow person={reportingData.reports_to} />
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">
+                  Direct reports ({reportingData.direct_reports.length})
+                </p>
+                <div className="space-y-2">
+                  {reportingData.direct_reports.map((person) => (
+                    <ReportPersonRow key={person.id ?? person.name} person={person} />
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* RIGHT COLUMN */}
+        <div className="space-y-5">
+          {/* WORK INFORMATION card */}
+          <Card className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Work Information
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-5">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-3">
+                <WorkInfoCell
+                  icon={Building2}
+                  label="Business unit"
+                  value={loading ? 'â€¦' : work.business_unit}
                 />
-                {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
-                {/* <InfoRow */}
-                {/*   icon={Hash} */}
-                {/*   label="Employee ID" */}
-                {/*   value={loading ? 'â€¦' : info.employee_id} */}
-                {/* /> */}
-              </CardContent>
-            </Card>
+                <WorkInfoCell
+                  icon={Users}
+                  label="Department"
+                  value={loading ? 'â€¦' : work.department}
+                />
+                <WorkInfoCell icon={Briefcase} label="Role" value={loading ? 'â€¦' : work.role} />
+                <WorkInfoCell
+                  icon={Zap}
+                  label="Work mode"
+                  value={loading ? 'â€¦' : work.work_mode}
+                />
+                <WorkInfoCell
+                  icon={User}
+                  label="Employee type"
+                  value={loading ? 'â€¦' : work.employee_type}
+                />
+                <WorkInfoCell
+                  icon={CreditCard}
+                  label="Cost center"
+                  value={loading ? 'â€¦' : work.cost_center}
+                />
+              </div>
+            </CardContent>
+          </Card>
 
-            {/* REPORTING STRUCTURE card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Reporting Structure
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 pb-5">
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
-                  <ReportPersonRow person={reportingData.reports_to} />
+          {/* RECENT ACTIVITY card */}
+          <Card className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Recent activity
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5 pb-5">
+              {activityItems.map((item, idx) => (
+                <div key={item.id ?? idx}>
+                  {idx > 0 && <Separator className="mb-5" />}
+                  <ActivityItem item={item} />
                 </div>
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">
-                    Direct reports ({reportingData.direct_reports.length})
-                  </p>
-                  <div className="space-y-2">
-                    {reportingData.direct_reports.map((person) => (
-                      <ReportPersonRow key={person.id ?? person.name} person={person} />
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* RIGHT COLUMN */}
-          <div className="space-y-5">
-            {/* WORK INFORMATION card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Work Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pb-5">
-                <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-3">
-                  <WorkInfoCell
-                    icon={Building2}
-                    label="Business unit"
-                    value={loading ? 'â€¦' : work.business_unit}
-                  />
-                  <WorkInfoCell
-                    icon={Users}
-                    label="Department"
-                    value={loading ? 'â€¦' : work.department}
-                  />
-                  <WorkInfoCell icon={Briefcase} label="Role" value={loading ? 'â€¦' : work.role} />
-                  <WorkInfoCell
-                    icon={Zap}
-                    label="Work mode"
-                    value={loading ? 'â€¦' : work.work_mode}
-                  />
-                  <WorkInfoCell
-                    icon={User}
-                    label="Employee type"
-                    value={loading ? 'â€¦' : work.employee_type}
-                  />
-                  <WorkInfoCell
-                    icon={CreditCard}
-                    label="Cost center"
-                    value={loading ? 'â€¦' : work.cost_center}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* RECENT ACTIVITY card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Recent activity
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5 pb-5">
-                {activityItems.map((item, idx) => (
-                  <div key={item.id ?? idx}>
-                    {idx > 0 && <Separator className="mb-5" />}
-                    <ActivityItem item={item} />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       </div>
-    </TabsContent>
+    </div>
   );
 }
