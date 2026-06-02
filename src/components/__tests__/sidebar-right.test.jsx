@@ -20,12 +20,30 @@ vi.mock('@/components/ui/tabs', () => ({
   TabsTrigger: ({ children }) => <button type="button">{children}</button>,
 }));
 
+vi.mock('@/components/ui/tooltip', () => ({
+  Tooltip: ({ children }) => <div>{children}</div>,
+  TooltipTrigger: ({ children }) => <button type="button">{children}</button>,
+  TooltipContent: ({ children }) => <div>{children}</div>,
+  TooltipProvider: ({ children }) => <div>{children}</div>,
+}));
+
 vi.mock('../flow-builder/comp/FlowBuilderPanels', () => ({
-  FlowNodeDetailsSidebar: () => <div>Node Details Content</div>,
+  FlowNodeDetailsSidebar: ({ onClose }) => (
+    <div>
+      <div>Node Details Content</div>
+      <button onClick={onClose} type="button">
+        Close Node
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('../flow-builder/comp/FlowOverview', () => ({
   default: () => <div>Flow Overview Content</div>,
+}));
+
+vi.mock('../flow-builder/comp/PanelDockSelector', () => ({
+  default: () => <div>Panel Dock Selector</div>,
 }));
 
 vi.mock('@/hooks/useRedux', () => ({
@@ -36,6 +54,7 @@ vi.mock('@/hooks/useRedux', () => ({
 vi.mock('@/redux/slices/flowBuilderSlice', () => ({
   setSelectedNode: vi.fn((v) => ({ type: 'flowBuilder/setSelectedNode', payload: v })),
   selectIsFlowHydrationLoading: () => false,
+  selectPanelDock: () => null,
 }));
 
 describe('SidebarRight', () => {
@@ -75,5 +94,148 @@ describe('SidebarRight', () => {
     // activeTab is already "node" so the auto-switch effect does not fire
     expect(onActiveTabChangeMock).not.toHaveBeenCalled();
     expect(screen.getByText('Node Details Content')).toBeInTheDocument();
+  });
+
+  it('renders with showExecuteTab and shows execute tab', () => {
+    render(
+      <SidebarRight
+        showHeader={true}
+        showExecuteTab={true}
+        activeTab="execute"
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Execute Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Execute')).toBeInTheDocument();
+  });
+
+  it('switches to chat tab content when activeTab is chat', () => {
+    render(
+      <SidebarRight
+        showHeader={true}
+        showExecuteTab={false}
+        activeTab="chat"
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Chat Tab Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Chat Tab Content')).toBeInTheDocument();
+  });
+
+  it('renders without header when showHeader is false', () => {
+    render(
+      <SidebarRight showHeader={false} activeTab="chat" onActiveTabChange={onActiveTabChangeMock}>
+        <div>Body Without Header</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Body Without Header')).toBeInTheDocument();
+  });
+
+  it('renders with floating close button when floatingCloseIcon is true', () => {
+    render(
+      <SidebarRight
+        floatingCloseIcon={true}
+        showCloseButton={true}
+        onClose={onCloseMock}
+        activeTab="chat"
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByRole('button', { name: 'Close panel' })).toBeInTheDocument();
+  });
+
+  it('renders children when activeTab is not "node"', () => {
+    render(
+      <SidebarRight
+        showExecuteTab={false}
+        activeTab="chat"
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Chat Children Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Chat Children Content')).toBeInTheDocument();
+  });
+
+  it('renders with isExpanded true and shows Minimize2 icon', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <SidebarRight
+        isExpanded={true}
+        collapseAriaLabel="Collapse panel custom"
+        onToggleExpand={onToggleExpandMock}
+      >
+        <div>Expanded Content</div>
+      </SidebarRight>
+    );
+
+    const collapseButton = screen.getByRole('button', { name: 'Collapse panel custom' });
+    expect(collapseButton).toBeInTheDocument();
+    await user.click(collapseButton);
+    expect(onToggleExpandMock).toHaveBeenCalled();
+  });
+
+  it('auto-switches to node tab when selectedNode is set and activeTab is undefined', () => {
+    render(
+      <SidebarRight
+        selectedNode={{ id: 'node-1' }}
+        activeTab={undefined}
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(onActiveTabChangeMock).toHaveBeenCalledWith('node');
+  });
+
+  it('renders without showExpandToggle when false', () => {
+    render(
+      <SidebarRight showExpandToggle={false} onToggleExpand={onToggleExpandMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(screen.queryByRole('button', { name: 'Expand panel' })).not.toBeInTheDocument();
+  });
+
+  it('renders without close button when showCloseButton is false', () => {
+    render(
+      <SidebarRight showCloseButton={false} onClose={onCloseMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(screen.queryByRole('button', { name: 'Close panel' })).not.toBeInTheDocument();
+  });
+
+  it('renders with headerActions as function', () => {
+    render(
+      <SidebarRight headerActions={() => <span>Custom Actions</span>}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Custom Actions')).toBeInTheDocument();
+  });
+
+  it('renders with headerContent as function', () => {
+    render(
+      <SidebarRight headerContent={() => <span>Custom Header</span>}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Custom Header')).toBeInTheDocument();
   });
 });

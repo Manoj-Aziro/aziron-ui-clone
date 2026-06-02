@@ -333,70 +333,59 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     });
   });
 
-  it('calls setDisableSend with correct state when toggle is enabled', () => {
-    const setDisableSend = vi.fn();
+  it('calls onEnabledChange with correct state when toggle is enabled', () => {
+    const onEnabledChange = vi.fn();
 
     render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
-        setDisableSend={setDisableSend}
-        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
+        onEnabledChange={onEnabledChange}
       />
     );
 
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
 
-    // setDisableSend should be called with a function that returns the state object
-    expect(setDisableSend).toHaveBeenCalledWith(expect.any(Function));
-    const callback = setDisableSend.mock.calls[0][0];
-    expect(callback()).toEqual({ isSaveToKhEnabled: true, isSelectedHub: false });
+    expect(onEnabledChange).toHaveBeenCalledWith(true);
   });
 
-  it('calls setDisableSend with correct state when hub is selected', () => {
-    const setDisableSend = vi.fn();
+  it('calls onHubChange with hub id when hub is selected', () => {
+    const onHubChange = vi.fn();
 
     render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
-        setDisableSend={setDisableSend}
-        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
+        onHubChange={onHubChange}
       />
     );
 
     // Enable toggle first
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
-    setDisableSend.mockClear();
 
     // Select a hub
     fireEvent.click(screen.getByText('Select Hub One'));
 
-    expect(setDisableSend).toHaveBeenCalledWith(expect.any(Function));
-    const callback = setDisableSend.mock.calls[0][0];
-    const result = callback();
-    expect(result.isSaveToKhEnabled).toBe(true);
-    expect(result.isSelectedHub).toBe(true);
+    expect(onHubChange).toHaveBeenCalledWith('hub-1');
   });
 
-  it('calls setDisableSend with isSelectedHub false when toggle is disabled', () => {
-    const setDisableSend = vi.fn();
+  it('calls onHubChange with null when toggle is disabled', () => {
+    const onHubChange = vi.fn();
+    const onEnabledChange = vi.fn();
 
     render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
-        setDisableSend={setDisableSend}
-        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
+        onEnabledChange={onEnabledChange}
+        onHubChange={onHubChange}
       />
     );
 
     // Enable toggle
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
-    setDisableSend.mockClear();
 
     // Disable toggle
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
 
-    expect(setDisableSend).toHaveBeenCalledWith(expect.any(Function));
-    const callback = setDisableSend.mock.calls[0][0];
-    expect(callback()).toEqual({ isSaveToKhEnabled: false, isSelectedHub: false });
+    expect(onEnabledChange).toHaveBeenCalledWith(false);
+    expect(onHubChange).toHaveBeenCalledWith(null);
   });
 });

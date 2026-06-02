@@ -28,6 +28,7 @@ describe('flow normalizers', () => {
 
     expect(normalizeFlowVersionOptions(payload)).toEqual([
       {
+        id: 3,
         value: '3',
         label: 'v3',
         shortLabel: 'v3',
@@ -35,6 +36,7 @@ describe('flow normalizers', () => {
         createdAt: '2026-03-20T11:25:52.877657Z',
       },
       {
+        id: '2',
         value: '2',
         label: 'v2',
         shortLabel: 'v2',
@@ -42,6 +44,7 @@ describe('flow normalizers', () => {
         createdAt: '2026-03-20T08:08:51.820956Z',
       },
       {
+        id: '1',
         value: '1',
         label: 'v1',
         shortLabel: 'v1',
@@ -79,24 +82,28 @@ describe('flow normalizers', () => {
         label: '',
         status: 'pending',
         createdAt: '2026-01-03T00:00:00Z',
+        duration: null,
       },
       {
         id: 'run-1',
         label: 'First Run',
         status: 'completed',
         createdAt: '2026-01-01T00:00:00Z',
+        duration: null,
       },
       {
         id: 'run-2',
         label: 'Execution 3',
         status: '',
         createdAt: null,
+        duration: null,
       },
       {
         id: 'run-3',
         label: '',
         status: 'running',
         createdAt: null,
+        duration: null,
       },
     ]);
   });

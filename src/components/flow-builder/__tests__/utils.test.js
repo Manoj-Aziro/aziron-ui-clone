@@ -212,7 +212,10 @@ describe('flow-builder utils', () => {
     );
     expect(hubNode.data.label).toBe('DB 1');
 
-    expect(() => buildNode('missing_type', { x: 0, y: 0 })).toThrow('Unknown node type');
+    // Unknown types get a formatted default definition instead of throwing
+    const unknownNode = buildNode('missing_type', { x: 0, y: 0 });
+    expect(unknownNode.data.nodeType).toBe('missing_type');
+    expect(unknownNode.data.label).toBe('Missing Type');
   });
 
   it('converts api flow with inferred sequential and router-based connections', () => {
@@ -371,7 +374,7 @@ describe('flow-builder utils', () => {
   it('covers default flow, clone behavior, and palette node mapping', () => {
     const defaultFlow = createDefaultFlow();
     expect(defaultFlow.name).toBe('New Flow');
-    expect(defaultFlow.nodes).toHaveLength(1);
+    expect(defaultFlow.nodes).toHaveLength(0);
 
     const cloned = cloneFlow({
       nodes: [{ id: 'n1', position: { x: 1, y: 2 }, data: { a: 1 } }],

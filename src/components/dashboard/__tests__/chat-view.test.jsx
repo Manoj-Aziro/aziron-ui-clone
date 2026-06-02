@@ -369,8 +369,8 @@ describe('ChatView', () => {
       />
     );
 
-    expect(screen.getByText('{"result":1}')).toBeInTheDocument();
-    expect(screen.getByText('plain tool output')).toBeInTheDocument();
+    expect(screen.getByText(/\{"result":1\}/)).toBeInTheDocument();
+    expect(screen.getByText(/plain tool output/)).toBeInTheDocument();
   });
 
   it('handles malformed fenced content and no-complete tool groups safely', () => {
