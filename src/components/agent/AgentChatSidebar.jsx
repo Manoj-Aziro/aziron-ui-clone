@@ -456,7 +456,10 @@ export function AgentChatSidebar({
     [activeConversationAgent?.quick_prompts]
   );
   const shouldShowQuickPrompts =
-    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+    quickPrompts.length > 0 &&
+    messages.length === 0 &&
+    status !== 'loading' &&
+    status !== 'streaming';
   const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
   const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
