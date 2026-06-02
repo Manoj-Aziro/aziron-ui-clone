@@ -1224,10 +1224,11 @@ export function AgentChatSidebar({
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      // Use loose equality to handle string/number type mismatches between the agents and conversations APIs
-      const isAgentMatch = conversationData?.agent_id == activeConversationAgent.id;
+      // Normalize to string to safely handle API type mismatches (string vs number IDs)
+      const isAgentMatch =
+        String(conversationData?.agent_id) === String(activeConversationAgent.id);
       const isUserMatch = authenticatedUserId
-        ? conversationData?.user_id == authenticatedUserId
+        ? String(conversationData?.user_id) === String(authenticatedUserId)
         : true;
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');

@@ -349,9 +349,9 @@ export function getActiveConversationLabel(conversationId, conversationHistory) 
 export function processConversationHistory(conversations, agentId, userId = null, limit = 3) {
   return conversations
     .filter((conversation) => {
-      // Use loose equality to handle string/number type mismatches from the API
-      const matchesAgent = conversation?.agent_id == agentId;
-      const matchesUser = userId ? conversation?.user_id == userId : true;
+      // Normalize to string to safely handle API type mismatches (string vs number IDs)
+      const matchesAgent = String(conversation?.agent_id) === String(agentId);
+      const matchesUser = userId ? String(conversation?.user_id) === String(userId) : true;
       return matchesAgent && matchesUser;
     })
     .sort((a, b) => {
