@@ -303,7 +303,7 @@ const normalizeVariableType = (value) => {
   }
 };
 
-const normalizeFlowVariables = (variables) => {
+export const normalizeFlowVariables = (variables) => {
   if (Array.isArray(variables)) {
     return variables;
   }

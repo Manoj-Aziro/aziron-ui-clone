@@ -54,8 +54,7 @@ const sortVariables = (variables) =>
 const updateVariableValue = (variables, variableName, nextValue) =>
   variables.map((variable) => {
     if (variable?.name === variableName) {
-      const { value, ...rest } = variable;
-      return { ...rest, default_value: nextValue };
+      return { ...variable, value: nextValue };
     }
     return variable;
   });

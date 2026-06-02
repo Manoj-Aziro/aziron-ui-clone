@@ -1,4 +1,4 @@
-﻿import { memo, useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion';
 import { FlowExecutionDockContext } from './FlowExecutionDockContext';
@@ -15,6 +15,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   onOpenChange,
   onViewChange,
   view,
+  onExecutionVariablesLoaded,
 }) {
   const activeView = view === 'history' ? 'history' : 'logs';
 
@@ -47,6 +48,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
     nodes,
     flowExecution,
     enabled: fetchEnabled,
+    onExecutionVariablesLoaded,
   });
 
   const contextValue = useMemo(
@@ -101,6 +103,7 @@ FlowExecutionDock.propTypes = {
   open: PropTypes.bool,
   onOpenChange: PropTypes.func,
   onViewChange: PropTypes.func,
+  onExecutionVariablesLoaded: PropTypes.func,
 };
 
 FlowExecutionDock.defaultProps = {
@@ -109,4 +112,5 @@ FlowExecutionDock.defaultProps = {
   open: false,
   onOpenChange: undefined,
   onViewChange: undefined,
+  onExecutionVariablesLoaded: undefined,
 };

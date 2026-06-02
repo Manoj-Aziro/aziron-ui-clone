@@ -25,6 +25,7 @@ import {
   convertBackendFlowToReactFlow,
   createDefaultFlow,
   unwrapFlowResponse,
+  normalizeFlowVariables,
 } from '../utils';
 import { DEFAULT_FLOW } from '../constants';
 import { useFlowHydration } from './useFlowHydration';
@@ -131,7 +132,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
           version: convertedFlow.version || flowData.version || DEFAULT_FLOW.version || '1',
-          variables: Array.isArray(flowData.variables) ? flowData.variables : [],
+          variables: normalizeFlowVariables(flowData.variables),
         };
         const newVisibility = flowData.visibility === 'public' ? 'public' : 'private';
 

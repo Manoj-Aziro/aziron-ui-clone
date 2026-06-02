@@ -265,6 +265,29 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     [flowMetadata, setFlowMetadata, submitFlow]
   );
 
+  const handleExecutionVariablesLoaded = useCallback(
+    (executionVariables) => {
+      if (!executionVariables || Object.keys(executionVariables).length === 0) return;
+
+      setFlowMetadata((current) => {
+        const currentVars = Array.isArray(current.variables) ? current.variables : [];
+        let updated = false;
+
+        const nextVars = currentVars.map((v) => {
+          if (executionVariables[v.name] !== undefined) {
+            updated = true;
+            return { ...v, default_value: executionVariables[v.name] };
+          }
+          return v;
+        });
+
+        if (!updated) return current;
+        return { ...current, variables: nextVars };
+      });
+    },
+    [setFlowMetadata]
+  );
+
   // ── Execution controller ──────────────────────────────────────────────────
   const { handleExecuteFlow: handleRawExecuteFlow } = useFlowExecutionController({
     isExecuting,
@@ -285,9 +308,6 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     if (missingRequiredVariables.length > 0) {
       dispatch(setBuilderSidebarTab('values'));
       toast.error('Enter required flow values before running.');
-      if (typeof onExecute === 'function') {
-        await onExecute();
-      }
       return;
     }
 
@@ -627,7 +647,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onInit={handleInit}
-              onNodeClick={(_, node) => setSelectedNode(node)}
+              onNodeClick={(_, node) => {
+                setSelectedNode(node);
+                dispatch(setBuilderSidebarTab('node'));
+              }}
               onPaneClick={() => clearSelectedNode()}
               snapToGrid
               snapGrid={SNAP_GRID}
@@ -681,6 +704,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
             if (!nextOpen) setExecutionDockView('logs');
           }}
           onViewChange={setExecutionDockView}
+          onExecutionVariablesLoaded={handleExecutionVariablesLoaded}
         />
       )}
 
