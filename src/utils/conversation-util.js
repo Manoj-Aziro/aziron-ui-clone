@@ -267,6 +267,10 @@ export function normalizeConversationMessages(conversationData) {
             .replace(/<FINAL_RESPONSE>STOP_TOOL_CALLS<\/FINAL_RESPONSE>/g, '')
             .trimEnd();
 
+          if (!cleanText) {
+            return null;
+          }
+
           // Convert API format {{variable}} to display format /variable for user messages
           const displayText = isUser
             ? cleanText.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, '/$1')
