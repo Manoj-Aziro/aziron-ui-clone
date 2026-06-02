@@ -129,7 +129,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
                 </div>
 
                 {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
+                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
                   {row.kind === 'pondering' ? (
                     <span className="text-xs text-primary italic font-medium">
                       working<span className="tl-dots">...</span>
@@ -404,7 +404,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                 </div>
 
                 {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
+                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
                   {isMobile || title.length > 50 ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
