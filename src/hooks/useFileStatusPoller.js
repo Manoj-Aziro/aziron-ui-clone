@@ -35,6 +35,8 @@ export function useFileStatusPoller(agentId, uploadedFiles, agent, intervalMs = 
     (f) => f.fileMetadataId && POLL_STATUSES.has(f.status)
   );
 
+  const fileIdsKey = filesToPoll.map((f) => f.fileMetadataId).join(',');
+
   const poll = useCallback(async () => {
     if (!agentId || !filesToPoll.length) return;
 
@@ -90,5 +92,5 @@ export function useFileStatusPoller(agentId, uploadedFiles, agent, intervalMs = 
       document.removeEventListener('visibilitychange', onVisibility);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filesToPoll.length, intervalMs]);
+  }, [fileIdsKey, intervalMs]);
 }
