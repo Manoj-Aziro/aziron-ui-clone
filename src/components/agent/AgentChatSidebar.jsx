@@ -456,7 +456,10 @@ export function AgentChatSidebar({
     [activeConversationAgent?.quick_prompts]
   );
   const shouldShowQuickPrompts =
-    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+    quickPrompts.length > 0 &&
+    messages.length === 0 &&
+    status !== 'loading' &&
+    status !== 'streaming';
   const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
   const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
@@ -1221,9 +1224,11 @@ export function AgentChatSidebar({
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      const isAgentMatch = conversationData?.agent_id === activeConversationAgent.id;
+      // Normalize to string to safely handle API type mismatches (string vs number IDs)
+      const isAgentMatch =
+        String(conversationData?.agent_id) === String(activeConversationAgent.id);
       const isUserMatch = authenticatedUserId
-        ? conversationData?.user_id === authenticatedUserId
+        ? String(conversationData?.user_id) === String(authenticatedUserId)
         : true;
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
