@@ -10,12 +10,18 @@ vi.mock('next-themes', () => ({
 }));
 
 vi.mock('@streamdown/code', () => ({ code: {} }));
+vi.mock('@/components/chat/renderers/streamdownConfig', () => ({
+  STREAMDOWN_COMPONENTS: { 'fence-renderer': () => null },
+  STREAMDOWN_REHYPE_PLUGINS: [() => {}],
+}));
 
 vi.mock('streamdown', () => ({
-  Streamdown: ({ children, shikiTheme }) => (
+  Streamdown: ({ children, shikiTheme, rehypePlugins, components }) => (
     <div
       data-testid="streamdown"
       data-theme={Array.isArray(shikiTheme) ? shikiTheme.join(',') : ''}
+      data-rehype-count={Array.isArray(rehypePlugins) ? String(rehypePlugins.length) : '0'}
+      data-has-fence-renderer={components?.['fence-renderer'] ? 'true' : 'false'}
     >
       {children}
     </div>
@@ -34,9 +40,14 @@ vi.mock('../../../constants', () => ({
 // Advance the staggered-entrance timer one step at a time so React can flush
 // state updates between each setTimeout callback.
 function advanceTimersForItems(count) {
-  if (count > 0) act(() => { vi.advanceTimersByTime(150); });
+  if (count > 0)
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
   for (let i = 1; i < count; i++) {
-    act(() => { vi.advanceTimersByTime(300); });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
   }
 }
 
@@ -104,6 +115,20 @@ describe('ChatStatusAccordion', () => {
     expect(screen.getByTestId('streamdown')).toBeInTheDocument();
   });
 
+  it('wires structured fence renderer into Streamdown for tool content', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[{ id: 's1', title: 'tool ran', content: '{}' }]}
+        eventType="TOOL_CALL"
+        isStreaming={true}
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByTestId('streamdown')).toHaveAttribute('data-rehype-count', '1');
+    expect(screen.getByTestId('streamdown')).toHaveAttribute('data-has-fence-renderer', 'true');
+  });
+
   it('uses github-light,github-light Streamdown theme in light mode', () => {
     render(
       <ChatStatusAccordion
@@ -138,9 +163,7 @@ describe('ChatStatusAccordion', () => {
   });
 
   it('shows pondering working text in REASONING block while streaming', () => {
-    render(
-      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />
-    );
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />);
     // 2 rows: the step row + the pondering sentinel
     advanceTimersForItems(2);
 

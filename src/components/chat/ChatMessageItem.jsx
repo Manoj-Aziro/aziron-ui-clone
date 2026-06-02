@@ -15,6 +15,7 @@ import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -181,6 +182,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   plugins={{
                     code,
                   }}
+                  rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+                  components={STREAMDOWN_COMPONENTS}
                   shikiTheme={shikiTheme}
                 >
                   {formattedContent}

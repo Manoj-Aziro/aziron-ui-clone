@@ -7,6 +7,10 @@ import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useIsMobile } from '@/hooks/use-mobile';
+import {
+  STREAMDOWN_COMPONENTS,
+  STREAMDOWN_REHYPE_PLUGINS,
+} from '@/components/chat/renderers/streamdownConfig';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -174,6 +178,8 @@ function StepContent({ content, shikiTheme, isCollapsible, onCollapse }) {
       <div ref={wrapperRef} className="tl-step-code">
         <Streamdown
           plugins={{ code }}
+          rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+          components={STREAMDOWN_COMPONENTS}
           shikiTheme={shikiTheme}
           className="prose prose-sm max-w-none dark:prose-invert text-[13px] leading-relaxed"
         >
