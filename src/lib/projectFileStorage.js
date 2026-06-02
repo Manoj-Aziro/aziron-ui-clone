@@ -16,10 +16,10 @@ function openDB() {
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex('byProjectId', 'projectId', { unique: false });
-      } else if (e.oldVersion < 2) {
-        // Migrate: add index on existing store
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (e.oldVersion < 2) {
+        // Migrate: add index on existing or newly created store
         const store = e.target.transaction.objectStore(STORE_NAME);
         if (!store.indexNames.contains('byProjectId')) {
           store.createIndex('byProjectId', 'projectId', { unique: false });
