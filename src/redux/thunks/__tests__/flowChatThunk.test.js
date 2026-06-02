@@ -30,6 +30,8 @@ vi.mock('@/utils/flow-util', () => ({
 vi.mock('../slices/flowChatSlice', () => ({
   addAgentMessage: vi.fn((payload) => ({ type: 'addAgentMessage', payload })),
   addFlowNotification: vi.fn((payload) => ({ type: 'addFlowNotification', payload })),
+  addFlowNodeResult: vi.fn((payload) => ({ type: 'addFlowNodeResult', payload })),
+  appendNodePanel: vi.fn((payload) => ({ type: 'appendNodePanel', payload })),
   recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
   recordFlowGenerationEvent: vi.fn((payload) => ({ type: 'recordFlowGenerationEvent', payload })),
   setVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
@@ -87,6 +89,37 @@ describe('flowChatThunk', () => {
     expect(action.payload).toEqual({
       agentId: 'f3',
       error: 'Flow generation failed: Bad request',
+    });
+  });
+
+  it('sends submitted flow variable values while preserving user prompt and node', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ done: true });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read }),
+      },
+    });
+
+    const action = await sendFlowMessage({
+      agentId: 'f4',
+      message: 'run now',
+      agent: { isFlow: true },
+      selectedNode: { data: { label: 'Fetch Employees' } },
+      flowVariables: [
+        { name: 'mail_subject', default_value: 'Old subject', value: 'Happy birthday' },
+        { name: 'celebration_card_enabled', value: true },
+        { name: 'user_prompt', default_value: 'reserved value' },
+      ],
+    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.variables).toEqual({
+      mail_subject: 'Happy birthday',
+      celebration_card_enabled: true,
+      user_prompt: 'run now',
+      node: { label: 'Fetch Employees' },
     });
   });
 });

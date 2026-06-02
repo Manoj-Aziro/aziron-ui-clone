@@ -80,10 +80,20 @@ const safeParseJson = (value) => {
 
   try {
     return JSON.parse(value);
-  }
-  catch {
+  } catch {
     return null;
   }
+};
+
+const buildFlowExecutionVariables = (variables) => {
+  if (!Array.isArray(variables)) return {};
+
+  return variables.reduce((acc, variable) => {
+    const name = String(variable?.name || '').trim();
+    if (!name) return acc;
+    acc[name] = variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+    return acc;
+  }, {});
 };
 
 export const sendFlowMessage = createAsyncThunk(
@@ -99,6 +109,7 @@ export const sendFlowMessage = createAsyncThunk(
       vaultKeys = null,
       voiceMode = false,
       selectedNode = null,
+      flowVariables = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
@@ -391,6 +402,7 @@ export const sendFlowMessage = createAsyncThunk(
         },
         body: JSON.stringify({
           variables: {
+            ...buildFlowExecutionVariables(flowVariables),
             user_prompt: apiMessage,
             node: selectedNode?.data || null,
           },
@@ -518,8 +530,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(
@@ -587,8 +598,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(

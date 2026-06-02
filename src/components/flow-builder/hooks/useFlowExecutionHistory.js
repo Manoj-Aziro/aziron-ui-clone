@@ -39,7 +39,7 @@ const isExecutionRunning = (statusValue) =>
  *   until it becomes true (e.g. dock not yet opened). Once a fetch has been
  *   triggered for the current flowId it stays enabled regardless.
  */
-export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled = true }) {
+export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled = true, onExecutionVariablesLoaded }) {
   const dispatch = useAppDispatch();
 
   const [executionHistory, setExecutionHistoryLocal] = useState([]);
@@ -404,6 +404,12 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
                 responsePayload?.flowStatus ??
                 responsePayload?.state
             );
+            
+            const executionVariables = responsePayload?.variables || responsePayload?.output?.final_variables || null;
+            if (executionVariables && typeof onExecutionVariablesLoaded === 'function') {
+              onExecutionVariablesLoaded(executionVariables);
+            }
+            
             const executionSnapshot = normalizeExecutionDetailToFlowSnapshot(responsePayload, {
               nodes,
             });
@@ -446,7 +452,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
         }
       }
     },
-    [dispatch, flowId, nodes, resetExecutionSnapshot, upsertExecutionHistoryEntry]
+    [dispatch, flowId, nodes, resetExecutionSnapshot, upsertExecutionHistoryEntry, onExecutionVariablesLoaded]
   );
 
   const handleExecutionSelect = useCallback(

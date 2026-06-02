@@ -97,6 +97,16 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
+const getFlowVariableValue = (variable) =>
+  variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+
+const hasMissingRequiredFlowVariables = (variables) =>
+  (Array.isArray(variables) ? variables : []).some((variable) => {
+    if (!variable?.required) return false;
+    const value = getFlowVariableValue(variable);
+    return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+  });
+
 // Helper function to extract reasoning from thinking event content
 function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
@@ -363,6 +373,11 @@ export function AgentChatSidebar({
   const resolvedCurrentExecutingNode =
     currentExecutingNode ?? resolvedFlowContext?.currentExecutingNode ?? null;
   const resolvedHandleUpdateNode = handleUpdateNode ?? resolvedFlowContext?.onUpdateNode ?? null;
+  const resolvedFlowVariables = useMemo(
+    () =>
+      Array.isArray(resolvedFlowContext?.flowVariables) ? resolvedFlowContext.flowVariables : [],
+    [resolvedFlowContext?.flowVariables]
+  );
   const resolvedOnGeneratedFlowExecute =
     onGeneratedFlowExecute ?? flowBuilderCtx?.onGeneratedFlowExecute ?? null;
   const showExecuteTab =
@@ -950,6 +965,10 @@ export function AgentChatSidebar({
               vaultKeys: allVaults?.map((v) => v.key) || [],
               files: files,
               fileAttachments: hasFiles ? fileAttachments : null,
+              ...(activeConversationAgent?.isFlow && {
+                selectedNode: resolvedFlowContext?.selectedNode || null,
+                flowVariables: resolvedFlowVariables,
+              }),
             })
           );
           activeRequestRef.current = request;
@@ -958,7 +977,15 @@ export function AgentChatSidebar({
         }
       }
     },
-    [activeConversationAgent, messages, dispatch, allVaults, conversationId]
+    [
+      activeConversationAgent,
+      messages,
+      dispatch,
+      allVaults,
+      conversationId,
+      resolvedFlowContext?.selectedNode,
+      resolvedFlowVariables,
+    ]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -1039,6 +1066,12 @@ export function AgentChatSidebar({
       return;
     }
 
+    if (activeConversationAgent?.isFlow && hasMissingRequiredFlowVariables(resolvedFlowVariables)) {
+      toast.error('Enter required flow values before running.');
+      onActiveTabChange?.('values');
+      return;
+    }
+
     // Check file status before sending (verify with API)
     if (hasUploadedFiles) {
       try {
@@ -1089,6 +1122,10 @@ export function AgentChatSidebar({
             fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
             fileMetadataIds, // Still pass IDs for backend
             vaultKeys: allVaults.map((v) => v.key),
+            ...(activeConversationAgent?.isFlow && {
+              selectedNode: resolvedFlowContext?.selectedNode || null,
+              flowVariables: resolvedFlowVariables,
+            }),
           })
         );
         activeRequestRef.current = request;
@@ -1118,6 +1155,7 @@ export function AgentChatSidebar({
           vaultKeys: allVaults.map((v) => v.key),
           ...(activeConversationAgent?.isFlow && {
             selectedNode: resolvedFlowContext?.selectedNode || null,
+            flowVariables: resolvedFlowVariables,
           }),
         })
       );
