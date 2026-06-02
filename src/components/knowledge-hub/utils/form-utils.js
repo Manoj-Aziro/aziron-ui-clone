@@ -98,7 +98,6 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
     if (!sanitizedObj) return;
 
     const db = await initDB(DB_NAME);
-    const files = await db.getAll(STORE_NAME);
 
     const { name: sanitizedName, description: sanitizedDescription } = sanitizedObj;
 
@@ -129,15 +128,22 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
     upldFrm.append('chunk_size', String(DEFAULT_CHUNK_SIZE));
     upldFrm.append('chunk_overlap', String(DEFAULT_CHUNK_OVERLAP));
 
-    for (const file of files) {
-      tableData.forEach((f) => {
-        if (f.name === file.name) {
-          upldFrm.append('files', file);
-        }
-      });
+    // B6 fix: correlate IDB files to tableData entries by key (id), not by filename,
+    // so two files that share a name don't shadow each other.
+    const files = await db.getAll(STORE_NAME);
+    const fileKeys = await db.getAllKeys(STORE_NAME);
+    const tableDataIdSet = new Set(tableData.map((f) => f.id));
+    for (let i = 0; i < fileKeys.length; i++) {
+      if (tableDataIdSet.has(fileKeys[i])) {
+        upldFrm.append('files', files[i]);
+      }
     }
 
-    await uploadFiles(upldFrm, dbId);
+    // Only call upload/multiple when there are actual local files to upload.
+    // Cloud-ingested files are already processed via /ingest-from-cloud.
+    if (upldFrm.getAll('files').length > 0) {
+      await uploadFiles(upldFrm, dbId);
+    }
 
     toast.success('Knowledge Hub created successfully.');
 
@@ -147,6 +153,8 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
       queryKey: [KHUB_RESOURCES],
       refetchType: 'all',
     });
+
+    return dbId;
   } catch (error) {
     let msg = 'An unexpected error occurred.';
 
@@ -200,7 +208,10 @@ export async function handleInput(e, tableData, dispatch) {
       });
     }
 
-    dispatch(addFilesFromFolders([...tableData, ...enrichedFiles]));
+    // Dispatch only the new files — the reducer appends them to the existing tableData,
+    // which avoids the stale-closure bug where a spread of captured `tableData` would
+    // silently drop files added by a concurrent upload.
+    dispatch(addFilesFromFolders(enrichedFiles));
 
     dispatch(setTabValue(tabsList[3].val));
   } catch (err) {

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
+import { AgentPublishDialog } from '@/components/agent/AgentPublishDialog';
+import { AgentUnpublishDialog } from '@/components/agent/AgentUnpublishDialog';
 import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
@@ -64,6 +66,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const agentId = agent.id;
   const [open, setOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [publishLoading, setPublishLoading] = useState(false);
   const isPublic = agent.visibility === 'public';
@@ -92,27 +96,49 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     }
   };
 
-  const handlePublishToggle = async () => {
-    setOpen(false);
+  const handlePublishAgent = async () => {
     setPublishLoading(true);
     try {
-      if (isPublic) {
-        await unpublishAgent(agentId);
-        toast.success(t('unpublishSuccess', 'Agent unpublished'));
-      } else {
-        await publishAgent(agentId);
-        toast.success(t('publishSuccess', 'Agent published'));
-      }
+      await publishAgent(agentId);
+      toast.success(t('publishSuccess', 'Agent published'));
       queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
     } catch (err) {
-      toast.error(
-        err?.message ||
-          (isPublic
-            ? t('unpublishError', 'Failed to unpublish agent')
-            : t('publishError', 'Failed to publish agent'))
-      );
+      toast.error(err?.message || t('publishError', 'Failed to publish agent'));
+      throw err;
     } finally {
       setPublishLoading(false);
+    }
+  };
+
+  const handleUnpublishAgent = async () => {
+    setPublishLoading(true);
+    try {
+      await unpublishAgent(agentId);
+      toast.success(t('unpublishSuccess', 'Agent unpublished'));
+      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+    } catch (err) {
+      toast.error(err?.message || t('unpublishError', 'Failed to unpublish agent'));
+      throw err;
+    } finally {
+      setPublishLoading(false);
+    }
+  };
+
+  const handlePublishConfirm = async () => {
+    try {
+      await handlePublishAgent();
+      setPublishOpen(false);
+    } catch {
+      // keep dialog open so user can retry after an API failure
+    }
+  };
+
+  const handleUnpublishConfirm = async () => {
+    try {
+      await handleUnpublishAgent();
+      setUnpublishOpen(false);
+    } catch {
+      // keep dialog open so user can retry after an API failure
     }
   };
 
@@ -206,7 +232,13 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
                   disabled={publishLoading}
                   onClick={(e) => {
                     e.stopPropagation();
-                    handlePublishToggle();
+                    setOpen(false);
+                    if (isPublic) {
+                      setUnpublishOpen(true);
+                      return;
+                    }
+
+                    setPublishOpen(true);
                   }}
                 >
                   {isPublic ? <GlobeLock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
@@ -264,6 +296,22 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         )}
         confirmText={t('delete', 'Delete')}
         loading={deleteLoading}
+      />
+
+      <AgentPublishDialog
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        agentName={agentName}
+        busy={publishLoading}
+        onConfirm={handlePublishConfirm}
+      />
+
+      <AgentUnpublishDialog
+        open={unpublishOpen}
+        onOpenChange={setUnpublishOpen}
+        agentName={agentName}
+        busy={publishLoading}
+        onConfirm={handleUnpublishConfirm}
       />
     </>
   );
@@ -327,7 +375,7 @@ function AgentsGrid() {
                 key={agent.id}
                 agent={agent}
                 isSelected={selectedAgent?.id === agent.id}
-                onSelect={() => selectAgent(agent)}
+                onSelect={() => startTransition(() => selectAgent(agent))}
               />
             ))}
         </div>
@@ -434,6 +482,7 @@ export default function Agents() {
     navigate,
     pendingHistorySelection,
     selectAgent,
+    t,
   ]);
 
   return (

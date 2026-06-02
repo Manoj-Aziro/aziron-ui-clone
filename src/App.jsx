@@ -1,13 +1,15 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
+import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser, isInterviewAdminUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
-import { ENV_VALUE, DISABLE_FEATURES } from '@/constants';
+import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
+import InsuranceLayout from './components/insurance/common/InsuranceLayout';
+import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -33,6 +35,7 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
 const ModelsPage = lazy(() => import('@/pages/Models'));
+const ProfilePage = lazy(() => import('@/pages/Profile'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
@@ -40,6 +43,7 @@ const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
 const InvoiceCustomerDetailPage = lazy(() => import('@/pages/invoice/InvoiceCustomerDetail'));
 const InvoiceProjectDetailPage = lazy(() => import('@/pages/invoice/InvoiceProjectDetail'));
+const InvoiceProjectUploadPage = lazy(() => import('@/pages/invoice/InvoiceProjectUpload'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
 const InvoiceListPage = lazy(() => import('@/pages/invoice/InvoiceList'));
 const InvoiceCreatePage = lazy(() => import('@/pages/invoice/InvoiceCreate'));
@@ -58,6 +62,18 @@ const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/Proj
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
+
+// Interview Management Pages (Admin / az_ta_admin only)
+const InterviewDashboardPage = lazy(() => import('@/pages/interview/InterviewDashboard'));
+const RequisitionsPage = lazy(() => import('@/pages/interview/Requisitions'));
+const CandidatesPage = lazy(() => import('@/pages/interview/Candidates'));
+const ApplicationsPage = lazy(() => import('@/pages/interview/Applications'));
+const SessionsPage = lazy(() => import('@/pages/interview/Sessions'));
+
+//Insurance Pages
+const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
+const FinancialInsightsPage = lazy(() => import('@/pages/insurance/FinancialInsights'));
+const ConfigurationPage = lazy(() => import('@/pages/insurance/Configuration'));
 
 const handleGlobalAppError = (error) => {
   recoverFromChunkLoadError(error).catch(() => {
@@ -121,6 +137,21 @@ function RequireInvoiceReportsAccess() {
   return <Outlet />;
 }
 
+function RequireInterviewAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isInterviewAdminUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -164,14 +195,48 @@ function RequireFeature({ featureKey }) {
 function AuthCallbackRedirect() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  // null = still checking, true = app-connect (redirecting to backend), false = normal SSO
+  const [appConnect, setAppConnect] = useState(null);
 
-  // Already logged in = skip login page entirely
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (code && state) {
+      try {
+        const parts = state.split('.');
+        if (parts.length === 2) {
+          const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+          const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+          const payload = JSON.parse(atob(padded));
+          if (payload?.p) {
+            // App-connect OAuth — hand off to backend to exchange code + save connection
+            setAppConnect(true);
+            const backendUrl = (import.meta.env?.VITE_BACKEND_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+            window.location.replace(
+              `${backendUrl}/api/v1/app-connections/${payload.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
+            );
+            return;
+          }
+        }
+      } catch {
+        // Not an app-connect state; fall through
+      }
+    }
+    setAppConnect(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Render nothing while detecting which flow this is
+  if (appConnect === null || appConnect === true) return null;
+
+  // Normal SSO flow
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
   return <Navigate to={`/login${location.search}`} replace />;
 }
+
 function App() {
   return (
     <ErrorBoundary
@@ -219,6 +284,7 @@ function App() {
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+                <Route path="profile/*" element={<ProfilePage />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
                 <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />
@@ -233,6 +299,18 @@ function App() {
                 <Route path="notebooks/:notebookId" element={<NotebooksPage />} />
                 <Route path="models" element={<ModelsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Route>
+
+            {/* Insurance Routes — admin configuration and read-only overview */}
+            <Route element={<RequireAuth />}>
+              <Route path={INSURANCE}>
+                <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
+                <Route element={<InsuranceLayout />}>
+                  <Route path={OVERVIEW} element={<OverviewPage />} />
+                  <Route path={FINANCES} element={<FinancialInsightsPage />} />
+                </Route>
+                <Route path={CONFIG} element={<ConfigurationPage />} />
               </Route>
             </Route>
 
@@ -276,11 +354,28 @@ function App() {
                 <Route path="invoice-projects">
                   <Route index element={<ProjectsPage />} />
                   <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
+                  <Route element={<RequireArAdmin />}>
+                    <Route path=":projectId/upload" element={<InvoiceProjectUploadPage />} />
+                  </Route>
                 </Route>
                 <Route path="currency-rates" element={<CurrencyRatesPage />} />
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
                   <Route path="advance" element={<AdvancePaymentsPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Interview Management Routes (Admin / az_ta_admin only) */}
+            <Route element={<RequireInterviewAdmin />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="interview">
+                  <Route index element={<Navigate to="/interview/requisitions" replace />} />
+                  <Route path="dashboard" element={<InterviewDashboardPage />} />
+                  <Route path="requisitions" element={<RequisitionsPage />} />
+                  <Route path="candidates" element={<CandidatesPage />} />
+                  <Route path="applications" element={<ApplicationsPage />} />
+                  <Route path="sessions" element={<SessionsPage />} />
                 </Route>
               </Route>
             </Route>
@@ -292,5 +387,8 @@ function App() {
     </ErrorBoundary>
   );
 }
+
+const { INSURANCE } = ROOT_PAGES;
+const { FINANCES, OVERVIEW, CONFIG } = INSURANCE_PAGES;
 
 export default App;

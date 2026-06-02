@@ -49,6 +49,13 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
 vi.mock('../model-selector', () => ({ default: () => <div>ModelSelector</div> }));
 vi.mock('../database-selector', () => ({ default: () => <div>DatabaseSelector</div> }));
 vi.mock('../tool-selector', () => ({ default: () => <div>ToolSelector</div> }));
+vi.mock('../web-search-toggle', () => ({
+  default: ({ enabled, onToggle }) => (
+    <button type="button" onClick={() => onToggle(!enabled)}>
+      WebSearchToggle:{String(enabled)}
+    </button>
+  ),
+}));
 
 vi.mock('@/components/LoadingMessage', () => ({
   default: ({ userMessageCount }) => <span>LoadingMessage:{userMessageCount}</span>,
@@ -92,6 +99,8 @@ const baseProps = {
   isModelLoading: false,
   selectedTool: '',
   onSelectTool: vi.fn(),
+  webSearchEnabled: false,
+  onToggleWebSearch: vi.fn(),
   toolCategories: [],
   isToolLoading: false,
   selectedDatabase: '',

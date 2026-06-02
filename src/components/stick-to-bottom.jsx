@@ -25,11 +25,14 @@ function scrollBtm(now) {
 
 function getIsAtBottom() {
   const scrollContainer = getContainerEl();
-  if (!scrollContainer) return;
+  if (!scrollContainer) return true;
 
   const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+  // If content does not overflow, always at bottom
+  if (scrollHeight <= clientHeight + 1) return true;
+  // If the difference is less than 2px, treat as at bottom (subpixel/layout rounding)
+  if (Math.abs(scrollHeight - clientHeight) < 2) return true;
   const atBottom = scrollTop + clientHeight >= scrollHeight - 10; // 10px threshold
-
   return atBottom;
 }
 

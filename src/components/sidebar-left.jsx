@@ -15,7 +15,9 @@ import {
   Bot,
   BookText,
   Database,
+  User,
   Store,
+  Shield,
 } from 'lucide-react';
 
 import {
@@ -42,7 +44,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
 
@@ -52,6 +53,7 @@ import {
   isAdminUser,
   isFinanceUser,
   isStakeholdersUser,
+  isInterviewAdminUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -196,6 +198,17 @@ const DEFAULT_DATA = {
         },
       ],
     },
+    {
+      label: 'ADMIN',
+      items: [
+        {
+          title: 'Insurance',
+          url: '/insurance/overview',
+          icon: Shield,
+          description: 'Manage insurance enrollment and financial insights.',
+        },
+      ],
+    },
   ],
   navSecondary: [
     {
@@ -227,6 +240,7 @@ export function SidebarLeft({ data, ...props }) {
   const isFinance = isFinanceUser(user);
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
+  const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
 
   // Disable features only in production; enable all in other modes
@@ -409,6 +423,41 @@ export function SidebarLeft({ data, ...props }) {
         ],
       },
       {
+        label: 'TALENT ACQUISITION',
+        interviewAccessOnly: true,
+        items: [
+          {
+            title: 'Interview Management',
+            url: '/interview/requisitions',
+            icon: BookText,
+            description: 'Manage requisitions, candidates, and interview sessions',
+            interviewAccessOnly: true,
+            items: [
+              {
+                title: 'Requisitions',
+                url: '/interview/requisitions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Candidates',
+                url: '/interview/candidates',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Applications',
+                url: '/interview/applications',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Sessions',
+                url: '/interview/sessions',
+                interviewAccessOnly: true,
+              },
+            ],
+          },
+        ],
+      },
+      {
         label: t('navigation:sidebar.groups.support', 'SUPPORT'),
         items: [
           {
@@ -416,6 +465,20 @@ export function SidebarLeft({ data, ...props }) {
             url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
             icon: LifeBuoy,
             external: true,
+          },
+        ],
+      },
+      {
+        label: t('navigation:sidebar.groups.admin', 'ADMIN'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
+            url: '/insurance/overview',
+            icon: Shield,
+            description: t(
+              'navigation:sidebar.items.insurance.description',
+              'Manage insurance enrollment and financial insights.'
+            ),
           },
         ],
       },
@@ -469,6 +532,16 @@ export function SidebarLeft({ data, ...props }) {
     navigate('/login', { replace: true });
   };
 
+  const handleOpenProfile = () => {
+    navigate('/profile');
+    // Close sidebar on both mobile (sheet) and desktop
+    // if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+    //   sidebar.setOpenMobile(false);
+    // } else if (sidebar?.setOpen) {
+    //   sidebar.setOpen(false);
+    // }
+  };
+
   const handleOpenSettings = () => {
     navigate('/settings');
 
@@ -485,6 +558,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.adminOnly) return isAdmin;
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
+    if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     return true;
   };
 
@@ -547,6 +621,10 @@ export function SidebarLeft({ data, ...props }) {
                     'z-50'
                   )}
                 >
+                  <DropdownMenuItem onSelect={handleOpenProfile}>
+                    <User className="h-4 w-4" />
+                    <span>{t('navigation:header.profile', 'My Profile')}</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />
                     <span>{t('navigation:header.settings', 'Settings')}</span>

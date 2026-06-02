@@ -17,6 +17,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import WebSearchToggle from './web-search-toggle';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
@@ -174,6 +175,8 @@ function ChatView({
   isModelLoading,
   selectedTool,
   onSelectTool,
+  webSearchEnabled,
+  onToggleWebSearch,
   toolCategories,
   isToolLoading,
   selectedDatabase,
@@ -356,6 +359,8 @@ function ChatView({
                       categories={toolCategories}
                       isLoading={isToolLoading}
                     />
+
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
                   <VoiceMicButton
@@ -447,6 +452,8 @@ ChatView.propTypes = {
   isModelLoading: PropTypes.bool.isRequired,
   selectedTool: PropTypes.string.isRequired,
   onSelectTool: PropTypes.func.isRequired,
+  webSearchEnabled: PropTypes.bool,
+  onToggleWebSearch: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
   selectedDatabase: PropTypes.string.isRequired,
@@ -470,6 +477,10 @@ ChatView.propTypes = {
   isVoiceListening: PropTypes.bool,
   isVoiceSpeaking: PropTypes.bool,
   voiceTranscript: PropTypes.string,
+};
+
+ChatView.defaultProps = {
+  webSearchEnabled: false,
 };
 
 export default ChatView;

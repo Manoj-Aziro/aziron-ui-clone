@@ -49,7 +49,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -647,10 +646,11 @@ export default function Projects() {
       )}
 
       {loading || (hasProjectSearch && allProjectsLoading) ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+            <p className="text-sm text-muted-foreground">Loading projects...</p>
+          </div>
         </div>
       ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">

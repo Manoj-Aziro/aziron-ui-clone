@@ -36,6 +36,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
   } = useSelector((state) => state.kHub);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  // B8 fix: increment after each file selection so React remounts the input without
+  // re-keying on every render (which is what key={Math.random()} was doing).
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const selectedCount = selectedHubs.length;
 
@@ -56,10 +59,10 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       return;
     }
     setIsBulkDeleting(true);
+    dispatch(setSelectedHubs([]));
+    dispatch(incrementSelectionResetToken());
     try {
       await Promise.all(ids.map((id) => deleteKnowledgeHub(id)));
-      dispatch(setSelectedHubs([]));
-      dispatch(incrementSelectionResetToken());
       setConfirmOpen(false);
     } finally {
       setIsBulkDeleting(false);
@@ -100,15 +103,16 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
         <DialogHeader>
           <input
             //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-            //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+            //? B8 fix: use a stable incrementing key instead of Math.random() (which re-mounts the
+            //? input on EVERY render). The counter is bumped once after each successful file pick.
             //[[K_H_UPLOAD_INPUT| input element]]
-            key={Math.random()}
+            key={fileInputKey}
             id={K_H_UPLOAD}
             type="file"
-            accept=".csv,.txt,.pdf,.docx,.xlsx"
+            accept=".csv,.txt,.pdf,.doc,.docx,.xlsx"
             multiple
             size={MAX_FILE_SIZE_MB * MB}
-            onChange={(e) => handleInput(e, tableData, dispatch)}
+            onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
             hidden
           />
         </DialogHeader>
@@ -147,40 +151,41 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       <Button
         data-obj=""
         type="button"
-        variant={selectedCount > 0 ? 'destructive' : 'primary'}
+        variant={isTitleBtn && selectedCount > 0 ? 'destructive' : 'primary'}
         className="gap-2"
         onClick={handlePrimaryAction}
       >
-        {selectedCount > 0 ? <Trash2 /> : <Plus />}
+        {isTitleBtn && selectedCount > 0 ? <Trash2 /> : <Plus />}
         <span>
-          {selectedCount > 0
+          {isTitleBtn && selectedCount > 0
             ? `${t('deleteSeclected', 'Delete Selected')} (${selectedCount})`
             : t('addKnowlegeHub', 'Add Knowledge Hub')}
         </span>
       </Button>
 
       <Dialog open={mode} onOpenChange={(open) => dispatch(toggleModal(open))} className="py-3">
-        <DialogContent className="lg:max-w-3xl pt-5">
-          <DialogHeader className="px-6">
+        <DialogContent className="lg:max-w-3xl pt-5 overflow-hidden flex flex-col">
+          <DialogHeader className="px-6 shrink-0">
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-              //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+              //? B8 fix: use a stable incrementing key instead of Math.random() (which re-mounts the
+              //? input on EVERY render). The counter is bumped once after each successful file pick.
               //[[K_H_UPLOAD_INPUT| input element]]
-              key={Math.random()}
+              key={fileInputKey}
               id={K_H_UPLOAD}
               type="file"
-              accept=".csv,.txt,.pdf,.docx,.xlsx"
+              accept=".csv,.txt,.pdf,.doc,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch)}
+              onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
               hidden
             />
           </DialogHeader>
 
-          <Tabs activationMode="manual" value={tabValue}>
+          <Tabs activationMode="manual" value={tabValue} className="flex-1 min-h-0">
             {tabsList.map((tab) => (
               <TabsContent
-                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 mt-2"
+                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 mt-0"
                 key={tab.val}
                 value={tab.val}
               >

@@ -10,7 +10,7 @@ import { tabsList } from './comp/tabs-list';
 import { setTabValue } from '@/redux/slices/kHubSlice';
 import { useTranslation } from 'react-i18next';
 
-export default function KhFooter({ disabledNext = false, loading = false }) {
+export default function KhFooter({ disabledNext = false, loading = false, hideNext = false }) {
   const { isModalOpen: mode } = useSelector((state) => state.kHub);
   const dispatch = useDispatch();
   const { t } = useTranslation('knowledgeHub');
@@ -26,7 +26,7 @@ export default function KhFooter({ disabledNext = false, loading = false }) {
           </Button>
         </DialogClose>
 
-        {mode === FILE_UPLOAD_MODE.ADD && (
+        {mode === FILE_UPLOAD_MODE.ADD && !hideNext && (
           <TabsList
             className={cn(
               'bg-primary text-primary-foreground border-none rounded-md',
@@ -63,4 +63,5 @@ export default function KhFooter({ disabledNext = false, loading = false }) {
 KhFooter.propTypes = {
   value: PropTypes.oneOf(['files-list', 'form']).isRequired,
   disabledNext: PropTypes.bool,
+  hideNext: PropTypes.bool,
 };

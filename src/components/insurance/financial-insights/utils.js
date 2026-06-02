@@ -1,0 +1,140 @@
+// Utility functions for Financial Insights
+import { LOCATION_SHORT, DEPENDENT_COST_TYPES } from '../common/data';
+
+export function fmtCurrencyFull(n) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(n);
+}
+
+export function getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees }) {
+  if (filterMode === 'batch') return employees.filter((e) => e.batch === activeBatch);
+  return employees.filter((e) => {
+    const employeeDeadline = new Date(e.deadline);
+    return employeeDeadline >= fromDate && employeeDeadline <= toDate;
+  });
+}
+
+export function buildDependentCostDistribution(employees, employeeDependents = {}) {
+  const agg = Object.fromEntries(
+    DEPENDENT_COST_TYPES.map(({ key, label }) => [key, { type: label, key, count: 0, premium: 0 }])
+  );
+
+  employees
+    .filter((e) => e.cost > 0)
+    .forEach((emp) => {
+      const d = employeeDependents[emp.id] ?? {
+        spouse: 0,
+        father: 0,
+        mother: 0,
+        children: 0,
+      };
+      const slots = {
+        employee: 1,
+        spouse: d.spouse,
+        father: d.father,
+        mother: d.mother,
+        children: d.children,
+      };
+      const totalSlots = Object.values(slots).reduce((s, n) => s + n, 0);
+      if (totalSlots === 0) return;
+
+      DEPENDENT_COST_TYPES.forEach(({ key }) => {
+        if (slots[key] > 0) {
+          agg[key].count += slots[key];
+          agg[key].premium += (emp.cost / totalSlots) * slots[key];
+        }
+      });
+    });
+
+  const rows = DEPENDENT_COST_TYPES.map(({ key }) => ({
+    ...agg[key],
+    premium: Math.round(agg[key].premium),
+  }));
+
+  const totals = {
+    type: 'Total',
+    key: 'total',
+    count: rows.reduce((s, r) => s + r.count, 0),
+    premium: rows.reduce((s, r) => s + r.premium, 0),
+  };
+
+  return { rows, totals };
+}
+
+export function buildLocationCostFromEmployees(employees, locationCostData = []) {
+  const map = {};
+  employees.forEach((emp) => {
+    const loc = emp.location ?? 'Unknown';
+    if (!map[loc]) {
+      map[loc] = {
+        location: loc,
+        short: LOCATION_SHORT[loc] ?? loc.slice(0, 3).toUpperCase(),
+        employees: 0,
+        enrolled: 0,
+        cost: 0,
+        prev: 0,
+      };
+    }
+    map[loc].employees += 1;
+    if (emp.status === 'approved') {
+      map[loc].enrolled += 1;
+      map[loc].cost += emp.cost;
+    }
+  });
+  return Object.values(map)
+    .map((row) => {
+      const base = locationCostData.find((l) => l.location === row.location);
+      return { ...row, prev: base?.prev ?? (Math.round(row.cost * 0.95) || 0) };
+    })
+    .sort((a, b) => b.cost - a.cost);
+}
+
+function toSafeDateString(date) {
+  if (!date) return '';
+  if (typeof date === 'string') return date;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function buildReportScope(
+  reportId,
+  { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
+) {
+  const fromStr = toSafeDateString(fromDate);
+  const toStr = toSafeDateString(toDate);
+
+  if (reportId === 'batch') {
+    if (filterMode === 'batch' && batch) {
+      return {
+        subtitle: `${batch.label} · ${batch.dateRange}`,
+        employees: filteredCount,
+        filename: `insurance-${batch.label.toLowerCase().replace(/\s+/g, '-')}`,
+      };
+    }
+    return {
+      subtitle: `${fromStr} – ${toStr}`,
+      employees: filteredCount,
+      filename: `insurance-range-${fromStr}-${toStr}`,
+    };
+  }
+  const batchCount =
+    filterMode === 'batch'
+      ? batchConfigs.filter((b) => b.id <= activeBatch).length
+      : batchConfigs.length;
+  return {
+    subtitle:
+      filterMode === 'batch'
+        ? `Batches 1 – ${activeBatch} · Open Enrollment 2026`
+        : `${fromStr} – ${toStr}`,
+    employees: employees.length,
+    batches: batchCount,
+    filename: 'insurance-consolidated-2026',
+  };
+}
