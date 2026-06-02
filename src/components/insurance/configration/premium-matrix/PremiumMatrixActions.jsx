@@ -6,8 +6,6 @@ export default function PremiumMatrixActions({
   dirty,
   savedFlash,
   addBandMode,
-  _coverageColumns,
-  _ageBands,
   saveDisabled,
   onEdit,
   onCancel,
@@ -27,6 +25,7 @@ export default function PremiumMatrixActions({
           >
             <Upload size={13} aria-hidden /> Import spreadsheet
           </button>
+
           <button
             type="button"
             onClick={onManageCoverages}
@@ -34,6 +33,7 @@ export default function PremiumMatrixActions({
           >
             Edit sum insured
           </button>
+
           <button
             type="button"
             onClick={onAddBand}
