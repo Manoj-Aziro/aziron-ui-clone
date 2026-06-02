@@ -27,9 +27,9 @@ pipeline {
         )
         string(
             name: 'ENVIRONMENT', 
-            defaultValue: 'qa', 
+            defaultValue: 'dev', 
             trim: true, 
-            description: 'Target environment (qa, stg, prd)'
+            description: 'Target environment (dev, qa, stg)'
         )
     }
     
