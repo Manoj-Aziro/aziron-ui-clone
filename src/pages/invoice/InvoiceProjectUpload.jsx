@@ -82,20 +82,21 @@ export default function InvoiceProjectUpload() {
   const [isUploading, setIsUploading] = useState(false);
   const [deletingIds, setDeletingIds] = useState(new Set());
   const fileInputRef = useRef(null);
+  const autoConfirmRef = useRef(new Set());
 
   const activeUpload = uploads[activeIndex];
   const canPrev = activeIndex > 0;
   const canNext = activeIndex < uploads.length - 1;
-  // Unconfirmed: uploaded but user hasn't reviewed extraction yet
+  // Docs still being extracted (not yet in a terminal state)
   const pendingUploadCount = uploads.filter(
-    (u) => savedDocIds.has(u.id) && !confirmedIds.has(u.id) && !u.uploadError
+    (u) => savedDocIds.has(u.id) && !['completed', 'failed'].includes(u.extractionStatus) && !u.uploadError
   ).length;
-  // All uploaded docs are confirmed (or failed) — safe to leave
-  const allConfirmed =
+  // All uploads have reached a terminal state — safe to leave
+  const allDone =
     uploads.length > 0 &&
     uploads.every(
       (u) =>
-        confirmedIds.has(u.id) ||
+        u.extractionStatus === 'completed' ||
         u.uploadError ||
         u.extractionStatus === 'failed'
     );
@@ -261,6 +262,42 @@ export default function InvoiceProjectUpload() {
     }
     return () => window.clearInterval(pollRef.current);
   }, [uploads, pollExtractionStatus]);
+
+  // Auto-confirm when extraction completes — saves extracted metadata to the server silently
+  useEffect(() => {
+    uploads.forEach((upload) => {
+      if (
+        upload.extractionStatus === 'completed' &&
+        upload.savedDocId &&
+        !confirmedIds.has(upload.id) &&
+        !autoConfirmRef.current.has(upload.id)
+      ) {
+        autoConfirmRef.current.add(upload.id);
+        (async () => {
+          try {
+            const token = await getValidAccessToken();
+            const baseUrl = getBackendBaseUrl();
+            const res = await fetch(
+              `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/confirm`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ metadata: upload.extractedMetadata ?? {} }),
+              }
+            );
+            if (res.ok) {
+              setConfirmedIds((prev) => new Set([...prev, upload.id]));
+            } else {
+              autoConfirmRef.current.delete(upload.id);
+            }
+          } catch {
+            autoConfirmRef.current.delete(upload.id);
+          }
+        })();
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploads, confirmedIds, projectId]);
 
   if (isLoadingProject) {
     return (
@@ -460,56 +497,43 @@ export default function InvoiceProjectUpload() {
     navigate(`/invoice-projects/${project.id}`);
   }
 
-  async function handleConfirmDocument(upload) {
-    if (!upload.savedDocId) {
-      toast.error('Document not yet saved to server.');
+  async function handleSaveEdits(upload) {
+    if (!upload.savedDocId) return;
+    if (editMetadataMap[upload.id] === undefined) return;
+
+    let metadata;
+    try {
+      metadata = JSON.parse(editMetadataMap[upload.id]);
+    } catch {
+      toast.error('Invalid JSON — please fix the metadata before saving.');
       return;
     }
+
     setConfirmingIds((prev) => new Set([...prev, upload.id]));
     try {
       const token = await getValidAccessToken();
       const baseUrl = getBackendBaseUrl();
-
-      // Resolve metadata: use edited JSON if present, otherwise original extracted metadata.
-      let metadata = upload.extractedMetadata ?? {};
-      if (editMetadataMap[upload.id] !== undefined) {
-        try {
-          metadata = JSON.parse(editMetadataMap[upload.id]);
-        } catch {
-          toast.error('Invalid JSON — please fix the metadata before confirming.');
-          return;
-        }
-      }
-
       const res = await fetch(
         `${baseUrl}/api/v1/ar/projects/${projectId}/documents/${upload.savedDocId}/confirm`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ metadata }),
         }
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `Confirm failed (${res.status})`);
+        throw new Error(body.error ?? `Save failed (${res.status})`);
       }
 
-      // Sync updated metadata back into upload state so the viewer reflects edits.
-      if (editMetadataMap[upload.id] !== undefined) {
-        const parsed = JSON.parse(editMetadataMap[upload.id]);
-        setUploads((prev) =>
-          prev.map((u) => (u.id === upload.id ? { ...u, extractedMetadata: parsed } : u))
-        );
-      }
-
-      setConfirmedIds((prev) => new Set([...prev, upload.id]));
+      // Sync edited metadata back so the viewer reflects changes.
+      setUploads((prev) =>
+        prev.map((u) => (u.id === upload.id ? { ...u, extractedMetadata: metadata } : u))
+      );
       setEditModeIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
-      toast.success('Document confirmed and saved.');
+      toast.success('Changes saved.');
     } catch (err) {
-      toast.error(err.message ?? 'Failed to confirm document');
+      toast.error(err.message ?? 'Failed to save changes');
     } finally {
       setConfirmingIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
     }
@@ -783,7 +807,7 @@ export default function InvoiceProjectUpload() {
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               Select a document type and file, then click Upload. Extraction begins immediately.
-              Review the extracted fields and click <strong>Confirm document</strong> when ready.
+              Review the extracted fields, then edit or add details if needed.
             </p>
           </CardHeader>
 
@@ -823,9 +847,6 @@ export default function InvoiceProjectUpload() {
                             saved={savedDocIds.has(upload.id)}
                             uploading={savingIds.has(upload.id)}
                           />
-                          {confirmedIds.has(upload.id) && upload.extractionStatus === 'completed' && (
-                            <Check className="h-3.5 w-3.5 text-green-500" />
-                          )}
                           {upload.extractionStatus === 'completed' && savedDocIds.has(upload.id) && (
                             <button
                               type="button"
@@ -912,7 +933,6 @@ export default function InvoiceProjectUpload() {
                   }
 
                   if (status === 'completed') {
-                    const isConfirmed = confirmedIds.has(activeUpload.id);
                     const isConfirming = confirmingIds.has(activeUpload.id);
                     const inEditMode = editModeIds.has(activeUpload.id);
                     const currentJsonStr =
@@ -935,7 +955,7 @@ export default function InvoiceProjectUpload() {
                           fileInfo={fileInfo}
                           metadata={liveMetadata}
                           loading={false}
-                          editable={inEditMode && !isConfirmed}
+                          editable={inEditMode}
                           onMetadataChange={(newMetadata) =>
                             setEditMetadataMap((prev) => ({
                               ...prev,
@@ -1011,40 +1031,31 @@ export default function InvoiceProjectUpload() {
                         )}
 
                         <div className="flex items-center justify-between border-t border-border pt-2">
-                          {/* Edit toggle (hidden once confirmed) */}
-                          {!isConfirmed && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setEditModeIds((prev) => {
-                                  const s = new Set(prev);
-                                  inEditMode ? s.delete(activeUpload.id) : s.add(activeUpload.id);
-                                  return s;
-                                })
-                              }
-                            >
-                              {inEditMode ? 'Hide editor' : 'Edit / add details'}
-                            </Button>
-                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setEditModeIds((prev) => {
+                                const s = new Set(prev);
+                                inEditMode ? s.delete(activeUpload.id) : s.add(activeUpload.id);
+                                return s;
+                              })
+                            }
+                          >
+                            {inEditMode ? 'Hide editor' : 'Edit / add details'}
+                          </Button>
 
-                          {isConfirmed ? (
-                            <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-green-600 dark:text-green-400">
-                              <Check className="h-3.5 w-3.5" />
-                              Confirmed
-                            </span>
-                          ) : (
+                          {inEditMode && editMetadataMap[activeUpload.id] !== undefined && (
                             <Button
                               type="button"
                               disabled={isConfirming}
-                              onClick={() => handleConfirmDocument(activeUpload)}
-                              className="ml-auto"
+                              onClick={() => handleSaveEdits(activeUpload)}
                             >
                               {isConfirming ? (
                                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</>
                               ) : (
-                                <><Check className="mr-2 h-4 w-4" />Confirm document</>
+                                <><Check className="mr-2 h-4 w-4" />Save changes</>
                               )}
                             </Button>
                           )}
@@ -1069,12 +1080,12 @@ export default function InvoiceProjectUpload() {
           <div className="flex flex-wrap items-center gap-2">
             {uploads.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {confirmedIds.size} of {uploads.length} confirmed
+                {uploads.filter((u) => u.extractionStatus === 'completed').length} of {uploads.length} extracted
               </span>
             )}
             <Button
               type="button"
-              disabled={!allConfirmed}
+              disabled={!allDone}
               onClick={() => {
                 toast.success('All documents saved to this project.');
                 navigate(`/invoice-projects/${project.id}`, { replace: true });
@@ -1093,9 +1104,8 @@ export default function InvoiceProjectUpload() {
           <DialogHeader>
             <DialogTitle>Discard unsaved documents?</DialogTitle>
             <DialogDescription>
-              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} with
-              unreviewed extraction results. Your files are saved to the server and can be reviewed
-              later from the project page.
+              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} still being
+              processed. Your files are saved to the server and extraction will continue in the background.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
