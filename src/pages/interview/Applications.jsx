@@ -49,7 +49,9 @@ function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving })
         >
           <option value="">Select candidate...</option>
           {candidates.map((c) => (
-            <option key={c.id} value={c.id}>{c.name} ({c.email})</option>
+            <option key={c.id} value={c.id}>
+              {c.name} ({c.email})
+            </option>
           ))}
         </select>
       </div>
@@ -61,13 +63,19 @@ function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving })
           onChange={(e) => set('requisition_id', e.target.value)}
         >
           <option value="">Select requisition...</option>
-          {requisitions.filter((r) => r.status === 'open').map((r) => (
-            <option key={r.id} value={r.id}>{r.title} ({r.department || 'N/A'})</option>
-          ))}
+          {requisitions
+            .filter((r) => r.status === 'open')
+            .map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.title} ({r.department || 'N/A'})
+              </option>
+            ))}
         </select>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           onClick={() => onSave(form)}
           disabled={saving || !form.candidate_id || !form.requisition_id}
@@ -94,9 +102,15 @@ function Applications() {
     setLoading(true);
     try {
       const [appRes, candRes, reqRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 100 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 200 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 200 } }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+          params: { page: 1, limit: 100 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
+          params: { page: 1, limit: 200 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
+          params: { page: 1, limit: 200 },
+        }),
       ]);
       setApplications(appRes.data?.data || appRes.data || []);
       setCandidates(candRes.data?.data || candRes.data || []);
@@ -108,7 +122,9 @@ function Applications() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const candidateMap = Object.fromEntries(candidates.map((c) => [c.id, c]));
   const requisitionMap = Object.fromEntries(requisitions.map((r) => [r.id, r]));
@@ -155,7 +171,9 @@ function Applications() {
           <h1 className="text-3xl font-semibold text-foreground flex items-center gap-2">
             <FileText className="h-7 w-7" /> Applications
           </h1>
-          <p className="text-muted-foreground mt-1">Track candidate applications across requisitions</p>
+          <p className="text-muted-foreground mt-1">
+            Track candidate applications across requisitions
+          </p>
         </div>
         <Button onClick={() => setDialogOpen(true)}>
           <Plus className="mr-2 h-4 w-4" /> New Application
@@ -165,7 +183,12 @@ function Applications() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search by candidate or role..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Search by candidate or role..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
@@ -174,7 +197,9 @@ function Applications() {
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <option key={s} value={s}>
+              {s}
+            </option>
           ))}
         </select>
       </div>
@@ -195,7 +220,9 @@ function Applications() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
@@ -214,7 +241,9 @@ function Applications() {
                     <TableCell className="font-medium">{cand?.name || app.candidate_id}</TableCell>
                     <TableCell>{req?.title || app.requisition_id}</TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[app.status] || 'bg-gray-100 text-gray-600'}`}>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[app.status] || 'bg-gray-100 text-gray-600'}`}
+                      >
                         {app.status}
                       </span>
                     </TableCell>
@@ -228,7 +257,9 @@ function Applications() {
                         onChange={(e) => updateStatus(app.id, e.target.value)}
                       >
                         {Object.keys(STATUS_COLORS).map((s) => (
-                          <option key={s} value={s}>{s}</option>
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
                         ))}
                       </select>
                     </TableCell>

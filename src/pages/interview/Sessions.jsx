@@ -79,7 +79,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
             onChange={(e) => set('interview_type', e.target.value)}
           >
             {INTERVIEW_TYPES.map((t) => (
-              <option key={t} value={t}>{t.replace('_', ' ')}</option>
+              <option key={t} value={t}>
+                {t.replace('_', ' ')}
+              </option>
             ))}
           </select>
         </div>
@@ -92,7 +94,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
           >
             <option value="">None</option>
             {plans.map((p) => (
-              <option key={p.id} value={p.id}>{p.title}</option>
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
             ))}
           </select>
         </div>
@@ -115,7 +119,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
         />
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           onClick={() => onSave(form)}
           disabled={saving || !form.application_id || !form.scheduled_at}
@@ -145,10 +151,18 @@ function Sessions() {
     setLoading(true);
     try {
       const [sessRes, appRes, candRes, reqRes, planRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, { params: { page: 1, limit: 100 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 200 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 200 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 200 } }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, {
+          params: { page: 1, limit: 100 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+          params: { page: 1, limit: 200 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
+          params: { page: 1, limit: 200 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
+          params: { page: 1, limit: 200 },
+        }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.PLANS, { params: { page: 1, limit: 200 } }),
       ]);
       setSessions(sessRes.data?.data || sessRes.data || []);
@@ -163,7 +177,9 @@ function Sessions() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const appMap = Object.fromEntries(applications.map((a) => [a.id, a]));
   const candidateMap = Object.fromEntries(candidates.map((c) => [c.id, c]));
@@ -231,7 +247,12 @@ function Sessions() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search candidate, role, type..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input
+            className="pl-9"
+            placeholder="Search candidate, role, type..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
@@ -240,7 +261,9 @@ function Sessions() {
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((s) => (
-            <option key={s} value={s}>{s.replace('_', ' ')}</option>
+            <option key={s} value={s}>
+              {s.replace('_', ' ')}
+            </option>
           ))}
         </select>
       </div>
@@ -262,7 +285,9 @@ function Sessions() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 6 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
@@ -284,10 +309,14 @@ function Sessions() {
                     <TableCell>{req?.title || '—'}</TableCell>
                     <TableCell className="text-sm">{s.interview_type?.replace('_', ' ')}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {s.scheduled_at ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm') : '—'}
+                      {s.scheduled_at
+                        ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm')
+                        : '—'}
                     </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}
+                      >
                         {s.status?.replace('_', ' ')}
                       </span>
                     </TableCell>
@@ -298,9 +327,19 @@ function Sessions() {
                           variant="outline"
                           className="text-yellow-700 border-yellow-300"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_START(s.id), 'Session started')}
+                          onClick={() =>
+                            action(
+                              s.id,
+                              API_ENDPOINTS.INTERVIEW.SESSION_START(s.id),
+                              'Session started'
+                            )
+                          }
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Play className="h-3 w-3 mr-1" />
+                          )}
                           Start
                         </Button>
                       )}
@@ -310,9 +349,19 @@ function Sessions() {
                           variant="outline"
                           className="text-green-700 border-green-300"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE(s.id), 'Session completed')}
+                          onClick={() =>
+                            action(
+                              s.id,
+                              API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE(s.id),
+                              'Session completed'
+                            )
+                          }
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <CheckCircle className="h-3 w-3 mr-1" />
+                          )}
                           Complete
                         </Button>
                       )}
@@ -322,9 +371,19 @@ function Sessions() {
                           variant="ghost"
                           className="text-destructive"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id), 'Session cancelled')}
+                          onClick={() =>
+                            action(
+                              s.id,
+                              API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id),
+                              'Session cancelled'
+                            )
+                          }
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <XCircle className="h-3 w-3 mr-1" />
+                          )}
                           Cancel
                         </Button>
                       )}

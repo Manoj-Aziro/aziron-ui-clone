@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@/lib/react-query-shim';
 import { render } from '@testing-library/react';
 
 export function createTestQueryClient() {

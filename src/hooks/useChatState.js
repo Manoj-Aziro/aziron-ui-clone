@@ -21,9 +21,7 @@ export function useChatState(agent) {
   const agentId = agent?.id;
 
   const chatState = useSelector((state) =>
-    isFlow
-      ? state.flowChat?.chats?.[agentId]
-      : state.agentChat?.chats?.[agentId]
+    isFlow ? state.flowChat?.chats?.[agentId] : state.agentChat?.chats?.[agentId]
   );
 
   const dispatch = useDispatch();

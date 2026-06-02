@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@/lib/react-query-shim';
 import { DEP_COLORS } from '../common/data';
 import { cn } from '@/lib/utils';
 import { MetricCard } from '../common/MetricCard';

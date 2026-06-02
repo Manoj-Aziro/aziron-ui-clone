@@ -28,9 +28,7 @@ describe('use-auth access helpers', () => {
     expect(isFinanceUser({ groups: [{ name: 'AR_USER' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ code: 'ar_admin' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ slug: 'ar_user' }] })).toBe(true);
-    expect(isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(
-      false
-    );
+    expect(isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(false);
   });
 
   it('accepts stakeholder access from stakeholder groups', () => {
@@ -39,17 +37,15 @@ describe('use-auth access helpers', () => {
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital'] })).toBe(true);
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital_gs'] })).toBe(true);
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_gb_staffing'] })).toBe(true);
-    expect(
-      isStakeholdersUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })
-    ).toBe(true);
+    expect(isStakeholdersUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(
+      true
+    );
   });
 
   it('rejects non-finance users', () => {
     expect(isArAdmin({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isFinanceUser({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isArAdmin({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
-    expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(
-      false
-    );
+    expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
   });
 });

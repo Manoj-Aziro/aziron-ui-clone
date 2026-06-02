@@ -583,66 +583,66 @@ const PICKER_NODES_BY_CATEGORY = {
 
 const NODE_LABEL_TO_TYPE_MAP = {
   // Control Flow
-  'Router': 'router',
+  Router: 'router',
   'If / Else': 'if_else',
   'While Loop': 'while_loop',
-  'Join': 'join',
-  'Switch': 'switch',
-  'Break': 'break',
-  'Continue': 'continue',
-  
+  Join: 'join',
+  Switch: 'switch',
+  Break: 'break',
+  Continue: 'continue',
+
   // Execution
   'Code Block': 'code',
   'Agent Call': 'agent',
   'Script Runner': 'script_runner',
   'Function Executor': 'function_executor',
   'CLI Task': 'cli_task',
-  
+
   // Data
-  'Transform': 'transform',
-  'Filter': 'filter',
-  'Map': 'map',
-  'Aggregate': 'aggregate',
-  'Formatter': 'formatter',
-  'Parser': 'parser',
-  
+  Transform: 'transform',
+  Filter: 'filter',
+  Map: 'map',
+  Aggregate: 'aggregate',
+  Formatter: 'formatter',
+  Parser: 'parser',
+
   // Integration
   'API Call': 'api_call',
   'Polling API': 'polling_api',
-  'Webhook': 'webhook',
+  Webhook: 'webhook',
   'Database Query': 'database_query',
   'GraphQL Request': 'graphql_request',
-  
+
   // Trigger
   'Chat Trigger': 'chat_trigger',
   'Webhook Trigger': 'webhook_trigger',
-  'Cron': 'cron',
-  'Schedule': 'schedule',
-  
+  Cron: 'cron',
+  Schedule: 'schedule',
+
   // Communication
-  'Notification': 'notification',
-  'Email': 'email',
+  Notification: 'notification',
+  Email: 'email',
   'Teams Notification': 'teams_notification',
   'Microsoft Email': 'microsoft_email',
-  
+
   // Interactive
   'Human Approval': 'human_approval',
   'User Input': 'user_input',
-  
+
   // Logic
-  'Guardrails': 'guardrails',
-  'Condition': 'condition',
-  'Validator': 'validator',
+  Guardrails: 'guardrails',
+  Condition: 'condition',
+  Validator: 'validator',
   'Rule Engine': 'rule_engine',
-  
+
   // Utility
-  'Delay': 'delay',
+  Delay: 'delay',
   'Set State': 'set_state',
-  'Logger': 'logger',
+  Logger: 'logger',
   'Variable Setter': 'variable_setter',
-  'Timer': 'timer',
-  'Counter': 'counter',
-  
+  Timer: 'timer',
+  Counter: 'counter',
+
   // Advanced Data
   'Similarity Search': 'similarity_search',
   'Web Scraper': 'web_scraper',
@@ -651,23 +651,23 @@ const NODE_LABEL_TO_TYPE_MAP = {
   'Image Generation': 'image_generation',
   'AI Research': 'ai_research',
   'Data Enricher': 'data_enricher',
-  
+
   // Conversational
   'Prompt Intent Router': 'prompt_intent_router',
-  
+
   // File Handling
   'File Ingestion': 'file_ingestion',
   'Document Extractor': 'document_extractor',
-  
+
   // Storage
   'Vector Upsert': 'vector_upsert',
   'Workspace Storage': 'workspace_storage',
   'Cache Storage': 'cache_storage',
-  
+
   // Concurrency
   'Parallel Executor': 'parallel_executor',
   'Result Aggregator': 'result_aggregator',
-  
+
   // Microsoft / Bot
   'Bot Trigger': 'bot_trigger',
 };
@@ -712,8 +712,9 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
 
   const pick = (tool) => {
     // Map the tool label to the actual node type that the builder understands
-    const nodeType = NODE_LABEL_TO_TYPE_MAP[tool.label] || tool.label.toLowerCase().replace(/\s+/g, '_');
-    
+    const nodeType =
+      NODE_LABEL_TO_TYPE_MAP[tool.label] || tool.label.toLowerCase().replace(/\s+/g, '_');
+
     // Call onAdd with the node type - the hook will handle creating the node
     onAdd(nodeType, null);
   };
@@ -741,174 +742,180 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
         }}
         onClick={(e) => e.stopPropagation()}
       >
-      <style>{`@keyframes pickerIn{from{opacity:0;transform:scale(0.95) translateY(4px)}to{opacity:1;transform:scale(1) translateY(0)}}`}</style>
-      <div className="px-3 pt-3 pb-2 flex-shrink-0">
-        {selectedCategory ? (
-          <div className="flex items-center gap-2 mb-2.5">
-            <button
-              onClick={() => setSelectedCategory(null)}
-              className="flex items-center justify-center size-7 rounded-[6px] text-muted-foreground hover:bg-muted transition-colors flex-shrink-0"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="text-sm font-semibold text-foreground">{selectedCategory}</span>
-          </div>
-        ) : null}
-        <div className="flex items-center gap-2.5 border border-border rounded-[10px] px-3 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
-          <Search size={15} className="text-muted-foreground flex-shrink-0" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={selectedCategory ? `Search ${selectedCategory}...` : 'Search all nodes'}
-            className="flex-1 text-sm text-foreground placeholder:text-muted-foreground outline-none bg-transparent"
-          />
-          <button
-            onClick={
-              query
-                ? () => setQuery('')
-                : selectedCategory
-                  ? () => setSelectedCategory(null)
-                  : onClose
-            }
-          >
-            <X size={13} className="text-muted-foreground hover:text-muted-foreground" />
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {/* Show search results OR category content */}
-        {filtered ? (
-          <>
-            {filtered.length === 0 && (
-              <div className="flex flex-col items-center gap-3 py-12">
-                <Search size={24} className="text-muted-foreground" />
-                <p className="text-xs text-muted-foreground">No matches for &quot;{query}&quot;</p>
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="rounded-[6px] border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  Clear search
-                </button>
-              </div>
-            )}
-            {filtered.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <button
-                  key={tool.label}
-                  onClick={() => pick(tool)}
-                  className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
-                >
-                  <div
-                    className="size-10 rounded-[10px] flex items-center justify-center flex-shrink-0"
-                    style={{ background: tool.bg, border: '1px solid rgba(0,0,0,0.06)' }}
-                  >
-                    <Icon size={18} style={{ color: tool.iconColor }} />
-                  </div>
-                  <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                    <span className="text-sm font-medium text-foreground">{tool.label}</span>
-                    <span className="text-xs text-muted-foreground line-clamp-1">{tool.desc}</span>
-                  </div>
-                  <ChevronRight
-                    size={14}
-                    className="text-muted-foreground group-hover:text-muted-foreground flex-shrink-0"
-                  />
-                </button>
-              );
-            })}
-          </>
-        ) : selectedCategory ? (
-          <>
-            {/* Show nodes in selected category */}
-            {(PICKER_NODES_BY_CATEGORY[selectedCategory] || []).map((node) => {
-              const Icon = node.icon;
-              return (
-                <button
-                  key={node.label}
-                  onClick={() => pick(node)}
-                  className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
-                >
-                  <div
-                    className="size-10 rounded-[10px] flex items-center justify-center flex-shrink-0"
-                    style={{
-                      background: PICKER_COLORS[node.iconKey] + '15',
-                      border: '1px solid rgba(0,0,0,0.06)',
-                    }}
-                  >
-                    <Icon size={18} style={{ color: PICKER_COLORS[node.iconKey] || '#64748b' }} />
-                  </div>
-                  <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                    <span className="text-sm font-medium text-foreground">{node.label}</span>
-                    <span className="text-xs text-muted-foreground line-clamp-1">{node.desc}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </>
-        ) : (
-          <>
-            {/* Show category list */}
-            {PICKER_CATEGORIES.map((cat) => {
-              const Icon = cat.icon;
-              return (
-                <button
-                  key={cat.label}
-                  onClick={() => openCategory(cat.label)}
-                  className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[10px] hover:bg-background transition-colors text-left group"
-                >
-                  <div
-                    className="size-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
-                    style={{ background: cat.bg, border: '1px solid rgba(0,0,0,0.06)' }}
-                  >
-                    <Icon size={20} style={{ color: cat.iconColor }} />
-                  </div>
-                  <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                    <span className="text-sm font-semibold text-foreground">{cat.label}</span>
-                    <span className="text-xs text-muted-foreground line-clamp-1">{cat.desc}</span>
-                  </div>
-                  <ChevronRight
-                    size={14}
-                    className="text-muted-foreground group-hover:text-muted-foreground flex-shrink-0"
-                  />
-                </button>
-              );
-            })}
-            <div className="mt-2 mb-1.5 px-1">
-              <span className="text-sm font-semibold text-muted-foreground tracking-wider uppercase">
-                Frequently Used
-              </span>
+        <style>{`@keyframes pickerIn{from{opacity:0;transform:scale(0.95) translateY(4px)}to{opacity:1;transform:scale(1) translateY(0)}}`}</style>
+        <div className="px-3 pt-3 pb-2 flex-shrink-0">
+          {selectedCategory ? (
+            <div className="flex items-center gap-2 mb-2.5">
+              <button
+                onClick={() => setSelectedCategory(null)}
+                className="flex items-center justify-center size-7 rounded-[6px] text-muted-foreground hover:bg-muted transition-colors flex-shrink-0"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="text-sm font-semibold text-foreground">{selectedCategory}</span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PICKER_FREQUENT.map((tool) => {
+          ) : null}
+          <div className="flex items-center gap-2.5 border border-border rounded-[10px] px-3 py-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+            <Search size={15} className="text-muted-foreground flex-shrink-0" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={selectedCategory ? `Search ${selectedCategory}...` : 'Search all nodes'}
+              className="flex-1 text-sm text-foreground placeholder:text-muted-foreground outline-none bg-transparent"
+            />
+            <button
+              onClick={
+                query
+                  ? () => setQuery('')
+                  : selectedCategory
+                    ? () => setSelectedCategory(null)
+                    : onClose
+              }
+            >
+              <X size={13} className="text-muted-foreground hover:text-muted-foreground" />
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 pb-3">
+          {/* Show search results OR category content */}
+          {filtered ? (
+            <>
+              {filtered.length === 0 && (
+                <div className="flex flex-col items-center gap-3 py-12">
+                  <Search size={24} className="text-muted-foreground" />
+                  <p className="text-xs text-muted-foreground">
+                    No matches for &quot;{query}&quot;
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="rounded-[6px] border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              )}
+              {filtered.map((tool) => {
                 const Icon = tool.icon;
                 return (
                   <button
                     key={tool.label}
                     onClick={() => pick(tool)}
-                    className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-[10px] hover:bg-background border border-border hover:border-border transition-all text-left"
+                    className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
                   >
                     <div
-                      className="size-9 rounded-[8px] flex items-center justify-center flex-shrink-0"
+                      className="size-10 rounded-[10px] flex items-center justify-center flex-shrink-0"
                       style={{ background: tool.bg, border: '1px solid rgba(0,0,0,0.06)' }}
                     >
-                      <Icon size={16} style={{ color: tool.iconColor }} />
+                      <Icon size={18} style={{ color: tool.iconColor }} />
                     </div>
-                    <div className="flex flex-col gap-0 min-w-0">
-                      <span className="text-xs font-semibold text-foreground truncate">
-                        {tool.label}
+                    <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                      <span className="text-sm font-medium text-foreground">{tool.label}</span>
+                      <span className="text-xs text-muted-foreground line-clamp-1">
+                        {tool.desc}
                       </span>
-                      <span className="text-xs text-muted-foreground truncate">{tool.desc}</span>
+                    </div>
+                    <ChevronRight
+                      size={14}
+                      className="text-muted-foreground group-hover:text-muted-foreground flex-shrink-0"
+                    />
+                  </button>
+                );
+              })}
+            </>
+          ) : selectedCategory ? (
+            <>
+              {/* Show nodes in selected category */}
+              {(PICKER_NODES_BY_CATEGORY[selectedCategory] || []).map((node) => {
+                const Icon = node.icon;
+                return (
+                  <button
+                    key={node.label}
+                    onClick={() => pick(node)}
+                    className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
+                  >
+                    <div
+                      className="size-10 rounded-[10px] flex items-center justify-center flex-shrink-0"
+                      style={{
+                        background: PICKER_COLORS[node.iconKey] + '15',
+                        border: '1px solid rgba(0,0,0,0.06)',
+                      }}
+                    >
+                      <Icon size={18} style={{ color: PICKER_COLORS[node.iconKey] || '#64748b' }} />
+                    </div>
+                    <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                      <span className="text-sm font-medium text-foreground">{node.label}</span>
+                      <span className="text-xs text-muted-foreground line-clamp-1">
+                        {node.desc}
+                      </span>
                     </div>
                   </button>
                 );
               })}
-            </div>
-          </>
-        )}
+            </>
+          ) : (
+            <>
+              {/* Show category list */}
+              {PICKER_CATEGORIES.map((cat) => {
+                const Icon = cat.icon;
+                return (
+                  <button
+                    key={cat.label}
+                    onClick={() => openCategory(cat.label)}
+                    className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[10px] hover:bg-background transition-colors text-left group"
+                  >
+                    <div
+                      className="size-11 rounded-[10px] flex items-center justify-center flex-shrink-0"
+                      style={{ background: cat.bg, border: '1px solid rgba(0,0,0,0.06)' }}
+                    >
+                      <Icon size={20} style={{ color: cat.iconColor }} />
+                    </div>
+                    <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                      <span className="text-sm font-semibold text-foreground">{cat.label}</span>
+                      <span className="text-xs text-muted-foreground line-clamp-1">{cat.desc}</span>
+                    </div>
+                    <ChevronRight
+                      size={14}
+                      className="text-muted-foreground group-hover:text-muted-foreground flex-shrink-0"
+                    />
+                  </button>
+                );
+              })}
+              <div className="mt-2 mb-1.5 px-1">
+                <span className="text-sm font-semibold text-muted-foreground tracking-wider uppercase">
+                  Frequently Used
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PICKER_FREQUENT.map((tool) => {
+                  const Icon = tool.icon;
+                  return (
+                    <button
+                      key={tool.label}
+                      onClick={() => pick(tool)}
+                      className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-[10px] hover:bg-background border border-border hover:border-border transition-all text-left"
+                    >
+                      <div
+                        className="size-9 rounded-[8px] flex items-center justify-center flex-shrink-0"
+                        style={{ background: tool.bg, border: '1px solid rgba(0,0,0,0.06)' }}
+                      >
+                        <Icon size={16} style={{ color: tool.iconColor }} />
+                      </div>
+                      <div className="flex flex-col gap-0 min-w-0">
+                        <span className="text-xs font-semibold text-foreground truncate">
+                          {tool.label}
+                        </span>
+                        <span className="text-xs text-muted-foreground truncate">{tool.desc}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
       </div>
-    </div>
     </div>
   );
 }

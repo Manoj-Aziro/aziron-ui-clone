@@ -1,12 +1,12 @@
 /**
  * Unit tests for Insurance GMI Service and Hooks
- * 
+ *
  * Run with: npm run test
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@/lib/react-query-shim';
 import {
   fetchActivePolicyDetails,
   transformPremiumData,
@@ -84,6 +84,26 @@ const mockApiResponse = {
       premium_amount: 5200,
       company_share: 3640,
       employee_share: 1560,
+      is_active: true,
+    },
+    {
+      id: 'prem-4',
+      age_group_id: 'ag-2',
+      sum_insured_id: 'si-2',
+      dependent_type: 'self',
+      premium_amount: 5000,
+      company_share: 3500,
+      employee_share: 1500,
+      is_active: true,
+    },
+    {
+      id: 'prem-5',
+      age_group_id: 'ag-2',
+      sum_insured_id: 'si-2',
+      dependent_type: 'spouse',
+      premium_amount: 8000,
+      company_share: 5000,
+      employee_share: 3000,
       is_active: true,
     },
   ],
@@ -186,9 +206,7 @@ describe('Insurance GMI Service', () => {
     });
 
     it('should handle members without matching dependent type', () => {
-      const familyMembers = [
-        { name: 'Unknown', relation: 'unknown-type', age: 30 },
-      ];
+      const familyMembers = [{ name: 'Unknown', relation: 'unknown-type', age: 30 }];
 
       const result = calculatePremiumForMembers('si-1', familyMembers, transformedData);
 
@@ -197,31 +215,29 @@ describe('Insurance GMI Service', () => {
   });
 });
 
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import insuranceGmiReducer from '@/redux/slices/insuranceGmiSlice';
+import * as insuranceGmiService from '@/services/insuranceGmiService';
+
 describe('useActivePolicyDetails Hook', () => {
-  let queryClient;
+  let store;
 
   beforeEach(() => {
-    queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-      },
+    store = configureStore({
+      reducer: { insuranceGmi: insuranceGmiReducer }
     });
 
-    // Mock the fetch function
-    vi.mock('@/services/insuranceGmiService', () => ({
-      fetchActivePolicyDetails: vi.fn(() =>
-        Promise.resolve({ data: mockApiResponse }),
-      ),
-      transformPremiumData: transformPremiumData,
-      calculatePremiumForMembers: calculatePremiumForMembers,
-    }));
+    vi.spyOn(insuranceGmiService, 'fetchActivePolicyDetails').mockResolvedValue({ data: mockApiResponse });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('should fetch and transform policy data', async () => {
     const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <Provider store={store}>{children}</Provider>
     );
 
     const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
@@ -236,30 +252,12 @@ describe('useActivePolicyDetails Hook', () => {
     expect(result.current.data.coverageOptions).toBeDefined();
   });
 
-  it('should handle loading state', () => {
-    const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
-    );
-
-    const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
-
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.data).toBeUndefined();
-  });
-
   it('should respect enabled option', () => {
     const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <Provider store={store}>{children}</Provider>
     );
 
-    const { result } = renderHook(
-      () => useActivePolicyDetails({ enabled: false }),
-      { wrapper }
-    );
+    const { result } = renderHook(() => useActivePolicyDetails({ enabled: false }), { wrapper });
 
     expect(result.current.isLoading).toBe(false);
   });

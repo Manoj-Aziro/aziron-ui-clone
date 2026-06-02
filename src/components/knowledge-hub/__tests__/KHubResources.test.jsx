@@ -21,7 +21,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (_key, fallback) => fallback }),
 }));
 
-vi.mock('@tanstack/react-query', async (importOriginal) => {
+vi.mock('@/lib/react-query-shim', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,

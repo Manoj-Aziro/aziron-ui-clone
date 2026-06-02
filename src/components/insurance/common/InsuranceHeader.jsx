@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Settings } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@/lib/react-query-shim';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';

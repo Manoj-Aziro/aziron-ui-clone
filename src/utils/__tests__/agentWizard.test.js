@@ -26,7 +26,8 @@ const translate = (key, params = {}) => {
     'agent-validation:llmProviderRequired': 'Select an LLM provider.',
     'agent-validation:llmModelRequired': 'Select an LLM model.',
     'agent-validation:llmApiTokenRequired': 'Select an API token.',
-    'agent-validation:quickPromptsBothRequired': `Both label and prompt are required for quick prompt ${params.index ?? ''}`.trim(),
+    'agent-validation:quickPromptsBothRequired':
+      `Both label and prompt are required for quick prompt ${params.index ?? ''}`.trim(),
     'agent-validation:vectorDbRequired': 'Please select at least one vector database.',
   };
 
@@ -152,80 +153,107 @@ describe('agentWizard', () => {
     });
 
     it('should require API token for anthropic provider', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        llmProvider: 'anthropic',
-        llmApiToken: '',
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          llmProvider: 'anthropic',
+          llmApiToken: '',
+        },
+        translate
+      );
       expect(errors.llmApiToken).toBe('Select an API token.');
     });
 
     it('should require API token for openai provider', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        llmProvider: 'openai',
-        llmApiToken: '',
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          llmProvider: 'openai',
+          llmApiToken: '',
+        },
+        translate
+      );
       expect(errors.llmApiToken).toBe('Select an API token.');
     });
 
     it('should not require API token for non-anthropic/openai providers', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        llmProvider: 'ollama',
-        llmApiToken: '',
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          llmProvider: 'ollama',
+          llmApiToken: '',
+        },
+        translate
+      );
       expect(errors.llmApiToken).toBeUndefined();
     });
 
     it('should validate quick prompts - both fields required', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        quickPrompts: [{ label: 'Test', prompt: '' }],
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          quickPrompts: [{ label: 'Test', prompt: '' }],
+        },
+        translate
+      );
       expect(errors.quickPrompts).toContain('Both label and prompt are required');
     });
 
     it('should validate quick prompts - label required if prompt exists', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        quickPrompts: [{ label: '', prompt: 'Test prompt' }],
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          quickPrompts: [{ label: '', prompt: 'Test prompt' }],
+        },
+        translate
+      );
       expect(errors.quickPrompts).toContain('Both label and prompt are required');
     });
 
     it('should allow empty quick prompts', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        quickPrompts: [],
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          quickPrompts: [],
+        },
+        translate
+      );
       expect(errors.quickPrompts).toBeUndefined();
     });
 
     it('should allow valid quick prompts', () => {
-      const errors = validateGeneral({
-        ...validValues,
-        quickPrompts: [
-          { label: 'Test 1', prompt: 'Prompt 1' },
-          { label: 'Test 2', prompt: 'Prompt 2' },
-        ],
-      }, translate);
+      const errors = validateGeneral(
+        {
+          ...validValues,
+          quickPrompts: [
+            { label: 'Test 1', prompt: 'Prompt 1' },
+            { label: 'Test 2', prompt: 'Prompt 2' },
+          ],
+        },
+        translate
+      );
       expect(errors.quickPrompts).toBeUndefined();
     });
   });
 
   describe('validateVectorDatabase', () => {
     it('should return no errors if vector databases selected', () => {
-      const errors = validateVectorDatabase({
-        vectorDbIds: ['db-1', 'db-2'],
-      }, translate);
+      const errors = validateVectorDatabase(
+        {
+          vectorDbIds: ['db-1', 'db-2'],
+        },
+        translate
+      );
       expect(errors).toEqual({});
     });
 
     it('should return error if no databases selected', () => {
-      const errors = validateVectorDatabase({
-        vectorDbIds: [],
-      }, translate);
+      const errors = validateVectorDatabase(
+        {
+          vectorDbIds: [],
+        },
+        translate
+      );
       expect(errors.vectorDbIds).toBe('Please select at least one vector database.');
     });
 

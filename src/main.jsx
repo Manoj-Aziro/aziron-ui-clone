@@ -9,7 +9,6 @@ import {
   installChunkLoadRecoveryListeners,
   stripChunkRecoverySearchParam,
 } from '@/utils/chunkLoadRecovery';
-import { QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
@@ -17,7 +16,6 @@ import App from './App';
 import { setupTelemetry } from './config/telemetry';
 import './index.css';
 import store from './redux/store';
-import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 import { ENV_VALUE } from './constants';
 
@@ -34,14 +32,11 @@ if (typeof window !== 'undefined') {
   installChunkLoadRecoveryListeners();
 }
 
-
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }
 
-
 if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
-
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);
   });
@@ -49,27 +44,24 @@ if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Provider store={store}>
-        <ThemeProvider
-          storageKey="aziron-ui-theme"
-          themes={[
-            'light',
-            'dark',
-            'graphite',
-            'graphite-dark',
-            'orange',
-            'orange-dark',
-            'amethyst',
-            'amethyst-dark',
-          ]}
-          attribute="class"
-          // attribute="data-theme"
-        >
-          <App />
-        </ThemeProvider>
-      </Provider>
-      {/* <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" /> */}
-    </QueryClientProvider>
+    <Provider store={store}>
+      <ThemeProvider
+        storageKey="aziron-ui-theme"
+        themes={[
+          'light',
+          'dark',
+          'graphite',
+          'graphite-dark',
+          'orange',
+          'orange-dark',
+          'amethyst',
+          'amethyst-dark',
+        ]}
+        attribute="class"
+        // attribute="data-theme"
+      >
+        <App />
+      </ThemeProvider>
+    </Provider>
   </React.StrictMode>
 );

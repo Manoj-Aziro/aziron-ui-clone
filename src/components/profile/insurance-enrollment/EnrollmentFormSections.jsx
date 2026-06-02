@@ -143,7 +143,10 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
         <div>
           <p className="text-xs font-medium text-foreground">
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
-            <span className="font-normal text-muted-foreground"> - {formatBatchLabel(batchName)}</span>
+            <span className="font-normal text-muted-foreground">
+              {' '}
+              - {formatBatchLabel(batchName)}
+            </span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Complete enrollment before the deadline (end of day, your local time)
@@ -233,8 +236,9 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
-              }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${
+              isExpanded ? 'rotate-180' : ''
+            }`}
           />
         </div>
       </button>
@@ -290,7 +294,10 @@ export function SelfInsuranceSection({ selfDetails }) {
   );
 }
 
-export const normalizeRelation = (r) => String(r || '').trim().toLowerCase();
+export const normalizeRelation = (r) =>
+  String(r || '')
+    .trim()
+    .toLowerCase();
 
 export const getDisplayRelation = (relation) => {
   const normalized = normalizeRelation(relation);
@@ -478,10 +485,11 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-            ? 'border-destructive/70'
-            : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+            validationAttempted && !familyDraft.fullName.trim()
+              ? 'border-destructive/70'
+              : 'border-border'
+          }`}
         />
       </div>
 
@@ -500,10 +508,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               age: getAgeFromDob(dob),
             }));
           }}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.dob
-            ? 'border-destructive/70'
-            : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+          }`}
         />
       </div>
 
@@ -527,9 +534,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
         <section
           key={member.id}
           className={`rounded-2xl border bg-card p-5 ${
-            editingMemberId === member.id
-              ? 'border-primary/40 border-dashed'
-              : 'border-success/30'
+            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
           }`}
         >
           {editingMemberId === member.id ? (
@@ -655,8 +660,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
-              }`}
+            className={`size-4 text-muted-foreground transition-transform ${
+              showFamilyMenu ? 'rotate-180' : ''
+            }`}
             aria-hidden="true"
           />
         </button>
@@ -845,10 +851,11 @@ export function ConsentAndActions({
               {[1, 2, 3].map((step) => (
                 <div
                   key={step}
-                  className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
-                    ? 'border border-success bg-success'
-                    : 'border border-foreground/25 bg-transparent'
-                    }`}
+                  className={`h-2.5 w-8 rounded-full transition-colors ${
+                    completedSteps >= step
+                      ? 'border border-success bg-success'
+                      : 'border border-foreground/25 bg-transparent'
+                  }`}
                 />
               ))}
             </div>
@@ -871,10 +878,11 @@ export function ConsentAndActions({
               onClick={onSubmit}
               disabled={!isSubmitEnabled}
               aria-label="Submit enrollment"
-              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${isSubmitEnabled
-                ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
-                : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
-                }`}
+              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                isSubmitEnabled
+                  ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
+                  : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
+              }`}
             >
               <CircleCheck className="size-[15px]" aria-hidden="true" />
               Submit Enrollment
@@ -1016,8 +1024,9 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
-                  }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.self ? 'rotate-180' : ''
+                }`}
                 aria-hidden="true"
               />
             </div>
@@ -1049,8 +1058,9 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
-                    }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${
+                    openSections.family ? 'rotate-180' : ''
+                  }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1121,8 +1131,9 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
-                  }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.coverage ? 'rotate-180' : ''
+                }`}
                 aria-hidden="true"
               />
             </div>
@@ -1171,8 +1182,7 @@ export function StickySummary({
             </div>
             <span className="mb-0.5 text-[11px] font-medium text-primary/60">/ year</span>
           </div>
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5 h-10">
-          </div>
+          <div className="mt-2.5 border-t border-primary/10 pt-2.5 h-10"></div>
           {isCalculatingPremium ? (
             <p className="mt-1 text-[10px] text-primary/60">Calculating premium...</p>
           ) : null}

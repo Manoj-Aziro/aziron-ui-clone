@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 import { Card } from '@/components/ui/card';
 import apiClient from '@/lib/apiClient';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@/lib/react-query-shim';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
 

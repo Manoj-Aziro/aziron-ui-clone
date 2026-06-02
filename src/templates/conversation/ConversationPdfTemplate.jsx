@@ -271,7 +271,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   toolLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 4 },
-  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3, wordBreak: 'break-all' },
+  toolText: {
+    fontSize: 8,
+    color: TEXT_DARK,
+    fontFamily: 'Courier',
+    lineHeight: 1.3,
+    wordBreak: 'break-all',
+  },
   // ── Assistant block ──────────────────────────────────
   agentLabel: {
     fontSize: 7,
@@ -314,7 +320,13 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginVertical: 4,
   },
-  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
+  codeText: {
+    fontSize: 8,
+    fontFamily: 'Courier',
+    color: TEXT_DARK,
+    lineHeight: 1.3,
+    wordBreak: 'break-all',
+  },
   // ── Table ────────────────────────────────────────────
   table: {
     marginVertical: 6,
@@ -524,7 +536,10 @@ function ToolBlock({ events }) {
       typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
 
     const cleaned = stripControlChars(
-      raw.replace(/^```[\w-]*\n?/, '').replace(/\n?```$/, '').trim()
+      raw
+        .replace(/^```[\w-]*\n?/, '')
+        .replace(/\n?```$/, '')
+        .trim()
     );
 
     const display =

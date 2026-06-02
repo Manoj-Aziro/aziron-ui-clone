@@ -1,7 +1,4 @@
-import {
-  ingestCloudFiles,
-  setTabValue,
-} from '@/redux/slices/kHubSlice';
+import { ingestCloudFiles, setTabValue } from '@/redux/slices/kHubSlice';
 import {
   DEFAULT_CHUNK_OVERLAP,
   DEFAULT_CHUNK_SIZE,
@@ -68,10 +65,7 @@ export default function KhubForm() {
 
   return (
     <div>
-      <form
-        onSubmit={handleFormSubmit}
-        className="flex flex-col gap-2"
-      >
+      <form onSubmit={handleFormSubmit} className="flex flex-col gap-2">
         <Label htmlFor="k-h-name" className="block text-left">
           {t('nameLabel', 'Knowledge Hub Name')}
         </Label>

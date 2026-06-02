@@ -15,8 +15,7 @@ const mocks = vi.hoisted(() => ({
     selectAgent: vi.fn(),
     clearAgentSelection: vi.fn(),
   },
-  useSuspenseQuery: vi.fn(),
-  queryClient: { invalidateQueries: vi.fn() },
+  useSelector: vi.fn(),
   getAgents: vi.fn(),
   deleteAgent: vi.fn(),
   resolveHistorySelection: vi.fn(),
@@ -27,6 +26,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mocks.t }),
+}));
+
+vi.mock('react-redux', () => ({
+  useSelector: (selector) => selector({ agent: mocks.useSelector() }),
+  useDispatch: () => mocks.dispatch,
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -42,10 +46,7 @@ vi.mock('@/components/app-layout/useAgentSidebar', () => ({
   useAgentSidebar: () => mocks.sidebarState,
 }));
 
-vi.mock('@tanstack/react-query', () => ({
-  useSuspenseQuery: (...args) => mocks.useSuspenseQuery(...args),
-  useQueryClient: () => mocks.queryClient,
-}));
+
 
 vi.mock('@/services/apiService', () => ({
   getAgents: (...args) => mocks.getAgents(...args),
@@ -170,16 +171,16 @@ describe('Agents page', () => {
     mocks.resolveHistorySelection.mockReset();
     mocks.toastError.mockReset();
     mocks.toastSuccess.mockReset();
-    mocks.deleteAgent.mockReset();
-    mocks.queryClient.invalidateQueries.mockReset();
+    mocks.useSelector.mockReset();
     mocks.sidebarState = {
       selectedAgent: null,
       openCreateAgentDialog: vi.fn(),
       selectAgent: vi.fn(),
       clearAgentSelection: vi.fn(),
     };
-    mocks.useSuspenseQuery.mockReturnValue({
-      data: [
+    mocks.useSelector.mockReturnValue({
+      loading: false,
+      agents: [
         {
           id: '1',
           name: 'Agent One',
@@ -234,7 +235,7 @@ describe('Agents page', () => {
   });
 
   it('shows empty state when no agents are available', () => {
-    mocks.useSuspenseQuery.mockReturnValue({ data: [] });
+    mocks.useSelector.mockReturnValue({ agents: [], loading: false });
 
     render(<Agents />);
 
@@ -322,9 +323,6 @@ describe('Agents page', () => {
 
     await waitFor(() => {
       expect(mocks.deleteAgent).toHaveBeenCalledWith('1');
-      expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['agents-key'],
-      });
       expect(mocks.toastSuccess).toHaveBeenCalled();
     });
   });

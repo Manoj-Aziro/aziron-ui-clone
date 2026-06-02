@@ -241,9 +241,12 @@ export default function InvoiceProjectDetail() {
       try {
         const token = await getValidAccessToken();
         const baseUrl = getBackendBaseUrl();
-        const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(
+          `${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new Error(body.error ?? `Failed to load documents (${res.status})`);

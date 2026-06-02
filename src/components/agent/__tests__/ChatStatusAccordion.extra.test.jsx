@@ -32,9 +32,14 @@ vi.mock('../../../constants', () => ({
 }));
 
 function advanceTimersForItems(count) {
-  if (count > 0) act(() => { vi.advanceTimersByTime(150); });
+  if (count > 0)
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
   for (let i = 1; i < count; i++) {
-    act(() => { vi.advanceTimersByTime(300); });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
   }
 }
 
@@ -97,18 +102,14 @@ describe('ChatStatusAccordion - Extended Coverage', () => {
   });
 
   it('reasoning block starts collapsed when not streaming', () => {
-    render(
-      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={false} />
-    );
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={false} />);
     advanceTimersForItems(1);
 
     expect(screen.queryByText('thought')).toBeNull();
   });
 
   it('reasoning block starts expanded when streaming', () => {
-    render(
-      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />
-    );
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />);
     advanceTimersForItems(1);
 
     expect(screen.getByText('thought')).toBeInTheDocument();
@@ -128,9 +129,7 @@ describe('ChatStatusAccordion - Extended Coverage', () => {
   });
 
   it('toggles reasoning block on header button click', () => {
-    render(
-      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />
-    );
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />);
     advanceTimersForItems(1);
 
     // Initially expanded (isStreaming=true)

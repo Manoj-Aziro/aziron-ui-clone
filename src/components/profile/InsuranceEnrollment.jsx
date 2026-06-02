@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useDispatch } from 'react-redux';
+import { fetchEnrollmentPrefillData } from '@/redux/slices/insuranceGmiSlice';
 
 import {
   useActivePolicyDetails,
@@ -415,7 +416,7 @@ export default function InsuranceEnrollment({
   submittedEnrollmentId,
 }) {
   // Fetch policy data with API
-  const queryClient = useQueryClient();
+  const dispatch = useDispatch();
   const { data: policyData, isLoading } = useActivePolicyDetails();
   const { data: prefillData } = useEnrollmentPrefill();
   const draft = normalizeEnrollmentDraft(initialDraft);
@@ -602,7 +603,7 @@ export default function InsuranceEnrollment({
       setSaveDraftSuccess('');
       await saveEnrollmentDraft(payload);
       setSaveDraftSuccess('Draft saved successfully.');
-      queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
+      dispatch(fetchEnrollmentPrefillData());
     } catch {
       setSaveDraftError('Unable to save draft right now. Please try again.');
     } finally {

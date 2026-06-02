@@ -1,5 +1,6 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSelector } from 'react-redux';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
@@ -28,7 +29,7 @@ import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
 import { getAgents, deleteAgent, publishAgent, unpublishAgent } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
+import { fetchAgentsList } from '@/redux/slices/agentSlice';
 import PropTypes from 'prop-types';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Edit, Globe, GlobeLock, Plus, Trash2 } from 'lucide-react';
@@ -75,7 +76,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const createdDate = formatCreatedDate(agent.created_at);
 
   const descriptionRef = useRef(null);
-  const queryClient = useQueryClient();
+  const dispatch = useAppDispatch();
   const { clearAgentSelection } = useAgentSidebar();
 
   const loc = useLocation();
@@ -86,7 +87,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     try {
       await deleteAgent(agentId);
       if (isSelected) clearAgentSelection();
-      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+      dispatch(fetchAgentsList());
       toast.success(t('deleteSuccess', 'Agent deleted'));
     } catch (err) {
       toast.error(err?.message || t('deleteError', 'Failed to delete agent'));
@@ -101,7 +102,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     try {
       await publishAgent(agentId);
       toast.success(t('publishSuccess', 'Agent published'));
-      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+      dispatch(fetchAgentsList());
     } catch (err) {
       toast.error(err?.message || t('publishError', 'Failed to publish agent'));
       throw err;
@@ -115,7 +116,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     try {
       await unpublishAgent(agentId);
       toast.success(t('unpublishSuccess', 'Agent unpublished'));
-      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+      dispatch(fetchAgentsList());
     } catch (err) {
       toast.error(err?.message || t('unpublishError', 'Failed to unpublish agent'));
       throw err;
@@ -354,22 +355,23 @@ function AgentsGrid() {
   const { t } = useTranslation('agents');
   const { selectedAgent, openCreateAgentDialog, selectAgent } = useAgentSidebar();
 
-  const { data: agents } = useSuspenseQuery({
-    queryKey: [AGNTS_KEY],
-    queryFn: async ({ signal }) => {
-      const { data } = await getAgents(signal);
+  const dispatch = useAppDispatch();
+  const { agents, loading } = useSelector((state) => state.agent);
 
-      return Array.isArray(data) ? data : [];
-    },
-    staleTime: 10 * 60 * 1000, // 10 minutes
-  });
+  useEffect(() => {
+    dispatch(fetchAgentsList());
+  }, [dispatch]);
+
+  if (loading && !agents?.length) {
+    return <AgentsSkeleton />;
+  }
 
   return (
     <>
-      {!!agents.length && (
+      {agents?.length > 0 && (
         <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
           {agents
-            ?.filter((agent) => agent.isFlow === false)
+            .filter((agent) => agent.isFlow === false)
             .map((agent) => (
               <AgentCard
                 key={agent.id}
@@ -381,7 +383,7 @@ function AgentsGrid() {
         </div>
       )}
 
-      {!agents.length && (
+      {agents?.length === 0 && !loading && (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -508,12 +510,7 @@ export default function Agents() {
             </div>
           </header>
 
-          <SuspenseWithErrBry
-            fallback={<AgentsSkeleton />}
-            errorFallback={({ error }) => <ErrorFallback error={error} />}
-          >
-            <AgentsGrid />
-          </SuspenseWithErrBry>
+          <AgentsGrid />
         </section>
       </ResizableLayout.LeftPanel>
 

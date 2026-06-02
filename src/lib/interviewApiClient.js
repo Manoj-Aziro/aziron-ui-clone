@@ -2,8 +2,7 @@ import axios from 'axios';
 
 import { selectAuthToken } from '@/hooks/use-auth';
 
-const INTERVIEW_API_BASE_URL =
-  import.meta.env?.VITE_INTERVIEW_API_URL || 'http://localhost:8085';
+const INTERVIEW_API_BASE_URL = import.meta.env?.VITE_INTERVIEW_API_URL || 'http://localhost:8085';
 
 let _store = null;
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@/lib/react-query-shim';
 import { Building2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import {

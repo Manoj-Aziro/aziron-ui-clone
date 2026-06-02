@@ -59,7 +59,13 @@ export default function KhConnectionsList() {
                 className="flex items-center gap-3 w-full h-fit p-3 text-left justify-start"
                 onClick={() => handleSelect(conn)}
               >
-                <img src={oneDriveIcon} alt="OneDrive" width={34} height={32} className="shrink-0" />
+                <img
+                  src={oneDriveIcon}
+                  alt="OneDrive"
+                  width={34}
+                  height={32}
+                  className="shrink-0"
+                />
                 <Flex className="flex-col items-start flex-1 min-w-0">
                   <span className="font-medium text-sm truncate w-full">
                     {conn.account_email || 'OneDrive'} connection
@@ -74,10 +80,21 @@ export default function KhConnectionsList() {
           </Flex>
 
           <Flex className="items-center gap-2 mt-1">
-            <Button type="button" variant="az-secondary" className="w-fit" onClick={handleAddConnection}>
+            <Button
+              type="button"
+              variant="az-secondary"
+              className="w-fit"
+              onClick={handleAddConnection}
+            >
               + Add Another Connection
             </Button>
-            <Button type="button" variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={handleRefresh}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-xs text-muted-foreground"
+              onClick={handleRefresh}
+            >
               Refresh
             </Button>
           </Flex>

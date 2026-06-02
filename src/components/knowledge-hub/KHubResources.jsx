@@ -11,7 +11,7 @@ import {
   setViewerFile,
 } from '@/redux/slices/kHubSlice';
 import { getVectorDatabases } from '@/services/apiService';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@/lib/react-query-shim';
 import {
   flexRender,
   getCoreRowModel,
@@ -19,7 +19,16 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ChevronDown, ChevronRight, Edit, ExternalLink, File, Loader2, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Edit,
+  ExternalLink,
+  File,
+  Loader2,
+  MoreHorizontal,
+  Trash2,
+} from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -162,8 +171,8 @@ function HubProgressBadge({ hubId }) {
         hasActive
           ? 'bg-yellow-100 text-yellow-700'
           : hasFailed
-          ? 'bg-red-100 text-red-700'
-          : 'bg-green-100 text-green-700'
+            ? 'bg-red-100 text-red-700'
+            : 'bg-green-100 text-green-700'
       )}
     >
       {hasActive && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
@@ -405,10 +414,7 @@ export default function KHubResources() {
                     const isExpanded = expandedHubId === hub.id;
                     return (
                       <React.Fragment key={row.id}>
-                        <TableRow
-                          key={row.id}
-                          style={{ display: 'flex', width: '100%' }}
-                        >
+                        <TableRow key={row.id} style={{ display: 'flex', width: '100%' }}>
                           {row.getVisibleCells().map((cell) => (
                             <TableCell
                               key={cell.id}
@@ -435,7 +441,6 @@ export default function KHubResources() {
           </div>
         </div>
       </div>
-
     </>
   );
 }

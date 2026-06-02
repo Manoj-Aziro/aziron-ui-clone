@@ -32,7 +32,7 @@ export default defineConfig({
       statements: 80,
     },
     include: ['**/*.test.{js,jsx,ts,tsx}', '**/*.spec.{js,jsx,ts,tsx}'],
-    exclude: ['node_modules', 'dist', 'build', '.git'],
+    exclude: ['node_modules', 'dist', 'build', '.git', 'e2e/**'],
   },
   resolve: {
     alias: {

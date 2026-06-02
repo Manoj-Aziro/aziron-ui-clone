@@ -89,11 +89,51 @@ const TIMELINE_STEPS = [
 ];
 
 const BATCH_EMPLOYEES = [
-  { id: 1, name: 'Carla Ruiz',     department: 'Finance',      plan: 'Couple',     submitted: 'May 3',  status: 'Under Clarification', estCost: '$610' },
-  { id: 2, name: 'David Chen',     department: 'HR',           plan: 'Individual', submitted: 'May 7',  status: 'Submitted',           estCost: '$340' },
-  { id: 3, name: 'Iris Nakamura',  department: 'Engineering',  plan: 'Individual', submitted: 'May 10', status: 'Submitted',           estCost: '$340' },
-  { id: 4, name: 'Nathan Torres',  department: 'Sales',        plan: 'Couple',     submitted: 'May 5',  status: 'Under Clarification', estCost: '$610' },
-  { id: 5, name: 'Olivia Nguyen',  department: 'Legal',        plan: 'Individual', submitted: 'May 9',  status: 'Submitted',           estCost: '$340' },
+  {
+    id: 1,
+    name: 'Carla Ruiz',
+    department: 'Finance',
+    plan: 'Couple',
+    submitted: 'May 3',
+    status: 'Under Clarification',
+    estCost: '$610',
+  },
+  {
+    id: 2,
+    name: 'David Chen',
+    department: 'HR',
+    plan: 'Individual',
+    submitted: 'May 7',
+    status: 'Submitted',
+    estCost: '$340',
+  },
+  {
+    id: 3,
+    name: 'Iris Nakamura',
+    department: 'Engineering',
+    plan: 'Individual',
+    submitted: 'May 10',
+    status: 'Submitted',
+    estCost: '$340',
+  },
+  {
+    id: 4,
+    name: 'Nathan Torres',
+    department: 'Sales',
+    plan: 'Couple',
+    submitted: 'May 5',
+    status: 'Under Clarification',
+    estCost: '$610',
+  },
+  {
+    id: 5,
+    name: 'Olivia Nguyen',
+    department: 'Legal',
+    plan: 'Individual',
+    submitted: 'May 9',
+    status: 'Submitted',
+    estCost: '$340',
+  },
 ];
 
 export default function InsuranceCycleMetricsSection() {

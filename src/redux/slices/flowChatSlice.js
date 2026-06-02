@@ -795,7 +795,7 @@ const flowChatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
       if (existingIdx !== -1) {
         const existing = flowState.messages[existingIdx];
@@ -804,9 +804,7 @@ const flowChatSlice = createSlice({
         // Live-emitted panels are the truth for ordering and content; the final
         // payload typically carries the same set but may include additional keys.
         const mergedPanels =
-          Array.isArray(livePanels) && livePanels.length
-            ? livePanels
-            : finalPanels;
+          Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
         flowState.messages[existingIdx] = {
           ...existing,
           metadata: {
@@ -854,7 +852,7 @@ const flowChatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
 
       if (idx === -1) {

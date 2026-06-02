@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient } from '@/lib/react-query-shim';
 
 export const queryClient = new QueryClient({
   defaultOptions: {

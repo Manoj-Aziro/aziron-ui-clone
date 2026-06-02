@@ -382,7 +382,6 @@ describe('MessageActionBar', () => {
 
       expect(container.querySelector('button')).toBeInTheDocument();
     });
-
   });
 
   describe('Popover menu (3-dot menu)', () => {

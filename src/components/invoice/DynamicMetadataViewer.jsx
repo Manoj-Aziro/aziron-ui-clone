@@ -1,6 +1,18 @@
 import React, { useMemo, useContext, useState, createContext } from 'react';
 import { createRenderer } from '@json-render/react';
-import { FileText, Calendar, Building2, DollarSign, Shield, Users, Layers, FileCheck, Pencil, Check, X } from 'lucide-react';
+import {
+  FileText,
+  Calendar,
+  Building2,
+  DollarSign,
+  Shield,
+  Users,
+  Layers,
+  FileCheck,
+  Pencil,
+  Check,
+  X,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Context that FactRowImpl consumes to support inline editing.
@@ -38,22 +50,36 @@ function formatScalar(key, value) {
 
   // Array inside a scalar context → comma-join
   if (Array.isArray(value)) {
-    return value.filter((v) => v !== null && v !== undefined).map(String).join(', ') || '—';
+    return (
+      value
+        .filter((v) => v !== null && v !== undefined)
+        .map(String)
+        .join(', ') || '—'
+    );
   }
 
   const str = String(value);
 
   if (DATE_RE.test(str)) {
     try {
-      return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-        .format(new Date(str));
-    } catch { return str; }
+      return new Intl.DateTimeFormat('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(str));
+    } catch {
+      return str;
+    }
   }
 
   if (typeof value === 'number') {
     if (PERCENT_KEYS.test(key)) return `${value}%`;
     if (CURRENCY_KEYS.test(key)) {
-      return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 0,
+      }).format(value);
     }
     return new Intl.NumberFormat('en-IN').format(value);
   }
@@ -70,13 +96,32 @@ function toTitle(key) {
 // ─── Section icon map ─────────────────────────────────────────────────────────
 
 const SECTION_ICONS = {
-  parties: Building2, party: Building2, client: Building2, vendor: Building2,
-  contact: Users, contacts: Users, signatories: Users, signatory: Users, team: Users,
-  financial: DollarSign, finance: DollarSign, payment: DollarSign, pricing: DollarSign,
-  dates: Calendar, timeline: Calendar, schedule: Calendar,
-  legal: Shield, termination: Shield, compliance: Shield, governing: Shield,
-  scope: Layers, deliverables: Layers, engagement: Layers, objectives: Layers,
-  document: FileCheck, identity: FileCheck,
+  parties: Building2,
+  party: Building2,
+  client: Building2,
+  vendor: Building2,
+  contact: Users,
+  contacts: Users,
+  signatories: Users,
+  signatory: Users,
+  team: Users,
+  financial: DollarSign,
+  finance: DollarSign,
+  payment: DollarSign,
+  pricing: DollarSign,
+  dates: Calendar,
+  timeline: Calendar,
+  schedule: Calendar,
+  legal: Shield,
+  termination: Shield,
+  compliance: Shield,
+  governing: Shield,
+  scope: Layers,
+  deliverables: Layers,
+  engagement: Layers,
+  objectives: Layers,
+  document: FileCheck,
+  identity: FileCheck,
 };
 
 function getSectionIcon(key) {
@@ -103,7 +148,11 @@ function processValue(key, value, elements, path = []) {
     // All primitives → tag list
     if (value.every((v) => typeof v !== 'object' || v === null)) {
       const id = nextId('tags');
-      elements[id] = { type: 'LabeledTagList', props: { label: toTitle(key), tags: value.map(String) }, children: [] };
+      elements[id] = {
+        type: 'LabeledTagList',
+        props: { label: toTitle(key), tags: value.map(String) },
+        children: [],
+      };
       return [id];
     }
 
@@ -113,8 +162,13 @@ function processValue(key, value, elements, path = []) {
       const id = nextId('table');
       elements[id] = {
         type: 'LabeledDataTable',
-        props: { label: toTitle(key), columns: allCols, rows: value.map((row) =>
-          Object.fromEntries(allCols.map((c) => [c, formatScalar(c, row[c] ?? '')]))) },
+        props: {
+          label: toTitle(key),
+          columns: allCols,
+          rows: value.map((row) =>
+            Object.fromEntries(allCols.map((c) => [c, formatScalar(c, row[c] ?? '')]))
+          ),
+        },
         children: [],
       };
       return [id];
@@ -122,7 +176,11 @@ function processValue(key, value, elements, path = []) {
 
     // Mixed → tag list (stringify everything)
     const id = nextId('tags');
-    elements[id] = { type: 'LabeledTagList', props: { label: toTitle(key), tags: value.map(String) }, children: [] };
+    elements[id] = {
+      type: 'LabeledTagList',
+      props: { label: toTitle(key), tags: value.map(String) },
+      children: [],
+    };
     return [id];
   }
 
@@ -193,7 +251,16 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FileInfoStripImpl({ docType, version, fileName, fileSize, status, id, collectionId, createdAt }) {
+function FileInfoStripImpl({
+  docType,
+  version,
+  fileName,
+  fileSize,
+  status,
+  id,
+  collectionId,
+  createdAt,
+}) {
   const statusColors = {
     completed: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
     extracting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
@@ -207,17 +274,31 @@ function FileInfoStripImpl({ docType, version, fileName, fileSize, status, id, c
         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
         <span className="font-semibold text-sm text-foreground">{docType}</span>
         {version && <span className="text-xs text-muted-foreground">v{version}</span>}
-        <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', statusColors[status] ?? statusColors.pending)}>
+        <span
+          className={cn(
+            'text-xs font-medium px-2 py-0.5 rounded-full',
+            statusColors[status] ?? statusColors.pending
+          )}
+        >
           {status}
         </span>
-        <span className="text-xs text-muted-foreground truncate max-w-[260px]" title={fileName}>{fileName}</span>
+        <span className="text-xs text-muted-foreground truncate max-w-[260px]" title={fileName}>
+          {fileName}
+        </span>
         {fileSize && <span className="text-xs text-muted-foreground">{formatBytes(fileSize)}</span>}
       </div>
       {(id || collectionId) && (
         <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1.5 text-[10px] text-muted-foreground font-mono">
           {id && <span>doc: {id.slice(0, 8)}…</span>}
           {collectionId && <span>kb: {collectionId.slice(0, 8)}…</span>}
-          {createdAt && <span>{new Date(createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+          {createdAt && (
+            <span>
+              {new Date(createdAt).toLocaleString('en-IN', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -232,7 +313,9 @@ function SectionCardImpl({ title, sectionKey, children }) {
     <div className="mb-3 rounded-lg border border-border overflow-hidden">
       <div className="flex items-center gap-2 px-4 py-2 bg-muted/30 border-b border-border">
         {iconEl}
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h3>
       </div>
       <div className="px-4 py-3 space-y-1.5">{children}</div>
     </div>
@@ -243,7 +326,9 @@ function NestedCardImpl({ title, children }) {
   return (
     <div className="ml-1 mt-1 mb-1 rounded border border-border/60 overflow-hidden">
       <div className="px-3 py-1 bg-muted/20 border-b border-border/60">
-        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">{title}</span>
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+          {title}
+        </span>
       </div>
       <div className="px-3 py-2 space-y-1">{children}</div>
     </div>
@@ -352,7 +437,10 @@ function LabeledTagListImpl({ label, tags }) {
       <span className="text-xs text-muted-foreground">{label}</span>
       <div className="flex flex-wrap gap-1">
         {(tags ?? []).map((tag, i) => (
-          <span key={i} className="px-2 py-0.5 text-xs rounded-full bg-primary/10 text-primary border border-primary/20 leading-tight">
+          <span
+            key={i}
+            className="px-2 py-0.5 text-xs rounded-full bg-primary/10 text-primary border border-primary/20 leading-tight"
+          >
             {tag}
           </span>
         ))}
@@ -370,7 +458,10 @@ function LabeledDataTableImpl({ label, columns, rows }) {
           <thead className="bg-muted/30">
             <tr>
               {(columns ?? []).map((col) => (
-                <th key={col} className="text-left py-1.5 px-3 font-medium text-muted-foreground capitalize whitespace-nowrap">
+                <th
+                  key={col}
+                  className="text-left py-1.5 px-3 font-medium text-muted-foreground capitalize whitespace-nowrap"
+                >
                   {col.replace(/_/g, ' ')}
                 </th>
               ))}
@@ -380,7 +471,11 @@ function LabeledDataTableImpl({ label, columns, rows }) {
             {(rows ?? []).map((row, i) => (
               <tr key={i} className="border-t border-border hover:bg-muted/20">
                 {(columns ?? []).map((col) => (
-                  <td key={col} className="py-1.5 px-3 text-foreground max-w-[200px] truncate" title={String(row[col] ?? '')}>
+                  <td
+                    key={col}
+                    className="py-1.5 px-3 text-foreground max-w-[200px] truncate"
+                    title={String(row[col] ?? '')}
+                  >
                     {String(row[col] ?? '')}
                   </td>
                 ))}
@@ -395,7 +490,6 @@ function LabeledDataTableImpl({ label, columns, rows }) {
 
 // ─── json-render renderer ─────────────────────────────────────────────────────
 
-// eslint-disable-next-line react-refresh/only-export-components
 const MetadataRenderer = createRenderer(
   // catalog arg is unused internally by createRenderer — components map is the registry
   {},
@@ -418,9 +512,15 @@ const MetadataRenderer = createRenderer(
         rawValue={element.props.rawValue}
       />
     ),
-    LabeledTagList: ({ element }) => <LabeledTagListImpl label={element.props.label} tags={element.props.tags} />,
+    LabeledTagList: ({ element }) => (
+      <LabeledTagListImpl label={element.props.label} tags={element.props.tags} />
+    ),
     LabeledDataTable: ({ element }) => (
-      <LabeledDataTableImpl label={element.props.label} columns={element.props.columns} rows={element.props.rows} />
+      <LabeledDataTableImpl
+        label={element.props.label}
+        columns={element.props.columns}
+        rows={element.props.rows}
+      />
     ),
   }
 );
@@ -435,7 +535,10 @@ function SkeletonCard({ rows = 3 }) {
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex gap-3">
             <div className="h-3 w-28 rounded bg-muted" />
-            <div className="h-3 flex-1 rounded bg-muted/60" style={{ maxWidth: `${60 + (i * 13) % 30}%` }} />
+            <div
+              className="h-3 flex-1 rounded bg-muted/60"
+              style={{ maxWidth: `${60 + ((i * 13) % 30)}%` }}
+            />
           </div>
         ))}
       </div>
@@ -473,7 +576,13 @@ function SkeletonFileInfo() {
  *  editable         — when true, scalar fields show a pencil icon on hover for inline editing
  *  onMetadataChange — (newMetadata: object) => void — called on each inline field edit
  */
-export default function DynamicMetadataViewer({ fileInfo, metadata, loading, editable = false, onMetadataChange }) {
+export default function DynamicMetadataViewer({
+  fileInfo,
+  metadata,
+  loading,
+  editable = false,
+  onMetadataChange,
+}) {
   const spec = useMemo(() => {
     if (loading || !metadata || Object.keys(metadata).length === 0) return null;
     return buildSpec(metadata);

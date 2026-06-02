@@ -7,7 +7,9 @@ const jwtDecode = vi.fn();
 vi.mock('axios', () => ({ default: { post: (...args) => axiosPost(...args) } }));
 vi.mock('@/utils/vault-cache', () => ({ clearVaultCache: (...args) => clearVaultCache(...args) }));
 vi.mock('jwt-decode', () => ({ jwtDecode: (...args) => jwtDecode(...args) }));
-vi.mock('@/constants', () => ({ API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } } }));
+vi.mock('@/constants', () => ({
+  API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } },
+}));
 vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (path) => `https://api.local${path}` }));
 
 import reducer, {
@@ -60,7 +62,10 @@ describe('authSlice', () => {
 
     state = reducer(
       state,
-      login.fulfilled({ user: { id: 'u1' }, token: 't', refresh_token: 'r', expires_at: 'x' }, 'req')
+      login.fulfilled(
+        { user: { id: 'u1' }, token: 't', refresh_token: 'r', expires_at: 'x' },
+        'req'
+      )
     );
     expect(state.isAuthenticated).toBe(true);
     expect(state.user.id).toBe('u1');
@@ -106,14 +111,18 @@ describe('authSlice', () => {
       1,
       'https://api.local/refresh',
       { refresh_token: 'refresh' },
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer refresh' }) })
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer refresh' }),
+      })
     );
 
     expect(axiosPost).toHaveBeenNthCalledWith(
       2,
       'https://api.local/logout',
       { user_id: 'user-1' },
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer new-token' }) })
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer new-token' }),
+      })
     );
   });
 

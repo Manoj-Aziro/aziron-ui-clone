@@ -27,7 +27,9 @@ describe('pulseMessenger', () => {
     const messenger = new PulseMessenger();
 
     expect(() => messenger.init(null)).toThrow('Invalid iframe reference');
-    expect(() => messenger.init({ contentWindow: {} }, 'not a url')).toThrow('Invalid target origin');
+    expect(() => messenger.init({ contentWindow: {} }, 'not a url')).toThrow(
+      'Invalid target origin'
+    );
     expect(() => messenger.init({ contentWindow: {} }, 'https://evil.example.com')).toThrow(
       'Origin not allowed'
     );
@@ -89,8 +91,14 @@ describe('pulseMessenger', () => {
 
     await expect(errored).rejects.toThrow('boom');
 
-    const timeoutPromise = messenger.sendCommand(MESSAGE_TYPES.TERMINAL_RUN, { command: 'sleep' }, 5);
-    const timeoutAssertion = expect(timeoutPromise).rejects.toThrow('Command timeout: terminal.run');
+    const timeoutPromise = messenger.sendCommand(
+      MESSAGE_TYPES.TERMINAL_RUN,
+      { command: 'sleep' },
+      5
+    );
+    const timeoutAssertion = expect(timeoutPromise).rejects.toThrow(
+      'Command timeout: terminal.run'
+    );
     await vi.advanceTimersByTimeAsync(10);
     await timeoutAssertion;
 

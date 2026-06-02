@@ -20,6 +20,10 @@ import createAgentReducer from './slices/createAgentSlice';
 import notificationReducer from './slices/notificationSlice';
 import flowBuilderReducer from './slices/flowBuilderSlice';
 
+import pwaReducer from './slices/pwaSlice';
+import agentReducer from './slices/agentSlice';
+import insuranceGmiReducer from './slices/insuranceGmiSlice';
+
 const rootReducer = combineReducers({
   auth: authReducer,
   counter: counterReducer,
@@ -39,6 +43,9 @@ const rootReducer = combineReducers({
   createAgent: createAgentReducer,
   notifications: notificationReducer,
   flowBuilder: flowBuilderReducer,
+  pwa: pwaReducer,
+  agent: agentReducer,
+  insuranceGmi: insuranceGmiReducer,
 });
 
 export default rootReducer;

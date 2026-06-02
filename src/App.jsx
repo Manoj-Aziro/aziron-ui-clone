@@ -3,7 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser, isInterviewAdminUser } from '@/hooks/use-auth';
+import {
+  useAuth,
+  isArAdmin,
+  isFinanceUser,
+  isStakeholdersUser,
+  isInterviewAdminUser,
+} from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
@@ -212,7 +218,9 @@ function AuthCallbackRedirect() {
           if (payload?.p) {
             // App-connect OAuth — hand off to backend to exchange code + save connection
             setAppConnect(true);
-            const backendUrl = (import.meta.env?.VITE_BACKEND_BASE_URL || 'http://localhost:8080').replace(/\/+$/, '');
+            const backendUrl = (
+              import.meta.env?.VITE_BACKEND_BASE_URL || 'http://localhost:8080'
+            ).replace(/\/+$/, '');
             window.location.replace(
               `${backendUrl}/api/v1/app-connections/${payload.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
             );

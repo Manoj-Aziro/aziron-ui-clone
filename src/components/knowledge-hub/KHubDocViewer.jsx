@@ -7,15 +7,7 @@ import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { setCurrentQuery } from '@/redux/slices/agentChatSlice';
 import { renderAsync } from 'docx-preview';
 import mammoth from 'mammoth';
-import {
-  ArrowLeft,
-  Copy,
-  Download,
-  FileText,
-  Loader2,
-  Search,
-  Send,
-} from 'lucide-react';
+import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -35,7 +27,9 @@ function loadHighlights(fileId) {
   try {
     const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     return all[fileId] || [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 function saveHighlight(fileId, text) {
@@ -43,7 +37,9 @@ function saveHighlight(fileId, text) {
     const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     all[fileId] = [...(all[fileId] || []), { text, timestamp: Date.now() }];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 function getExt(fileName) {
@@ -59,7 +55,10 @@ function FullPdfViewer({ blobUrl }) {
   const containerRef = useRef(null);
 
   return (
-    <div ref={containerRef} className="overflow-y-auto h-full flex flex-col items-center py-6 gap-4 bg-muted/20 px-4">
+    <div
+      ref={containerRef}
+      className="overflow-y-auto h-full flex flex-col items-center py-6 gap-4 bg-muted/20 px-4"
+    >
       {error ? (
         <div className="text-sm text-destructive mt-8">Failed to load PDF.</div>
       ) : (
@@ -70,16 +69,17 @@ function FullPdfViewer({ blobUrl }) {
           onLoadError={() => setError(true)}
           loading={<Loader2 className="h-6 w-6 animate-spin text-muted-foreground mt-16" />}
         >
-          {numPages && Array.from({ length: numPages }, (_, i) => (
-            <div key={i + 1} className="shadow-md rounded overflow-hidden mb-4">
-              <Page
-                pageNumber={i + 1}
-                width={Math.min(containerRef.current?.clientWidth - 48 || 700, 860)}
-                renderTextLayer={true}
-                renderAnnotationLayer={true}
-              />
-            </div>
-          ))}
+          {numPages &&
+            Array.from({ length: numPages }, (_, i) => (
+              <div key={i + 1} className="shadow-md rounded overflow-hidden mb-4">
+                <Page
+                  pageNumber={i + 1}
+                  width={Math.min(containerRef.current?.clientWidth - 48 || 700, 860)}
+                  renderTextLayer={true}
+                  renderAnnotationLayer={true}
+                />
+              </div>
+            ))}
         </Document>
       )}
     </div>
@@ -103,12 +103,20 @@ function FullDocxViewer({ arrayBuffer }) {
       useBase64URL: true,
       renderHeaders: true,
       renderFooters: true,
-    }).then(() => {
-      if (!cancelled) setLoading(false);
-    }).catch((err) => {
-      if (!cancelled) { setError('Failed to render document'); console.error(err); setLoading(false); }
-    });
-    return () => { cancelled = true; };
+    })
+      .then(() => {
+        if (!cancelled) setLoading(false);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError('Failed to render document');
+          console.error(err);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [arrayBuffer]);
 
   return (
@@ -129,7 +137,8 @@ function FullDocViewer({ arrayBuffer, fileName, onDownload }) {
   useEffect(() => {
     if (!arrayBuffer) return;
     let cancelled = false;
-    mammoth.convertToHtml({ arrayBuffer })
+    mammoth
+      .convertToHtml({ arrayBuffer })
       .then(({ value: html }) => {
         if (!cancelled && containerRef.current) {
           containerRef.current.innerHTML = html;
@@ -137,9 +146,15 @@ function FullDocViewer({ arrayBuffer, fileName, onDownload }) {
         }
       })
       .catch((err) => {
-        if (!cancelled) { console.error(err); setFailed(true); setLoading(false); }
+        if (!cancelled) {
+          console.error(err);
+          setFailed(true);
+          setLoading(false);
+        }
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [arrayBuffer]);
 
   if (failed) return <UnsupportedView fileName={fileName} onDownload={onDownload} />;
@@ -173,7 +188,10 @@ function TextViewer({ text, ext }) {
 
 // ── CSV viewer ───────────────────────────────────────────────────────────────
 function CsvViewer({ text }) {
-  const rows = text.trim().split('\n').map((line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, '')));
+  const rows = text
+    .trim()
+    .split('\n')
+    .map((line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, '')));
   const headers = rows[0] || [];
   const body = rows.slice(1);
   return (
@@ -182,7 +200,12 @@ function CsvViewer({ text }) {
         <thead>
           <tr>
             {headers.map((h, i) => (
-              <th key={i} className="border border-border px-3 py-1.5 bg-muted text-left font-medium">{h}</th>
+              <th
+                key={i}
+                className="border border-border px-3 py-1.5 bg-muted text-left font-medium"
+              >
+                {h}
+              </th>
             ))}
           </tr>
         </thead>
@@ -190,7 +213,9 @@ function CsvViewer({ text }) {
           {body.map((row, ri) => (
             <tr key={ri} className="hover:bg-muted/40">
               {row.map((cell, ci) => (
-                <td key={ci} className="border border-border px-3 py-1.5">{cell}</td>
+                <td key={ci} className="border border-border px-3 py-1.5">
+                  {cell}
+                </td>
               ))}
             </tr>
           ))}
@@ -229,7 +254,11 @@ function TocPanel({ toc }) {
             key={i}
             type="button"
             className={`block text-left w-full text-xs py-1 px-2 rounded hover:bg-muted transition-colors leading-snug ${
-              item.level === 1 ? 'font-medium' : item.level === 2 ? 'pl-4 text-muted-foreground' : 'pl-6 text-muted-foreground'
+              item.level === 1
+                ? 'font-medium'
+                : item.level === 2
+                  ? 'pl-4 text-muted-foreground'
+                  : 'pl-6 text-muted-foreground'
             }`}
           >
             {item.title}
@@ -276,13 +305,17 @@ export default function KHubDocViewer() {
       }
     : null;
 
-  const streamUrl = vectorDbId && fileId
-    ? joinBackendUrl(`/api/v1/vectordb/${vectorDbId}/files/${fileId}/stream`)
-    : null;
+  const streamUrl =
+    vectorDbId && fileId
+      ? joinBackendUrl(`/api/v1/vectordb/${vectorDbId}/files/${fileId}/stream`)
+      : null;
 
   // Fetch file bytes
   useEffect(() => {
-    if (!streamUrl || !isSupported) { setLoadingFile(false); return; }
+    if (!streamUrl || !isSupported) {
+      setLoadingFile(false);
+      return;
+    }
     setLoadingFile(true);
     setLoadError(null);
 
@@ -307,7 +340,9 @@ export default function KHubDocViewer() {
         setLoadingFile(false);
       });
 
-    return () => { if (blobUrl) URL.revokeObjectURL(blobUrl); };
+    return () => {
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
   }, [streamUrl, ext, isSupported]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Text selection → floating button
@@ -319,7 +354,9 @@ export default function KHubDocViewer() {
         const rect = sel.getRangeAt(0).getBoundingClientRect();
         setSelectedText(text);
         setSelectionPos({ x: rect.left, y: rect.top - 48 });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     } else {
       setSelectedText('');
       setSelectionPos(null);
@@ -342,7 +379,13 @@ export default function KHubDocViewer() {
   const handleExplain = () => {
     setSelectionPos(null);
     if (!selectedText || !vectorDbId) return;
-    dispatch(sendAgentMessage({ agentId: vectorDbId, message: `Explain this: ${selectedText}`, agent: kbAgent }));
+    dispatch(
+      sendAgentMessage({
+        agentId: vectorDbId,
+        message: `Explain this: ${selectedText}`,
+        agent: kbAgent,
+      })
+    );
   };
 
   const handleCopy = () => {
@@ -389,13 +432,24 @@ export default function KHubDocViewer() {
     <div className="flex flex-col h-full bg-background">
       {/* Top bar */}
       <div className="flex items-center gap-3 px-4 py-2 border-b shrink-0">
-        <Button variant="ghost" size="sm" className="gap-1.5 shrink-0" onClick={() => dispatch(clearViewerFile())}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 shrink-0"
+          onClick={() => dispatch(clearViewerFile())}
+        >
           <ArrowLeft className="h-4 w-4" /> Back
         </Button>
         <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
         <span className="font-medium text-sm truncate flex-1">{fileName}</span>
         {streamUrl && (
-          <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Download" onClick={handleDownload}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            title="Download"
+            onClick={handleDownload}
+          >
             <Download className="h-4 w-4" />
           </Button>
         )}
@@ -415,7 +469,8 @@ export default function KHubDocViewer() {
               <p className="text-sm">Failed to load: {loadError}</p>
               {streamUrl && (
                 <Button variant="outline" size="sm" onClick={handleDownload}>
-                  <Download className="h-4 w-4 mr-1" />Download
+                  <Download className="h-4 w-4 mr-1" />
+                  Download
                 </Button>
               )}
             </div>
@@ -426,7 +481,11 @@ export default function KHubDocViewer() {
           ) : ext === 'docx' && arrayBuffer ? (
             <FullDocxViewer arrayBuffer={arrayBuffer} />
           ) : ext === 'doc' && arrayBuffer ? (
-            <FullDocViewer arrayBuffer={arrayBuffer} fileName={fileName} onDownload={handleDownload} />
+            <FullDocViewer
+              arrayBuffer={arrayBuffer}
+              fileName={fileName}
+              onDownload={handleDownload}
+            />
           ) : ['txt', 'md'].includes(ext) ? (
             <TextViewer text={textContent} ext={ext} />
           ) : ext === 'csv' ? (
@@ -442,16 +501,39 @@ export default function KHubDocViewer() {
               className="fixed z-50 bg-background border rounded-lg shadow-lg flex items-center gap-0.5 px-1.5 py-1"
               style={{ top: selectionPos.y, left: selectionPos.x }}
             >
-              <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 px-2" onClick={handleExplain}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs gap-1 px-2"
+                onClick={handleExplain}
+              >
                 <Search className="h-3 w-3" /> Explain
               </Button>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleHighlight} title="Highlight">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                onClick={handleHighlight}
+                title="Highlight"
+              >
                 <span className="text-xs">🖊</span>
               </Button>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleCopy} title="Copy">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                onClick={handleCopy}
+                title="Copy"
+              >
                 <Copy className="h-3 w-3" />
               </Button>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleSendToChat} title="Send to chat">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                onClick={handleSendToChat}
+                title="Send to chat"
+              >
                 <Send className="h-3 w-3" />
               </Button>
             </div>

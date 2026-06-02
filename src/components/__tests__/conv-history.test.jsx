@@ -30,7 +30,7 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/agents' }),
 }));
 
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@/lib/react-query-shim', () => ({
   useQuery: () => ({
     data: [{ id: '1', title: 'My Conversation' }],
     isLoading: false,
@@ -120,9 +120,7 @@ describe('ConvHistory', () => {
     it('renders a download button for each history item', () => {
       render(<ConvHistory />);
 
-      expect(
-        screen.getByRole('button', { name: 'Download My Conversation' })
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Download My Conversation' })).toBeInTheDocument();
     });
 
     it('calls downloadHistoryConversation with the history item on click', async () => {

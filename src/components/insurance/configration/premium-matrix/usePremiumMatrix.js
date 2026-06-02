@@ -10,7 +10,7 @@ import {
   premiumMatrixCsvTemplate,
   premiumMatrixValidationError,
 } from './utils';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@/lib/react-query-shim';
 import apiClient from '@/lib/apiClient';
 import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
 

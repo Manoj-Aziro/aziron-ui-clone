@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, Users, FileText, CalendarClock, ClipboardList, ArrowRight, Loader2 } from 'lucide-react';
+import {
+  Briefcase,
+  Users,
+  FileText,
+  CalendarClock,
+  ClipboardList,
+  ArrowRight,
+  Loader2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -41,16 +49,24 @@ function InterviewDashboard() {
     const fetchStats = async () => {
       try {
         const [reqRes, candRes, appRes, sessRes] = await Promise.all([
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, { params: { page: 1, limit: 1 } }),
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
+            params: { page: 1, limit: 1 },
+          }),
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
+            params: { page: 1, limit: 1 },
+          }),
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+            params: { page: 1, limit: 1 },
+          }),
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, {
+            params: { page: 1, limit: 1 },
+          }),
         ]);
         setStats({
-          requisitions: reqRes.data?.total ?? (reqRes.data?.data?.length ?? 0),
-          candidates: candRes.data?.total ?? (candRes.data?.data?.length ?? 0),
-          applications: appRes.data?.total ?? (appRes.data?.data?.length ?? 0),
-          sessions: sessRes.data?.total ?? (sessRes.data?.data?.length ?? 0),
+          requisitions: reqRes.data?.total ?? reqRes.data?.data?.length ?? 0,
+          candidates: candRes.data?.total ?? candRes.data?.data?.length ?? 0,
+          applications: appRes.data?.total ?? appRes.data?.data?.length ?? 0,
+          sessions: sessRes.data?.total ?? sessRes.data?.data?.length ?? 0,
         });
       } catch {
         toast.error('Failed to load dashboard stats');
@@ -105,16 +121,24 @@ function InterviewDashboard() {
         <h2 className="font-semibold text-lg">Quick Actions</h2>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
-            <Link to="/interview/requisitions"><Briefcase className="mr-2 h-4 w-4" /> View Requisitions</Link>
+            <Link to="/interview/requisitions">
+              <Briefcase className="mr-2 h-4 w-4" /> View Requisitions
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/candidates"><Users className="mr-2 h-4 w-4" /> View Candidates</Link>
+            <Link to="/interview/candidates">
+              <Users className="mr-2 h-4 w-4" /> View Candidates
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/applications"><FileText className="mr-2 h-4 w-4" /> View Applications</Link>
+            <Link to="/interview/applications">
+              <FileText className="mr-2 h-4 w-4" /> View Applications
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/sessions"><CalendarClock className="mr-2 h-4 w-4" /> View Sessions</Link>
+            <Link to="/interview/sessions">
+              <CalendarClock className="mr-2 h-4 w-4" /> View Sessions
+            </Link>
           </Button>
         </div>
       </article>

@@ -92,15 +92,13 @@ export default function Workspace() {
  */
 function EmptyWorkspaceState({ onCreateWorkspace }) {
   const { t } = useTranslation('workspace');
-  
+
   return (
     <div className="flex items-center justify-center h-full p-8">
       <Card className="max-w-md p-8 text-center">
         <Code2 className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
         <h2 className="text-xl font-semibold mb-2">{t('noWorkspaceTitle')}</h2>
-        <p className="text-muted-foreground mb-6">
-          {t('noWorkspaceDescription')}
-        </p>
+        <p className="text-muted-foreground mb-6">{t('noWorkspaceDescription')}</p>
         <Button onClick={onCreateWorkspace} size="lg">
           <Loader2 className="mr-2 h-4 w-4" />
           {t('createWorkspace')}

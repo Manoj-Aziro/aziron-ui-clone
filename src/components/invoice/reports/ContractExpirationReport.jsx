@@ -558,11 +558,7 @@ export default function ContractExpirationReport({ reportType, title, descriptio
             <Button type="button" onClick={handleApplyFilters}>
               {t('common.apply')}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleClearFilters}
-            >
+            <Button type="button" variant="outline" onClick={handleClearFilters}>
               {t('common.clear')}
             </Button>
           </>

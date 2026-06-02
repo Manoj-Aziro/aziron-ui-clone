@@ -110,7 +110,9 @@ const getCategoryConfigurations = (state) => state?.tools?.categoryConfiguration
 
 const buildToolingPayload = (categoryConfigurations = {}) => {
   const toolCategories = Object.entries(categoryConfigurations)
-    .filter(([, config]) => Array.isArray(config?.selectedToolIds) && config.selectedToolIds.length > 0)
+    .filter(
+      ([, config]) => Array.isArray(config?.selectedToolIds) && config.selectedToolIds.length > 0
+    )
     .map(([category]) => category);
   const allowedTools = uniqueStrings(
     Object.values(categoryConfigurations).flatMap((config) => config?.selectedToolIds || [])
@@ -189,9 +191,8 @@ export function validateVectorDatabase(values, t = (key) => key) {
 export function buildAgentPayload(state) {
   const { 'agent-details': agentDetails, vector } = state;
   const categoryConfigurations = getCategoryConfigurations(state);
-  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
-    categoryConfigurations
-  );
+  const { toolCategories, allowedTools, mcpToolsEnabled } =
+    buildToolingPayload(categoryConfigurations);
 
   const payload = {
     name: agentDetails.name?.trim(),
@@ -236,9 +237,8 @@ export function buildAgentUpdatePayload(state, initialState = null) {
   const initialAgentDetails = initialState?.['agent-details'] || {};
   const vector = state?.vector || {};
   const categoryConfigurations = getCategoryConfigurations(state);
-  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
-    categoryConfigurations
-  );
+  const { toolCategories, allowedTools, mcpToolsEnabled } =
+    buildToolingPayload(categoryConfigurations);
 
   const payload = {
     name: agentDetails.name?.trim() || '',

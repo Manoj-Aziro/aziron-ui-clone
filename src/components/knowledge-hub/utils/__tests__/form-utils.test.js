@@ -9,8 +9,12 @@ const checkFileExtensionsAndSize = vi.fn();
 const initDB = vi.fn();
 const storeFile = vi.fn();
 
-vi.mock('@/lib/apiClient', () => ({ default: { post: (...args) => apiPost(...args), delete: (...args) => apiDelete(...args) } }));
-vi.mock('@/lib/queryUtils', () => ({ queryClient: { invalidateQueries: (...args) => invalidateQueries(...args) } }));
+vi.mock('@/lib/apiClient', () => ({
+  default: { post: (...args) => apiPost(...args), delete: (...args) => apiDelete(...args) },
+}));
+vi.mock('@/lib/queryUtils', () => ({
+  queryClient: { invalidateQueries: (...args) => invalidateQueries(...args) },
+}));
 vi.mock('sonner', () => ({
   toast: {
     success: (...args) => toastSuccess(...args),
@@ -24,7 +28,12 @@ vi.mock('../index', () => ({
 }));
 
 import { tabsList } from '../../comp/tabs-list';
-import { setFileValidationError, setIsLoading, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
+import {
+  setFileValidationError,
+  setIsLoading,
+  setTabValue,
+  toggleModal,
+} from '@/redux/slices/kHubSlice';
 import { buildCollectionName, delCollnsNdInvalQry, handleInput, handleSubmit } from '../form-utils';
 
 describe('knowledge-hub utils/form-utils', () => {

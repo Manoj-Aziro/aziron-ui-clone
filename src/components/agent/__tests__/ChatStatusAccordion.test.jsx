@@ -34,9 +34,14 @@ vi.mock('../../../constants', () => ({
 // Advance the staggered-entrance timer one step at a time so React can flush
 // state updates between each setTimeout callback.
 function advanceTimersForItems(count) {
-  if (count > 0) act(() => { vi.advanceTimersByTime(150); });
+  if (count > 0)
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
   for (let i = 1; i < count; i++) {
-    act(() => { vi.advanceTimersByTime(300); });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
   }
 }
 
@@ -138,9 +143,7 @@ describe('ChatStatusAccordion', () => {
   });
 
   it('shows pondering working text in REASONING block while streaming', () => {
-    render(
-      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />
-    );
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />);
     // 2 rows: the step row + the pondering sentinel
     advanceTimersForItems(2);
 

@@ -80,8 +80,7 @@ const safeParseJson = (value) => {
 
   try {
     return JSON.parse(value);
-  }
-  catch {
+  } catch {
     return null;
   }
 };
@@ -518,8 +517,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(
@@ -587,8 +585,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(

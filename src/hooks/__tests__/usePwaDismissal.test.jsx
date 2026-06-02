@@ -1,8 +1,10 @@
 import { renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import React from 'react';
 
+import pwaReducer from '@/redux/slices/pwaSlice';
 import { usePwaDismissal } from '../usePwaDismissal';
 
 // Mock the pwa-idb module
@@ -19,27 +21,15 @@ vi.mock('@/lib/pwa-idb', () => ({
   handleError: vi.fn(),
 }));
 
-const createTestQueryClient = () =>
-  new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-        gcTime: 0,
-      },
-      mutations: {
-        retry: false,
-      },
-    },
-  });
+let store;
 
-let queryClient;
-
-const wrapper = ({ children }) =>
-  React.createElement(QueryClientProvider, { client: queryClient }, children);
+const wrapper = ({ children }) => React.createElement(Provider, { store }, children);
 
 describe('usePwaDismissal', () => {
   beforeEach(() => {
-    queryClient = createTestQueryClient();
+    store = configureStore({
+      reducer: { pwa: pwaReducer },
+    });
     vi.clearAllMocks();
     // Default: no dismissal state
     mockGetDismissalState.mockResolvedValue({
@@ -53,7 +43,7 @@ describe('usePwaDismissal', () => {
 
   describe('Initial state', () => {
     it('returns default state', () => {
-      mockGetDismissalState.mockImplementation(() => new Promise(() => { })); // Never resolves
+      mockGetDismissalState.mockImplementation(() => new Promise(() => {})); // Never resolves
 
       const { result } = renderHook(() => usePwaDismissal(), { wrapper });
 

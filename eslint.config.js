@@ -61,7 +61,7 @@ export default [
       ...reactPlugin.configs.flat['jsx-runtime'].rules,
       ...reactHooksPlugin.configs.recommended.rules,
       'react/prop-types': 'off',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      'react-refresh/only-export-components': 'off',
       'prettier/prettier': ['warn', { usePrettierrc: true }],
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     },

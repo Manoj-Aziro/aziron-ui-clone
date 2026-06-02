@@ -134,8 +134,7 @@ export function useFlowsPage() {
       setFlowPendingDelete(null);
       toast.success(t('deleteDialog.success', { name: deletingName }));
     } catch (deleteError) {
-      const message =
-        deleteError instanceof Error ? deleteError.message : t('deleteDialog.error');
+      const message = deleteError instanceof Error ? deleteError.message : t('deleteDialog.error');
       toast.error(message);
     } finally {
       setDeletingFlowId(null);

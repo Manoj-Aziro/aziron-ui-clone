@@ -133,7 +133,8 @@ export function FlowBuilderHeaderActions({
     const flowName = flowHeaderConfig.flowName || t('deleteDialog.defaultFlowName');
 
     if (!flowId) {
-      const errorMessage = t('deleteDialog.missingFlowId') || 'Unable to delete flow. Please try again.';
+      const errorMessage =
+        t('deleteDialog.missingFlowId') || 'Unable to delete flow. Please try again.';
       toast.error(errorMessage);
       const error = new Error(errorMessage);
       throw error;

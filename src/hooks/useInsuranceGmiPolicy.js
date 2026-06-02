@@ -1,54 +1,35 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
 import {
-  fetchActivePolicyDetails,
-  fetchEnrollmentPrefill,
-  fetchPendingEnrollmentStatus,
-  transformPremiumData,
-} from '@/services/insuranceGmiService';
+  fetchPolicyDetails,
+  fetchEnrollmentPrefillData,
+  fetchPendingStatus,
+} from '@/redux/slices/insuranceGmiSlice';
 
-/**
- * Query key for GMI policies - used for invalidation and cache management
- */
 export const GMI_POLICY_QUERY_KEY = ['gmi', 'policy', 'active-details'];
 export const GMI_ENROLLMENT_PREFILL_QUERY_KEY = ['gmi', 'enrollment', 'prefill'];
 export const GMI_PENDING_ENROLLMENT_QUERY_KEY = ['gmi', 'user', 'pending-enrollment'];
 
-/**
- * Custom hook to fetch active GMI policy details with TanStack Query
- * Handles loading, error, and caching automatically
- *
- * @param {Object} options - Query options
- * @param {boolean} options.enabled - Whether to run the query (default: true)
- * @returns {Object} Query result object
- *   - data: Transformed premium data with coverage options and premiums
- *   - isLoading: Whether data is being fetched
- *   - isError: Whether query failed
- *   - error: Error object if failed
- *   - isSuccess: Whether query succeeded
- */
 export const useActivePolicyDetails = (options = {}) => {
-  const { enabled = true, ...queryOptions } = options;
+  const { enabled = true } = options;
+  const dispatch = useDispatch();
+  const { policyDetails, isPolicyLoading, policyError } = useSelector((state) => state.insuranceGmi);
 
-  return useQuery({
-    queryKey: GMI_POLICY_QUERY_KEY,
-    queryFn: async () => {
-      const response = await fetchActivePolicyDetails();
-      // Transform raw API response to UI-friendly format
-      return transformPremiumData(response.data || response);
-    },
-    enabled,
-    staleTime: 1000 * 60 * 5, // 5 minutes
-    gcTime: 1000 * 60 * 30, // 30 minutes (formerly cacheTime)
-    retry: 2,
-    ...queryOptions,
-  });
+  useEffect(() => {
+    if (enabled && !policyDetails && !isPolicyLoading) {
+      dispatch(fetchPolicyDetails());
+    }
+  }, [enabled, policyDetails, isPolicyLoading, dispatch]);
+
+  return {
+    data: policyDetails,
+    isLoading: isPolicyLoading,
+    isError: !!policyError,
+    error: policyError,
+    isSuccess: !!policyDetails && !isPolicyLoading,
+  };
 };
 
-/**
- * Hook to get coverage options from active policy
- * @param {Object} options - Query options
- * @returns {Object} Query result with coverageOptions array
- */
 export const useCoverageOptions = (options = {}) => {
   const query = useActivePolicyDetails(options);
 
@@ -58,11 +39,6 @@ export const useCoverageOptions = (options = {}) => {
   };
 };
 
-/**
- * Hook to get age groups from active policy
- * @param {Object} options - Query options
- * @returns {Object} Query result with ageGroups array
- */
 export const useAgeGroups = (options = {}) => {
   const query = useActivePolicyDetails(options);
 
@@ -72,46 +48,42 @@ export const useAgeGroups = (options = {}) => {
   };
 };
 
-/**
- * Hook to fetch enrollment prefill data
- * @param {Object} options - Query options
- * @returns {Object} Query result with prefill response body in data
- */
 export const useEnrollmentPrefill = (options = {}) => {
-  const { enabled = true, ...queryOptions } = options;
+  const { enabled = true } = options;
+  const dispatch = useDispatch();
+  const { enrollmentPrefill, isPrefillLoading, prefillError } = useSelector((state) => state.insuranceGmi);
 
-  return useQuery({
-    queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY,
-    queryFn: async () => {
-      const response = await fetchEnrollmentPrefill();
-      return response?.data || response;
-    },
-    enabled,
-    staleTime: 1000 * 60 * 2,
-    gcTime: 1000 * 60 * 10,
-    retry: 1,
-    ...queryOptions,
-  });
+  useEffect(() => {
+    if (enabled && !enrollmentPrefill && !isPrefillLoading) {
+      dispatch(fetchEnrollmentPrefillData());
+    }
+  }, [enabled, enrollmentPrefill, isPrefillLoading, dispatch]);
+
+  return {
+    data: enrollmentPrefill,
+    isLoading: isPrefillLoading,
+    isError: !!prefillError,
+    error: prefillError,
+    isSuccess: !!enrollmentPrefill && !isPrefillLoading,
+  };
 };
 
-/**
- * Hook to fetch user pending enrollment status
- * @param {Object} options - Query options
- * @returns {Object} Query result with pending_enrollment and enrollment_id in data
- */
 export const usePendingEnrollmentStatus = (options = {}) => {
-  const { enabled = true, ...queryOptions } = options;
+  const { enabled = true } = options;
+  const dispatch = useDispatch();
+  const { pendingStatus, isPendingStatusLoading, pendingStatusError } = useSelector((state) => state.insuranceGmi);
 
-  return useQuery({
-    queryKey: GMI_PENDING_ENROLLMENT_QUERY_KEY,
-    queryFn: async () => {
-      const response = await fetchPendingEnrollmentStatus();
-      return response?.data || response;
-    },
-    enabled,
-    staleTime: 1000 * 60,
-    gcTime: 1000 * 60 * 5,
-    retry: 1,
-    ...queryOptions,
-  });
+  useEffect(() => {
+    if (enabled && !pendingStatus && !isPendingStatusLoading) {
+      dispatch(fetchPendingStatus());
+    }
+  }, [enabled, pendingStatus, isPendingStatusLoading, dispatch]);
+
+  return {
+    data: pendingStatus,
+    isLoading: isPendingStatusLoading,
+    isError: !!pendingStatusError,
+    error: pendingStatusError,
+    isSuccess: !!pendingStatus && !isPendingStatusLoading,
+  };
 };

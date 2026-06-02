@@ -1926,7 +1926,7 @@ const chatSlice = createSlice({
           (m) =>
             m?.model === 'flow-node-result' &&
             m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId
         );
         if (existingIdx === -1) {
           agentState.messages.push({
@@ -1971,16 +1971,14 @@ const chatSlice = createSlice({
           (m) =>
             m?.model === 'flow-node-result' &&
             m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId
         );
         if (existingIdx !== -1) {
           const existing = agentState.messages[existingIdx];
           const livePanels = existing?.metadata?.nodeOutput?.panels;
           const finalPanels = effectiveOutput?.panels;
           const mergedPanels =
-            Array.isArray(livePanels) && livePanels.length
-              ? livePanels
-              : finalPanels;
+            Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
           agentState.messages[existingIdx] = {
             ...existing,
             metadata: {
@@ -2346,16 +2344,14 @@ const chatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
       if (existingIdx !== -1) {
         const existing = agentState.messages[existingIdx];
         const livePanels = existing?.metadata?.nodeOutput?.panels;
         const finalPanels = nodeOutput?.panels;
         const mergedPanels =
-          Array.isArray(livePanels) && livePanels.length
-            ? livePanels
-            : finalPanels;
+          Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
         agentState.messages[existingIdx] = {
           ...existing,
           metadata: {
@@ -2398,7 +2394,7 @@ const chatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
 
       if (idx === -1) {
