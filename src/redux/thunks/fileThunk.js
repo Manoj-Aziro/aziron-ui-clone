@@ -165,12 +165,13 @@ export const uploadAgentFiles = createAsyncThunk(
           };
         }
 
-        const finalStatus = result?.status === 'uploaded' ? 'uploaded' : 'error';
+        const completedStatus = ['uploaded', 'completed'].includes(result.status);
+        const finalStatus = completedStatus ? 'uploaded' : 'error';
         agentUploadStorage.updateAgentUpload(fileId, {
           status: finalStatus,
           fileMetadataId: result.file_metadata_id,
           progress: 100,
-          error: finalStatus !== 'uploaded' ? 'Upload failed' : null,
+          error: completedStatus ? null : 'Upload failed',
           preview: entry.preview,
         });
 
@@ -179,7 +180,7 @@ export const uploadAgentFiles = createAsyncThunk(
           status: finalStatus,
           fileMetadataId: result.file_metadata_id,
           progress: 100,
-          error: finalStatus !== 'uploaded' ? 'Upload failed' : null,
+          error: completedStatus ? null : 'Upload failed',
           preview: entry.preview, // Include preview data from generation
         };
       });

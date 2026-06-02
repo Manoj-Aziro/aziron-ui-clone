@@ -24,12 +24,31 @@ function getStatusClassName(value) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceFlowCard({ flow, onFork }) {
+export function MarketplaceFlowCard({ flow, onFork, onSelect }) {
   const { t } = useTranslation('marketplace');
   const canFork = Boolean(flow?.can_fork);
 
+  const handleCardSelect = () => {
+    if (typeof onSelect === 'function') {
+      onSelect(flow);
+    }
+  };
+
+  const handleCardKeyDown = (event) => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) {
+      event.preventDefault();
+      handleCardSelect();
+    }
+  };
+
   return (
-    <article className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-cyan-500/35 hover:shadow-md">
+    <article
+      role="button"
+      tabIndex={0}
+      onClick={handleCardSelect}
+      onKeyDown={handleCardKeyDown}
+      className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-cyan-500/35 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left scale-x-0 bg-gradient-to-r from-primary/60 via-cyan-500/50 to-primary/40 transition-transform duration-200 group-hover:scale-x-100" />
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
@@ -72,6 +91,7 @@ export function MarketplaceFlowCard({ flow, onFork }) {
                     aria-label={t('card.openActions', {
                       name: flow?.name || t('card.flow').toLowerCase(),
                     })}
+                    onClick={(event) => event.stopPropagation()}
                   >
                     <MoreVertical className="size-4" aria-hidden />
                   </Button>
@@ -85,7 +105,8 @@ export function MarketplaceFlowCard({ flow, onFork }) {
                         ? 'text-foreground hover:bg-muted'
                         : 'cursor-not-allowed text-muted-foreground opacity-60'
                     )}
-                    onClick={() => {
+                    onClick={(event) => {
+                      event.stopPropagation();
                       if (canFork) {
                         onFork(flow, 'flows');
                       }
@@ -144,7 +165,8 @@ export function MarketplaceFlowCard({ flow, onFork }) {
               ? 'text-cyan-600 hover:bg-cyan-500/10 dark:text-cyan-400'
               : 'cursor-not-allowed text-muted-foreground opacity-60'
           )}
-          onClick={() => {
+          onClick={(event) => {
+            event.stopPropagation();
             if (canFork) {
               onFork(flow, 'flows');
             }
@@ -174,4 +196,5 @@ MarketplaceFlowCard.propTypes = {
     status: PropTypes.string,
   }).isRequired,
   onFork: PropTypes.func.isRequired,
+  onSelect: PropTypes.func,
 };
