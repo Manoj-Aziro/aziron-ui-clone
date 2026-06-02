@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ReactMarkdown from 'react-markdown';
@@ -25,9 +26,9 @@ import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'sonner';
 
 // ── PDF.js worker ────────────────────────────────────────────────────────────
-pdfjs.GlobalWorkerOptions.workerSrc =
-  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
-const PDF_OPTIONS = { wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/wasm/' };
+// Bundle the worker locally — avoids CSP worker-src violations in deployed environments.
+pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+const PDF_OPTIONS = { wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/` };
 
 const STORAGE_KEY = 'khub_highlights';
 
