@@ -200,12 +200,14 @@ const DEFAULT_DATA = {
     },
     {
       label: 'ADMIN',
+      adminOnly: true,
       items: [
         {
           title: 'Insurance',
           url: '/insurance/overview',
           icon: Shield,
           description: 'Manage insurance enrollment and financial insights.',
+          adminOnly: true,
         },
       ],
     },
@@ -470,6 +472,7 @@ export function SidebarLeft({ data, ...props }) {
       },
       {
         label: t('navigation:sidebar.groups.admin', 'ADMIN'),
+        adminOnly: true,
         items: [
           {
             title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
@@ -479,6 +482,7 @@ export function SidebarLeft({ data, ...props }) {
               'navigation:sidebar.items.insurance.description',
               'Manage insurance enrollment and financial insights.'
             ),
+            adminOnly: true,
           },
         ],
       },

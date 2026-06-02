@@ -3,7 +3,14 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isArAdmin, isFinanceUser, isStakeholdersUser, isInterviewAdminUser } from '@/hooks/use-auth';
+import {
+  useAuth,
+  isAdminUser,
+  isArAdmin,
+  isFinanceUser,
+  isStakeholdersUser,
+  isInterviewAdminUser,
+} from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
@@ -146,6 +153,21 @@ function RequireInterviewAdmin() {
   }
 
   if (!isInterviewAdminUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isAdminUser(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -302,8 +324,8 @@ function App() {
               </Route>
             </Route>
 
-            {/* Insurance Routes — admin configuration and read-only overview */}
-            <Route element={<RequireAuth />}>
+            {/* Insurance Routes — admin only */}
+            <Route element={<RequireAdmin />}>
               <Route path={INSURANCE}>
                 <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
                 <Route element={<InsuranceLayout />}>
