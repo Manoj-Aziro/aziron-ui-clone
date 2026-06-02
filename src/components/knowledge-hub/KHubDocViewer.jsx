@@ -6,6 +6,7 @@ import { clearViewerFile } from '@/redux/slices/kHubSlice';
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { setCurrentQuery } from '@/redux/slices/agentChatSlice';
 import { renderAsync } from 'docx-preview';
+import mammoth from 'mammoth';
 import {
   ArrowLeft,
   Copy,
@@ -115,6 +116,38 @@ function FullDocxViewer({ arrayBuffer }) {
       {loading && <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div ref={containerRef} className="docx-container max-w-[860px] mx-auto" />
+    </div>
+  );
+}
+
+// ── Legacy .doc viewer (mammoth → HTML) ──────────────────────────────────────
+function FullDocViewer({ arrayBuffer, fileName, streamUrl }) {
+  const containerRef = useRef(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!arrayBuffer) return;
+    let cancelled = false;
+    mammoth.convertToHtml({ arrayBuffer })
+      .then(({ value: html }) => {
+        if (!cancelled && containerRef.current) {
+          containerRef.current.innerHTML = html;
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) { console.error(err); setFailed(true); setLoading(false); }
+      });
+    return () => { cancelled = true; };
+  }, [arrayBuffer]);
+
+  if (failed) return <UnsupportedView fileName={fileName} streamUrl={streamUrl} />;
+
+  return (
+    <div className="overflow-y-auto h-full px-8 py-6 bg-white dark:bg-background">
+      {loading && <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />}
+      <div ref={containerRef} className="max-w-[860px] mx-auto prose prose-sm dark:prose-invert" />
     </div>
   );
 }
@@ -373,8 +406,10 @@ export default function KHubDocViewer() {
             <UnsupportedView fileName={fileName} streamUrl={streamUrl} />
           ) : ext === 'pdf' && blobUrl ? (
             <FullPdfViewer blobUrl={blobUrl} />
-          ) : ['docx', 'doc'].includes(ext) && arrayBuffer ? (
+          ) : ext === 'docx' && arrayBuffer ? (
             <FullDocxViewer arrayBuffer={arrayBuffer} />
+          ) : ext === 'doc' && arrayBuffer ? (
+            <FullDocViewer arrayBuffer={arrayBuffer} fileName={fileName} streamUrl={streamUrl} />
           ) : ['txt', 'md'].includes(ext) ? (
             <TextViewer text={textContent} ext={ext} />
           ) : ext === 'csv' ? (
