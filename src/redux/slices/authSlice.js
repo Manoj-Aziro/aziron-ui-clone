@@ -2,7 +2,7 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
-import { API_ENDPOINTS } from '@/constants';
+import { API_ENDPOINTS, THEME_STORAGE_KEY } from '@/constants';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { clearVaultCache } from '@/utils/vault-cache';
 
@@ -70,6 +70,16 @@ const shouldRefreshToken = (token, expiresAt) => {
   }
 
   return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
+};
+
+export const clearLocalStoragePreservingTheme = () => {
+  const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+
+  window.localStorage.clear();
+
+  if (savedTheme) {
+    window.localStorage.setItem(THEME_STORAGE_KEY, savedTheme);
+  }
 };
 
 const refreshAccessTokenForLogout = async ({ token, refreshToken, expiresAt }) => {
@@ -205,8 +215,8 @@ const authSlice = createSlice({
       // Clear vault cache on logout for security
       clearVaultCache();
 
-      // Clear all local storage
-      window.localStorage.clear();
+      // Clear all local storage while preserving theme preference
+      clearLocalStoragePreservingTheme();
 
       applyUnauthenticatedState(state);
     },
@@ -214,8 +224,8 @@ const authSlice = createSlice({
       // Clear vault cache on reset for security
       clearVaultCache();
 
-      // Clear all local storage
-      window.localStorage.clear();
+      // Clear all local storage while preserving theme preference
+      clearLocalStoragePreservingTheme();
 
       applyUnauthenticatedState(state);
     },

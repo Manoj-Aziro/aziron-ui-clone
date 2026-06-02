@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { THEME_STORAGE_KEY } from '@/constants';
 import {
   installChunkLoadRecoveryListeners,
   stripChunkRecoverySearchParam,
@@ -52,7 +53,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <ThemeProvider
-          storageKey="aziron-ui-theme"
+          storageKey={THEME_STORAGE_KEY}
           themes={[
             'light',
             'dark',

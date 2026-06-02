@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { THEME_STORAGE_KEY } from '@/constants';
 
 import { ThemeProvider } from '../theme-provider';
 
@@ -9,7 +10,7 @@ vi.mock('next-themes', () => ({
 
 describe('ThemeProvider', () => {
   it('does not force dark color scheme when persisted theme is not dark', () => {
-    window.localStorage.setItem('aziron-ui-theme', 'light');
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
     document.documentElement.style.colorScheme = '';
 
     render(
@@ -22,7 +23,7 @@ describe('ThemeProvider', () => {
   });
 
   it('applies dark color scheme when persisted theme is dark', () => {
-    window.localStorage.setItem('aziron-ui-theme', 'dark');
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
 
     render(
       <ThemeProvider>

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion';
 import { FlowExecutionDockContext } from './FlowExecutionDockContext';
@@ -30,24 +30,10 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
     flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
   );
 
-  // Latch: once the dock has been opened for the current flowId we keep
-  // enabled=true so that closing/re-opening the dock never re-triggers the
-  // initial fetch or clears the already-loaded history.
-  const hasBeenOpenedRef = useRef(false);
-  if (open) hasBeenOpenedRef.current = true;
-  // Reset the latch when the flow changes so a fresh fetch fires on next open.
-  const prevFlowIdRef = useRef(flowId);
-  if (prevFlowIdRef.current !== flowId) {
-    prevFlowIdRef.current = flowId;
-    hasBeenOpenedRef.current = false;
-  }
-  const fetchEnabled = hasBeenOpenedRef.current;
-
   const historyHook = useFlowExecutionHistory({
     flowId,
     nodes,
     flowExecution,
-    enabled: fetchEnabled,
     onExecutionVariablesLoaded,
   });
 
