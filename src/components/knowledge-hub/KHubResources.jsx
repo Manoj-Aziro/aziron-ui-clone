@@ -32,6 +32,7 @@ import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/
 import { useTranslation } from 'react-i18next';
 
 const FILE_STATUS_LABELS = {
+  pending: { label: 'Pending', cls: 'bg-slate-100 text-slate-500' },
   uploaded: { label: 'Uploaded', cls: 'bg-gray-100 text-gray-600' },
   queued_for_extraction: { label: 'Queued', cls: 'bg-blue-100 text-blue-600' },
   processing: { label: 'Processing', cls: 'bg-yellow-100 text-yellow-700 animate-pulse' },
@@ -66,7 +67,8 @@ function FileStatusRows({ hub }) {
   const files = fileStatusMap[hub.id] || [];
 
   const hasActiveFiles = files.some(
-    (f) => f.status === 'processing' || f.status === 'queued_for_extraction'
+    (f) => f.status === 'pending' || f.status === 'uploaded' ||
+           f.status === 'processing' || f.status === 'queued_for_extraction'
   );
 
   const loadFiles = useCallback(() => {
@@ -178,6 +180,8 @@ export default function KHubResources() {
   const [sorting, setSorting] = useState([]);
   const [rowSelection, setRowSelection] = useState({});
   const [expandedHubId, setExpandedHubId] = useState(null);
+  const [hubToDelete, setHubToDelete] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const { data } = useSuspenseQuery({
     queryKey: [KHUB_RESOURCES],
@@ -192,7 +196,7 @@ export default function KHubResources() {
   const fileStatusMapRef = useRef(fileStatusMap);
   fileStatusMapRef.current = fileStatusMap;
 
-  const ACTIVE_STATUSES = new Set(['uploaded', 'processing', 'queued_for_extraction']);
+  const ACTIVE_STATUSES = new Set(['pending', 'uploaded', 'processing', 'queued_for_extraction']);
 
   // Background-poll file statuses: seed all hubs once on mount, then only
   // re-poll hubs that still have files in a non-terminal state (uploaded /
@@ -215,7 +219,19 @@ export default function KHubResources() {
     return () => clearInterval(id);
   }, [data, dispatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleConfirmDelete = async () => {
+    if (!hubToDelete?.id) return;
+    setDeleteLoading(true);
+    try {
+      await deleteKnowledgeHub(hubToDelete.id);
+      setHubToDelete(null);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.thead' });
+  const { t: tActions } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
 
   const columns = [
     {
@@ -283,7 +299,8 @@ export default function KHubResources() {
       meta: { flex: 1.2 },
     },
     {
-      cell: (info) => <KHubActions info={info} />,
+      id: 'action',
+      cell: (info) => <KHubActions info={info} onDeleteClick={setHubToDelete} />,
       header: t('action', 'Action'),
       enableSorting: false,
       meta: { flex: 0.8 },
@@ -436,89 +453,25 @@ export default function KHubResources() {
         </div>
       </div>
 
-    </>
-  );
-}
-
-function KHubActions({ info }) {
-  const dispatch = useDispatch();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const resource = info.row.original;
-  const hubName = resource?.name || 'this knowledge hub';
-
-  const handleConfirmDelete = async () => {
-    if (!resource?.id) return;
-    setDeleteLoading(true);
-    try {
-      await deleteKnowledgeHub(resource.id);
-      setConfirmOpen(false);
-    } finally {
-      setDeleteLoading(false);
-    }
-  };
-
-  const handleEdit = () => {
-    handleViewOrEdit(info, dispatch, 'edit');
-    setMenuOpen(false);
-  };
-
-  const handleDelete = () => {
-    setMenuOpen(false);
-    setConfirmOpen(true);
-  };
-
-  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
-
-  return (
-    <>
-      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
-        <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-32 p-1 space-y-1">
-          <Button
-            variant="outline"
-            className="w-full justify-start gap-2 pb-2 text-start rounded-md border-0 bg-unset hover:bg-muted"
-            onClick={handleEdit}
-          >
-            <Edit className="h-4 w-4" />
-            {t('edit', 'Edit')}
-          </Button>
-          <div className="my-1 h-px bg-border" />
-          <Button
-            variant="outline"
-            className="w-full gap-2 justify-start pb-2 text-start text-destructive rounded-md border-0 bg-unset hover:bg-muted hover:text-destructive"
-            onClick={handleDelete}
-          >
-            <Trash2 className="h-4 w-4" />
-            {t('delete', 'Delete')}
-          </Button>
-        </PopoverContent>
-      </Popover>
-
       <ConfirmDialog
-        open={confirmOpen}
-        onClose={setConfirmOpen}
+        open={!!hubToDelete}
+        onClose={() => setHubToDelete(null)}
         onConfirm={handleConfirmDelete}
-        title={t('deleteDialog.title', 'Delete knowledge hub')}
+        title={tActions('deleteDialog.title', 'Delete knowledge hub')}
         description={
           <div className="flex flex-col items-start space-y-2">
             <p className="font-medium text-sm">
-              {t('deleteDialog.desc1', 'Are you sure you want to delete this Knowledge Hub?')}
+              {tActions('deleteDialog.desc1', 'Are you sure you want to delete this Knowledge Hub?')}
             </p>
             <p className="font-normal text-sm">
-              {t('deleteDialog.desc2', 'This action cannot be undone.')}
+              {tActions('deleteDialog.desc2', 'This action cannot be undone.')}
             </p>
             <p className="text-foreground">
-              {t('deleteDialog.desc3', 'Knowledge Hub Name')}: {hubName}
+              {tActions('deleteDialog.desc3', 'Knowledge Hub Name')}: {hubToDelete?.name || ''}
             </p>
           </div>
         }
-        confirmText={t('deleteDialog.deleteBtn', 'Delete')}
+        confirmText={tActions('deleteDialog.deleteBtn', 'Delete')}
         variant="destructive"
         loading={deleteLoading}
         icon={Trash2}
@@ -527,6 +480,54 @@ function KHubActions({ info }) {
   );
 }
 
+function KHubActions({ info, onDeleteClick }) {
+  const dispatch = useDispatch();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const resource = info.row.original;
+
+  const handleEdit = () => {
+    handleViewOrEdit(info, dispatch, 'edit');
+    setMenuOpen(false);
+  };
+
+  const handleDelete = () => {
+    setMenuOpen(false);
+    onDeleteClick(resource);
+  };
+
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
+
+  return (
+    <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-32 p-1 space-y-1">
+        <Button
+          variant="outline"
+          className="w-full justify-start gap-2 pb-2 text-start rounded-md border-0 bg-unset hover:bg-muted"
+          onClick={handleEdit}
+        >
+          <Edit className="h-4 w-4" />
+          {t('edit', 'Edit')}
+        </Button>
+        <div className="my-1 h-px bg-border" />
+        <Button
+          variant="outline"
+          className="w-full gap-2 justify-start pb-2 text-start text-destructive rounded-md border-0 bg-unset hover:bg-muted hover:text-destructive"
+          onClick={handleDelete}
+        >
+          <Trash2 className="h-4 w-4" />
+          {t('delete', 'Delete')}
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 KHubActions.propTypes = {
   info: PropTypes.object.isRequired,
+  onDeleteClick: PropTypes.func.isRequired,
 };
