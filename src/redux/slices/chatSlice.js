@@ -3049,7 +3049,7 @@ const chatSlice = createSlice({
 
         // Add files with uploading status (register files in registry)
         const fileEntries = files.map((file, index) => {
-          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileId = `${action.meta.requestId}-${index}-${file.name}`;
           const fileRefId = fileRegistry.register(file, fileId);
           return {
             id: fileId,
@@ -3070,13 +3070,14 @@ const chatSlice = createSlice({
         const { agentId, files } = action.payload;
         const agentState = ensureAgentState(state, agentId);
 
-        // Update files that were just uploaded (match by name, size, and uploading status)
+        // Update files that were just uploaded (match by requestId prefix and name)
+        const requestId = action.meta.requestId;
         files.forEach((uploadedFile) => {
           const index = agentState.uploadedFiles.findIndex(
             (f) =>
-              f.name === uploadedFile.name &&
-              f.size === uploadedFile.size &&
-              f.status === 'uploading'
+              f.id.startsWith(requestId + '-') &&
+              f.status === 'uploading' &&
+              f.name === uploadedFile.name
           );
           if (index !== -1) {
             // Update the existing file entry with upload results (preserve fileRefId)

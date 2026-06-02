@@ -67,9 +67,10 @@ export const convertFilesToBase64 = createAsyncThunk(
 // File upload thunk - uploads files immediately when selected
 export const uploadAgentFiles = createAsyncThunk(
   'chat/uploadAgentFiles',
-  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch }) => {
+  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch, requestId }) => {
     try {
       const state = getState();
+      const isFlowChat = !state.agentChat?.chats?.[agentId] && !!state.flowChat?.chats?.[agentId];
       const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
 
       if (!agentState) {
@@ -79,6 +80,20 @@ export const uploadAgentFiles = createAsyncThunk(
       // Import file upload service and preview generator dynamically
       const fileUploadService = await import('@/services/fileUploadService');
       const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
+      const agentUploadStorage = await import('@/lib/agentUploadStorage');
+
+      // Persist each file to IDB so uploads survive a page refresh.
+      // Skip IDB persistence for flow chats — rehydration and cleanup are only
+      // wired up for agent chats, so flow-chat records would accumulate in IDB
+      // indefinitely with no code path to restore or remove them.
+      if (!isFlowChat) {
+        await Promise.all(
+          files.map((file, index) => {
+            const fileId = `${requestId}-${index}-${file.name}`;
+            return agentUploadStorage.saveAgentUpload(agentId, requestId, file, index, fileId);
+          })
+        );
+      }
 
       // Generate previews for all files before upload
       const previewPromises = files.map((file) => generateFilePreview(file));
@@ -101,7 +116,7 @@ export const uploadAgentFiles = createAsyncThunk(
         stateAfterPending.agentChat?.chats?.[agentId] ??
         stateAfterPending.flowChat?.chats?.[agentId];
       const uploadingFileIds = (agentStateAfterPending?.uploadedFiles ?? [])
-        .filter((f) => f.status === 'uploading')
+        .filter((f) => f.status === 'uploading' && f.id.startsWith(requestId + '-'))
         .map((f) => f.id);
 
       // Real-time upload progress tracking using axios onUploadProgress
@@ -139,8 +154,16 @@ export const uploadAgentFiles = createAsyncThunk(
       const uploadedFiles = fileEntries.map((entry, index) => {
         const result =
           uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name);
+        const fileId = `${requestId}-${index}-${entry.name}`;
 
         if (!result || !result.file_metadata_id) {
+          if (!isFlowChat) {
+            agentUploadStorage.updateAgentUpload(fileId, {
+              status: 'error',
+              error: 'Upload failed - no metadata returned',
+              progress: 100,
+            });
+          }
           return {
             ...entry,
             status: 'error',
@@ -151,10 +174,20 @@ export const uploadAgentFiles = createAsyncThunk(
         }
 
         const completedStatus = ['uploaded', 'completed'].includes(result.status);
+        const finalStatus = completedStatus ? 'uploaded' : 'error';
+        if (!isFlowChat) {
+          agentUploadStorage.updateAgentUpload(fileId, {
+            status: finalStatus,
+            fileMetadataId: result.file_metadata_id,
+            progress: 100,
+            error: completedStatus ? null : 'Upload failed',
+            preview: entry.preview,
+          });
+        }
 
         return {
           ...entry,
-          status: completedStatus ? 'uploaded' : 'error',
+          status: finalStatus,
           fileMetadataId: result.file_metadata_id,
           progress: 100,
           error: completedStatus ? null : 'Upload failed',

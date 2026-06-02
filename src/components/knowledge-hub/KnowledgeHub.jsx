@@ -36,6 +36,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
   } = useSelector((state) => state.kHub);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  // B8 fix: increment after each file selection so React remounts the input without
+  // re-keying on every render (which is what key={Math.random()} was doing).
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const selectedCount = selectedHubs.length;
 
@@ -100,15 +103,16 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
         <DialogHeader>
           <input
             //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-            //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+            //? B8 fix: use a stable incrementing key instead of Math.random() (which re-mounts the
+            //? input on EVERY render). The counter is bumped once after each successful file pick.
             //[[K_H_UPLOAD_INPUT| input element]]
-            key={Math.random()}
+            key={fileInputKey}
             id={K_H_UPLOAD}
             type="file"
             accept=".csv,.txt,.pdf,.docx,.xlsx"
             multiple
             size={MAX_FILE_SIZE_MB * MB}
-            onChange={(e) => handleInput(e, tableData, dispatch)}
+            onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
             hidden
           />
         </DialogHeader>
@@ -164,15 +168,16 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
           <DialogHeader className="px-6 shrink-0">
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-              //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+              //? B8 fix: use a stable incrementing key instead of Math.random() (which re-mounts the
+              //? input on EVERY render). The counter is bumped once after each successful file pick.
               //[[K_H_UPLOAD_INPUT| input element]]
-              key={Math.random()}
+              key={fileInputKey}
               id={K_H_UPLOAD}
               type="file"
               accept=".csv,.txt,.pdf,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch)}
+              onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
               hidden
             />
           </DialogHeader>

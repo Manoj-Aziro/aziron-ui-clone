@@ -1358,7 +1358,7 @@ const flowChatSlice = createSlice({
         flowState.fileUploadError = null;
 
         const fileEntries = files.map((file, index) => {
-          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileId = `${action.meta.requestId}-${index}-${file.name}`;
           const fileRefId = fileRegistry.register(file, fileId);
           return {
             id: fileId,
@@ -1379,14 +1379,15 @@ const flowChatSlice = createSlice({
         const { agentId, files } = action.payload;
         if (action.meta.arg.agent?.isFlow !== true) return;
 
+        const requestId = action.meta.requestId;
         const flowState = ensureFlowChatState(state, agentId);
 
         files.forEach((uploadedFile) => {
           const index = flowState.uploadedFiles.findIndex(
             (f) =>
-              f.name === uploadedFile.name &&
-              f.size === uploadedFile.size &&
-              f.status === 'uploading'
+              f.id.startsWith(requestId + '-') &&
+              f.status === 'uploading' &&
+              f.name === uploadedFile.name
           );
           if (index !== -1) {
             flowState.uploadedFiles[index] = {

@@ -1,7 +1,22 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useContext, useState, createContext } from 'react';
 import { createRenderer } from '@json-render/react';
-import { FileText, Calendar, Building2, DollarSign, Shield, Users, Layers, FileCheck } from 'lucide-react';
+import { FileText, Calendar, Building2, DollarSign, Shield, Users, Layers, FileCheck, Pencil, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+// Context that FactRowImpl consumes to support inline editing.
+// Value: { editable: bool, onValueChange: (path: string[], rawValue: any) => void } | null
+const MetadataEditContext = createContext(null);
+
+// Pure deep-set helper — creates new objects along the path (no mutation).
+function setDeep(obj, path, value) {
+  if (!path || path.length === 0) return value;
+  const [head, ...rest] = path;
+  const current = typeof obj === 'object' && obj !== null ? obj : {};
+  return {
+    ...current,
+    [head]: rest.length === 0 ? value : setDeep(current[head], rest, value),
+  };
+}
 
 // ─── Scalar formatting ────────────────────────────────────────────────────────
 
@@ -77,7 +92,8 @@ function getSectionIcon(key) {
 let _idCounter = 0;
 const nextId = (prefix) => `${prefix}-${++_idCounter}`;
 
-function processValue(key, value, elements) {
+// path — full path from metadata root to `value` (already includes `key`)
+function processValue(key, value, elements, path = []) {
   if (value === null || value === undefined) return [];
 
   // Array
@@ -115,15 +131,19 @@ function processValue(key, value, elements) {
     const cardId = nextId('nested');
     const childIds = [];
     for (const [k, v] of Object.entries(value)) {
-      childIds.push(...processValue(k, v, elements));
+      childIds.push(...processValue(k, v, elements, [...path, k]));
     }
     elements[cardId] = { type: 'NestedCard', props: { title: toTitle(key) }, children: childIds };
     return [cardId];
   }
 
-  // Scalar
+  // Scalar — store raw value + path so FactRowImpl can support inline editing
   const id = nextId('fact');
-  elements[id] = { type: 'FactRow', props: { label: toTitle(key), value: formatScalar(key, value) }, children: [] };
+  elements[id] = {
+    type: 'FactRow',
+    props: { label: toTitle(key), value: formatScalar(key, value), path, rawValue: value },
+    children: [],
+  };
   return [id];
 }
 
@@ -140,13 +160,13 @@ function buildSpec(metadata) {
     const childIds = [];
 
     if (typeof value === 'object' && !Array.isArray(value)) {
-      // Object → expand children directly into section card
+      // Object → expand children directly into section card, threading paths
       for (const [k, v] of Object.entries(value)) {
-        childIds.push(...processValue(k, v, elements));
+        childIds.push(...processValue(k, v, elements, [key, k]));
       }
     } else {
       // Array or scalar at top level
-      childIds.push(...processValue(key, value, elements));
+      childIds.push(...processValue(key, value, elements, [key]));
     }
 
     if (childIds.length === 0) continue;
@@ -230,12 +250,98 @@ function NestedCardImpl({ title, children }) {
   );
 }
 
-function FactRowImpl({ label, value }) {
+function FactRowImpl({ label, value, path, rawValue }) {
+  const ctx = useContext(MetadataEditContext);
+  const isEditable = ctx?.editable && Array.isArray(path) && path.length > 0;
+  const [isEditing, setIsEditing] = useState(false);
+  const [localValue, setLocalValue] = useState('');
+
   const isLong = String(value).length > 80;
+
+  function startEdit() {
+    setLocalValue(rawValue !== null && rawValue !== undefined ? String(rawValue) : '');
+    setIsEditing(true);
+  }
+
+  function commitEdit() {
+    setIsEditing(false);
+    if (!ctx || !path) return;
+    // Preserve the original type when possible
+    let parsed = localValue;
+    if (typeof rawValue === 'number') {
+      const n = Number(localValue);
+      parsed = isNaN(n) ? localValue : n;
+    } else if (typeof rawValue === 'boolean') {
+      parsed = localValue === 'true' || localValue === '1';
+    }
+    ctx.onValueChange(path, parsed);
+  }
+
+  function cancelEdit() {
+    setIsEditing(false);
+  }
+
+  if (isEditing) {
+    return (
+      <div className={cn('flex gap-3 text-sm py-0.5', isLong && 'flex-col gap-0.5')}>
+        <span className={cn('text-muted-foreground text-xs shrink-0', !isLong && 'w-36 pt-0.5')}>
+          {label}
+        </span>
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <input
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            className="min-w-0 flex-1 rounded border border-input bg-background px-2 py-0.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+            value={localValue}
+            onChange={(e) => setLocalValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitEdit();
+              if (e.key === 'Escape') cancelEdit();
+            }}
+            onBlur={commitEdit}
+          />
+          <button
+            type="button"
+            // Prevent onBlur from firing on the input before this click registers
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={commitEdit}
+            className="shrink-0 rounded p-0.5 text-primary hover:bg-primary/10"
+            title="Save"
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={cancelEdit}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted"
+            title="Cancel"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={cn('flex gap-3 text-sm py-0.5', isLong && 'flex-col gap-0.5')}>
-      <span className={cn('text-muted-foreground text-xs shrink-0', !isLong && 'w-36 pt-0.5')}>{label}</span>
-      <span className="text-foreground text-sm break-words leading-snug">{value}</span>
+    <div className={cn('group flex gap-3 text-sm py-0.5', isLong && 'flex-col gap-0.5')}>
+      <span className={cn('text-muted-foreground text-xs shrink-0', !isLong && 'w-36 pt-0.5')}>
+        {label}
+      </span>
+      <span className="flex items-start gap-1 break-words text-sm leading-snug text-foreground">
+        {value}
+        {isEditable && (
+          <button
+            type="button"
+            onClick={startEdit}
+            className="ml-0.5 shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+            title="Edit value"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
@@ -304,7 +410,14 @@ const MetadataRenderer = createRenderer(
     NestedCard: ({ element, children }) => (
       <NestedCardImpl title={element.props.title}>{children}</NestedCardImpl>
     ),
-    FactRow: ({ element }) => <FactRowImpl label={element.props.label} value={element.props.value} />,
+    FactRow: ({ element }) => (
+      <FactRowImpl
+        label={element.props.label}
+        value={element.props.value}
+        path={element.props.path}
+        rawValue={element.props.rawValue}
+      />
+    ),
     LabeledTagList: ({ element }) => <LabeledTagListImpl label={element.props.label} tags={element.props.tags} />,
     LabeledDataTable: ({ element }) => (
       <LabeledDataTableImpl label={element.props.label} columns={element.props.columns} rows={element.props.rows} />
@@ -352,17 +465,31 @@ function SkeletonFileInfo() {
  * Shows a skeleton while extraction is in progress.
  *
  * Props:
- *  fileInfo  — { id, projectId, documentType, fileName, fileSize, mimeType,
- *               version, azironFileMetadataId, azironCollectionId,
- *               extractionStatus, createdAt }
- *  metadata  — extracted_metadata object (empty {} while loading)
- *  loading   — true while status is pending/extracting/processing
+ *  fileInfo         — { id, projectId, documentType, fileName, fileSize, mimeType,
+ *                      version, azironFileMetadataId, azironCollectionId,
+ *                      extractionStatus, createdAt }
+ *  metadata         — extracted_metadata object (empty {} while loading)
+ *  loading          — true while status is pending/extracting/processing
+ *  editable         — when true, scalar fields show a pencil icon on hover for inline editing
+ *  onMetadataChange — (newMetadata: object) => void — called on each inline field edit
  */
-export default function DynamicMetadataViewer({ fileInfo, metadata, loading }) {
+export default function DynamicMetadataViewer({ fileInfo, metadata, loading, editable = false, onMetadataChange }) {
   const spec = useMemo(() => {
     if (loading || !metadata || Object.keys(metadata).length === 0) return null;
     return buildSpec(metadata);
   }, [metadata, loading]);
+
+  // Build stable edit context (recreated when metadata/callbacks change)
+  const editContextValue = useMemo(() => {
+    if (!editable || !onMetadataChange) return null;
+    return {
+      editable: true,
+      onValueChange: (path, newValue) => {
+        const updatedMetadata = setDeep(metadata ?? {}, path, newValue);
+        onMetadataChange(updatedMetadata);
+      },
+    };
+  }, [editable, onMetadataChange, metadata]);
 
   return (
     <div className="flex flex-col gap-0">
@@ -391,7 +518,9 @@ export default function DynamicMetadataViewer({ fileInfo, metadata, loading }) {
           <SkeletonCard rows={2} />
         </>
       ) : spec ? (
-        <MetadataRenderer spec={spec} />
+        <MetadataEditContext.Provider value={editContextValue}>
+          <MetadataRenderer spec={spec} />
+        </MetadataEditContext.Provider>
       ) : (
         <div className="py-8 text-center text-sm text-muted-foreground">
           No metadata extracted yet.

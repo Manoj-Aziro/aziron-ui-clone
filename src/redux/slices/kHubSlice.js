@@ -164,6 +164,24 @@ export const ingestCloudFiles = createAsyncThunk(
   }
 );
 
+/**
+ * closeKHubModal
+ *
+ * Preferred way to close the KHub modal when you need to guarantee the IDB
+ * cleanup completes before the modal state is cleared (e.g., in test suites
+ * or when the next action immediately re-opens the modal).
+ *
+ * For the normal UI close path (onOpenChange) the fire-and-forget removeDb
+ * call inside the reducer is sufficient.
+ */
+export const closeKHubModal = createAsyncThunk(
+  'kHub/closeModal',
+  async (_, { dispatch }) => {
+    await removeDb(DB_NAME);
+    dispatch(toggleModal(false));
+  }
+);
+
 // ── Slice ─────────────────────────────────────────────────────────────────────
 
 const kHubSlice = createSlice({
@@ -172,7 +190,11 @@ const kHubSlice = createSlice({
   reducers: {
     // ── Existing actions ──────────────────────────────────────────────────
     addFilesFromFolders(state, action) {
-      state.tableData = action.payload;
+      // Append incoming entries; deduplicate by id to guard against stale-closure double-dispatch
+      const incoming = Array.isArray(action.payload) ? action.payload : [action.payload];
+      const existingIds = new Set(state.tableData.map((f) => f.id));
+      const newEntries = incoming.filter((f) => !existingIds.has(f.id));
+      state.tableData = [...state.tableData, ...newEntries];
     },
     removeTableDataById(state, action) {
       const tableData = state.tableData.filter((obj) => action.payload !== obj.id);
@@ -190,6 +212,8 @@ const kHubSlice = createSlice({
     toggleModal(state, action) {
       if (!action.payload) {
         state.tableData = [];
+        // Side-effect (IDB delete) intentionally kept here as fire-and-forget;
+        // use closeKHubModal thunk when you need to await cleanup.
         removeDb(DB_NAME);
         state.resource = null;
         state.fileValidationError = null;

@@ -84,7 +84,7 @@ export default function KhConnectionsList() {
         </>
       )}
 
-      <KhFooter />
+      <KhFooter hideNext />
     </Flex>
   );
 }
