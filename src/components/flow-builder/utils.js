@@ -601,6 +601,10 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
     start_node: startNodeId || sourceFlowClone?.start_node || sourceFlowClone?.startNode || '',
     nodes: serializedNodes,
     connections: serializedConnections,
+    variables:
+      flowMetadata && Object.prototype.hasOwnProperty.call(flowMetadata, 'variables')
+        ? flowMetadata.variables
+        : sourceFlowClone?.variables,
   };
 
   payload.variables = normalizeFlowVariables(payload.variables);

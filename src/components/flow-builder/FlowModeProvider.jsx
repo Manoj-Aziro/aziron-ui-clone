@@ -284,9 +284,10 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
         agent: generatedFlowExecuteAgent,
         conversationId: null,
         selectedNode: selectedNodeRef.current || null,
+        flowVariables: Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [],
       })
     );
-  }, [dispatch, generatedFlowExecuteAgent, isCreateMode]);
+  }, [dispatch, flowContext?.flowVariables, generatedFlowExecuteAgent, isCreateMode]);
 
   const handleSelectedVersionChange = useCallback(
     (nextVersion) => {

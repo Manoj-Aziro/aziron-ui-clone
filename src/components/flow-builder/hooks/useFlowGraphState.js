@@ -130,6 +130,8 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
         const newMeta = {
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
+          version: convertedFlow.version || flowData.version || DEFAULT_FLOW.version || '1',
+          variables: Array.isArray(flowData.variables) ? flowData.variables : [],
         };
         const newVisibility = flowData.visibility === 'public' ? 'public' : 'private';
 

@@ -111,6 +111,34 @@ describe('SidebarRight', () => {
     expect(screen.getByText('Execute')).toBeInTheDocument();
   });
 
+  it('renders flow variables in the values tab', () => {
+    render(
+      <SidebarRight
+        showHeader={false}
+        activeTab="values"
+        flowContext={{
+          flowVariables: [
+            {
+              name: 'mail_subject',
+              type: 'string',
+              mutable: true,
+              description: 'Subject template',
+              value: 'Hello team',
+            },
+          ],
+          onUpdateFlowVariables: vi.fn(),
+          onSubmitFlowVariables: vi.fn(),
+        }}
+      >
+        <div>Chat Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Values')).toBeInTheDocument();
+    expect(screen.getByText('Flow variables')).toBeInTheDocument();
+    expect(screen.getByLabelText('mail_subject')).toHaveValue('Hello team');
+  });
+
   it('switches to chat tab content when activeTab is chat', () => {
     render(
       <SidebarRight
