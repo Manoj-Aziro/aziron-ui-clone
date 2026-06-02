@@ -109,7 +109,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
             key={fileInputKey}
             id={K_H_UPLOAD}
             type="file"
-            accept=".csv,.txt,.pdf,.docx,.xlsx"
+            accept=".csv,.txt,.pdf,.doc,.docx,.xlsx"
             multiple
             size={MAX_FILE_SIZE_MB * MB}
             onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
@@ -174,7 +174,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
               key={fileInputKey}
               id={K_H_UPLOAD}
               type="file"
-              accept=".csv,.txt,.pdf,.docx,.xlsx"
+              accept=".csv,.txt,.pdf,.doc,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
               onChange={(e) => { handleInput(e, tableData, dispatch); setFileInputKey((k) => k + 1); }}
