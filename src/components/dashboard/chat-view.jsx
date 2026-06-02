@@ -252,6 +252,16 @@ function ChatView({
     }
   }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
 
+  const renderMessages = processMessagesForRender(conversation.messages);
+  const hasActiveEventGroup =
+    renderMessages.length > 0 &&
+    renderMessages.some(
+      (item, index) =>
+        item.type?.endsWith('-group') &&
+        conversation.status === 'loading' &&
+        index >= renderMessages.length - 2
+    );
+
   return (
     <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div
@@ -262,7 +272,7 @@ function ChatView({
         aria-hidden={isVoiceFocusMode}
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {processMessagesForRender(conversation.messages).map((item, index, arr) => {
+          {renderMessages.map((item, index, arr) => {
             const isLastItem = index === arr.length - 1;
             const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
             if (item.type && item.type.endsWith('-group')) {
@@ -295,7 +305,7 @@ function ChatView({
               />
             );
           })}
-          {conversation.status === 'loading' && (
+          {conversation.status === 'loading' && !hasActiveEventGroup && (
             <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />

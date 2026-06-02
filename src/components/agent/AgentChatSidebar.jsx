@@ -1487,6 +1487,15 @@ export function AgentChatSidebar({
     status === 'streaming'
   );
 
+  const hasActiveEventGroup =
+    groupedMessages.length > 0 &&
+    groupedMessages.some(
+      (item, index) =>
+        item.type?.endsWith('-group') &&
+        (status === 'loading' || status === 'streaming') &&
+        index >= groupedMessages.length - 2
+    );
+
   return (
     <Group orientation="horizontal">
       {previewData && (
@@ -1674,6 +1683,7 @@ export function AgentChatSidebar({
                         )}
 
                         {status === 'loading' &&
+                          !hasActiveEventGroup &&
                           !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
                             <div
                               className="flex w-full justify-start"

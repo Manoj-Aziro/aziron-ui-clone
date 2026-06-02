@@ -329,7 +329,7 @@ export function handleFileDrop(droppedFiles, selectedFiles, validateFileFn, vali
 export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
   return {
     contentContainer: cn(
-      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-2',
+      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-4',
       shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
     ),
     contentWrapper: cn(

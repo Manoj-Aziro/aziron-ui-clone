@@ -80,7 +80,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
             ...(isStreaming && { animation: 'rmPulse 1.5s ease-in-out infinite' }),
           }}
         />
-        <span className="text-base font-medium text-foreground">
+        <span className="text-xs font-medium text-foreground">
           Thinking{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
         <span className="ml-auto text-muted-foreground transition-colors">
@@ -286,7 +286,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
           className="text-warning flex-shrink-0"
           style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
         />
-        <span className="text-base font-medium text-foreground">
+        <span className="text-xs font-medium text-foreground">
           Tool Execution{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
         <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono tabular-nums">
@@ -319,7 +319,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   cursor-pointer tl-hover overflow-hidden"
               >
                 <div className="flex items-baseline gap-2 min-w-0 flex-1">
-                  <span className="text-sm font-medium text-foreground truncate min-w-0">
+                  <span className="text-xs font-medium text-foreground truncate min-w-0">
                     {title}
                   </span>
                   {isRunning && (
