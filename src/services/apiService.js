@@ -39,10 +39,26 @@ export const unpublishAgent = (agentId) => {
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
-export const getConversationHistory = () => apiClient.get(API_ENDPOINTS.CONVERSATIONS.LIST);
+export const getConversationHistory = (agentId = null, { page = 1, pageSize = 10, sortBy = '', sortDir = '' } = {}) => {
+  const params = new URLSearchParams();
+  if (agentId) params.set('agent_id', agentId);
+  if (page > 1) params.set('page', page);
+  if (pageSize !== 10) params.set('page_size', pageSize);
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortDir) params.set('sort_dir', sortDir);
+  const qs = params.toString();
+  return apiClient.get(qs ? `${API_ENDPOINTS.CONVERSATIONS.LIST}?${qs}` : API_ENDPOINTS.CONVERSATIONS.LIST);
+};
 
 export const getConversationDetail = (conversationId) =>
   apiClient.get(API_ENDPOINTS.CONVERSATIONS.GET_ONE(conversationId));
+
+export const getAgentConversations = (agentId, { page = 1, pageSize = 10, sortBy = 'updated_at', sortDir = 'desc' } = {}) => {
+  const params = new URLSearchParams({ page, page_size: pageSize });
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortDir) params.set('sort_dir', sortDir);
+  return apiClient.get(`${API_ENDPOINTS.CONVERSATIONS.BY_AGENT(agentId)}?${params.toString()}`);
+};
 
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);

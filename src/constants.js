@@ -101,6 +101,7 @@ export const API_ENDPOINTS = {
   },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
+    BY_AGENT: (agentId) => `/api/v1/conversations/agent/${encodeURIComponent(agentId)}`,
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
   VAULTS: {

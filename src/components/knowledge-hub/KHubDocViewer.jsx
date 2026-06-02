@@ -273,6 +273,8 @@ export default function KHubDocViewer() {
         isKnowledgeHub: true,
         quick_prompts: [],
         is_preview: false,
+        collectionId: viewerFile?.collection_id,
+        fileId: viewerFile?.id,
       }
     : null;
 

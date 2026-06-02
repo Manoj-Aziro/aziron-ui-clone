@@ -453,7 +453,11 @@ export function AgentChatSidebar({
     items: [],
     isLoading: false,
     error: null,
+    page: 1,
+    totalPages: 1,
+    pageSize: 10,
   });
+  const [historyPage, setHistoryPage] = useState(1);
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
@@ -689,24 +693,28 @@ export function AgentChatSidebar({
     setSelectedKbFileIds(new Set());
     setKbSelectedHubId(null);
     setVoicePanelOpen(false);
+    setHistoryPage(1);
   }, [activeConversationAgent?.id, authenticatedUserId]);
 
-  // Fetch top conversation history for selected agent
+  // Fetch conversation history for selected agent (server-side paged + sorted)
   useEffect(() => {
     let isMounted = true;
 
     const fetchHistory = async () => {
       if (!activeConversationAgent?.id || isFlowContext) {
         if (isMounted) {
-          setConversationHistory({ items: [], isLoading: false, error: null });
+          setConversationHistory({ items: [], isLoading: false, error: null, page: 1, totalPages: 1, pageSize: 10 });
         }
         return;
       }
 
-      setConversationHistory({ items: [], isLoading: true, error: null });
+      setConversationHistory((prev) => ({ ...prev, isLoading: true, error: null }));
 
       try {
-        const response = await getConversationHistory();
+        const response = await getConversationHistory(
+          activeConversationAgent.id,
+          { page: historyPage, pageSize: 10, sortBy: 'updated_at', sortDir: 'desc' }
+        );
         if (!isMounted) return;
         const payload = response?.data ?? response;
         const conversationsData = Array.isArray(payload?.conversations)
@@ -715,14 +723,20 @@ export function AgentChatSidebar({
             ? payload
             : [];
 
-        const sorted = processConversationHistory(
-          conversationsData,
-          activeConversationAgent.id,
-          authenticatedUserId,
-          3
-        );
+        const items = conversationsData.map((c) => ({
+          id: c.id,
+          agent_id: c.agent_id,
+          text: c.title || 'New Chat',
+        }));
 
-        setConversationHistory({ items: sorted, isLoading: false, error: null });
+        setConversationHistory({
+          items,
+          isLoading: false,
+          error: null,
+          page: payload?.page ?? historyPage,
+          totalPages: payload?.total_pages ?? 1,
+          pageSize: payload?.page_size ?? 10,
+        });
       } catch (error) {
         if (!isMounted) return;
         console.error('Failed to fetch conversation history', error);
@@ -730,6 +744,9 @@ export function AgentChatSidebar({
           items: [],
           isLoading: false,
           error: 'Unable to load conversation history.',
+          page: 1,
+          totalPages: 1,
+          pageSize: 10,
         });
       }
     };
@@ -739,7 +756,7 @@ export function AgentChatSidebar({
     return () => {
       isMounted = false;
     };
-  }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
+  }, [activeConversationAgent?.id, conversationId, isFlowContext, historyPage]);
 
   // When all files are removed, reset the editor to its default 2-line height.
   useEffect(() => {
@@ -1988,6 +2005,8 @@ export function AgentChatSidebar({
                                       historyError={historyError}
                                       onDownloadHistoryItem={handleDownloadHistoryItem}
                                       downloadingHistoryId={downloadingHistoryId}
+                                      historyPage={historyPage}
+                                      setHistoryPage={setHistoryPage}
                                     />
                                   )}
 
@@ -2196,7 +2215,10 @@ function HistoryPopover({
   historyError,
   onDownloadHistoryItem,
   downloadingHistoryId,
+  historyPage,
+  setHistoryPage,
 }) {
+  const totalPages = conversationHistory.totalPages ?? 1;
   return (
     <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
       <Tooltip>
@@ -2219,12 +2241,14 @@ function HistoryPopover({
       <PopoverContent
         align="start"
         side="top"
-        className="w-64 p-3"
+        className="w-72 p-3"
         aria-label="Recent chat history"
         data-testid="agent-chat-history-panel"
       >
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>
+
+          {/* List */}
           {conversationHistory.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading history...</p>
           ) : conversationHistory.error ? (
@@ -2270,6 +2294,31 @@ function HistoryPopover({
             <p className="text-sm text-muted-foreground">No history yet.</p>
           )}
           {historyError ? <p className="text-xs text-destructive">{historyError}</p> : null}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-1 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                disabled={historyPage <= 1 || conversationHistory.isLoading}
+                className="text-xs px-2 py-1 rounded hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ← Prev
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {historyPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
+                disabled={historyPage >= totalPages || conversationHistory.isLoading}
+                className="text-xs px-2 py-1 rounded hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Next →
+              </button>
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -2288,12 +2337,17 @@ HistoryPopover.propTypes = {
     ),
     isLoading: PropTypes.bool,
     error: PropTypes.string,
+    page: PropTypes.number,
+    totalPages: PropTypes.number,
+    pageSize: PropTypes.number,
   }).isRequired,
   handleHistorySelect: PropTypes.func.isRequired,
   historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   historyError: PropTypes.string,
   onDownloadHistoryItem: PropTypes.func,
   downloadingHistoryId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  historyPage: PropTypes.number,
+  setHistoryPage: PropTypes.func,
 };
 
 function ScrollToBottom({ className, status, messages, ...props }) {

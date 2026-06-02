@@ -61,6 +61,8 @@ export const sendAgentMessage = createAsyncThunk(
         ? JSON.stringify({
             message: apiMessage,
             ...(existingConversationId && { conversation_id: existingConversationId }),
+            ...(agent?.collectionId && { collection_id: agent.collectionId }),
+            ...(agent?.fileId && { file_ids: [agent.fileId] }),
           })
         : JSON.stringify({
             message: apiMessage,
