@@ -1,0 +1,248 @@
+﻿import { useEffect, useRef, useState } from 'react';
+import { Loader2, Square } from 'lucide-react';
+import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
+import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { formatDurationLabel, getExecutionDurationMs } from '../utils';
+import { normalizeFlowStatusFromExecution } from '../normalizers';
+import { PanelEmptyState } from './PanelEmptyState';
+import { StopExecutionDialog } from './StopExecutionDialog';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { setBuilderSidebarTab } from '@/redux/slices/flowBuilderSlice';
+import { useFlowExecutionDock } from './FlowExecutionDockContext';
+
+const formatExecutionTimestamp = (value) => {
+  if (!value) return 'Unknown time';
+  const parsedDate = new Date(value);
+  if (Number.isNaN(parsedDate.getTime())) return String(value);
+  return parsedDate.toLocaleString();
+};
+
+const formatExecutionStatus = (status) => {
+  if (!status) return 'Unknown';
+  const raw = String(status).trim();
+  const normalized = raw.toLowerCase();
+  if (normalized.includes('cancel')) return 'Stopped';
+  return raw.replace(/[_-]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+const getExecutionStatusClassName = (status) => {
+  const normalizedStatus = String(status || '')
+    .trim()
+    .toLowerCase();
+  if (['completed', 'success', 'succeeded'].includes(normalizedStatus))
+    return 'flow-builder__execution-status-chip--completed';
+  if (['failed', 'error', 'cancelled'].includes(normalizedStatus))
+    return 'flow-builder__execution-status-chip--failed';
+  if (['running', 'in progress', 'processing'].includes(normalizedStatus))
+    return 'flow-builder__execution-status-chip--running';
+  return 'flow-builder__execution-status-chip--idle';
+};
+
+export function ExecutionHistoryPanel() {
+  const dispatch = useAppDispatch();
+
+  const {
+    executionHistory,
+    isExecutionHistoryLoading,
+    executionHistoryError,
+    selectedExecutionId,
+    isExecutionConversationLoading,
+    handleExecutionSelect,
+    stoppingExecutionId,
+    handleStopExecution,
+    hasMoreExecutions,
+    isLoadingMoreExecutions,
+    loadMoreExecutions,
+  } = useFlowExecutionDock();
+
+  const [stopDialogExecutionId, setStopDialogExecutionId] = useState(null);
+  const hasExecutions = Array.isArray(executionHistory) && executionHistory.length > 0;
+
+  const scrollContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!scrollContainerRef.current) return;
+
+    const handleScroll = (e) => {
+      const element = e.target;
+      const isNearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+      if (isNearBottom && hasMoreExecutions && !isLoadingMoreExecutions) {
+        loadMoreExecutions();
+      }
+    };
+
+    const container = scrollContainerRef.current;
+    container.addEventListener('scroll', handleScroll);
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [hasMoreExecutions, isLoadingMoreExecutions, loadMoreExecutions]);
+
+  return (
+    <div ref={scrollContainerRef} className="mt-1 h-[30vh] overflow-y-auto">
+      <div className="overflow-y-auto space-y-2">
+        {executionHistoryError && (
+          <p className="flow-builder__execution-history-error">{executionHistoryError}</p>
+        )}
+
+        {isExecutionHistoryLoading && (
+          <p
+            className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
+            role="status"
+          >
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+            <span className="text-muted-foreground">Loading execution history...</span>
+            <span className="flow-builder__execution-history-loading-body">
+              Please wait while we fetch the latest runs for this flow.
+            </span>
+          </p>
+        )}
+
+        {!isExecutionHistoryLoading && !hasExecutions && !executionHistoryError && (
+          <PanelEmptyState
+            icon={
+              <>
+                <img
+                  src={emptyHistoryLight}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-8 w-8 dark:hidden opacity-50"
+                />
+                <img
+                  src={emptyHistoryDark}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-8 w-8 hidden dark:block opacity-50"
+                />
+              </>
+            }
+            title="No execution history yet"
+            description="Run this flow once to see records here."
+          />
+        )}
+
+        {hasExecutions && !isExecutionHistoryLoading && (
+          <div className="flow-builder__execution-history-table-wrap">
+            <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[148px] sm:w-[220px]">Date &amp; Time</TableHead>
+                  <TableHead className="hidden sm:table-cell w-[124px] text-left">
+                    Execution ID
+                  </TableHead>
+                  <TableHead className="w-[78px] sm:w-[96px] text-right">Duration</TableHead>
+                  <TableHead className="w-[100px] text-center">Status</TableHead>
+                  <TableHead className="w-[48px] text-center" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {executionHistory.map((execution, index) => {
+                  const isSelected = selectedExecutionId === execution.id;
+                  const fallbackId = `execution-${index + 1}`;
+                  const idLabel = execution.id || fallbackId;
+                  const statusLabel = formatExecutionStatus(execution.status);
+                  const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
+                  const durationLabel = formatDurationLabel(getExecutionDurationMs(execution));
+                  const isRunningExecution =
+                    normalizeFlowStatusFromExecution(execution.status) === 'running';
+                  const isStoppingThis = stoppingExecutionId === execution.id;
+
+                  return (
+                    <TableRow
+                      key={execution.id || fallbackId}
+                      className={cn(
+                        'flow-builder__execution-history-row',
+                        isSelected && 'flow-builder__execution-history-row--active',
+                        isExecutionConversationLoading &&
+                          'flow-builder__execution-history-row--loading'
+                      )}
+                      onClick={() => {
+                        if (!isExecutionConversationLoading) {
+                          handleExecutionSelect(execution);
+                          dispatch(setBuilderSidebarTab('chat'));
+                        }
+                      }}
+                    >
+                      <TableCell className="truncate" title={createdAtLabel}>
+                        {createdAtLabel}
+                        <span className="mt-0.5 block sm:hidden font-mono text-[10px] text-muted-foreground">
+                          {idLabel}
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className="hidden sm:table-cell font-mono text-xs sm:text-sm truncate"
+                        title={idLabel}
+                      >
+                        {idLabel}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
+                        {durationLabel}
+                      </TableCell>
+                      <TableCell className="truncate">
+                        <span
+                          className={cn(
+                            'flow-builder__execution-status-chip',
+                            getExecutionStatusClassName(execution.status)
+                          )}
+                        >
+                          {statusLabel}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {isRunningExecution && (
+                          <button
+                            type="button"
+                            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setStopDialogExecutionId(execution.id);
+                            }}
+                            disabled={isStoppingThis}
+                            aria-label="Stop execution"
+                            title="Stop execution"
+                          >
+                            {isStoppingThis ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Square className="h-3 w-3" />
+                            )}
+                          </button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+
+      {isLoadingMoreExecutions && (
+        <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Loading more executions...</span>
+        </div>
+      )}
+
+      <StopExecutionDialog
+        open={Boolean(stopDialogExecutionId)}
+        onClose={() => setStopDialogExecutionId(null)}
+        onConfirm={async () => {
+          if (stopDialogExecutionId) {
+            await handleStopExecution(stopDialogExecutionId);
+          }
+          setStopDialogExecutionId(null);
+        }}
+        loading={stoppingExecutionId === stopDialogExecutionId && Boolean(stoppingExecutionId)}
+      />
+    </div>
+  );
+}

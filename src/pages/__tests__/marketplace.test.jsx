@@ -18,6 +18,21 @@ const translations = {
   forkModal: {
     forkNow: 'Fork Now',
   },
+  precheck: {
+    titleFork: 'Precheck before fork',
+    titleExecute: 'Precheck before execute',
+    running: 'Running compatibility checks...',
+    variables: {
+      add: 'Add',
+      addAria: 'Add value for {{variableKey}}',
+      placeholder: 'Enter variable value',
+    },
+    footer: {
+      continue: 'Continue',
+      rerun: 'Rerun precheck',
+      close: 'Close',
+    },
+  },
   toast: {
     forkSuccess: 'Fork created successfully.',
   },
@@ -40,6 +55,8 @@ const mocks = vi.hoisted(() => ({
   getMarketplaceAssets: vi.fn(),
   forkMarketplaceAgent: vi.fn(),
   forkMarketplaceFlow: vi.fn(),
+  precheckMarketplaceAgent: vi.fn(),
+  precheckMarketplaceFlow: vi.fn(),
   toast: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
@@ -62,6 +79,8 @@ vi.mock('@/services/apiService', () => ({
   getMarketplaceAssets: (...args) => mocks.getMarketplaceAssets(...args),
   forkMarketplaceAgent: (...args) => mocks.forkMarketplaceAgent(...args),
   forkMarketplaceFlow: (...args) => mocks.forkMarketplaceFlow(...args),
+  precheckMarketplaceAgent: (...args) => mocks.precheckMarketplaceAgent(...args),
+  precheckMarketplaceFlow: (...args) => mocks.precheckMarketplaceFlow(...args),
 }));
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
@@ -147,9 +166,33 @@ describe('Marketplace page', () => {
     mocks.getMarketplaceAssets.mockReset();
     mocks.forkMarketplaceAgent.mockReset();
     mocks.forkMarketplaceFlow.mockReset();
+    mocks.precheckMarketplaceAgent.mockReset();
+    mocks.precheckMarketplaceFlow.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastInfo.mockReset();
     mocks.toast.mockReset();
+
+    mocks.precheckMarketplaceAgent.mockResolvedValue({
+      data: {
+        overall_status: 'passed',
+        can_fork: true,
+        can_execute: true,
+        checks: [],
+        summary: { passed: 1, failed: 0, blocked: 0 },
+        agent: { id: 'a-1', name: 'Agent One' },
+      },
+    });
+
+    mocks.precheckMarketplaceFlow.mockResolvedValue({
+      data: {
+        overall_status: 'passed',
+        can_fork: true,
+        can_execute: true,
+        checks: [],
+        summary: { passed: 1, failed: 0, blocked: 0 },
+        flow: { id: 'f-1', name: 'Flow One' },
+      },
+    });
 
     mocks.getMarketplaceAssets.mockResolvedValue(
       makeListResponse({
@@ -256,6 +299,14 @@ describe('Marketplace page', () => {
     await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
 
     await waitFor(() => {
+      expect(mocks.precheckMarketplaceAgent).toHaveBeenCalledWith('a-1', {
+        action: 'fork',
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: t('precheck.footer.continue') }));
+
+    await waitFor(() => {
       expect(screen.getByRole('button', { name: t('forkModal.forkNow') })).toBeInTheDocument();
     });
 
@@ -272,6 +323,201 @@ describe('Marketplace page', () => {
     expect(mocks.navigate).toHaveBeenCalledWith('/agents/forked-a-1/edit');
   });
 
+  it('runs execute precheck before opening flow editor from marketplace flow card', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Flow One/i }));
+
+    await waitFor(() => {
+      expect(mocks.precheckMarketplaceFlow).toHaveBeenCalledWith('f-1', {
+        action: 'execute',
+      });
+    });
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/flows/f-1', {
+        state: {
+          flowData: {
+            id: 'f-1',
+            name: 'Flow One',
+            description: 'Flow description',
+            latest_version: '2',
+            latestVersion: undefined,
+            version: undefined,
+          },
+          pageMode: 'edit',
+        },
+      });
+    });
+  });
+
+  it('keeps flow execution blocked when flow precheck returns blocked', async () => {
+    const user = userEvent.setup();
+    mocks.precheckMarketplaceFlow.mockResolvedValueOnce({
+      data: {
+        overall_status: 'blocked',
+        can_fork: false,
+        can_execute: false,
+        checks: [
+          {
+            id: 'blocked-flow-1',
+            code: 'tool_capability_missing',
+            status: 'blocked',
+            title: 'Tool capability missing',
+            message: 'Required tool is unavailable.',
+          },
+        ],
+        summary: { passed: 0, failed: 0, blocked: 1 },
+      },
+    });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Flow One/i }));
+
+    await waitFor(() => {
+      expect(mocks.precheckMarketplaceFlow).toHaveBeenCalledWith('f-1', {
+        action: 'execute',
+      });
+    });
+
+    const continueButton = await screen.findByRole('button', {
+      name: t('precheck.footer.continue'),
+    });
+    expect(continueButton).toBeDisabled();
+    expect(mocks.navigate).not.toHaveBeenCalledWith('/flows/f-1', expect.anything());
+  });
+
+  it('keeps fork blocked when precheck returns blocked', async () => {
+    const user = userEvent.setup();
+    mocks.precheckMarketplaceAgent.mockResolvedValueOnce({
+      data: {
+        overall_status: 'blocked',
+        can_fork: false,
+        can_execute: false,
+        checks: [
+          {
+            id: 'blocked-1',
+            code: 'model_access_denied',
+            status: 'blocked',
+            title: 'Model access denied',
+            message: 'Access to model is blocked.',
+          },
+        ],
+        summary: { passed: 0, failed: 0, blocked: 1 },
+      },
+    });
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+
+    const continueButton = await screen.findByRole('button', {
+      name: t('precheck.footer.continue'),
+    });
+    expect(continueButton).toBeDisabled();
+    expect(screen.queryByRole('button', { name: t('forkModal.forkNow') })).not.toBeInTheDocument();
+  });
+
+  it('reveals variable input only after clicking Add in fork precheck modal', async () => {
+    const user = userEvent.setup();
+    mocks.precheckMarketplaceAgent.mockResolvedValueOnce({
+      data: {
+        overall_status: 'failed',
+        can_fork: true,
+        can_execute: false,
+        checks: [
+          {
+            id: 'failed-variable-1',
+            code: 'missing_variable',
+            status: 'failed',
+            title: 'Missing variable',
+            message: 'API key is required.',
+            metadata: {
+              variable_key: 'OPENAI_API_KEY',
+              description: 'Provide API key',
+              sensitive: true,
+            },
+          },
+        ],
+        summary: { passed: 0, failed: 1, blocked: 0 },
+      },
+    });
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+
+    await waitFor(() => {
+      expect(mocks.precheckMarketplaceAgent).toHaveBeenCalledWith('a-1', {
+        action: 'fork',
+      });
+    });
+
+    expect(
+      screen.queryByRole('button', { name: t('precheck.variables.save') })
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByPlaceholderText(t('precheck.variables.placeholder'))
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: t('precheck.variables.addAria', { variableKey: 'OPENAI_API_KEY' }),
+      })
+    );
+
+    expect(screen.getByPlaceholderText(t('precheck.variables.placeholder'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('precheck.variables.save') })).toBeInTheDocument();
+  });
+
+  it('runs execute precheck before opening marketplace agent sidebar', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
+
+    await waitFor(() => {
+      expect(mocks.precheckMarketplaceAgent).toHaveBeenCalledWith('a-1', {
+        action: 'execute',
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: t('precheck.footer.continue') })
+      ).not.toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a-1', name: 'Agent One' })
+      );
+    });
+  });
+
   it('opens agent chat sidebar when marketplace agent card is selected', async () => {
     const user = userEvent.setup();
     renderMarketplace('/marketplace?only=agent');
@@ -282,9 +528,11 @@ describe('Marketplace page', () => {
 
     await user.click(screen.getAllByRole('button', { name: /Agent One/i })[0]);
 
-    expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'a-1', name: 'Agent One' })
-    );
+    await waitFor(() => {
+      expect(mocks.sidebarState.selectAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a-1', name: 'Agent One' })
+      );
+    });
   });
 
   it('renders chat sidebar when a marketplace agent is selected', async () => {

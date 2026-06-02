@@ -183,7 +183,11 @@ export function FlowBuilderHeaderActions({
       rightPanelOpen={isBuilderChatSidebarOpen}
       onToggleRightPanel={onToggleBuilderSidebar}
       pageMode={flowHeaderConfig.pageMode || pageMode}
-      onSetPageMode={(mode) => dispatch(setPageMode(mode))}
+      onSetPageMode={(mode) => {
+        if (mode === 'edit' && flowHeaderConfig.canEnterEditMode === false) return;
+        dispatch(setPageMode(mode));
+      }}
+      allowEditMode={flowHeaderConfig.canEnterEditMode !== false}
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
       onPublishFlow={handlePublishFlow}
       onUnpublishFlow={handleUnpublishFlow}

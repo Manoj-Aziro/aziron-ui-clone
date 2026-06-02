@@ -12,6 +12,15 @@ package-lock.json
 # .vscode/*
 .claude/*
 
+.copilot
+
+.github/instructions
+.github/prompts
+.github/skills
+COPILOT_COMMANDS.md
+copilot-instructions.md
+
+
 # Copilot efficiency files (local only, never push)
 .copilot
 

@@ -53,6 +53,7 @@ import {
   isAdminUser,
   isFinanceUser,
   isStakeholdersUser,
+  isInterviewAdminUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -239,6 +240,7 @@ export function SidebarLeft({ data, ...props }) {
   const isFinance = isFinanceUser(user);
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
+  const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
 
   // Disable features only in production; enable all in other modes
@@ -421,6 +423,41 @@ export function SidebarLeft({ data, ...props }) {
         ],
       },
       {
+        label: 'TALENT ACQUISITION',
+        interviewAccessOnly: true,
+        items: [
+          {
+            title: 'Interview Management',
+            url: '/interview/requisitions',
+            icon: BookText,
+            description: 'Manage requisitions, candidates, and interview sessions',
+            interviewAccessOnly: true,
+            items: [
+              {
+                title: 'Requisitions',
+                url: '/interview/requisitions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Candidates',
+                url: '/interview/candidates',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Applications',
+                url: '/interview/applications',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Sessions',
+                url: '/interview/sessions',
+                interviewAccessOnly: true,
+              },
+            ],
+          },
+        ],
+      },
+      {
         label: t('navigation:sidebar.groups.support', 'SUPPORT'),
         items: [
           {
@@ -521,6 +558,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.adminOnly) return isAdmin;
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
+    if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     return true;
   };
 

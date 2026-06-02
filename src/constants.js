@@ -62,6 +62,8 @@ export const API_ENDPOINTS = {
     LIST: '/api/v1/marketplace',
     FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
     FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
+    PRECHECK_AGENT: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=agent`,
+    PRECHECK_FLOW: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
@@ -192,6 +194,35 @@ export const API_ENDPOINTS = {
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
+  },
+  INTERVIEW: {
+    // Requisitions
+    REQUISITIONS: '/api/v1/requisitions',
+    REQUISITION: (id) => `/api/v1/requisitions/${id}`,
+    // Candidates
+    CANDIDATES: '/api/v1/candidates',
+    CANDIDATE: (id) => `/api/v1/candidates/${id}`,
+    // Applications
+    APPLICATIONS: '/api/v1/applications',
+    APPLICATION: (id) => `/api/v1/applications/${id}`,
+    // Interview Plans
+    PLANS: '/api/v1/plans',
+    PLAN: (id) => `/api/v1/plans/${id}`,
+    // Interview Sessions
+    SESSIONS: '/api/v1/sessions',
+    SESSION: (id) => `/api/v1/sessions/${id}`,
+    SESSION_START: (id) => `/api/v1/sessions/${id}/start`,
+    SESSION_COMPLETE: (id) => `/api/v1/sessions/${id}/complete`,
+    SESSION_CANCEL: (id) => `/api/v1/sessions/${id}/cancel`,
+    // Evaluations
+    EVALUATIONS: '/api/v1/evaluations',
+    EVALUATION: (id) => `/api/v1/evaluations/${id}`,
+    // Decisions
+    DECISIONS: '/api/v1/decisions',
+    DECISION: (id) => `/api/v1/decisions/${id}`,
+  },
+  FILES: {
+    EXTRACT_TEXT: '/api/v1/files/extract',
   },
 };
 
@@ -453,6 +484,9 @@ export const DB_NAME = 'kHubFilesDB';
 
 export const PWA_DB_NAME = 'aziron-pwa-db';
 export const PWA_STORE_NAME = 'pwa-preferences';
+
+export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
+export const AGENT_UPLOADS_STORE = 'agentUploads';
 
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 

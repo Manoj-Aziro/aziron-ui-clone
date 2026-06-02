@@ -1,35 +1,59 @@
 import KHubResources from '@/components/knowledge-hub/KHubResources';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
+import KHubDocViewer from '@/components/knowledge-hub/KHubDocViewer';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
-import Flex from '@/components/ui/flex';
-import Text from '@/components/ui/text';
-import { Title } from '@/components/ui/title';
 import { cn } from '@/lib/utils';
+import { fetchMicrosoftConnections } from '@/lib/appConnections';
 import { Plus } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { toggleModal, setTabValue } from '@/redux/slices/kHubSlice';
+import { useEffect } from 'react';
+import { toggleModal, setTabValue, setCloudConnections } from '@/redux/slices/kHubSlice';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export default function KnowledgeHub() {
-  const { isInitialPage } = useSelector((state) => state.kHub);
+  const dispatch = useDispatch();
+  const { isInitialPage, viewerFile } = useSelector((state) => state.kHub);
+
+  // Handle return from Microsoft OAuth — open connection list tab
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('onedrive_auth') === 'success') {
+      fetchMicrosoftConnections().then((connections) => {
+        dispatch(setCloudConnections(connections));
+        dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
+        dispatch(setTabValue('cloud-connections'));
+        window.history.replaceState({}, '', window.location.pathname);
+      }).catch(() => {});
+    }
+  }, [dispatch]);
+
+  // Full-page document viewer — replaces hub list entirely
+  if (viewerFile) {
+    return (
+      <div className="flex flex-col h-full overflow-hidden">
+        <KHubDocViewer />
+      </div>
+    );
+  }
 
   return (
-    <>
-      {!isInitialPage && <KhubHeader />}
+    <div className="flex h-full overflow-hidden">
+      <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+        {!isInitialPage && <KhubHeader />}
 
-      <SuspenseWithErrBry
-        fallback={<LoadingScreen className="min-h-96 max-h-full bg-transparent" />}
-      >
-        <main className={cn(isInitialPage && 'h-full')}>
-          {!isInitialPage && <KHubResources />}
-
-          {isInitialPage && <KnowledgeHubInitial />}
-        </main>
-      </SuspenseWithErrBry>
-    </>
+        <SuspenseWithErrBry
+          fallback={<LoadingScreen className="min-h-96 max-h-full bg-transparent" />}
+        >
+          <main className={cn('overflow-auto flex-1', isInitialPage && 'h-full')}>
+            {!isInitialPage && <KHubResources />}
+            {isInitialPage && <KnowledgeHubInitial />}
+          </main>
+        </SuspenseWithErrBry>
+      </div>
+    </div>
   );
 }
 

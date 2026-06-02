@@ -160,10 +160,10 @@ describe('agentChatSlice', () => {
     const file = new File(['abc'], 'a.txt', { type: 'text/plain' });
     const fileRefId = fileRegistry.register(file, 'ref-1');
 
-    let state = reducer(undefined, {
-      type: uploadAgentFiles.pending.type,
-      meta: { arg: { agentId: 'ag3', files: [file], agent: { isFlow: false } } },
-    });
+    let state = reducer(
+      undefined,
+      uploadAgentFiles.pending('req-ag3', { agentId: 'ag3', files: [file], agent: { isFlow: false } })
+    );
 
     expect(state.chats.ag3.uploadedFiles[0].status).toBe('uploading');
 
@@ -183,7 +183,7 @@ describe('agentChatSlice', () => {
             },
           ],
         },
-        '',
+        'req-ag3',
         { agentId: 'ag3', files: [file], agent: { isFlow: false } }
       )
     );
