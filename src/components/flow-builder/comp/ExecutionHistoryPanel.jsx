@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react';
-import { Loader2, Square } from 'lucide-react';
+﻿import { useEffect, useRef, useState, useCallback } from 'react';
+import { Check, Copy, Loader2, Square } from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 import {
@@ -11,6 +11,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip';
 import { formatDurationLabel, getExecutionDurationMs } from '../utils';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
 import { PanelEmptyState } from './PanelEmptyState';
@@ -65,6 +66,15 @@ export function ExecutionHistoryPanel() {
   } = useFlowExecutionDock();
 
   const [stopDialogExecutionId, setStopDialogExecutionId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+
+  const handleCopyId = useCallback((e, id) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(id).then(() => {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1500);
+    });
+  }, []);
   const hasExecutions = Array.isArray(executionHistory) && executionHistory.length > 0;
 
   const scrollContainerRef = useRef(null);
@@ -129,12 +139,12 @@ export function ExecutionHistoryPanel() {
         )}
 
         {hasExecutions && !isExecutionHistoryLoading && (
-          <div className="flow-builder__execution-history-table-wrap">
-            <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
+          <div className="flow-builder__execution-history-table-wrap overflow-x-auto">
+            <Table className="min-w-full text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[148px] sm:w-[220px]">Date &amp; Time</TableHead>
-                  <TableHead className="hidden sm:table-cell w-[124px] text-left">
+                  <TableHead className="w-[100px] whitespace-nowrap">Date &amp; Time</TableHead>
+                  <TableHead className="table-cell w-[200px] text-left whitespace-nowrap">
                     Execution ID
                   </TableHead>
                   <TableHead className="w-[78px] sm:w-[96px] text-right">Duration</TableHead>
@@ -170,17 +180,35 @@ export function ExecutionHistoryPanel() {
                         }
                       }}
                     >
-                      <TableCell className="truncate" title={createdAtLabel}>
+                      <TableCell className="whitespace-nowrap" title={createdAtLabel}>
                         {createdAtLabel}
-                        <span className="mt-0.5 block sm:hidden font-mono text-[10px] text-muted-foreground">
-                          {idLabel}
-                        </span>
                       </TableCell>
                       <TableCell
-                        className="hidden sm:table-cell font-mono text-xs sm:text-sm truncate"
+                        className="table-cell font-mono text-xs sm:text-sm text-left whitespace-nowrap"
                         title={idLabel}
                       >
                         {idLabel}
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                className="ml-4 inline-flex align-middle text-muted-foreground hover:text-foreground transition-colors"
+                                onClick={(e) => handleCopyId(e, idLabel)}
+                                aria-label="Copy execution ID"
+                              >
+                                {copiedId === idLabel ? (
+                                  <Check className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {copiedId === idLabel ? 'Copied!' : 'Copy execution ID'}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       </TableCell>
                       <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
                         {durationLabel}
