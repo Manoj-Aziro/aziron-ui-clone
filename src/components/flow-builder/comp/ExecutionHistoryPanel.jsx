@@ -1,5 +1,5 @@
-﻿import { useEffect, useRef, useState, useCallback } from 'react';
-import { Check, Copy, Loader2, Square } from 'lucide-react';
+﻿import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { Check, Copy, Loader2, OctagonX } from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 import {
@@ -47,6 +47,33 @@ const getExecutionStatusClassName = (status) => {
     return 'flow-builder__execution-status-chip--running';
   return 'flow-builder__execution-status-chip--idle';
 };
+
+function formatLiveElapsed(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const totalSec = Math.floor(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  if (m > 0) return `${m}m ${totalSec % 60}s`;
+  return `${totalSec}s`;
+}
+
+function LiveDuration({ startedAt }) {
+  const startMs = useMemo(() => {
+    if (!startedAt) return null;
+    const t = new Date(startedAt).getTime();
+    return Number.isFinite(t) ? t : null;
+  }, [startedAt]);
+
+  const [elapsed, setElapsed] = useState(() => (startMs ? Date.now() - startMs : null));
+
+  useEffect(() => {
+    if (startMs === null) return;
+    setElapsed(Date.now() - startMs);
+    const id = setInterval(() => setElapsed(Date.now() - startMs), 1000);
+    return () => clearInterval(id);
+  }, [startMs]);
+
+  return <span>{elapsed !== null ? (formatLiveElapsed(elapsed) ?? 'Starting…') : 'Starting…'}</span>;
+}
 
 export function ExecutionHistoryPanel() {
   const dispatch = useAppDispatch();
@@ -170,7 +197,6 @@ export function ExecutionHistoryPanel() {
                     const idLabel = execution.id || fallbackId;
                     const statusLabel = formatExecutionStatus(execution.status);
                     const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
-                    const durationLabel = formatDurationLabel(getExecutionDurationMs(execution));
                     const isRunningExecution =
                       normalizeFlowStatusFromExecution(execution.status) === 'running';
                     const isStoppingThis = stoppingExecutionId === execution.id;
@@ -220,7 +246,17 @@ export function ExecutionHistoryPanel() {
                           </Tooltip>
                         </TableCell>
                         <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
-                          {durationLabel}
+                          {isRunningExecution ? (
+                            <LiveDuration
+                              startedAt={
+                                execution.startedAt ??
+                                execution.started_at ??
+                                execution.createdAt
+                              }
+                            />
+                          ) : (
+                            formatDurationLabel(getExecutionDurationMs(execution))
+                          )}
                         </TableCell>
                         <TableCell className="truncate">
                           <span
@@ -234,23 +270,27 @@ export function ExecutionHistoryPanel() {
                         </TableCell>
                         <TableCell className="text-center">
                           {isRunningExecution && (
-                            <button
-                              type="button"
-                              className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setStopDialogExecutionId(execution.id);
-                              }}
-                              disabled={isStoppingThis}
-                              aria-label="Stop execution"
-                              title="Stop execution"
-                            >
-                              {isStoppingThis ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Square className="h-3 w-3" />
-                              )}
-                            </button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setStopDialogExecutionId(execution.id);
+                                  }}
+                                  disabled={isStoppingThis}
+                                  aria-label="Stop execution"
+                                >
+                                  {isStoppingThis ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <OctagonX className="h-4 w-4" />
+                                  )}
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>Stop execution</TooltipContent>
+                            </Tooltip>
                           )}
                         </TableCell>
                       </TableRow>
