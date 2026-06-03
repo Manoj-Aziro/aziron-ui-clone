@@ -71,16 +71,17 @@ export function ExecutionHistoryPanel() {
 
   const handleCopyId = useCallback((e, id) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(id).then(
-      () => {
+    if (!navigator?.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(id)
+      .then(() => {
         setCopiedId(id);
         clearTimeout(copyTimeoutRef.current);
         copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 1500);
-      },
-      () => {
+      })
+      .catch(() => {
         // clipboard write failed (non-secure origin or denied permission) — silently ignore
-      }
-    );
+      });
   }, []);
 
   useEffect(() => () => clearTimeout(copyTimeoutRef.current), []);
@@ -150,113 +151,113 @@ export function ExecutionHistoryPanel() {
         {hasExecutions && !isExecutionHistoryLoading && (
           <div className="flow-builder__execution-history-table-wrap overflow-x-auto">
             <TooltipProvider delayDuration={300}>
-            <Table className="min-w-full text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[100px] whitespace-nowrap">Date &amp; Time</TableHead>
-                  <TableHead className="table-cell w-[200px] text-left whitespace-nowrap">
-                    Execution ID
-                  </TableHead>
-                  <TableHead className="w-[78px] sm:w-[96px] text-right">Duration</TableHead>
-                  <TableHead className="w-[100px] text-center">Status</TableHead>
-                  <TableHead className="w-[48px] text-center" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {executionHistory.map((execution, index) => {
-                  const isSelected = selectedExecutionId === execution.id;
-                  const fallbackId = `execution-${index + 1}`;
-                  const idLabel = execution.id || fallbackId;
-                  const statusLabel = formatExecutionStatus(execution.status);
-                  const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
-                  const durationLabel = formatDurationLabel(getExecutionDurationMs(execution));
-                  const isRunningExecution =
-                    normalizeFlowStatusFromExecution(execution.status) === 'running';
-                  const isStoppingThis = stoppingExecutionId === execution.id;
+              <Table className="min-w-full text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[100px] whitespace-nowrap">Date &amp; Time</TableHead>
+                    <TableHead className="table-cell w-[200px] text-left whitespace-nowrap">
+                      Execution ID
+                    </TableHead>
+                    <TableHead className="w-[78px] sm:w-[96px] text-right">Duration</TableHead>
+                    <TableHead className="w-[100px] text-center">Status</TableHead>
+                    <TableHead className="w-[48px] text-center" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {executionHistory.map((execution, index) => {
+                    const isSelected = selectedExecutionId === execution.id;
+                    const fallbackId = `execution-${index + 1}`;
+                    const idLabel = execution.id || fallbackId;
+                    const statusLabel = formatExecutionStatus(execution.status);
+                    const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
+                    const durationLabel = formatDurationLabel(getExecutionDurationMs(execution));
+                    const isRunningExecution =
+                      normalizeFlowStatusFromExecution(execution.status) === 'running';
+                    const isStoppingThis = stoppingExecutionId === execution.id;
 
-                  return (
-                    <TableRow
-                      key={execution.id || fallbackId}
-                      className={cn(
-                        'flow-builder__execution-history-row',
-                        isSelected && 'flow-builder__execution-history-row--active',
-                        isExecutionConversationLoading &&
-                          'flow-builder__execution-history-row--loading'
-                      )}
-                      onClick={() => {
-                        if (!isExecutionConversationLoading) {
-                          handleExecutionSelect(execution);
-                          dispatch(setBuilderSidebarTab('chat'));
-                        }
-                      }}
-                    >
-                      <TableCell className="whitespace-nowrap" title={createdAtLabel}>
-                        {createdAtLabel}
-                      </TableCell>
-                      <TableCell
-                        className="table-cell font-mono text-xs sm:text-sm text-left whitespace-nowrap"
-                        title={idLabel}
+                    return (
+                      <TableRow
+                        key={execution.id || fallbackId}
+                        className={cn(
+                          'flow-builder__execution-history-row',
+                          isSelected && 'flow-builder__execution-history-row--active',
+                          isExecutionConversationLoading &&
+                            'flow-builder__execution-history-row--loading'
+                        )}
+                        onClick={() => {
+                          if (!isExecutionConversationLoading) {
+                            handleExecutionSelect(execution);
+                            dispatch(setBuilderSidebarTab('chat'));
+                          }
+                        }}
                       >
-                        {idLabel}
-                        <Tooltip>
-                          <TooltipTrigger asChild>
+                        <TableCell className="whitespace-nowrap" title={createdAtLabel}>
+                          {createdAtLabel}
+                        </TableCell>
+                        <TableCell
+                          className="table-cell font-mono text-xs sm:text-sm text-left whitespace-nowrap"
+                          title={idLabel}
+                        >
+                          {idLabel}
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                className="ml-4 inline-flex align-middle text-muted-foreground hover:text-foreground transition-colors"
+                                onClick={(e) => handleCopyId(e, idLabel)}
+                                aria-label="Copy execution ID"
+                              >
+                                {copiedId === idLabel ? (
+                                  <Check className="h-3 w-3 text-green-500" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {copiedId === idLabel ? 'Copied!' : 'Copy execution ID'}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
+                          {durationLabel}
+                        </TableCell>
+                        <TableCell className="truncate">
+                          <span
+                            className={cn(
+                              'flow-builder__execution-status-chip',
+                              getExecutionStatusClassName(execution.status)
+                            )}
+                          >
+                            {statusLabel}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {isRunningExecution && (
                             <button
                               type="button"
-                              className="ml-4 inline-flex align-middle text-muted-foreground hover:text-foreground transition-colors"
-                              onClick={(e) => handleCopyId(e, idLabel)}
-                              aria-label="Copy execution ID"
+                              className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setStopDialogExecutionId(execution.id);
+                              }}
+                              disabled={isStoppingThis}
+                              aria-label="Stop execution"
+                              title="Stop execution"
                             >
-                              {copiedId === idLabel ? (
-                                <Check className="h-3 w-3 text-green-500" />
+                              {isStoppingThis ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
                               ) : (
-                                <Copy className="h-3 w-3" />
+                                <Square className="h-3 w-3" />
                               )}
                             </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {copiedId === idLabel ? 'Copied!' : 'Copy execution ID'}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
-                        {durationLabel}
-                      </TableCell>
-                      <TableCell className="truncate">
-                        <span
-                          className={cn(
-                            'flow-builder__execution-status-chip',
-                            getExecutionStatusClassName(execution.status)
                           )}
-                        >
-                          {statusLabel}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {isRunningExecution && (
-                          <button
-                            type="button"
-                            className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:text-destructive transition-colors disabled:opacity-40 mx-auto"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setStopDialogExecutionId(execution.id);
-                            }}
-                            disabled={isStoppingThis}
-                            aria-label="Stop execution"
-                            title="Stop execution"
-                          >
-                            {isStoppingThis ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Square className="h-3 w-3" />
-                            )}
-                          </button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             </TooltipProvider>
           </div>
         )}
