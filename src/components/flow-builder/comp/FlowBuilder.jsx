@@ -30,13 +30,14 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTheme } from 'next-themes';
+import { toast } from 'sonner';
 
-import { LoadingScreen } from '@/components/LoadingScreen';
-import { cn } from '@/lib/utils';
 import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import {
   selectPageMode,
   setFlowOverview,
+  selectExecutionHistory,
   setBuilderSidebarTab,
 } from '@/redux/slices/flowBuilderSlice';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -46,7 +47,6 @@ import {
   useDecoratedGraph,
   useExecutionAutoCenter,
   useFlowExecutionController,
-  useFlowExecutionHistory,
   useFlowHeaderConfig,
   useFlowNodeSync,
   useFlowVersions,
@@ -61,34 +61,43 @@ import { nodeTypes, edgeTypes } from './FlowNodes';
 import { AddNodePicker } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
-import { FlowExecutionSidebar } from './FlowBuilderPanels';
+import { FlowExecutionSidebar } from './FlowExecutionSidebar';
 
 import '../flow-builder.css';
 import { InfoIcon, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
+const getFlowVariableValue = (variable) =>
+  variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+
+const getMissingRequiredFlowVariables = (variables) =>
+  (Array.isArray(variables) ? variables : []).filter((variable) => {
+    if (!variable?.required) return false;
+    const value = getFlowVariableValue(variable);
+    return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+  });
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
 // ─────────────────────────────────────────────────────────────────────────────
-function FlowBuilderCanvas({
-  flowId,
-  initialNodes,
-  initialEdges,
-  initialFlowData,
-  isCreatePage,
-  onOpenAIChat,
-  onSubmit,
-  onExecute,
-  onSelectedVersionChange,
-  onHeaderConfigChange,
-  onFlowContextChange,
-}) {
+function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData, isCreatePage }) {
   const { resolvedTheme, theme } = useTheme();
   const isDarkFlowTheme = String(resolvedTheme || theme || '').includes('dark');
 
   const dispatch = useAppDispatch();
   // Read pageMode from Redux — written by useFlowReduxSync, setPageMode dispatched by useFlowSubmit
   const pageMode = useAppSelector(selectPageMode);
+
+  // All callback props come from the nearest FlowModeProvider (FlowBuilderContext.Provider) —
+  // no prop drilling needed between FlowsBuilderView → FlowBuilder → canvas.
+  const ctx = useFlowBuilderContext();
+  const onOpenAIChat = ctx?.onOpenAIChat;
+  const onSubmit = ctx?.onSubmit;
+  const onExecute = ctx?.onExecute;
+  const onSelectedVersionChange = ctx?.onSelectedVersionChange;
+  const onHeaderConfigChange = ctx?.onHeaderConfigChange;
+  const onFlowContextChange = ctx?.onFlowContextChange;
+  const canEnterEditMode = ctx?.canEnterEditMode ?? true;
 
   // ── Core graph state ─────────────────────────────────────────────────────
   const {
@@ -211,25 +220,25 @@ function FlowBuilderCanvas({
       onSelectedVersionChange,
     });
 
-  // ── Execution history ─────────────────────────────────────────────────────
-  const {
-    executionHistory,
-    isExecutionHistoryLoading,
-    executionHistoryError,
-    selectedExecutionId,
-    isExecutionConversationLoading,
-    fetchExecutionHistory,
-    handleExecutionSelect,
-    stoppingExecutionId,
-    handleStopExecution,
-  } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
+  // ── Execution history (owned by ExecutionHistoryPanel; read count from Redux) ───
+  const executionHistory = useAppSelector(selectExecutionHistory);
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
+  const handleUpdateFlowVariables = useCallback(
+    (nextVariables) => {
+      setFlowMetadata((current) => ({
+        ...current,
+        variables: Array.isArray(nextVariables) ? nextVariables : [],
+      }));
+    },
+    [setFlowMetadata]
+  );
+
   // ── Save / submit ─────────────────────────────────────────────────────────
-  const { handleUpdate, handleSaveVersion } = useFlowSubmit({
+  const { handleUpdate, handleSaveVersion, submitFlow } = useFlowSubmit({
     nodes,
     edges,
     flowMetadata,
@@ -243,8 +252,44 @@ function FlowBuilderCanvas({
     loadedFlowRawRef,
   });
 
+  const handleSubmitFlowVariables = useCallback(
+    async (nextVariables) => {
+      const nextMetadata = {
+        ...flowMetadata,
+        variables: Array.isArray(nextVariables) ? nextVariables : [],
+      };
+
+      setFlowMetadata(nextMetadata);
+      return submitFlow(true, nextMetadata);
+    },
+    [flowMetadata, setFlowMetadata, submitFlow]
+  );
+
+  const handleExecutionVariablesLoaded = useCallback(
+    (executionVariables) => {
+      if (!executionVariables || Object.keys(executionVariables).length === 0) return;
+
+      setFlowMetadata((current) => {
+        const currentVars = Array.isArray(current.variables) ? current.variables : [];
+        let updated = false;
+
+        const nextVars = currentVars.map((v) => {
+          if (executionVariables[v.name] !== undefined) {
+            updated = true;
+            return { ...v, default_value: executionVariables[v.name] };
+          }
+          return v;
+        });
+
+        if (!updated) return current;
+        return { ...current, variables: nextVars };
+      });
+    },
+    [setFlowMetadata]
+  );
+
   // ── Execution controller ──────────────────────────────────────────────────
-  const { handleExecuteFlow } = useFlowExecutionController({
+  const { handleExecuteFlow: handleRawExecuteFlow } = useFlowExecutionController({
     isExecuting,
     onExecute,
     nodes,
@@ -256,6 +301,18 @@ function FlowBuilderCanvas({
     setCurrentExecutingNode,
     setSelectedNode,
   });
+
+  const handleExecuteFlow = useCallback(async () => {
+    const missingRequiredVariables = getMissingRequiredFlowVariables(flowMetadata.variables);
+
+    if (missingRequiredVariables.length > 0) {
+      dispatch(setBuilderSidebarTab('values'));
+      toast.error('Enter required flow values before running.');
+      return;
+    }
+
+    await handleRawExecuteFlow();
+  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow, onExecute]);
 
   // ── Execution strip (running node + duration labels) ──────────────────────
   const {
@@ -350,6 +407,7 @@ function FlowBuilderCanvas({
     handleSaveVersion,
     hasUnsavedChanges,
     pageMode,
+    canEnterEditMode,
   });
 
   // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
@@ -375,8 +433,11 @@ function FlowBuilderCanvas({
     onFlowContextChange({
       currentExecutingNode,
       onUpdateNode: handleUpdateNode,
+      onUpdateFlowVariables: handleUpdateFlowVariables,
+      onSubmitFlowVariables: handleSubmitFlowVariables,
       selectedNode,
       isFlowHydrationLoading,
+      flowVariables: Array.isArray(flowMetadata.variables) ? flowMetadata.variables : [],
       flow: flowOverview,
     });
   }, [
@@ -385,6 +446,8 @@ function FlowBuilderCanvas({
     executionHistory,
     flowId,
     flowMetadata,
+    handleUpdateFlowVariables,
+    handleSubmitFlowVariables,
     handleUpdateNode,
     isExecuting,
     isFlowHydrationLoading,
@@ -508,7 +571,7 @@ function FlowBuilderCanvas({
               <>
                 <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
                   <InfoIcon size={14} />
-                  You're in view mode — switch to Edit to make changes
+                  You&apos;re in view mode — switch to Edit to make changes
                 </div>
               </>
             )
@@ -584,7 +647,10 @@ function FlowBuilderCanvas({
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onInit={handleInit}
-              onNodeClick={(_, node) => setSelectedNode(node)}
+              onNodeClick={(_, node) => {
+                setSelectedNode(node);
+                dispatch(setBuilderSidebarTab('node'));
+              }}
               onPaneClick={() => clearSelectedNode()}
               snapToGrid
               snapGrid={SNAP_GRID}
@@ -630,19 +696,7 @@ function FlowBuilderCanvas({
 
       {flowId && (
         <FlowExecutionDock
-          executions={executionHistory}
-          flowEvents={flowExecution?.events || []}
-          flowExecutionId={flowExecution?.executionId}
-          flowStatus={flowExecution?.flowStatus}
-          selectedExecutionId={selectedExecutionId}
-          isLoading={isExecutionHistoryLoading}
-          isConversationLoading={isExecutionConversationLoading}
-          error={executionHistoryError}
-          onRefresh={fetchExecutionHistory}
-          onSelectExecution={handleExecutionSelect}
-          onSwitchToChat={() => dispatch(setBuilderSidebarTab('chat'))}
-          onStopExecution={handleStopExecution}
-          stoppingExecutionId={stoppingExecutionId}
+          nodes={nodes}
           view={executionDockView}
           open={isExecutionHistoryOpen}
           onOpenChange={(nextOpen) => {
@@ -650,6 +704,7 @@ function FlowBuilderCanvas({
             if (!nextOpen) setExecutionDockView('logs');
           }}
           onViewChange={setExecutionDockView}
+          onExecutionVariablesLoaded={handleExecutionVariablesLoaded}
         />
       )}
 
@@ -680,12 +735,6 @@ export default function FlowBuilder({
   initialEdges,
   initialFlowData,
   isCreatePage,
-  onOpenAIChat,
-  onSubmit,
-  onExecute,
-  onSelectedVersionChange,
-  onHeaderConfigChange,
-  onFlowContextChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -695,12 +744,6 @@ export default function FlowBuilder({
         initialEdges={initialEdges}
         initialFlowData={initialFlowData}
         isCreatePage={isCreatePage}
-        onOpenAIChat={onOpenAIChat}
-        onSubmit={onSubmit}
-        onExecute={onExecute}
-        onSelectedVersionChange={onSelectedVersionChange}
-        onHeaderConfigChange={onHeaderConfigChange}
-        onFlowContextChange={onFlowContextChange}
       />
     </ReactFlowProvider>
   );

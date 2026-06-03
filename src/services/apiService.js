@@ -39,10 +39,26 @@ export const unpublishAgent = (agentId) => {
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
-export const getConversationHistory = () => apiClient.get(API_ENDPOINTS.CONVERSATIONS.LIST);
+export const getConversationHistory = (agentId = null, { page = 1, pageSize = 10, sortBy = '', sortDir = '' } = {}) => {
+  const params = new URLSearchParams();
+  if (agentId) params.set('agent_id', agentId);
+  if (page > 1) params.set('page', page);
+  if (pageSize !== 10) params.set('page_size', pageSize);
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortDir) params.set('sort_dir', sortDir);
+  const qs = params.toString();
+  return apiClient.get(qs ? `${API_ENDPOINTS.CONVERSATIONS.LIST}?${qs}` : API_ENDPOINTS.CONVERSATIONS.LIST);
+};
 
 export const getConversationDetail = (conversationId) =>
   apiClient.get(API_ENDPOINTS.CONVERSATIONS.GET_ONE(conversationId));
+
+export const getAgentConversations = (agentId, { page = 1, pageSize = 10, sortBy = 'updated_at', sortDir = 'desc' } = {}) => {
+  const params = new URLSearchParams({ page, page_size: pageSize });
+  if (sortBy) params.set('sort_by', sortBy);
+  if (sortDir) params.set('sort_dir', sortDir);
+  return apiClient.get(`${API_ENDPOINTS.CONVERSATIONS.BY_AGENT(agentId)}?${params.toString()}`);
+};
 
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
@@ -58,9 +74,12 @@ export const getFlow = (flowId) => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_ONE(flowId));
 };
 
-export const getFlowExecutions = (flowId) => {
+export const getFlowExecutions = (flowId, { limit, offset } = {}) => {
+  const params = { debug: false };
+  if (typeof limit === 'number') params.limit = limit;
+  if (typeof offset === 'number') params.offset = offset;
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_EXECUTIONS(flowId), {
-    params: { debug: false },
+    params,
   });
 };
 
@@ -134,6 +153,14 @@ export const forkMarketplaceAgent = (agentId, data) => {
 
 export const forkMarketplaceFlow = (flowId, data) => {
   return apiClient.post(API_ENDPOINTS.MARKETPLACE.FORK_FLOW(flowId), data);
+};
+
+export const precheckMarketplaceAgent = (assetId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.PRECHECK_AGENT(assetId), data);
+};
+
+export const precheckMarketplaceFlow = (assetId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.PRECHECK_FLOW(assetId), data);
 };
 // Vaults API
 export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);

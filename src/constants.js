@@ -19,6 +19,11 @@ export const APP_DESCRIPTION =
   'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
 export const APP_TITLE = 'Build Intelligent Automation';
 
+export const API = 'api';
+export const VERSION = 'v1';
+
+export const API_VER_ONE = `/${API}/${VERSION}`;
+
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
@@ -27,6 +32,9 @@ export const API_ENDPOINTS = {
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
+    GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
+    GET_ACTIVITY: (userId) => `/api/v1/users/${userId}/activity`,
+    SEARCH: '/api/v1/users',
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
@@ -40,7 +48,7 @@ export const API_ENDPOINTS = {
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
-    GET_ALL: '/api/v1/flows', // GET all flows
+    GET_ALL: '/api/v1/flows?limit=100', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
     GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
     GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
@@ -54,6 +62,8 @@ export const API_ENDPOINTS = {
     LIST: '/api/v1/marketplace',
     FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
     FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
+    PRECHECK_AGENT: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=agent`,
+    PRECHECK_FLOW: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
@@ -79,8 +89,19 @@ export const API_ENDPOINTS = {
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
   },
+  GMI: {
+    ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
+    ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
+    ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
+    ENROLLMENT_SUBMIT: '/api/v1/gmi/enrollment/submit',
+    PREMIUM_CALCULATE: '/api/v1/gmi/premiums/calculate',
+    PENDING_ENROLLMENT: '/api/v1/gmi/user/pending_enrollment',
+    USER_DETAILS: '/api/v1/gmi/user/details',
+  },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
+    BY_AGENT: (agentId) => `/api/v1/conversations/agent/${encodeURIComponent(agentId)}`,
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
   VAULTS: {
@@ -174,6 +195,35 @@ export const API_ENDPOINTS = {
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
+  },
+  INTERVIEW: {
+    // Requisitions
+    REQUISITIONS: '/api/v1/requisitions',
+    REQUISITION: (id) => `/api/v1/requisitions/${id}`,
+    // Candidates
+    CANDIDATES: '/api/v1/candidates',
+    CANDIDATE: (id) => `/api/v1/candidates/${id}`,
+    // Applications
+    APPLICATIONS: '/api/v1/applications',
+    APPLICATION: (id) => `/api/v1/applications/${id}`,
+    // Interview Plans
+    PLANS: '/api/v1/plans',
+    PLAN: (id) => `/api/v1/plans/${id}`,
+    // Interview Sessions
+    SESSIONS: '/api/v1/sessions',
+    SESSION: (id) => `/api/v1/sessions/${id}`,
+    SESSION_START: (id) => `/api/v1/sessions/${id}/start`,
+    SESSION_COMPLETE: (id) => `/api/v1/sessions/${id}/complete`,
+    SESSION_CANCEL: (id) => `/api/v1/sessions/${id}/cancel`,
+    // Evaluations
+    EVALUATIONS: '/api/v1/evaluations',
+    EVALUATION: (id) => `/api/v1/evaluations/${id}`,
+    // Decisions
+    DECISIONS: '/api/v1/decisions',
+    DECISION: (id) => `/api/v1/decisions/${id}`,
+  },
+  FILES: {
+    EXTRACT_TEXT: '/api/v1/files/extract',
   },
 };
 
@@ -372,10 +422,11 @@ export const ALLOWED_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
 
 /**
  * Document file types enumeration
@@ -435,6 +486,9 @@ export const DB_NAME = 'kHubFilesDB';
 export const PWA_DB_NAME = 'aziron-pwa-db';
 export const PWA_STORE_NAME = 'pwa-preferences';
 
+export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
+export const AGENT_UPLOADS_STORE = 'agentUploads';
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';
@@ -485,6 +539,7 @@ export const PROFILE_TABS = [
 
 export const VS_CODE_REDIRECT_DELAY_MS = 800;
 export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+export const THEME_STORAGE_KEY = 'aziron-ui-theme';
 
 export const ENV_VALUE = 'dev';
 
@@ -500,3 +555,7 @@ export const DISABLE_FEATURES = [
 
 export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
+
+export const ROOT_PAGES = {
+  INSURANCE: 'insurance',
+};

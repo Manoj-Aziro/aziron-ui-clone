@@ -58,6 +58,7 @@ describe('enResources', () => {
         'invoice-reports',
         'knowledgeHub',
         'logs',
+        'marketplace',
         'navigation',
         'notifications',
         'settings',

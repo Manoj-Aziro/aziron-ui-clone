@@ -7,6 +7,10 @@ import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useIsMobile } from '@/hooks/use-mobile';
+import {
+  STREAMDOWN_COMPONENTS,
+  STREAMDOWN_REHYPE_PLUGINS,
+} from '@/components/chat/renderers/streamdownConfig';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -81,7 +85,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
             ...(isStreaming && { animation: 'rmPulse 1.5s ease-in-out infinite' }),
           }}
         />
-        <span className="text-base font-medium text-foreground">
+        <span className="text-xs font-medium text-foreground">
           Thinking{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
         <span className="ml-auto text-muted-foreground transition-colors">
@@ -131,7 +135,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
                 </div>
 
                 {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
+                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
                   {row.kind === 'pondering' ? (
                     <span className="text-xs text-primary italic font-medium">
                       working<span className="tl-dots">...</span>
@@ -176,6 +180,8 @@ function StepContent({ content, shikiTheme, isCollapsible, onCollapse }) {
       <div ref={wrapperRef} className="tl-step-code">
         <Streamdown
           plugins={{ code }}
+          rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+          components={STREAMDOWN_COMPONENTS}
           shikiTheme={shikiTheme}
           className="prose prose-sm max-w-none dark:prose-invert text-[13px] leading-relaxed"
         >
@@ -289,7 +295,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
           className="text-warning flex-shrink-0"
           style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
         />
-        <span className="text-base font-medium text-foreground">
+        <span className="text-xs font-medium text-foreground">
           Tool Execution{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
         <span
@@ -326,7 +332,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   cursor-pointer tl-hover overflow-hidden"
               >
                 <div className="flex items-baseline gap-2 min-w-0 flex-1">
-                  <span className="text-sm font-medium text-foreground truncate min-w-0">
+                  <span className="text-xs font-medium text-foreground truncate min-w-0">
                     {title}
                   </span>
                   {isRunning && (
@@ -411,7 +417,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                 </div>
 
                 {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
+                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
                   {isMobile || title.length > 50 ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>

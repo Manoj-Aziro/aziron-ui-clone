@@ -47,6 +47,7 @@ function TopBar({
   hasUnsavedChanges = false,
   pageMode = 'view',
   onSetPageMode,
+  allowEditMode = true,
   showRightPanelToggle,
   rightPanelOpen,
   onToggleRightPanel,
@@ -80,9 +81,12 @@ function TopBar({
 
   const authUser = useAuthUser();
   const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
-  const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
-  const canFork = !isOwner && Boolean(onForkFlow);
-
+  // If flow has no owner (user_id absent/null) treat it as editable by anyone.
+  // Only lock it down when an owner is explicitly set and doesn't match.
+  const hasFlowOwner = flow?.user_id !== null && flow?.user_id !== undefined;
+  const isOwnedByCurrentUser =
+    !hasFlowOwner || (Boolean(currentUserId) && String(currentUserId) === String(flow.user_id));
+  const canFork = hasFlowOwner && !isOwnedByCurrentUser && Boolean(onForkFlow);
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
     : (STATUS_BADGE[flow.status] ?? STATUS_BADGE.idle);
@@ -446,10 +450,15 @@ function TopBar({
 
               {!isRunning && (
                 <>
-                  {pageMode === 'view' && (
+                  {pageMode === 'view' && allowEditMode && (
                     <Button
                       variant="ghost"
+                      disabled={!isOwnedByCurrentUser}
+                      title={
+                        isOwnedByCurrentUser ? undefined : 'You can only edit flows that you own.'
+                      }
                       onClick={() => {
+                        if (!isOwnedByCurrentUser) return;
                         // Close any open dropdowns
                         setVersionPanelOpen(false);
                         setMenuOpen(false);
@@ -458,7 +467,7 @@ function TopBar({
                         onSetPageMode?.('edit');
                       }}
                       onMouseEnter={closeAllPopovers}
-                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
                     >
                       {' '}
                       <Pencil size={13} strokeWidth={2} /> Edit{' '}
@@ -467,9 +476,15 @@ function TopBar({
 
                   {isPublished ? (
                     <Button
+                      disabled={!isOwnedByCurrentUser}
+                      title={
+                        isOwnedByCurrentUser
+                          ? undefined
+                          : 'You can only change publish status for flows that you own.'
+                      }
                       onClick={() => setUnpublishOpen(true)}
                       onMouseEnter={closeAllPopovers}
-                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
                     >
                       {' '}
                       <Globe size={13} className="text-muted-foreground" /> Published{' '}
@@ -477,9 +492,15 @@ function TopBar({
                   ) : (
                     <Button
                       type="button"
+                      disabled={!isOwnedByCurrentUser}
+                      title={
+                        isOwnedByCurrentUser
+                          ? undefined
+                          : 'You can only publish flows that you own.'
+                      }
                       onClick={() => setPublishOpen(true)}
                       onMouseEnter={closeAllPopovers}
-                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
                     >
                       {' '}
                       <Globe size={10} className="text-muted-foreground" /> Publish{' '}

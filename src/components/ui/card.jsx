@@ -1,12 +1,12 @@
 import { cn } from '@/lib/utils';
 
-function Card({ ref, className, ...props }) {
+function Card({ ref, className, hoverable = true, ...props }) {
   return (
     <div
       ref={ref}
       className={cn(
         'rounded-xl border bg-card text-card-foreground shadow',
-        'hover:shadow-lg hover:bg-sidebar',
+        hoverable && 'hover:shadow-lg hover:bg-sidebar',
         className
       )}
       {...props}

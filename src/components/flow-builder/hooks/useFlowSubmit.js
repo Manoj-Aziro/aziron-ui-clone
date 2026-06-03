@@ -36,12 +36,13 @@ export function useFlowSubmit({
 }) {
   const dispatch = useAppDispatch();
   const submitFlow = useCallback(
-    async (saveAsNewVersion = false) => {
+    async (saveAsNewVersion = false, flowMetadataOverride = null) => {
       try {
+        const effectiveFlowMetadata = flowMetadataOverride || flowMetadata;
         const flowPayload = buildBackendFlowPayload({
           nodes,
           edges,
-          flowMetadata,
+          flowMetadata: effectiveFlowMetadata,
           sourceFlow: loadedFlowRawRef.current,
         });
 
@@ -55,7 +56,7 @@ export function useFlowSubmit({
             setSelectedVersion(null);
             refreshVersions();
           }
-          return;
+          return true;
         }
 
         // Fallback: create new flow directly
@@ -63,9 +64,11 @@ export function useFlowSubmit({
         baselineFlowStateRef.current = JSON.stringify(flowPayload);
         setHasUnsavedChanges(false);
         toast.success('Flow submitted successfully!');
+        return true;
       } catch (error) {
         console.error('Submit error:', error);
         toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+        return false;
       }
     },
     [
@@ -87,5 +90,5 @@ export function useFlowSubmit({
   const handleUpdate = useCallback(() => submitFlow(false), [submitFlow]);
   const handleSaveVersion = useCallback(() => submitFlow(true), [submitFlow]);
 
-  return { handleUpdate, handleSaveVersion };
+  return { handleUpdate, handleSaveVersion, submitFlow };
 }

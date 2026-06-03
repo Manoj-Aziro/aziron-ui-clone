@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Activity, Hammer, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
+import { Activity, Hammer, ListChecks, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
@@ -11,9 +11,12 @@ import {
   setSelectedNode as setSelectedNodeAction,
   selectPanelDock,
 } from '@/redux/slices/flowBuilderSlice';
-import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
 import FlowOverview from './flow-builder/comp/FlowOverview';
 import PanelDockSelector from './flow-builder/comp/PanelDockSelector';
+import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
+import { FlowVariablesPanel } from './flow-builder/comp/FlowVariablesPanel';
+
+const noop = () => {};
 
 export function SidebarRight({
   isExpanded = false,
@@ -43,7 +46,6 @@ export function SidebarRight({
   // Consumed here so they are not forwarded to the DOM via ...props
   // eslint-disable-next-line no-unused-vars
   chatTabLabel,
-  // eslint-disable-next-line no-unused-vars
   flowContext,
   onSelectedNodeChange,
 
@@ -69,14 +71,16 @@ export function SidebarRight({
   }, [selectedNode]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
+  const flowVariables = Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [];
+  const hasFlowVariables = flowVariables.length > 0;
   const lgBorderClass =
     panelDock === 'left'
       ? 'lg:border-r'
       : panelDock === 'top'
-      ? 'lg:border-b'
-      : panelDock === 'bottom'
-      ? 'lg:border-t'
-      : 'lg:border-l';
+        ? 'lg:border-b'
+        : panelDock === 'bottom'
+          ? 'lg:border-t'
+          : 'lg:border-l';
 
   return (
     <Sidebar
@@ -177,6 +181,17 @@ export function SidebarRight({
                   )}
                 </TabsTrigger>
 
+                {/* Values */}
+                {hasFlowVariables && (
+                  <TabsTrigger
+                    value="values"
+                    className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  >
+                    <ListChecks size={16} />
+                    <span className="ml-2">Values</span>
+                  </TabsTrigger>
+                )}
+
                 {/* Chat */}
                 <TabsTrigger
                   value="chat"
@@ -203,18 +218,26 @@ export function SidebarRight({
             <div className="flex-1 overflow-auto">
               {resolvedActiveTab === 'node' ? (
                 selectedNode ? (
-                  <FlowNodeDetailsSidebar
-                    selectedNode={selectedNode}
-                    currentExecutingNode={currentExecutingNode}
-                    onClose={() => {
-                      dispatch(setSelectedNodeAction(null));
-                      onSelectedNodeChange?.(null);
-                    }}
-                    onUpdateNode={handleUpdateNode}
-                  />
+                  <div className="min-h-full">
+                    <FlowNodeDetailsSidebar
+                      selectedNode={selectedNode}
+                      currentExecutingNode={currentExecutingNode}
+                      onClose={() => {
+                        dispatch(setSelectedNodeAction(null));
+                        onSelectedNodeChange?.(null);
+                      }}
+                      onUpdateNode={handleUpdateNode}
+                    />
+                  </div>
                 ) : (
                   <FlowOverview />
                 )
+              ) : resolvedActiveTab === 'values' && hasFlowVariables ? (
+                <FlowVariablesPanel
+                  variables={flowVariables}
+                  onVariablesChange={flowContext?.onUpdateFlowVariables || noop}
+                  onSubmitVariables={flowContext?.onSubmitFlowVariables || null}
+                />
               ) : (
                 children
               )}

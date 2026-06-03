@@ -67,6 +67,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.js',
         includeAssets: [
           'index.html',
           'favicon.ico',
@@ -108,10 +111,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
 
-        workbox: {
+        injectManifest: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-          cleanupOutdatedCaches: true,
-          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
         },
 
@@ -158,6 +159,9 @@ export default defineConfig(({ mode }) => {
           manualChunks: getManualChunkName,
         },
       },
+    },
+    optimizeDeps: {
+      include: ['style-to-js', 'docx-preview'],
     },
   };
 });

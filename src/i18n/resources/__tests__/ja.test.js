@@ -60,6 +60,7 @@ describe('jaResources', () => {
         'invoice-reports',
         'knowledgeHub',
         'logs',
+        'marketplace',
         'navigation',
         'notifications',
         'settings',

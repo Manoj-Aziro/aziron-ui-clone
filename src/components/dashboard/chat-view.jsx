@@ -17,6 +17,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import WebSearchToggle from './web-search-toggle';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
@@ -174,6 +175,8 @@ function ChatView({
   isModelLoading,
   selectedTool,
   onSelectTool,
+  webSearchEnabled,
+  onToggleWebSearch,
   toolCategories,
   isToolLoading,
   selectedDatabase,
@@ -249,6 +252,16 @@ function ChatView({
     }
   }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
 
+  const renderMessages = processMessagesForRender(conversation.messages);
+  const hasActiveEventGroup =
+    renderMessages.length > 0 &&
+    renderMessages.some(
+      (item, index) =>
+        item.type?.endsWith('-group') &&
+        conversation.status === 'loading' &&
+        index >= renderMessages.length - 2
+    );
+
   return (
     <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div
@@ -259,7 +272,7 @@ function ChatView({
         aria-hidden={isVoiceFocusMode}
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {processMessagesForRender(conversation.messages).map((item, index, arr) => {
+          {renderMessages.map((item, index, arr) => {
             const isLastItem = index === arr.length - 1;
             const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
             if (item.type && item.type.endsWith('-group')) {
@@ -292,7 +305,7 @@ function ChatView({
               />
             );
           })}
-          {conversation.status === 'loading' && (
+          {conversation.status === 'loading' && !hasActiveEventGroup && (
             <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
@@ -356,6 +369,8 @@ function ChatView({
                       categories={toolCategories}
                       isLoading={isToolLoading}
                     />
+
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
                   <VoiceMicButton
@@ -447,6 +462,8 @@ ChatView.propTypes = {
   isModelLoading: PropTypes.bool.isRequired,
   selectedTool: PropTypes.string.isRequired,
   onSelectTool: PropTypes.func.isRequired,
+  webSearchEnabled: PropTypes.bool,
+  onToggleWebSearch: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
   selectedDatabase: PropTypes.string.isRequired,
@@ -470,6 +487,10 @@ ChatView.propTypes = {
   isVoiceListening: PropTypes.bool,
   isVoiceSpeaking: PropTypes.bool,
   voiceTranscript: PropTypes.string,
+};
+
+ChatView.defaultProps = {
+  webSearchEnabled: false,
 };
 
 export default ChatView;
