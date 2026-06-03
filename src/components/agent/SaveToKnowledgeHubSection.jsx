@@ -128,7 +128,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
-    <div className="px-2 py-3">
+    <div data-testid="save-to-khub-section" className="px-2 py-3">
       {/* Info banner: shown when KB is enabled, files are checked, but no hub is selected yet */}
       {isEnabled && fileCount > 0 && !selectedHubId && (
         <div className="mb-2 flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-800 px-3 py-2">
@@ -154,6 +154,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
           />
           <div className="flex flex-col justify-center">
             <label
+              data-testid="save-to-khub-label"
               htmlFor={toggleId}
               className={cn(
                 'font-medium cursor-pointer select-none leading-none',
@@ -179,6 +180,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
             <Popover open={isDropdownOpen} onOpenChange={(open) => setIsDropdownOpen(open)}>
               <PopoverTrigger asChild>
                 <button
+                  data-testid="save-to-kb-hub-trigger"
                   type="button"
                   disabled={isUploading || fileCount === 0}
                   className={cn(
@@ -189,6 +191,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
                   )}
                 >
                   <span
+                    data-testid="save-to-kb-hub-name"
                     className={cn(
                       'truncate max-w-[130px] md:text-xs',
                       displayName ? 'text-foreground' : 'text-muted-foreground'

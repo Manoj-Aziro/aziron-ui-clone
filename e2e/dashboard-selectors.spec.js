@@ -40,29 +40,32 @@ test.describe('Dashboard — Model Selector', () => {
   });
 
   test('selecting a model from the dropdown updates the button label', async ({ page }) => {
+    test.setTimeout(60000);
     // Scope to <main> — sidebar Dashboard nav button also has .lucide-sparkles and appears first in DOM.
     const modelBtn = page.locator('main button').filter({ has: page.locator('.lucide-sparkles') });
     await expect(modelBtn).toBeEnabled({ timeout: 5000 });
-    const labelBefore = await modelBtn.getAttribute('aria-label');
 
     await modelBtn.click();
     const menu = page.locator('[role="menu"]');
     await expect(menu).toBeVisible({ timeout: 5000 });
 
-    // Click the first model option
-    const firstItem = menu.locator('[role="menuitemradio"]').first();
-    await firstItem.waitFor({ state: 'visible', timeout: 5000 });
-    const selectedModelText = (await firstItem.textContent()) ?? '';
-    await firstItem.click();
+    // Prefer an item that is NOT already selected so onValueChange fires and the label updates.
+    // Clicking an already-checked menuitemradio is a no-op in Radix and can leave the menu open.
+    const uncheckedItem = menu.locator('[role="menuitemradio"][aria-checked="false"]').first();
+    const hasUnchecked = (await uncheckedItem.count()) > 0;
 
-    // Button label should now reflect the selected model (or be unchanged if same)
-    const labelAfter = await modelBtn.getAttribute('aria-label');
-    // Either the label changed to the model name or it was already that model
-    if (labelBefore !== selectedModelText.trim()) {
-      expect(labelAfter).toBe(selectedModelText.trim());
-    } else {
-      expect(labelAfter).toBeTruthy();
+    if (!hasUnchecked) {
+      // Only one model available — nothing to switch to; verify the button still shows a label.
+      await expect(modelBtn).toHaveAttribute('aria-label', /.+/, { timeout: 5000 });
+      return;
     }
+
+    await uncheckedItem.waitFor({ state: 'visible', timeout: 5000 });
+    const selectedModelText = ((await uncheckedItem.textContent()) ?? '').trim();
+    await uncheckedItem.click();
+
+    // Use toHaveAttribute (retries until React updates the label) instead of getAttribute (one-shot).
+    await expect(modelBtn).toHaveAttribute('aria-label', selectedModelText, { timeout: 5000 });
   });
 });
 
@@ -110,8 +113,8 @@ test.describe('Dashboard — Database Selector', () => {
       timeout: 10000,
     });
 
-    // Database selector renders with a Database icon
-    const dbBtn = page.locator('button').filter({ has: page.locator('.lucide-database') });
+    // Scope to <main> — the sidebar "Model Registry" item also uses .lucide-database
+    const dbBtn = page.locator('main button').filter({ has: page.locator('.lucide-database') });
     await expect(dbBtn).toBeVisible({ timeout: 5000 });
   });
 
@@ -120,7 +123,8 @@ test.describe('Dashboard — Database Selector', () => {
       timeout: 10000,
     });
 
-    const dbBtn = page.locator('button').filter({ has: page.locator('.lucide-database') });
+    // Scope to <main> — the sidebar "Model Registry" item also uses .lucide-database
+    const dbBtn = page.locator('main button').filter({ has: page.locator('.lucide-database') });
     await expect(dbBtn).toBeEnabled({ timeout: 5000 });
     await dbBtn.click();
 

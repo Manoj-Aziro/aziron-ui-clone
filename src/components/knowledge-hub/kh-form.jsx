@@ -83,6 +83,7 @@ export default function KhubForm() {
           name="k-h-name"
           defaultValue={resource?.name || ''}
           isError={formErrors.nameErr}
+          data-testid="khub-form-name"
         />
 
         {formErrors.nameErr && <Text className="text-destructive">{formErrors.nameErr}</Text>}
@@ -91,6 +92,7 @@ export default function KhubForm() {
           name="k-h-description"
           className="w-full px-3 py-2 h-52 border border-border rounded-md focus:outline-none"
           defaultValue={resource?.description || ''}
+          data-testid="khub-form-description"
         ></Textarea>
 
         {formErrors.descErr && <Text className="text-destructive">{formErrors.descErr}</Text>}
