@@ -607,12 +607,14 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                   </button>
                 </div>
               </div>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <div>
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+                <div className="min-w-0">
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Name
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">{member.name}</dd>
+                  <dd className="mt-1 break-words text-sm font-medium text-foreground">
+                    {member.name}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -631,6 +633,14 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                     Gender
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Relationship
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium text-foreground">
+                    {getDisplayRelation(member.relation)}
+                  </dd>
                 </div>
               </dl>
             </>
@@ -1118,6 +1128,12 @@ export function StickySummary({
                           <span className="font-semibold text-muted-foreground">Gender</span>
                           <span className="font-semibold text-foreground">
                             {member.gender || '-'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between py-1.5">
+                          <span className="font-semibold text-muted-foreground">Relationship</span>
+                          <span className="font-semibold text-foreground">
+                            {getDisplayRelation(member.relation)}
                           </span>
                         </div>
                       </div>
