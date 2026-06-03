@@ -679,7 +679,6 @@ export default function InsuranceEnrollment({
         selectedCoverageAmount={selectedCoverageAmount}
         policyName={policyName}
         selfDetails={selfDetails}
-        premiumCalculation={premiumCalculation}
         isSubmitting={isSubmitting}
         submitError={submitError}
         onConfirm={handleConfirmSubmit}

@@ -12,7 +12,6 @@ export default function ReviewConfirmModal({
   selectedCoverageAmount,
   policyName,
   selfDetails,
-  premiumCalculation,
   isSubmitting = false,
   submitError = '',
   onConfirm,
@@ -21,32 +20,21 @@ export default function ReviewConfirmModal({
 
   if (!isOpen) return null;
 
-  const apiSelfPremium = Number(premiumCalculation?.self?.premium);
-  const apiDependents = Array.isArray(premiumCalculation?.dependents)
-    ? premiumCalculation.dependents
-    : [];
-  const hasApiDependentPremiums = apiDependents.length > 0;
+  const apiSelfPremium = Number(selfDetails?.premium);
 
-  const dependentRows = hasApiDependentPremiums
-    ? apiDependents.map((dependent, index) => ({
-        id: `api-dependent-${index}`,
-        name: dependent?.dependent_name || '-',
-        meta: dependent?.age_group || '-',
-        relation: dependent?.relationship || '-',
-        premium: Number(dependent?.premium || 0),
-      }))
-    : familyMembers.map((member) => ({
-        id: member.id,
-        name: member.name || '-',
-        meta: `${member.dob || '-'}`,
-        relation: member.relation || '-',
-        premium: Number.isFinite(member?.premium) ? member.premium : 0,
-      }));
+  const dependentRows = familyMembers.map((member) => ({
+    id: member.id,
+    name: member.name || '-',
+    meta: `${member.dob || '-'}`,
+    relation: member.relation || '-',
+    premium: Number.isFinite(member?.premium) ? member.premium : 0,
+  }));
 
   const totalMembers = dependentRows.length + 1;
-  const totalPremium = Number.isFinite(Number(premiumCalculation?.total_premium))
-    ? Number(premiumCalculation?.total_premium)
-    : 0;
+  const calculatedTotalPremium =
+    (Number.isFinite(apiSelfPremium) ? apiSelfPremium : 0) +
+    dependentRows.reduce((sum, member) => sum + Number(member.premium || 0), 0);
+  const totalPremium = calculatedTotalPremium;
   const resolvedPolicyName = policyName || '-';
   const resolvedCoverageAmount = Number.isFinite(Number(selectedCoverageAmount))
     ? formatCurrency(Number(selectedCoverageAmount))
