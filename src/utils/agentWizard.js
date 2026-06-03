@@ -24,6 +24,8 @@ export const initialWizardState = {
   },
   tools: {
     categoryConfigurations: {},
+    rawToolCategories: [],
+    rawAllowedTools: [],
   },
   vector: {
     enableKnowledge: false,
@@ -293,7 +295,9 @@ export function mapApiToWizardState(agent) {
       quickPrompts: config.quick_prompts || [],
     },
     tools: {
-      categoryConfigurations: agent.category_configurations || {},
+      categoryConfigurations: agent.category_configurations || config.category_configurations || {},
+      rawToolCategories: config.tool_categories || [],
+      rawAllowedTools: config.allowed_tools || [],
     },
     vector: {
       enableKnowledge: Boolean(vectorDbIds.length),
