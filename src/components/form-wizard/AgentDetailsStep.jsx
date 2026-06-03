@@ -23,7 +23,6 @@ import {
   FormLabel,
   FormDescription,
 } from '@/components/ui/form';
-import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
@@ -74,10 +73,6 @@ function normalizeValues(values = {}) {
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
     llmApiToken: values.llmApiToken || '',
-    vectorSearchEnabled: values.vectorSearchEnabled ?? false,
-    isRag: values.isRag ?? false,
-    category: values.category || 'recruitment',
-    useCase: values.useCase || 'cv_processing',
     quickPrompts: values.quickPrompts || [],
   };
 }
@@ -159,6 +154,9 @@ export function AgentDetailsStep({ values, onFieldChange }) {
     onFieldChange(field, value);
   };
 
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
+
   const handleProviderChange = (nextProvider) => {
     form.setValue('llmProvider', nextProvider, {
       shouldDirty: true,
@@ -181,9 +179,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
     });
     updateState('llmApiToken', '');
   };
-
-  const sidebar = useSidebar();
-  const isMobile = sidebar?.isMobile ?? false;
 
   return (
     <Form {...form}>
@@ -421,86 +416,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
         <div className="border-t border-border pt-6 mt-6" data-testid="advanced-config-section">
           <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
-            <div className="flex flex-col gap-4 md:flex-row md:gap-4">
-              <FormField
-                control={form.control}
-                name="category"
-                render={({ field }) => (
-                  <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-category">{t('categoryLabel')}</FormLabel>
-                    <FormControl>
-                      <Input id="agent-category" {...field} disabled className="bg-muted" />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="useCase"
-                render={({ field }) => (
-                  <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-use-case">{t('useCaseLabel')}</FormLabel>
-                    <FormControl>
-                      <Input id="agent-use-case" {...field} disabled className="bg-muted" />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <FormField
-              control={form.control}
-              name="vectorSearchEnabled"
-              render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <label
-                    htmlFor="vector-search-switch"
-                    className="flex-1 space-y-0.5 cursor-pointer"
-                  >
-                    <FormLabel className="text-base cursor-pointer">
-                      {t('vectorSearchLabel')}
-                    </FormLabel>
-                    <FormDescription>{t('vectorSearchDescription')}</FormDescription>
-                  </label>
-                  <FormControl>
-                    <Switch
-                      id="vector-search-switch"
-                      checked={field.value}
-                      onCheckedChange={(checked) => {
-                        field.onChange(checked);
-                        updateState('vectorSearchEnabled', checked);
-                      }}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="isRag"
-              render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
-                    <FormLabel className="text-base cursor-pointer">{t('ragModeLabel')}</FormLabel>
-                    <FormDescription>{t('ragModeDescription')}</FormDescription>
-                  </label>
-                  <FormControl>
-                    <Switch
-                      id="is-rag-switch"
-                      checked={field.value}
-                      onCheckedChange={(checked) => {
-                        field.onChange(checked);
-                        updateState('isRag', checked);
-                      }}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-
-            {/* Quick Prompts Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -540,7 +455,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
                     <div key={index} data-testid={`quick-prompt-row-${index}`} className="px-3">
                       <div className="flex flex-row md:flex-row items-start gap-4 relative">
-                        {/* <div className="contents md:flex md:w-[85%] md:flex-row md:gap-2"> */}
                         <div className="md:contents flex w-full flex-col gap-2 md:flex-row md:w-[90%] md:gap-2">
                           <div className="w-full md:w-40 relative">
                             <Input
@@ -554,8 +468,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                                 );
                                 form.setValue('quickPrompts', updated, { shouldDirty: true });
                                 updateState('quickPrompts', updated);
-
-                                // Mark prompt as touched if label has content
                                 if (e.target.value.trim()) {
                                   const newTouched = [...quickPromptsTouched];
                                   if (!newTouched[index]) newTouched[index] = {};
@@ -594,8 +506,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                                 );
                                 form.setValue('quickPrompts', updated, { shouldDirty: true });
                                 updateState('quickPrompts', updated);
-
-                                // Mark label as touched if prompt has content
                                 if (e.target.value.trim()) {
                                   const newTouched = [...quickPromptsTouched];
                                   if (!newTouched[index]) newTouched[index] = {};
@@ -633,11 +543,8 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                             const updated = prompts.filter((_, i) => i !== index);
                             form.setValue('quickPrompts', updated, { shouldTouch: false });
                             updateState('quickPrompts', updated);
-
-                            // Remove touched state for the deleted row
                             const newTouched = quickPromptsTouched.filter((_, i) => i !== index);
                             setQuickPromptsTouched(newTouched);
-
                             if (updated.length === 0) {
                               form.clearErrors('quickPrompts');
                             }
@@ -667,10 +574,6 @@ AgentDetailsStep.propTypes = {
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
     llmApiToken: PropTypes.string,
-    vectorSearchEnabled: PropTypes.bool,
-    isRag: PropTypes.bool,
-    category: PropTypes.string,
-    useCase: PropTypes.string,
     quickPrompts: PropTypes.arrayOf(
       PropTypes.shape({
         label: PropTypes.string,
