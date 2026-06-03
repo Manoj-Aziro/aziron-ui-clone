@@ -252,9 +252,8 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${
-              isExpanded ? 'rotate-180' : ''
-            }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
+              }`}
           />
         </div>
       </button>
@@ -594,11 +593,10 @@ export function FamilySection({
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
-            validationAttempted && !familyDraft.fullName.trim()
-              ? 'border-destructive/70'
-              : 'border-border'
-          }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
+            ? 'border-destructive/70'
+            : 'border-border'
+            }`}
         />
       </div>
 
@@ -619,9 +617,8 @@ export function FamilySection({
             }));
           }}
           onBlur={calculateMemberPremium}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${
-            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
-          }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+            }`}
         />
       </div>
 
@@ -642,9 +639,8 @@ export function FamilySection({
           Premium
         </label>
         <div
-          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${
-            memberPremiumError ? 'border-destructive/50' : 'border-border'
-          }`}
+          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${memberPremiumError ? 'border-destructive/50' : 'border-border'
+            }`}
         >
           {isCalculatingMemberPremium ? (
             <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
@@ -671,9 +667,8 @@ export function FamilySection({
         <section
           key={member.id}
           ref={editingMemberId === member.id ? editSectionRef : null}
-          className={`rounded-2xl border bg-card p-5 ${
-            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
-          }`}
+          className={`rounded-2xl border bg-card p-5 ${editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
+            }`}
         >
           {editingMemberId === member.id ? (
             <>
@@ -815,9 +810,8 @@ export function FamilySection({
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${
-              showFamilyMenu ? 'rotate-180' : ''
-            }`}
+            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
+              }`}
             aria-hidden="true"
           />
         </button>
@@ -852,28 +846,21 @@ export function FamilySection({
 }
 
 export function CoverageSection({
-  policyData,
-  isLoadingPolicy,
+  coverageOptions = [],
+  isLoading,
   selectedCoverage,
   onCoverageChange,
+  policyName = '-',
 }) {
-  // Find selected coverage amount and its premium
-  const selectedCoverageInfo = policyData?.coverageOptions?.find((c) => c.id === selectedCoverage);
+  const selectedCoverageInfo = coverageOptions.find((c) => c.id === selectedCoverage);
 
-  // Calculate premium for base employee (self with no family members)
-  let employeePremium = null;
-  let employeeEmployeeShare = null;
+  const formatCoverageAmount = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN')}`;
+  const toCoverageLabel = (option) => {
+    const title = option?.name || option?.description || '-';
+    return `${title} (${formatCoverageAmount(option?.amount)})`;
+  };
 
-  if (selectedCoverage && policyData?.premiumsByOption) {
-    const selfMember = [{ relation: 'self', age: 30 }]; // Default age for estimation
-    const calc = calculatePremiumForMembers(selectedCoverage, selfMember, policyData);
-    if (calc.breakdown.length > 0) {
-      employeePremium = calc.breakdown[0].premium;
-      employeeEmployeeShare = calc.breakdown[0].employeeShare;
-    }
-  }
-
-  if (isLoadingPolicy) {
+  if (isLoading) {
     return (
       <section
         id="enroll-section-coverage"
@@ -896,13 +883,6 @@ export function CoverageSection({
     );
   }
 
-  const coverageOptions = policyData?.coverageOptions || [];
-  const formatCoverageAmount = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN')}`;
-  const toCoverageLabel = (option) => {
-    const title = option?.name || option?.description || 'Coverage';
-    return `${title} (${formatCoverageAmount(option?.amount)})`;
-  };
-
   return (
     <section
       id="enroll-section-coverage"
@@ -918,10 +898,8 @@ export function CoverageSection({
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           Choose the floater sum insured for{' '}
-          <strong className="font-medium text-muted-foreground">
-            {policyData?.policy?.name || '-'}
-          </strong>
-          . The same limit covers{' '}
+          <strong className="font-medium text-muted-foreground">{policyName}</strong>. The same
+          limit covers{' '}
           <strong className="font-medium text-muted-foreground">you and every dependent</strong> you
           save in this enrollment.
         </p>
@@ -934,7 +912,7 @@ export function CoverageSection({
         <Select
           value={selectedCoverage}
           onValueChange={onCoverageChange}
-          disabled={isLoadingPolicy || coverageOptions.length === 0}
+          disabled={isLoading || coverageOptions.length === 0}
         >
           <SelectTrigger
             showChevron
@@ -963,24 +941,13 @@ export function CoverageSection({
         sum insured that covers you and all enrolled family members together.
       </p>
 
-      {selectedCoverageInfo && employeePremium !== null && (
+      {selectedCoverageInfo && (
         <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Your annual premium (base - self only)
+            Selected coverage
           </p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
-            Rs {employeePremium.toLocaleString()}
-          </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-3">
-            <div className="rounded-lg bg-muted/40 px-2.5 py-1.5">
-              <p className="text-[10px] text-muted-foreground">You pay</p>
-              <p className="text-sm font-semibold text-foreground">
-                Rs {employeeEmployeeShare?.toLocaleString() || 0}
-              </p>
-            </div>
-          </div>
-          <p className="mt-2.5 text-[11px] leading-relaxed text-muted-foreground">
-            Add family members to see their cost. Final premium depends on selected dependents.
+          <p className="mt-1 text-sm font-semibold text-foreground">
+            {toCoverageLabel(selectedCoverageInfo)}
           </p>
         </div>
       )}
@@ -1018,11 +985,10 @@ export function ConsentAndActions({
               {[1, 2, 3].map((step) => (
                 <div
                   key={step}
-                  className={`h-2.5 w-8 rounded-full transition-colors ${
-                    completedSteps >= step
-                      ? 'border border-success bg-success'
-                      : 'border border-foreground/25 bg-transparent'
-                  }`}
+                  className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
+                    ? 'border border-success bg-success'
+                    : 'border border-foreground/25 bg-transparent'
+                    }`}
                 />
               ))}
             </div>
@@ -1045,11 +1011,10 @@ export function ConsentAndActions({
               onClick={onSubmit}
               disabled={!isSubmitEnabled}
               aria-label="Submit enrollment"
-              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-                isSubmitEnabled
-                  ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
-                  : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
-              }`}
+              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${isSubmitEnabled
+                ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
+                : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
+                }`}
             >
               <CircleCheck className="size-[15px]" aria-hidden="true" />
               Submit Enrollment
@@ -1073,13 +1038,11 @@ export function ConsentAndActions({
 }
 
 export function StickySummary({
-  policyData,
-  _isLoadingPolicy,
   selectedCoverage,
   familyMembers: rawFamilyMembers,
   selfSummaryRows = SELF_SUMMARY_ROWS,
-  premiumCalculation,
-  isCalculatingPremium = false,
+  totalPremium: apiTotalPremium,
+  selectedCoverageAmount,
 }) {
   const [openSections, setOpenSections] = useState({
     self: true,
@@ -1094,32 +1057,7 @@ export function StickySummary({
     }));
   };
 
-  // Calculate premium based on selected coverage and family members
-  let totalPremium = 0;
-  let totalEmployeeShare = 0;
-  let selectedCoverageInfo = null;
-  let selectedCoverageAmount = null;
-
-  if (selectedCoverage && policyData?.coverageOptions) {
-    selectedCoverageInfo = policyData.coverageOptions.find((c) => c.id === selectedCoverage);
-    selectedCoverageAmount = selectedCoverageInfo?.amount;
-
-    if (
-      Number.isFinite(premiumCalculation?.total_premium) ||
-      Number.isFinite(premiumCalculation?.total_employee_share)
-    ) {
-      totalPremium = Number(premiumCalculation?.total_premium || 0);
-      totalEmployeeShare = Number(premiumCalculation?.total_employee_share || 0);
-    } else if (selectedCoverageInfo && rawFamilyMembers?.length > 0) {
-      const premiumCalc = calculatePremiumForMembers(
-        selectedCoverage,
-        rawFamilyMembers,
-        policyData
-      );
-      totalPremium = premiumCalc.totalPremium;
-      totalEmployeeShare = premiumCalc.totalEmployeeShare;
-    }
-  }
+  const totalPremium = Number.isFinite(Number(apiTotalPremium)) ? Math.round(Number(apiTotalPremium)) : 0;
 
   const formatSummaryDob = (value) => {
     if (!value) {
@@ -1191,9 +1129,8 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.self ? 'rotate-180' : ''
-                }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
+                  }`}
                 aria-hidden="true"
               />
             </div>
@@ -1225,9 +1162,8 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${
-                    openSections.family ? 'rotate-180' : ''
-                  }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
+                    }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1312,21 +1248,22 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.coverage ? 'rotate-180' : ''
-                }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
+                  }`}
                 aria-hidden="true"
               />
             </div>
           </button>
           {openSections.coverage ? (
             <div className="border-t border-border/60 px-3 pb-3 pt-1">
-              {selectedCoverageInfo ? (
+              {selectedCoverage ? (
                 <div className="space-y-1.5 text-[11px]">
                   <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
                     <span className="text-muted-foreground">Sum Insured</span>
                     <span className="font-semibold text-foreground">
-                      ₹{(selectedCoverageAmount / 100000).toFixed(1)}L
+                      {Number.isFinite(Number(selectedCoverageAmount))
+                        ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
+                        : '-'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
@@ -1352,7 +1289,7 @@ export function StickySummary({
           }}
         >
           <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
-            Total annual premium
+            Total premium
           </p>
           <div className="flex items-end justify-between gap-2">
             <div className="flex items-baseline gap-0.5">
@@ -1363,19 +1300,17 @@ export function StickySummary({
             </div>
             <span className="mb-0.5 text-[11px] font-medium text-primary/60">/ year</span>
           </div>
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5 h-10"></div>
-          {isCalculatingPremium ? (
-            <p className="mt-1 text-[10px] text-primary/60">Calculating premium...</p>
-          ) : null}
-          <div className="mt-1.5 flex items-center justify-between border-t border-primary/10 pt-1.5">
-            <span className="text-[10px] text-primary/60">Monthly equivalent</span>
-            <span className="text-[11px] font-semibold tabular-nums text-primary/80">
-              Rs {(totalPremium / 12).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / mo
-            </span>
+          <div className="mt-2.5 border-t border-primary/10 pt-2.5">
+            <div className="flex items-center justify-between pt-1.5">
+              <span className="text-[10px] text-primary/60">Monthly equivalent</span>
+              <span className="text-[11px] font-semibold tabular-nums text-primary/80">
+                Rs {(totalPremium / 12).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / mo
+              </span>
+            </div>
+            <p className="mt-1 text-[10px] text-primary/50">
+              {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
+            </p>
           </div>
-          <p className="mt-1 text-[10px] text-primary/50">
-            {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
-          </p>
         </div>
       </div>
     </aside>
