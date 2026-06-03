@@ -133,7 +133,7 @@ test.describe('SaveToKnowledgeHub', () => {
       (resp) => resp.url().includes('/files/upload') && resp.ok(),
       { timeout: 20000 }
     );
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('input[type="file"]').first().setInputFiles({
       name: filename,
       mimeType: 'text/plain',
       buffer: Buffer.from('E2E save-to-kb test content'),
@@ -245,9 +245,10 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
       // Hub trigger is disabled while fileCount === 0 — select files via "Select All"
-      // so the trigger becomes clickable.
+      // so the trigger becomes clickable. Wait for enabled to confirm files were added
+      // to selectedKbFileIds (guards against the intermediate-upload-state race).
       await saveToKb.selectAllFiles.click();
-      await expect(saveToKb.hubTrigger).toBeVisible({ timeout: 5000 });
+      await expect(saveToKb.hubTrigger).toBeEnabled({ timeout: 8000 });
 
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubSearch).toBeVisible({ timeout: 5000 });
@@ -266,6 +267,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
       await saveToKb.selectAllFiles.click();
+      await expect(saveToKb.hubTrigger).toBeEnabled({ timeout: 8000 });
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubSearch).toBeVisible({ timeout: 5000 });
 
@@ -285,6 +287,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
       await saveToKb.selectAllFiles.click();
+      await expect(saveToKb.hubTrigger).toBeEnabled({ timeout: 8000 });
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubSearch).toBeVisible({ timeout: 5000 });
 
@@ -310,6 +313,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
       await saveToKb.selectAllFiles.click();
+      await expect(saveToKb.hubTrigger).toBeEnabled({ timeout: 8000 });
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.hubItem(testHub.id)).toBeAttached({ timeout: 5000 });
 
@@ -333,6 +337,7 @@ test.describe('SaveToKnowledgeHub', () => {
       await expect(saveToKb.section).toBeAttached({ timeout: 5000 });
       await saveToKb.toggle.click();
       await saveToKb.selectAllFiles.click();
+      await expect(saveToKb.hubTrigger).toBeEnabled({ timeout: 8000 });
       await saveToKb.hubTrigger.click();
       await expect(saveToKb.createHubBtn).toBeVisible({ timeout: 5000 });
 

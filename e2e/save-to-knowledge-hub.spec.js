@@ -299,6 +299,7 @@ test.describe('Save to Knowledge Hub', () => {
 
       await page.getByTestId('save-to-khub-toggle').click();
       await page.getByTestId('kb-select-all-files').click();
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
       await page.getByTestId('save-to-kb-hub-trigger').click();
 
       // The search input is always rendered in the popover regardless of hub list state.
@@ -320,6 +321,7 @@ test.describe('Save to Knowledge Hub', () => {
 
       await page.getByTestId('save-to-khub-toggle').click();
       await page.getByTestId('kb-select-all-files').click();
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
       await page.getByTestId('save-to-kb-hub-trigger').click();
 
       await expect(page.getByTestId('kb-hub-selector-search')).toBeVisible({ timeout: 5000 });
@@ -338,6 +340,7 @@ test.describe('Save to Knowledge Hub', () => {
 
       await page.getByTestId('save-to-khub-toggle').click();
       await page.getByTestId('kb-select-all-files').click();
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
       await page.getByTestId('save-to-kb-hub-trigger').click();
 
       await expect(page.getByTestId('kb-hub-selector-create-btn')).toBeVisible({ timeout: 5000 });
