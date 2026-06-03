@@ -67,14 +67,23 @@ export function ExecutionHistoryPanel() {
 
   const [stopDialogExecutionId, setStopDialogExecutionId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const copyTimeoutRef = useRef(null);
 
   const handleCopyId = useCallback((e, id) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(id).then(() => {
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 1500);
-    });
+    navigator.clipboard.writeText(id).then(
+      () => {
+        setCopiedId(id);
+        clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 1500);
+      },
+      () => {
+        // clipboard write failed (non-secure origin or denied permission) — silently ignore
+      }
+    );
   }, []);
+
+  useEffect(() => () => clearTimeout(copyTimeoutRef.current), []);
   const hasExecutions = Array.isArray(executionHistory) && executionHistory.length > 0;
 
   const scrollContainerRef = useRef(null);
@@ -140,6 +149,7 @@ export function ExecutionHistoryPanel() {
 
         {hasExecutions && !isExecutionHistoryLoading && (
           <div className="flow-builder__execution-history-table-wrap overflow-x-auto">
+            <TooltipProvider delayDuration={300}>
             <Table className="min-w-full text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
               <TableHeader>
                 <TableRow>
@@ -188,27 +198,25 @@ export function ExecutionHistoryPanel() {
                         title={idLabel}
                       >
                         {idLabel}
-                        <TooltipProvider delayDuration={300}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                type="button"
-                                className="ml-4 inline-flex align-middle text-muted-foreground hover:text-foreground transition-colors"
-                                onClick={(e) => handleCopyId(e, idLabel)}
-                                aria-label="Copy execution ID"
-                              >
-                                {copiedId === idLabel ? (
-                                  <Check className="h-3 w-3 text-green-500" />
-                                ) : (
-                                  <Copy className="h-3 w-3" />
-                                )}
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                              {copiedId === idLabel ? 'Copied!' : 'Copy execution ID'}
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className="ml-4 inline-flex align-middle text-muted-foreground hover:text-foreground transition-colors"
+                              onClick={(e) => handleCopyId(e, idLabel)}
+                              aria-label="Copy execution ID"
+                            >
+                              {copiedId === idLabel ? (
+                                <Check className="h-3 w-3 text-green-500" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {copiedId === idLabel ? 'Copied!' : 'Copy execution ID'}
+                          </TooltipContent>
+                        </Tooltip>
                       </TableCell>
                       <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
                         {durationLabel}
@@ -249,6 +257,7 @@ export function ExecutionHistoryPanel() {
                 })}
               </TableBody>
             </Table>
+            </TooltipProvider>
           </div>
         )}
       </div>
