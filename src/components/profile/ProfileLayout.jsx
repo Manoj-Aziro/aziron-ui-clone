@@ -16,6 +16,7 @@ export default function ProfileLayout() {
   const { data: pendingEnrollmentStatus } = usePendingEnrollmentStatus();
 
   const isInsurance = location.pathname === '/profile/insurance';
+  const isOverview = location.pathname === '/profile';
 
   const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
 
@@ -32,24 +33,23 @@ export default function ProfileLayout() {
 
   return (
     <div className="w-full">
-      {/* Collapsing header banner */}
+      {/* Header banner with height transition */}
       <div
-        className={`transition-all duration-300 ease-in-out overflow-hidden ${isInsurance ? 'max-h-0 opacity-0' : 'max-h-56 opacity-100'
-          }`}
+        className={`transition-all duration-300 ease-in-out overflow-hidden ${isOverview ? 'max-h-56 opacity-100' : 'max-h-0 opacity-0'}`}
       >
         <ProfileHeader
           displayName={displayName}
           userTitle={userTitle}
           userLocation={userLocation}
           userDepartment={userDepartment}
+          isCollapsed={!isOverview}
         />
       </div>
 
       {/* Avatar overlaps the tabs bar. Placed outside overflow-hidden so it is never clipped. */}
       <div className="relative">
         <div
-          className={`absolute -top-10 left-6 z-40 transition-opacity duration-300 ease-in-out sm:left-8 lg:left-10 ${isInsurance ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
-            }`}
+          className={`absolute -top-10 left-6 z-40 transition-opacity duration-300 ease-in-out sm:left-8 lg:left-10 ${isOverview ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
         >
           <Avatar className="size-20 ring-4 ring-background shadow-xl">
             <AvatarImage src={avatarUrl} alt={displayName} className="object-cover" />
