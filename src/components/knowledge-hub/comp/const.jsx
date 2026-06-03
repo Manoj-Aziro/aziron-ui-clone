@@ -1,5 +1,22 @@
 import { KHUB_RESOURCES } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+
+export const FILE_STATUS_LABELS = {
+  pending: { label: 'Pending', cls: 'bg-slate-100 text-slate-500' },
+  uploaded: { label: 'Uploaded', cls: 'bg-gray-100 text-gray-600' },
+  queued_for_extraction: { label: 'Queued', cls: 'bg-blue-100 text-blue-600' },
+  processing: { label: 'Processing', cls: 'bg-yellow-100 text-yellow-700 animate-pulse' },
+  completed: { label: 'Ready', cls: 'bg-green-100 text-green-700' },
+  failed: { label: 'Failed', cls: 'bg-red-100 text-red-700' },
+  partial: { label: 'Partial', cls: 'bg-orange-100 text-orange-700' },
+};
+
+export const ACTIVE_STATUSES = new Set([
+  'pending',
+  'uploaded',
+  'processing',
+  'queued_for_extraction',
+]);
 import apiClient from '@/lib/apiClient';
 import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
