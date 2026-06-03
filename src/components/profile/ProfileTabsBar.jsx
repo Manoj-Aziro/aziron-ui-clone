@@ -7,7 +7,7 @@ export default function ProfileTabsBar({
   isInsurance,
   t,
   onSettingsClick,
-  showInsuranceTab = true,
+  insuranceNavLink = '/profile/insurance',
 }) {
   const baseTriggerClasses =
     'relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground';
@@ -29,14 +29,12 @@ export default function ProfileTabsBar({
           >
             {t('profile:tabs.overview', 'Overview')}
           </NavLink>
-          {showInsuranceTab ? (
-            <NavLink
-              to="/profile/insurance"
-              className={({ isActive }) => `${baseTriggerClasses} ${isActive ? activeClasses : ''}`}
-            >
-              {t('profile:tabs.insurance', 'Insurance')}
-            </NavLink>
-          ) : null}
+          <NavLink
+            to={insuranceNavLink}
+            className={({ isActive }) => `${baseTriggerClasses} ${isActive ? activeClasses : ''}`}
+          >
+            {t('profile:tabs.insurance', 'Insurance')}
+          </NavLink>
         </nav>
 
         <Button

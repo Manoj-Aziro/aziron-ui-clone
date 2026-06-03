@@ -16,10 +16,12 @@ export default function ProfileLayout() {
   const { data: pendingEnrollmentStatus } = usePendingEnrollmentStatus();
 
   const isInsurance = location.pathname === '/profile/insurance';
-  const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
-  const hasEnrollmentId = Boolean(pendingEnrollmentStatus?.enrollment_id);
-  const showInsuranceTab = isPendingEnrollment || hasEnrollmentId;
 
+  const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
+
+  const insuranceNavLink = isPendingEnrollment
+    ? '/profile/insurance'
+    : '/profile/insurance/submitted';
   const displayName = getDisplayName(authUser);
   const initials = getInitials(displayName);
   const { userTitle, userLocation, userDepartment, avatarUrl } = getProfileMeta(authUser);
@@ -32,9 +34,8 @@ export default function ProfileLayout() {
     <div className="w-full">
       {/* Collapsing header banner */}
       <div
-        className={`transition-all duration-300 ease-in-out overflow-hidden ${
-          isInsurance ? 'max-h-0 opacity-0' : 'max-h-56 opacity-100'
-        }`}
+        className={`transition-all duration-300 ease-in-out overflow-hidden ${isInsurance ? 'max-h-0 opacity-0' : 'max-h-56 opacity-100'
+          }`}
       >
         <ProfileHeader
           displayName={displayName}
@@ -47,9 +48,8 @@ export default function ProfileLayout() {
       {/* Avatar overlaps the tabs bar. Placed outside overflow-hidden so it is never clipped. */}
       <div className="relative">
         <div
-          className={`absolute -top-10 left-6 z-40 transition-opacity duration-300 ease-in-out sm:left-8 lg:left-10 ${
-            isInsurance ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
-          }`}
+          className={`absolute -top-10 left-6 z-40 transition-opacity duration-300 ease-in-out sm:left-8 lg:left-10 ${isInsurance ? 'pointer-events-none opacity-0' : 'pointer-events-auto opacity-100'
+            }`}
         >
           <Avatar className="size-20 ring-4 ring-background shadow-xl">
             <AvatarImage src={avatarUrl} alt={displayName} className="object-cover" />
@@ -64,7 +64,7 @@ export default function ProfileLayout() {
         isInsurance={isInsurance}
         t={t}
         onSettingsClick={handleSettingsClick}
-        showInsuranceTab={showInsuranceTab}
+        insuranceNavLink={insuranceNavLink}
       />
 
       <Outlet />

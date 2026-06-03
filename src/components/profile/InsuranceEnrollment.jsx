@@ -5,6 +5,7 @@ import {
   useActivePolicyDetails,
   useEnrollmentPrefill,
   GMI_ENROLLMENT_PREFILL_QUERY_KEY,
+  usePendingEnrollmentStatus,
 } from '@/hooks/useInsuranceGmiPolicy';
 import {
   calculatePremiumFromApi,
@@ -26,6 +27,7 @@ import {
   StickySummary,
   SubmittedEnrollmentView,
 } from './insurance-enrollment';
+import { Navigate, redirect } from 'react-router-dom';
 
 const normalizeText = (value) => String(value || '').trim();
 const normalizeDependentType = (value) => normalizeText(value).toLowerCase();
@@ -577,6 +579,8 @@ export default function InsuranceEnrollment({
     };
   }, [selectedCoverage, familyMembersSummary, enrollmentId]);
 
+  const { data: isPendingEnrollment, isPending } = usePendingEnrollmentStatus();
+
   const handleCoverageChange = (value) => {
     setSelectedCoverage(value);
     setLocalCoverageDraft(value);
@@ -651,21 +655,14 @@ export default function InsuranceEnrollment({
     }
   };
 
-  if (submittedEnrollment) {
-    return <SubmittedEnrollmentView submission={submittedEnrollment} />;
+  if (isPending) {
+    return <div className="p-4 text-sm text-muted-foreground">Checking enrollment status...</div>;
   }
 
-  if (showSubmittedOnly) {
-    if (isLoadingSubmittedView) {
-      return (
-        <div className="p-4 text-sm text-muted-foreground">Loading submitted enrollment...</div>
-      );
-    }
-
-    if (submittedViewError) {
-      return <div className="p-4 text-sm text-destructive">{submittedViewError}</div>;
-    }
+  if (!isPendingEnrollment?.pending_enrollment) {
+    return <Navigate to="/profile/insurance/submitted" replace />;
   }
+
 
   return (
     <>

@@ -45,6 +45,9 @@ const ModelsPage = lazy(() => import('@/pages/Models'));
 const ProfileLayout = lazy(() => import('@/components/profile/ProfileLayout'));
 const ProfileOverviewPage = lazy(() => import('@/pages/ProfileOverview'));
 const ProfileInsurancePage = lazy(() => import('@/pages/ProfileInsurance'));
+const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsuranceOverview'));
+const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
+const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 
 // Invoice Management Pages (Admin Only)
@@ -310,7 +313,17 @@ function App() {
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile" element={<ProfileLayout />}>
                   <Route index element={<ProfileOverviewPage />} />
-                  <Route path="insurance" element={<ProfileInsurancePage />} />
+                  <Route path="insurance" element={<ProfileInsurancePage />}>
+                    {/* <Route index element={<ProfileInsuranceSubmittedPage />} /> */}
+                    <Route index element={<ProfileInsuranceOverviewPage />} />
+
+                    <Route path="enrollment" element={<ProfileInsuranceEnrollmentPage />} />
+
+                    <Route path="submitted" element={<ProfileInsuranceSubmittedPage />} />
+
+                    <Route path="*" element={<Navigate to="/profile/insurance" replace />} />
+                  </Route>
+
                   <Route path="*" element={<Navigate to="/profile" replace />} />
                 </Route>
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />

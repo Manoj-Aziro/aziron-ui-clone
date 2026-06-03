@@ -1,0 +1,66 @@
+import { useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useOutletContext } from 'react-router-dom';
+
+import InsuranceHeroCard from '@/components/profile/insurance-tab/InsuranceHeroCard';
+import InsuranceDetailsCard from '@/components/profile/insurance-tab/InsuranceDetailsCard';
+import { useEnrollmentPrefill, usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
+import { useAuthUser } from '@/hooks/use-auth';
+import { getDisplayName } from '@/utils/profile.utils';
+
+export default function ProfileInsuranceOverview() {
+  const navigate = useNavigate();
+  const { setPolicyOpen } = useOutletContext();
+  const authUser = useAuthUser();
+  const { data: prefillData } = useEnrollmentPrefill();
+  const {
+    data: pendingEnrollmentStatus,
+    isPending: isQueryPending,
+    fetchStatus,
+  } = usePendingEnrollmentStatus();
+
+  const [showPolicyAssistant, setShowPolicyAssistant] = useState(false);
+  const [showDeadlineInfo, setShowDeadlineInfo] = useState(false);
+
+  const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
+  const hasEnrollmentId = Boolean(pendingEnrollmentStatus?.enrollment_id);
+
+  // Block rendering while fetching
+  if (isQueryPending || fetchStatus === 'fetching') {
+    return (
+      <div className="flex h-48 w-full items-center justify-center">
+        <div className="text-sm text-muted-foreground">Loading insurance details...</div>
+      </div>
+    );
+  }
+
+  // If enrollment window is closed and user has a submitted enrollment, redirect to submitted
+  if (!isPendingEnrollment && hasEnrollmentId) {
+    return <Navigate to="/profile/insurance/submitted" replace />;
+  }
+
+  const displayName = getDisplayName(authUser);
+  const draft = prefillData?.enrollments?.[0] || {};
+  const enrollmentDeadline = draft?.enrollment_deadline || '';
+  const batchName = draft?.batch_name || '';
+
+  return (
+    <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4">
+      <div className="relative z-10 flex w-full flex-col gap-4 rounded-2xl px-3 py-3 lg:flex-row lg:gap-4 lg:px-4 lg:py-4">
+        <InsuranceHeroCard
+          showPolicyAssistant={showPolicyAssistant}
+          setShowPolicyAssistant={setShowPolicyAssistant}
+        />
+        <InsuranceDetailsCard
+          displayName={displayName}
+          showDeadlineInfo={showDeadlineInfo}
+          setShowDeadlineInfo={setShowDeadlineInfo}
+          setPolicyOpen={setPolicyOpen}
+          onContinueEnrollment={() => navigate('/profile/insurance/enrollment')}
+          enrollmentDeadline={enrollmentDeadline}
+          batchName={batchName}
+        />
+      </div>
+    </div>
+  );
+}
