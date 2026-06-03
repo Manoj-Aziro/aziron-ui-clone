@@ -16,6 +16,13 @@ import {
   TriangleAlert,
   Loader,
 } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import {
   FAMILY_MEMBER_TYPES,
@@ -912,9 +919,9 @@ export function CoverageSection({
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           Choose the floater sum insured for{' '}
           <strong className="font-medium text-muted-foreground">
-            HealthFirst Plus Group Mediclaim Policy
-          </strong>{' '}
-          (2026). The same limit covers{' '}
+            {policyData?.policy?.name || '-'}
+          </strong>
+          . The same limit covers{' '}
           <strong className="font-medium text-muted-foreground">you and every dependent</strong> you
           save in this enrollment.
         </p>
@@ -924,19 +931,31 @@ export function CoverageSection({
         <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Coverage amount<span className="ml-0.5 text-destructive">*</span>
         </label>
-        <select
+        <Select
           value={selectedCoverage}
-          onChange={(event) => onCoverageChange(event.target.value)}
+          onValueChange={onCoverageChange}
           disabled={isLoadingPolicy || coverageOptions.length === 0}
-          className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition-colors hover:border-border focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:opacity-50"
         >
-          <option value="">Select amount</option>
-          {coverageOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {toCoverageLabel(option)}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            showChevron
+            className="h-12 w-full rounded-xl border-border bg-card px-4 text-sm text-foreground transition-colors hover:border-primary focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <SelectValue placeholder="Select amount">
+              {selectedCoverageInfo ? toCoverageLabel(selectedCoverageInfo) : null}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent className="!w-[var(--trigger-width,16rem)] rounded-xl border-border bg-card p-1.5 shadow-lg">
+            {coverageOptions.map((option) => (
+              <SelectItem
+                key={option.id}
+                value={option.id}
+                className="flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                {toCoverageLabel(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
