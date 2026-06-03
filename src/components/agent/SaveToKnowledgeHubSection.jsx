@@ -25,7 +25,7 @@ import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPop
  * Reusable — place below any file thumbnail strip (footer, user message, etc.).
  */
 export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubSection(
-  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, onHubChange },
+  { uploadedFiles, isExpanded, onEnabledChange, selectedFileIds, onHubChange, disabled },
   ref
 ) {
   const toggleId = useId();
@@ -123,6 +123,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   useImperativeHandle(ref, () => ({ save, isEnabled }), [save, isEnabled]);
 
   if (uploadedFiles.length === 0) return null;
+  if (disabled) return null;
 
   const displayName = selectedHubName ?? null;
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
@@ -231,6 +232,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
 });
 
 SaveToKnowledgeHubSection.propTypes = {
+  disabled: PropTypes.bool,
   isExpanded: PropTypes.bool,
   onEnabledChange: PropTypes.func,
   onHubChange: PropTypes.func,
