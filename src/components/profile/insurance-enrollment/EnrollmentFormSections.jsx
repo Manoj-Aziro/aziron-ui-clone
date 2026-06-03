@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 
 import {
-  FAMILY_MEMBER_OPTIONS,
-  RELATION_GENDER_MAP,
+  FAMILY_MEMBER_TYPES,
+  MAX_FAMILY_MEMBERS,
+  MAX_CHILDREN,
   SELF_FIELDS,
   SELF_SUMMARY_ROWS,
 } from './constants';
@@ -143,7 +144,10 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
         <div>
           <p className="text-xs font-medium text-foreground">
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
-            <span className="font-normal text-muted-foreground"> - {formatBatchLabel(batchName)}</span>
+            <span className="font-normal text-muted-foreground">
+              {' '}
+              - {formatBatchLabel(batchName)}
+            </span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Complete enrollment before the deadline (end of day, your local time)
@@ -202,7 +206,7 @@ export function SelfInsuranceSection({ selfDetails }) {
         ? `${selfDetails.age} years`
         : SELF_FIELDS[1]?.value || '-',
     },
-    // { label: 'Gender', value: selfDetails?.gender || SELF_FIELDS[2]?.value || '-' },
+    { label: 'Gender', value: selfDetails?.gender || SELF_FIELDS[2]?.value || '-' },
   ];
 
   return (
@@ -233,8 +237,9 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
-              }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${
+              isExpanded ? 'rotate-180' : ''
+            }`}
           />
         </div>
       </button>
@@ -290,33 +295,47 @@ export function SelfInsuranceSection({ selfDetails }) {
   );
 }
 
-export const normalizeRelation = (r) => String(r || '').trim().toLowerCase();
+export const normalizeRelation = (r) =>
+  String(r || '')
+    .trim()
+    .toLowerCase();
 
 export const getDisplayRelation = (relation) => {
   const normalized = normalizeRelation(relation);
-  if (normalized === 'father') return 'Father';
-  if (normalized === 'mother') return 'Mother';
-  if (normalized === 'spouse') return 'Spouse';
-  if (normalized === 'child1') return 'Child 1';
-  if (normalized === 'child2') return 'Child 2';
-  if (normalized.startsWith('child')) return 'Child';
+  const found = FAMILY_MEMBER_TYPES.find((t) => normalizeRelation(t.label) === normalized);
+  if (found) return found.label;
   return String(relation || 'Dependent').replace(/^./, (c) => c.toUpperCase());
 };
 
 const getAvailableRelations = (members) => {
+  // Enforce max 5 members
+  if (members.length >= MAX_FAMILY_MEMBERS) return [];
+
   const normalized = members.map((m) => normalizeRelation(m.relation));
   const hasFather = normalized.includes('father');
   const hasMother = normalized.includes('mother');
-  const hasSpouse = normalized.includes('spouse');
-  const hasChild1 = normalized.includes('child1');
-  const hasChild2 = normalized.includes('child2');
+  const hasHusband = normalized.includes('husband');
+  const hasWife = normalized.includes('wife');
+  const sonCount = normalized.filter((r) => r === 'son').length;
+  const daughterCount = normalized.filter((r) => r === 'daughter').length;
+  const childCount = sonCount + daughterCount;
 
   const options = [];
+
+  // Parents
   if (!hasFather) options.push('Father');
   if (!hasMother) options.push('Mother');
-  if (!hasSpouse) options.push('Spouse');
-  if (!hasChild1) options.push('Child 1');
-  if (!hasChild2) options.push('Child 2');
+
+  // Spouse: mutual exclusion
+  if (!hasHusband && !hasWife) {
+    options.push('Husband', 'Wife');
+  }
+
+  // Children: max 2
+  if (childCount < MAX_CHILDREN) {
+    if (sonCount < 2) options.push('Son');
+    if (daughterCount < 2) options.push('Daughter');
+  }
 
   return options;
 };
@@ -364,20 +383,16 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     setShowFamilyMenu(false);
     setValidationAttempted(false);
 
-    let actualRelation = relation;
-    if (normalizeRelation(relation) === 'child 1') {
-      actualRelation = 'Child1';
-    } else if (normalizeRelation(relation) === 'child 2') {
-      actualRelation = 'Child2';
-    }
+    const memberType = FAMILY_MEMBER_TYPES.find(
+      (t) => normalizeRelation(t.label) === normalizeRelation(relation)
+    );
 
-    const genderKey = actualRelation.startsWith('Child') ? 'Child' : actualRelation;
-    setSelectedRelation(actualRelation);
+    setSelectedRelation(relation);
     setFamilyDraft({
       fullName: '',
       dob: '',
       age: '',
-      gender: RELATION_GENDER_MAP[genderKey] ?? 'Not specified',
+      gender: memberType?.gender ?? 'Not specified',
     });
   };
 
@@ -478,10 +493,11 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-            ? 'border-destructive/70'
-            : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+            validationAttempted && !familyDraft.fullName.trim()
+              ? 'border-destructive/70'
+              : 'border-border'
+          }`}
         />
       </div>
 
@@ -500,10 +516,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               age: getAgeFromDob(dob),
             }));
           }}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.dob
-            ? 'border-destructive/70'
-            : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+          }`}
         />
       </div>
 
@@ -518,6 +533,18 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
           className="h-12 w-full rounded-xl border border-border bg-muted/50 px-4 text-sm text-muted-foreground outline-none"
         />
       </div>
+
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          Gender
+        </label>
+        <input
+          type="text"
+          readOnly
+          value={familyDraft.gender || '-'}
+          className="h-12 w-full rounded-xl border border-border bg-muted/50 px-4 text-sm text-muted-foreground outline-none"
+        />
+      </div>
     </div>
   );
 
@@ -527,9 +554,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
         <section
           key={member.id}
           className={`rounded-2xl border bg-card p-5 ${
-            editingMemberId === member.id
-              ? 'border-primary/40 border-dashed'
-              : 'border-success/30'
+            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
           }`}
         >
           {editingMemberId === member.id ? (
@@ -601,14 +626,12 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-foreground">{member.age || '-'}</dd>
                 </div>
-                {/*
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Gender
                   </dt>
                   <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
                 </div>
-                */}
               </dl>
             </>
           )}
@@ -655,8 +678,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
-              }`}
+            className={`size-4 text-muted-foreground transition-transform ${
+              showFamilyMenu ? 'rotate-180' : ''
+            }`}
             aria-hidden="true"
           />
         </button>
@@ -845,10 +869,11 @@ export function ConsentAndActions({
               {[1, 2, 3].map((step) => (
                 <div
                   key={step}
-                  className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
-                    ? 'border border-success bg-success'
-                    : 'border border-foreground/25 bg-transparent'
-                    }`}
+                  className={`h-2.5 w-8 rounded-full transition-colors ${
+                    completedSteps >= step
+                      ? 'border border-success bg-success'
+                      : 'border border-foreground/25 bg-transparent'
+                  }`}
                 />
               ))}
             </div>
@@ -871,10 +896,11 @@ export function ConsentAndActions({
               onClick={onSubmit}
               disabled={!isSubmitEnabled}
               aria-label="Submit enrollment"
-              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${isSubmitEnabled
-                ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
-                : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
-                }`}
+              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                isSubmitEnabled
+                  ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
+                  : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
+              }`}
             >
               <CircleCheck className="size-[15px]" aria-hidden="true" />
               Submit Enrollment
@@ -1016,8 +1042,9 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
-                  }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.self ? 'rotate-180' : ''
+                }`}
                 aria-hidden="true"
               />
             </div>
@@ -1049,8 +1076,9 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
-                    }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${
+                    openSections.family ? 'rotate-180' : ''
+                  }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1086,14 +1114,12 @@ export function StickySummary({
                             {getSummaryAge(member)}
                           </span>
                         </div>
-                        {/*
                         <div className="flex items-center justify-between py-1.5">
                           <span className="font-semibold text-muted-foreground">Gender</span>
                           <span className="font-semibold text-foreground">
                             {member.gender || '-'}
                           </span>
                         </div>
-                        */}
                       </div>
                     </div>
                   ))}
@@ -1121,8 +1147,9 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
-                  }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.coverage ? 'rotate-180' : ''
+                }`}
                 aria-hidden="true"
               />
             </div>
@@ -1171,8 +1198,7 @@ export function StickySummary({
             </div>
             <span className="mb-0.5 text-[11px] font-medium text-primary/60">/ year</span>
           </div>
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5 h-10">
-          </div>
+          <div className="mt-2.5 border-t border-primary/10 pt-2.5 h-10"></div>
           {isCalculatingPremium ? (
             <p className="mt-1 text-[10px] text-primary/60">Calculating premium...</p>
           ) : null}

@@ -28,6 +28,7 @@ import {
   SubmittedEnrollmentView,
 } from './insurance-enrollment';
 import { Navigate, redirect } from 'react-router-dom';
+import { FAMILY_MEMBER_TYPES } from './insurance-enrollment/constants';
 
 const normalizeText = (value) => String(value || '').trim();
 const normalizeDependentType = (value) => normalizeText(value).toLowerCase();
@@ -252,38 +253,24 @@ const buildSelfSummaryRows = (selfDetails) => {
   ];
 };
 
-const buildRelationshipForDraft = (member = {}, childPosition = 0) => {
-  const raw = normalizeDependentType(member?.dependentType ?? member?.relation);
-
-  if (!raw) {
-    return '';
-  }
-
-  if (raw.startsWith('child')) {
-    return childPosition > 0 ? `child${childPosition}` : 'child1';
-  }
-
-  return raw;
-};
-
 const buildDraftDependentsPayload = (familyMembers = []) => {
   if (!Array.isArray(familyMembers)) {
     return [];
   }
 
-  let childCount = 0;
-
   return familyMembers
     .map((member) => {
-      const relation = normalizeDependentType(member?.dependentType ?? member?.relation);
-      if (relation.startsWith('child')) {
-        childCount += 1;
-      }
+      const memberType = FAMILY_MEMBER_TYPES.find(
+        (t) => t.label.toLowerCase() === normalizeDependentType(member?.relation)
+      );
 
       return {
         name: normalizeText(member?.name),
-        relationship: buildRelationshipForDraft(member, childCount),
+        relationship: memberType?.relationship || normalizeDependentType(member?.relation),
         date_of_birth: toIsoDate(member?.dob),
+        gender: String(member?.gender || '')
+          .trim()
+          .toLowerCase(),
       };
     })
     .filter((member) => member.name && member.relationship && member.date_of_birth);
@@ -663,7 +650,6 @@ export default function InsuranceEnrollment({
     return <Navigate to="/profile/insurance/submitted" replace />;
   }
 
-
   return (
     <>
       <div className="flex min-h-0 flex-1 basis-0 flex-col">
@@ -677,11 +663,13 @@ export default function InsuranceEnrollment({
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
                 <div className="min-w-0 space-y-4">
                   <SelfInsuranceSection selfDetails={selfDetails} />
+
                   <FamilySection
                     key={familySectionKey}
                     initialFamilyMembers={initialFamilyMembers}
                     onFamilyMembersChange={setFamilyMembersSummary}
                   />
+
                   <CoverageSection
                     policyData={policyData}
                     isLoadingPolicy={isLoading}

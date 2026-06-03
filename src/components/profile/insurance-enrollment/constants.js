@@ -12,14 +12,24 @@ export const SELF_FIELDS = [
   { label: 'Gender', value: 'Female' },
 ];
 
-export const FAMILY_MEMBER_OPTIONS = ['Father', 'Mother', 'Spouse', 'Child'];
+/**
+ * Single source of truth for family member types.
+ * Each entry defines the UI label, auto-assigned gender, and backend relationship value.
+ */
+export const FAMILY_MEMBER_TYPES = [
+  { label: 'Father', gender: 'Male', relationship: 'father' },
+  { label: 'Mother', gender: 'Female', relationship: 'mother' },
+  { label: 'Husband', gender: 'Male', relationship: 'husband' },
+  { label: 'Wife', gender: 'Female', relationship: 'wife' },
+  { label: 'Son', gender: 'Male', relationship: 'son' },
+  { label: 'Daughter', gender: 'Female', relationship: 'daughter' },
+];
 
-export const RELATION_GENDER_MAP = {
-  Father: 'Male',
-  Mother: 'Female',
-  Spouse: 'Male',
-  Child: 'Not specified',
-};
+/** Max number of family members that can be added */
+export const MAX_FAMILY_MEMBERS = 5;
+
+/** Max number of children that can be added */
+export const MAX_CHILDREN = 2;
 
 export const COVERAGE_AMOUNTS = [
   '1 Lakh (Rs 1,00,000)',

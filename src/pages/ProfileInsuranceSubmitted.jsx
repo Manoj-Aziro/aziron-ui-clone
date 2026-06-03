@@ -19,8 +19,6 @@ export default function ProfileInsuranceSubmitted() {
     );
   }
 
-  console.log('Pending enrollment status:', isPendingEnrollment);
-
   // If enrollment window is still open, redirect to the overview page
   if (isPendingEnrollment.pending_enrollment) {
     return <Navigate to="/profile/insurance" replace />;
