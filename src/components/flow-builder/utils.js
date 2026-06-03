@@ -1909,7 +1909,7 @@ export const formatDurationLabel = (durationMs) => {
     return `${seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0)} s`;
   }
 
-  // Floor seconds to avoid rounding up to 60 (e.g. 59.6s → 59s, not 60s)
+  // Floor total seconds so we never render an invalid "60s" remainder (e.g. 1m 59.9s → 1m 59s, not 1m 60s)
   const totalSeconds = Math.floor(durationMs / 1000);
   const totalMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
