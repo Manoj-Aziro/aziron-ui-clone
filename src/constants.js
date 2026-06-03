@@ -48,7 +48,7 @@ export const API_ENDPOINTS = {
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
-    GET_ALL: '/api/v1/flows', // GET all flows
+    GET_ALL: '/api/v1/flows?limit=100', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
     GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
     GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
