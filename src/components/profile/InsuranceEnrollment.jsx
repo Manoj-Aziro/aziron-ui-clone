@@ -246,6 +246,7 @@ const getSelfDetailsFromPrefill = (prefillData) => {
   const fullName = normalizeText([firstName, lastName].filter(Boolean).join(' '));
   const dobRaw = userData?.date_of_birth;
   const age = getAgeFromDate(dobRaw);
+  const selfPremium = Number(prefillData?.self_coverage?.premium_amount);
 
   return {
     name: fullName,
@@ -253,6 +254,7 @@ const getSelfDetailsFromPrefill = (prefillData) => {
     dob: formatDateForUi(dobRaw),
     age,
     gender: normalizeText(userData?.gender) || 'Not specified',
+    premium: Number.isFinite(selfPremium) ? Math.round(selfPremium) : null,
   };
 };
 
@@ -262,7 +264,12 @@ const buildSelfSummaryRows = (selfDetails) => {
     ['DOB', selfDetails?.dob || '-'],
     ['Age', Number.isFinite(selfDetails?.age) ? String(selfDetails.age) : '-'],
     ['Mobile', selfDetails?.mobile || '-'],
-    ['Gender', selfDetails?.gender || '-'],
+    [
+      'Premium',
+      Number.isFinite(selfDetails?.premium)
+        ? `₹${selfDetails.premium.toLocaleString('en-IN')}`
+        : '-',
+    ],
   ];
 };
 
@@ -308,7 +315,7 @@ const COVERAGE_DRAFT_KEY = 'gmi_coverage_draft';
 
 const getLocalCoverageDraft = () => {
   try {
-    return localStorage.getItem(COVERAGE_DRAFT_KEY) || '';
+    return window.localStorage.getItem(COVERAGE_DRAFT_KEY) || '';
   } catch {
     return '';
   }
@@ -317,9 +324,9 @@ const getLocalCoverageDraft = () => {
 const setLocalCoverageDraft = (value) => {
   try {
     if (value) {
-      localStorage.setItem(COVERAGE_DRAFT_KEY, value);
+      window.localStorage.setItem(COVERAGE_DRAFT_KEY, value);
     } else {
-      localStorage.removeItem(COVERAGE_DRAFT_KEY);
+      window.localStorage.removeItem(COVERAGE_DRAFT_KEY);
     }
   } catch {
     // ignore

@@ -9,7 +9,7 @@ export const WORK_PROFILE = [
 export const SELF_FIELDS = [
   { label: 'Date of Birth', value: 'Apr 12, 1985' },
   { label: 'Age', value: '41 years' },
-  { label: 'Gender', value: 'Female' },
+  { label: 'Premium', value: '₹4,852' },
 ];
 
 /**
