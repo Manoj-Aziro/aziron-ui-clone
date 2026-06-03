@@ -8,7 +8,6 @@ import {
   usePendingEnrollmentStatus,
 } from '@/hooks/useInsuranceGmiPolicy';
 import {
-  calculatePremiumFromApi,
   fetchMyEnrollment,
   saveEnrollmentDraft,
   submitEnrollment,
@@ -298,14 +297,6 @@ const buildDraftDependentsPayload = (familyMembers = []) => {
     .filter((member) => member.name && member.relationship && member.date_of_birth);
 };
 
-const buildPremiumCalculationPayload = ({ enrollmentId, selectedCoverage, familyMembers }) => {
-  return {
-    enrollment_id: enrollmentId,
-    sum_insured_id: selectedCoverage,
-    dependents: buildDraftDependentsPayload(familyMembers),
-  };
-};
-
 const formatCurrencyValue = (value) =>
   `₹${new Intl.NumberFormat('en-IN').format(Number(value || 0))}`;
 
@@ -420,8 +411,6 @@ export default function InsuranceEnrollment({
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [saveDraftError, setSaveDraftError] = useState('');
   const [saveDraftSuccess, setSaveDraftSuccess] = useState('');
-  const [premiumCalculation, setPremiumCalculation] = useState(null);
-  const [isCalculatingPremium, setIsCalculatingPremium] = useState(false);
   const [premiumCalculationError, setPremiumCalculationError] = useState('');
   const [isLoadingSubmittedView, setIsLoadingSubmittedView] = useState(false);
   const [submittedViewError, setSubmittedViewError] = useState('');
@@ -440,7 +429,8 @@ export default function InsuranceEnrollment({
       return;
     }
 
-    const prefillVersion = prefillData?.enrollments?.[0]?.updated_at || prefillData?.enrollments?.[0]?.created_at;
+    const prefillVersion =
+      prefillData?.enrollments?.[0]?.updated_at || prefillData?.enrollments?.[0]?.created_at;
     if (prefillVersion === lastPrefillVersion.current) {
       return;
     }

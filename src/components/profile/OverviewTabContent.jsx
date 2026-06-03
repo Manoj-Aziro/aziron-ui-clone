@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useQuery } from '@tanstack/react-query';
 
 import {
   Briefcase,
@@ -16,6 +16,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 
 import { useAuthUser } from '@/hooks/use-auth';
 import {
@@ -91,33 +92,41 @@ function mapGmiUserDetailsToOverview(gmi = {}) {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function InfoRow({ icon: Icon, label, value }) {
+function InfoRow({ icon: Icon, label, value, isLoading }) {
   return (
     <div className="flex items-start gap-3">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/60">
         <Icon className="size-3.5 text-muted-foreground" />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 text-sm font-semibold text-foreground">{value || 'â€"'}</p>
+        {isLoading ? (
+          <Skeleton className="mt-1.5 h-4 w-3/4 bg-secondary" />
+        ) : (
+          <p className="mt-0.5 text-sm font-semibold text-foreground">{value || '-'}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function WorkInfoCell({ icon: Icon, label, value }) {
+function WorkInfoCell({ icon: Icon, label, value, isLoading }) {
   return (
     <div className="flex items-start gap-2.5">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/60">
         <Icon className="size-3.5 text-muted-foreground" />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 text-sm font-semibold text-foreground">{value || 'â€"'}</p>
+        {isLoading ? (
+          <Skeleton className="mt-1.5 h-4 w-3/4 bg-secondary" />
+        ) : (
+          <p className="mt-0.5 text-sm font-semibold text-foreground">{value || '-'}</p>
+        )}
       </div>
     </div>
   );
@@ -137,6 +146,18 @@ function ReportPersonRow({ person }) {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-foreground">{person.name}</p>
         <p className="text-xs text-muted-foreground">{person.title}</p>
+      </div>
+    </div>
+  );
+}
+
+function ReportPersonRowSkeleton() {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+      <Skeleton className="size-8 shrink-0 rounded-full bg-secondary" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Skeleton className="h-4 w-32 bg-secondary" />
+        <Skeleton className="h-3 w-20 bg-secondary" />
       </div>
     </div>
   );
@@ -167,56 +188,67 @@ function ActivityItem({ item }) {
   );
 }
 
+function ActivityItemSkeleton() {
+  return (
+    <div className="flex gap-3">
+      <Skeleton className="size-8 shrink-0 rounded-full bg-secondary" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <Skeleton className="h-4 w-32 bg-secondary" />
+          <Skeleton className="h-3 w-16 bg-secondary" />
+        </div>
+        <Skeleton className="h-3 w-3/4 bg-secondary" />
+        <Skeleton className="h-4 w-full bg-secondary" />
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
+const PROFILE_OVERVIEW_QUERY_KEY = 'profileOverview';
+const PROFILE_ACTIVITY_QUERY_KEY = 'profileActivity';
+const FIVE_MINUTES = 5 * 60 * 1000;
+
 export default function OverviewTabContent() {
   const authUser = useAuthUser();
+  const userId = authUser?.id || authUser?.user_id;
 
-  const [overview, setOverview] = useState(null);
-  const [activity, setActivity] = useState([]);
-  const [reporting, setReporting] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      setLoading(true);
+  const { data: overview, isPending: isOverviewLoading } = useQuery({
+    queryKey: [PROFILE_OVERVIEW_QUERY_KEY, userId],
+    queryFn: async () => {
       try {
-        const userId = authUser?.id || authUser?.user_id;
-        const activityPromise = fetchProfileActivity(userId).catch(() => []);
-
-        let ov;
-        try {
-          const gmiDetails = await fetchGmiUserDetails();
-          ov = mapGmiUserDetailsToOverview(gmiDetails);
-        } catch {
-          ov = await fetchProfileOverview(userId);
-        }
-
-        const act = await activityPromise;
-        if (!cancelled) {
-          setOverview(ov);
-          setActivity(Array.isArray(act) ? act : (act?.results ?? []));
-        }
+        const gmiDetails = await fetchGmiUserDetails();
+        return mapGmiUserDetailsToOverview(gmiDetails);
       } catch {
-        if (!cancelled) {
-          setOverview({});
-          setActivity([]);
-          setReporting({ reports_to: null, direct_reports: [] });
+        try {
+          return await fetchProfileOverview(userId);
+        } catch {
+          return {};
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
-    }
+    },
+    enabled: !!userId,
+    staleTime: FIVE_MINUTES,
+  });
 
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser?.id, authUser?.user_id]);
+  const { data: activityData, isPending: isActivityLoading } = useQuery({
+    queryKey: [PROFILE_ACTIVITY_QUERY_KEY, userId],
+    queryFn: async () => {
+      try {
+        const data = await fetchProfileActivity(userId);
+        return Array.isArray(data) ? data : (data?.results ?? []);
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!userId,
+    staleTime: FIVE_MINUTES,
+  });
+
+  const loading = isOverviewLoading || isActivityLoading;
 
   // Derive display values: prefer API data, fall back to authUser fields, then '-'
   const info = {
@@ -237,8 +269,8 @@ export default function OverviewTabContent() {
     cost_center: overview?.cost_center ?? authUser?.cost_center,
   };
 
-  const reportingData = reporting ?? { reports_to: null, direct_reports: [] };
-  const activityItems = activity;
+  const reportingData = { reports_to: null, direct_reports: [] };
+  const activityItems = activityData ?? [];
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -253,20 +285,22 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pb-5">
-              <InfoRow icon={User} label="Full name" value={loading ? 'â€¦' : info.full_name} />
-              <InfoRow icon={Phone} label="Mobile" value={loading ? 'â€¦' : info.mobile} />
-              <InfoRow icon={Mail} label="E-mail" value={loading ? 'â€¦' : info.email} />
-              <InfoRow icon={MapPin} label="Location" value={loading ? 'â€¦' : info.location} />
+              <InfoRow icon={User} label="Full name" value={info.full_name} isLoading={loading} />
+              <InfoRow icon={Phone} label="Mobile" value={info.mobile} isLoading={loading} />
+              <InfoRow icon={Mail} label="E-mail" value={info.email} isLoading={loading} />
+              <InfoRow icon={MapPin} label="Location" value={info.location} isLoading={loading} />
               <InfoRow
                 icon={Calendar}
                 label="Joining date"
-                value={loading ? 'â€¦' : info.joining_date}
+                value={info.joining_date}
+                isLoading={loading}
               />
-              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
+              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
               {/* <InfoRow */}
               {/*   icon={Hash} */}
               {/*   label="Employee ID" */}
-              {/*   value={loading ? 'â€¦' : info.employee_id} */}
+              {/*   value={info.employee_id} */}
+              {/*   isLoading={loading} */}
               {/* /> */}
             </CardContent>
           </Card>
@@ -279,28 +313,47 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pb-5">
-              {reportingData?.reports_to ? (
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
-                  <ReportPersonRow person={reportingData.reports_to} />
-                </div>
-              ) : null}
-              {reportingData?.direct_reports && reportingData.direct_reports.length > 0 ? (
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">
-                    Direct reports ({reportingData.direct_reports.length})
-                  </p>
-                  <div className="space-y-2">
-                    {reportingData.direct_reports.map((person) => (
-                      <ReportPersonRow key={person.id ?? person.name} person={person} />
-                    ))}
+              {loading ? (
+                <>
+                  <div>
+                    <Skeleton className="mb-2 h-3 w-16 bg-secondary" />
+                    <ReportPersonRowSkeleton />
                   </div>
-                </div>
-              ) : null}
-              {!reportingData?.reports_to &&
-                (!reportingData?.direct_reports || reportingData.direct_reports.length === 0) && (
-                  <p className="text-sm text-muted-foreground">-</p>
-                )}
+                  <div>
+                    <Skeleton className="mb-2 h-3 w-24 bg-secondary" />
+                    <div className="space-y-2">
+                      <ReportPersonRowSkeleton />
+                      <ReportPersonRowSkeleton />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {reportingData?.reports_to ? (
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
+                      <ReportPersonRow person={reportingData.reports_to} />
+                    </div>
+                  ) : null}
+                  {reportingData?.direct_reports && reportingData.direct_reports.length > 0 ? (
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">
+                        Direct reports ({reportingData.direct_reports.length})
+                      </p>
+                      <div className="space-y-2">
+                        {reportingData.direct_reports.map((person) => (
+                          <ReportPersonRow key={person.id ?? person.name} person={person} />
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {!reportingData?.reports_to &&
+                    (!reportingData?.direct_reports ||
+                      reportingData.direct_reports.length === 0) && (
+                      <p className="text-sm text-muted-foreground">-</p>
+                    )}
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -319,28 +372,33 @@ export default function OverviewTabContent() {
                 <WorkInfoCell
                   icon={Building2}
                   label="Business unit"
-                  value={loading ? 'â€¦' : work.business_unit}
+                  value={work.business_unit}
+                  isLoading={loading}
                 />
                 <WorkInfoCell
                   icon={Users}
                   label="Department"
-                  value={loading ? 'â€¦' : work.department}
+                  value={work.department}
+                  isLoading={loading}
                 />
-                <WorkInfoCell icon={Briefcase} label="Role" value={loading ? 'â€¦' : work.role} />
+                <WorkInfoCell icon={Briefcase} label="Role" value={work.role} isLoading={loading} />
                 <WorkInfoCell
                   icon={Zap}
                   label="Work mode"
-                  value={loading ? 'â€¦' : work.work_mode}
+                  value={work.work_mode}
+                  isLoading={loading}
                 />
                 <WorkInfoCell
                   icon={User}
                   label="Employee type"
-                  value={loading ? 'â€¦' : work.employee_type}
+                  value={work.employee_type}
+                  isLoading={loading}
                 />
                 <WorkInfoCell
                   icon={CreditCard}
                   label="Cost center"
-                  value={loading ? 'â€¦' : work.cost_center}
+                  value={work.cost_center}
+                  isLoading={loading}
                 />
               </div>
             </CardContent>
@@ -354,7 +412,15 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pb-5">
-              {activityItems && activityItems.length > 0 ? (
+              {loading ? (
+                <>
+                  <ActivityItemSkeleton />
+                  <Separator className="my-5" />
+                  <ActivityItemSkeleton />
+                  <Separator className="my-5" />
+                  <ActivityItemSkeleton />
+                </>
+              ) : activityItems && activityItems.length > 0 ? (
                 activityItems.map((item, idx) => (
                   <div key={item.id ?? idx}>
                     {idx > 0 && <Separator className="mb-5" />}
