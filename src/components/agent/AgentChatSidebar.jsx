@@ -567,9 +567,12 @@ export function AgentChatSidebar({
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
   const isKbSaveAllowed =
-    activeConversationAgent?.is_owned_by_me == null
+    (activeConversationAgent?.is_owned_by_me == null
       ? true
-      : Boolean(activeConversationAgent.is_owned_by_me);
+      : Boolean(activeConversationAgent.is_owned_by_me)) &&
+    (activeConversationAgent?.can_save_kb == null
+      ? true
+      : Boolean(activeConversationAgent.can_save_kb));
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
