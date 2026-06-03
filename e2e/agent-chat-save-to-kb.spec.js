@@ -201,6 +201,11 @@ test.describe('SaveToKnowledgeHub', () => {
       // "Select All" button triggers the banner.
       await saveToKb.toggle.click();
       await page.getByTestId('kb-select-all-files').click();
+      // kb-select-all-files can fire before files reach 'uploaded'/'completed' status
+      // if the button enables while files are still in an intermediate state. The hub
+      // trigger is disabled exactly when fileCount === 0 — waiting for it to be enabled
+      // confirms that Select All actually added files to selectedKbFileIds.
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
       await expect(
         page.getByText(/select any existing hub or create one/i)
       ).toBeVisible({ timeout: 5000 });

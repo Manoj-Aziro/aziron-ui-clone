@@ -20,32 +20,34 @@ async function checkPort(port) {
   });
 }
 
-// VITE_E2E_COVERAGE=true is now set in .env so every dev server is instrumented.
-// If port 3000 is already in use the tests will run against the existing instrumented
-// server — no need to block the run. Warn only if the server may be stale (started
-// before VITE_E2E_COVERAGE was added to .env).
+// Pre-flight: coverage requires a fresh Vite server instrumented with Istanbul.
+// If port 3000 is busy (dev server already running), Playwright cannot start a
+// fresh instrumented server on the same port — stop `npm run dev` first.
 const portBusy = await checkPort(3000);
 if (portBusy) {
-  console.warn(
-    '\n[e2e-coverage] Port 3000 is already in use — reusing the existing dev server.\n' +
-    '  Make sure it was started AFTER VITE_E2E_COVERAGE=true was added to .env.\n' +
-    '  If .nyc_output is not written, restart the dev server and re-run.\n'
+  console.error(
+    '\n[e2e-coverage] Port 3000 is already in use.\n' +
+    '  Coverage collection requires Playwright to start a fresh Vite server with\n' +
+    '  VITE_E2E_COVERAGE=true. Stop your local `npm run dev` (Ctrl+C) and re-run\n' +
+    '  `npm run test:e2e:coverage`.\n'
   );
+  process.exit(1);
 }
 
 // Step 1: Clear previous coverage artifacts before running tests.
 spawnSync('node', ['scripts/coverage-clean.js'], { stdio: 'inherit', shell: true });
 
-// Step 2: Run Playwright E2E tests.
-// VITE_E2E_COVERAGE=true is already in .env so the dev server is always instrumented.
-// Playwright reuses the existing server locally (reuseExistingServer: !CI in
-// playwright.config.js), or starts a fresh one in CI where no server is pre-running.
+// Step 2: Run Playwright E2E tests with coverage collection enabled.
+// E2E_FRESH_SERVER=true forces playwright.config.js to set reuseExistingServer:false
+// so a new server is booted with VITE_E2E_COVERAGE=true in its environment — that
+// is what vite-plugin-istanbul checks to enable bundle instrumentation.
 const testResult = spawnSync('npx', ['playwright', 'test'], {
   stdio: 'inherit',
   shell: true,
   env: {
     ...process.env,
     VITE_E2E_COVERAGE: 'true',
+    E2E_FRESH_SERVER: 'true',
   },
 });
 

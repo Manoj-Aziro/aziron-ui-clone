@@ -327,6 +327,9 @@ test.describe('Edit Agent Tests', () => {
     });
 
     test('can change the system prompt', async ({ agentsPage }) => {
+      // Wait for any background agent-data refetch to settle before editing,
+      // otherwise the form resets to fetched values mid-assertion.
+      await agentsPage.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
       await agentsPage.page.locator('#agent-system-prompt').fill('Updated system prompt.');
       await expect(agentsPage.page.locator('#agent-system-prompt')).toHaveValue(
         'Updated system prompt.'

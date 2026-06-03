@@ -228,6 +228,11 @@ test.describe('Save to Knowledge Hub', () => {
       await page.getByTestId('save-to-khub-toggle').click();
       // 'Select All' is enabled only after uploads complete. Playwright auto-waits for enabled.
       await page.getByTestId('kb-select-all-files').click();
+      // The button can enable while files are still in an intermediate state between
+      // 'uploading' and 'uploaded', causing Select All to add nothing. Waiting for
+      // the hub trigger to become enabled (disabled only when fileCount === 0) confirms
+      // that the click actually populated selectedKbFileIds before asserting the count.
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
 
       await expect(page.getByTestId('save-to-khub-file-count')).toHaveText(/2 files will be saved/, {
         timeout: 5000,
