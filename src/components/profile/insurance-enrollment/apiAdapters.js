@@ -1,14 +1,4 @@
-import {
-  POLICY_PLAN,
-  POLICY_PROVIDER,
-  POLICY_VALIDITY,
-  SELF_MEMBER,
-  createReferenceId,
-  formatCurrency,
-  formatSubmissionDate,
-  getAnnualPremium,
-  getCoverageAmount,
-} from './constants';
+import { SELF_MEMBER, createReferenceId, formatCurrency, formatSubmissionDate } from './constants';
 
 export function normalizeEnrollmentDraft(draft) {
   return {
@@ -98,7 +88,7 @@ export function getSelfDetailsFromPrefill(prefillData) {
     mobile: normalizeText(prefillData?.mobile || userData?.mobile),
     dob: formatDateForUi(dobRaw),
     age,
-    gender: normalizeText(userData?.gender) || 'Not specified',
+    gender: normalizeText(userData?.gender) || '-',
   };
 }
 
@@ -122,13 +112,13 @@ const pickSubmittedEnrollment = (payload) => {
 };
 
 const toSubmittedMember = (member = {}, index = 0) => {
-  const relation = normalizeText(member?.relationship || member?.relation || 'Dependent');
+  const relation = normalizeText(member?.relationship || member?.relation);
   return {
-    id: member?.id || `${relation}-${index}`,
-    name: normalizeText(member?.name) || 'Dependent',
-    dob: formatDateForUi(member?.date_of_birth || member?.dob),
-    gender: normalizeText(member?.gender) || 'Not specified',
-    relation: toTitleCase(relation) || 'Dependent',
+    id: member?.id || `${relation || 'member'}-${index}`,
+    name: normalizeText(member?.name) || '-',
+    dob: formatDateForUi(member?.date_of_birth || member?.dob) || '-',
+    gender: normalizeText(member?.gender) || '-',
+    relation: toTitleCase(relation) || '-',
   };
 };
 
@@ -163,7 +153,7 @@ export function buildSubmittedViewFromMy({
       id: 'self-member',
       name: selfDetails?.name || 'Employee',
       dob: selfDetails?.dob || '-',
-      gender: selfDetails?.gender || 'Not specified',
+      gender: selfDetails?.gender || '-',
       relation: 'Employee (Self)',
     },
     ...dependentSource.map((member, index) => toSubmittedMember(member, index)),
@@ -184,13 +174,13 @@ export function buildSubmittedViewFromMy({
     premium: formatCurrencyValue(enrollment?.total_premium),
     coverageAmount: coverageAmountValue
       ? `\u20B9${Number(coverageAmountValue).toLocaleString('en-IN')}`
-      : '\u20B90',
+      : '-',
     members,
-    provider: policyData?.policy?.name || POLICY_PROVIDER,
+    provider: policyData?.policy?.name || '-',
     validity: enrollment?.policy_end_date
       ? `Till ${formatDateForUi(enrollment.policy_end_date)}`
-      : 'Activates after approval',
-    plan: POLICY_PLAN,
+      : '-',
+    plan: '-',
   };
 }
 
@@ -202,9 +192,16 @@ export function toSubmittedEnrollmentViewModel({
   provider,
   validity,
   plan,
+  selfDetails,
 }) {
   const enrolledMembers = [
-    SELF_MEMBER,
+    {
+      id: 'self-member',
+      name: selfDetails?.name || '-',
+      dob: selfDetails?.dob || '-',
+      gender: selfDetails?.gender || '-',
+      relation: 'Employee (Self)',
+    },
     ...familyMembers.map((member) => ({
       ...member,
       relation: member.relation,
@@ -214,11 +211,11 @@ export function toSubmittedEnrollmentViewModel({
   return {
     referenceId: referenceId || createReferenceId(submittedAt),
     submittedOn: formatSubmissionDate(submittedAt),
-    premium: formatCurrency(getAnnualPremium(enrolledMembers.length)),
-    coverageAmount: getCoverageAmount(selectedCoverage),
+    premium: '-',
+    coverageAmount: '-',
     members: enrolledMembers,
-    provider: provider || POLICY_PROVIDER,
-    validity: validity || POLICY_VALIDITY,
-    plan: plan || POLICY_PLAN,
+    provider: provider || '-',
+    validity: validity || '-',
+    plan: plan || '-',
   };
 }

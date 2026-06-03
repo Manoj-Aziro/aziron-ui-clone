@@ -16,7 +16,6 @@ import {
 import {
   ConsentAndActions,
   CoverageSection,
-  DeadlineAlert,
   EnrollmentDeadline,
   EnrollmentHeader,
   FamilySection,
@@ -133,7 +132,7 @@ const toDraftMember = (member = {}, index = 0) => {
     name: fullName || 'Dependent',
     dob: toIsoDate(dobValue),
     age,
-    gender: normalizeText(member.gender) || 'Not specified',
+    gender: normalizeText(member.gender) || '-',
     premium,
   };
 };
@@ -253,7 +252,7 @@ const getSelfDetailsFromPrefill = (prefillData) => {
     mobile: normalizeText(prefillData?.mobile || userData?.mobile),
     dob: formatDateForUi(dobRaw),
     age,
-    gender: normalizeText(userData?.gender) || 'Not specified',
+    gender: normalizeText(userData?.gender) || '-',
     premium: Number.isFinite(selfPremium) ? Math.round(selfPremium) : null,
   };
 };
@@ -358,7 +357,7 @@ const toSubmittedMember = (member = {}, index = 0) => {
     id: member?.id || `${relation}-${index}`,
     name: normalizeText(member?.name) || 'Dependent',
     dob: formatDateForUi(member?.date_of_birth || member?.dob),
-    gender: normalizeText(member?.gender) || 'Not specified',
+    gender: normalizeText(member?.gender) || '-',
     relation: toTitleCase(relation) || 'Dependent',
   };
 };
@@ -394,7 +393,7 @@ const buildSubmittedViewFromMy = ({
       id: 'self-member',
       name: selfDetails?.name || 'Employee',
       dob: selfDetails?.dob || '-',
-      gender: selfDetails?.gender || 'Not specified',
+      gender: selfDetails?.gender || '-',
       relation: 'Employee (Self)',
     },
     ...dependentSource.map((member, index) => toSubmittedMember(member, index)),
@@ -682,7 +681,6 @@ export default function InsuranceEnrollment({
             <div className="mx-auto max-w-[1320px] space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
               <EnrollmentHeader userData={userData} mobile={selfDetails?.mobile} />
               <EnrollmentDeadline enrollmentDeadline={enrollmentDeadline} batchName={batchName} />
-              {/* <DeadlineAlert /> */}
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
                 <div className="min-w-0 space-y-4">

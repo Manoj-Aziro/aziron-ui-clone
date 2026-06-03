@@ -2,13 +2,7 @@ import { useState } from 'react';
 
 import { CircleCheck, Shield, X } from 'lucide-react';
 
-import {
-  BASE_MEMBER_PREMIUM,
-  DEPENDENT_PREMIUM,
-  POLICY_NAME,
-  formatCurrency,
-  getAnnualPremium,
-} from './constants';
+import { formatCurrency } from './constants';
 import { getDisplayRelation } from './EnrollmentFormSections';
 
 export default function ReviewConfirmModal({
@@ -36,27 +30,27 @@ export default function ReviewConfirmModal({
   const dependentRows = hasApiDependentPremiums
     ? apiDependents.map((dependent, index) => ({
         id: `api-dependent-${index}`,
-        name: dependent?.dependent_name || 'Dependent',
+        name: dependent?.dependent_name || '-',
         meta: dependent?.age_group || '-',
-        relation: dependent?.relationship || 'Dependent',
+        relation: dependent?.relationship || '-',
         premium: Number(dependent?.premium || 0),
       }))
     : familyMembers.map((member) => ({
         id: member.id,
-        name: member.name,
-        meta: `${member.dob || '-'}`, // · ${member.gender || '-'}`,
-        relation: member.relation,
-        premium: DEPENDENT_PREMIUM,
+        name: member.name || '-',
+        meta: `${member.dob || '-'}`,
+        relation: member.relation || '-',
+        premium: Number.isFinite(member?.premium) ? member.premium : 0,
       }));
 
   const totalMembers = dependentRows.length + 1;
   const totalPremium = Number.isFinite(Number(premiumCalculation?.total_premium))
     ? Number(premiumCalculation?.total_premium)
-    : getAnnualPremium(totalMembers);
-  const resolvedPolicyName = policyName || POLICY_NAME;
+    : 0;
+  const resolvedPolicyName = policyName || '-';
   const resolvedCoverageAmount = Number.isFinite(Number(selectedCoverageAmount))
     ? formatCurrency(Number(selectedCoverageAmount))
-    : '₹3,00,000';
+    : '-';
 
   const handleClose = () => {
     setConfirmChecked(false);
@@ -103,8 +97,8 @@ export default function ReviewConfirmModal({
               <div>
                 <h3 className="font-bold text-foreground">{resolvedPolicyName}</h3>
                 <p className="text-sm text-muted-foreground">
-                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong> ·{' '}
-                  Floater · Batch 1
+                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>{' '}
+                  · Floater · Batch 1
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1">
@@ -154,9 +148,7 @@ export default function ReviewConfirmModal({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right text-sm font-semibold text-foreground">
-                      {formatCurrency(
-                        Number.isFinite(apiSelfPremium) ? apiSelfPremium : BASE_MEMBER_PREMIUM
-                      )}
+                      {formatCurrency(Number.isFinite(apiSelfPremium) ? apiSelfPremium : 0)}
                     </td>
                   </tr>
                   {dependentRows.map((member) => (
@@ -208,8 +200,8 @@ export default function ReviewConfirmModal({
             />
             <label htmlFor="confirm-checkbox" className="text-sm text-muted-foreground">
               I confirm that all information above is accurate and I consent to enrollment in the{' '}
-              <strong className="text-foreground">{resolvedPolicyName}</strong>{' '}
-              under Aziron&apos;s corporate benefits program.
+              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziron&apos;s
+              corporate benefits program.
             </label>
           </div>
 

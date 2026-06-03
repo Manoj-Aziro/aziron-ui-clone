@@ -25,50 +25,7 @@ import {
 } from '@/services/userService';
 import { getInitials } from '@/utils/profile.utils';
 
-// ---------------------------------------------------------------------------
-// Fallback / mock data - replaced by real API response once backend is ready
-// ---------------------------------------------------------------------------
-const MOCK_REPORTING = {
-  reports_to: { name: 'David Chen', title: 'VP of Product' },
-  direct_reports: [
-    { id: '1', name: 'Aiden Park', title: 'UX Designer' },
-    { id: '2', name: 'Priya Mehta', title: 'Visual Designer' },
-    { id: '3', name: 'Lucas Nair', title: 'Design Engineer' },
-  ],
-};
-
-const MOCK_OVERVIEW = {
-  full_name: 'Admin',
-  mobile: '+91 98765 43210',
-  email: 'admin@aziro.com',
-  location: 'Bangalore, India',
-  joining_date: '14 Mar 2022',
-  employee_id: 'EMP-2024-0042',
-  business_unit: 'Digital Experiences',
-  department: 'Product · Design Systems',
-  role: 'Senior Product Designer',
-  work_mode: 'Hybrid',
-  employee_type: 'Full-time',
-  cost_center: 'CC-4420',
-};
-
-const MOCK_ACTIVITY = [
-  {
-    id: '1',
-    actor_name: 'Jacqueline Steve',
-    timestamp: 'Today at 05:16 PM',
-    description: 'We have changed 2 attributes on 05:16PM',
-    detail:
-      'In an awareness campaign, it is vital for people to begin put 2 and 2 together and begin to recognize your cause. Too much or too little spacing, as in the example below, can make things unpleasant for the reader.',
-  },
-  {
-    id: '2',
-    actor_name: 'Megan Elmore',
-    timestamp: 'Today at 04:45 PM',
-    description: 'Updated profile information',
-    detail: null,
-  },
-];
+// No mock data - all values come from API or show '-' when unavailable
 
 // ---------------------------------------------------------------------------
 // Helper: deterministic avatar colour from name
@@ -245,11 +202,10 @@ export default function OverviewTabContent() {
           setActivity(Array.isArray(act) ? act : (act?.results ?? []));
         }
       } catch {
-        // API not ready yet - fall back to mock data
         if (!cancelled) {
-          setOverview(MOCK_OVERVIEW);
-          setActivity(MOCK_ACTIVITY);
-          setReporting(MOCK_REPORTING);
+          setOverview({});
+          setActivity([]);
+          setReporting({ reports_to: null, direct_reports: [] });
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -262,29 +218,27 @@ export default function OverviewTabContent() {
     };
   }, [authUser?.id, authUser?.user_id]);
 
-  // Derive display values: prefer API data, fall back to authUser fields, then mock
+  // Derive display values: prefer API data, fall back to authUser fields, then '-'
   const info = {
-    full_name: overview?.full_name ?? authUser?.name ?? MOCK_OVERVIEW.full_name,
-    mobile: overview?.mobile ?? authUser?.mobile ?? authUser?.phone ?? MOCK_OVERVIEW.mobile,
-    email: overview?.email ?? authUser?.email ?? MOCK_OVERVIEW.email,
-    location: overview?.location ?? authUser?.location ?? MOCK_OVERVIEW.location,
-    joining_date: overview?.joining_date ?? authUser?.joining_date ?? MOCK_OVERVIEW.joining_date,
-    employee_id: overview?.employee_id ?? authUser?.employee_id ?? MOCK_OVERVIEW.employee_id,
+    full_name: overview?.full_name ?? authUser?.name,
+    mobile: overview?.mobile ?? authUser?.mobile ?? authUser?.phone,
+    email: overview?.email ?? authUser?.email,
+    location: overview?.location ?? authUser?.location,
+    joining_date: overview?.joining_date ?? authUser?.joining_date,
+    employee_id: overview?.employee_id ?? authUser?.employee_id,
   };
 
   const work = {
-    business_unit:
-      overview?.business_unit ?? authUser?.business_unit ?? MOCK_OVERVIEW.business_unit,
-    department: overview?.department ?? authUser?.department ?? MOCK_OVERVIEW.department,
-    role: overview?.role ?? authUser?.role ?? authUser?.title ?? MOCK_OVERVIEW.role,
-    work_mode: overview?.work_mode ?? authUser?.work_mode ?? MOCK_OVERVIEW.work_mode,
-    employee_type:
-      overview?.employee_type ?? authUser?.employee_type ?? MOCK_OVERVIEW.employee_type,
-    cost_center: overview?.cost_center ?? authUser?.cost_center ?? MOCK_OVERVIEW.cost_center,
+    business_unit: overview?.business_unit ?? authUser?.business_unit,
+    department: overview?.department ?? authUser?.department,
+    role: overview?.role ?? authUser?.role ?? authUser?.title,
+    work_mode: overview?.work_mode ?? authUser?.work_mode,
+    employee_type: overview?.employee_type ?? authUser?.employee_type,
+    cost_center: overview?.cost_center ?? authUser?.cost_center,
   };
 
-  const reportingData = reporting ?? MOCK_REPORTING;
-  const activityItems = activity.length > 0 ? activity : MOCK_ACTIVITY;
+  const reportingData = reporting ?? { reports_to: null, direct_reports: [] };
+  const activityItems = activity;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -325,20 +279,28 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pb-5">
-              <div>
-                <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
-                <ReportPersonRow person={reportingData.reports_to} />
-              </div>
-              <div>
-                <p className="mb-2 text-xs font-medium text-muted-foreground">
-                  Direct reports ({reportingData.direct_reports.length})
-                </p>
-                <div className="space-y-2">
-                  {reportingData.direct_reports.map((person) => (
-                    <ReportPersonRow key={person.id ?? person.name} person={person} />
-                  ))}
+              {reportingData?.reports_to ? (
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
+                  <ReportPersonRow person={reportingData.reports_to} />
                 </div>
-              </div>
+              ) : null}
+              {reportingData?.direct_reports && reportingData.direct_reports.length > 0 ? (
+                <div>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    Direct reports ({reportingData.direct_reports.length})
+                  </p>
+                  <div className="space-y-2">
+                    {reportingData.direct_reports.map((person) => (
+                      <ReportPersonRow key={person.id ?? person.name} person={person} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {!reportingData?.reports_to &&
+                (!reportingData?.direct_reports || reportingData.direct_reports.length === 0) && (
+                  <p className="text-sm text-muted-foreground">-</p>
+                )}
             </CardContent>
           </Card>
         </div>
@@ -392,12 +354,16 @@ export default function OverviewTabContent() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 pb-5">
-              {activityItems.map((item, idx) => (
-                <div key={item.id ?? idx}>
-                  {idx > 0 && <Separator className="mb-5" />}
-                  <ActivityItem item={item} />
-                </div>
-              ))}
+              {activityItems && activityItems.length > 0 ? (
+                activityItems.map((item, idx) => (
+                  <div key={item.id ?? idx}>
+                    {idx > 0 && <Separator className="mb-5" />}
+                    <ActivityItem item={item} />
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">-</p>
+              )}
             </CardContent>
           </Card>
         </div>

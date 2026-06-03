@@ -45,12 +45,14 @@ const formatUserDate = (value) => {
 
 const buildWorkProfileItems = (userData = {}, fallbackMobile = '') => {
   const employeeNumber = userData?.employee_number || '-';
-  const role = userData?.designation || userData?.role || 'Admin';
+  const role = userData?.designation || userData?.role || '-';
   const email = userData?.email || '-';
-  const department = userData?.department || userData?.location || 'Operations';
+  const department = userData?.department || userData?.location || '-';
   const joinedOn = formatUserDate(userData?.date_of_joining);
 
-  return [employeeNumber, role, email, department, joinedOn, fallbackMobile].filter(Boolean);
+  return [employeeNumber, role, email, department, joinedOn, fallbackMobile].filter(
+    (v) => v && v !== '-'
+  );
 };
 
 export function EnrollmentHeader({ userData, mobile }) {
@@ -94,12 +96,12 @@ export function EnrollmentHeader({ userData, mobile }) {
 
 export const formatDeadlineDate = (value) => {
   if (!value) {
-    return 'Jun 15, 2026';
+    return '-';
   }
 
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
-    return 'Jun 15, 2026';
+    return '-';
   }
 
   return parsed.toLocaleDateString('en-US', {
@@ -111,12 +113,12 @@ export const formatDeadlineDate = (value) => {
 
 export const getDaysLeftText = (value) => {
   if (!value) {
-    return '25 days left';
+    return '-';
   }
 
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
-    return '25 days left';
+    return '-';
   }
 
   const now = new Date();
@@ -199,15 +201,13 @@ export function DeadlineAlert() {
 
 export function SelfInsuranceSection({ selfDetails }) {
   const [isExpanded, setIsExpanded] = useState(true);
-  const resolvedName = selfDetails?.name || 'Alexandra R. Admin';
-  const resolvedMobile = selfDetails?.mobile || '+1 (555) 010-0001';
+  const resolvedName = selfDetails?.name || '-';
+  const resolvedMobile = selfDetails?.mobile || '-';
   const resolvedFields = [
-    { label: 'Date of Birth', value: selfDetails?.dob || SELF_FIELDS[0]?.value || '-' },
+    { label: 'Date of Birth', value: selfDetails?.dob || '-' },
     {
       label: 'Age',
-      value: Number.isFinite(selfDetails?.age)
-        ? `${selfDetails.age} years`
-        : SELF_FIELDS[1]?.value || '-',
+      value: Number.isFinite(selfDetails?.age) ? `${selfDetails.age} years` : '-',
     },
     {
       label: 'Premium',

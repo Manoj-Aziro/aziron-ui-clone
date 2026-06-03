@@ -2,7 +2,7 @@ import { Check, FileText } from 'lucide-react';
 
 import { useClipboard } from '@/hooks/use-clipboard';
 
-import { POLICY_SHORT_NAME } from './constants';
+// No hardcoded constants imported
 import { MemberCoverageCard, OverviewTile } from './common';
 
 export default function SubmittedEnrollmentView({ submission }) {
@@ -35,7 +35,7 @@ export default function SubmittedEnrollmentView({ submission }) {
                             </div>
                           </div>
                           <p className="mt-3 text-sm text-muted-foreground">
-                            Thanks Admin, we&apos;ve received your enrollment.
+                            Thanks, we&apos;ve received your enrollment.
                           </p>
 
                           <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
@@ -131,7 +131,7 @@ export default function SubmittedEnrollmentView({ submission }) {
                         </button>
                       }
                     />
-                    <OverviewTile label="Plan" value={POLICY_SHORT_NAME} />
+                    <OverviewTile label="Plan" value={submission.plan || '-'} />
                     <OverviewTile label="Sum insured" value={submission.coverageAmount} />
                     <OverviewTile label="Coverage type" value={submission.plan} />
                     <OverviewTile label="Annual premium" value={`${submission.premium}/yr`} />
