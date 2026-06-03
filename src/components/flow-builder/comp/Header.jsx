@@ -57,6 +57,7 @@ function TopBar({
   fullscreenTargetRef,
   onForkFlow,
   isLoading = false,
+  onDiscardChanges,
 }) {
   const { t } = useTranslation('flows');
   const [workspaceFullscreen, setWorkspaceFullscreen] = useState(false);
@@ -77,6 +78,7 @@ function TopBar({
   const [saving, setSaving] = useState(false);
 
   const [versionPanelOpen, setVersionPanelOpen] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const hasCssFullscreenRef = useRef(false);
 
   const authUser = useAuthUser();
@@ -336,14 +338,16 @@ function TopBar({
               />
             </Popover>
             <div className="flex items-center gap-2">
-              <div className="flex">
-                <SaveSplitButton
-                  saveAllowed={effectiveSaveAllowed}
-                  saveStatus={saveStatus}
-                  saveMenuOpen={saveMenuOpen}
-                  setSaveMenuOpen={setSaveMenuOpen}
-                  onSave={handleSave}
-                />
+              <div className="flex gap-1">
+                {pageMode === 'edit' && (
+                  <SaveSplitButton
+                    saveAllowed={effectiveSaveAllowed}
+                    saveStatus={saveStatus}
+                    saveMenuOpen={saveMenuOpen}
+                    setSaveMenuOpen={setSaveMenuOpen}
+                    onSave={handleSave}
+                  />
+                )}
 
                 {showRightPanelToggle && (
                   <Tooltip>
@@ -450,6 +454,23 @@ function TopBar({
 
               {!isRunning && (
                 <>
+                  {pageMode === 'edit' && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        if (hasUnsavedChanges) {
+                          setConfirmDiscard(true);
+                        } else {
+                          onSetPageMode?.('view');
+                        }
+                      }}
+                      onMouseEnter={closeAllPopovers}
+                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                    >
+                      Cancel
+                    </Button>
+                  )}
+
                   {pageMode === 'view' && allowEditMode && (
                     <Button
                       variant="ghost"
@@ -512,6 +533,21 @@ function TopBar({
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        onClose={(open) => {
+          if (!open) setConfirmDiscard(false);
+        }}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onDiscardChanges?.();
+          onSetPageMode?.('view');
+        }}
+        title="Discard unsaved changes?"
+        description="You have unsaved changes. Switching to view mode will discard them. This cannot be undone."
+        confirmText="Discard changes"
+      />
 
       {confirmDelete && (
         <ConfirmDialog

@@ -408,6 +408,11 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,
+    onDiscardChanges: useCallback(() => {
+      if (loadedFlowRawRef.current) {
+        hydrateFlowData(loadedFlowRawRef.current);
+      }
+    }, [hydrateFlowData, loadedFlowRawRef]),
   });
 
   // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
@@ -419,7 +424,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       version: flowMetadata.version || selectedVersion,
       status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
       runs: executionHistory?.length ?? 0,
-      steps: nodes,
+      steps: nodes.map(({ data, ...rest }) => ({
+        ...rest,
+        data: (({ icon, ...serializableData }) => serializableData)(data ?? {}),
+      })),
       createdAt: loadedFlowRawRef.current?.createdAt,
       lastRun: executionHistory?.[0]?.createdAt,
       visibility: loadedFlowRawRef.current?.visibility,

@@ -22,6 +22,7 @@ export function useFlowHeaderConfig({
   hasUnsavedChanges = false,
   pageMode = 'view',
   canEnterEditMode = true,
+  onDiscardChanges,
 }) {
   const [isEditingFlowName, setIsEditingFlowName] = useState(false);
   const [editingFlowName, setEditingFlowName] = useState(flowMetadata.name);
@@ -86,6 +87,7 @@ export function useFlowHeaderConfig({
       hasUnsavedChanges,
       pageMode,
       canEnterEditMode,
+      onDiscardChanges,
     });
   }, [
     onHeaderConfigChange,
@@ -113,6 +115,7 @@ export function useFlowHeaderConfig({
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,
+    onDiscardChanges,
   ]);
 
   return {

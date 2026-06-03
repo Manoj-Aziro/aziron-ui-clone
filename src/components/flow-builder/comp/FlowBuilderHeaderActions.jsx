@@ -187,6 +187,7 @@ export function FlowBuilderHeaderActions({
         if (mode === 'edit' && flowHeaderConfig.canEnterEditMode === false) return;
         dispatch(setPageMode(mode));
       }}
+      onDiscardChanges={flowHeaderConfig.onDiscardChanges}
       allowEditMode={flowHeaderConfig.canEnterEditMode !== false}
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
       onPublishFlow={handlePublishFlow}
