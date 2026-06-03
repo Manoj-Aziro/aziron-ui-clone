@@ -86,3 +86,7 @@ dev-dist/*
 
 # Playwright MCP output (screenshots, snapshots, console logs from MCP sessions)
 /.playwright-mcp/
+
+# AI Agents and Graphify
+.agents/
+graphify-out/

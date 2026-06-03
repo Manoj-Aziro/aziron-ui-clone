@@ -69,6 +69,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const shouldShowConfigSection = hasInputFields || hasOutputFields;
   const nodeExecutionDetails = node.data?.executionDetails || null;
   const nodeStatus = String(node.data?.status || '').toLowerCase();
+  const isPayloadStreaming = nodeStatus === 'streaming';
   const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
   const hasStreamOutput =
@@ -242,6 +243,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
@@ -261,6 +264,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
@@ -280,6 +285,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toPayloadMarkdown(

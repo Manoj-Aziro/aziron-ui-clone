@@ -12,11 +12,13 @@ vi.mock('next-themes', () => ({
 }));
 
 vi.mock('streamdown', () => ({
-  Streamdown: ({ children, rehypePlugins, components }) => (
+  Streamdown: ({ children, rehypePlugins, components, animated, isAnimating }) => (
     <div
       data-testid="streamdown"
       data-rehype-count={Array.isArray(rehypePlugins) ? String(rehypePlugins.length) : '0'}
       data-has-fence-renderer={components?.['fence-renderer'] ? 'true' : 'false'}
+      data-animated={animated ? 'true' : 'false'}
+      data-is-animating={isAnimating ? 'true' : 'false'}
     >
       {children}
     </div>
@@ -30,6 +32,22 @@ vi.mock('@streamdown/code', () => ({
 vi.mock('../renderers/streamdownConfig', () => ({
   STREAMDOWN_COMPONENTS: { 'fence-renderer': () => null },
   STREAMDOWN_REHYPE_PLUGINS: [() => {}],
+}));
+
+vi.mock('@/components/agent/ChatStatusAccordion', () => ({
+  ChatStatusAccordion: ({ steps, eventType, isStreaming, flowStatus, progress }) => (
+    <div
+      data-testid="chat-status-accordion"
+      data-event-type={eventType}
+      data-is-streaming={isStreaming ? 'true' : 'false'}
+      data-flow-status={flowStatus}
+      data-progress={progress?.percentage ?? ''}
+    >
+      {steps.map((step) => (
+        <span key={step.id}>{step.title}</span>
+      ))}
+    </div>
+  ),
 }));
 
 vi.mock('@/utils/document-data', () => ({
@@ -49,7 +67,7 @@ vi.mock('@/utils/document-data', () => ({
 }));
 
 vi.mock('../DocumentPreview', () => ({
-  default: ({ documentData, onDownload, onPreview }) => (
+  default: ({ onDownload, onPreview }) => (
     <div data-testid="document-preview">
       <button onClick={onDownload}>Download</button>
       <button onClick={onPreview}>Preview</button>
@@ -58,7 +76,7 @@ vi.mock('../DocumentPreview', () => ({
 }));
 
 vi.mock('../MessageActionBar', () => ({
-  default: ({ message, isAgentMessage, onEdit, onRetry, onShare }) => (
+  default: ({ message, onEdit, onRetry, onShare }) => (
     <div data-testid="message-action-bar">
       <button onClick={() => onEdit?.(message)}>Edit</button>
       <button onClick={() => onRetry?.(message)}>Retry</button>
@@ -68,18 +86,20 @@ vi.mock('../MessageActionBar', () => ({
 }));
 
 vi.mock('../../agent/FilePreviewThumbnail', () => ({
-  default: ({ file, fileObj, onRemove }) => (
-    <div data-testid="file-preview-thumbnail">{fileObj.name}</div>
-  ),
+  default: ({ fileObj }) => <div data-testid="file-preview-thumbnail">{fileObj.name}</div>,
 }));
 
 vi.mock('../MentionText', () => ({
-  default: ({ text, vaultKeys }) => <span data-testid="mention-text">{text}</span>,
+  default: ({ text }) => <span data-testid="mention-text">{text}</span>,
 }));
 
 vi.mock('lucide-react', () => ({
   AlertCircle: () => <div data-testid="alert-icon" />,
   Brain: () => <div data-testid="brain-icon" />,
+  CheckCircle2: () => <div data-testid="check-circle-icon" />,
+  ChevronDown: () => <div data-testid="chevron-down-icon" />,
+  ChevronUp: () => <div data-testid="chevron-up-icon" />,
+  CornerDownRight: () => <div data-testid="corner-down-right-icon" />,
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
   Copy: () => <div data-testid="copy-icon" />,
@@ -101,6 +121,7 @@ vi.mock('lucide-react', () => ({
   User: () => <div data-testid="user-icon" />,
   Palette: () => <div data-testid="palette-icon" />,
   Bell: () => <div data-testid="bell-icon" />,
+  ShieldAlert: () => <div data-testid="shield-alert-icon" />,
   Grid3x3: () => <div data-testid="grid-icon" />,
   HelpCircle: () => <div data-testid="help-icon" />,
   KeySquare: () => <div data-testid="key-icon" />,
@@ -172,6 +193,35 @@ describe('ChatMessageItem', () => {
       render(<ChatMessageItem message={mockAgentMessage} />);
 
       expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+      expect(screen.getByText('Hello user')).toBeInTheDocument();
+    });
+
+    it('enables Streamdown animation while an agent message is streaming', () => {
+      render(<ChatMessageItem message={mockAgentMessage} isStreaming={true} />);
+
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'true');
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-is-animating', 'true');
+    });
+
+    it('should render completed final response content immediately', () => {
+      render(
+        <ChatMessageItem
+          message={{
+            id: 'final-1',
+            sender: 'agent',
+            data: 'Authentication failed. Please verify the Odoo credentials.',
+            metadata: { event_type: 'final_response' },
+          }}
+          isStreaming={false}
+        />
+      );
+
+      expect(
+        screen.getByText('Authentication failed. Please verify the Odoo credentials.')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'true');
+      expect(screen.getByTestId('streamdown')).toHaveAttribute('data-is-animating', 'false');
+      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
     });
 
     it('should align agent message to the left', () => {
@@ -198,6 +248,45 @@ describe('ChatMessageItem', () => {
 
       expect(screen.getByTestId('streamdown')).toHaveAttribute('data-rehype-count', '1');
       expect(screen.getByTestId('streamdown')).toHaveAttribute('data-has-fence-renderer', 'true');
+    });
+
+    it('renders flow progress messages with timeline steps', () => {
+      render(
+        <ChatMessageItem
+          message={{
+            id: 'flow-progress-exec-1',
+            sender: 'agent',
+            model: 'flow-progress',
+            metadata: {
+              flowStatus: 'running',
+              progress: { percentage: 50 },
+              steps: [
+                {
+                  id: 'step-1',
+                  title: 'Started: Parse User Input (Agent Call)',
+                  nodeType: 'agent_call',
+                },
+              ],
+            },
+          }}
+          isStreaming={true}
+        />
+      );
+
+      expect(screen.getByTestId('chat-status-accordion')).toHaveAttribute(
+        'data-event-type',
+        'FLOW_PROGRESS'
+      );
+      expect(screen.getByTestId('chat-status-accordion')).toHaveAttribute(
+        'data-is-streaming',
+        'true'
+      );
+      expect(screen.getByTestId('chat-status-accordion')).toHaveAttribute(
+        'data-flow-status',
+        'running'
+      );
+      expect(screen.getByTestId('chat-status-accordion')).toHaveAttribute('data-progress', '50');
+      expect(screen.getByText('Started: Parse User Input (Agent Call)')).toBeInTheDocument();
     });
   });
 
@@ -310,7 +399,7 @@ describe('ChatMessageItem', () => {
         error: true,
       };
 
-      const { container } = render(<ChatMessageItem message={msg} />);
+      render(<ChatMessageItem message={msg} />);
 
       // Error UI should render alert icon and message content
       expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
@@ -589,11 +678,12 @@ describe('ChatMessageItem', () => {
         id: '1',
         sender: 'agent',
         model: 'flow-notification',
-        content: 'Step 1 complete',
+        data: 'Step 1 complete',
       };
 
       render(<ChatMessageItem message={msg} showActions={true} onRetry={vi.fn()} />);
 
+      expect(screen.getByText('Step 1 complete')).toBeInTheDocument();
       expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
     });
 

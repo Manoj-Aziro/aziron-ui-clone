@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TextEncoder } from 'util';
 
 const mocks = vi.hoisted(() => ({
   convertVaultMentions: vi.fn((x) => x),
@@ -9,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   buildGenerateFlowDynamicUrl: vi.fn(() => '/flow/generate'),
   getFlowGenerationErrorDetails: vi.fn(() => null),
   buildAwaitingApprovalState: vi.fn(() => ({ awaiting: true })),
+  recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
+  upsertFlowProgressEvent: vi.fn((payload) => ({ type: 'upsertFlowProgressEvent', payload })),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -32,13 +35,15 @@ vi.mock('../slices/flowChatSlice', () => ({
   addFlowNotification: vi.fn((payload) => ({ type: 'addFlowNotification', payload })),
   addFlowNodeResult: vi.fn((payload) => ({ type: 'addFlowNodeResult', payload })),
   appendNodePanel: vi.fn((payload) => ({ type: 'appendNodePanel', payload })),
-  recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
+  recordFlowExecutionEvent: (...args) => mocks.recordFlowExecutionEvent(...args),
   recordFlowGenerationEvent: vi.fn((payload) => ({ type: 'recordFlowGenerationEvent', payload })),
   setVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
+  upsertFlowProgressEvent: (...args) => mocks.upsertFlowProgressEvent(...args),
 }));
 vi.mock('@/utils', () => ({ sanitizeFileName: (x) => x }));
 vi.mock('../slices/chat/preview-utils', () => ({
   buildDocumentPreviewPayload: vi.fn((x) => x),
+  normalizePreviewContent: vi.fn((content) => ({ documentData: null, cleanedContent: content })),
 }));
 vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => 'gid-flow' }));
 
@@ -120,6 +125,86 @@ describe('flowChatThunk', () => {
       celebration_card_enabled: true,
       user_prompt: 'run now',
       node: { label: 'Fetch Employees' },
+    });
+  });
+
+  it('renders top-level agent_response_complete content from flow streams', async () => {
+    const encoded = new TextEncoder().encode(
+      [
+        'data: {"id":"resp-1","content":"Odoo authentication failed.\\n\\n<FINAL_RESPONSE>STOP_TOOL_CALLS</FINAL_RESPONSE>","model":"claude-sonnet","usage":{"total_tokens":10},"conversation_id":"conv-flow","event_type":"agent_response_complete","done":true}',
+        'data: {"content":"Stream completed successfully","conversation_id":"conv-flow","event_type":"stream_complete","done":true}',
+        '',
+      ].join('\n')
+    );
+    const read = vi.fn().mockResolvedValueOnce({ done: false, value: encoded });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read }),
+      },
+    });
+
+    const action = await sendFlowMessage({
+      agentId: 'f5',
+      message: 'Show AP aging',
+      agent: { isFlow: true },
+    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f5: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    expect(action.payload).toEqual({
+      agentId: 'f5',
+      response: {
+        id: 'resp-1',
+        content: 'Odoo authentication failed.',
+        model: 'claude-sonnet',
+        usage: { total_tokens: 10 },
+      },
+      conversationId: 'conv-flow',
+    });
+  });
+
+  it('dispatches normalized flow progress events from execute streams', async () => {
+    const encoded = new TextEncoder().encode(
+      [
+        'data: {"event":{"event_type":"node_started","node_id":"parse_user_input","node_name":"Parse User Input","node_type":"agent_call","node_input":{"node_config":{"message":"Parse alert"}}},"event_id":"evt-node-start","execution_id":"exec-1","flow_id":"flow-1","status":{"flow_status":"running","progress":{"completed_nodes":0,"total_nodes":2,"percentage":0}},"timestamp":"2026-06-03T09:53:38Z","type":"event"}',
+        'data: {"event":{"event_type":"flow_completed","priority":"info"},"event_id":"evt-flow-done","execution_id":"exec-1","flow_id":"flow-1","status":{"flow_status":"completed","progress":{"completed_nodes":2,"total_nodes":2,"percentage":100}},"timestamp":"2026-06-03T09:53:40Z","type":"event"}',
+        '',
+      ].join('\n')
+    );
+    const read = vi.fn().mockResolvedValueOnce({ done: false, value: encoded });
+    const dispatch = vi.fn();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read, cancel: vi.fn() }),
+      },
+    });
+
+    const action = await sendFlowMessage({
+      agentId: 'f6',
+      message: 'run flow',
+      agent: { isFlow: true },
+    })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f6: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    expect(action.payload.response.content).toBe('✅ Flow execution completed');
+    const progressActions = dispatch.mock.calls
+      .map(([dispatched]) => dispatched)
+      .filter((dispatched) => dispatched.type === 'flowChat/upsertFlowProgressEvent');
+    expect(progressActions).toHaveLength(2);
+    expect(progressActions[0].payload).toMatchObject({
+      agentId: 'f6',
+      executionId: 'exec-1',
+      displayEvent: {
+        id: 'evt-node-start',
+        eventType: 'node_started',
+        title: 'Started: Parse User Input (Agent Call)',
+        nodeType: 'agent_call',
+      },
+    });
+    expect(progressActions[1].payload).toMatchObject({
+      flowStatus: 'completed',
+      displayEvent: { eventType: 'flow_completed', status: 'completed' },
     });
   });
 });

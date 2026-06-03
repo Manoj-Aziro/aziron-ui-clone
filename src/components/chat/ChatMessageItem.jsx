@@ -17,6 +17,9 @@ import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
+import { useSmoothReveal } from '@/hooks/useSmoothReveal';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { VITAL_EVENTS_GROUPS } from '@/constants';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -59,6 +62,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   showActions = true,
   allMessages = [],
   agentName = '',
+  approvalControls = null,
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -68,6 +72,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
   const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
+
+  // Only smooth-reveal active streaming text. Completed responses should render immediately.
+  const shouldAnimate = isAgentMessage && isStreaming;
+  const revealedContent = useSmoothReveal(formattedContent, shouldAnimate);
+
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
@@ -76,6 +85,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
   const isFlowNotification = message?.model === 'flow-notification';
   const isFlowNodeResult = message?.model === 'flow-node-result';
+  const isFlowProgress = message?.model === 'flow-progress';
   const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
 
   if (isFlowNotification) {
@@ -83,6 +93,24 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
         <div className="w-full mb-2">
           <FlowNotificationCard message={message} />
+        </div>
+      </div>
+    );
+  }
+
+  if (isFlowProgress) {
+    const steps = Array.isArray(message?.metadata?.steps) ? message.metadata.steps : [];
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-4">
+          <ChatStatusAccordion
+            steps={steps}
+            eventType={VITAL_EVENTS_GROUPS.FLOW_PROGRESS}
+            isStreaming={isStreaming}
+            progress={message?.metadata?.progress || null}
+            flowStatus={message?.metadata?.flowStatus || ''}
+            approvalControls={approvalControls}
+          />
         </div>
       </div>
     );
@@ -188,8 +216,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <Streamdown
                   //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
                   // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
-                  animated
-                  isAnimating={isStreaming}
+                  animated={{ animation: 'fadeIn' }}
+                  isAnimating={shouldAnimate}
                   plugins={{
                     code,
                   }}
@@ -197,7 +225,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   components={STREAMDOWN_COMPONENTS}
                   shikiTheme={shikiTheme}
                 >
-                  {formattedContent}
+                  {revealedContent}
                 </Streamdown>
               </div>
             )
@@ -313,6 +341,12 @@ ChatMessageItem.propTypes = {
   showActions: PropTypes.bool,
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
+  approvalControls: PropTypes.shape({
+    awaitingApproval: PropTypes.object,
+    disabled: PropTypes.bool,
+    onApprove: PropTypes.func,
+    onReject: PropTypes.func,
+  }),
 };
 
 export default ChatMessageItem;

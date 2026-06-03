@@ -7,21 +7,7 @@ import {
   SENTINEL_ID,
   StickToBottomContext,
 } from '@/utils/stick-to-bottom-utils';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-
-let prevTs = [];
-
-function scrollBtm(now) {
-  prevTs.push(now);
-
-  getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
-  if (prevTs.length > 50) {
-    prevTs = [];
-    return;
-  }
-
-  window.requestAnimationFrame(scrollBtm);
-}
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 
 function getIsAtBottom() {
   const scrollContainer = getContainerEl();
@@ -37,7 +23,7 @@ function getIsAtBottom() {
 }
 
 function StickToBottom({ children, ...props }) {
-  const [isAtBottom, setIsAtBottom] = useState(false);
+  const [isAtBottom, setIsAtBottom] = useState(true);
 
   const scrollToBottom = useCallback(() => {
     const sentinel = getSentinelEl();
@@ -64,9 +50,10 @@ function StickToBottom({ children, ...props }) {
   );
 }
 
-function Content({ children, className, status, messages, ...props }) {
+function Content({ children, className, status: _status, messages, ...props }) {
   const context = useStickToBottomContext();
-  const { setIsAtBottom } = context;
+  const { isAtBottom, setIsAtBottom } = context;
+  const lastMessageRef = useRef(messages?.[messages.length - 1]?.id);
 
   const handleWheelChange = useCallback(
     (e) => {
@@ -81,8 +68,37 @@ function Content({ children, className, status, messages, ...props }) {
   );
 
   useEffect(() => {
-    window.requestAnimationFrame(scrollBtm);
-  }, [messages, status]);
+    getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
+    setIsAtBottom(true);
+  }, [setIsAtBottom]);
+
+  // Keep scroll at bottom when content resizes (e.g. typing effect)
+  useEffect(() => {
+    const container = getContainerEl();
+    if (!container || !container.firstElementChild) return;
+
+    const observer = new ResizeObserver(() => {
+      if (isAtBottom) {
+        getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
+      }
+    });
+
+    observer.observe(container.firstElementChild);
+    return () => observer.disconnect();
+  }, [isAtBottom]);
+
+  // Handle new messages arriving
+  useEffect(() => {
+    const lastMsg = messages?.[messages.length - 1];
+    if (lastMsg && lastMsg.id !== lastMessageRef.current) {
+      lastMessageRef.current = lastMsg.id;
+      // If user sent a message, or we are already at bottom, scroll down for the new message
+      if (lastMsg.sender === 'user' || lastMsg.role === 'user' || isAtBottom) {
+        getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        setIsAtBottom(true);
+      }
+    }
+  }, [messages, isAtBottom, setIsAtBottom]);
 
   return (
     <div

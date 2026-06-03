@@ -1,4 +1,5 @@
 // @ts-check
+/* global setTimeout */
 import { test, expect } from './fixtures/index.js';
 import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
 
@@ -196,6 +197,133 @@ test.describe('Flow Chat Tests', () => {
       const msg2 = 'ping-e2e-flow-second';
       await flowChatPage.sendMessage(msg2);
       await expect(page.getByText(msg2)).toBeVisible({ timeout: 10000 });
+    });
+
+    test('renders flow progress timeline from execute stream events', async ({
+      flowChatPage,
+      page,
+    }) => {
+      const streamLines = [
+        {
+          event_id: 'evt-flow-start',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'event',
+          timestamp: '2026-06-03T09:53:38Z',
+          status: {
+            flow_status: 'running',
+            progress: { completed_nodes: 0, total_nodes: 2, percentage: 0 },
+          },
+          event: { event_type: 'flow_started', priority: 'low' },
+        },
+        {
+          event_id: 'evt-node-start',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'event',
+          timestamp: '2026-06-03T09:53:39Z',
+          status: {
+            flow_status: 'running',
+            progress: { completed_nodes: 0, total_nodes: 2, percentage: 0 },
+          },
+          event: {
+            event_type: 'node_started',
+            node_id: 'parse_user_input',
+            node_name: 'Parse User Input',
+            node_type: 'agent_call',
+          },
+        },
+        {
+          event_id: 'evt-tool-result',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'event',
+          timestamp: '2026-06-03T09:53:40Z',
+          status: {
+            flow_status: 'running',
+            progress: { completed_nodes: 1, total_nodes: 2, percentage: 50 },
+          },
+          event: {
+            event_type: 'tool_call_result',
+            node_id: 'parse_user_input',
+            node_name: 'Parse User Input',
+            node_type: 'agent_call',
+            node_output: { name: 'execute_remote_command', result: { stdout: 'ok' } },
+          },
+        },
+        {
+          event_id: 'evt-approval',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'event',
+          timestamp: '2026-06-03T09:53:41Z',
+          status: {
+            flow_status: 'running',
+            progress: { completed_nodes: 1, total_nodes: 2, percentage: 50 },
+          },
+          event: {
+            event_type: 'approval_requested',
+            node_id: 'approve_scaling',
+            node_name: 'Approve Scaling',
+            node_type: 'human_approval',
+            priority: 'high',
+          },
+        },
+        {
+          event_id: 'evt-visible-notification',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'notification',
+          timestamp: '2026-06-03T09:53:41Z',
+          status: {
+            flow_status: 'running',
+            progress: { completed_nodes: 1, total_nodes: 2, percentage: 50 },
+          },
+          event: {
+            event_type: 'rca_status_update',
+            node_id: 'approve_scaling',
+            node_name: 'Approve Scaling',
+            priority: 'medium',
+          },
+          message: {
+            role: 'assistant',
+            show_in_conversation: true,
+            content: 'Stage(2/8): Getting Issue Summary...',
+          },
+        },
+        {
+          event_id: 'evt-flow-complete',
+          execution_id: 'exec-e2e-progress',
+          flow_id: testFlow.id,
+          type: 'event',
+          timestamp: '2026-06-03T09:53:42Z',
+          status: {
+            flow_status: 'completed',
+            progress: { completed_nodes: 2, total_nodes: 2, percentage: 100 },
+          },
+          event: { event_type: 'flow_completed', priority: 'info' },
+        },
+      ];
+
+      await page.route(`**/api/v1/flows/${testFlow.id}/execute/stream`, async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: `${streamLines.map((line) => `data: ${JSON.stringify(line)}`).join('\n\n')}\n\n`,
+        });
+      });
+
+      await flowChatPage.sendMessage('show flow progress timeline');
+
+      await expect(page.getByText('Flow Progress')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByText('Started: Parse User Input (Agent Call)')).toBeVisible();
+      await expect(page.getByText('agent call')).toBeVisible();
+      await expect(page.getByText('Tool result: execute_remote_command')).toBeVisible();
+      await expect(page.getByText('Awaiting input: Approve Scaling (Human Approval)')).toBeVisible();
+      await expect(page.getByText('Rca Status Update')).toBeVisible();
+      await expect(page.getByText('Stage(2/8): Getting Issue Summary...')).toBeVisible();
+      await expect(page.getByText('100%')).toBeVisible();
+      await flowChatPage.waitForResponse();
     });
   });
 });

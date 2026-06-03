@@ -421,6 +421,38 @@ export function AgentChatSidebar({
     awaitingApprovalNodeType,
     isApprovalActionPending,
   });
+  const hasInlineHumanApprovalProgressStep = useMemo(() => {
+    if (!shouldRenderHumanApprovalCard) return false;
+
+    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
+    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
+
+    return messages.some((msg) => {
+      if (msg?.model !== 'flow-progress') return false;
+      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
+      return steps.some((step) => {
+        const nodeType = String(step?.nodeType || '')
+          .replace(/[_-]+/g, ' ')
+          .trim()
+          .toLowerCase();
+        if (nodeType !== 'human approval') return false;
+
+        const stepNodeId = String(step?.nodeId || '').trim();
+        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
+        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
+        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }, [
+    awaitingApproval?.executionId,
+    awaitingApproval?.nodeId,
+    messages,
+    shouldRenderHumanApprovalCard,
+  ]);
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const [, setDisableSend] = useState({
@@ -1655,6 +1687,16 @@ export function AgentChatSidebar({
                                 onShare={handleShareMessage}
                                 allMessages={messages}
                                 agentName={agentName}
+                                approvalControls={
+                                  shouldRenderHumanApprovalCard
+                                    ? {
+                                        awaitingApproval,
+                                        disabled: isSending || isApprovalActionPending,
+                                        onApprove: handleApprove,
+                                        onReject: handleReject,
+                                      }
+                                    : null
+                                }
                               />
                             );
                           })
@@ -1672,7 +1714,7 @@ export function AgentChatSidebar({
                           </div>
                         )}
 
-                        {shouldRenderHumanApprovalCard && (
+                        {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
                           <div ref={approvalCardRef} className="w-full">
                             <HumanApprovalCard
                               disabled={isSending || isApprovalActionPending}
