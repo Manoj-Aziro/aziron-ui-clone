@@ -755,7 +755,7 @@ const flowChatSlice = createSlice({
 
       const eventType = notification?.event?.type || notification?.type || 'notification';
 
-      if (eventType === 'resume_json_preview') {
+      if (eventType === 'resume_json_preview' || eventType === 'agent_input') {
         return;
       }
 
@@ -766,8 +766,13 @@ const flowChatSlice = createSlice({
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
 
+      const messageId = notification?.event_id || notification?.id;
+      if (messageId && flowState.messages.some((m) => m.id === messageId)) {
+        return;
+      }
+
       flowState.messages.push({
-        id: notification?.event_id || notification?.id || generateId(),
+        id: messageId || generateId(),
         sender: 'agent',
         data: messageContent,
         model: 'flow-notification',
@@ -1765,12 +1770,38 @@ export const watchExecutionConversationStream = createAsyncThunk(
             const parsed = JSON.parse(rawData);
 
             if (currentEventType === 'message') {
-              dispatch(
-                addExecutionConversationMessage({
-                  agentId: normalizedAgentId,
-                  message: parsed,
-                })
-              );
+              const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
+              if (msgEventType === 'agent_input') {
+                // raw LLM prompt — never useful in chat UI
+              } else if (msgEventType === 'notification') {
+                dispatch(
+                  addFlowNotification({
+                    agentId: normalizedAgentId,
+                    notification: {
+                      id: parsed?.id,
+                      event_id: parsed?.id,
+                      type: 'notification',
+                      message: { content: parsed?.message },
+                      event: {
+                        type: 'notification',
+                        node_id: parsed?.node_id,
+                        node_name: parsed?.node_name,
+                        message: parsed?.message,
+                      },
+                      execution_id: parsed?.execution_id,
+                      flow_id: parsed?.flow_id,
+                      timestamp: parsed?.created_at,
+                    },
+                  })
+                );
+              } else {
+                dispatch(
+                  addExecutionConversationMessage({
+                    agentId: normalizedAgentId,
+                    message: parsed,
+                  })
+                );
+              }
             }
 
             if (currentEventType === 'done') {

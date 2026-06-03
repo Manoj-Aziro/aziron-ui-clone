@@ -8,6 +8,7 @@ import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-da
 
 import DocumentPreview from './DocumentPreview';
 import FlowNodeResultCard from './FlowNodeResultCard';
+import FlowNotificationCard from './FlowNotificationCard';
 import { formatJsonMarkdown } from './formatJsonMarkdown';
 import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MessageActionBar from './MessageActionBar';
@@ -76,6 +77,16 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isFlowNotification = message?.model === 'flow-notification';
   const isFlowNodeResult = message?.model === 'flow-node-result';
   const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+
+  if (isFlowNotification) {
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-2">
+          <FlowNotificationCard message={message} />
+        </div>
+      </div>
+    );
+  }
 
   if (isFlowNodeResult) {
     return (
