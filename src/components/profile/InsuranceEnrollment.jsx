@@ -123,6 +123,9 @@ const toDraftMember = (member = {}, index = 0) => {
   const parsedAge = parseAge(member.age);
   const age = Number.isFinite(parsedAge) ? parsedAge : getAgeFromDate(dobValue);
 
+  const premiumAmount = member.premium_amount ?? member.premium ?? null;
+  const premium = Number.isFinite(Number(premiumAmount)) ? Math.round(Number(premiumAmount)) : null;
+
   return {
     id: member.id || `${relation || 'dependent'}-${index}`,
     relation: toTitleCase(relation) || 'Dependent',
@@ -131,6 +134,7 @@ const toDraftMember = (member = {}, index = 0) => {
     dob: toIsoDate(dobValue),
     age,
     gender: normalizeText(member.gender) || 'Not specified',
+    premium,
   };
 };
 
@@ -181,7 +185,15 @@ const getEnrollmentDependents = (enrollment) => {
     return [];
   }
 
-  return enrollment.enrollment_dependents.map((item) => item?.dependent || item).filter(Boolean);
+  return enrollment.enrollment_dependents
+    .map((item) => {
+      const dependent = item?.dependent || item;
+      if (dependent && item?.premium_amount != null) {
+        dependent.premium_amount = item.premium_amount;
+      }
+      return dependent;
+    })
+    .filter(Boolean);
 };
 
 const dedupeDraftMembers = (members) => {
@@ -209,11 +221,12 @@ const buildPrefillDraft = (prefillData, policyData) => {
   const enrollment = pickDraftEnrollment(prefillData?.enrollments);
 
   const rawDependents = [
+    // Enrollment-specific dependents (pro-rated premiums) take priority
+    ...getEnrollmentDependents(enrollment),
     ...(Array.isArray(prefillData?.existing_dependents) ? prefillData.existing_dependents : []),
     ...(Array.isArray(prefillData?.dependents) ? prefillData.dependents : []),
     ...(Array.isArray(enrollment?.dependents) ? enrollment.dependents : []),
     ...(Array.isArray(enrollment?.family_members) ? enrollment.family_members : []),
-    ...getEnrollmentDependents(enrollment),
   ];
 
   const familyMembers = dedupeDraftMembers(
@@ -264,14 +277,18 @@ const buildDraftDependentsPayload = (familyMembers = []) => {
         (t) => t.label.toLowerCase() === normalizeDependentType(member?.relation)
       );
 
-      return {
+      const dependent = {
         name: normalizeText(member?.name),
         relationship: memberType?.relationship || normalizeDependentType(member?.relation),
         date_of_birth: toIsoDate(member?.dob),
-        gender: String(member?.gender || '')
-          .trim()
-          .toLowerCase(),
+        gender: (memberType?.gender || '').trim().toLowerCase(),
       };
+
+      if (Number.isFinite(member?.premium)) {
+        dependent.premium = member.premium;
+      }
+
+      return dependent;
     })
     .filter((member) => member.name && member.relationship && member.date_of_birth);
 };
@@ -662,20 +679,23 @@ export default function InsuranceEnrollment({
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
                 <div className="min-w-0 space-y-4">
-                  <SelfInsuranceSection selfDetails={selfDetails} />
-
-                  <FamilySection
-                    key={familySectionKey}
-                    initialFamilyMembers={initialFamilyMembers}
-                    onFamilyMembersChange={setFamilyMembersSummary}
-                  />
-
                   <CoverageSection
                     policyData={policyData}
                     isLoadingPolicy={isLoading}
                     selectedCoverage={selectedCoverage}
                     onCoverageChange={handleCoverageChange}
                   />
+
+                  <SelfInsuranceSection selfDetails={selfDetails} />
+
+                  <FamilySection
+                    key={familySectionKey}
+                    initialFamilyMembers={initialFamilyMembers}
+                    onFamilyMembersChange={setFamilyMembersSummary}
+                    selectedCoverage={selectedCoverage}
+                    enrollmentId={enrollmentId}
+                  />
+
                   <ConsentAndActions
                     hasFamilyMember={hasFamilyMember}
                     hasCoverage={hasCoverage}

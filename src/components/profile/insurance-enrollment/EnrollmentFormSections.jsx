@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   Calendar,
@@ -25,7 +25,10 @@ import {
   SELF_SUMMARY_ROWS,
 } from './constants';
 import { SectionStatus, SummaryRows } from './common';
-import { calculatePremiumForMembers } from '@/services/insuranceGmiService';
+import {
+  calculatePremiumForMembers,
+  calculatePremiumFromApi,
+} from '@/services/insuranceGmiService';
 
 const formatUserDate = (value) => {
   if (!value) {
@@ -237,9 +240,8 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${
-              isExpanded ? 'rotate-180' : ''
-            }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
+              }`}
           />
         </div>
       </button>
@@ -340,7 +342,12 @@ const getAvailableRelations = (members) => {
   return options;
 };
 
-export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = [] }) {
+export function FamilySection({
+  onFamilyMembersChange,
+  initialFamilyMembers = [],
+  selectedCoverage = '',
+  enrollmentId = '',
+}) {
   const [showFamilyMenu, setShowFamilyMenu] = useState(false);
   const [selectedRelation, setSelectedRelation] = useState('');
   const [editingMemberId, setEditingMemberId] = useState('');
@@ -350,12 +357,16 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     fullName: '',
     dob: '',
     age: '',
-    gender: '',
   });
+  const [memberPremium, setMemberPremium] = useState(null);
+  const [isCalculatingMemberPremium, setIsCalculatingMemberPremium] = useState(false);
+  const [memberPremiumError, setMemberPremiumError] = useState('');
 
   useEffect(() => {
     onFamilyMembersChange(familyMembers);
   }, [familyMembers, onFamilyMembersChange]);
+
+  const editSectionRef = useRef(null);
 
   const getAgeFromDob = (dobValue) => {
     if (!dobValue) {
@@ -378,21 +389,81 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
   };
 
   const isDraftValid = familyDraft.fullName.trim() && familyDraft.dob;
+  const canCalculatePremium = isDraftValid && selectedCoverage && enrollmentId;
+
+  const calculateMemberPremium = async () => {
+    if (!canCalculatePremium) {
+      setMemberPremium(null);
+      setMemberPremiumError('');
+      return;
+    }
+
+    let isCancelled = false;
+
+    try {
+      setIsCalculatingMemberPremium(true);
+      setMemberPremiumError('');
+
+      const memberType = FAMILY_MEMBER_TYPES.find(
+        (t) => normalizeRelation(t.label) === normalizeRelation(selectedRelation)
+      );
+
+      const payload = {
+        enrollment_id: enrollmentId,
+        sum_insured_id: selectedCoverage,
+        dependents: [
+          {
+            name: familyDraft.fullName.trim(),
+            relationship: memberType?.relationship || selectedRelation.toLowerCase(),
+            date_of_birth: familyDraft.dob,
+            gender: memberType?.gender?.toLowerCase() || '',
+          },
+        ],
+      };
+
+      const response = await calculatePremiumFromApi(payload);
+      const data = response?.data || response || null;
+
+      if (!isCancelled) {
+        const dependents = Array.isArray(data) ? data : data?.dependents || [];
+        const firstDependent = dependents[0];
+        const rawPremium = Number(firstDependent?.premium);
+        const premium = Number.isFinite(rawPremium) ? Math.round(rawPremium) : null;
+        setMemberPremium(premium);
+      }
+    } catch {
+      if (!isCancelled) {
+        setMemberPremium(null);
+        setMemberPremiumError('Unable to calculate premium.');
+      }
+    } finally {
+      if (!isCancelled) {
+        setIsCalculatingMemberPremium(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!canCalculatePremium) {
+      setMemberPremium(null);
+      setMemberPremiumError('');
+      return;
+    }
+
+    calculateMemberPremium();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRelation, selectedCoverage, enrollmentId]);
 
   const handleSelectRelation = (relation) => {
     setShowFamilyMenu(false);
     setValidationAttempted(false);
-
-    const memberType = FAMILY_MEMBER_TYPES.find(
-      (t) => normalizeRelation(t.label) === normalizeRelation(relation)
-    );
-
+    setMemberPremium(null);
+    setMemberPremiumError('');
     setSelectedRelation(relation);
     setFamilyDraft({
       fullName: '',
       dob: '',
       age: '',
-      gender: memberType?.gender ?? 'Not specified',
     });
   };
 
@@ -400,13 +471,29 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     setValidationAttempted(false);
     setEditingMemberId('');
     setSelectedRelation('');
+    setMemberPremium(null);
+    setMemberPremiumError('');
     setFamilyDraft({
       fullName: '',
       dob: '',
       age: '',
-      gender: '',
     });
   };
+
+  useEffect(() => {
+    if (!editingMemberId) return;
+
+    const handleClickOutside = (event) => {
+      if (editSectionRef.current && !editSectionRef.current.contains(event.target)) {
+        handleDiscard();
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [editingMemberId]);
 
   const handleSaveFamilyMember = () => {
     setValidationAttempted(true);
@@ -422,7 +509,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
       name: familyDraft.fullName.trim(),
       dob: familyDraft.dob,
       age: Number.isFinite(parsedAge) ? parsedAge : null,
-      gender: familyDraft.gender,
+      premium: memberPremium,
     };
 
     setFamilyMembers((prev) => {
@@ -446,11 +533,12 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
     setValidationAttempted(false);
     setEditingMemberId(member?.id || '');
     setSelectedRelation(member?.relation || '');
+    setMemberPremium(member?.premium ?? null);
+    setMemberPremiumError('');
     setFamilyDraft({
       fullName: member?.name || '',
       dob: memberDob,
       age: memberAge,
-      gender: member?.gender || 'Not specified',
     });
   };
 
@@ -493,11 +581,10 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
-            validationAttempted && !familyDraft.fullName.trim()
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
               ? 'border-destructive/70'
               : 'border-border'
-          }`}
+            }`}
         />
       </div>
 
@@ -508,6 +595,7 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
         <input
           type="date"
           value={familyDraft.dob}
+          disabled={!familyDraft.fullName.trim()}
           onChange={(event) => {
             const dob = event.target.value;
             setFamilyDraft((prev) => ({
@@ -516,9 +604,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
               age: getAgeFromDob(dob),
             }));
           }}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 ${
-            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
-          }`}
+          onBlur={calculateMemberPremium}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+            }`}
         />
       </div>
 
@@ -536,14 +624,27 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
 
       <div className="space-y-1.5">
         <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Gender
+          Premium
         </label>
-        <input
-          type="text"
-          readOnly
-          value={familyDraft.gender || '-'}
-          className="h-12 w-full rounded-xl border border-border bg-muted/50 px-4 text-sm text-muted-foreground outline-none"
-        />
+        <div
+          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${memberPremiumError ? 'border-destructive/50' : 'border-border'
+            }`}
+        >
+          {isCalculatingMemberPremium ? (
+            <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
+          ) : memberPremiumError ? (
+            <span className="text-destructive">{memberPremiumError}</span>
+          ) : Number.isFinite(memberPremium) ? (
+            <>
+              <IndianRupee className="size-3.5 text-foreground" aria-hidden="true" />
+              <span className="font-medium text-foreground">
+                {memberPremium.toLocaleString('en-IN')}
+              </span>
+            </>
+          ) : (
+            '-'
+          )}
+        </div>
       </div>
     </div>
   );
@@ -553,9 +654,9 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
       {familyMembers.map((member, index) => (
         <section
           key={member.id}
-          className={`rounded-2xl border bg-card p-5 ${
-            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
-          }`}
+          ref={editingMemberId === member.id ? editSectionRef : null}
+          className={`rounded-2xl border bg-card p-5 ${editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
+            }`}
         >
           {editingMemberId === member.id ? (
             <>
@@ -630,9 +731,18 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
                 </div>
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Gender
+                    Premium
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">{member.gender}</dd>
+                  <dd className="mt-1 flex items-center gap-1 text-sm font-medium text-foreground">
+                    {Number.isFinite(member.premium) ? (
+                      <>
+                        <IndianRupee className="size-3 text-foreground" aria-hidden="true" />
+                        {member.premium.toLocaleString('en-IN')}
+                      </>
+                    ) : (
+                      '-'
+                    )}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -688,9 +798,8 @@ export function FamilySection({ onFamilyMembersChange, initialFamilyMembers = []
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${
-              showFamilyMenu ? 'rotate-180' : ''
-            }`}
+            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
+              }`}
             aria-hidden="true"
           />
         </button>
@@ -879,11 +988,10 @@ export function ConsentAndActions({
               {[1, 2, 3].map((step) => (
                 <div
                   key={step}
-                  className={`h-2.5 w-8 rounded-full transition-colors ${
-                    completedSteps >= step
+                  className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
                       ? 'border border-success bg-success'
                       : 'border border-foreground/25 bg-transparent'
-                  }`}
+                    }`}
                 />
               ))}
             </div>
@@ -906,11 +1014,10 @@ export function ConsentAndActions({
               onClick={onSubmit}
               disabled={!isSubmitEnabled}
               aria-label="Submit enrollment"
-              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-                isSubmitEnabled
+              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${isSubmitEnabled
                   ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
                   : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
-              }`}
+                }`}
             >
               <CircleCheck className="size-[15px]" aria-hidden="true" />
               Submit Enrollment
@@ -1052,9 +1159,8 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.self ? 'rotate-180' : ''
-                }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
+                  }`}
                 aria-hidden="true"
               />
             </div>
@@ -1086,9 +1192,8 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${
-                    openSections.family ? 'rotate-180' : ''
-                  }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
+                    }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1125,9 +1230,19 @@ export function StickySummary({
                           </span>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">Gender</span>
-                          <span className="font-semibold text-foreground">
-                            {member.gender || '-'}
+                          <span className="font-semibold text-muted-foreground">Premium</span>
+                          <span className="flex items-center gap-1 font-semibold text-foreground">
+                            {Number.isFinite(member.premium) ? (
+                              <>
+                                <IndianRupee
+                                  className="size-3 text-foreground"
+                                  aria-hidden="true"
+                                />
+                                {member.premium.toLocaleString('en-IN')}
+                              </>
+                            ) : (
+                              '-'
+                            )}
                           </span>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
@@ -1163,9 +1278,8 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.coverage ? 'rotate-180' : ''
-                }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
+                  }`}
                 aria-hidden="true"
               />
             </div>
