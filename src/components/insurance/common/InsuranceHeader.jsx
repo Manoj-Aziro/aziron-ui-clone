@@ -27,6 +27,18 @@ export default function InsuranceHeader({
     queryFn: fetchEmployees,
   });
 
+  const { data: batchConfigs } = useQuery({
+    queryKey: ['batch-configs'],
+    queryFn: fetchBatchConfigs,
+  });
+
+  const enrollmentYear = useMemo(() => {
+    if (!batchConfigs?.length) return new Date().getFullYear();
+    const active = batchConfigs.find((b) => b.id === activeBatch);
+    const target = active || batchConfigs[0];
+    return new Date(target.batchMonth).getFullYear();
+  }, [batchConfigs, activeBatch]);
+
   const filteredEmployeeCount = useMemo(
     () =>
       employees
@@ -37,7 +49,7 @@ export default function InsuranceHeader({
 
   return (
     <div className="flex flex-col gap-2">
-      <InsuranceTitle />
+      <InsuranceTitle year={enrollmentYear} />
 
       <EnrollmentFilterBar
         filterMode={filterMode}
@@ -56,7 +68,7 @@ export default function InsuranceHeader({
   );
 }
 
-function InsuranceTitle() {
+function InsuranceTitle({ year }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleRefresh = () => {
@@ -71,7 +83,7 @@ function InsuranceTitle() {
           <div>
             <h1 className="text-xl font-bold text-foreground">Insurance Management</h1>
             <p className="text-sm text-muted-foreground">
-              Open Enrollment 2026 · Track enrollment and premium across batches
+              Open Enrollment {year} · Track enrollment and premium across batches
             </p>
           </div>
 
@@ -124,7 +136,7 @@ function EnrollmentFilterBar({
 
   return (
     <Card hoverable={false} className="flex flex-wrap items-center gap-3 p-3 shadow-none">
-      <div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
+      { /*<div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
         {[
           { mode: 'batch', label: 'By batch' },
           { mode: 'range', label: 'By date range' },
@@ -143,7 +155,7 @@ function EnrollmentFilterBar({
             {label}
           </Button>
         ))}
-      </div>
+      </div> */}
 
       <div className="hidden sm:block w-px h-6 bg-border flex-shrink-0" />
 
@@ -276,13 +288,6 @@ function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
   );
 }
 
-function formatMonthYear(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-}
-
 function BatchSlotCard({ batch, isSelected, onSelect }) {
   if (!batch) {
     return (
@@ -295,14 +300,12 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
     );
   }
 
-  const monthYear = formatMonthYear(batch.batchMonth);
-
   return (
     <Button
       type="button"
       variant={isSelected ? 'default' : 'outline'}
       onClick={onSelect}
-      aria-label={`${batch.label}, ${monthYear}`}
+      aria-label={`${batch.label}, ${batch.dateRange}`}
       aria-pressed={isSelected}
       className={cn(
         'flex h-auto flex-1 min-w-0 flex-col items-start gap-1 rounded-lg px-3 py-2 text-left',
@@ -329,7 +332,7 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
           isSelected ? 'text-primary-foreground/70' : 'text-muted-foreground'
         )}
       >
-        {monthYear}
+        {batch.dateRange}
       </span>
     </Button>
   );

@@ -98,8 +98,7 @@ export default function EmpBreakDownTable({
     }
   };
 
-  const canDownload =
-    filterMode === 'batch' && batch?.batchName && batch?.batchMonth;
+  const canDownload = filterMode === 'batch' && batch?.batchName && batch?.batchMonth;
 
   if (isLoading) {
     return (
@@ -110,9 +109,9 @@ export default function EmpBreakDownTable({
             <Skeleton className="h-3 w-56 bg-secondary" />
           </div>
           <div className="flex items-center gap-2">
-          <Skeleton className="h-8 w-8 rounded-lg bg-secondary" />
-          <Skeleton className="h-8 w-32 rounded-lg bg-secondary" />
-        </div>
+            <Skeleton className="h-8 w-8 rounded-lg bg-secondary" />
+            <Skeleton className="h-8 w-32 rounded-lg bg-secondary" />
+          </div>
         </CardHeader>
         <div className="p-0">
           <table className="w-full">
@@ -168,6 +167,13 @@ export default function EmpBreakDownTable({
         </div>
 
         <div className="flex items-center gap-2">
+          <SearchBar
+            value={search}
+            onChange={handleSearchChange}
+            showClearButton={statusFilterLabel && onClearStatusFilter}
+            onClear={onClearStatusFilter}
+          />
+
           {canDownload && (
             <Button
               type="button"
@@ -181,12 +187,6 @@ export default function EmpBreakDownTable({
               {isDownloading ? 'Downloading…' : 'Download'}
             </Button>
           )}
-          <SearchBar
-            value={search}
-            onChange={handleSearchChange}
-            showClearButton={statusFilterLabel && onClearStatusFilter}
-            onClear={onClearStatusFilter}
-          />
         </div>
       </CardHeader>
 
