@@ -1,4 +1,4 @@
-import { ArrowRight, GitFork, MoreVertical, Users, Workflow } from 'lucide-react';
+import { ArrowRight, GitFork, GlobeLock, MoreVertical, Users, Workflow } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
@@ -24,9 +24,10 @@ function getStatusClassName(value) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceFlowCard({ flow, onFork, onSelect }) {
+export function MarketplaceFlowCard({ flow, onFork, onUnpublish, onSelect }) {
   const { t } = useTranslation('marketplace');
   const canFork = Boolean(flow?.can_fork);
+  const isOwned = Boolean(flow?.is_owned_by_me);
 
   const handleCardSelect = () => {
     if (typeof onSelect === 'function') {
@@ -116,6 +117,19 @@ export function MarketplaceFlowCard({ flow, onFork, onSelect }) {
                     <GitFork className="size-3.5" aria-hidden />
                     {t('card.fork')}
                   </button>
+                  {isOwned && (
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onUnpublish?.(flow, 'flows');
+                      }}
+                    >
+                      <GlobeLock className="size-3.5" aria-hidden />
+                      {t('card.unpublish', 'Unpublish')}
+                    </button>
+                  )}
                 </PopoverContent>
               </Popover>
             </div>
@@ -196,5 +210,6 @@ MarketplaceFlowCard.propTypes = {
     status: PropTypes.string,
   }).isRequired,
   onFork: PropTypes.func.isRequired,
+  onUnpublish: PropTypes.func,
   onSelect: PropTypes.func,
 };
