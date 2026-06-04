@@ -3,6 +3,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { fmtCurrency } from '../common/utils.js';
 
+function formatBatchMonthYear(batchMonth) {
+  if (!batchMonth) return '';
+  const date = new Date(batchMonth);
+  if (Number.isNaN(date.getTime())) return String(batchMonth);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export default function SummaryCard({
   filterMode,
   batch,
@@ -54,20 +61,19 @@ export default function SummaryCard({
         {filterMode === 'batch' ? (
           <span
             className={cn(
-              'h-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase'
-              // batch.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
-              // batch.status === 'completed' && 'border-border bg-muted text-muted-foreground',
-              // batch.status !== 'active' &&
-              // batch.status !== 'completed' &&
-              // 'border-border bg-muted text-muted-foreground'
+              'h-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase',
+              batch?.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
+              batch?.status === 'completed' && 'border-border bg-muted text-muted-foreground',
+              batch?.status !== 'active' &&
+                batch?.status !== 'completed' &&
+                'border-border bg-muted text-muted-foreground'
             )}
           >
-            {/* {batch.status === 'active' */}
-            {/*   ? 'Active' */}
-            {/*   : batch.status === 'completed' */}
-            {/*     ? 'Completed' */}
-            {/*     : 'Upcoming'} */}
-            {batch?.status || 'UNKNOWN'}
+            {batch?.status === 'active'
+              ? 'Active'
+              : batch?.status === 'completed'
+                ? 'Completed'
+                : 'Upcoming'}
           </span>
         ) : (
           <span className="h-auto shrink-0 rounded-full border-primary/30 bg-primary/10 px-2 py-0.5 text-[9px] font-bold uppercase text-primary">
@@ -77,12 +83,12 @@ export default function SummaryCard({
       </div>
 
       <h3 className="mt-1 mb-0.5 text-base font-bold text-foreground">
-        {filterMode === 'batch' ? batch?.label || 'NO LAB' : 'Custom date range'}
+        {filterMode === 'batch' ? batch?.label || 'Batch' : 'Custom date range'}
       </h3>
 
       <p className="mb-5 text-xs text-muted-foreground">
         {filterMode === 'batch'
-          ? batch?.dateRange || '11-11-2025 - 11-12-2026'
+          ? formatBatchMonthYear(batch?.batchMonth) || '-'
           : `${fromDate} – ${toDate}`}
       </p>
 
@@ -91,7 +97,7 @@ export default function SummaryCard({
           <p className="mb-1 text-[10px] font-medium text-muted-foreground">Total premium</p>
 
           <p className="text-2xl font-bold text-primary">
-            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 100000 : rangePremium)}
+            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium)}
           </p>
         </div>
 
