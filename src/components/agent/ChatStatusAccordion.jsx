@@ -27,6 +27,8 @@ import {
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import gearGif from '@/assets/gif/gear.gif';
+import botGif from '@/assets/gif/bot.gif';
+import clockTimeGif from '@/assets/gif/clock-time.gif';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -56,10 +58,21 @@ const TL_KEYFRAMES = `
   @keyframes tlNotifyPing { 0%{transform:scale(.7);opacity:.65} 75%{transform:scale(1.95);opacity:0} 100%{opacity:0} }
   @keyframes tlApprovalFocus { 0%,100%{transform:scale(.92);opacity:.55} 50%{transform:scale(1.16);opacity:.9} }
   @keyframes tlSparkBlink { 0%,100%{opacity:.35;transform:scale(.7)} 45%{opacity:1;transform:scale(1.25)} }
+  @keyframes tlConnectorFlowDown { from { background-position-y: 0; } to { background-position-y: 12px; } }
   @keyframes tlEllipsis { to { width: 1.1em } }
   .tl-dots { display:inline-block; overflow:hidden; width:0; vertical-align:bottom;
              animation:tlEllipsis 1.2s steps(3,end) infinite; white-space:nowrap; }
   .tl-hover:hover { background-color: rgba(128,128,128,0.08); border-radius: 9999px; }
+  .tl-dot-connector {
+  --tl-connector-color: color-mix(in oklch, #9be9a8 70%, var(--foreground));
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--tl-connector-color) 0px,
+    var(--tl-connector-color) 8px,
+    transparent 8px,
+    transparent 12px
+  );
+}
 `;
 
 const normalizeLabel = (value) =>
@@ -80,23 +93,27 @@ const FLOW_STEP_FALLBACK = {
 const FLOW_STEP_CONFIGS = {
   agent_call: {
     icon: Sparkles,
+    markerImage: botGif,
+    markerTestId: 'flow-agent-call-bot-gif',
     label: 'agent call',
     iconClass: 'text-primary',
     bgClass: 'bg-primary/10',
     ringClass: 'ring-primary/15',
-    animation: 'tlSoftGlow 1.7s ease-in-out infinite',
-    iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
-    effect: 'spark',
+    // animation: 'tlSoftGlow 1.7s ease-in-out infinite',
+    // iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
+    // effect: 'spark',
   },
   agent: {
     icon: Sparkles,
+    markerImage: botGif,
+    markerTestId: 'flow-agent-bot-gif',
     label: 'agent',
     iconClass: 'text-primary',
     bgClass: 'bg-primary/10',
     ringClass: 'ring-primary/15',
     animation: 'tlSoftGlow 1.7s ease-in-out infinite',
     iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
-    effect: 'spark',
+    // effect: 'spark',
   },
   api_call: {
     icon: Wrench,
@@ -106,7 +123,8 @@ const FLOW_STEP_CONFIGS = {
     iconClass: 'text-emerald-600 dark:text-emerald-400',
     bgClass: 'bg-emerald-500/10',
     ringClass: 'ring-emerald-500/15',
-    animation: 'tlSoftGlow 1.8s ease-in-out infinite',
+    animation: null,
+    ring: false,
   },
   code_block: {
     icon: Code2,
@@ -114,9 +132,9 @@ const FLOW_STEP_CONFIGS = {
     iconClass: 'text-cyan-600 dark:text-cyan-400',
     bgClass: 'bg-cyan-500/10',
     ringClass: 'ring-cyan-500/15',
-    animation: 'tlCodeBreathe 2.4s ease-in-out infinite',
-    iconAnimation: 'tlSoftGlow 2.2s ease-in-out infinite',
-    effect: 'breathe',
+    animation: null,
+    iconAnimation: null,
+    effect: null,
   },
   human_approval: {
     icon: ShieldAlert,
@@ -147,6 +165,17 @@ const FLOW_STEP_CONFIGS = {
     animation: 'tlSoftGlow 1.9s ease-in-out infinite',
     iconAnimation: 'tlAgentFloat 1.6s ease-in-out infinite',
     effect: 'ping',
+  },
+  cron: {
+    icon: PlayCircle,
+    markerImage: clockTimeGif,
+    markerTestId: 'flow-cron-clock-gif',
+    label: 'cron',
+    iconClass: 'text-sky-600 dark:text-sky-400',
+    bgClass: 'bg-sky-500/10',
+    ringClass: 'ring-sky-500/15',
+    animation: null,
+    ring: false,
   },
 };
 
@@ -231,6 +260,19 @@ const matchesAwaitingApproval = (step, awaitingApproval) => {
   return true;
 };
 
+const getFlowConnectorColor = (statusKey, isActiveStep) => {
+  if (statusKey === 'failed' || statusKey === 'error') {
+    return 'color-mix(in oklch, hsl(var(--destructive)) 75%, var(--foreground))';
+  }
+  if (statusKey === 'pending') {
+    return 'color-mix(in oklch, #f59e0b 95%, var(--foreground))';
+  }
+  if (isActiveStep || statusKey === 'running') {
+    return 'color-mix(in oklch, #9be9a8 70%, var(--foreground))';
+  }
+  return null;
+};
+
 function FlowStepMarker({ step, isRunning, isOpen }) {
   const config = getFlowStepConfig(step);
   const Icon = config.icon;
@@ -274,7 +316,7 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
           />
         </>
       )}
-      {isRunning && !showNodeEffect && (
+      {isRunning && !showNodeEffect && config.ring !== false && (
         <span
           className={`absolute inset-0 rounded-full ${config.bgClass}`}
           style={{ animation: 'tlPondRing 1.8s ease-out infinite' }}
@@ -874,6 +916,7 @@ function FlowProgressBlock({
             const stepContent = typeof step.content === 'string' ? step.content : '';
             const isNotificationStep = isFlowNotificationStep(step);
             const stepConfig = getFlowStepConfig(step);
+            const isLatestVisibleConnector = i === Math.min(visibleCount, steps.length) - 2;
             const nodeType = normalizeLabel(
               step.nodeType || (isNotificationStep ? stepConfig.label : '')
             );
@@ -892,6 +935,7 @@ function FlowProgressBlock({
                   'awaiting input',
                   'active',
                 ].includes(statusKey));
+            const latestConnectorColor = getFlowConnectorColor(statusKey, isActiveStep);
             const lineCount = stepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
             const showApprovalControls =
@@ -960,13 +1004,19 @@ function FlowProgressBlock({
                   </div>
                   {!isLast && (
                     <div
-                      className="absolute bg-border"
+                      className={`absolute ${isLatestVisibleConnector ? 'tl-dot-connector' : 'bg-border'}`}
                       style={{
-                        width: 1,
+                        width: 1.5,
                         top: 32,
                         bottom: -8,
                         left: '50%',
                         transform: 'translateX(-50%)',
+                        ...(isLatestVisibleConnector && isActiveStep
+                          ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
+                          : {}),
+                        ...(isLatestVisibleConnector && latestConnectorColor
+                          ? { '--tl-connector-color': latestConnectorColor }
+                          : {}),
                       }}
                     />
                   )}
