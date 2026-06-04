@@ -26,6 +26,7 @@ import {
   STREAMDOWN_REHYPE_PLUGINS,
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import gearGif from '@/assets/gif/gear.gif';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -97,6 +98,16 @@ const FLOW_STEP_CONFIGS = {
     iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
     effect: 'spark',
   },
+  api_call: {
+    icon: Wrench,
+    markerImage: gearGif,
+    markerTestId: 'flow-api-call-gear-gif',
+    label: 'api call',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+    animation: 'tlSoftGlow 1.8s ease-in-out infinite',
+  },
   code_block: {
     icon: Code2,
     label: 'code block',
@@ -166,7 +177,8 @@ const getFlowStepConfig = (step) => {
 
   const key = String(step?.nodeType || (step?.isNotification ? 'notification' : step?.group) || '')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   const config = FLOW_STEP_CONFIGS[key] || FLOW_STEP_FALLBACK;
   return {
     ...config,
@@ -268,10 +280,22 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
           style={{ animation: 'tlPondRing 1.8s ease-out infinite' }}
         />
       )}
-      <Icon
-        className="relative z-10 h-3.5 w-3.5"
-        style={isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined}
-      />
+      {config.markerImage ? (
+        <img
+          src={config.markerImage}
+          alt=""
+          data-testid={config.markerTestId}
+          className="relative z-10 h-5 w-5 object-contain"
+          draggable={false}
+        />
+      ) : (
+        <Icon
+          className="relative z-10 h-3.5 w-3.5"
+          style={
+            isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined
+          }
+        />
+      )}
       {isOpen && !isRunning && (
         <span className={`absolute -inset-0.5 rounded-full ring-2 ${config.ringClass}`} />
       )}

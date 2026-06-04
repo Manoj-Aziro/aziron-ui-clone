@@ -232,6 +232,34 @@ describe('ChatStatusAccordion', () => {
     expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'false');
   });
 
+  it('uses the gear GIF marker for running API call nodes', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'flow-step-api',
+            title: 'Started: Fetch Customer (API Call)',
+            content: '{"url":"/customers"}',
+            status: 'running',
+            nodeType: 'api_call',
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={true}
+        progress={{ percentage: 32 }}
+        flowStatus="running"
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByText('api call')).toBeInTheDocument();
+    expect(screen.getByTestId('flow-api-call-gear-gif')).toHaveAttribute(
+      'src',
+      expect.stringContaining('gear.gif')
+    );
+    expect(screen.getByTestId('flow-step-marker')).toHaveClass('bg-emerald-500/10');
+  });
+
   it('renders notification content and node-type markers inside flow progress rows', () => {
     render(
       <ChatStatusAccordion

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
+import flowCompleteGif from '@/assets/gif/complete.gif';
 import { cn } from '@/lib/utils';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
@@ -49,6 +50,40 @@ const resolveContent = (message) => {
   return '';
 };
 
+const FLOW_COMPLETE_TEXT = 'Flow execution completed';
+
+const stripFlowCompletePrefix = (value) =>
+  String(value || '')
+    .replace(/^✅\s*/u, '')
+    .trim();
+
+const isFlowCompleteMessage = (message, content) =>
+  message?.model === 'flow' && stripFlowCompletePrefix(content) === FLOW_COMPLETE_TEXT;
+
+function FlowCompleteMessage() {
+  return (
+    <div
+      className="flex min-w-0 items-center gap-2 text-sm text-foreground/90"
+      role="status"
+      aria-label={FLOW_COMPLETE_TEXT}
+    >
+      <span
+        className="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden"
+        aria-hidden="true"
+      >
+        <img
+          src={flowCompleteGif}
+          alt=""
+          data-testid="flow-complete-gif"
+          className="h-8 w-8 object-contain"
+          draggable={false}
+        />
+      </span>
+      <span>{FLOW_COMPLETE_TEXT}</span>
+    </div>
+  );
+}
+
 export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   isStreaming = false,
@@ -73,9 +108,10 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
   const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
+  const isFlowComplete = isAgentMessage && isFlowCompleteMessage(message, content);
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
-  const shouldAnimate = isAgentMessage && isStreaming;
+  const shouldAnimate = isAgentMessage && isStreaming && !isFlowComplete;
   const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
     initialDelayMs: 140,
   });
@@ -189,6 +225,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
                 <span>{content}</span>
               </div>
+            ) : isFlowComplete ? (
+              <FlowCompleteMessage />
             ) : documentData ? (
               <DocumentPreview
                 documentData={documentData}

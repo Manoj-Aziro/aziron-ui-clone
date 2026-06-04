@@ -224,6 +224,26 @@ describe('ChatMessageItem', () => {
       expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
     });
 
+    it('renders flow completion with the success GIF instead of markdown', () => {
+      render(
+        <ChatMessageItem
+          message={{
+            id: 'flow-complete-1',
+            sender: 'agent',
+            model: 'flow',
+            content: '✅ Flow execution completed',
+          }}
+        />
+      );
+
+      expect(screen.getByRole('status', { name: 'Flow execution completed' })).toBeInTheDocument();
+      expect(screen.getByTestId('flow-complete-gif')).toHaveAttribute(
+        'src',
+        expect.stringContaining('complete.gif')
+      );
+      expect(screen.queryByTestId('streamdown')).not.toBeInTheDocument();
+    });
+
     it('should align agent message to the left', () => {
       const { container } = render(<ChatMessageItem message={mockAgentMessage} />);
 

@@ -62,6 +62,7 @@ import { AddNodePicker } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { FlowExecutionSidebar } from './FlowExecutionSidebar';
+import { buildSerializableFlowOverviewSteps } from '../serialization';
 
 import '../flow-builder.css';
 import { InfoIcon, Plus } from 'lucide-react';
@@ -521,7 +522,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       version: flowMetadata.version || selectedVersion,
       status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
       runs: executionHistory?.length ?? 0,
-      steps: nodes,
+      steps: buildSerializableFlowOverviewSteps(nodes),
       createdAt: loadedFlowRawRef.current?.createdAt,
       lastRun: executionHistory?.[0]?.createdAt,
       visibility: loadedFlowRawRef.current?.visibility,
