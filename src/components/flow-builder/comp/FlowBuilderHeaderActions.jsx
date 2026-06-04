@@ -133,7 +133,8 @@ export function FlowBuilderHeaderActions({
     const flowName = flowHeaderConfig.flowName || t('deleteDialog.defaultFlowName');
 
     if (!flowId) {
-      const errorMessage = t('deleteDialog.missingFlowId') || 'Unable to delete flow. Please try again.';
+      const errorMessage =
+        t('deleteDialog.missingFlowId') || 'Unable to delete flow. Please try again.';
       toast.error(errorMessage);
       const error = new Error(errorMessage);
       throw error;
@@ -187,6 +188,7 @@ export function FlowBuilderHeaderActions({
         if (mode === 'edit' && flowHeaderConfig.canEnterEditMode === false) return;
         dispatch(setPageMode(mode));
       }}
+      onDiscardChanges={flowHeaderConfig.onDiscardChanges}
       allowEditMode={flowHeaderConfig.canEnterEditMode !== false}
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
       onPublishFlow={handlePublishFlow}
@@ -224,9 +226,9 @@ export function FlowBuilderBreadcrumbNode({ flowHeaderConfig }) {
   return (
     <button
       type="button"
-      className="text-sm font-medium cursor-pointer transition-colors text-foreground w-[160px] truncate"
+      className="text-sm font-medium cursor-pointer transition-colors text-foreground min-w-0 max-w-[25vw] truncate whitespace-nowrap overflow-hidden text-left"
       onClick={flowHeaderConfig.onFlowNameEdit}
-      title="Click to edit flow name"
+      title={flowTitle}
     >
       {flowTitle}
     </button>
