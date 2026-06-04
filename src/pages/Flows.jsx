@@ -86,9 +86,10 @@ function Flows() {
         onOpenChange={handlePublishDialogOpenChange}
         flowName={flowPendingPublish?.name}
         busy={Boolean(publishingFlowId)}
+        versionLabel={flowPendingPublish?.latest_version}
         onConfirm={async () => {
           try {
-            await handleConfirmPublishFlow();
+            await handleConfirmPublishFlow(flowPendingPublish?.latest_version);
           } catch {
             // keep dialog open on error
           }

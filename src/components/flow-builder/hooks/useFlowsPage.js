@@ -155,32 +155,38 @@ export function useFlowsPage() {
 
   // ── Publish state machine ─────────────────────────────────────────────────
   const handlePublishFlow = useCallback((flow) => {
+    console.log('flow', flow);
     setFlowPendingPublish(flow);
   }, []);
 
-  const handleConfirmPublishFlow = useCallback(async () => {
-    if (!flowPendingPublish?.id || publishingFlowId) return;
+  const handleConfirmPublishFlow = useCallback(
+    async (flow_version) => {
+      if (!flowPendingPublish?.id || publishingFlowId) return;
 
-    const flowId = flowPendingPublish.id;
-    const flowName = flowPendingPublish.name || t('publishDialog.defaultName');
-    setPublishingFlowId(flowId);
+      const flowId = flowPendingPublish.id;
+      const flowName = flowPendingPublish.name || t('publishDialog.defaultName');
+      setPublishingFlowId(flowId);
 
-    try {
-      await publishFlow(flowId);
-      setFlows((prev) =>
-        prev.map((f) => (String(f.id) === String(flowId) ? { ...f, visibility: 'public' } : f))
-      );
-      setFlowPendingPublish(null);
-      toast.success(t('publishDialog.success', { name: flowName }));
-    } catch (publishError) {
-      const message =
-        publishError instanceof Error ? publishError.message : t('publishDialog.error');
-      toast.error(message);
-      throw publishError;
-    } finally {
-      setPublishingFlowId(null);
-    }
-  }, [flowPendingPublish, publishingFlowId, t]);
+      try {
+        await publishFlow(flowId, {
+          version_id: flow_version,
+        });
+        setFlows((prev) =>
+          prev.map((f) => (String(f.id) === String(flowId) ? { ...f, visibility: 'public' } : f))
+        );
+        setFlowPendingPublish(null);
+        toast.success(t('publishDialog.success', { name: flowName }));
+      } catch (publishError) {
+        const message =
+          publishError instanceof Error ? publishError.message : t('publishDialog.error');
+        toast.error(message);
+        throw publishError;
+      } finally {
+        setPublishingFlowId(null);
+      }
+    },
+    [flowPendingPublish, publishingFlowId, t]
+  );
 
   const handlePublishDialogOpenChange = useCallback(
     (open) => {

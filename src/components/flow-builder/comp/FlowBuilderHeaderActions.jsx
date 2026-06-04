@@ -68,22 +68,9 @@ export function FlowBuilderHeaderActions({
   const handlePublishFlow = async () => {
     const flowId = flowHeaderConfig.flowId;
 
-    // Find the actual version object by selectedVersion or flowVersionLabel
-    let versionId = null;
-    const selectedVersionValue =
-      flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel;
-    if (Array.isArray(flowHeaderConfig.versions) && selectedVersionValue) {
-      const foundVersion = flowHeaderConfig.versions.find(
-        (v) =>
-          String(v.value) === String(selectedVersionValue) ||
-          String(v.label) === String(selectedVersionValue)
-      );
-      versionId = foundVersion?.id || foundVersion?.uuid || null;
-    }
-    // Fallback to normalized version if not found
-    if (!versionId) {
-      versionId = normalizeVersionId(selectedVersionValue);
-    }
+    const versionId = normalizeVersionId(
+      flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel
+    );
 
     if (!flowId) {
       const error = new Error('Unable to publish flow: missing flow id.');
