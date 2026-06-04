@@ -922,27 +922,17 @@ export function CoverageSection({
           </SelectContent>
         </Select>
       </div>
-
-      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-        Tip: <strong className="font-semibold text-foreground">Floater policy</strong> - one shared
-        sum insured that covers you and all enrolled family members together.
-      </p>
-
-      {selectedCoverageInfo && (
-        <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Selected coverage
-          </p>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {toCoverageLabel(selectedCoverageInfo)}
-          </p>
-        </div>
-      )}
     </section>
   );
 }
 
-export function ConsentAndActions({ hasFamilyMember, hasCoverage, policyName, policyYear, onSubmit }) {
+export function ConsentAndActions({
+  hasFamilyMember,
+  hasCoverage,
+  policyName,
+  policyYear,
+  onSubmit,
+}) {
   const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
 
   return (
@@ -951,8 +941,10 @@ export function ConsentAndActions({ hasFamilyMember, hasCoverage, policyName, po
         <Info className="mt-0.5 size-[13px] shrink-0 text-primary" aria-hidden="true" />
         <p className="text-xs leading-relaxed text-foreground">
           By submitting, I confirm all information is accurate and consent to enrollment in the{' '}
-          <strong>{policyName} {policyYear}</strong> under Aziron&apos;s
-          corporate benefits program.
+          <strong>
+            {policyName} {policyYear}
+          </strong>{' '}
+          under Aziron&apos;s corporate benefits program.
         </p>
       </div>
 
