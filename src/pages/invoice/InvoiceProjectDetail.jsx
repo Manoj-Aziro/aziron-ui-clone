@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
+import { ProjectTimeline } from '@/components/invoice/ProjectTimeline';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
   toIsoDateStart,
@@ -163,7 +164,7 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
-const VALID_TABS = new Set(['details', 'documents']);
+const VALID_TABS = new Set(['details', 'documents', 'timeline']);
 
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
@@ -205,6 +206,72 @@ export default function InvoiceProjectDetail() {
     return Object.values(byType).flat();
   }, [documents]);
 
+  const timelineEntries = useMemo(() => {
+    const projectCreatedAt =
+      currentProject?.created_at ?? currentProject?.createdAt ?? currentProject?.start_date ?? null;
+    const createdBy =
+      currentProject?.created_by_name ??
+      currentProject?.createdByName ??
+      currentProject?.created_by ??
+      currentProject?.createdBy ??
+      authUser?.username ??
+      'System';
+
+    const createdEntry = projectCreatedAt
+      ? [
+          {
+            id: `project-created-${projectId}`,
+            projectId: String(projectId),
+            userName: String(createdBy),
+            timestamp: projectCreatedAt,
+            changeType: 'created_manual',
+            summary: 'Project created',
+            version: null,
+            changes: [],
+          },
+        ]
+      : [];
+
+    const documentEntries = documents.map((doc) => {
+      const documentType = doc.document_type ?? doc.documentType ?? 'document';
+      const fileName = doc.file_name ?? doc.fileName ?? 'Unknown file';
+      const timestamp =
+        doc.created_at ??
+        doc.createdAt ??
+        doc.updated_at ??
+        doc.updatedAt ??
+        new Date().toISOString();
+      const userName =
+        doc.created_by_name ??
+        doc.createdByName ??
+        doc.uploaded_by_name ??
+        doc.uploadedByName ??
+        doc.created_by ??
+        doc.createdBy ??
+        authUser?.username ??
+        'System';
+
+      return {
+        id: `doc-${doc.id}`,
+        projectId: String(projectId),
+        userName: String(userName),
+        timestamp,
+        changeType: 'document_uploaded',
+        summary: `Uploaded ${documentType}`,
+        version: doc.version ?? null,
+        documentRef: {
+          type: documentType,
+          fileName,
+        },
+        changes: [],
+      };
+    });
+
+    return [...createdEntry, ...documentEntries].sort(
+      (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
+    );
+  }, [documents, currentProject, authUser?.username, projectId]);
+
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
   });
@@ -233,7 +300,7 @@ export default function InvoiceProjectDetail() {
   );
 
   useEffect(() => {
-    if (activeTab !== 'documents' || !projectId) return;
+    if (!['documents', 'timeline'].includes(activeTab) || !projectId) return;
     let cancelled = false;
     setDocsLoading(true);
     setDocsError(null);
@@ -241,9 +308,12 @@ export default function InvoiceProjectDetail() {
       try {
         const token = await getValidAccessToken();
         const baseUrl = getBackendBaseUrl();
-        const res = await fetch(`${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetch(
+          `${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           throw new Error(body.error ?? `Failed to load documents (${res.status})`);
@@ -457,6 +527,7 @@ export default function InvoiceProjectDetail() {
         <TabsList>
           <TabsTrigger value="details">Project details</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
+          <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="mt-4">
@@ -632,6 +703,19 @@ export default function InvoiceProjectDetail() {
                 })()}
               </div>
             </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="timeline" className="mt-4">
+          {docsLoading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-sm">Loading timeline…</span>
+            </div>
+          ) : docsError ? (
+            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
+          ) : (
+            <ProjectTimeline projectId={String(projectId)} entries={timelineEntries} />
           )}
         </TabsContent>
       </Tabs>
