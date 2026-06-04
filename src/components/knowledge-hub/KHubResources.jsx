@@ -80,11 +80,13 @@ export default function KHubResources() {
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.thead' });
   const { t: tActions } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
 
+  const getIsOwned = (hub) => hub?.is_owned ?? false;
+
   const columns = [
     {
       id: 'select',
       header: ({ table }) => {
-        const ownedRows = table.getRowModel().rows.filter((r) => r.original.is_owned);
+        const ownedRows = table.getRowModel().rows.filter((r) => getIsOwned(r.original));
         const allOwnedSelected = ownedRows.length > 0 && ownedRows.every((r) => r.getIsSelected());
         const someOwnedSelected = ownedRows.some((r) => r.getIsSelected());
         return (
