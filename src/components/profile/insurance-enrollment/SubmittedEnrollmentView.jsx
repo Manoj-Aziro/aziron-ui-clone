@@ -6,6 +6,7 @@ import { useClipboard } from '@/hooks/use-clipboard';
 import { MemberCoverageCard, OverviewTile } from './common';
 
 export default function SubmittedEnrollmentView({ submission }) {
+  console.log(submission, '===============');
   const { copyToClipboard, isCopied } = useClipboard();
 
   return (
@@ -38,13 +39,11 @@ export default function SubmittedEnrollmentView({ submission }) {
                             Thanks, we&apos;ve received your enrollment.
                           </p>
 
-                          <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
+                          <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2 justify-between">
                             <div>
-                              <p className="text-xs font-medium text-muted-foreground">
-                                Annual premium
-                              </p>
+                              <p className="text-xs font-medium text-muted-foreground">Premium</p>
                               <p className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                {submission.premium}/yr
+                                {submission.premium}
                               </p>
                             </div>
                             <div>
@@ -55,10 +54,18 @@ export default function SubmittedEnrollmentView({ submission }) {
                                 {submission.coverageAmount}
                               </p>
                             </div>
+
                             <div className="pb-1">
                               <p className="text-xs font-medium text-muted-foreground">Plan</p>
                               <p className="text-sm font-semibold text-foreground">
                                 {submission.plan}
+                              </p>
+                            </div>
+
+                            <div className="pb-1">
+                              <p className="text-xs font-medium text-muted-foreground">Submitted</p>
+                              <p className="text-sm font-semibold text-foreground">
+                                {submission.submittedOn}
                               </p>
                             </div>
                           </div>
@@ -85,59 +92,9 @@ export default function SubmittedEnrollmentView({ submission }) {
                           </div>
                         </div>
                       </div>
-
-                      <p className="mt-4 text-xs text-muted-foreground">
-                        Reference{' '}
-                        <span className="font-mono font-semibold text-foreground">
-                          {submission.referenceId}
-                        </span>
-                      </p>
                     </div>
                   </div>
                 </div>
-
-                <section>
-                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                        Policy overview
-                      </h2>
-                      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                        Key identifiers and plan details at a glance.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <OverviewTile
-                      label="Reference ID"
-                      value={submission.referenceId}
-                      action={
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyToClipboard(submission.referenceId, {
-                              successMessage: 'Reference ID copied',
-                            })
-                          }
-                          className="shrink-0 text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none"
-                          aria-label="Copy policy reference ID"
-                        >
-                          {isCopied ? (
-                            <Check className="size-[14px]" />
-                          ) : (
-                            <FileText className="size-[14px]" />
-                          )}
-                        </button>
-                      }
-                    />
-                    <OverviewTile label="Plan" value={submission.plan || '-'} />
-                    <OverviewTile label="Sum insured" value={submission.coverageAmount} />
-                    <OverviewTile label="Coverage type" value={submission.plan} />
-                    <OverviewTile label="Annual premium" value={`${submission.premium}/yr`} />
-                    <OverviewTile label="Submitted" value={submission.submittedOn} />
-                  </div>
-                </section>
 
                 <section>
                   <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
