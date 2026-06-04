@@ -5,39 +5,26 @@ import {
   Building2,
   Calendar,
   CreditCard,
-  Hash,
   Mail,
   MapPin,
   Phone,
   User,
   Users,
-  Zap,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { TabsContent } from '@/components/ui/tabs';
 import { useAuthUser } from '@/hooks/use-auth';
-import {
-  fetchGmiUserDetails,
-  fetchProfileActivity,
-  fetchProfileOverview,
-} from '@/services/userService';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
+import { fetchProfileActivity } from '@/services/userService';
 import { getInitials } from '@/utils/profile.utils';
 
 // ---------------------------------------------------------------------------
 // Fallback / mock data - replaced by real API response once backend is ready
 // ---------------------------------------------------------------------------
-const MOCK_REPORTING = {
-  reports_to: { name: 'David Chen', title: 'VP of Product' },
-  direct_reports: [
-    { id: '1', name: 'Aiden Park', title: 'UX Designer' },
-    { id: '2', name: 'Priya Mehta', title: 'Visual Designer' },
-    { id: '3', name: 'Lucas Nair', title: 'Design Engineer' },
-  ],
-};
-
 const MOCK_OVERVIEW = {
   full_name: 'Admin',
   mobile: '+91 98765 43210',
@@ -52,24 +39,6 @@ const MOCK_OVERVIEW = {
   employee_type: 'Full-time',
   cost_center: 'CC-4420',
 };
-
-const MOCK_ACTIVITY = [
-  {
-    id: '1',
-    actor_name: 'Jacqueline Steve',
-    timestamp: 'Today at 05:16 PM',
-    description: 'We have changed 2 attributes on 05:16PM',
-    detail:
-      'In an awareness campaign, it is vital for people to begin put 2 and 2 together and begin to recognize your cause. Too much or too little spacing, as in the example below, can make things unpleasant for the reader.',
-  },
-  {
-    id: '2',
-    actor_name: 'Megan Elmore',
-    timestamp: 'Today at 04:45 PM',
-    description: 'Updated profile information',
-    detail: null,
-  },
-];
 
 // ---------------------------------------------------------------------------
 // Helper: deterministic avatar colour from name
@@ -86,49 +55,6 @@ const AVATAR_COLORS = [
 function avatarColor(name = '') {
   const idx = name.charCodeAt(0) % AVATAR_COLORS.length;
   return AVATAR_COLORS[idx];
-}
-
-function nonEmpty(value) {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    return trimmed ? trimmed : undefined;
-  }
-
-  return value;
-}
-
-function formatDateValue(value) {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return nonEmpty(value);
-  }
-
-  return parsed.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function mapGmiUserDetailsToOverview(gmi = {}) {
-  const firstName = nonEmpty(gmi.first_name);
-  const lastName = nonEmpty(gmi.last_name);
-  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
-
-  return {
-    full_name: nonEmpty(fullName),
-    mobile: nonEmpty(gmi.phone_number),
-    email: nonEmpty(gmi.email),
-    location: nonEmpty(gmi.location),
-    joining_date: formatDateValue(gmi.joining_date),
-    employee_id: nonEmpty(gmi.user_id),
-    department: nonEmpty(gmi.department),
-    role: nonEmpty(gmi.designation) || nonEmpty(gmi.role),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -218,50 +144,34 @@ function ActivityItem({ item }) {
 export default function OverviewTabContent() {
   const authUser = useAuthUser();
 
-  const [overview, setOverview] = useState(null);
   const [activity, setActivity] = useState([]);
-  const [reporting, setReporting] = useState(null);
-  const [loading, setLoading] = useState(true);
+
+  // Cache Keka API response with react-query
+  const userId = authUser?.id || authUser?.user_id;
+  const userEmail = authUser?.email || authUser?.user_email || authUser?.preferred_username;
+  const { data: overview, isLoading: loading } = useKekaEmployee(userEmail);
 
   useEffect(() => {
     let cancelled = false;
 
-    async function load() {
-      setLoading(true);
+    async function loadActivity() {
       try {
-        const userId = authUser?.id || authUser?.user_id;
-        const activityPromise = fetchProfileActivity(userId).catch(() => []);
-
-        let ov;
-        try {
-          const gmiDetails = await fetchGmiUserDetails();
-          ov = mapGmiUserDetailsToOverview(gmiDetails);
-        } catch {
-          ov = await fetchProfileOverview(userId);
-        }
-
-        const act = await activityPromise;
+        const act = await fetchProfileActivity(userId).catch(() => []);
         if (!cancelled) {
-          setOverview(ov);
           setActivity(Array.isArray(act) ? act : (act?.results ?? []));
         }
       } catch {
-        // API not ready yet - fall back to mock data
         if (!cancelled) {
-          setOverview(MOCK_OVERVIEW);
-          setActivity(MOCK_ACTIVITY);
-          setReporting(MOCK_REPORTING);
+          setActivity([]);
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     }
 
-    load();
+    loadActivity();
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id, authUser?.user_id]);
+  }, [userId]);
 
   // Derive display values: prefer API data, fall back to authUser fields, then mock
   const info = {
@@ -284,8 +194,9 @@ export default function OverviewTabContent() {
     cost_center: overview?.cost_center ?? authUser?.cost_center ?? MOCK_OVERVIEW.cost_center,
   };
 
-  const reportingData = reporting ?? MOCK_REPORTING;
-  const activityItems = activity.length > 0 ? activity : MOCK_ACTIVITY;
+  const reportingData = overview?.reports_to ? { reports_to: overview.reports_to } : null;
+  const activityItems = activity;
+  const showRecentActivity = activityItems.length > 0;
 
   return (
     <TabsContent value="overview" className="mt-0">
@@ -301,14 +212,30 @@ export default function OverviewTabContent() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pb-5">
-                <InfoRow icon={User} label="Full name" value={loading ? 'â€¦' : info.full_name} />
-                <InfoRow icon={Phone} label="Mobile" value={loading ? 'â€¦' : info.mobile} />
-                <InfoRow icon={Mail} label="E-mail" value={loading ? 'â€¦' : info.email} />
-                <InfoRow icon={MapPin} label="Location" value={loading ? 'â€¦' : info.location} />
+                <InfoRow
+                  icon={User}
+                  label="Full name"
+                  value={loading ? <Skeleton className="h-4 w-32" /> : info.full_name}
+                />
+                <InfoRow
+                  icon={Phone}
+                  label="Mobile"
+                  value={loading ? <Skeleton className="h-4 w-28" /> : info.mobile}
+                />
+                <InfoRow
+                  icon={Mail}
+                  label="E-mail"
+                  value={loading ? <Skeleton className="h-4 w-40" /> : info.email}
+                />
+                <InfoRow
+                  icon={MapPin}
+                  label="Location"
+                  value={loading ? <Skeleton className="h-4 w-32" /> : info.location}
+                />
                 <InfoRow
                   icon={Calendar}
                   label="Joining date"
-                  value={loading ? 'â€¦' : info.joining_date}
+                  value={loading ? <Skeleton className="h-4 w-24" /> : info.joining_date}
                 />
                 {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
                 {/* <InfoRow */}
@@ -329,17 +256,19 @@ export default function OverviewTabContent() {
               <CardContent className="space-y-4 pb-5">
                 <div>
                   <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
-                  <ReportPersonRow person={reportingData.reports_to} />
-                </div>
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">
-                    Direct reports ({reportingData.direct_reports.length})
-                  </p>
-                  <div className="space-y-2">
-                    {reportingData.direct_reports.map((person) => (
-                      <ReportPersonRow key={person.id ?? person.name} person={person} />
-                    ))}
-                  </div>
+                  {loading ? (
+                    <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+                      <Skeleton className="size-8 shrink-0 rounded-full" />
+                      <div className="min-w-0 space-y-1">
+                        <Skeleton className="h-4 w-28" />
+                        <Skeleton className="h-3 w-36" />
+                      </div>
+                    </div>
+                  ) : (
+                    reportingData?.reports_to && (
+                      <ReportPersonRow person={reportingData.reports_to} />
+                    )
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -359,49 +288,55 @@ export default function OverviewTabContent() {
                   <WorkInfoCell
                     icon={Building2}
                     label="Business unit"
-                    value={loading ? 'â€¦' : work.business_unit}
+                    value={loading ? <Skeleton className="h-4 w-28" /> : work.business_unit}
                   />
                   <WorkInfoCell
                     icon={Users}
                     label="Department"
-                    value={loading ? 'â€¦' : work.department}
+                    value={loading ? <Skeleton className="h-4 w-32" /> : work.department}
                   />
-                  <WorkInfoCell icon={Briefcase} label="Role" value={loading ? 'â€¦' : work.role} />
                   <WorkInfoCell
+                    icon={Briefcase}
+                    label="Role"
+                    value={loading ? <Skeleton className="h-4 w-28" /> : work.role}
+                  />
+                  {/* <WorkInfoCell
                     icon={Zap}
                     label="Work mode"
-                    value={loading ? 'â€¦' : work.work_mode}
-                  />
+                    value={loading ? <Skeleton className="h-4 w-20" /> : work.work_mode}
+                  /> */}
                   <WorkInfoCell
                     icon={User}
                     label="Employee type"
-                    value={loading ? 'â€¦' : work.employee_type}
+                    value={loading ? <Skeleton className="h-4 w-24" /> : work.employee_type}
                   />
                   <WorkInfoCell
                     icon={CreditCard}
                     label="Cost center"
-                    value={loading ? 'â€¦' : work.cost_center}
+                    value={loading ? <Skeleton className="h-4 w-20" /> : work.cost_center}
                   />
                 </div>
               </CardContent>
             </Card>
 
             {/* RECENT ACTIVITY card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Recent activity
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5 pb-5">
-                {activityItems.map((item, idx) => (
-                  <div key={item.id ?? idx}>
-                    {idx > 0 && <Separator className="mb-5" />}
-                    <ActivityItem item={item} />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+            {showRecentActivity && (
+              <Card className="bg-card">
+                <CardHeader className="pb-3 pt-4">
+                  <CardTitle className="text-sm font-semibold text-foreground">
+                    Recent activity
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-5 pb-5">
+                  {activityItems.map((item, idx) => (
+                    <div key={item.id ?? idx}>
+                      {idx > 0 && <Separator className="mb-5" />}
+                      <ActivityItem item={item} />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
       </div>
