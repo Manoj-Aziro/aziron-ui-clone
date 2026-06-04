@@ -1051,6 +1051,15 @@ export function AgentChatSidebar({
     }
   }, [voice]);
 
+  const handleFlowStepOpen = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
+      resolvedFlowContext?.onChatNodeInspect?.(normalizedNodeId);
+    },
+    [resolvedFlowContext]
+  );
+
   if (!activeConversationAgent) {
     return null;
   }
@@ -1663,6 +1672,7 @@ export function AgentChatSidebar({
                                         (status === 'loading' || status === 'streaming') &&
                                         index >= groupedMessages.length - 2
                                       }
+                                      onFlowStepOpen={handleFlowStepOpen}
                                     />
                                   </div>
                                 </div>
@@ -1687,6 +1697,7 @@ export function AgentChatSidebar({
                                 onShare={handleShareMessage}
                                 allMessages={messages}
                                 agentName={agentName}
+                                onFlowStepOpen={handleFlowStepOpen}
                                 approvalControls={
                                   shouldRenderHumanApprovalCard
                                     ? {

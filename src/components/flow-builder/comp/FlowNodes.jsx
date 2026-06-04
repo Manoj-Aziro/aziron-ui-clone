@@ -144,6 +144,7 @@ export function BaseNode({ id, data, selected }) {
       className={cn('flow-node', selected && 'flow-node--selected')}
       data-status={data.status}
       data-node-type={data.nodeType}
+      data-chat-highlight={data.chatHighlightedFromChat ? 'true' : undefined}
     >
       {renderTargetHandles ? (
         <>

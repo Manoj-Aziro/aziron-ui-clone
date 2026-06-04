@@ -46,6 +46,11 @@ const TL_KEYFRAMES = `
   @keyframes tlSoftGlow { 0%,100%{opacity:.45;transform:scale(.92)} 50%{opacity:.9;transform:scale(1.08)} }
   @keyframes tlSpark    { 0%,100%{transform:scale(.95) rotate(-8deg)} 50%{transform:scale(1.08) rotate(8deg)} }
   @keyframes tlRingHold { 0%,100%{box-shadow:0 0 0 2px rgba(245,158,11,.18)} 50%{box-shadow:0 0 0 5px rgba(245,158,11,.08)} }
+  @keyframes tlAgentFloat { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-1px) scale(1.08)} }
+  @keyframes tlCodeBreathe { 0%,100%{box-shadow:0 0 0 1px rgba(6,182,212,.14);opacity:.82} 50%{box-shadow:0 0 0 5px rgba(6,182,212,.06);opacity:1} }
+  @keyframes tlNotifyPing { 0%{transform:scale(.7);opacity:.65} 75%{transform:scale(1.95);opacity:0} 100%{opacity:0} }
+  @keyframes tlApprovalFocus { 0%,100%{transform:scale(.92);opacity:.55} 50%{transform:scale(1.16);opacity:.9} }
+  @keyframes tlSparkBlink { 0%,100%{opacity:.35;transform:scale(.7)} 45%{opacity:1;transform:scale(1.25)} }
   @keyframes tlEllipsis { to { width: 1.1em } }
   .tl-dots { display:inline-block; overflow:hidden; width:0; vertical-align:bottom;
              animation:tlEllipsis 1.2s steps(3,end) infinite; white-space:nowrap; }
@@ -75,6 +80,8 @@ const FLOW_STEP_CONFIGS = {
     bgClass: 'bg-primary/10',
     ringClass: 'ring-primary/15',
     animation: 'tlSoftGlow 1.7s ease-in-out infinite',
+    iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
+    effect: 'spark',
   },
   agent: {
     icon: Sparkles,
@@ -83,6 +90,8 @@ const FLOW_STEP_CONFIGS = {
     bgClass: 'bg-primary/10',
     ringClass: 'ring-primary/15',
     animation: 'tlSoftGlow 1.7s ease-in-out infinite',
+    iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
+    effect: 'spark',
   },
   code_block: {
     icon: Code2,
@@ -90,7 +99,9 @@ const FLOW_STEP_CONFIGS = {
     iconClass: 'text-cyan-600 dark:text-cyan-400',
     bgClass: 'bg-cyan-500/10',
     ringClass: 'ring-cyan-500/15',
-    animation: 'tlSpark 1.5s ease-in-out infinite',
+    animation: 'tlCodeBreathe 2.4s ease-in-out infinite',
+    iconAnimation: 'tlSoftGlow 2.2s ease-in-out infinite',
+    effect: 'breathe',
   },
   human_approval: {
     icon: ShieldAlert,
@@ -99,6 +110,8 @@ const FLOW_STEP_CONFIGS = {
     bgClass: 'bg-amber-500/10',
     ringClass: 'ring-amber-500/20',
     animation: 'tlRingHold 1.6s ease-in-out infinite',
+    iconAnimation: 'tlApprovalFocus 1.2s ease-in-out infinite',
+    effect: 'approval',
   },
   notification: {
     icon: Bell,
@@ -107,6 +120,8 @@ const FLOW_STEP_CONFIGS = {
     bgClass: 'bg-indigo-500/10',
     ringClass: 'ring-indigo-500/15',
     animation: 'tlSoftGlow 1.9s ease-in-out infinite',
+    iconAnimation: 'tlAgentFloat 1.6s ease-in-out infinite',
+    effect: 'ping',
   },
   domain: {
     icon: Bell,
@@ -115,6 +130,8 @@ const FLOW_STEP_CONFIGS = {
     bgClass: 'bg-indigo-500/10',
     ringClass: 'ring-indigo-500/15',
     animation: 'tlSoftGlow 1.9s ease-in-out infinite',
+    iconAnimation: 'tlAgentFloat 1.6s ease-in-out infinite',
+    effect: 'ping',
   },
 };
 
@@ -202,20 +219,55 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
   const config = getFlowStepConfig(step);
   const Icon = config.icon;
   const shouldAnimate = isRunning && config.animation;
+  const showNodeEffect = isRunning && config.effect;
 
   return (
     <span
       data-testid="flow-step-marker"
-      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass}`}
+      data-node-effect={showNodeEffect ? config.effect : undefined}
+      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass} ${config.iconClass}`}
       style={shouldAnimate ? { animation: config.animation } : undefined}
     >
-      {isRunning && (
+      {showNodeEffect === 'ping' && (
+        <span
+          className={`absolute inset-0 rounded-full ${config.bgClass}`}
+          style={{ animation: 'tlNotifyPing 1.25s ease-out infinite' }}
+        />
+      )}
+      {showNodeEffect === 'approval' && (
+        <span
+          className={`absolute inset-0 rounded-full ${config.bgClass}`}
+          style={{ animation: 'tlApprovalFocus 1.1s ease-in-out infinite' }}
+        />
+      )}
+      {showNodeEffect === 'breathe' && (
+        <span
+          className="absolute inset-1 rounded-full bg-current opacity-10"
+          style={{ animation: 'tlSoftGlow 2.2s ease-in-out infinite' }}
+        />
+      )}
+      {showNodeEffect === 'spark' && (
+        <>
+          <span
+            className="absolute right-1 top-1 size-1 rounded-full bg-current"
+            style={{ animation: 'tlSparkBlink 1.05s ease-in-out infinite' }}
+          />
+          <span
+            className="absolute bottom-1 left-1 size-0.5 rounded-full bg-current"
+            style={{ animation: 'tlSparkBlink 1.05s ease-in-out .2s infinite' }}
+          />
+        </>
+      )}
+      {isRunning && !showNodeEffect && (
         <span
           className={`absolute inset-0 rounded-full ${config.bgClass}`}
           style={{ animation: 'tlPondRing 1.8s ease-out infinite' }}
         />
       )}
-      <Icon className={`relative z-10 h-3.5 w-3.5 ${config.iconClass}`} />
+      <Icon
+        className="relative z-10 h-3.5 w-3.5"
+        style={isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined}
+      />
       {isOpen && !isRunning && (
         <span className={`absolute -inset-0.5 rounded-full ring-2 ${config.ringClass}`} />
       )}
@@ -367,7 +419,9 @@ function StepContent({
 }) {
   const [codeReady, setCodeReady] = useState(false);
   const wrapperRef = useRef(null);
-  const revealedContent = useSmoothReveal(content, isStreaming && smoothReveal);
+  const revealedContent = useSmoothReveal(content, isStreaming && smoothReveal, {
+    initialDelayMs: 120,
+  });
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -670,6 +724,7 @@ function FlowProgressBlock({
   progress,
   flowStatus,
   approvalControls,
+  onFlowStepOpen,
 }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark')
@@ -734,11 +789,19 @@ function FlowProgressBlock({
     return new Set();
   })();
 
-  const toggle = (id) => {
+  const toggle = (id, step) => {
     setOpenState((prev) => {
       const next = new Set(prev.userOpenIds);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const isOpening = !next.has(id);
+      if (isOpening) {
+        next.add(id);
+        const nodeId = String(step?.nodeId || '').trim();
+        if (nodeId && typeof onFlowStepOpen === 'function') {
+          onFlowStepOpen(nodeId, step);
+        }
+      } else {
+        next.delete(id);
+      }
       return { userOpenIds: next, hasUserInteracted: true };
     });
   };
@@ -784,8 +847,20 @@ function FlowProgressBlock({
               step.nodeType || (isNotificationStep ? stepConfig.label : '')
             );
             const statusText = normalizeLabel(step.status);
+            const statusKey = statusText.toLowerCase();
             const showStatusChip =
-              statusText && !['info', 'completed', 'running'].includes(statusText.toLowerCase());
+              statusText && !['info', 'completed', 'running'].includes(statusKey);
+            const isActiveStep =
+              isRunning ||
+              (!isFlowComplete &&
+                [
+                  'running',
+                  'pending',
+                  'in progress',
+                  'started',
+                  'awaiting input',
+                  'active',
+                ].includes(statusKey));
             const lineCount = stepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
             const showApprovalControls =
@@ -797,7 +872,7 @@ function FlowProgressBlock({
             const triggerRow = (
               <button
                 data-testid={`chat-status-flow-step-trigger-${i}`}
-                onClick={() => toggle(stepKey)}
+                onClick={() => toggle(stepKey, step)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
                   cursor-pointer tl-hover overflow-hidden"
@@ -850,7 +925,7 @@ function FlowProgressBlock({
                     className="flex items-center justify-center mt-3"
                     style={{ height: 20, position: 'relative', zIndex: 1 }}
                   >
-                    <FlowStepMarker step={step} isRunning={isRunning} isOpen={isOpen} />
+                    <FlowStepMarker step={step} isRunning={isActiveStep} isOpen={isOpen} />
                   </div>
                   {!isLast && (
                     <div
@@ -890,9 +965,8 @@ function FlowProgressBlock({
                         content={stepContent}
                         shikiTheme={shikiTheme}
                         isCollapsible={isCollapsible}
-                        onCollapse={() => toggle(stepKey)}
-                        isStreaming={isRunning}
-                        smoothReveal={false}
+                        onCollapse={() => toggle(stepKey, step)}
+                        isStreaming={isActiveStep}
                       />
                     </div>
                   )}
@@ -925,6 +999,7 @@ export function ChatStatusAccordion({
   progress = null,
   flowStatus = '',
   approvalControls = null,
+  onFlowStepOpen = null,
 }) {
   if (!steps || steps.length === 0) return null;
 
@@ -940,6 +1015,7 @@ export function ChatStatusAccordion({
         progress={progress}
         flowStatus={flowStatus}
         approvalControls={approvalControls}
+        onFlowStepOpen={onFlowStepOpen}
       />
     );
 
@@ -971,6 +1047,7 @@ ChatStatusAccordion.propTypes = {
     onApprove: PropTypes.func,
     onReject: PropTypes.func,
   }),
+  onFlowStepOpen: PropTypes.func,
 };
 
 ReasoningBlock.propTypes = {
@@ -997,4 +1074,5 @@ FlowProgressBlock.propTypes = {
     onApprove: PropTypes.func,
     onReject: PropTypes.func,
   }),
+  onFlowStepOpen: PropTypes.func,
 };

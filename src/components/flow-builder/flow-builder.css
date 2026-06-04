@@ -306,6 +306,24 @@
   border-bottom-right-radius: 0.95rem;
 }
 
+.flow-node[data-chat-highlight='true'] {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary) 70%, transparent),
+    0 12px 32px rgba(37, 99, 235, 0.18);
+  z-index: 3;
+}
+
+.flow-node[data-chat-highlight='true']::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in srgb, var(--primary) 52%, transparent);
+  pointer-events: none;
+  animation: flowChatInspectRing 1.8s ease-in-out infinite;
+}
+
 @property --gradient-angle {
   syntax: '<angle>';
   inherits: false;
@@ -363,6 +381,18 @@
   }
   100% {
     --gradient-angle: 360deg;
+  }
+}
+
+@keyframes flowChatInspectRing {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.025);
   }
 }
 

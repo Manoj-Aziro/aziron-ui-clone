@@ -63,6 +63,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   allMessages = [],
   agentName = '',
   approvalControls = null,
+  onFlowStepOpen = null,
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -75,7 +76,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
   const shouldAnimate = isAgentMessage && isStreaming;
-  const revealedContent = useSmoothReveal(formattedContent, shouldAnimate);
+  const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
+    initialDelayMs: 140,
+  });
 
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
@@ -110,6 +113,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             progress={message?.metadata?.progress || null}
             flowStatus={message?.metadata?.flowStatus || ''}
             approvalControls={approvalControls}
+            onFlowStepOpen={onFlowStepOpen}
           />
         </div>
       </div>
@@ -347,6 +351,7 @@ ChatMessageItem.propTypes = {
     onApprove: PropTypes.func,
     onReject: PropTypes.func,
   }),
+  onFlowStepOpen: PropTypes.func,
 };
 
 export default ChatMessageItem;

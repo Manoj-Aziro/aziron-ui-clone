@@ -68,6 +68,30 @@ describe('useSmoothReveal', () => {
     expect(result.current).toBe(fullText);
   });
 
+  it('honors an initial delay before revealing streaming text', () => {
+    const { result, rerender } = renderHook(
+      ({ text, isStreaming }) => useSmoothReveal(text, isStreaming, { initialDelayMs: 100 }),
+      {
+        initialProps: { text: 'Hello', isStreaming: false },
+      }
+    );
+
+    rerender({
+      text: `Hello ${'delayed '.repeat(20)}`,
+      isStreaming: true,
+    });
+
+    runNextFrame(16);
+    runNextFrame(80);
+
+    expect(result.current).toBe('Hello');
+
+    runNextFrame(132);
+    runNextFrame(164);
+
+    expect(result.current.length).toBeGreaterThan('Hello'.length);
+  });
+
   it('renders replaced text immediately when the new text is not a continuation', () => {
     const { result, rerender } = renderHook(
       ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),

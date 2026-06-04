@@ -228,6 +228,7 @@ describe('ChatStatusAccordion', () => {
     expect(screen.queryByText('running')).not.toBeInTheDocument();
     expect(screen.getByText('Started: Parse User Input (Agent Call)')).toBeInTheDocument();
     expect(screen.getByText('agent call')).toBeInTheDocument();
+    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'spark');
     expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'false');
   });
 
@@ -260,11 +261,73 @@ describe('ChatStatusAccordion', () => {
     advanceTimersForItems(2);
 
     expect(screen.getAllByTestId('flow-step-marker')).toHaveLength(2);
+    expect(screen.getAllByTestId('flow-step-marker')[1]).toHaveAttribute(
+      'data-node-effect',
+      'ping'
+    );
     expect(screen.getByText('code block')).toBeInTheDocument();
     expect(screen.getByText('notification')).toBeInTheDocument();
     expect(screen.getByText('Rca Status Update')).toBeInTheDocument();
     expect(screen.getByText('Stage(2/8): Getting Issue Summary...')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-status-flow-step-trail')).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-status-flow-step-content-1')).toBeInTheDocument();
+  });
+
+  it('notifies when a node-specific flow row is opened', () => {
+    const onFlowStepOpen = vi.fn();
+
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'flow-step-1',
+            title: 'Jira Files Downloaded',
+            content: 'Downloaded files',
+            status: 'completed',
+            nodeId: 'download_jira_files',
+            nodeType: 'code_block',
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={false}
+        defaultOpen={true}
+        progress={{ percentage: 100 }}
+        flowStatus="completed"
+        onFlowStepOpen={onFlowStepOpen}
+      />
+    );
+    advanceTimersForItems(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /jira files downloaded/i }));
+
+    expect(onFlowStepOpen).toHaveBeenCalledWith(
+      'download_jira_files',
+      expect.objectContaining({ nodeId: 'download_jira_files' })
+    );
+  });
+
+  it('uses a subtle active marker for running code block rows', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'code-step',
+            title: 'Jira Files Downloaded',
+            content: 'Downloading Jira files...',
+            status: 'running',
+            nodeType: 'code_block',
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={true}
+        progress={{ percentage: 42 }}
+        flowStatus="running"
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByText(/code block/i)).toBeInTheDocument();
+    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'breathe');
   });
 
   it('keeps notification rows open and closes other flow details after completion', () => {
@@ -327,6 +390,7 @@ describe('ChatStatusAccordion', () => {
     expect(screen.getByText('Notify: RCA Complete')).toBeInTheDocument();
     expect(screen.getByText('notification')).toBeInTheDocument();
     expect(screen.getByText(/RCA processing has completed successfully/)).toBeInTheDocument();
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
     expect(screen.getByTestId('chat-status-flow-step-content-0')).toHaveClass('mt-2');
     expect(screen.getByTestId('chat-status-flow-step-content-0')).not.toHaveClass(
       'border-indigo-500/15'
@@ -368,6 +432,7 @@ describe('ChatStatusAccordion', () => {
     fireEvent.click(screen.getByRole('button', { name: /reject/i }));
 
     expect(screen.getByTestId('chat-status-human-approval-card')).toBeInTheDocument();
+    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'approval');
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onReject).toHaveBeenCalledTimes(1);
   });

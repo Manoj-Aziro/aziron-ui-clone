@@ -161,6 +161,9 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
   const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
   const [isExecutionHistoryOpen, setIsExecutionHistoryOpen] = useState(false);
   const [executionDockView, setExecutionDockView] = useState('logs');
+  const [chatInspectedNodeId, setChatInspectedNodeId] = useState(null);
+  const chatInspectTimeoutRef = useRef(null);
+  const chatInspectPanFrameRef = useRef(null);
 
   // ── First-node picker (empty canvas state) ───────────────────────────────
   const [isFirstNodePickerOpen, setIsFirstNodePickerOpen] = useState(false);
@@ -225,7 +228,101 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
-    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode, chatInspectedNodeId });
+
+  const handleChatNodeInspect = useCallback((nodeId) => {
+    const normalizedNodeId = String(nodeId || '').trim();
+    if (!normalizedNodeId) return;
+
+    setChatInspectedNodeId(normalizedNodeId);
+
+    if (chatInspectTimeoutRef.current) {
+      window.clearTimeout(chatInspectTimeoutRef.current);
+    }
+
+    chatInspectTimeoutRef.current = window.setTimeout(() => {
+      setChatInspectedNodeId(null);
+      chatInspectTimeoutRef.current = null;
+    }, 4500);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (chatInspectTimeoutRef.current) {
+        window.clearTimeout(chatInspectTimeoutRef.current);
+      }
+      if (chatInspectPanFrameRef.current) {
+        window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!chatInspectedNodeId || !reactFlowInstance) return;
+
+    const inspectedNode = nodes.find((node) => String(node.id) === chatInspectedNodeId);
+    if (!inspectedNode) return;
+
+    const x = Number(inspectedNode.position?.x) || 0;
+    const y = Number(inspectedNode.position?.y) || 0;
+    const width = inspectedNode.measured?.width || inspectedNode.width || 220;
+    const height = inspectedNode.measured?.height || inspectedNode.height || 84;
+    const centerX = x + width / 2;
+    const centerY = y + height / 2;
+    const viewport = reactFlowInstance.getViewport?.();
+    const canvasWidth = canvasViewportRef.current?.clientWidth || 0;
+    const canvasHeight = canvasViewportRef.current?.clientHeight || 0;
+
+    if (
+      !viewport ||
+      !Number.isFinite(viewport.zoom) ||
+      !canvasWidth ||
+      !canvasHeight ||
+      typeof reactFlowInstance.setViewport !== 'function'
+    ) {
+      reactFlowInstance.setCenter?.(centerX, centerY, {
+        duration: 900,
+        zoom: reactFlowInstance.getZoom?.() || FLOW_INITIAL_FIT_MIN_ZOOM,
+      });
+      return;
+    }
+
+    const targetZoom = viewport.zoom;
+    const targetViewport = {
+      x: canvasWidth / 2 - centerX * targetZoom,
+      y: canvasHeight / 2 - centerY * targetZoom,
+      zoom: targetZoom,
+    };
+
+    if (chatInspectPanFrameRef.current) {
+      window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+    }
+
+    const startViewport = viewport;
+    const startAt = window.performance?.now?.() || Date.now();
+    const duration = 980;
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    const step = (timestamp) => {
+      const progress = Math.min((timestamp - startAt) / duration, 1);
+      const eased = ease(progress);
+      reactFlowInstance.setViewport({
+        x: startViewport.x + (targetViewport.x - startViewport.x) * eased,
+        y: startViewport.y + (targetViewport.y - startViewport.y) * eased,
+        zoom: targetZoom,
+      });
+
+      if (progress < 1) {
+        chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+        return;
+      }
+
+      chatInspectPanFrameRef.current = null;
+    };
+
+    chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+  }, [chatInspectedNodeId, nodes, reactFlowInstance]);
 
   const handleUpdateFlowVariables = useCallback(
     (nextVariables) => {
@@ -435,6 +532,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       onUpdateNode: handleUpdateNode,
       onUpdateFlowVariables: handleUpdateFlowVariables,
       onSubmitFlowVariables: handleSubmitFlowVariables,
+      onChatNodeInspect: handleChatNodeInspect,
       selectedNode,
       isFlowHydrationLoading,
       flowVariables: Array.isArray(flowMetadata.variables) ? flowMetadata.variables : [],
@@ -448,6 +546,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     flowMetadata,
     handleUpdateFlowVariables,
     handleSubmitFlowVariables,
+    handleChatNodeInspect,
     handleUpdateNode,
     isExecuting,
     isFlowHydrationLoading,

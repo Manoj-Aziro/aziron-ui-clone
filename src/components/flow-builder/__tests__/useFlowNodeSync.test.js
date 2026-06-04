@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFlowNodeSync } from '../useFlowNodeSync';
+import { useFlowNodeSync } from '../hooks/useFlowNodeSync';
 
 describe('useFlowNodeSync', () => {
   beforeEach(() => {
@@ -123,5 +123,42 @@ describe('useFlowNodeSync', () => {
     expect(result.current.isExecuting).toBe(false);
     expect(result.current.currentExecutingNode).toBeNull();
     expect(result.current.nodeExecutionDetailsMap).toEqual({ n1: { eventId: 'e2' } });
+  });
+
+  it('marks the node opened from chat without changing execution status', async () => {
+    let nodes = [
+      { id: 'n1', data: { status: 'Completed', executionDetails: null } },
+      { id: 'n2', data: { status: 'Idle', executionDetails: null } },
+    ];
+    let selectedNode = null;
+
+    const setNodes = vi.fn((updater) => {
+      nodes = updater(nodes);
+    });
+    const setSelectedNode = vi.fn((updater) => {
+      selectedNode = updater(selectedNode);
+    });
+
+    const { rerender } = renderHook(
+      ({ chatInspectedNodeId }) =>
+        useFlowNodeSync({
+          flowExecution: null,
+          setNodes,
+          setSelectedNode,
+          chatInspectedNodeId,
+        }),
+      {
+        initialProps: { chatInspectedNodeId: 'n1' },
+      }
+    );
+
+    expect(nodes.find((node) => node.id === 'n1').data.chatHighlightedFromChat).toBe(true);
+    expect(nodes.find((node) => node.id === 'n1').data.status).toBe('Completed');
+    expect(nodes.find((node) => node.id === 'n2').data.chatHighlightedFromChat).toBeFalsy();
+
+    rerender({ chatInspectedNodeId: null });
+
+    expect(nodes.find((node) => node.id === 'n1').data.chatHighlightedFromChat).toBe(false);
+    expect(selectedNode).toBeNull();
   });
 });

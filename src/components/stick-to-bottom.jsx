@@ -54,18 +54,32 @@ function Content({ children, className, status: _status, messages, ...props }) {
   const context = useStickToBottomContext();
   const { isAtBottom, setIsAtBottom } = context;
   const lastMessageRef = useRef(messages?.[messages.length - 1]?.id);
+  const hoverPausedRef = useRef(false);
 
   const handleWheelChange = useCallback(
     (e) => {
       if (e.deltaY < 0) {
         setIsAtBottom(false);
+        hoverPausedRef.current = true;
       } else if (e.deltaY > 0) {
         const atBottom = getIsAtBottom();
         setIsAtBottom(atBottom);
+        if (atBottom) hoverPausedRef.current = false;
       }
     },
     [setIsAtBottom]
   );
+
+  const handleMouseEnter = useCallback(() => {
+    hoverPausedRef.current = true;
+    setIsAtBottom(getIsAtBottom());
+  }, [setIsAtBottom]);
+
+  const handleMouseLeave = useCallback(() => {
+    const atBottom = getIsAtBottom();
+    hoverPausedRef.current = !atBottom;
+    setIsAtBottom(atBottom);
+  }, [setIsAtBottom]);
 
   useEffect(() => {
     getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
@@ -78,14 +92,16 @@ function Content({ children, className, status: _status, messages, ...props }) {
     if (!container || !container.firstElementChild) return;
 
     const observer = new ResizeObserver(() => {
-      if (isAtBottom) {
+      if (isAtBottom && !hoverPausedRef.current) {
         getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
+      } else if (hoverPausedRef.current) {
+        setIsAtBottom(getIsAtBottom());
       }
     });
 
     observer.observe(container.firstElementChild);
     return () => observer.disconnect();
-  }, [isAtBottom]);
+  }, [isAtBottom, setIsAtBottom]);
 
   // Handle new messages arriving
   useEffect(() => {
@@ -93,9 +109,14 @@ function Content({ children, className, status: _status, messages, ...props }) {
     if (lastMsg && lastMsg.id !== lastMessageRef.current) {
       lastMessageRef.current = lastMsg.id;
       // If user sent a message, or we are already at bottom, scroll down for the new message
-      if (lastMsg.sender === 'user' || lastMsg.role === 'user' || isAtBottom) {
+      const shouldAutoScroll =
+        (lastMsg.sender === 'user' || lastMsg.role === 'user' || isAtBottom) &&
+        !hoverPausedRef.current;
+      if (shouldAutoScroll) {
         getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'smooth' });
         setIsAtBottom(true);
+      } else if (hoverPausedRef.current) {
+        setIsAtBottom(getIsAtBottom());
       }
     }
   }, [messages, isAtBottom, setIsAtBottom]);
@@ -108,6 +129,8 @@ function Content({ children, className, status: _status, messages, ...props }) {
       className={cn(className, 'h-full w-full overflow-y-auto')}
       id={CONTAINER_ID}
       onWheel={handleWheelChange}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
     >
       <div {...props}>{typeof children === 'function' ? children(context) : children}</div>
 

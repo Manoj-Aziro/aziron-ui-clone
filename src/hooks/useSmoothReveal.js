@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 const getRevealSpeed = (remainingChars) => {
-  if (remainingChars > 1600) return 180;
-  if (remainingChars > 800) return 140;
-  if (remainingChars > 300) return 100;
-  if (remainingChars > 120) return 72;
-  return 44;
+  if (remainingChars > 1600) return 128;
+  if (remainingChars > 800) return 104;
+  if (remainingChars > 300) return 76;
+  if (remainingChars > 120) return 56;
+  return 36;
 };
 
 /**
@@ -14,9 +14,12 @@ const getRevealSpeed = (remainingChars) => {
  *
  * @param {string} text - The raw, potentially bursty text stream.
  * @param {boolean} isStreaming - Whether the stream is currently active.
+ * @param {object} options - Reveal behavior controls.
+ * @param {number} options.initialDelayMs - Small pause before revealing a new streaming chunk.
  * @returns {string} The smoothly interpolated text to display.
  */
-export function useSmoothReveal(text, isStreaming = false) {
+export function useSmoothReveal(text, isStreaming = false, options = {}) {
+  const initialDelayMs = Math.max(Number(options?.initialDelayMs) || 0, 0);
   const normalizedText = useMemo(() => {
     if (typeof text === 'string') return text;
     if (text == null) return '';
@@ -28,6 +31,7 @@ export function useSmoothReveal(text, isStreaming = false) {
   const frameRef = useRef(null);
   const lastFrameAtRef = useRef(0);
   const charBudgetRef = useRef(0);
+  const revealStartedAtRef = useRef(0);
 
   useEffect(() => {
     const cancelFrame = () => {
@@ -42,12 +46,14 @@ export function useSmoothReveal(text, isStreaming = false) {
       displayedRef.current = normalizedText;
       lastFrameAtRef.current = 0;
       charBudgetRef.current = 0;
+      revealStartedAtRef.current = 0;
       return;
     }
 
     if (displayedRef.current === normalizedText) {
       lastFrameAtRef.current = 0;
       charBudgetRef.current = 0;
+      revealStartedAtRef.current = 0;
       return;
     }
 
@@ -58,6 +64,7 @@ export function useSmoothReveal(text, isStreaming = false) {
         frameRef.current = null;
         lastFrameAtRef.current = 0;
         charBudgetRef.current = 0;
+        revealStartedAtRef.current = 0;
         return;
       }
 
@@ -67,6 +74,21 @@ export function useSmoothReveal(text, isStreaming = false) {
         frameRef.current = null;
         lastFrameAtRef.current = 0;
         charBudgetRef.current = 0;
+        revealStartedAtRef.current = 0;
+        return;
+      }
+
+      if (!revealStartedAtRef.current) {
+        revealStartedAtRef.current = timestamp || 1;
+      }
+
+      if (
+        initialDelayMs > 0 &&
+        timestamp - revealStartedAtRef.current < initialDelayMs &&
+        typeof window !== 'undefined' &&
+        typeof window.requestAnimationFrame === 'function'
+      ) {
+        frameRef.current = window.requestAnimationFrame(updateText);
         return;
       }
 
@@ -113,7 +135,7 @@ export function useSmoothReveal(text, isStreaming = false) {
 
     frameRef.current = window.requestAnimationFrame(updateText);
     return cancelFrame;
-  }, [isStreaming, normalizedText]);
+  }, [initialDelayMs, isStreaming, normalizedText]);
 
   return isStreaming ? displayedText : normalizedText;
 }
