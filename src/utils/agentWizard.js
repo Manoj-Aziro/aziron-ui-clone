@@ -98,9 +98,6 @@ export const WIZARD_STEPS = [
 
 export const DEFAULT_AGENT_STATUS = 'active';
 export const DEFAULT_AGENT_VISIBILITY = 'private';
-export const DEFAULT_MAX_ITERATIONS = 5;
-export const DEFAULT_TIMEOUT_SECONDS = 300;
-export const DEFAULT_RETRY_COUNT = 3;
 export const DEFAULT_AGENT_METADATA_VERSION = '2.0.0';
 
 /* ----------------------------------------------
@@ -132,9 +129,6 @@ const buildAgentMetadata = (agentDetails = {}) => ({
   category: agentDetails.category || 'recruitment',
   use_case: agentDetails.useCase || 'cv_processing',
   version: DEFAULT_AGENT_METADATA_VERSION,
-  supports_conversation: true,
-  supports_file_processing: true,
-  supports_structured_output: true,
 });
 
 /* ----------------------------------------------
@@ -228,9 +222,6 @@ export function buildAgentPayload(state) {
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
-    max_iterations: DEFAULT_MAX_ITERATIONS,
-    timeout: DEFAULT_TIMEOUT_SECONDS,
-    retry_count: DEFAULT_RETRY_COUNT,
     metadata: buildAgentMetadata(agentDetails),
   };
 
