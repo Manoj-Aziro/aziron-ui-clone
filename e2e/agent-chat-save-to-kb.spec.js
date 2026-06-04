@@ -1,6 +1,11 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 import { SaveToKbPage } from './pages/SaveToKbPage.js';
 
 // ─── Shared state ────────────────────────────────────────────────────────────
@@ -73,15 +78,8 @@ test.describe('SaveToKnowledgeHub', () => {
         },
         status: 'active',
         visibility: 'private',
-        max_iterations: 1,
-        timeout: 60,
-        retry_count: 0,
       });
-      testHub = await createHubViaApi(
-        context.request,
-        token,
-        `E2E SaveToKB Hub ${Date.now()}`
-      );
+      testHub = await createHubViaApi(context.request, token, `E2E SaveToKB Hub ${Date.now()}`);
     } finally {
       await context.close();
     }
@@ -116,7 +114,9 @@ test.describe('SaveToKnowledgeHub', () => {
       return false;
     }
     await agentChatPage.gotoAgent(testAgent.id);
-    const newBtnVisible = await agentChatPage.newChatBtn.isVisible({ timeout: 3000 }).catch(() => false);
+    const newBtnVisible = await agentChatPage.newChatBtn
+      .isVisible({ timeout: 3000 })
+      .catch(() => false);
     if (newBtnVisible) await agentChatPage.newChatBtn.click();
     return true;
   }
@@ -133,11 +133,14 @@ test.describe('SaveToKnowledgeHub', () => {
       (resp) => resp.url().includes('/files/upload') && resp.ok(),
       { timeout: 20000 }
     );
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: filename,
-      mimeType: 'text/plain',
-      buffer: Buffer.from('E2E save-to-kb test content'),
-    });
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: filename,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('E2E save-to-kb test content'),
+      });
     await uploadDone;
   }
 
@@ -206,9 +209,9 @@ test.describe('SaveToKnowledgeHub', () => {
       // trigger is disabled exactly when fileCount === 0 — waiting for it to be enabled
       // confirms that Select All actually added files to selectedKbFileIds.
       await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
-      await expect(
-        page.getByText(/select any existing hub or create one/i)
-      ).toBeVisible({ timeout: 5000 });
+      await expect(page.getByText(/select any existing hub or create one/i)).toBeVisible({
+        timeout: 5000,
+      });
     });
 
     test('toggling switch OFF hides hub selector', async ({ agentChatPage, page }) => {
