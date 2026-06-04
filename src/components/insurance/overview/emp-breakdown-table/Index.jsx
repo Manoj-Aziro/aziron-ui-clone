@@ -59,7 +59,7 @@ export default function EmpBreakDownTable({
       completed: 'submitted',
       pending: 'draft',
     };
-    const backendStatus = statusMap[statusFilter];
+    const backendStatus = statusMap['completed'];
 
     try {
       setIsDownloading(true);
