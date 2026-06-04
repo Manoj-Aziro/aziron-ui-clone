@@ -95,6 +95,7 @@ export function usePremiumMatrix() {
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
   const [editingBandId, setEditingBandId] = useState(null);
+  const [editingAgeBandId, setEditingAgeBandId] = useState(null);
   const [bandDraft, setBandDraft] = useState(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const [manageCoveragesOpen, setManageCoveragesOpen] = useState(false);
@@ -328,36 +329,6 @@ export function usePremiumMatrix() {
     setTimeout(() => setSavedFlash(false), 2500);
   };
 
-  const updatePremium = (bandId, colId, raw) => {
-    if (!editing) return;
-    const val = raw === '' ? '' : Number(raw);
-
-    const key = `${bandId}|${colId}`;
-    const meta = cellRecordMap[key];
-
-    if (meta?.recordId) {
-      updatePremiumMutation.mutate({
-        recordId: meta.recordId,
-        payload: {
-          age_group_id: bandId,
-          sum_insured_id: colId,
-          premium_amount: Number(val),
-          company_share: meta.companyShare,
-          employee_share: meta.employeeShare,
-        },
-      });
-    } else {
-      setDraftMatrix((m) => ({
-        ...m,
-        ageBands: m.ageBands.map((b) =>
-          b.id === bandId
-            ? { ...b, premiums: { ...b.premiums, [colId]: val === '' ? '' : val } }
-            : b
-        ),
-      }));
-    }
-  };
-
   const changeColumnLakh = (colId, lakh) => {
     if (!editing) return;
     const next = {
@@ -413,10 +384,10 @@ export function usePremiumMatrix() {
     showToast?.('Sum insured column added');
   };
 
-  const saveBandEdit = () => {
-    if (editingBandId == null || !bandDraft) return;
+  const saveAgeBandEdit = () => {
+    if (editingAgeBandId == null || !bandDraft) return;
 
-    const band = ageBands.find((b) => b.id === editingBandId);
+    const band = ageBands.find((b) => b.id === editingAgeBandId);
     if (!band) return;
 
     const ageFrom = +bandDraft.ageFrom;
@@ -425,7 +396,7 @@ export function usePremiumMatrix() {
     // Validate locally before calling API
     const next = {
       ...draft,
-      ageBands: ageBands.map((b) => (b.id === editingBandId ? { ...b, ageFrom, ageTo } : b)),
+      ageBands: ageBands.map((b) => (b.id === editingAgeBandId ? { ...b, ageFrom, ageTo } : b)),
     };
     const ageErr = ageBandsValidationError(next.ageBands);
     if (ageErr) {
@@ -436,7 +407,7 @@ export function usePremiumMatrix() {
     // If this is an API-backed band (has policyId), call PUT
     if (band.policyId) {
       updateAgeGroupMutation.mutate({
-        ageGroupId: editingBandId,
+        ageGroupId: editingAgeBandId,
         payload: {
           policy_id: band.policyId,
           name: `${ageFrom}-${ageTo}`,
@@ -447,6 +418,51 @@ export function usePremiumMatrix() {
     } else {
       // Locally added band, just update draft
       setDraftMatrix(next);
+    }
+
+    setEditingAgeBandId(null);
+    setBandDraft(null);
+    setMatrixError('');
+  };
+
+  const saveBandEdit = () => {
+    if (editingBandId == null || !bandDraft) return;
+
+    const band = ageBands.find((b) => b.id === editingBandId);
+    if (!band) return;
+
+    // Update changed premiums for this row (API only supports single-premium edits)
+    for (const col of coverageColumns) {
+      const originalValue = band.premiums?.[col.id];
+      const draftValue = bandDraft.premiums?.[col.id];
+
+      if (draftValue !== undefined && draftValue !== originalValue) {
+        const key = `${editingBandId}|${col.id}`;
+        const meta = cellRecordMap[key];
+
+        if (meta?.recordId) {
+          updatePremiumMutation.mutate({
+            recordId: meta.recordId,
+            payload: {
+              age_group_id: editingBandId,
+              sum_insured_id: col.id,
+              premium_amount: Number(draftValue) || 0,
+              company_share: meta.companyShare,
+              employee_share: meta.employeeShare,
+            },
+          });
+        } else {
+          // Locally added premium, update draft
+          setDraftMatrix((m) => ({
+            ...m,
+            ageBands: m.ageBands.map((b) =>
+              b.id === editingBandId
+                ? { ...b, premiums: { ...b.premiums, [col.id]: draftValue } }
+                : b
+            ),
+          }));
+        }
+      }
     }
 
     setEditingBandId(null);
@@ -646,6 +662,10 @@ export function usePremiumMatrix() {
       setEditingBandId(null);
       setBandDraft(null);
     }
+    if (editingAgeBandId === id) {
+      setEditingAgeBandId(null);
+      setBandDraft(null);
+    }
     deleteAgeBandMutation.mutate({ ageGroupId: id });
     setConfirmDeleteBand(null);
   };
@@ -699,6 +719,7 @@ export function usePremiumMatrix() {
     importText,
     importError,
     editingBandId,
+    editingAgeBandId,
     bandDraft,
     savedFlash,
     manageCoveragesOpen,
@@ -717,6 +738,7 @@ export function usePremiumMatrix() {
     setImportText,
     setImportError,
     setEditingBandId,
+    setEditingAgeBandId,
     setBandDraft,
     setSavedFlash,
     setManageCoveragesOpen,
@@ -726,9 +748,9 @@ export function usePremiumMatrix() {
     discardEdit,
     requestCancel,
     handleSave,
-    updatePremium,
     changeColumnLakh,
     addCoverageColumn,
+    saveAgeBandEdit,
     saveBandEdit,
     removeCoverageColumn,
     addAgeBand,
