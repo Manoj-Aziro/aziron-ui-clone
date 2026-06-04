@@ -43,6 +43,9 @@ export default function ProfileInsuranceOverview() {
   const draft = prefillData?.enrollments?.[0] || {};
   const enrollmentDeadline = draft?.enrollment_deadline || '';
   const batchName = draft?.batch_name || '';
+  const policyName = draft?.policy?.name || prefillData?.policy?.name || 'Group Mediclaim Policy';
+  const selfCoverageAmount = prefillData?.self_coverage?.sum_insured_amount;
+  const dependentCount = (prefillData?.existing_dependents || []).length;
 
   return (
     <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4">
@@ -50,6 +53,7 @@ export default function ProfileInsuranceOverview() {
         <InsuranceHeroCard
           showPolicyAssistant={showPolicyAssistant}
           setShowPolicyAssistant={setShowPolicyAssistant}
+          policyName={policyName}
         />
         <InsuranceDetailsCard
           displayName={displayName}
@@ -59,6 +63,9 @@ export default function ProfileInsuranceOverview() {
           onContinueEnrollment={() => navigate('/profile/insurance/enrollment')}
           enrollmentDeadline={enrollmentDeadline}
           batchName={batchName}
+          policyName={policyName}
+          selfCoverageAmount={selfCoverageAmount}
+          dependentCount={dependentCount}
         />
       </div>
     </div>

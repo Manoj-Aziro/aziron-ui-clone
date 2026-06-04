@@ -454,7 +454,7 @@ export default function InsuranceEnrollment({
   const enrollmentId = selectedEnrollment?.id;
 
   const sumInsuredOptions = prefillData?.sum_insured_options || [];
-  const policyName = prefillData?.policy?.name || '-';
+  const policyName = prefillData?.enrollments?.[0]?.policy?.name || '-';
   const selectedCoverageOption = sumInsuredOptions.find((item) => item.id === selectedCoverage);
   const selectedCoverageAmount = selectedCoverageOption?.amount;
 

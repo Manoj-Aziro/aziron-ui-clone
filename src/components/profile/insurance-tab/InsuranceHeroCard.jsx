@@ -8,7 +8,7 @@ import {
   POLICY_ASSISTANT_PROMPTS,
 } from '@/constants/profile.constants';
 
-function InsuranceAssistantView() {
+function InsuranceAssistantView({ policyName }) {
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -30,7 +30,7 @@ function InsuranceAssistantView() {
 
         <div className="rounded-2xl bg-primary/25 p-3">
           <p className="text-sm leading-6 text-white">
-            Hi there! I&apos;m your Policy Assistant. Ask me anything about your HealthFirst Plus
+            Hi there! I&apos;m your Policy Assistant. Ask me anything about your {policyName}{' '}
             coverage, premiums, dependents, or the enrollment process.
           </p>
         </div>
@@ -73,7 +73,7 @@ function InsuranceAssistantView() {
   );
 }
 
-function InsuranceOverviewView({ onShowPolicyAssistant }) {
+function InsuranceOverviewView({ onShowPolicyAssistant, policyName }) {
   return (
     <>
       <div className="flex flex-col gap-6">
@@ -90,7 +90,7 @@ function InsuranceOverviewView({ onShowPolicyAssistant }) {
 
         <div>
           <h2 className="text-xl font-medium leading-snug text-white sm:text-2xl sm:leading-9">
-            HealthFirst Plus
+            {policyName}
             <br />
             Group Mediclaim Policy
           </h2>
@@ -144,7 +144,11 @@ function InsuranceOverviewView({ onShowPolicyAssistant }) {
   );
 }
 
-export default function InsuranceHeroCard({ showPolicyAssistant, setShowPolicyAssistant }) {
+export default function InsuranceHeroCard({
+  showPolicyAssistant,
+  setShowPolicyAssistant,
+  policyName,
+}) {
   return (
     <div
       className="relative flex flex-col overflow-hidden rounded-2xl border p-5 shadow-lg lg:w-1/3"
@@ -158,9 +162,12 @@ export default function InsuranceHeroCard({ showPolicyAssistant, setShowPolicyAs
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-4">
         {showPolicyAssistant ? (
-          <InsuranceAssistantView />
+          <InsuranceAssistantView policyName={policyName} />
         ) : (
-          <InsuranceOverviewView onShowPolicyAssistant={() => setShowPolicyAssistant(true)} />
+          <InsuranceOverviewView
+            onShowPolicyAssistant={() => setShowPolicyAssistant(true)}
+            policyName={policyName}
+          />
         )}
       </div>
     </div>
