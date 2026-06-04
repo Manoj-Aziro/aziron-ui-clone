@@ -85,14 +85,9 @@ export default function ReviewConfirmModal({
               <div>
                 <h3 className="font-bold text-foreground">{resolvedPolicyName}</h3>
                 <p className="text-sm text-muted-foreground">
-                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>{' '}
-                  · Floater · Batch 1
+                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1">
-                <CircleCheck className="size-3 text-success" aria-hidden="true" />
-                <span className="text-xs font-semibold text-success">Active Jun 1</span>
-              </span>
             </div>
           </div>
 
@@ -153,29 +148,26 @@ export default function ReviewConfirmModal({
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right text-sm font-semibold text-foreground">
-                        +{formatCurrency(Number(member.premium || 0))}
+                        {formatCurrency(Number(member.premium || 0))}
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-muted/30">
                     <td colSpan={2} className="px-4 py-3">
                       <p className="text-sm font-bold text-foreground">
-                        Total Annual Premium ({totalMembers} members)
+                        Total Premium ({totalMembers} members)
                       </p>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <p className="text-lg font-bold text-foreground">
-                        {formatCurrency(totalPremium)}{' '}
-                        <span className="text-xs font-normal text-muted-foreground">/yr</span>
+                        {formatCurrency(totalPremium)}
                       </p>
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Final deduction follows HR band - no extra step needed.
-            </p>
+
           </div>
 
           <div className="flex gap-3">
@@ -208,11 +200,10 @@ export default function ReviewConfirmModal({
             type="button"
             disabled={!confirmChecked || isSubmitting}
             onClick={handleConfirm}
-            className={`flex-1 rounded-2xl px-6 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-              confirmChecked && !isSubmitting
+            className={`flex-1 rounded-2xl px-6 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${confirmChecked && !isSubmitting
                 ? 'border border-primary bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'border border-border bg-muted text-muted-foreground/50 cursor-not-allowed'
-            }`}
+              }`}
           >
             <span className="flex items-center justify-center gap-2">
               <CircleCheck className="size-4" aria-hidden="true" />
