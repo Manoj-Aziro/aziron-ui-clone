@@ -1,6 +1,12 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL, PROVIDER_TOKEN_DEFAULTS, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  PROVIDER_TOKEN_DEFAULTS,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 import { DocumentViewerPage } from './pages/DocumentViewerPage.js';
 
 // ─── Test agent config ─────────────────────────────────────────────────────
@@ -71,7 +77,9 @@ test.describe('CV Agent — Document Data', () => {
         description: 'E2E test agent for CV document data functionality.',
         provider,
         model,
-        ...(PROVIDER_TOKEN_DEFAULTS[provider] ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] } : {}),
+        ...(PROVIDER_TOKEN_DEFAULTS[provider]
+          ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] }
+          : {}),
         config: {
           system_prompt: CV_SYSTEM_PROMPT,
           mcp_tools_enabled: false,
@@ -84,14 +92,13 @@ test.describe('CV Agent — Document Data', () => {
         },
         status: 'active',
         visibility: 'private',
-        max_iterations: 1,
-        timeout: 120,
-        retry_count: 0,
         metadata: { category: 'recruitment', use_case: 'cv_processing' },
       };
       testAgent = await createTestAgent(context, token, agentPayload);
     } catch (e) {
-      console.warn(`[cv-agent-document] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(
+        `[cv-agent-document] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`
+      );
     } finally {
       await context.close();
     }
@@ -438,10 +445,7 @@ test.describe('CV Agent — Document Data', () => {
         .then(() => true)
         .catch(() => false);
       if (!helpBtnVisible) {
-        test.skip(
-          true,
-          'Keyboard shortcuts help button not visible — document may have 0 pages'
-        );
+        test.skip(true, 'Keyboard shortcuts help button not visible — document may have 0 pages');
         return;
       }
 
@@ -510,15 +514,10 @@ test.describe('CV Agent — Document Data', () => {
 
       // ConvertedDocumentViewer passes showFormatSelector={true} so the trigger
       // button has aria-label="Download document" and displays "Download PDF"
-      await expect(
-        viewer.downloadTrigger
-      ).toBeVisible();
+      await expect(viewer.downloadTrigger).toBeVisible();
     });
 
-    test('Download button dropdown shows PDF and DOCX options', async ({
-      agentChatPage,
-      page,
-    }) => {
+    test('Download button dropdown shows PDF and DOCX options', async ({ agentChatPage, page }) => {
       test.setTimeout(90000);
       const viewer = await setupDocumentViewer(agentChatPage, page);
       if (!viewer) return;
