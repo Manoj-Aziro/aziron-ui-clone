@@ -36,6 +36,22 @@ import { Button } from '../ui/button';
 const HeaderActionsContext = createContext(null);
 const LEFT_SIDEBAR_OPEN_STORAGE_KEY = 'aziron:left-sidebar-open';
 
+function getSidebarScope(pathname) {
+  if (pathname.startsWith('/agents')) {
+    return 'agents';
+  }
+
+  if (pathname.startsWith('/marketplace')) {
+    return 'marketplace';
+  }
+
+  if (pathname.startsWith('/flows') || pathname.startsWith('/create-flow')) {
+    return 'flows';
+  }
+
+  return 'other';
+}
+
 export function useHeaderActions() {
   const context = useContext(HeaderActionsContext);
 
@@ -82,11 +98,13 @@ export function useAgentSidebar() {
 export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
+  const currentSidebarScope = getSidebarScope(pathname);
   // const breadcrumbItems = getBreadcrumbItems(pathname);
   const breadcrumbItems = useBreadcrumbs();
 
   const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
+  const [selectedAgentScope, setSelectedAgentScope] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(() => {
@@ -107,6 +125,7 @@ export function AppLayout({ children }) {
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
     setSelectedAgent(null);
+    setSelectedAgentScope(null);
   }, []);
 
   const handleAgentSelect = useCallback(
@@ -117,9 +136,10 @@ export function AppLayout({ children }) {
       }
 
       setSelectedAgent(agent);
+      setSelectedAgentScope(currentSidebarScope);
       setIsAgentSidebarOpen(true);
     },
-    [handleAgentSidebarClose]
+    [currentSidebarScope, handleAgentSidebarClose]
   );
 
   const canKeepSidebarOpen =
@@ -127,8 +147,11 @@ export function AppLayout({ children }) {
     pathname.startsWith('/flows') ||
     pathname.startsWith('/create-flow') ||
     pathname.startsWith('/marketplace');
-  const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
-  const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
+  const isSelectionInCurrentScope = selectedAgentScope === currentSidebarScope;
+  const effectiveSelectedAgent =
+    canKeepSidebarOpen && isSelectionInCurrentScope ? selectedAgent : null;
+  const effectiveIsAgentSidebarOpen =
+    canKeepSidebarOpen && isSelectionInCurrentScope ? isAgentSidebarOpen : false;
 
   // Close left sidebar automatically when navigating to settings routes
   useEffect(() => {
