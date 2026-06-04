@@ -200,17 +200,26 @@ export function useFlowNodeSync({
       let hasChanges = false;
       const nextNodes = nds.map((node) => {
         const shouldHighlight = Boolean(inspectedNodeId) && String(node.id) === inspectedNodeId;
-        if (Boolean(node.data?.chatHighlightedFromChat) === shouldHighlight) {
+        const currentlyHighlighted = Boolean(node.data?.chatHighlightedFromChat);
+
+        if (currentlyHighlighted === shouldHighlight) {
+          // If activating, also ensure selected is set
+          if (shouldHighlight && !node.selected) {
+            hasChanges = true;
+            return { ...node, selected: true, data: { ...node.data, chatHighlightedFromChat: true } };
+          }
           return node;
         }
 
         hasChanges = true;
+        // When clearing, only remove chatHighlightedFromChat — do not force deselect
+        if (!shouldHighlight) {
+          return { ...node, data: { ...node.data, chatHighlightedFromChat: false } };
+        }
         return {
           ...node,
-          data: {
-            ...node.data,
-            chatHighlightedFromChat: shouldHighlight,
-          },
+          selected: true,
+          data: { ...node.data, chatHighlightedFromChat: true },
         };
       });
 

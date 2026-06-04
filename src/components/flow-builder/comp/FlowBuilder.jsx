@@ -236,6 +236,11 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 
     setChatInspectedNodeId(normalizedNodeId);
 
+    const inspectedNode = reactFlowInstance?.getNodes().find((node) => String(node.id) === normalizedNodeId);
+    if (inspectedNode) {
+      setSelectedNode(inspectedNode);
+    }
+
     if (chatInspectTimeoutRef.current) {
       window.clearTimeout(chatInspectTimeoutRef.current);
     }
@@ -244,7 +249,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       setChatInspectedNodeId(null);
       chatInspectTimeoutRef.current = null;
     }, 4500);
-  }, []);
+  }, [reactFlowInstance, setSelectedNode]);
 
   useEffect(
     () => () => {
