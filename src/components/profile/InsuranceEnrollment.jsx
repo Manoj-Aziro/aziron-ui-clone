@@ -408,9 +408,6 @@ export default function InsuranceEnrollment({
   const [submittedEnrollment, setSubmittedEnrollment] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [saveDraftError, setSaveDraftError] = useState('');
-  const [saveDraftSuccess, setSaveDraftSuccess] = useState('');
   const [premiumCalculationError, setPremiumCalculationError] = useState('');
   const [isLoadingSubmittedView, setIsLoadingSubmittedView] = useState(false);
   const [submittedViewError, setSubmittedViewError] = useState('');
@@ -515,7 +512,7 @@ export default function InsuranceEnrollment({
 
   const { data: isPendingEnrollment, isPending } = usePendingEnrollmentStatus();
 
-  const saveDraft = async (coverageId) => {
+  const saveDraft = async (coverageId, members) => {
     if (!enrollmentId) {
       return;
     }
@@ -524,36 +521,20 @@ export default function InsuranceEnrollment({
       enrollment_id: enrollmentId,
       sum_insured_id: coverageId,
       self_sum_insured_id: coverageId,
-      dependents: buildDraftDependentsPayload(familyMembersSummary),
+      dependents: buildDraftDependentsPayload(members || familyMembersSummary),
     };
 
     try {
-      setIsSavingDraft(true);
-      setSaveDraftError('');
-      setSaveDraftSuccess('');
       await saveEnrollmentDraft(payload);
-      setSaveDraftSuccess('Draft saved successfully.');
       queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
     } catch {
-      setSaveDraftError('Unable to save draft right now. Please try again.');
-    } finally {
-      setIsSavingDraft(false);
+      // Silent fail - draft auto-saves in background
     }
   };
 
   const handleCoverageChange = (value) => {
     setSelectedCoverage(value);
     saveDraft(value);
-  };
-
-  const handleSaveDraft = async () => {
-    if (!enrollmentId) {
-      setSaveDraftSuccess('');
-      setSaveDraftError('Unable to save draft: enrollment id is missing.');
-      return;
-    }
-
-    await saveDraft(selectedCoverage);
   };
 
   const handleConfirmSubmit = async () => {
@@ -630,6 +611,7 @@ export default function InsuranceEnrollment({
                     key={familySectionKey}
                     initialFamilyMembers={initialFamilyMembers}
                     onFamilyMembersChange={setFamilyMembersSummary}
+                    onSaveDraft={(members) => saveDraft(selectedCoverage, members)}
                     selectedCoverage={selectedCoverage}
                     enrollmentId={enrollmentId}
                   />
@@ -637,10 +619,6 @@ export default function InsuranceEnrollment({
                   <ConsentAndActions
                     hasFamilyMember={hasFamilyMember}
                     hasCoverage={hasCoverage}
-                    onSaveDraft={handleSaveDraft}
-                    isSavingDraft={isSavingDraft}
-                    saveDraftError={saveDraftError}
-                    saveDraftSuccess={saveDraftSuccess}
                     onSubmit={() => setShowReviewModal(true)}
                   />
                 </div>

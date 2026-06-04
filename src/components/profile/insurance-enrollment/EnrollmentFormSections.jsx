@@ -31,9 +31,7 @@ import {
   SELF_SUMMARY_ROWS,
 } from './constants';
 import { SummaryRows } from './common';
-import {
-  calculatePremiumFromApi,
-} from '@/services/insuranceGmiService';
+import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
 
 const formatUserDate = (value) => {
   if (!value) {
@@ -357,6 +355,7 @@ export function FamilySection({
   initialFamilyMembers = [],
   selectedCoverage = '',
   enrollmentId = '',
+  onSaveDraft,
 }) {
   const [showFamilyMenu, setShowFamilyMenu] = useState(false);
   const [selectedRelation, setSelectedRelation] = useState('');
@@ -371,10 +370,6 @@ export function FamilySection({
   const [memberPremium, setMemberPremium] = useState(null);
   const [isCalculatingMemberPremium, setIsCalculatingMemberPremium] = useState(false);
   const [memberPremiumError, setMemberPremiumError] = useState('');
-
-  useEffect(() => {
-    onFamilyMembersChange(familyMembers);
-  }, [familyMembers, onFamilyMembersChange]);
 
   const editSectionRef = useRef(null);
 
@@ -522,13 +517,13 @@ export function FamilySection({
       premium: memberPremium,
     };
 
-    setFamilyMembers((prev) => {
-      if (!editingMemberId) {
-        return [...prev, nextMember];
-      }
+    const nextMembers = editingMemberId
+      ? familyMembers.map((member) => (member.id === editingMemberId ? nextMember : member))
+      : [...familyMembers, nextMember];
 
-      return prev.map((member) => (member.id === editingMemberId ? nextMember : member));
-    });
+    setFamilyMembers(nextMembers);
+    onFamilyMembersChange(nextMembers);
+    onSaveDraft(nextMembers);
 
     handleDiscard();
   };
@@ -553,15 +548,13 @@ export function FamilySection({
   };
 
   const handleRemoveFamilyMember = (memberId, memberIndex) => {
-    setFamilyMembers((prev) =>
-      prev.filter((member, index) => {
-        if (memberId) {
-          return member.id !== memberId;
-        }
+    const nextMembers = memberId
+      ? familyMembers.filter((member) => member.id !== memberId)
+      : familyMembers.filter((_, index) => index !== memberIndex);
 
-        return index !== memberIndex;
-      })
-    );
+    setFamilyMembers(nextMembers);
+    onFamilyMembersChange(nextMembers);
+    onSaveDraft(nextMembers);
   };
 
   const getMemberDisplayName = (member) => {
@@ -953,15 +946,7 @@ export function CoverageSection({
   );
 }
 
-export function ConsentAndActions({
-  hasFamilyMember,
-  hasCoverage,
-  onSaveDraft,
-  isSavingDraft = false,
-  saveDraftError = '',
-  saveDraftSuccess = '',
-  onSubmit,
-}) {
+export function ConsentAndActions({ hasFamilyMember, hasCoverage, onSubmit }) {
   const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
 
   return (
@@ -997,14 +982,6 @@ export function ConsentAndActions({
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={onSaveDraft}
-              disabled={isSavingDraft}
-              className="h-12 rounded-2xl border border-border bg-card px-7 text-sm font-semibold text-muted-foreground transition-colors hover:border-border hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              {isSavingDraft ? 'Saving...' : 'Save as Draft'}
-            </button>
-            <button
-              type="button"
               onClick={onSubmit}
               aria-label="Submit enrollment"
               className="flex h-12 items-center gap-2 rounded-2xl border border-primary bg-primary px-7 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
@@ -1016,15 +993,8 @@ export function ConsentAndActions({
         </div>
 
         <p className="text-center text-[14px] text-muted-foreground">
-          Complete coverage selection, Self Insurance, and family dependents (save or discard
-          drafts) to continue.
+          Complete coverage selection, Self Insurance, and family dependents to continue.
         </p>
-        {saveDraftSuccess ? (
-          <p className="text-center text-xs font-medium text-success">{saveDraftSuccess}</p>
-        ) : null}
-        {saveDraftError ? (
-          <p className="text-center text-xs font-medium text-destructive">{saveDraftError}</p>
-        ) : null}
       </div>
     </>
   );
@@ -1104,6 +1074,38 @@ export function StickySummary({
           <div className="flex items-center gap-2 text-[11px] font-semibold text-foreground">
             <Sparkles className="size-[13px] shrink-0 text-primary" aria-hidden="true" />
             {policyName}
+          </div>
+        </div>
+
+        {/* Premium Summary */}
+        <div
+          className="rounded-xl border border-primary/20 px-4 py-3"
+          style={{
+            background:
+              'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
+          }}
+        >
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
+            Total premium
+          </p>
+          <div className="flex items-end justify-between gap-2">
+            <div className="flex items-baseline gap-0.5">
+              <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
+              <span className="text-2xl font-bold leading-none tabular-nums text-primary">
+                {totalPremium.toLocaleString()}
+              </span>
+            </div>
+          </div>
+          <div className="mt-2.5 border-t border-primary/10 pt-2.5">
+            <div className="flex items-center justify-between pt-1.5">
+              <span className="text-[10px] text-primary/60">Monthly equivalent</span>
+              <span className="text-[11px] font-semibold tabular-nums text-primary/80">
+                Rs {(totalPremium / 12).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / mo
+              </span>
+            </div>
+            <p className="mt-1 text-[10px] text-primary/50">
+              {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
+            </p>
           </div>
         </div>
 
@@ -1220,6 +1222,7 @@ export function StickySummary({
           </div>
         )}
 
+
         <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
           <button
             type="button"
@@ -1268,38 +1271,6 @@ export function StickySummary({
               )}
             </div>
           ) : null}
-        </div>
-
-        {/* Premium Summary */}
-        <div
-          className="rounded-xl border border-primary/20 px-4 py-3"
-          style={{
-            background:
-              'linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, var(--card)) 0%, color-mix(in srgb, var(--primary) 12%, var(--card)) 100%)',
-          }}
-        >
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-primary/70">
-            Total premium
-          </p>
-          <div className="flex items-end justify-between gap-2">
-            <div className="flex items-baseline gap-0.5">
-              <IndianRupee className="mb-0.5 size-[18px] text-primary" strokeWidth={2.5} />
-              <span className="text-2xl font-bold leading-none tabular-nums text-primary">
-                {totalPremium.toLocaleString()}
-              </span>
-            </div>
-          </div>
-          <div className="mt-2.5 border-t border-primary/10 pt-2.5">
-            <div className="flex items-center justify-between pt-1.5">
-              <span className="text-[10px] text-primary/60">Monthly equivalent</span>
-              <span className="text-[11px] font-semibold tabular-nums text-primary/80">
-                Rs {(totalPremium / 12).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / mo
-              </span>
-            </div>
-            <p className="mt-1 text-[10px] text-primary/50">
-              {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
-            </p>
-          </div>
         </div>
       </div>
     </aside>
