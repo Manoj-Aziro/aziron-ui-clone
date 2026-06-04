@@ -98,7 +98,7 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 // Helper function to extract reasoning from thinking event content
-function extractReasoning(content) {
+export function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
     return content;
   }
@@ -131,7 +131,7 @@ function extractReasoning(content) {
 
 // Helper function to group important streaming events by user message and event type
 // Group events by their association with a user message and event type
-function groupImportantEvents(messages) {
+export function groupImportantEvents(messages) {
   const result = [];
   let currentUserMessageIndex = -1;
   const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }

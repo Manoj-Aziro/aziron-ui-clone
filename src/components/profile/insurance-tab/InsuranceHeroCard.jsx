@@ -1,75 +1,62 @@
-import { ChevronRight, MessageCircle, SendHorizontal } from 'lucide-react';
+import { useMemo } from 'react';
+import { ChevronRight, MessageCircle } from 'lucide-react';
 
+import PolicyAssistantChat from './PolicyAssistantChat';
 import {
   GLASS_BG,
   GLASS_BORDER,
   INSURANCE_HERO_GRADIENT,
   INSURANCE_TAGS,
-  POLICY_ASSISTANT_PROMPTS,
 } from '@/constants/profile.constants';
 
-function InsuranceAssistantView({ policyName }) {
+function InsuranceAssistantView({ policyAgentId, onBack }) {
+  const agent = useMemo(
+    () => ({
+      id: policyAgentId,
+      name: 'Policy Assistant',
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-6',
+      isFlow: false,
+      quick_prompts: [],
+      is_preview: false,
+    }),
+    [policyAgentId]
+  );
+
   return (
-    <>
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <div
-            className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5"
-            style={{
-              borderColor: GLASS_BORDER,
-              background: GLASS_BG,
-            }}
-          >
-            <span className="flex size-4 items-center justify-center rounded-full bg-primary/80">
-              <MessageCircle className="size-2.5 text-white" />
-            </span>
-            <span className="text-xs font-semibold text-white">Policy Assistant</span>
-          </div>
-          <span className="text-xs text-white/80">Powered by Aziron AI</span>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div
+          className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5"
+          style={{
+            borderColor: GLASS_BORDER,
+            background: GLASS_BG,
+          }}
+        >
+          <span className="flex size-4 items-center justify-center rounded-full bg-primary/80">
+            <MessageCircle className="size-2.5 text-white" />
+          </span>
+          <span className="text-xs font-semibold text-white">Policy Assistant</span>
         </div>
-
-        <div className="rounded-2xl bg-primary/25 p-3">
-          <p className="text-sm leading-6 text-white">
-            Hi there! I&apos;m your Policy Assistant. Ask me anything about your {policyName}{' '}
-            coverage, premiums, dependents, or the enrollment process.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          {POLICY_ASSISTANT_PROMPTS.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="w-fit rounded-full border px-3 py-1.5 text-left text-xs text-white transition-colors hover:bg-white/20"
-              style={{
-                borderColor: GLASS_BORDER,
-                background: 'rgba(255,255,255,0.12)',
-              }}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="rounded-full border px-3 py-1 text-xs font-semibold text-white/90 transition-colors hover:bg-white/20"
+          style={{
+            borderColor: GLASS_BORDER,
+            background: GLASS_BG,
+          }}
+        >
+          Back
+        </button>
       </div>
 
-      <div
-        className="inline-flex w-full items-center gap-2 rounded-2xl border px-3 py-2"
-        style={{
-          borderColor: GLASS_BORDER,
-          background: GLASS_BG,
-        }}
-      >
-        <input
-          type="text"
-          readOnly
-          value="Ask about your policy..."
-          className="w-full bg-transparent text-sm text-white/80 outline-none placeholder:text-white/70"
-        />
-        <span className="flex size-6 items-center justify-center rounded-full bg-white/10">
-          <SendHorizontal className="size-3 text-white/80" />
-        </span>
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/20 bg-white/10 backdrop-blur-sm">
+        <div className="absolute inset-0">
+          <PolicyAssistantChat agent={agent} />
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -148,6 +135,7 @@ export default function InsuranceHeroCard({
   showPolicyAssistant,
   setShowPolicyAssistant,
   policyName,
+  policyAgentId,
 }) {
   return (
     <div
@@ -162,7 +150,10 @@ export default function InsuranceHeroCard({
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-4">
         {showPolicyAssistant ? (
-          <InsuranceAssistantView policyName={policyName} />
+          <InsuranceAssistantView
+            policyAgentId={policyAgentId}
+            onBack={() => setShowPolicyAssistant(false)}
+          />
         ) : (
           <InsuranceOverviewView
             onShowPolicyAssistant={() => setShowPolicyAssistant(true)}

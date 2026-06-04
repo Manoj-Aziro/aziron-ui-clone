@@ -91,6 +91,7 @@ export const API_ENDPOINTS = {
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    AGENT_CONFIG: '/api/v1/gmi/agent-config',
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',

@@ -221,8 +221,9 @@ export default function InsuranceDetailsCard({
           >
             <span>What if I miss the deadline?</span>
             <ChevronDown
-              className={`size-4 shrink-0 text-foreground/70 transition-transform ${showDeadlineInfo ? 'rotate-180' : ''
-                }`}
+              className={`size-4 shrink-0 text-foreground/70 transition-transform ${
+                showDeadlineInfo ? 'rotate-180' : ''
+              }`}
             />
           </button>
           <DeadlineInfo
