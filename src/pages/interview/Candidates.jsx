@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, Users } from 'lucide-react';
+import { Plus, Search, Loader2, Users, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -24,6 +24,8 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { apiErrorMessage } from './interviewErrors';
+import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
 
 function CandidateForm({ initial, onSave, onCancel, saving }) {
   const [form, setForm] = useState(
@@ -69,25 +71,33 @@ function CandidateForm({ initial, onSave, onCancel, saving }) {
 function Candidates() {
   const navigate = useNavigate();
   const [candidates, setCandidates] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [uploadingId, setUploadingId] = useState(null);
+  const cvInputRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
-        params: { page: 1, limit: 100 },
+        params: pageParams({ page, search, sortBy, sortDir }),
       });
-      setCandidates(res.data?.data || res.data || []);
-    } catch {
-      toast.error('Failed to load candidates');
+      const parsed = normalizePagedResponse(res.data);
+      setCandidates(parsed.rows);
+      setMeta(parsed.meta);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load candidates'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, search, sortBy, sortDir]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -112,29 +122,49 @@ function Candidates() {
       }
       setDialogOpen(false);
       load();
-    } catch {
-      toast.error('Failed to save candidate');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to save candidate'));
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this candidate?')) return;
+    if (!window.confirm('Delete this candidate?')) return;
     try {
       await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.CANDIDATE(id));
       toast.success('Deleted');
       load();
-    } catch {
-      toast.error('Failed to delete');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to delete'));
     }
   };
 
-  const filtered = candidates.filter(
-    (c) =>
-      c.name?.toLowerCase().includes(search.toLowerCase()) ||
-      c.email?.toLowerCase().includes(search.toLowerCase())
-  );
+  const chooseCV = (candidateId) => {
+    setUploadingId(candidateId);
+    cvInputRef.current?.click();
+  };
+
+  const handleCVUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !uploadingId) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.CANDIDATE_CV_UPLOAD(uploadingId), formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      toast.success('CV uploaded and parsed');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to upload CV'));
+    } finally {
+      setUploadingId(null);
+    }
+  };
 
   const formInitial = editTarget
     ? { ...editTarget, skills: Array.isArray(editTarget.skills) ? editTarget.skills.join(', ') : editTarget.skills || '' }
@@ -157,11 +187,36 @@ function Candidates() {
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search by name or email..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-9" placeholder="Search by name or email..." value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
         </div>
+        <SortSelect
+          value={sortBy}
+          onChange={(value) => { setPage(1); setSortBy(value); }}
+          options={[
+            { value: 'created_at', label: 'Newest' },
+            { value: 'name', label: 'Name' },
+            { value: 'email', label: 'Email' },
+            { value: 'location', label: 'Location' },
+          ]}
+        />
+        <SortSelect
+          value={sortDir}
+          onChange={(value) => { setPage(1); setSortDir(value); }}
+          options={[
+            { value: 'desc', label: 'Desc' },
+            { value: 'asc', label: 'Asc' },
+          ]}
+        />
       </div>
 
       <div className="rounded-lg border bg-card shadow-sm">
+        <input
+          ref={cvInputRef}
+          type="file"
+          accept=".txt,.pdf,.doc,.docx"
+          className="hidden"
+          onChange={handleCVUpload}
+        />
         <Table>
           <TableHeader>
             <TableRow>
@@ -181,14 +236,14 @@ function Candidates() {
                   ))}
                 </TableRow>
               ))
-            ) : filtered.length === 0 ? (
+            ) : candidates.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                   No candidates found.
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((c) => (
+              candidates.map((c) => (
                 <TableRow key={c.id} className="hover:bg-muted/40">
                   <TableCell className="font-medium cursor-pointer" onClick={() => navigate(`/interview/candidates/${c.id}`)}>{c.name}</TableCell>
                   <TableCell>{c.email}</TableCell>
@@ -200,6 +255,10 @@ function Candidates() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right space-x-2">
+                    <Button size="sm" variant="ghost" onClick={() => chooseCV(c.id)} disabled={uploadingId === c.id}>
+                      {uploadingId === c.id ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <UploadCloud className="mr-1 h-3 w-3" />}
+                      CV
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>Edit</Button>
                     <Button size="sm" variant="ghost" className="text-destructive" onClick={() => handleDelete(c.id)}>Delete</Button>
                   </TableCell>
@@ -208,6 +267,7 @@ function Candidates() {
             )}
           </TableBody>
         </Table>
+        <PaginationFooter meta={meta} onPageChange={setPage} label="candidates" />
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

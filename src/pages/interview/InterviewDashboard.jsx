@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase, Users, FileText, CalendarClock, ClipboardList, ArrowRight, Loader2 } from 'lucide-react';
+import {
+  Briefcase,
+  Users,
+  FileText,
+  CalendarClock,
+  ClipboardList,
+  ArrowRight,
+  Loader2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
 import { API_ENDPOINTS } from '@/constants';
 import { Button } from '@/components/ui/button';
+import { apiErrorMessage } from './interviewErrors';
 
 function StatCard({ icon: Icon, label, count, to, color }) {
   return (
@@ -29,6 +38,8 @@ function StatCard({ icon: Icon, label, count, to, color }) {
   );
 }
 
+const readCount = (response) => response.data?.total ?? response.data?.data?.length ?? 0;
+
 function InterviewDashboard() {
   const [stats, setStats] = useState({
     requisitions: null,
@@ -39,21 +50,50 @@ function InterviewDashboard() {
 
   useEffect(() => {
     const fetchStats = async () => {
-      try {
-        const [reqRes, candRes, appRes, sessRes] = await Promise.all([
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 1 } }),
-          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, { params: { page: 1, limit: 1 } }),
-        ]);
-        setStats({
-          requisitions: reqRes.data?.total ?? (reqRes.data?.data?.length ?? 0),
-          candidates: candRes.data?.total ?? (candRes.data?.data?.length ?? 0),
-          applications: appRes.data?.total ?? (appRes.data?.data?.length ?? 0),
-          sessions: sessRes.data?.total ?? (sessRes.data?.data?.length ?? 0),
-        });
-      } catch {
-        toast.error('Failed to load dashboard stats');
+      const requests = [
+        [
+          'requisitions',
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
+            params: { page: 1, limit: 1 },
+          }),
+        ],
+        [
+          'candidates',
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
+            params: { page: 1, limit: 1 },
+          }),
+        ],
+        [
+          'applications',
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+            params: { page: 1, limit: 1 },
+          }),
+        ],
+        [
+          'sessions',
+          interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, {
+            params: { page: 1, limit: 1 },
+          }),
+        ],
+      ];
+      const results = await Promise.allSettled(requests.map(([, request]) => request));
+      const nextStats = {};
+      let firstError = null;
+
+      results.forEach((result, index) => {
+        const [key] = requests[index];
+        if (result.status === 'fulfilled') {
+          nextStats[key] = readCount(result.value);
+          return;
+        }
+        nextStats[key] = '-';
+        firstError = firstError || result.reason;
+      });
+
+      setStats(nextStats);
+
+      if (firstError) {
+        toast.error(apiErrorMessage(firstError, 'Failed to load some dashboard stats'));
       }
     };
     fetchStats();
@@ -105,16 +145,24 @@ function InterviewDashboard() {
         <h2 className="font-semibold text-lg">Quick Actions</h2>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" asChild>
-            <Link to="/interview/requisitions"><Briefcase className="mr-2 h-4 w-4" /> View Requisitions</Link>
+            <Link to="/interview/requisitions">
+              <Briefcase className="mr-2 h-4 w-4" /> View Requisitions
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/candidates"><Users className="mr-2 h-4 w-4" /> View Candidates</Link>
+            <Link to="/interview/candidates">
+              <Users className="mr-2 h-4 w-4" /> View Candidates
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/applications"><FileText className="mr-2 h-4 w-4" /> View Applications</Link>
+            <Link to="/interview/applications">
+              <FileText className="mr-2 h-4 w-4" /> View Applications
+            </Link>
           </Button>
           <Button variant="outline" asChild>
-            <Link to="/interview/sessions"><CalendarClock className="mr-2 h-4 w-4" /> View Sessions</Link>
+            <Link to="/interview/sessions">
+              <CalendarClock className="mr-2 h-4 w-4" /> View Sessions
+            </Link>
           </Button>
         </div>
       </article>

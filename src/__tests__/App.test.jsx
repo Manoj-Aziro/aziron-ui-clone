@@ -7,14 +7,16 @@ const authState = vi.hoisted(() => ({
   user: null,
   isFinance: false,
   isStakeholder: false,
+  isInterview: false,
   dashboardThrows: false,
-  recoverFromChunkLoadError: vi.fn(),
+  recoverFromChunkLoadError: vi.fn(() => Promise.resolve(false)),
 }));
 
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ isAuthenticated: authState.isAuthenticated, user: authState.user }),
   isFinanceUser: () => authState.isFinance,
   isStakeholdersUser: () => authState.isStakeholder,
+  isInterviewAdminUser: () => authState.isInterview,
 }));
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
@@ -110,6 +112,32 @@ vi.mock('@/pages/invoice/Payments', () => ({ default: () => <div>PaymentsPage</d
 vi.mock('@/pages/invoice/AdvancePayments', () => ({
   default: () => <div>AdvancePaymentsPage</div>,
 }));
+vi.mock('@/pages/interview/InterviewDashboard', () => ({
+  default: () => <div>InterviewDashboardPage</div>,
+}));
+vi.mock('@/pages/interview/Requisitions', () => ({ default: () => <div>RequisitionsPage</div> }));
+vi.mock('@/pages/interview/RequisitionDetail', () => ({
+  default: () => <div>RequisitionDetailPage</div>,
+}));
+vi.mock('@/pages/interview/Candidates', () => ({ default: () => <div>CandidatesPage</div> }));
+vi.mock('@/pages/interview/CandidateDetail', () => ({
+  default: () => <div>CandidateDetailPage</div>,
+}));
+vi.mock('@/pages/interview/Applications', () => ({ default: () => <div>ApplicationsPage</div> }));
+vi.mock('@/pages/interview/ApplicationDetail', () => ({
+  default: () => <div>ApplicationDetailPage</div>,
+}));
+vi.mock('@/pages/interview/Sessions', () => ({ default: () => <div>SessionsPage</div> }));
+vi.mock('@/pages/interview/SessionDetail', () => ({
+  default: () => <div>SessionDetailPage</div>,
+}));
+vi.mock('@/pages/interview/Scorecards', () => ({ default: () => <div>ScorecardsPage</div> }));
+vi.mock('@/pages/interview/ScorecardDetail', () => ({
+  default: () => <div>ScorecardDetailPage</div>,
+}));
+vi.mock('@/pages/interview/InterviewSettings', () => ({
+  default: () => <div>InterviewSettingsPage</div>,
+}));
 
 import App from '@/App';
 
@@ -124,8 +152,10 @@ describe('App routing and guards', () => {
     authState.user = null;
     authState.isFinance = false;
     authState.isStakeholder = false;
+    authState.isInterview = false;
     authState.dashboardThrows = false;
     authState.recoverFromChunkLoadError.mockReset();
+    authState.recoverFromChunkLoadError.mockResolvedValue(false);
     vi.unstubAllEnvs();
   });
 
@@ -261,6 +291,35 @@ describe('App routing and guards', () => {
 
     renderAt('/invoices/list');
     expect(await screen.findByText('InvoiceListPage')).toBeInTheDocument();
+  });
+
+  it('blocks Talent Assurance routes for users without TA access', async () => {
+    authState.isAuthenticated = true;
+
+    renderAt('/interview/dashboard');
+    expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/interview', 'RequisitionsPage'],
+    ['/interview/dashboard', 'InterviewDashboardPage'],
+    ['/interview/requisitions', 'RequisitionsPage'],
+    ['/interview/requisitions/req-1', 'RequisitionDetailPage'],
+    ['/interview/candidates', 'CandidatesPage'],
+    ['/interview/candidates/cand-1', 'CandidateDetailPage'],
+    ['/interview/applications', 'ApplicationsPage'],
+    ['/interview/applications/app-1', 'ApplicationDetailPage'],
+    ['/interview/sessions', 'SessionsPage'],
+    ['/interview/sessions/sess-1', 'SessionDetailPage'],
+    ['/interview/scorecards', 'ScorecardsPage'],
+    ['/interview/scorecards/eval-1', 'ScorecardDetailPage'],
+    ['/interview/settings', 'InterviewSettingsPage'],
+  ])('allows Talent Assurance access to %s', async (path, expectedPage) => {
+    authState.isAuthenticated = true;
+    authState.isInterview = true;
+
+    renderAt(path);
+    expect(await screen.findByText(expectedPage)).toBeInTheDocument();
   });
 
   it('uses global error boundary and invokes chunk-load recovery callback', async () => {

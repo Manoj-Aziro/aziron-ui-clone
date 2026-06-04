@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, Loader2, CalendarClock, Play, CheckCircle, XCircle } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { Plus, Search, Loader2, CalendarClock, Play, CheckCircle, XCircle, UploadCloud, ClipboardCheck, Video, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
@@ -24,13 +25,21 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
+import { apiErrorMessage } from './interviewErrors';
+import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
 
 const STATUS_COLORS = {
   scheduled: 'bg-blue-100 text-blue-800',
   in_progress: 'bg-yellow-100 text-yellow-800',
   completed: 'bg-green-100 text-green-800',
   cancelled: 'bg-red-100 text-red-700',
+};
+
+const CONSENT_COLORS = {
+  granted: 'bg-green-100 text-green-800',
+  denied: 'bg-red-100 text-red-700',
+  revoked: 'bg-red-100 text-red-700',
+  pending: 'bg-amber-100 text-amber-800',
 };
 
 const INTERVIEW_TYPES = ['technical', 'behavioral', 'cultural_fit', 'system_design', 'hr'];
@@ -41,11 +50,15 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
     plan_id: '',
     interview_type: 'technical',
     scheduled_at: '',
+    duration_minutes: 60,
+    timezone: 'Asia/Kolkata',
+    organizer_email: '',
+    panelist_emails: '',
+    observer_emails: '',
     notes: '',
   });
   const set = (field, value) => setForm((f) => ({ ...f, [field]: value }));
 
-  const appMap = Object.fromEntries(applications.map((a) => [a.id, a]));
   const candidateMap = Object.fromEntries(candidates.map((c) => [c.id, c]));
   const reqMap = Object.fromEntries(requisitions.map((r) => [r.id, r]));
 
@@ -104,6 +117,32 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
             onChange={(e) => set('scheduled_at', e.target.value)}
           />
         </div>
+        <div className="space-y-1">
+          <Label>Duration (minutes)</Label>
+          <Input
+            type="number"
+            min="15"
+            step="15"
+            value={form.duration_minutes}
+            onChange={(e) => set('duration_minutes', e.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label>Timezone</Label>
+          <Input value={form.timezone} onChange={(e) => set('timezone', e.target.value)} />
+        </div>
+        <div className="space-y-1 col-span-2">
+          <Label>Organizer Email</Label>
+          <Input value={form.organizer_email} onChange={(e) => set('organizer_email', e.target.value)} placeholder="recruiter@example.com" />
+        </div>
+        <div className="space-y-1 col-span-2">
+          <Label>Panelist Emails</Label>
+          <Input value={form.panelist_emails} onChange={(e) => set('panelist_emails', e.target.value)} placeholder="panelist1@example.com, panelist2@example.com" />
+        </div>
+        <div className="space-y-1 col-span-2">
+          <Label>Observer Emails</Label>
+          <Input value={form.observer_emails} onChange={(e) => set('observer_emails', e.target.value)} placeholder="observer@example.com" />
+        </div>
       </div>
       <div className="space-y-1">
         <Label>Notes</Label>
@@ -130,6 +169,7 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
 
 function Sessions() {
   const [sessions, setSessions] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [applications, setApplications] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [requisitions, setRequisitions] = useState([]);
@@ -137,31 +177,40 @@ function Sessions() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sortBy, setSortBy] = useState('scheduled_at');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actioning, setActioning] = useState(null);
+  const [transcriptTarget, setTranscriptTarget] = useState(null);
+  const transcriptInputRef = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [sessRes, appRes, candRes, reqRes, planRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, { params: { page: 1, limit: 100 } }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, {
+          params: pageParams({ page, search, status: statusFilter, sortBy, sortDir }),
+        }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 200 } }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 200 } }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 200 } }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.PLANS, { params: { page: 1, limit: 200 } }),
       ]);
-      setSessions(sessRes.data?.data || sessRes.data || []);
+      const parsed = normalizePagedResponse(sessRes.data);
+      setSessions(parsed.rows);
+      setMeta(parsed.meta);
       setApplications(appRes.data?.data || appRes.data || []);
       setCandidates(candRes.data?.data || candRes.data || []);
       setRequisitions(reqRes.data?.data || reqRes.data || []);
       setPlans(planRes.data?.data || planRes.data || []);
-    } catch {
-      toast.error('Failed to load sessions');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load sessions'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, search, sortBy, sortDir, statusFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -175,14 +224,17 @@ function Sessions() {
       const payload = {
         ...form,
         plan_id: form.plan_id || undefined,
+        duration_minutes: Number(form.duration_minutes) || 60,
+        panelist_emails: form.panelist_emails,
+        observer_emails: form.observer_emails,
         scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : undefined,
       };
       await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSIONS, payload);
       toast.success('Session scheduled');
       setDialogOpen(false);
       load();
-    } catch {
-      toast.error('Failed to schedule session');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to schedule session'));
     } finally {
       setSaving(false);
     }
@@ -194,25 +246,85 @@ function Sessions() {
       await interviewApiClient.put(endpoint);
       toast.success(successMsg);
       load();
-    } catch {
-      toast.error('Action failed');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Action failed'));
     } finally {
       setActioning(null);
     }
   };
 
-  const filtered = sessions.filter((s) => {
-    const app = appMap[s.application_id];
-    const cand = app ? candidateMap[app.candidate_id] : null;
-    const req = app ? reqMap[app.requisition_id] : null;
-    const matchSearch =
-      !search ||
-      cand?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      req?.title?.toLowerCase().includes(search.toLowerCase()) ||
-      s.interview_type?.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = !statusFilter || s.status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+  const scheduleTeams = async (id) => {
+    const joinUrl = window.prompt('Paste a Teams join URL if already created, or leave blank to mark manual Teams setup.');
+    setActioning(id);
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id), { join_url: joinUrl || '' });
+      toast.success('Teams details updated');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update Teams details'));
+    } finally {
+      setActioning(null);
+    }
+  };
+
+  const captureConsent = async (id) => {
+    const notes = window.prompt('Consent notes or reference (optional):') || '';
+    setActioning(id);
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_CONSENT(id), {
+        consent_status: 'granted',
+        method: 'manual',
+        notes,
+      });
+      toast.success('Consent captured');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to capture consent'));
+    } finally {
+      setActioning(null);
+    }
+  };
+
+  const chooseTranscript = (sessionId) => {
+    setTranscriptTarget(sessionId);
+    transcriptInputRef.current?.click();
+  };
+
+  const handleTranscriptUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !transcriptTarget) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    setActioning(transcriptTarget);
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(transcriptTarget), formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      toast.success('Transcript uploaded');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to upload transcript'));
+    } finally {
+      setActioning(null);
+      setTranscriptTarget(null);
+    }
+  };
+
+  const generateScorecard = async (sessionId) => {
+    setActioning(sessionId);
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_GENERATE_EVALUATION(sessionId));
+      toast.success('Scorecard generated');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to generate scorecard. Upload a transcript first.'));
+    } finally {
+      setActioning(null);
+    }
+  };
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -231,21 +343,47 @@ function Sessions() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search candidate, role, type..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-9" placeholder="Search candidate, role, type..." value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((s) => (
             <option key={s} value={s}>{s.replace('_', ' ')}</option>
           ))}
         </select>
+        <SortSelect
+          value={sortBy}
+          onChange={(value) => { setPage(1); setSortBy(value); }}
+          options={[
+            { value: 'scheduled_at', label: 'Scheduled' },
+            { value: 'created_at', label: 'Created' },
+            { value: 'status', label: 'Status' },
+            { value: 'consent_status', label: 'Consent' },
+            { value: 'transcript_status', label: 'Transcript' },
+          ]}
+        />
+        <SortSelect
+          value={sortDir}
+          onChange={(value) => { setPage(1); setSortDir(value); }}
+          options={[
+            { value: 'desc', label: 'Desc' },
+            { value: 'asc', label: 'Asc' },
+          ]}
+        />
       </div>
 
       <div className="rounded-lg border bg-card shadow-sm">
+        <input
+          ref={transcriptInputRef}
+          type="file"
+          accept=".txt,.vtt,.srt,.md"
+          className="hidden"
+          onChange={handleTranscriptUpload}
+        />
         <Table>
           <TableHeader>
             <TableRow>
@@ -254,6 +392,7 @@ function Sessions() {
               <TableHead>Type</TableHead>
               <TableHead>Scheduled</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Consent</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -261,26 +400,30 @@ function Sessions() {
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((__, j) => (
+                  {Array.from({ length: 7 }).map((__, j) => (
                     <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                   ))}
                 </TableRow>
               ))
-            ) : filtered.length === 0 ? (
+            ) : sessions.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                   No sessions found.
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((s) => {
+              sessions.map((s) => {
                 const app = appMap[s.application_id];
                 const cand = app ? candidateMap[app.candidate_id] : null;
                 const req = app ? reqMap[app.requisition_id] : null;
                 const isActioning = actioning === s.id;
                 return (
                   <TableRow key={s.id} className="hover:bg-muted/40">
-                    <TableCell className="font-medium">{cand?.name || '—'}</TableCell>
+                    <TableCell className="font-medium">
+                      <Link className="hover:underline" to={`/interview/sessions/${s.id}`}>
+                        {cand?.name || '—'}
+                      </Link>
+                    </TableCell>
                     <TableCell>{req?.title || '—'}</TableCell>
                     <TableCell className="text-sm">{s.interview_type?.replace('_', ' ')}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
@@ -291,7 +434,15 @@ function Sessions() {
                         {s.status?.replace('_', ' ')}
                       </span>
                     </TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}>
+                        {s.consent_status?.replace('_', ' ') || 'pending'}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right space-x-1">
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={`/interview/sessions/${s.id}`}>View</Link>
+                      </Button>
                       {s.status === 'scheduled' && (
                         <Button
                           size="sm"
@@ -304,6 +455,42 @@ function Sessions() {
                           Start
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isActioning}
+                        onClick={() => scheduleTeams(s.id)}
+                      >
+                        <Video className="h-3 w-3 mr-1" />
+                        Teams
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isActioning || s.consent_status === 'granted'}
+                        onClick={() => captureConsent(s.id)}
+                      >
+                        <ShieldCheck className="h-3 w-3 mr-1" />
+                        Consent
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isActioning || s.consent_status !== 'granted'}
+                        onClick={() => chooseTranscript(s.id)}
+                      >
+                        <UploadCloud className="h-3 w-3 mr-1" />
+                        Transcript
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isActioning || s.consent_status !== 'granted' || s.transcript_status !== 'available'}
+                        onClick={() => generateScorecard(s.id)}
+                      >
+                        <ClipboardCheck className="h-3 w-3 mr-1" />
+                        Scorecard
+                      </Button>
                       {s.status === 'in_progress' && (
                         <Button
                           size="sm"
@@ -338,6 +525,7 @@ function Sessions() {
             )}
           </TableBody>
         </Table>
+        <PaginationFooter meta={meta} onPageChange={setPage} label="sessions" />
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

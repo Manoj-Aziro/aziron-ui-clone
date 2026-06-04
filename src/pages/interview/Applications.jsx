@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Search, Loader2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -23,15 +24,17 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { apiErrorMessage } from './interviewErrors';
+import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
 
 const STATUS_COLORS = {
-  applied: 'bg-blue-100 text-blue-800',
-  screening: 'bg-yellow-100 text-yellow-800',
-  interviewing: 'bg-purple-100 text-purple-800',
-  offer: 'bg-green-100 text-green-800',
-  hired: 'bg-emerald-100 text-emerald-800',
-  rejected: 'bg-red-100 text-red-800',
-  withdrawn: 'bg-gray-100 text-gray-600',
+  draft: 'bg-gray-100 text-gray-700',
+  ready_for_interview: 'bg-blue-100 text-blue-800',
+  scheduled: 'bg-purple-100 text-purple-800',
+  interviewed: 'bg-yellow-100 text-yellow-800',
+  scorecard_ready: 'bg-green-100 text-green-800',
+  reviewed: 'bg-emerald-100 text-emerald-800',
+  closed: 'bg-slate-100 text-slate-700',
 };
 
 function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving }) {
@@ -82,31 +85,40 @@ function ApplicationForm({ candidates, requisitions, onSave, onCancel, saving })
 
 function Applications() {
   const [applications, setApplications] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [candidates, setCandidates] = useState([]);
   const [requisitions, setRequisitions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [actioning, setActioning] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [appRes, candRes, reqRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 100 } }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+          params: pageParams({ page, search, status: statusFilter, sortBy, sortDir }),
+        }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 200 } }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 200 } }),
       ]);
-      setApplications(appRes.data?.data || appRes.data || []);
+      const parsed = normalizePagedResponse(appRes.data);
+      setApplications(parsed.rows);
+      setMeta(parsed.meta);
       setCandidates(candRes.data?.data || candRes.data || []);
       setRequisitions(reqRes.data?.data || reqRes.data || []);
-    } catch {
-      toast.error('Failed to load applications');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load applications'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, search, sortBy, sortDir, statusFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -120,8 +132,8 @@ function Applications() {
       toast.success('Application submitted');
       setDialogOpen(false);
       load();
-    } catch {
-      toast.error('Failed to submit application');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to submit application'));
     } finally {
       setSaving(false);
     }
@@ -132,21 +144,37 @@ function Applications() {
       await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.APPLICATION(id), { status });
       toast.success('Status updated');
       load();
-    } catch {
-      toast.error('Failed to update status');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update status'));
     }
   };
 
-  const filtered = applications.filter((a) => {
-    const cand = candidateMap[a.candidate_id];
-    const req = requisitionMap[a.requisition_id];
-    const matchSearch =
-      !search ||
-      cand?.name?.toLowerCase().includes(search.toLowerCase()) ||
-      req?.title?.toLowerCase().includes(search.toLowerCase());
-    const matchStatus = !statusFilter || a.status === statusFilter;
-    return matchSearch && matchStatus;
-  });
+  const runPrecheck = async (id) => {
+    setActioning(`precheck:${id}`);
+    try {
+      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.APPLICATION_PRECHECK(id));
+      const score = res.data?.score ?? res.data?.precheck_score;
+      toast.success(score != null ? `Precheck score: ${score}` : 'Precheck refreshed');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to run precheck'));
+    } finally {
+      setActioning(null);
+    }
+  };
+
+  const generatePlan = async (id) => {
+    setActioning(`plan:${id}`);
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.APPLICATION_GENERATE_PLAN(id));
+      toast.success('Interview plan generated');
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to generate interview plan'));
+    } finally {
+      setActioning(null);
+    }
+  };
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -165,18 +193,37 @@ function Applications() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search by candidate or role..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input className="pl-9" placeholder="Search by candidate or role..." value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
+        <SortSelect
+          value={sortBy}
+          onChange={(value) => { setPage(1); setSortBy(value); }}
+          options={[
+            { value: 'created_at', label: 'Newest' },
+            { value: 'candidate', label: 'Candidate' },
+            { value: 'requisition', label: 'Role' },
+            { value: 'precheck_score', label: 'Precheck' },
+            { value: 'status', label: 'Status' },
+          ]}
+        />
+        <SortSelect
+          value={sortDir}
+          onChange={(value) => { setPage(1); setSortDir(value); }}
+          options={[
+            { value: 'desc', label: 'Desc' },
+            { value: 'asc', label: 'Asc' },
+          ]}
+        />
       </div>
 
       <div className="rounded-lg border bg-card shadow-sm">
@@ -187,31 +234,36 @@ function Applications() {
               <TableHead>Requisition</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Applied</TableHead>
-              <TableHead className="text-right">Update Status</TableHead>
+              <TableHead>Precheck</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 5 }).map((__, j) => (
+                  {Array.from({ length: 6 }).map((__, j) => (
                     <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                   ))}
                 </TableRow>
               ))
-            ) : filtered.length === 0 ? (
+            ) : applications.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                   No applications found.
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((app) => {
+              applications.map((app) => {
                 const cand = candidateMap[app.candidate_id];
                 const req = requisitionMap[app.requisition_id];
                 return (
                   <TableRow key={app.id} className="hover:bg-muted/40">
-                    <TableCell className="font-medium">{cand?.name || app.candidate_id}</TableCell>
+                    <TableCell className="font-medium">
+                      <Link className="hover:underline" to={`/interview/applications/${app.id}`}>
+                        {cand?.name || app.candidate_id}
+                      </Link>
+                    </TableCell>
                     <TableCell>{req?.title || app.requisition_id}</TableCell>
                     <TableCell>
                       <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[app.status] || 'bg-gray-100 text-gray-600'}`}>
@@ -221,7 +273,29 @@ function Applications() {
                     <TableCell className="text-sm text-muted-foreground">
                       {app.created_at ? new Date(app.created_at).toLocaleDateString() : '—'}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell>{app.precheck_score ?? '—'}</TableCell>
+                    <TableCell className="text-right space-x-1">
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={`/interview/applications/${app.id}`}>View</Link>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actioning === `precheck:${app.id}`}
+                        onClick={() => runPrecheck(app.id)}
+                      >
+                        {actioning === `precheck:${app.id}` && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                        Precheck
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actioning === `plan:${app.id}`}
+                        onClick={() => generatePlan(app.id)}
+                      >
+                        {actioning === `plan:${app.id}` && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                        Plan
+                      </Button>
                       <select
                         className="h-8 rounded-md border border-input bg-transparent px-2 py-0 text-xs"
                         value={app.status}
@@ -238,6 +312,7 @@ function Applications() {
             )}
           </TableBody>
         </Table>
+        <PaginationFooter meta={meta} onPageChange={setPage} label="applications" />
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

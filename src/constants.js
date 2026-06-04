@@ -198,29 +198,55 @@ export const API_ENDPOINTS = {
   },
   INTERVIEW: {
     // Requisitions
-    REQUISITIONS: '/api/v1/requisitions',
-    REQUISITION: (id) => `/api/v1/requisitions/${id}`,
+    REQUISITIONS: '/api/v1/ta/requisitions',
+    REQUISITION: (id) => `/api/v1/ta/requisitions/${id}`,
+    REQUISITION_JD_UPLOAD: (id) => `/api/v1/ta/requisitions/${id}/jd-upload`,
+    REQUISITION_EXTRACT: (id) => `/api/v1/ta/requisitions/${id}/extract`,
     // Candidates
-    CANDIDATES: '/api/v1/candidates',
-    CANDIDATE: (id) => `/api/v1/candidates/${id}`,
+    CANDIDATES: '/api/v1/ta/candidates',
+    CANDIDATE: (id) => `/api/v1/ta/candidates/${id}`,
+    CANDIDATE_CV_UPLOAD: (id) => `/api/v1/ta/candidates/${id}/cv-upload`,
+    CANDIDATE_EXTRACT: (id) => `/api/v1/ta/candidates/${id}/extract`,
+    CANDIDATE_CLAIMS: (id) => `/api/v1/ta/candidates/${id}/claims`,
     // Applications
-    APPLICATIONS: '/api/v1/applications',
-    APPLICATION: (id) => `/api/v1/applications/${id}`,
+    APPLICATIONS: '/api/v1/ta/applications',
+    APPLICATION: (id) => `/api/v1/ta/applications/${id}`,
+    APPLICATION_PRECHECK: (id) => `/api/v1/ta/applications/${id}/precheck`,
+    APPLICATION_FOCUS_AREAS: (id) => `/api/v1/ta/applications/${id}/focus-areas`,
+    APPLICATION_GENERATE_PLAN: (id) => `/api/v1/ta/applications/${id}/plans/generate`,
     // Interview Plans
-    PLANS: '/api/v1/plans',
-    PLAN: (id) => `/api/v1/plans/${id}`,
+    PLANS: '/api/v1/ta/plans',
+    PLAN: (id) => `/api/v1/ta/plans/${id}`,
+    PLAN_APPROVE: (id) => `/api/v1/ta/plans/${id}/approve`,
     // Interview Sessions
-    SESSIONS: '/api/v1/sessions',
-    SESSION: (id) => `/api/v1/sessions/${id}`,
-    SESSION_START: (id) => `/api/v1/sessions/${id}/start`,
-    SESSION_COMPLETE: (id) => `/api/v1/sessions/${id}/complete`,
-    SESSION_CANCEL: (id) => `/api/v1/sessions/${id}/cancel`,
+    SESSIONS: '/api/v1/ta/sessions',
+    SESSION: (id) => `/api/v1/ta/sessions/${id}`,
+    SESSION_START: (id) => `/api/v1/ta/sessions/${id}/start`,
+    SESSION_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/complete`,
+    SESSION_CANCEL: (id) => `/api/v1/ta/sessions/${id}/cancel`,
+    SESSION_SCHEDULE_TEAMS: (id) => `/api/v1/ta/sessions/${id}/schedule-teams`,
+    SESSION_CONSENT: (id) => `/api/v1/ta/sessions/${id}/consent`,
+    SESSION_TRANSCRIPT_UPLOAD: (id) => `/api/v1/ta/sessions/${id}/transcript-upload`,
+    SESSION_TRANSCRIPT_FETCH: (id) => `/api/v1/ta/sessions/${id}/transcript-fetch`,
+    SESSION_GENERATE_EVALUATION: (id) => `/api/v1/ta/sessions/${id}/evaluations/generate`,
     // Evaluations
-    EVALUATIONS: '/api/v1/evaluations',
-    EVALUATION: (id) => `/api/v1/evaluations/${id}`,
+    EVALUATIONS: '/api/v1/ta/evaluations',
+    EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,
+    EVALUATION_REVIEW: (id) => `/api/v1/ta/evaluations/${id}/review`,
+    EVALUATION_FINALIZE: (id) => `/api/v1/ta/evaluations/${id}/finalize`,
     // Decisions
-    DECISIONS: '/api/v1/decisions',
-    DECISION: (id) => `/api/v1/decisions/${id}`,
+    DECISIONS: '/api/v1/ta/decisions',
+    DECISION: (id) => `/api/v1/ta/decisions/${id}`,
+    DASHBOARD: '/api/v1/ta/dashboard',
+    AUDIT: '/api/v1/ta/audit',
+    SETTINGS: '/api/v1/ta/settings',
+    RETENTION_POLICY: '/api/v1/ta/retention/policy',
+    RETENTION_PURGE: '/api/v1/ta/retention/purge',
+    ATS_CONNECTORS: '/api/v1/ta/ats/connectors',
+    ATS_CONNECTOR: (provider) => `/api/v1/ta/ats/connectors/${encodeURIComponent(provider)}`,
+    ATS_VALIDATE: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/validate`,
+    ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
+    EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
   },
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
@@ -541,7 +567,7 @@ export const VS_CODE_REDIRECT_DELAY_MS = 800;
 export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
 export const THEME_STORAGE_KEY = 'aziron-ui-theme';
 
-export const ENV_VALUE = 'dev';
+export const ENV_VALUE = 'prod';
 
 export const DISABLE_FEATURES = [
   'api-keys',

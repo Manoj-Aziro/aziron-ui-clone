@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,10 +14,10 @@ import {
   Vault,
   Bot,
   BookText,
-  Database,
   User,
   Store,
   Shield,
+  RadioTower,
 } from 'lucide-react';
 
 import {
@@ -54,6 +54,7 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isPulseUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -61,6 +62,7 @@ import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
+import apiClient from '@/lib/apiClient';
 
 const DEFAULT_DATA = {
   teams: [
@@ -114,6 +116,13 @@ const DEFAULT_DATA = {
           icon: Code2,
           description: 'Launch your development environment with VS Code',
           featureKey: 'workspace',
+        },
+        {
+          title: 'Pulse',
+          url: '/pulse',
+          icon: RadioTower,
+          description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+          pulseOnly: true,
         },
         {
           title: 'Knowledge Hub',
@@ -231,6 +240,7 @@ const DEFAULT_DATA = {
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [registeredApps, setRegisteredApps] = useState([]);
   const authUser = useAuthUser();
   const fallbackUser = data?.user ?? DEFAULT_DATA.user;
   const user = authUser ?? fallbackUser;
@@ -242,6 +252,34 @@ export function SidebarLeft({ data, ...props }) {
   const canAccessInvoiceManagement = isFinance || isStakeholder;
   const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
+  const pulseApp = registeredApps.find(
+    (app) =>
+      app?.status === 'active' &&
+      (app?.slug === 'pulse-service' ||
+        app?.slug === 'aziron-pulse' ||
+        app?.route_prefix === '/pulse')
+  );
+  const canAccessPulse =
+    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+
+  useEffect(() => {
+    let mounted = true;
+
+    apiClient
+      .get('/api/v1/apps')
+      .then((response) => {
+        if (!mounted) return;
+        setRegisteredApps(Array.isArray(response.data?.data) ? response.data.data : []);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setRegisteredApps([]);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Disable features only in production; enable all in other modes
   const disabledFeatures = isProd ? DISABLE_FEATURES : [];
@@ -351,6 +389,18 @@ export function SidebarLeft({ data, ...props }) {
             url: '/vaults',
             icon: Vault,
           },
+          {
+            title: 'Pulse',
+            url: '/pulse',
+            icon: RadioTower,
+            description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+            pulseOnly: true,
+            items: [
+              { title: 'Dashboard', url: '/pulse' },
+              { title: 'Code Search', url: '/pulse/code-search' },
+              { title: 'Settings', url: '/pulse/settings' },
+            ],
+          },
           // {
           //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
           //   url: '/connectors',
@@ -422,41 +472,56 @@ export function SidebarLeft({ data, ...props }) {
           },
         ],
       },
-      // {
-      //   label: 'TALENT ACQUISITION',
-      //   interviewAccessOnly: true,
-      //   items: [
-      //     {
-      //       title: 'Interview Management',
-      //       url: '/interview/requisitions',
-      //       icon: BookText,
-      //       description: 'Manage requisitions, candidates, and interview sessions',
-      //       interviewAccessOnly: true,
-      //       items: [
-      //         {
-      //           title: 'Requisitions',
-      //           url: '/interview/requisitions',
-      //           interviewAccessOnly: true,
-      //         },
-      //         {
-      //           title: 'Candidates',
-      //           url: '/interview/candidates',
-      //           interviewAccessOnly: true,
-      //         },
-      //         {
-      //           title: 'Applications',
-      //           url: '/interview/applications',
-      //           interviewAccessOnly: true,
-      //         },
-      //         {
-      //           title: 'Sessions',
-      //           url: '/interview/sessions',
-      //           interviewAccessOnly: true,
-      //         },
-      //       ],
-      //     },
-      //   ],
-      // },
+      {
+        label: 'TALENT ACQUISITION',
+        interviewAccessOnly: true,
+        items: [
+          {
+            title: 'Talent Assurance',
+            url: '/interview/dashboard',
+            icon: BookText,
+            description: 'Validate CV claims against JDs with interview evidence and scorecards',
+            interviewAccessOnly: true,
+            items: [
+              {
+                title: 'Dashboard',
+                url: '/interview/dashboard',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Requisitions',
+                url: '/interview/requisitions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Candidates',
+                url: '/interview/candidates',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Applications',
+                url: '/interview/applications',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Sessions',
+                url: '/interview/sessions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Scorecards',
+                url: '/interview/scorecards',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Settings',
+                url: '/interview/settings',
+                interviewAccessOnly: true,
+              },
+            ],
+          },
+        ],
+      },
       {
         label: t('navigation:sidebar.groups.support', 'SUPPORT'),
         items: [
@@ -559,6 +624,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
+    if (entry.pulseOnly) return canAccessPulse;
     return true;
   };
 
