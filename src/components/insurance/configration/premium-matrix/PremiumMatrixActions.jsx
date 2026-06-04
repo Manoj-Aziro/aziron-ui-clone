@@ -1,19 +1,6 @@
 import { Upload, Plus } from 'lucide-react';
-import EditSaveActions from './EditSaveActions';
 
-export default function PremiumMatrixActions({
-  editing,
-  dirty,
-  savedFlash,
-  addBandMode,
-  saveDisabled,
-  onEdit,
-  onCancel,
-  onSave,
-  onImport,
-  onManageCoverages,
-  onAddBand,
-}) {
+export default function PremiumMatrixActions({ addBandMode, onImport, onAddBand }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <>
