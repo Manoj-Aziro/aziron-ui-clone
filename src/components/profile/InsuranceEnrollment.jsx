@@ -650,6 +650,7 @@ export default function InsuranceEnrollment({
                   selfSummaryRows={selfSummaryRows}
                   totalPremium={selectedEnrollment?.total_premium}
                   selectedCoverageAmount={selectedCoverageAmount}
+                  policyName={policyName}
                 />
               </div>
 
