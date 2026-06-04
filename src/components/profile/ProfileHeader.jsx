@@ -27,10 +27,10 @@ export default function ProfileHeader({
         <div className="relative flex h-full w-full items-end px-6 pb-5 sm:px-8 lg:px-10">
           <div className="min-w-0 pl-28 text-white sm:pl-32">
             <h1 className="text-xl font-bold leading-tight">
-              {loading ? <Skeleton className="h-5 w-36 bg-white/20" /> : userTitle}
+              {loading ? <Skeleton className="h-5 w-36 bg-white/20" /> : displayName}
             </h1>
             <p className="mt-0.5 text-sm font-semibold text-white/85">
-              {loading ? <Skeleton className="h-4 w-32 bg-white/20" /> : displayName}
+              {loading ? <Skeleton className="h-4 w-32 bg-white/20" /> : userTitle}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-3">
               <span className="flex items-center gap-1 text-xs text-white/65">

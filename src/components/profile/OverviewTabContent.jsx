@@ -5,13 +5,11 @@ import {
   Building2,
   Calendar,
   CreditCard,
-  Hash,
   Mail,
   MapPin,
   Phone,
   User,
   Users,
-  Zap,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -21,25 +19,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TabsContent } from '@/components/ui/tabs';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useKekaEmployee } from '@/hooks/useKekaEmployee';
-import {
-  fetchGmiUserDetails,
-  fetchProfileActivity,
-  fetchProfileOverview,
-} from '@/services/userService';
+import { fetchProfileActivity } from '@/services/userService';
 import { getInitials } from '@/utils/profile.utils';
 
 // ---------------------------------------------------------------------------
 // Fallback / mock data - replaced by real API response once backend is ready
 // ---------------------------------------------------------------------------
-const MOCK_REPORTING = {
-  reports_to: { name: 'David Chen', title: 'VP of Product' },
-  direct_reports: [
-    { id: '1', name: 'Aiden Park', title: 'UX Designer' },
-    { id: '2', name: 'Priya Mehta', title: 'Visual Designer' },
-    { id: '3', name: 'Lucas Nair', title: 'Design Engineer' },
-  ],
-};
-
 const MOCK_OVERVIEW = {
   full_name: 'Admin',
   mobile: '+91 98765 43210',
@@ -54,24 +39,6 @@ const MOCK_OVERVIEW = {
   employee_type: 'Full-time',
   cost_center: 'CC-4420',
 };
-
-const MOCK_ACTIVITY = [
-  {
-    id: '1',
-    actor_name: 'Jacqueline Steve',
-    timestamp: 'Today at 05:16 PM',
-    description: 'We have changed 2 attributes on 05:16PM',
-    detail:
-      'In an awareness campaign, it is vital for people to begin put 2 and 2 together and begin to recognize your cause. Too much or too little spacing, as in the example below, can make things unpleasant for the reader.',
-  },
-  {
-    id: '2',
-    actor_name: 'Megan Elmore',
-    timestamp: 'Today at 04:45 PM',
-    description: 'Updated profile information',
-    detail: null,
-  },
-];
 
 // ---------------------------------------------------------------------------
 // Helper: deterministic avatar colour from name
@@ -88,49 +55,6 @@ const AVATAR_COLORS = [
 function avatarColor(name = '') {
   const idx = name.charCodeAt(0) % AVATAR_COLORS.length;
   return AVATAR_COLORS[idx];
-}
-
-function nonEmpty(value) {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    return trimmed ? trimmed : undefined;
-  }
-
-  return value;
-}
-
-function formatDateValue(value) {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return nonEmpty(value);
-  }
-
-  return parsed.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function mapGmiUserDetailsToOverview(gmi = {}) {
-  const firstName = nonEmpty(gmi.first_name);
-  const lastName = nonEmpty(gmi.last_name);
-  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
-
-  return {
-    full_name: nonEmpty(fullName),
-    mobile: nonEmpty(gmi.phone_number),
-    email: nonEmpty(gmi.email),
-    location: nonEmpty(gmi.location),
-    joining_date: formatDateValue(gmi.joining_date),
-    employee_id: nonEmpty(gmi.user_id),
-    department: nonEmpty(gmi.department),
-    role: nonEmpty(gmi.designation) || nonEmpty(gmi.role),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -221,26 +145,24 @@ export default function OverviewTabContent() {
   const authUser = useAuthUser();
 
   const [activity, setActivity] = useState([]);
-  const [reporting, setReporting] = useState(null);
 
   // Cache Keka API response with react-query
   const userId = authUser?.id || authUser?.user_id;
-  const { data: overview, isLoading: loading } = useKekaEmployee('aramachandran@aziro.com');
+  const userEmail = authUser?.email || authUser?.user_email || authUser?.preferred_username;
+  const { data: overview, isLoading: loading } = useKekaEmployee(userEmail);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadActivity() {
       try {
-        const userId = authUser?.id || authUser?.user_id;
         const act = await fetchProfileActivity(userId).catch(() => []);
         if (!cancelled) {
           setActivity(Array.isArray(act) ? act : (act?.results ?? []));
         }
       } catch {
         if (!cancelled) {
-          setActivity(MOCK_ACTIVITY);
-          setReporting(MOCK_REPORTING);
+          setActivity([]);
         }
       }
     }
@@ -249,7 +171,7 @@ export default function OverviewTabContent() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id, authUser?.user_id]);
+  }, [userId]);
 
   // Derive display values: prefer API data, fall back to authUser fields, then mock
   const info = {
@@ -272,10 +194,9 @@ export default function OverviewTabContent() {
     cost_center: overview?.cost_center ?? authUser?.cost_center ?? MOCK_OVERVIEW.cost_center,
   };
 
-  const reportingData = overview?.reports_to
-    ? { reports_to: overview.reports_to, direct_reports: MOCK_REPORTING.direct_reports }
-    : (reporting ?? MOCK_REPORTING);
-  const activityItems = activity.length > 0 ? activity : MOCK_ACTIVITY;
+  const reportingData = overview?.reports_to ? { reports_to: overview.reports_to } : null;
+  const activityItems = activity;
+  const showRecentActivity = activityItems.length > 0;
 
   return (
     <TabsContent value="overview" className="mt-0">
@@ -344,21 +265,11 @@ export default function OverviewTabContent() {
                       </div>
                     </div>
                   ) : (
-                    reportingData.reports_to && <ReportPersonRow person={reportingData.reports_to} />
+                    reportingData?.reports_to && (
+                      <ReportPersonRow person={reportingData.reports_to} />
+                    )
                   )}
                 </div>
-                {false && (
-                  <div>
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">
-                      Direct reports ({reportingData.direct_reports.length})
-                    </p>
-                    <div className="space-y-2">
-                      {reportingData.direct_reports.map((person) => (
-                        <ReportPersonRow key={person.id ?? person.name} person={person} />
-                      ))}
-                    </div>
-                  </div>
-                )}
               </CardContent>
             </Card>
           </div>
@@ -409,7 +320,7 @@ export default function OverviewTabContent() {
             </Card>
 
             {/* RECENT ACTIVITY card */}
-            {false && (
+            {showRecentActivity && (
               <Card className="bg-card">
                 <CardHeader className="pb-3 pt-4">
                   <CardTitle className="text-sm font-semibold text-foreground">
