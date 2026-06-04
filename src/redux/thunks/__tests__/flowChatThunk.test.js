@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   getFlowGenerationErrorDetails: vi.fn(() => null),
   buildAwaitingApprovalState: vi.fn(() => ({ awaiting: true })),
   recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
-  upsertFlowProgressEvent: vi.fn((payload) => ({ type: 'upsertFlowProgressEvent', payload })),
+  upsertFlowProgressEvent: vi.fn((payload) => ({
+    type: 'flowChat/upsertFlowProgressEvent',
+    payload,
+  })),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({

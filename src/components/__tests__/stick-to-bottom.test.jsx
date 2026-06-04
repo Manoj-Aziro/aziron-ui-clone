@@ -87,6 +87,33 @@ describe('StickToBottom', () => {
     expect(screen.getByText('Third')).toBeInTheDocument();
   });
 
+  it('keeps auto scrolling when the mouse enters while already at the bottom', () => {
+    const initialMessages = [{ id: 'm1', role: 'assistant', content: 'First' }];
+    const { rerender } = render(<ChatScroller messages={initialMessages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 400,
+      scrollHeight: 600,
+      clientHeight: 200,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    fireEvent.mouseEnter(container);
+
+    rerender(
+      <ChatScroller
+        messages={[...initialMessages, { id: 'm2', role: 'assistant', content: 'Second' }]}
+      />
+    );
+
+    expect(sentinel.scrollIntoView).toHaveBeenCalledWith({
+      block: 'end',
+      behavior: 'smooth',
+    });
+  });
+
   it('does not auto scroll when the first click expands content above the bottom', () => {
     const messages = [{ id: 'm1', role: 'assistant', content: 'First' }];
     render(<ChatScroller messages={messages} />);

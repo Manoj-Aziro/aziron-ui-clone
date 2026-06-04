@@ -71,8 +71,9 @@ function Content({ children, className, status: _status, messages, ...props }) {
   );
 
   const handleMouseEnter = useCallback(() => {
-    hoverPausedRef.current = true;
-    setIsAtBottom(getIsAtBottom());
+    const atBottom = getIsAtBottom();
+    hoverPausedRef.current = !atBottom;
+    setIsAtBottom(atBottom);
   }, [setIsAtBottom]);
 
   const handleMouseLeave = useCallback(() => {
