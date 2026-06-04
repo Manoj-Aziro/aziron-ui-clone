@@ -81,6 +81,18 @@ function Content({ children, className, status: _status, messages, ...props }) {
     setIsAtBottom(atBottom);
   }, [setIsAtBottom]);
 
+  const handlePointerDown = useCallback(() => {
+    const atBottom = getIsAtBottom();
+    hoverPausedRef.current = !atBottom;
+    setIsAtBottom(atBottom);
+  }, [setIsAtBottom]);
+
+  const handleScroll = useCallback(() => {
+    const atBottom = getIsAtBottom();
+    hoverPausedRef.current = !atBottom;
+    setIsAtBottom(atBottom);
+  }, [setIsAtBottom]);
+
   useEffect(() => {
     getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
     setIsAtBottom(true);
@@ -129,6 +141,8 @@ function Content({ children, className, status: _status, messages, ...props }) {
       className={cn(className, 'h-full w-full overflow-y-auto')}
       id={CONTAINER_ID}
       onWheel={handleWheelChange}
+      onScroll={handleScroll}
+      onPointerDown={handlePointerDown}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >

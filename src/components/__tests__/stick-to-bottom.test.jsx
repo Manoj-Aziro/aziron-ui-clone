@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StickToBottom from '../stick-to-bottom';
@@ -25,9 +25,13 @@ function ChatScroller({ messages }) {
 }
 
 describe('StickToBottom', () => {
+  let resizeObserverCallback;
+
   beforeEach(() => {
+    resizeObserverCallback = null;
     Element.prototype.scrollIntoView = vi.fn();
-    global.ResizeObserver = vi.fn(function () {
+    global.ResizeObserver = vi.fn(function (callback) {
+      resizeObserverCallback = callback;
       this.observe = vi.fn();
       this.disconnect = vi.fn();
     });
@@ -81,5 +85,27 @@ describe('StickToBottom', () => {
       behavior: 'smooth',
     });
     expect(screen.getByText('Third')).toBeInTheDocument();
+  });
+
+  it('does not auto scroll when the first click expands content above the bottom', () => {
+    const messages = [{ id: 'm1', role: 'assistant', content: 'First' }];
+    render(<ChatScroller messages={messages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 120,
+      scrollHeight: 700,
+      clientHeight: 220,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    fireEvent.pointerDown(container);
+
+    act(() => {
+      resizeObserverCallback?.([{ contentRect: { height: 900 } }]);
+    });
+
+    expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
   });
 });

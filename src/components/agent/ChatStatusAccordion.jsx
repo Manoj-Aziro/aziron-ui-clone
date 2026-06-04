@@ -34,7 +34,11 @@ import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 /* ── Smooth text component ────────────────────────────────────────────────── */
 function SmoothText({ content, isStreaming }) {
   const revealedContent = useSmoothReveal(content, isStreaming);
-  return <p className="text-xs text-muted-foreground leading-5 italic">{revealedContent}</p>;
+  return (
+    <p className="text-xs leading-5 text-foreground/80 dark:text-foreground/75 italic">
+      {revealedContent}
+    </p>
+  );
 }
 
 /* ── Shared keyframes — identical to reference ─────────────────────────────── */
@@ -448,12 +452,13 @@ function StepContent({
           components={STREAMDOWN_COMPONENTS}
           shikiTheme={shikiTheme}
           className="prose prose-sm max-w-none dark:prose-invert text-sm leading-6
+            text-foreground/90 dark:text-foreground/85
             prose-headings:my-2 prose-headings:font-semibold prose-headings:leading-snug
             prose-h1:text-[15px] prose-h2:text-sm prose-h3:text-sm prose-h4:text-sm
-            prose-p:my-2 prose-p:text-sm prose-p:leading-6
-            prose-li:my-1 prose-li:text-sm prose-li:leading-6
+            prose-p:my-2 prose-p:text-sm prose-p:leading-6 prose-p:text-foreground/90 dark:prose-p:text-foreground/85
+            prose-li:my-1 prose-li:text-sm prose-li:leading-6 prose-li:text-foreground/85 dark:prose-li:text-foreground/80
             prose-ul:my-2 prose-ol:my-2
-            prose-strong:font-semibold
+            prose-strong:font-semibold prose-strong:text-foreground
             prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5"
         >
           {revealedContent}
@@ -463,7 +468,7 @@ function StepContent({
         <div className="flex justify-end">
           <button
             onClick={onCollapse}
-            className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+            className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors"
           >
             Show less
             <ChevronDown size={12} className="rotate-180" />
@@ -951,7 +956,7 @@ function FlowProgressBlock({
                   )}
 
                   {!isOpen && isNotificationStep && stepContent && (
-                    <p className="mt-1 max-w-full truncate text-xs leading-5 text-muted-foreground">
+                    <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
                       {stepContent}
                     </p>
                   )}
