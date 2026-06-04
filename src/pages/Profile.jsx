@@ -10,6 +10,7 @@ import ProfileTabsBar from '@/components/profile/ProfileTabsBar';
 import { Tabs } from '@/components/ui/tabs';
 import { useAuthUser } from '@/hooks/use-auth';
 import { usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
 import { getDisplayName, getInitials, getProfileMeta } from '@/utils/profile.utils';
 
 const PROFILE_TAB_VALUES = new Set(['overview', 'insurance']);
@@ -46,15 +47,24 @@ export default function Profile() {
   const hasEnrollmentId = Boolean(pendingEnrollmentId);
   const canAccessInsuranceTab = isPendingEnrollment || hasEnrollmentId;
 
+  const userId = authUser?.id || authUser?.user_id;
+  const { data: kekaData, isLoading: isKekaLoading } = useKekaEmployee('aramachandran@aziro.com');
+
   const insuranceViewMode = isPendingEnrollment
     ? 'enrollment'
     : hasEnrollmentId
       ? 'submitted'
       : 'overview';
 
-  const displayName = getDisplayName(authUser);
+  const displayName = kekaData?.full_name || getDisplayName(authUser);
   const initials = getInitials(displayName);
-  const { userTitle, userLocation, userDepartment, avatarUrl } = getProfileMeta(authUser);
+  const { userTitle, userLocation, userDepartment, avatarUrl: fallbackAvatarUrl } =
+    getProfileMeta(authUser);
+
+  const avatarUrl = kekaData?.image || fallbackAvatarUrl;
+  const profileTitle = kekaData?.role || userTitle;
+  const profileLocation = kekaData?.location || userLocation;
+  const profileDepartment = kekaData?.department || userDepartment;
 
   const handleSettingsClick = () => {
     navigate('/settings');
@@ -113,11 +123,12 @@ export default function Profile() {
       <ProfileHeader
         isInsurance={isInsurance}
         displayName={displayName}
-        userTitle={userTitle}
-        userLocation={userLocation}
-        userDepartment={userDepartment}
+        userTitle={profileTitle}
+        userLocation={profileLocation}
+        userDepartment={profileDepartment}
         avatarUrl={avatarUrl}
         initials={initials}
+        loading={isKekaLoading}
       />
 
       <ProfileTabsBar

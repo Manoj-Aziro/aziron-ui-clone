@@ -225,6 +225,9 @@ export const API_ENDPOINTS = {
   FILES: {
     EXTRACT_TEXT: '/api/v1/files/extract',
   },
+  KEKA: {
+    EMPLOYEES: '/api/v1/keka/employees',
+  },
 };
 
 const CURRENCY_METADATA = {
@@ -526,8 +529,8 @@ export const EVENT_CONFIG = {
 };
 
 export const PROFILE_TABS = [
-  { value: 'account', label: 'Account', icon: User },
   { value: 'appearance', label: 'Appearance', icon: Palette },
+  // { value: 'account', label: 'Account', icon: User },
   { value: 'notification', label: 'Notifications', icon: Bell },
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
