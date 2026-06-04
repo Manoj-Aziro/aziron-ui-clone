@@ -368,6 +368,8 @@ export function AgentChatSidebar({
   const flowBuilderCtx = useFlowBuilderContext();
   const _reduxSelectedNode = useAppSelector(selectSelectedNode);
   const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedFlowContextRef = useRef(resolvedFlowContext);
+  resolvedFlowContextRef.current = resolvedFlowContext;
   const resolvedSelectedNode =
     selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
   const resolvedCurrentExecutingNode =
@@ -1055,9 +1057,9 @@ export function AgentChatSidebar({
     (nodeId) => {
       const normalizedNodeId = String(nodeId || '').trim();
       if (!normalizedNodeId) return;
-      resolvedFlowContext?.onChatNodeInspect?.(normalizedNodeId);
+      resolvedFlowContextRef.current?.onChatNodeInspect?.(normalizedNodeId);
     },
-    [resolvedFlowContext]
+    [] // stable — reads latest context via ref
   );
 
   if (!activeConversationAgent) {

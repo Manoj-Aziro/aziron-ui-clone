@@ -340,8 +340,8 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
     ? [...steps.map((s) => ({ ...s, kind: 'comment' })), { id: '__pondering__', kind: 'pondering' }]
     : steps.map((s) => ({ ...s, kind: 'comment' }));
 
-  // Stagger entrance: 150 ms first item, 300 ms each subsequent — mirrors reference
-  const [visibleCount, setVisibleCount] = useState(0);
+  // Stagger entrance only when actively streaming; otherwise show all rows immediately
+  const [visibleCount, setVisibleCount] = useState(() => rows.length);
   useEffect(() => {
     if (visibleCount >= rows.length) return;
     const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 300);
@@ -544,8 +544,9 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const rowRefs = useRef({});
   const pendingScrollRef = useRef(null);
 
-  // Stagger entrance — identical cadence to ReasoningBlock
-  const [visibleCount, setVisibleCount] = useState(0);
+  // Stagger entrance only when actively streaming; otherwise show all steps immediately
+  const [visibleCount, setVisibleCount] = useState(() => steps.length);
+
   useEffect(() => {
     if (visibleCount >= steps.length) return;
     const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 300);
@@ -782,7 +783,8 @@ function FlowProgressBlock({
     userOpenIds: new Set(),
     hasUserInteracted: false,
   }));
-  const [visibleCount, setVisibleCount] = useState(0);
+  // Stagger entrance only when actively streaming; otherwise show all steps immediately
+  const [visibleCount, setVisibleCount] = useState(() => steps.length);
 
   useEffect(() => {
     if (visibleCount >= steps.length) return;

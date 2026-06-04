@@ -203,23 +203,13 @@ export function useFlowNodeSync({
         const currentlyHighlighted = Boolean(node.data?.chatHighlightedFromChat);
 
         if (currentlyHighlighted === shouldHighlight) {
-          // If activating, also ensure selected is set
-          if (shouldHighlight && !node.selected) {
-            hasChanges = true;
-            return { ...node, selected: true, data: { ...node.data, chatHighlightedFromChat: true } };
-          }
           return node;
         }
 
         hasChanges = true;
-        // When clearing, only remove chatHighlightedFromChat — do not force deselect
-        if (!shouldHighlight) {
-          return { ...node, data: { ...node.data, chatHighlightedFromChat: false } };
-        }
         return {
           ...node,
-          selected: true,
-          data: { ...node.data, chatHighlightedFromChat: true },
+          data: { ...node.data, chatHighlightedFromChat: shouldHighlight },
         };
       });
 

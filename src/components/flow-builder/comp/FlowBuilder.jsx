@@ -231,26 +231,40 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode, chatInspectedNodeId });
 
-  const handleChatNodeInspect = useCallback((nodeId) => {
-    const normalizedNodeId = String(nodeId || '').trim();
-    if (!normalizedNodeId) return;
+  const handleChatNodeInspect = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
 
-    setChatInspectedNodeId(normalizedNodeId);
+      setChatInspectedNodeId(normalizedNodeId);
 
-    const inspectedNode = reactFlowInstance?.getNodes().find((node) => String(node.id) === normalizedNodeId);
-    if (inspectedNode) {
-      setSelectedNode(inspectedNode);
-    }
+      // Explicitly clear all selections and select only the inspected node
+      // so ReactFlow's internal selection state stays in sync
+      setNodes((nds) =>
+        nds.map((node) => ({
+          ...node,
+          selected: String(node.id) === normalizedNodeId,
+        }))
+      );
 
-    if (chatInspectTimeoutRef.current) {
-      window.clearTimeout(chatInspectTimeoutRef.current);
-    }
+      const inspectedNode = reactFlowInstance
+        ?.getNodes()
+        .find((node) => String(node.id) === normalizedNodeId);
+      if (inspectedNode) {
+        setSelectedNode(inspectedNode);
+      }
 
-    chatInspectTimeoutRef.current = window.setTimeout(() => {
-      setChatInspectedNodeId(null);
-      chatInspectTimeoutRef.current = null;
-    }, 4500);
-  }, [reactFlowInstance, setSelectedNode]);
+      if (chatInspectTimeoutRef.current) {
+        window.clearTimeout(chatInspectTimeoutRef.current);
+      }
+
+      chatInspectTimeoutRef.current = window.setTimeout(() => {
+        setChatInspectedNodeId(null);
+        chatInspectTimeoutRef.current = null;
+      }, 4500);
+    },
+    [reactFlowInstance, setNodes, setSelectedNode]
+  );
 
   useEffect(
     () => () => {
@@ -513,7 +527,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     canEnterEditMode,
   });
 
-  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
+  // ── Flow overview → Redux (includes live nodes/execution; does NOT trigger chat re-renders) ──
   useEffect(() => {
     const flowOverview = {
       id: flowId,
@@ -528,10 +542,21 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       visibility: loadedFlowRawRef.current?.visibility,
       success: loadedFlowRawRef.current?.success,
     };
-
-    // Persist serializable overview to Redux so any component can consume it
     dispatch(setFlowOverview(flowOverview));
+  }, [
+    dispatch,
+    executionHistory,
+    flowId,
+    flowMetadata,
+    isExecuting,
+    nodes,
+    selectedVersion,
+    loadedFlowRawRef,
+  ]);
 
+  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
+  // Intentionally excludes `nodes` to avoid re-rendering chat on every node status change.
+  useEffect(() => {
     if (typeof onFlowContextChange !== 'function') return;
     onFlowContextChange({
       currentExecutingNode,
@@ -542,25 +567,17 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       selectedNode,
       isFlowHydrationLoading,
       flowVariables: Array.isArray(flowMetadata.variables) ? flowMetadata.variables : [],
-      flow: flowOverview,
     });
   }, [
     currentExecutingNode,
-    dispatch,
-    executionHistory,
-    flowId,
-    flowMetadata,
+    flowMetadata.variables,
     handleUpdateFlowVariables,
     handleSubmitFlowVariables,
     handleChatNodeInspect,
     handleUpdateNode,
-    isExecuting,
     isFlowHydrationLoading,
-    nodes,
     onFlowContextChange,
     selectedNode,
-    selectedVersion,
-    loadedFlowRawRef,
   ]);
 
   // ── Auto-scroll execution sidebar ─────────────────────────────────────────
@@ -578,23 +595,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     return (
       <div className="flow-builder-shell">
         <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
-          <section className="flow-builder__workspace">
-            {/* execution strip skeleton */}
-            <div className="flow-builder__execution-strip">
-              <Skeleton className="h-3 w-[50%] bg-secondary" />
-            </div>
-
+          <section className="flow-builder__workspace h-[100%]">
             {/* canvas */}
             <div className="flex h-[100%]">
               <Skeleton className="h-full w-full m-0 p-0 bg-secondary rounded-none" />
-            </div>
-            <div className="flex h-8 items-center gap-2 border-t border-border px-4">
-              <Skeleton className="h-3 w-7 bg-secondary" />
-              <Skeleton className="h-3 w-7 bg-secondary" />
-              <Skeleton className="h-3 w-12 bg-secondary" />
-
-              <Skeleton className="h-3 w-14 bg-secondary" />
-              {/* <div className="mt-1 h-[2px] w-14 bg-transparent" /> */}
             </div>
           </section>
         </div>
