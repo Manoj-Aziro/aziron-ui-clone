@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
+import { Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,7 +15,14 @@ import { useAuthUser } from '@/hooks/use-auth';
 import { FlowAccessBadge } from './FlowBadges';
 import { getTimeAgo } from '../utils';
 
-export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
+export function FlowCard({
+  flow,
+  onOpenFlow,
+  onEditFlow,
+  onDeleteFlow,
+  onPublishFlow,
+  onUnpublishFlow,
+}) {
   const { t } = useTranslation('flows');
   const authUser = useAuthUser();
 
@@ -24,6 +31,9 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
   const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
   const canEdit = isOwner && Boolean(onEditFlow);
   const canDelete = isOwner && Boolean(onDeleteFlow);
+  const isPublic = flow?.visibility === 'public';
+  const canPublish = isOwner && !isPublic && Boolean(onPublishFlow);
+  const canUnpublish = isOwner && isPublic && Boolean(onUnpublishFlow);
 
   const rawVersion = flow.version ? String(flow.version) : '';
 
@@ -122,7 +132,37 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
                     className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                   >
                     <Pencil className="size-3.5 text-muted-foreground" />
-                    Edit flow
+                    {t('actions.editFlow', 'Edit flow')}
+                  </button>
+                )}
+
+                {canPublish && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpen(false);
+                      onPublishFlow?.(flow);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <Globe className="size-3.5 text-muted-foreground" />
+                    {t('actions.publishFlow', 'Publish')}
+                  </button>
+                )}
+
+                {canUnpublish && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpen(false);
+                      onUnpublishFlow?.(flow);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <Lock className="size-3.5 text-muted-foreground" />
+                    {t('actions.unpublishFlow', 'Unpublish')}
                   </button>
                 )}
 
@@ -139,7 +179,7 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onDeleteFlow }) {
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
                     >
                       <Trash2 className="size-3.5" />
-                      Delete
+                      {t('card.delete', 'Delete')}
                     </button>
                   </>
                 )}

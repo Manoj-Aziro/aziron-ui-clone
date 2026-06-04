@@ -32,6 +32,8 @@ export function FlowsListView({
   onEditFlow,
   onForkFlow,
   onDeleteFlow,
+  onPublishFlow,
+  onUnpublishFlow,
 }) {
   const { t } = useTranslation('flows');
   return (
@@ -188,6 +190,8 @@ export function FlowsListView({
               onEditFlow={onEditFlow}
               onForkFlow={onForkFlow}
               onDeleteFlow={onDeleteFlow}
+              onPublishFlow={onPublishFlow}
+              onUnpublishFlow={onUnpublishFlow}
             />
           ))}
         </div>
