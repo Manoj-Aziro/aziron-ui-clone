@@ -22,9 +22,12 @@ function formatMonthYear(value) {
 }
 
 export function getSubtitle({ filterMode, batch, fromDate, toDate, statusFilterLabel }) {
+  const dateLabel = batch?.batchMonth
+    ? formatMonthYear(batch.batchMonth)
+    : batch?.dateRange || '';
   const base =
     filterMode === 'batch'
-      ? `${batch?.label ?? 'Batch'} · ${formatMonthYear(batch?.batchMonth)}`
+      ? `${batch?.label ?? 'Batch'} · ${dateLabel}`
       : `${fromDate ?? ''} – ${toDate ?? ''}`;
   return statusFilterLabel ? `${base} · Filter: ${statusFilterLabel}` : base;
 }

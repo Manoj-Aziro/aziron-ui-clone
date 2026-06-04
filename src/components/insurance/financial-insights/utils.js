@@ -119,8 +119,11 @@ export function buildReportScope(
 
   if (reportId === 'batch') {
     if (filterMode === 'batch' && batch) {
+      const dateLabel = batch.batchMonth
+        ? formatMonthYear(batch.batchMonth)
+        : batch.dateRange || '';
       return {
-        subtitle: `${batch.label} · ${formatMonthYear(batch.batchMonth)}`,
+        subtitle: `${batch.label} · ${dateLabel}`,
         employees: filteredCount,
         filename: `insurance-${batch.label.toLowerCase().replace(/\s+/g, '-')}`,
       };

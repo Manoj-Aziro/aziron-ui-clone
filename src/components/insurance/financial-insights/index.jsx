@@ -12,27 +12,58 @@ import {
   buildLocationCostFromEmployees,
 } from './utils';
 import { fetchEmployees, fetchEmployeeDependents } from '../overview/api-employees';
+import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
 import { fetchBatchTrend, fetchLocationCost } from './api-financials';
 import { fetchBatchConfigs } from '../common/api-batches';
 
 export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate }) {
-  const {
-    data: employees,
-    isLoading: isLoadingEmployees,
-    isError: isErrorEmployees,
-    error: errorEmployees,
-    refetch: refetchEmployees,
-  } = useQuery({
-    queryKey: ['employees'],
-    queryFn: fetchEmployees,
-  });
-
+  // Shared batch configs (cached by React Query)
   const {
     data: batchConfigs,
     isLoading: isLoadingBatchConfigs,
   } = useQuery({
     queryKey: ['batch-configs'],
     queryFn: fetchBatchConfigs,
+    enabled: filterMode === 'batch',
+  });
+
+  const activeBatchConfig = useMemo(
+    () => batchConfigs?.find((b) => b.id === activeBatch) || null,
+    [batchConfigs, activeBatch]
+  );
+
+  // ── Data fetching ──
+  const {
+    data: batchSummaryRaw,
+    isLoading: isBatchSummaryLoading,
+    isError: isBatchSummaryError,
+    error: batchSummaryError,
+    refetch: refetchBatchSummary,
+  } = useQuery({
+    queryKey: ['batch-summary', activeBatch, activeBatchConfig?.batchMonth],
+    queryFn: () => fetchBatchSummary(activeBatch, activeBatchConfig?.batchMonth),
+    enabled: filterMode === 'batch' && !!activeBatchConfig,
+  });
+
+  const {
+    data: mockEmployees,
+    isLoading: isMockEmployeesLoading,
+    isError: isMockEmployeesError,
+    error: mockEmployeesError,
+    refetch: refetchMockEmployees,
+  } = useQuery({
+    queryKey: ['employees'],
+    queryFn: fetchEmployees,
+    enabled: filterMode === 'range',
+  });
+
+  const {
+    data: mockEmployeeDependents,
+    isLoading: isMockDependentsLoading,
+  } = useQuery({
+    queryKey: ['employee-dependents'],
+    queryFn: fetchEmployeeDependents,
+    enabled: filterMode === 'range',
   });
 
   const {
@@ -51,17 +82,24 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
     queryFn: fetchLocationCost,
   });
 
-  const {
-    data: employeeDependents,
-    isLoading: isLoadingDependents,
-  } = useQuery({
-    queryKey: ['employee-dependents'],
-    queryFn: fetchEmployeeDependents,
-  });
+  // ── Unified loading / error states ──
+  const isLoading =
+    filterMode === 'batch'
+      ? isBatchSummaryLoading || isLoadingBatchConfigs
+      : isMockEmployeesLoading || isMockDependentsLoading;
+  const isError = filterMode === 'batch' ? isBatchSummaryError : isMockEmployeesError;
+  const error = filterMode === 'batch' ? batchSummaryError : mockEmployeesError;
+  const refetch = filterMode === 'batch' ? refetchBatchSummary : refetchMockEmployees;
 
-  const isLoading = isLoadingEmployees || isLoadingBatchConfigs || isLoadingDependents;
-  const isError = isErrorEmployees;
-  const error = errorEmployees;
+  // ── Transform batch-summary when in batch mode ──
+  const batchSummary = useMemo(() => {
+    if (filterMode !== 'batch' || !batchSummaryRaw) return null;
+    return transformBatchSummary(batchSummaryRaw, activeBatchConfig);
+  }, [filterMode, batchSummaryRaw, activeBatchConfig]);
+
+  const employees = filterMode === 'batch' ? batchSummary?.employees : mockEmployees;
+  const employeeDependents =
+    filterMode === 'batch' ? batchSummary?.employeeDependents : mockEmployeeDependents;
 
   const filteredEmps = useMemo(
     () =>
@@ -86,13 +124,24 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
 
   const locationRows = locationData.length > 0 ? locationData : locationCostData ?? [];
 
+  // ── Financial stats ──
+  // In batch mode derive directly from the batch-summary API numbers so they
+  // stay consistent even when individual enrollment records have empty locations.
   const totalPremium =
-    filterMode === 'batch' && selectedBatch
-      ? selectedBatch.totalPremium
+    filterMode === 'batch' && batchSummary
+      ? batchSummary.rangePremium
       : filteredEmps.filter((e) => e.status === 'approved').reduce((s, e) => s + e.cost, 0);
 
-  const totalEmployees = locationRows.reduce((s, d) => s + d.employees, 0);
-  const totalEnrolled = locationRows.reduce((s, d) => s + d.enrolled, 0);
+  const totalEmployees =
+    filterMode === 'batch' && batchSummary
+      ? batchSummary.metrics.total
+      : locationRows.reduce((s, d) => s + d.employees, 0);
+
+  const totalEnrolled =
+    filterMode === 'batch' && batchSummary
+      ? batchSummary.metrics.completed
+      : locationRows.reduce((s, d) => s + d.enrolled, 0);
+
   const avgCostPerEmp = totalEnrolled > 0 ? Math.round(totalPremium / totalEnrolled) : 0;
   const utilizationPct = totalEmployees > 0 ? Math.round((totalEnrolled / totalEmployees) * 100) : 0;
 
@@ -128,7 +177,7 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
         </p>
         <button
           type="button"
-          onClick={() => refetchEmployees()}
+          onClick={() => refetch()}
           className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
         >
           Retry
@@ -156,7 +205,10 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
           subtitle={dependentTableSubtitle}
         />
 
-        <LocationCostTable rows={locationRows} showWarning={locationData.length === 0} />
+        <LocationCostTable
+          rows={locationRows}
+          showWarning={filterMode !== 'batch' && locationData.length === 0}
+        />
       </div>
 
       <ReportDownloadsPanel
