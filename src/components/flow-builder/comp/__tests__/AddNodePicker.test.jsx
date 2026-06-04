@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { AddNodePicker } from '../AddNodePicker';
 
-// ── Mocks ─────────────────────────────────────────────────────────────────────
+// -- Mocks --------------------------------------------------------------------
 vi.mock('@/lib/utils', () => ({
   cn: (...args) => args.filter(Boolean).join(' '),
 }));
@@ -24,15 +24,12 @@ vi.mock('lucide-react', () => {
   ];
   const mod = {};
   icons.forEach((name) => {
-    mod[name] = ({ size, ...props }) => {
-      const React = require('react');
-      return React.createElement('span', { 'data-testid': `icon-${name}`, ...props });
-    };
+    mod[name] = ({ size: _size, ...props }) => <span data-testid={`icon-${name}`} {...props} />;
   });
   return mod;
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 describe('AddNodePicker', () => {
   let onAdd, onClose;
@@ -66,7 +63,7 @@ describe('AddNodePicker', () => {
     expect(screen.getByText('API Call')).toBeInTheDocument();
   });
 
-  // ── Search ─────────────────────────────────────────────────────────────────
+  // -- Search ------------------------------------------------------------------
 
   it('filters nodes by search query matching label', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -104,7 +101,7 @@ describe('AddNodePicker', () => {
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
 
-  // ── Category navigation ────────────────────────────────────────────────────
+  // -- Category navigation -----------------------------------------------------
 
   it('clicking a category shows its nodes', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -132,7 +129,7 @@ describe('AddNodePicker', () => {
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
 
-  // ── Picking a node ─────────────────────────────────────────────────────────
+  // -- Picking a node ----------------------------------------------------------
 
   it('pick calls onAdd with mapped node type from NODE_LABEL_TO_TYPE_MAP', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -159,7 +156,7 @@ describe('AddNodePicker', () => {
     expect(onAdd).toHaveBeenCalledWith('delay', null);
   });
 
-  // ── Closing / backdrop ─────────────────────────────────────────────────────
+  // -- Closing / backdrop ------------------------------------------------------
 
   it('clicking backdrop calls onClose', () => {
     const { container } = render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -176,7 +173,7 @@ describe('AddNodePicker', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  // ── Keyboard shortcuts ─────────────────────────────────────────────────────
+  // -- Keyboard shortcuts ------------------------------------------------------
 
   it('Escape key calls onClose', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -200,7 +197,7 @@ describe('AddNodePicker', () => {
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
 
-  // ── X button behavior ──────────────────────────────────────────────────────
+  // -- X button behavior -------------------------------------------------------
 
   it('X button clears query when query is set', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
@@ -230,7 +227,7 @@ describe('AddNodePicker', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  // ── useEffect reset on open ────────────────────────────────────────────────
+  // -- useEffect reset on open -------------------------------------------------
 
   it('resets query and selectedCategory when isOpen becomes true', () => {
     const { rerender } = render(<AddNodePicker isOpen={false} onAdd={onAdd} onClose={onClose} />);

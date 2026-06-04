@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act, renderHook } from '@testing-library/rea
 import { FlowExecutionDock } from '../FlowExecutionDock';
 import { useFlowExecutionDock, FlowExecutionDockContext } from '../FlowExecutionDockContext';
 
-// ── Redux ─────────────────────────────────────────────────────────────────────
+// --Redux ---------------------------------------------------------------------
 let mockFlowExecution = null;
 vi.mock('@/hooks/useRedux', () => ({
   useAppSelector: (selector) =>
@@ -16,19 +16,19 @@ vi.mock('@/hooks/useRedux', () => ({
     }),
 }));
 
-// ── FlowBuilderContext ────────────────────────────────────────────────────────
+// -- FlowBuilderContext ---------------------------------------------------------------------
 let mockFlowId = 'flow-1';
 vi.mock('../../useFlowBuilderContext', () => ({
   useFlowBuilderContext: () => ({ flowId: mockFlowId }),
 }));
 
-// ── useFlowExecutionHistory ───────────────────────────────────────────────────
+// -- useFlowExecutionHistory ---------------------------------------------------------------------
 let mockHistoryHook = {};
 vi.mock('../../hooks/useFlowExecutionHistory', () => ({
   useFlowExecutionHistory: vi.fn(() => mockHistoryHook),
 }));
 
-// ── Child components ──────────────────────────────────────────────────────────
+// -- Child components ---------------------------------------------------------------------
 let capturedAccordionOnValueChange = null;
 vi.mock('@/components/ui/accordion', () => ({
   Accordion: ({ children, value, onValueChange }) => {
@@ -55,10 +55,8 @@ vi.mock('../ExecutionLogsPanel', () => ({
   ExecutionLogsPanel: () => <div data-testid="execution-logs-panel" />,
 }));
 
-// ── useFlowExecutionHistory import for assertions ─────────────────────────────
+// -- useFlowExecutionHistory import for assertions ------------------------------
 import { useFlowExecutionHistory } from '../../hooks/useFlowExecutionHistory';
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('FlowExecutionDock', () => {
   beforeEach(() => {
@@ -69,7 +67,7 @@ describe('FlowExecutionDock', () => {
     capturedAccordionOnValueChange = null;
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
+  // -- Rendering ---------------------------------------------------------------------
 
   it('renders DockHeader', () => {
     render(<FlowExecutionDock />);
@@ -103,7 +101,7 @@ describe('FlowExecutionDock', () => {
     expect(screen.getByTestId('execution-logs-panel')).toBeInTheDocument();
   });
 
-  // ── Accordion onValueChange ────────────────────────────────────────────────
+  // -- Accordion onValueChange ---------------------------------------------------------------------
 
   it('calls onOpenChange(true) when accordion opens to "execution-history"', () => {
     const onOpenChange = vi.fn();
@@ -132,7 +130,7 @@ describe('FlowExecutionDock', () => {
     }).not.toThrow();
   });
 
-  // ── fetchEnabled / latch logic ────────────────────────────────────────────
+  // -- fetchEnabled / latch logic ---------------------------------------------------------------------
 
   it('passes enabled=false to useFlowExecutionHistory when dock has never been opened', () => {
     render(<FlowExecutionDock open={false} />);
@@ -156,7 +154,7 @@ describe('FlowExecutionDock', () => {
     expect(lastCall.enabled).toBe(true);
   });
 
-  // ── flowId / flowExecution wiring ─────────────────────────────────────────
+  // -- flowId / flowExecution wiring ---------------------------------------------------------------------
 
   it('passes flowId and nodes to useFlowExecutionHistory', () => {
     const nodes = [{ id: 'n1' }];

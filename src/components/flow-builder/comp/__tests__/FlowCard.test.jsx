@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { FlowCard, MemoFlowCard } from '../FlowCard';
 
-// ── i18n ──────────────────────────────────────────────────────────────────────
+// -- i18n ---------------------------------------------------------------------
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key) => {
@@ -14,23 +14,23 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-// ── auth ──────────────────────────────────────────────────────────────────────
+// -- auth ---------------------------------------------------------------------
 let mockAuthUser = { id: 'user-1' };
 vi.mock('@/hooks/use-auth', () => ({
   useAuthUser: () => mockAuthUser,
 }));
 
-// ── utils ─────────────────────────────────────────────────────────────────────
+// -- utils --------------------------------------------------------------------
 vi.mock('../../utils', () => ({
   getTimeAgo: vi.fn((t) => `${t} ago`),
 }));
 
-// ── lib ───────────────────────────────────────────────────────────────────────
+// -- lib ----------------------------------------------------------------------
 vi.mock('@/lib/utils', () => ({
   cn: (...args) => args.filter(Boolean).join(' '),
 }));
 
-// ── UI primitives ─────────────────────────────────────────────────────────────
+// -- UI primitives ------------------------------------------------------------
 vi.mock('@/components/ui/card', () => ({
   Card: ({ children, onClick, onKeyDown, onMouseLeave, role, tabIndex }) => (
     <div
@@ -90,7 +90,7 @@ vi.mock('@tabler/icons-react', () => ({
   IconDotsVertical: () => <span data-testid="icon-dots" />,
 }));
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 const makeFlow = (overrides = {}) => ({
   id: 'f1',
@@ -118,7 +118,7 @@ describe('FlowCard', () => {
     capturedPopoverContentClick = null;
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
+  // -- Rendering ---------------------------------------------------------------
 
   it('renders flow name', () => {
     render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
@@ -140,7 +140,7 @@ describe('FlowCard', () => {
     expect(screen.getByTestId('card-description')).toHaveTextContent('No description');
   });
 
-  // ── Version label ──────────────────────────────────────────────────────────
+  // -- Version label -----------------------------------------------------------
 
   it('prefixes version with "v" when not already prefixed', () => {
     render(<FlowCard flow={makeFlow({ version: '2.0' })} onOpenFlow={onOpenFlow} />);
@@ -157,7 +157,7 @@ describe('FlowCard', () => {
     expect(screen.getByTestId('badge')).toHaveTextContent('v1.0.1');
   });
 
-  // ── Step count ─────────────────────────────────────────────────────────────
+  // -- Step count --------------------------------------------------------------
 
   it('shows step_count when finite', () => {
     render(<FlowCard flow={makeFlow({ step_count: 3 })} onOpenFlow={onOpenFlow} />);
@@ -186,7 +186,7 @@ describe('FlowCard', () => {
     expect(screen.getByText('0 steps')).toBeInTheDocument();
   });
 
-  // ── Runs ───────────────────────────────────────────────────────────────────
+  // -- Runs --------------------------------------------------------------------
 
   it('shows execution_count when finite', () => {
     render(<FlowCard flow={makeFlow({ execution_count: 7 })} onOpenFlow={onOpenFlow} />);
@@ -207,7 +207,7 @@ describe('FlowCard', () => {
     expect(screen.getByText('0 runs')).toBeInTheDocument();
   });
 
-  // ── Last run label ─────────────────────────────────────────────────────────
+  // -- Last run label ----------------------------------------------------------
 
   it('shows "Never" when no last execution', () => {
     render(<FlowCard flow={makeFlow({ last_execution: null })} onOpenFlow={onOpenFlow} />);
@@ -241,7 +241,7 @@ describe('FlowCard', () => {
     expect(screen.getByText('2024-03-01 ago')).toBeInTheDocument();
   });
 
-  // ── Card click / keyboard ──────────────────────────────────────────────────
+  // -- Card click / keyboard ---------------------------------------------------
 
   it('calls onOpenFlow when card is clicked', () => {
     render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
@@ -270,7 +270,7 @@ describe('FlowCard', () => {
     expect(onOpenFlow).not.toHaveBeenCalled();
   });
 
-  // ── PopoverContent stopPropagation ─────────────────────────────────────────
+  // -- PopoverContent stopPropagation ---------------------------------------------------
 
   it('PopoverContent click stops propagation', () => {
     render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onEditFlow={onEditFlow} />);
@@ -279,7 +279,7 @@ describe('FlowCard', () => {
     expect(mockEvent.stopPropagation).toHaveBeenCalled();
   });
 
-  // ── More options button ────────────────────────────────────────────────────
+  // -- More options button ---------------------------------------------------
 
   it('dots button click stops propagation and toggles popover', () => {
     render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
@@ -297,7 +297,7 @@ describe('FlowCard', () => {
     expect(screen.getByTestId('popover').dataset.open).toBe('false');
   });
 
-  // ── Owner / canEdit / canDelete ────────────────────────────────────────────
+  // -- Owner / canEdit / canDelete --------------------------------------------
 
   it('shows Edit and Delete buttons when user is owner and handlers are provided', () => {
     render(
@@ -379,7 +379,7 @@ describe('FlowCard', () => {
     expect(screen.getByText('Edit flow')).toBeInTheDocument();
   });
 
-  // ── Edit flow button ───────────────────────────────────────────────────────
+  // -- Edit flow button ---------------------------------------------------───────────
 
   it('calls onEditFlow when Edit flow button is clicked', () => {
     render(
@@ -395,7 +395,7 @@ describe('FlowCard', () => {
     expect(onOpenFlow).not.toHaveBeenCalled();
   });
 
-  // ── Delete flow button ─────────────────────────────────────────────────────
+  // -- Delete flow button ---------------------------------------------------─────────
 
   it('calls onDeleteFlow when Delete button is clicked', () => {
     render(
@@ -410,14 +410,14 @@ describe('FlowCard', () => {
     expect(onDeleteFlow).toHaveBeenCalledWith(makeFlow());
   });
 
-  // ── FlowAccessBadge ────────────────────────────────────────────────────────
+  // -- FlowAccessBadge ---------------------------------------------------────────────
 
   it('renders FlowAccessBadge with correct flow', () => {
     render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
     expect(screen.getByTestId('flow-access-badge').dataset.flowId).toBe('f1');
   });
 
-  // ── MemoFlowCard ───────────────────────────────────────────────────────────
+  // -- MemoFlowCard ---------------------------------------------------───────────────
 
   it('MemoFlowCard renders the same card', () => {
     render(<MemoFlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);

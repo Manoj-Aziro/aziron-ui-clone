@@ -1,17 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import {
-  FlowBuilderHeaderActions,
-  FlowBuilderBreadcrumbNode,
-} from '../FlowBuilderHeaderActions';
+import { FlowBuilderHeaderActions, FlowBuilderBreadcrumbNode } from '../FlowBuilderHeaderActions';
 
-// ── react-router-dom ──────────────────────────────────────────────────────────
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
 
-// ── react-i18next ─────────────────────────────────────────────────────────────
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, opts) => {
@@ -24,7 +19,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-// ── sonner ────────────────────────────────────────────────────────────────────
+// --- sonner ---
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
@@ -32,12 +27,10 @@ vi.mock('sonner', () => ({
   },
 }));
 
-// ── Redux ─────────────────────────────────────────────────────────────────────
 let mockPageMode = 'view';
 const mockDispatch = vi.fn();
 vi.mock('@/hooks/useRedux', () => ({
-  useAppSelector: (selector) =>
-    selector({ flowBuilder: { pageMode: mockPageMode } }),
+  useAppSelector: (selector) => selector({ flowBuilder: { pageMode: mockPageMode } }),
   useAppDispatch: () => mockDispatch,
 }));
 
@@ -46,19 +39,19 @@ vi.mock('@/redux/slices/flowBuilderSlice', () => ({
   setPageMode: vi.fn((mode) => ({ type: 'setPageMode', payload: mode })),
 }));
 
-// ── API service ───────────────────────────────────────────────────────────────
+// --- API service ---
 vi.mock('@/services/apiService', () => ({
   publishFlow: vi.fn(),
   unpublishFlow: vi.fn(),
   deleteFlow: vi.fn(),
 }));
 
-// ── normalizer ────────────────────────────────────────────────────────────────
+// --- normalizer ---
 vi.mock('../../normalizers', () => ({
   normalizeFlowStatusFromExecution: vi.fn((s) => s),
 }));
 
-// ── TopBar (Header) ───────────────────────────────────────────────────────────
+// --- TopBar (Header) ---
 let capturedTopBarProps = {};
 vi.mock('@/components/flow-builder/comp/Header', () => ({
   default: (props) => {
@@ -78,16 +71,10 @@ vi.mock('@/components/flow-builder/comp/Header', () => ({
         >
           Delete
         </button>
-        <button
-          data-testid="btn-set-page-mode"
-          onClick={() => props.onSetPageMode('edit')}
-        >
+        <button data-testid="btn-set-page-mode" onClick={() => props.onSetPageMode('edit')}>
           SetPageMode
         </button>
-        <button
-          data-testid="btn-set-page-mode-blocked"
-          onClick={() => props.onSetPageMode('edit')}
-        >
+        <button data-testid="btn-set-page-mode-blocked" onClick={() => props.onSetPageMode('edit')}>
           SetPageModeBlocked
         </button>
         <button
@@ -110,7 +97,7 @@ vi.mock('@/components/flow-builder/comp/Header', () => ({
   },
 }));
 
-// ── UI primitives ─────────────────────────────────────────────────────────────
+// --- UI primitives ---
 vi.mock('@/components/ui/skeleton', () => ({
   Skeleton: ({ className }) => <div data-testid="skeleton" className={className} />,
 }));
@@ -118,15 +105,23 @@ vi.mock('@/components/ui/input', () => ({
   Input: (props) => <input data-testid="flow-name-input" {...props} />,
 }));
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 const makeConfig = (overrides = {}) => ({
   flowId: 'flow-123',
   flowName: 'My Flow',
   flowVisibility: 'private',
   selectedVersion: 'v1',
   flowVersionLabel: null,
-  versions: [{ value: '1', label: 'v1', shortLabel: 'v1', createdAt: '2024-01-01', createdAtLabel: 'Jan 2024', id: 'ver-1', uuid: 'ver-1' }],
+  versions: [
+    {
+      value: '1',
+      label: 'v1',
+      shortLabel: 'v1',
+      createdAt: '2024-01-01',
+      createdAtLabel: 'Jan 2024',
+      id: 'ver-1',
+      uuid: 'ver-1',
+    },
+  ],
   flowExecutionStatus: null,
   isExecuting: false,
   isVersionLoading: false,
@@ -147,8 +142,6 @@ import { toast } from 'sonner';
 import { setPageMode } from '@/redux/slices/flowBuilderSlice';
 import * as normalizers from '../../normalizers';
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('FlowBuilderHeaderActions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -156,7 +149,7 @@ describe('FlowBuilderHeaderActions', () => {
     capturedTopBarProps = {};
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
+  // --- Rendering ---
 
   it('renders TopBar', () => {
     render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig()} />);
@@ -201,13 +194,11 @@ describe('FlowBuilderHeaderActions', () => {
   });
 
   it('sets versionHistory to [] when versions is not an array', () => {
-    render(
-      <FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ versions: null })} />
-    );
+    render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ versions: null })} />);
     expect(capturedTopBarProps.versionHistory).toEqual([]);
   });
 
-  // ── flowBadgeStatus ────────────────────────────────────────────────────────
+  // --- flowBadgeStatus ---
 
   it('flowBadgeStatus is "success" when normalizeFlowStatusFromExecution returns "completed"', () => {
     vi.mocked(normalizers.normalizeFlowStatusFromExecution).mockReturnValue('completed');
@@ -239,20 +230,16 @@ describe('FlowBuilderHeaderActions', () => {
     expect(capturedTopBarProps.flow.status).toBe('idle');
   });
 
-  // ── onRestoreVersion ───────────────────────────────────────────────────────
+  // -- onRestoreVersion --------------------------------------------------------
 
   it('onRestoreVersion calls onVersionChange with stringified value', () => {
     const onVersionChange = vi.fn();
-    render(
-      <FlowBuilderHeaderActions
-        flowHeaderConfig={makeConfig({ onVersionChange })}
-      />
-    );
+    render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ onVersionChange })} />);
     fireEvent.click(screen.getByTestId('btn-restore-version'));
     expect(onVersionChange).toHaveBeenCalledWith('2');
   });
 
-  // ── onSaveOverwrite ────────────────────────────────────────────────────────
+  // -- onSaveOverwrite ---------------------------------------------------------
 
   it('onSaveOverwrite calls onSubmit and returns true', () => {
     const onSubmit = vi.fn();
@@ -262,7 +249,7 @@ describe('FlowBuilderHeaderActions', () => {
     expect(result).toBe(true);
   });
 
-  // ── onCommitNewVersion ─────────────────────────────────────────────────────
+  // -- onCommitNewVersion ------------------------------------------------------
 
   it('onCommitNewVersion calls onSaveVersion and returns true', () => {
     const onSaveVersion = vi.fn();
@@ -274,15 +261,13 @@ describe('FlowBuilderHeaderActions', () => {
 
   it('onCommitNewVersion returns false when isSaveVersionDisabled is true', () => {
     render(
-      <FlowBuilderHeaderActions
-        flowHeaderConfig={makeConfig({ isSaveVersionDisabled: true })}
-      />
+      <FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ isSaveVersionDisabled: true })} />
     );
     const result = capturedTopBarProps.onCommitNewVersion();
     expect(result).toBe(false);
   });
 
-  // ── onSetPageMode ──────────────────────────────────────────────────────────
+  // -- onSetPageMode -----------------------------------------------------------
 
   it('onSetPageMode dispatches setPageMode when allowed', () => {
     render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ canEnterEditMode: true })} />);
@@ -291,16 +276,12 @@ describe('FlowBuilderHeaderActions', () => {
   });
 
   it('onSetPageMode does nothing when canEnterEditMode is false', () => {
-    render(
-      <FlowBuilderHeaderActions
-        flowHeaderConfig={makeConfig({ canEnterEditMode: false })}
-      />
-    );
+    render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ canEnterEditMode: false })} />);
     fireEvent.click(screen.getByTestId('btn-set-page-mode-blocked'));
     expect(mockDispatch).not.toHaveBeenCalled();
   });
 
-  // ── Toggle panel ───────────────────────────────────────────────────────────
+  // -- Toggle panel ------------------------------------------------------------
 
   it('onToggleRightPanel calls onToggleBuilderSidebar', () => {
     const onToggleBuilderSidebar = vi.fn();
@@ -314,7 +295,7 @@ describe('FlowBuilderHeaderActions', () => {
     expect(onToggleBuilderSidebar).toHaveBeenCalled();
   });
 
-  // ── handlePublishFlow ──────────────────────────────────────────────────────
+  // -- handlePublishFlow -------------------------------------------------------
 
   it('publish: calls publishFlow and shows success toast', async () => {
     vi.mocked(publishFlow).mockResolvedValue({});
@@ -368,7 +349,7 @@ describe('FlowBuilderHeaderActions', () => {
     expect(toast.error).toHaveBeenCalledWith('Server error');
   });
 
-  // ── handleUnpublishFlow ────────────────────────────────────────────────────
+  // -- handleUnpublishFlow -----------------------------------------------------
 
   it('unpublish: calls unpublishFlow and shows success toast', async () => {
     vi.mocked(unpublishFlow).mockResolvedValue({});
@@ -399,7 +380,7 @@ describe('FlowBuilderHeaderActions', () => {
     expect(toast.error).toHaveBeenCalledWith('Network timeout');
   });
 
-  // ── handleDeleteFlow ───────────────────────────────────────────────────────
+  // -- handleDeleteFlow --------------------------------------------------------
 
   it('delete: calls deleteFlow and navigates to /flows', async () => {
     vi.mocked(deleteFlow).mockResolvedValue({});
@@ -415,9 +396,7 @@ describe('FlowBuilderHeaderActions', () => {
   });
 
   it('delete: onDeleteFlow is undefined when flowId is absent', () => {
-    render(
-      <FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ flowId: null })} />
-    );
+    render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ flowId: null })} />);
     expect(capturedTopBarProps.onDeleteFlow).toBeUndefined();
   });
 
@@ -439,9 +418,7 @@ describe('FlowBuilderHeaderActions', () => {
 
   it('delete: uses defaultFlowName from translation when flowName is missing', async () => {
     vi.mocked(deleteFlow).mockResolvedValue({});
-    render(
-      <FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ flowName: '' })} />
-    );
+    render(<FlowBuilderHeaderActions flowHeaderConfig={makeConfig({ flowName: '' })} />);
 
     await act(async () => {
       fireEvent.click(screen.getByTestId('btn-delete'));
@@ -450,8 +427,6 @@ describe('FlowBuilderHeaderActions', () => {
     expect(toast.success).toHaveBeenCalledWith('Deleted Untitled Flow');
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('FlowBuilderBreadcrumbNode', () => {
   const makeBC = (overrides = {}) => ({
@@ -540,9 +515,7 @@ describe('FlowBuilderBreadcrumbNode', () => {
 
   it('calls onFlowNameEdit when button is clicked', () => {
     const onFlowNameEdit = vi.fn();
-    render(
-      <FlowBuilderBreadcrumbNode flowHeaderConfig={makeBC({ onFlowNameEdit })} />
-    );
+    render(<FlowBuilderBreadcrumbNode flowHeaderConfig={makeBC({ onFlowNameEdit })} />);
     fireEvent.click(screen.getByRole('button', { name: 'My Flow' }));
     expect(onFlowNameEdit).toHaveBeenCalled();
   });

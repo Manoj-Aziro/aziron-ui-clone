@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { BaseNode, AddableEdge, nodeTypes, edgeTypes } from '../FlowNodes';
 
-// ── @xyflow/react ─────────────────────────────────────────────────────────────
+// -- @xyflow/react ---------------------------------------------------------------------
 const mockUpdateNodeInternals = vi.fn();
 vi.mock('@xyflow/react', () => ({
   Handle: ({ type, id, position, className }) => (
@@ -16,7 +16,7 @@ vi.mock('@xyflow/react', () => ({
   useUpdateNodeInternals: () => mockUpdateNodeInternals,
 }));
 
-// ── @tabler/icons-react ───────────────────────────────────────────────────────
+// -- @tabler/icons-react ----------------------------------------
 vi.mock('@tabler/icons-react', () => ({
   IconBook2: () => <span data-testid="icon-book2" />,
   IconPlus: () => <span data-testid="icon-plus" />,
@@ -26,7 +26,6 @@ vi.mock('@tabler/icons-react', () => ({
   IconBrain: () => <span data-testid="icon-brain" />,
 }));
 
-// ── utils ─────────────────────────────────────────────────────────────────────
 vi.mock('@/lib/utils', () => ({
   cn: (...args) => args.filter(Boolean).join(' '),
 }));
@@ -39,19 +38,16 @@ vi.mock('../../utils', () => ({
   ICON_ACCENTS: ['#ff0000'],
 }));
 
-// ── node-library ──────────────────────────────────────────────────────────────
+// -- node-library ----------------------------------------
 vi.mock('../../node-library', () => ({
   NODE_LIBRARY_MAP: {
     api_call: { icon: () => <span data-testid="icon-api-call" />, category: 'Integration' },
   },
 }));
 
-// ── AgentIcon ─────────────────────────────────────────────────────────────────
 vi.mock('../../../agent-icon', () => ({
   AgentIcon: ({ avatar }) => <img data-testid="agent-icon" src={avatar} alt="agent" />,
 }));
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 const makeData = (overrides = {}) => ({
   label: 'My Node',
@@ -67,7 +63,7 @@ describe('BaseNode', () => {
     vi.clearAllMocks();
   });
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
+  // -- Rendering ----------------------------------------
 
   it('renders the node label', () => {
     render(<BaseNode id="n1" data={makeData({ label: 'Step 1' })} selected={false} />);
@@ -89,7 +85,7 @@ describe('BaseNode', () => {
     expect(container.firstChild.dataset.nodeType).toBe('api_call');
   });
 
-  // ── nodeTypeLabel ──────────────────────────────────────────────────────────
+  // -- nodeTypeLabel ----------------------------------------
 
   it('shows "AI Agent" type chip for agent nodeType', () => {
     render(<BaseNode id="n1" data={makeData({ nodeType: 'agent', agentName: 'Bot' })} />);
@@ -116,8 +112,6 @@ describe('BaseNode', () => {
     expect(screen.getByText('Flow')).toBeInTheDocument();
   });
 
-  // ── Status ─────────────────────────────────────────────────────────────────
-
   it('does not show status when status is "Idle"', () => {
     render(<BaseNode id="n1" data={makeData({ status: 'Idle' })} />);
     expect(screen.queryByText('Idle')).not.toBeInTheDocument();
@@ -134,7 +128,7 @@ describe('BaseNode', () => {
     expect(screen.getByText('Executing')).toBeInTheDocument();
   });
 
-  // ── Icon ───────────────────────────────────────────────────────────────────
+  // -- Icon ---------------------------------------------------------------------
 
   it('uses library icon when available', () => {
     render(<BaseNode id="n1" data={makeData({ nodeType: 'api_call' })} />);
@@ -163,9 +157,7 @@ describe('BaseNode', () => {
   });
 
   it('shows agentName for agent node', () => {
-    render(
-      <BaseNode id="n1" data={makeData({ nodeType: 'agent', agentName: 'My Agent' })} />
-    );
+    render(<BaseNode id="n1" data={makeData({ nodeType: 'agent', agentName: 'My Agent' })} />);
     expect(screen.getByText('My Agent')).toBeInTheDocument();
   });
 
@@ -174,7 +166,7 @@ describe('BaseNode', () => {
     expect(screen.getByText('Agent')).toBeInTheDocument();
   });
 
-  // ── Target handles ─────────────────────────────────────────────────────────
+  // -- Target handles ----------------------------------------
 
   it('renders target handles when showTargetHandle=true', () => {
     render(<BaseNode id="n1" data={makeData({ showTargetHandle: true })} />);
@@ -186,7 +178,7 @@ describe('BaseNode', () => {
     expect(screen.queryByTestId('handle-target-target')).not.toBeInTheDocument();
   });
 
-  // ── Source handles ─────────────────────────────────────────────────────────
+  // -- Source handles ----------------------------------------
 
   it('renders source handles when showSourceHandle=true', () => {
     render(<BaseNode id="n1" data={makeData({ showSourceHandle: true })} />);
@@ -198,15 +190,10 @@ describe('BaseNode', () => {
     expect(screen.queryByTestId('handle-source-source')).not.toBeInTheDocument();
   });
 
-  // ── Branch handles (if_else) ───────────────────────────────────────────────
+  // -- Branch handles (if_else) ----------------------------------------
 
   it('renders if_else branch handles with True/False labels', () => {
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ nodeType: 'if_else', showSourceHandle: true })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ nodeType: 'if_else', showSourceHandle: true })} />);
     expect(screen.getByText('True')).toBeInTheDocument();
     expect(screen.getByText('False')).toBeInTheDocument();
   });
@@ -228,16 +215,13 @@ describe('BaseNode', () => {
 
   it('renders human_approval branch handles with Approve/Reject labels', () => {
     render(
-      <BaseNode
-        id="n1"
-        data={makeData({ nodeType: 'human_approval', showSourceHandle: true })}
-      />
+      <BaseNode id="n1" data={makeData({ nodeType: 'human_approval', showSourceHandle: true })} />
     );
     expect(screen.getByText('Approve')).toBeInTheDocument();
     expect(screen.getByText('Reject')).toBeInTheDocument();
   });
 
-  // ── Action buttons ─────────────────────────────────────────────────────────
+  // -- Action buttons ----------------------------------------
 
   it('renders action buttons when onDelete is provided', () => {
     render(<BaseNode id="n1" data={makeData({ onDelete: vi.fn() })} />);
@@ -272,81 +256,49 @@ describe('BaseNode', () => {
     expect(onPlay).toHaveBeenCalled();
   });
 
-  // ── Branch add buttons ─────────────────────────────────────────────────────
+  // -- Branch add buttons ----------------------------------------
 
   it('renders add-left branch button when onAddBranchLeft is set and not starter', () => {
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchLeft: vi.fn(), isStarter: false })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchLeft: vi.fn(), isStarter: false })} />);
     expect(screen.getByTitle('Add branch from left')).toBeInTheDocument();
   });
 
   it('hides add-left branch button when isStarter is true', () => {
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchLeft: vi.fn(), isStarter: true })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchLeft: vi.fn(), isStarter: true })} />);
     expect(screen.queryByTitle('Add branch from left')).not.toBeInTheDocument();
   });
 
   it('calls data.onAddBranchLeft when left branch button clicked', () => {
     const onAddBranchLeft = vi.fn();
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchLeft, isStarter: false })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchLeft, isStarter: false })} />);
     fireEvent.click(screen.getByTitle('Add branch from left'));
     expect(onAddBranchLeft).toHaveBeenCalled();
   });
 
   it('renders add-right branch button when onAddBranchRight is set and not terminal', () => {
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchRight: vi.fn(), isTerminal: false })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchRight: vi.fn(), isTerminal: false })} />);
     expect(screen.getByTitle('Add branch to right')).toBeInTheDocument();
   });
 
   it('hides add-right branch button when isTerminal is true', () => {
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchRight: vi.fn(), isTerminal: true })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchRight: vi.fn(), isTerminal: true })} />);
     expect(screen.queryByTitle('Add branch to right')).not.toBeInTheDocument();
   });
 
   it('calls data.onAddBranchRight when right branch button clicked', () => {
     const onAddBranchRight = vi.fn();
-    render(
-      <BaseNode
-        id="n1"
-        data={makeData({ onAddBranchRight, isTerminal: false })}
-      />
-    );
+    render(<BaseNode id="n1" data={makeData({ onAddBranchRight, isTerminal: false })} />);
     fireEvent.click(screen.getByTitle('Add branch to right'));
     expect(onAddBranchRight).toHaveBeenCalled();
   });
 
-  // ── fallback icon with nodeIndex variation ─────────────────────────────────
+  // -- fallback icon with nodeIndex variation ----------------------------------------
 
   it('renders with nodeIndex for icon variation', () => {
     render(<BaseNode id="n1" data={makeData({ nodeType: 'unknown', nodeIndex: 3 })} />);
     expect(screen.getByTestId('fallback-icon')).toBeInTheDocument();
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('AddableEdge', () => {
   const edgeProps = {
@@ -421,8 +373,6 @@ describe('AddableEdge', () => {
     expect(marker.id).toBe('arrow-completed-e1');
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('nodeTypes and edgeTypes exports', () => {
   it('nodeTypes contains "base-node"', () => {

@@ -30,7 +30,7 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.getByText('Debug Trace')).toBeInTheDocument();
   });
 
-  // ── Executed nodes ─────────────────────────────────────────────────────────
+  // ── Executed nodes ----------------------------------------
 
   it('renders executed nodes with label and status', () => {
     const nodes = [
@@ -70,7 +70,7 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.getByText('Status: Completed')).toBeInTheDocument();
   });
 
-  // ── Inputs ─────────────────────────────────────────────────────────────────
+  // ── Inputs ----------------------------------------
 
   it('renders inputs section with values', () => {
     const nodes = [
@@ -146,7 +146,7 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.getByText('null')).toBeInTheDocument();
   });
 
-  // ── Formula ────────────────────────────────────────────────────────────────
+  // ── Formula ----------------------------------------
 
   it('renders formula section when config.formula is set', () => {
     const nodes = [
@@ -166,7 +166,7 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.queryByText('Formula:')).not.toBeInTheDocument();
   });
 
-  // ── Outputs ────────────────────────────────────────────────────────────────
+  // ── Outputs ----------------------------------------
 
   it('renders outputs section with values', () => {
     const nodes = [
@@ -187,17 +187,13 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.queryByText('Outputs:')).not.toBeInTheDocument();
   });
 
-  // ── Currently executing node ───────────────────────────────────────────────
+  // ── Currently executing node ----------------------------------------
 
   it('shows currently executing node when it differs from last executed', () => {
     const executing = { id: 'n2', data: { label: 'Running Node', description: 'Working...' } };
     const nodes = [{ id: 'n1', data: { label: 'Done' } }];
     render(
-      <FlowExecutionSidebar
-        {...baseProps}
-        executedNodes={nodes}
-        currentExecutingNode={executing}
-      />
+      <FlowExecutionSidebar {...baseProps} executedNodes={nodes} currentExecutingNode={executing} />
     );
     expect(screen.getByText('Currently Executing')).toBeInTheDocument();
     expect(screen.getByText('Running Node')).toBeInTheDocument();
@@ -221,11 +217,7 @@ describe('FlowExecutionSidebar', () => {
     const executing = { id: 'n1', data: { label: 'Same' } };
     const nodes = [{ id: 'n1', data: { label: 'Same' } }];
     render(
-      <FlowExecutionSidebar
-        {...baseProps}
-        executedNodes={nodes}
-        currentExecutingNode={executing}
-      />
+      <FlowExecutionSidebar {...baseProps} executedNodes={nodes} currentExecutingNode={executing} />
     );
     expect(screen.queryByText('Currently Executing')).not.toBeInTheDocument();
   });
@@ -243,7 +235,7 @@ describe('FlowExecutionSidebar', () => {
     expect(screen.getByText('Status: Executing')).toBeInTheDocument();
   });
 
-  // ── sidebarRef ─────────────────────────────────────────────────────────────
+  // ── sidebarRef ----------------------------------------
 
   it('attaches sidebarRef to the aside element', () => {
     const ref = { current: null };

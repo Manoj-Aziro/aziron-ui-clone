@@ -3,7 +3,7 @@ import { render, screen, act } from '@testing-library/react';
 import FlowBuilder from '../FlowBuilder';
 import * as agentAssets from '@/utils/agent-assets';
 
-// ── @xyflow/react ────────────────────────────────────────────────────────────
+// -- @xyflow/react ------------------------------------------------------------
 vi.mock('@xyflow/react', () => ({
   ReactFlowProvider: ({ children }) => <div data-testid="rf-provider">{children}</div>,
   ReactFlow: ({ children }) => <div data-testid="react-flow">{children}</div>,
@@ -14,13 +14,13 @@ vi.mock('@xyflow/react', () => ({
   useReactFlow: () => ({ screenToFlowPosition: vi.fn(), fitView: vi.fn() }),
 }));
 
-// ── next-themes ──────────────────────────────────────────────────────────────
+// -- next-themes --------------------------------------------------------------
 let mockTheme = 'light';
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: mockTheme, theme: mockTheme }),
 }));
 
-// ── Redux ────────────────────────────────────────────────────────────────────
+// -- Redux --------------------------------------------------------------------
 let mockPageMode = 'view';
 let mockExecutionHistory = [];
 vi.mock('@/hooks/useRedux', () => ({
@@ -42,7 +42,7 @@ vi.mock('@/redux/slices/flowBuilderSlice', () => ({
   setBuilderSidebarTab: vi.fn(),
 }));
 
-// ── Flow builder context ──────────────────────────────────────────────────────
+// -- Flow builder context -----------------------------------------------------
 vi.mock('../../useFlowBuilderContext', () => ({
   useFlowBuilderContext: () => ({
     flowId: null,
@@ -56,7 +56,7 @@ vi.mock('../../useFlowBuilderContext', () => ({
   }),
 }));
 
-// ── All flow-builder hooks ────────────────────────────────────────────────────
+// -- All flow-builder hooks ---------------------------------------------------
 const makeDefaultGraphState = () => ({
   nodes: [],
   setNodes: vi.fn(),
@@ -144,7 +144,7 @@ vi.mock('../../hooks', () => ({
   useFlowHeaderConfig: () => {},
 }));
 
-// ── Utilities / constants ─────────────────────────────────────────────────────
+// -- Utilities / constants ----------------------------------------------------
 vi.mock('../../utils', () => ({
   buildNode: vi.fn(() => ({
     id: 'new-node',
@@ -165,7 +165,7 @@ vi.mock('../../constants', () => ({
 vi.mock('@/utils/agent-assets', () => ({ getAgentAvatar: vi.fn() }));
 vi.mock('@/lib/utils', () => ({ cn: (...args) => args.filter(Boolean).join(' ') }));
 
-// ── Child components ──────────────────────────────────────────────────────────
+// -- Child components ---------------------------------------------------------
 vi.mock('../FlowNodes', () => ({ nodeTypes: {}, edgeTypes: {} }));
 
 // Expose AddNodePicker's onAdd so tests can trigger handleAddFirstNode
@@ -207,7 +207,7 @@ vi.mock('lucide-react', () => ({
 vi.mock('../../flow-builder.css', () => ({}));
 vi.mock('@xyflow/react/dist/style.css', () => ({}));
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 describe('FlowBuilder', () => {
   beforeEach(() => {
