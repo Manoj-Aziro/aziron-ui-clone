@@ -1,14 +1,6 @@
-import { Check, FileText } from 'lucide-react';
-
-import { useClipboard } from '@/hooks/use-clipboard';
-
-// No hardcoded constants imported
-import { MemberCoverageCard, OverviewTile } from './common';
+import { MemberCoverageCard } from './common';
 
 export default function SubmittedEnrollmentView({ submission }) {
-  console.log(submission, '===============');
-  const { copyToClipboard, isCopied } = useClipboard();
-
   return (
     <div className="flex min-h-0 flex-1 basis-0 flex-col">
       <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>

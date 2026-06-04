@@ -1,7 +1,16 @@
-import { ArrowRight, Calendar, ChevronDown, CircleCheck, Eye, Info, Lock } from 'lucide-react';
+import {
+  ArrowRight,
+  Calendar,
+  ChevronDown,
+  CircleCheck,
+  Clock,
+  Eye,
+  Info,
+  Lock,
+  Users,
+} from 'lucide-react';
 
 import { Card, CardContent } from '@/components/ui/card';
-import { INSURANCE_STAT_CARDS } from '@/constants/profile.constants';
 import {
   formatDeadlineDate,
   getDaysLeftText,
@@ -66,10 +75,31 @@ function DeadlineInfo({ showDeadlineInfo, deadlineLabel, batchLabel }) {
   );
 }
 
-function InsuranceStatCards() {
+function InsuranceStatCards({ deadlineLabel, dependentCount }) {
+  const cards = [
+    {
+      title: 'Enrollment Deadline',
+      value: deadlineLabel || 'TBD',
+      icon: Calendar,
+      iconStyle: { background: 'linear-gradient(135deg, #dc2626 0%, #f97316 100%)' },
+    },
+    {
+      title: 'Estimated Time',
+      value: '~ 5 minutes',
+      icon: Clock,
+      iconStyle: { background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)' },
+    },
+    {
+      title: 'Coverage Includes',
+      value: dependentCount > 0 ? 'Self + Family Dependents' : 'Self only',
+      icon: Users,
+      iconStyle: { background: 'linear-gradient(135deg, #059669 0%, #16a34a 100%)' },
+    },
+  ];
+
   return (
     <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {INSURANCE_STAT_CARDS.map((card) => {
+      {cards.map((card) => {
         const Icon = card.icon;
         return (
           <Card key={card.title} className="rounded-xl border border-border/80 bg-card shadow-sm">
@@ -119,12 +149,14 @@ export default function InsuranceDetailsCard({
   onContinueEnrollment,
   enrollmentDeadline,
   batchName,
+  policyName,
+  dependentCount,
 }) {
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
 
   const formatBatchName = (raw) => {
-    if (!raw) return 'Batch 1';
+    if (!raw) return;
     const cleaned = String(raw).replace(/_/g, ' ').trim();
     return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
   };
@@ -155,7 +187,6 @@ export default function InsuranceDetailsCard({
             <div>
               <p className="text-sm font-semibold text-foreground">
                 Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
-                <span className="font-normal text-foreground/70"> - {batchLabel}</span>
               </p>
               <p className="mt-0.5 text-xs text-foreground/70">
                 Complete enrollment before the deadline (end of day, your local time)
@@ -169,7 +200,7 @@ export default function InsuranceDetailsCard({
 
         <p className="mb-3 text-sm leading-relaxed text-foreground/80 sm:text-base sm:leading-6">
           Aziro has partnered with{' '}
-          <strong className="font-bold text-foreground">HealthFirst Plus</strong> to provide
+          <strong className="font-bold text-foreground">{policyName}</strong> to provide
           comprehensive corporate health insurance coverage for you and your eligible dependents.
           Review the policy and complete enrollment in about 5 minutes.
         </p>
@@ -190,8 +221,9 @@ export default function InsuranceDetailsCard({
           >
             <span>What if I miss the deadline?</span>
             <ChevronDown
-              className={`size-4 shrink-0 text-foreground/70 transition-transform ${showDeadlineInfo ? 'rotate-180' : ''
-                }`}
+              className={`size-4 shrink-0 text-foreground/70 transition-transform ${
+                showDeadlineInfo ? 'rotate-180' : ''
+              }`}
             />
           </button>
           <DeadlineInfo
@@ -201,7 +233,7 @@ export default function InsuranceDetailsCard({
           />
         </div>
 
-        <InsuranceStatCards />
+        <InsuranceStatCards deadlineLabel={deadlineLabel} dependentCount={dependentCount} />
 
         <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-[280px_minmax(220px,1fr)] md:items-center">
           <button

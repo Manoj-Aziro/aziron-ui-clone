@@ -4,7 +4,11 @@ import { useOutletContext } from 'react-router-dom';
 
 import InsuranceHeroCard from '@/components/profile/insurance-tab/InsuranceHeroCard';
 import InsuranceDetailsCard from '@/components/profile/insurance-tab/InsuranceDetailsCard';
-import { useEnrollmentPrefill, usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
+import {
+  useAgentConfig,
+  useEnrollmentPrefill,
+  usePendingEnrollmentStatus,
+} from '@/hooks/useInsuranceGmiPolicy';
 import { useAuthUser } from '@/hooks/use-auth';
 import { getDisplayName } from '@/utils/profile.utils';
 
@@ -18,6 +22,7 @@ export default function ProfileInsuranceOverview() {
     isPending: isQueryPending,
     fetchStatus,
   } = usePendingEnrollmentStatus();
+  const { data: agentConfig, isPending: isAgentConfigLoading } = useAgentConfig();
 
   const [showPolicyAssistant, setShowPolicyAssistant] = useState(false);
   const [showDeadlineInfo, setShowDeadlineInfo] = useState(false);
@@ -25,8 +30,10 @@ export default function ProfileInsuranceOverview() {
   const isPendingEnrollment = Boolean(pendingEnrollmentStatus?.pending_enrollment);
   const hasEnrollmentId = Boolean(pendingEnrollmentStatus?.enrollment_id);
 
+  const policyAgentId = agentConfig?.agent_id || '';
+
   // Block rendering while fetching
-  if (isQueryPending || fetchStatus === 'fetching') {
+  if (isQueryPending || fetchStatus === 'fetching' || isAgentConfigLoading) {
     return (
       <div className="flex h-48 w-full items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading insurance details...</div>
@@ -43,6 +50,9 @@ export default function ProfileInsuranceOverview() {
   const draft = prefillData?.enrollments?.[0] || {};
   const enrollmentDeadline = draft?.enrollment_deadline || '';
   const batchName = draft?.batch_name || '';
+  const policyName = draft?.policy?.name || prefillData?.policy?.name || 'Group Mediclaim Policy';
+  const selfCoverageAmount = prefillData?.self_coverage?.sum_insured_amount;
+  const dependentCount = (prefillData?.existing_dependents || []).length;
 
   return (
     <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4">
@@ -50,6 +60,8 @@ export default function ProfileInsuranceOverview() {
         <InsuranceHeroCard
           showPolicyAssistant={showPolicyAssistant}
           setShowPolicyAssistant={setShowPolicyAssistant}
+          policyName={policyName}
+          policyAgentId={policyAgentId}
         />
         <InsuranceDetailsCard
           displayName={displayName}
@@ -59,6 +71,9 @@ export default function ProfileInsuranceOverview() {
           onContinueEnrollment={() => navigate('/profile/insurance/enrollment')}
           enrollmentDeadline={enrollmentDeadline}
           batchName={batchName}
+          policyName={policyName}
+          selfCoverageAmount={selfCoverageAmount}
+          dependentCount={dependentCount}
         />
       </div>
     </div>
