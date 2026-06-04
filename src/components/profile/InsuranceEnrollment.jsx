@@ -452,6 +452,9 @@ export default function InsuranceEnrollment({
 
   const sumInsuredOptions = prefillData?.sum_insured_options || [];
   const policyName = prefillData?.enrollments?.[0]?.policy?.name || '-';
+  const policyYear = policyData?.policy?.expiryDate
+    ? new Date(policyData.policy.expiryDate).getFullYear()
+    : new Date().getFullYear();
   const selectedCoverageOption = sumInsuredOptions.find((item) => item.id === selectedCoverage);
   const selectedCoverageAmount = selectedCoverageOption?.amount;
 
@@ -619,6 +622,8 @@ export default function InsuranceEnrollment({
                   <ConsentAndActions
                     hasFamilyMember={hasFamilyMember}
                     hasCoverage={hasCoverage}
+                    policyName={policyName}
+                    policyYear={policyYear}
                     onSubmit={() => setShowReviewModal(true)}
                   />
                 </div>

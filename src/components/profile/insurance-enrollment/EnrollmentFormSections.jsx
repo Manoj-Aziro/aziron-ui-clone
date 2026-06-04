@@ -67,11 +67,7 @@ export function EnrollmentHeader({ userData, mobile }) {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">Insurance Enrollment</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Fill in your details below - changes save automatically to{' '}
-            <strong className="font-medium text-muted-foreground">
-              this browser on this device
-            </strong>
-            .
+            Fill in your details below.
           </p>
         </div>
       </div>
@@ -158,7 +154,7 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
             </span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Complete enrollment before the deadline (end of day, your local time)
+            Complete enrollment before the deadline
           </p>
         </div>
       </div>
@@ -585,8 +581,8 @@ export function FamilySection({
           }
           placeholder="Full name"
           className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-              ? 'border-destructive/70'
-              : 'border-border'
+            ? 'border-destructive/70'
+            : 'border-border'
             }`}
         />
       </div>
@@ -946,7 +942,7 @@ export function CoverageSection({
   );
 }
 
-export function ConsentAndActions({ hasFamilyMember, hasCoverage, onSubmit }) {
+export function ConsentAndActions({ hasFamilyMember, hasCoverage, policyName, policyYear, onSubmit }) {
   const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
 
   return (
@@ -955,7 +951,7 @@ export function ConsentAndActions({ hasFamilyMember, hasCoverage, onSubmit }) {
         <Info className="mt-0.5 size-[13px] shrink-0 text-primary" aria-hidden="true" />
         <p className="text-xs leading-relaxed text-foreground">
           By submitting, I confirm all information is accurate and consent to enrollment in the{' '}
-          <strong>HealthFirst Plus Group Mediclaim Policy 2026</strong> under Aziron&apos;s
+          <strong>{policyName} {policyYear}</strong> under Aziron&apos;s
           corporate benefits program.
         </p>
       </div>
@@ -968,8 +964,8 @@ export function ConsentAndActions({ hasFamilyMember, hasCoverage, onSubmit }) {
                 <div
                   key={step}
                   className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
-                      ? 'border border-success bg-success'
-                      : 'border border-foreground/25 bg-transparent'
+                    ? 'border border-success bg-success'
+                    : 'border border-foreground/25 bg-transparent'
                     }`}
                 />
               ))}
@@ -1070,6 +1066,7 @@ export function StickySummary({
   return (
     <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:max-h-[calc(100vh-1.25rem)] lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-gutter:stable]">
       <div className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
+        {/* Title */}
         <div className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-foreground">
             <Sparkles className="size-[13px] shrink-0 text-primary" aria-hidden="true" />
@@ -1221,7 +1218,6 @@ export function StickySummary({
             ) : null}
           </div>
         )}
-
 
         <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
           <button

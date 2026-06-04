@@ -189,7 +189,7 @@ export default function InsuranceDetailsCard({
                 Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
               </p>
               <p className="mt-0.5 text-xs text-foreground/70">
-                Complete enrollment before the deadline (end of day, your local time)
+                Complete enrollment before the deadline
               </p>
             </div>
           </div>
@@ -221,9 +221,8 @@ export default function InsuranceDetailsCard({
           >
             <span>What if I miss the deadline?</span>
             <ChevronDown
-              className={`size-4 shrink-0 text-foreground/70 transition-transform ${
-                showDeadlineInfo ? 'rotate-180' : ''
-              }`}
+              className={`size-4 shrink-0 text-foreground/70 transition-transform ${showDeadlineInfo ? 'rotate-180' : ''
+                }`}
             />
           </button>
           <DeadlineInfo
