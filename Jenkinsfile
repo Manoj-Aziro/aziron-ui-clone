@@ -15,6 +15,8 @@ pipeline {
                 [key: 'commenter',              value: '$.sender.login'],
                 [key: 'requestBody',            value: '$']
             ],
+            regexpFilterText: '$ref',
+            regexpFilterExpression: '^refs/heads/(develop|rc/v0\\.1)$',
             token: 'aziron-ui-build'
         )
     }
@@ -27,7 +29,7 @@ pipeline {
         )
         string(
             name: 'ENVIRONMENT', 
-            defaultValue: 'dev', 
+            defaultValue: 'stg', 
             trim: true, 
             description: 'Target environment (dev, qa, stg)'
         )
