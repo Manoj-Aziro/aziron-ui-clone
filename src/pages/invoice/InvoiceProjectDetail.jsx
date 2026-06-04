@@ -49,6 +49,7 @@ import {
 } from './shared/formValueTransforms';
 import { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { buildProjectTimelineEntries } from './projectTimelineEntries';
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -206,71 +207,16 @@ export default function InvoiceProjectDetail() {
     return Object.values(byType).flat();
   }, [documents]);
 
-  const timelineEntries = useMemo(() => {
-    const projectCreatedAt =
-      currentProject?.created_at ?? currentProject?.createdAt ?? currentProject?.start_date ?? null;
-    const createdBy =
-      currentProject?.created_by_name ??
-      currentProject?.createdByName ??
-      currentProject?.created_by ??
-      currentProject?.createdBy ??
-      authUser?.username ??
-      'System';
-
-    const createdEntry = projectCreatedAt
-      ? [
-          {
-            id: `project-created-${projectId}`,
-            projectId: String(projectId),
-            userName: String(createdBy),
-            timestamp: projectCreatedAt,
-            changeType: 'created_manual',
-            summary: 'Project created',
-            version: null,
-            changes: [],
-          },
-        ]
-      : [];
-
-    const documentEntries = documents.map((doc) => {
-      const documentType = doc.document_type ?? doc.documentType ?? 'document';
-      const fileName = doc.file_name ?? doc.fileName ?? 'Unknown file';
-      const timestamp =
-        doc.created_at ??
-        doc.createdAt ??
-        doc.updated_at ??
-        doc.updatedAt ??
-        new Date().toISOString();
-      const userName =
-        doc.created_by_name ??
-        doc.createdByName ??
-        doc.uploaded_by_name ??
-        doc.uploadedByName ??
-        doc.created_by ??
-        doc.createdBy ??
-        authUser?.username ??
-        'System';
-
-      return {
-        id: `doc-${doc.id}`,
-        projectId: String(projectId),
-        userName: String(userName),
-        timestamp,
-        changeType: 'document_uploaded',
-        summary: `Uploaded ${documentType}`,
-        version: doc.version ?? null,
-        documentRef: {
-          type: documentType,
-          fileName,
-        },
-        changes: [],
-      };
-    });
-
-    return [...createdEntry, ...documentEntries].sort(
-      (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)
-    );
-  }, [documents, currentProject, authUser?.username, projectId]);
+  const timelineEntries = useMemo(
+    () =>
+      buildProjectTimelineEntries({
+        currentProject,
+        documents,
+        authUserName: authUser?.username,
+        projectId,
+      }),
+    [documents, currentProject, authUser?.username, projectId]
+  );
 
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
