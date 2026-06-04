@@ -8,6 +8,8 @@ import { SummaryStep } from '@/components/form-wizard/SummaryStep';
 /* ----------------------------------------------
    Shared Constants
 ---------------------------------------------- */
+export const DEFAULT_TEMPERATURE = 0.7;
+
 export const initialWizardState = {
   'agent-details': {
     name: '',
@@ -15,6 +17,7 @@ export const initialWizardState = {
     systemPrompt: '',
     llmProvider: '',
     llmModel: '',
+    temperature: DEFAULT_TEMPERATURE,
     vectorSearchEnabled: false,
     isRag: false,
     category: 'recruitment',
@@ -98,7 +101,6 @@ export const DEFAULT_AGENT_VISIBILITY = 'private';
 export const DEFAULT_MAX_ITERATIONS = 5;
 export const DEFAULT_TIMEOUT_SECONDS = 300;
 export const DEFAULT_RETRY_COUNT = 3;
-export const DEFAULT_TEMPERATURE = 0.7;
 export const DEFAULT_AGENT_METADATA_VERSION = '2.0.0';
 
 /* ----------------------------------------------
@@ -155,6 +157,17 @@ export function validateGeneral(values, t = (key) => key) {
   if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
   if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
+  const temp = parseFloat(values?.temperature);
+  if (
+    values?.temperature === '' ||
+    values?.temperature === null ||
+    values?.temperature === undefined
+  ) {
+    errors.temperature = t('agent-validation:temperatureRequired');
+  } else if (isNaN(temp) || temp < 0 || temp > 1) {
+    errors.temperature = t('agent-validation:temperatureRange');
+  }
+
   // Validate quick prompts - only validate non-empty prompts
   if (values?.quickPrompts && values.quickPrompts.length > 0) {
     for (let i = 0; i < values.quickPrompts.length; i++) {
@@ -200,7 +213,10 @@ export function buildAgentPayload(state) {
       mcp_tools_enabled: mcpToolsEnabled,
       tool_categories: toolCategories,
       quick_prompts: agentDetails.quickPrompts || [],
-      temperature: DEFAULT_TEMPERATURE,
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
       goal: state?.configurations?.goal || '',
@@ -241,6 +257,10 @@ export function buildAgentUpdatePayload(state) {
     model: agentDetails.llmModel || '',
     config: {
       system_prompt: agentDetails.systemPrompt || '',
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
       quick_prompts: agentDetails.quickPrompts || [],
@@ -275,6 +295,7 @@ export function mapApiToWizardState(agent) {
       systemPrompt: config.system_prompt || '',
       llmProvider: provider,
       llmModel: agent.model || '',
+      temperature: config.temperature !== undefined ? config.temperature : DEFAULT_TEMPERATURE,
       vectorSearchEnabled: config.vector_search_enabled ?? agent.vector_search_enabled ?? false,
       isRag: config.is_rag ?? agent.is_rag ?? false,
       category: agent.category || 'recruitment',

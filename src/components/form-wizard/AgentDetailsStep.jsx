@@ -24,6 +24,7 @@ import {
   FormDescription,
 } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
 
@@ -34,6 +35,8 @@ function normalizeValues(values = {}) {
     systemPrompt: values.systemPrompt || '',
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
+    temperature:
+      values.temperature !== undefined && values.temperature !== '' ? values.temperature : 0.7,
     quickPrompts: values.quickPrompts || [],
   };
 }
@@ -296,6 +299,57 @@ export function AgentDetailsStep({ values, onFieldChange }) {
         <div className="border-t border-border pt-6 mt-6" data-testid="advanced-config-section">
           <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="temperature"
+              rules={{
+                required: t('temperatureLabel'),
+                validate: (value) => {
+                  const num = parseFloat(value);
+                  if (isNaN(num) || num < 0 || num > 1) {
+                    return t('temperatureRangeHint');
+                  }
+                  return true;
+                },
+              }}
+              render={({ field }) => (
+                <FormItem className="space-y-2" data-testid="temperature-field">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <FormLabel htmlFor="agent-temperature">{t('temperatureLabel')}</FormLabel>
+                      <FormDescription>{t('temperatureHint')}</FormDescription>
+                    </div>
+                    <span className="text-sm font-mono font-semibold text-foreground min-w-[3rem] text-right">
+                      {parseFloat(field.value).toFixed(2)}
+                    </span>
+                  </div>
+                  <FormControl>
+                    <div className="space-y-3">
+                      <Slider
+                        id="agent-temperature"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={[field.value]}
+                        onValueChange={([val]) => {
+                          field.onChange(val);
+                          updateState('temperature', val);
+                        }}
+                        aria-label={t('temperatureLabel')}
+                      />
+                      <div className="flex justify-between text-[11px] text-muted-foreground select-none">
+                        <span>0 — {t('temperatureLabelPrecise')}</span>
+                        <span>0.5 — {t('temperatureLabelBalanced')}</span>
+                        <span>1 — {t('temperatureLabelCreative')}</span>
+                      </div>
+                    </div>
+                  </FormControl>
+                  {formErrors.temperature && (
+                    <p className="text-sm text-destructive">{formErrors.temperature.message}</p>
+                  )}
+                </FormItem>
+              )}
+            />
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -453,6 +507,7 @@ AgentDetailsStep.propTypes = {
     systemPrompt: PropTypes.string,
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
+    temperature: PropTypes.number,
     quickPrompts: PropTypes.arrayOf(
       PropTypes.shape({
         label: PropTypes.string,
