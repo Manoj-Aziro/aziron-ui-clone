@@ -15,7 +15,6 @@ export const initialWizardState = {
     systemPrompt: '',
     llmProvider: '',
     llmModel: '',
-    llmApiToken: '',
     vectorSearchEnabled: false,
     isRag: false,
     category: 'recruitment',
@@ -112,7 +111,9 @@ const getCategoryConfigurations = (state) => state?.tools?.categoryConfiguration
 
 const buildToolingPayload = (categoryConfigurations = {}) => {
   const toolCategories = Object.entries(categoryConfigurations)
-    .filter(([, config]) => Array.isArray(config?.selectedToolIds) && config.selectedToolIds.length > 0)
+    .filter(
+      ([, config]) => Array.isArray(config?.selectedToolIds) && config.selectedToolIds.length > 0
+    )
     .map(([category]) => category);
   const allowedTools = uniqueStrings(
     Object.values(categoryConfigurations).flatMap((config) => config?.selectedToolIds || [])
@@ -154,11 +155,6 @@ export function validateGeneral(values, t = (key) => key) {
   if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
   if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
-  const providerNeedsToken = ['anthropic', 'openai'].includes(values.llmProvider);
-  if (providerNeedsToken && !values.llmApiToken) {
-    errors.llmApiToken = t('agent-validation:llmApiTokenRequired');
-  }
-
   // Validate quick prompts - only validate non-empty prompts
   if (values?.quickPrompts && values.quickPrompts.length > 0) {
     for (let i = 0; i < values.quickPrompts.length; i++) {
@@ -191,9 +187,8 @@ export function validateVectorDatabase(values, t = (key) => key) {
 export function buildAgentPayload(state) {
   const { 'agent-details': agentDetails, vector } = state;
   const categoryConfigurations = getCategoryConfigurations(state);
-  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
-    categoryConfigurations
-  );
+  const { toolCategories, allowedTools, mcpToolsEnabled } =
+    buildToolingPayload(categoryConfigurations);
 
   const payload = {
     name: agentDetails.name?.trim(),
@@ -228,19 +223,16 @@ export function buildAgentPayload(state) {
   if (vector.collectionIds?.length) payload.vectordb_collections = vector.collectionIds;
   if (Object.keys(categoryConfigurations).length)
     payload.category_configurations = categoryConfigurations;
-  if (agentDetails.llmApiToken) payload.api_token = agentDetails.llmApiToken;
 
   return payload;
 }
 
-export function buildAgentUpdatePayload(state, initialState = null) {
+export function buildAgentUpdatePayload(state) {
   const agentDetails = state?.['agent-details'] || {};
-  const initialAgentDetails = initialState?.['agent-details'] || {};
   const vector = state?.vector || {};
   const categoryConfigurations = getCategoryConfigurations(state);
-  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
-    categoryConfigurations
-  );
+  const { toolCategories, allowedTools, mcpToolsEnabled } =
+    buildToolingPayload(categoryConfigurations);
 
   const payload = {
     name: agentDetails.name?.trim() || '',
@@ -265,10 +257,6 @@ export function buildAgentUpdatePayload(state, initialState = null) {
     metadata: buildAgentMetadata(agentDetails),
   };
 
-  if (agentDetails.llmApiToken && agentDetails.llmApiToken !== initialAgentDetails.llmApiToken) {
-    payload.api_token = agentDetails.llmApiToken;
-  }
-
   return payload;
 }
 
@@ -287,7 +275,6 @@ export function mapApiToWizardState(agent) {
       systemPrompt: config.system_prompt || '',
       llmProvider: provider,
       llmModel: agent.model || '',
-      llmApiToken: agent.api_token || '',
       vectorSearchEnabled: config.vector_search_enabled ?? agent.vector_search_enabled ?? false,
       isRag: config.is_rag ?? agent.is_rag ?? false,
       category: agent.category || 'recruitment',

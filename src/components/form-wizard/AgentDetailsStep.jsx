@@ -27,44 +27,6 @@ import { Button } from '@/components/ui/button';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
 
-// Mock response for tokens
-const PROVIDER_API_TOKENS = {
-  anthropic: [
-    {
-      id: 'anthropic-token-1',
-      label: 'Anthropic Default',
-      maskedValue: 'sk-ant-api03-cg2...aqAA',
-    },
-    {
-      id: 'anthropic-token-2',
-      label: 'Anthropic Tier 1',
-      maskedValue: 'sk-ant-api03-gqw...LgAA',
-    },
-    {
-      id: 'anthropic-token-3',
-      label: 'Anthropic R&D',
-      maskedValue: 'sk-ant-api03-Mz4...jwAA',
-    },
-  ],
-  openai: [
-    {
-      id: 'openai-token-1',
-      label: 'OpenAI Default',
-      maskedValue: 'sk-openai-api03-xks...mA0A',
-    },
-    {
-      id: 'openai-token-2',
-      label: 'OpenAI Tier 1',
-      maskedValue: 'sk-openai-api03-bn2...0QxA',
-    },
-    {
-      id: 'openai-token-3',
-      label: 'OpenAI Labs',
-      maskedValue: 'sk-openai-api03-pd9...vFHA',
-    },
-  ],
-};
-
 function normalizeValues(values = {}) {
   return {
     name: values.name || '',
@@ -72,7 +34,6 @@ function normalizeValues(values = {}) {
     systemPrompt: values.systemPrompt || '',
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
-    llmApiToken: values.llmApiToken || '',
     quickPrompts: values.quickPrompts || [],
   };
 }
@@ -141,11 +102,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
-  const apiTokens = useMemo(() => {
-    return provider && PROVIDER_API_TOKENS[provider] ? PROVIDER_API_TOKENS[provider] : [];
-  }, [provider]);
-  const showApiTokenField = apiTokens.length > 0;
-
   const updateState = (field, value) => {
     lastSyncedRef.current = {
       ...lastSyncedRef.current,
@@ -171,13 +127,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
       shouldValidate: true,
     });
     updateState('llmModel', '');
-
-    form.setValue('llmApiToken', '', {
-      shouldDirty: true,
-      shouldTouch: true,
-      shouldValidate: true,
-    });
-    updateState('llmApiToken', '');
   };
 
   return (
@@ -342,75 +291,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
               </FormItem>
             )}
           />
-          {showApiTokenField && (
-            <FormField
-              control={form.control}
-              name="llmApiToken"
-              rules={{
-                validate: (value) => {
-                  if (!showApiTokenField) {
-                    return true;
-                  }
-                  if (!value) {
-                    return t('llmApiTokenLabel');
-                  }
-                  return true;
-                },
-              }}
-              render={({ field }) => (
-                <FormItem className="flex-1 space-y-2">
-                  <FormLabel htmlFor="llm-api-token">{t('llmApiTokenLabel')}</FormLabel>
-                  <FormControl>
-                    <Select
-                      value={field.value || ''}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        updateState('llmApiToken', value);
-                      }}
-                    >
-                      <SelectTrigger
-                        id="llm-api-token"
-                        className="w-full"
-                        isError={formErrors.llmApiToken}
-                      >
-                        <SelectValue placeholder={t('llmApiTokenPlaceholder')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectLabel>{t('llmApiTokensLabel')}</SelectLabel>
-                          {apiTokens.map((token) => {
-                            const secondaryText =
-                              token.maskedValue ||
-                              token.masked_value ||
-                              token.subtitle ||
-                              token.hint ||
-                              token.description ||
-                              token.preview ||
-                              token.value;
-
-                            return (
-                              <SelectItem key={token.id} value={token.id} className="py-2">
-                                <div className="flex flex-col gap-0.5 text-left">
-                                  <span className="text-sm font-medium text-foreground">
-                                    {token.label}
-                                  </span>
-                                  {secondaryText ? (
-                                    <span className="text-xs text-muted-foreground font-mono truncate">
-                                      {secondaryText}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-          )}
         </div>
 
         <div className="border-t border-border pt-6 mt-6" data-testid="advanced-config-section">
@@ -573,7 +453,6 @@ AgentDetailsStep.propTypes = {
     systemPrompt: PropTypes.string,
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
-    llmApiToken: PropTypes.string,
     quickPrompts: PropTypes.arrayOf(
       PropTypes.shape({
         label: PropTypes.string,
