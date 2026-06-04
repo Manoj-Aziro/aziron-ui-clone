@@ -19,6 +19,7 @@ import { StopExecutionDialog } from './StopExecutionDialog';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { setBuilderSidebarTab } from '@/redux/slices/flowBuilderSlice';
 import { useFlowExecutionDock } from './FlowExecutionDockContext';
+import { toast } from 'sonner';
 
 const formatExecutionTimestamp = (value) => {
   if (!value) return 'Unknown time';
@@ -72,7 +73,9 @@ function LiveDuration({ startedAt }) {
     return () => clearInterval(id);
   }, [startMs]);
 
-  return <span>{elapsed !== null ? (formatLiveElapsed(elapsed) ?? 'Starting…') : 'Starting…'}</span>;
+  return (
+    <span>{elapsed !== null ? (formatLiveElapsed(elapsed) ?? 'Starting…') : 'Starting…'}</span>
+  );
 }
 
 export function ExecutionHistoryPanel() {
@@ -107,7 +110,7 @@ export function ExecutionHistoryPanel() {
         copyTimeoutRef.current = setTimeout(() => setCopiedId(null), 1500);
       })
       .catch(() => {
-        // clipboard write failed (non-secure origin or denied permission) — silently ignore
+        toast.error('Unable to copy ID');
       });
   }, []);
 
@@ -249,9 +252,7 @@ export function ExecutionHistoryPanel() {
                           {isRunningExecution ? (
                             <LiveDuration
                               startedAt={
-                                execution.startedAt ??
-                                execution.started_at ??
-                                execution.createdAt
+                                execution.startedAt ?? execution.started_at ?? execution.createdAt
                               }
                             />
                           ) : (
