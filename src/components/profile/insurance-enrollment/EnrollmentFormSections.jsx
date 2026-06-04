@@ -28,12 +28,10 @@ import {
   FAMILY_MEMBER_TYPES,
   MAX_FAMILY_MEMBERS,
   MAX_CHILDREN,
-  SELF_FIELDS,
   SELF_SUMMARY_ROWS,
 } from './constants';
-import { SectionStatus, SummaryRows } from './common';
+import { SummaryRows } from './common';
 import {
-  calculatePremiumForMembers,
   calculatePremiumFromApi,
 } from '@/services/insuranceGmiService';
 
@@ -594,8 +592,8 @@ export function FamilySection({
           }
           placeholder="Full name"
           className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-            ? 'border-destructive/70'
-            : 'border-border'
+              ? 'border-destructive/70'
+              : 'border-border'
             }`}
         />
       </div>
@@ -964,7 +962,6 @@ export function ConsentAndActions({
   saveDraftSuccess = '',
   onSubmit,
 }) {
-  const isSubmitEnabled = hasFamilyMember && hasCoverage;
   const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
 
   return (
@@ -986,8 +983,8 @@ export function ConsentAndActions({
                 <div
                   key={step}
                   className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
-                    ? 'border border-success bg-success'
-                    : 'border border-foreground/25 bg-transparent'
+                      ? 'border border-success bg-success'
+                      : 'border border-foreground/25 bg-transparent'
                     }`}
                 />
               ))}
@@ -1009,12 +1006,8 @@ export function ConsentAndActions({
             <button
               type="button"
               onClick={onSubmit}
-              disabled={!isSubmitEnabled}
               aria-label="Submit enrollment"
-              className={`flex h-12 items-center gap-2 rounded-2xl border px-7 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${isSubmitEnabled
-                ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
-                : 'border-border bg-muted text-muted-foreground/80 opacity-50 cursor-not-allowed'
-                }`}
+              className="flex h-12 items-center gap-2 rounded-2xl border border-primary bg-primary px-7 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
             >
               <CircleCheck className="size-[15px]" aria-hidden="true" />
               Submit Enrollment
@@ -1043,6 +1036,7 @@ export function StickySummary({
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
   selectedCoverageAmount,
+  policyName = '-',
 }) {
   const [openSections, setOpenSections] = useState({
     self: true,
@@ -1057,7 +1051,9 @@ export function StickySummary({
     }));
   };
 
-  const totalPremium = Number.isFinite(Number(apiTotalPremium)) ? Math.round(Number(apiTotalPremium)) : 0;
+  const totalPremium = Number.isFinite(Number(apiTotalPremium))
+    ? Math.round(Number(apiTotalPremium))
+    : 0;
 
   const formatSummaryDob = (value) => {
     if (!value) {
@@ -1107,7 +1103,7 @@ export function StickySummary({
         <div className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2">
           <div className="flex items-center gap-2 text-[11px] font-semibold text-foreground">
             <Sparkles className="size-[13px] shrink-0 text-primary" aria-hidden="true" />
-            HealthFirst Plus Group Mediclaim Policy (2026)
+            {policyName}
           </div>
         </div>
 
@@ -1215,12 +1211,6 @@ export function StickySummary({
                             )}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">Relationship</span>
-                          <span className="font-semibold text-foreground">
-                            {getDisplayRelation(member.relation)}
-                          </span>
-                        </div>
                       </div>
                     </div>
                   ))}
@@ -1298,7 +1288,6 @@ export function StickySummary({
                 {totalPremium.toLocaleString()}
               </span>
             </div>
-            <span className="mb-0.5 text-[11px] font-medium text-primary/60">/ year</span>
           </div>
           <div className="mt-2.5 border-t border-primary/10 pt-2.5">
             <div className="flex items-center justify-between pt-1.5">

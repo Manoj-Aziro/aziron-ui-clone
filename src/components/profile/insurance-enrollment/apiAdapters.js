@@ -138,6 +138,15 @@ const getSubmittedDependents = (enrollment = {}, fallbackMembers = []) => {
   return fallbackMembers;
 };
 
+export function getSumInsuredAmountFromPrefill(prefillData, coverageId) {
+  if (!coverageId || !prefillData) {
+    return null;
+  }
+
+  const option = prefillData?.sum_insured_options?.find((opt) => opt.id === coverageId);
+  return option?.amount ?? null;
+}
+
 export function buildSubmittedViewFromMy({
   myPayload,
   selectedCoverage,
@@ -145,6 +154,7 @@ export function buildSubmittedViewFromMy({
   submittedAt,
   selfDetails,
   policyData,
+  prefillData,
 }) {
   const enrollment = pickSubmittedEnrollment(myPayload) || {};
   const dependentSource = getSubmittedDependents(enrollment, familyMembers);
@@ -159,10 +169,14 @@ export function buildSubmittedViewFromMy({
     ...dependentSource.map((member, index) => toSubmittedMember(member, index)),
   ];
 
+  const enrollmentCoverageId =
+    enrollment?.self_sum_insured_id || enrollment?.sum_insured_id || selectedCoverage;
+
   const coverageAmountValue =
     enrollment?.sum_insured_amount ||
     enrollment?.coverage_amount ||
-    policyData?.coverageOptions?.find((item) => item.id === selectedCoverage)?.amount ||
+    getSumInsuredAmountFromPrefill(prefillData, enrollmentCoverageId) ||
+    policyData?.coverageOptions?.find((item) => item.id === enrollmentCoverageId)?.amount ||
     0;
 
   const formatCurrencyValue = (value) =>
@@ -180,7 +194,7 @@ export function buildSubmittedViewFromMy({
     validity: enrollment?.policy_end_date
       ? `Till ${formatDateForUi(enrollment.policy_end_date)}`
       : '-',
-    plan: '-',
+    plan: enrollment?.policy?.name || policyData?.policy?.name || '-',
   };
 }
 

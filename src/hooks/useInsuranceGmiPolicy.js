@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   fetchActivePolicyDetails,
   fetchEnrollmentPrefill,
+  fetchMyEnrollment,
   fetchPendingEnrollmentStatus,
   transformPremiumData,
 } from '@/services/insuranceGmiService';
@@ -12,6 +13,7 @@ import {
 export const GMI_POLICY_QUERY_KEY = ['gmi', 'policy', 'active-details'];
 export const GMI_ENROLLMENT_PREFILL_QUERY_KEY = ['gmi', 'enrollment', 'prefill'];
 export const GMI_PENDING_ENROLLMENT_QUERY_KEY = ['gmi', 'user', 'pending-enrollment'];
+export const GMI_MY_ENROLLMENT_QUERY_KEY = ['gmi', 'user', 'my-enrollment'];
 
 /**
  * Custom hook to fetch active GMI policy details with TanStack Query
@@ -111,6 +113,28 @@ export const usePendingEnrollmentStatus = (options = {}) => {
     enabled,
     staleTime: 1000 * 60,
     gcTime: 1000 * 60 * 5,
+    retry: 1,
+    ...queryOptions,
+  });
+};
+
+/**
+ * Hook to fetch submitted enrollment details for current user
+ * @param {Object} options - Query options
+ * @returns {Object} Query result with enrollment data
+ */
+export const useMyEnrollment = (options = {}) => {
+  const { enabled = true, ...queryOptions } = options;
+
+  return useQuery({
+    queryKey: GMI_MY_ENROLLMENT_QUERY_KEY,
+    queryFn: async () => {
+      const response = await fetchMyEnrollment();
+      return response?.data || response;
+    },
+    enabled,
+    staleTime: 1000 * 60 * 2,
+    gcTime: 1000 * 60 * 10,
     retry: 1,
     ...queryOptions,
   });

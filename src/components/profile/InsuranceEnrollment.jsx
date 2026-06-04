@@ -593,6 +593,7 @@ export default function InsuranceEnrollment({
       setSubmitError('Unable to submit enrollment right now. Please try again.');
     } finally {
       setIsSubmitting(false);
+      redirect('/profile/insurance/submitted');
     }
   };
 
@@ -649,6 +650,7 @@ export default function InsuranceEnrollment({
                   selfSummaryRows={selfSummaryRows}
                   totalPremium={selectedEnrollment?.total_premium}
                   selectedCoverageAmount={selectedCoverageAmount}
+                  policyName={policyName}
                 />
               </div>
 
