@@ -109,16 +109,8 @@ export default function PremiumMatrixSection() {
         subtitle="Step 1: Configure sum insured amounts. Step 2: Enter annual premiums (₹) for each age band. Ranges include both endpoints (e.g. 26–35 includes 26 and 35). Employee enrollment uses the saved matrix."
         action={
           <PremiumMatrixActions
-            editing={pm.editing}
-            dirty={pm.dirty}
-            savedFlash={pm.savedFlash}
             addBandMode={pm.addBandMode}
-            saveDisabled={!!premiumMatrixValidationError(pm.draft)}
-            onEdit={pm.startEdit}
-            onCancel={pm.requestCancel}
-            onSave={pm.handleSave}
             onImport={pm.openImport}
-            onManageCoverages={() => pm.setManageCoveragesOpen(true)}
             onAddBand={handleAddBandClick}
           />
         }

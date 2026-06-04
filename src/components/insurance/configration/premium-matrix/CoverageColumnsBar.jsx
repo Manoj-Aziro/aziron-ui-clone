@@ -38,25 +38,23 @@ export default function CoverageColumnsBar({
             </p>
           </div>
 
-          {editing && (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => onManageOpenChange(true)}
-                className="h-8 px-3 rounded-xl text-xs font-medium border border-border bg-card hover:bg-muted transition-colors"
-              >
-                Edit sum insured
-              </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onManageOpenChange(true)}
+              className="h-8 px-3 rounded-xl text-xs font-medium border border-border bg-card hover:bg-muted transition-colors"
+            >
+              Edit sum insured
+            </button>
 
-              <button
-                type="button"
-                onClick={onAdd}
-                className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15"
-              >
-                <Plus size={12} aria-hidden /> Add amount
-              </button>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={onAdd}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15"
+            >
+              <Plus size={12} aria-hidden /> Add amount
+            </button>
+          </div>
         </div>
 
         <div
