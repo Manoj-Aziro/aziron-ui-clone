@@ -5,7 +5,7 @@ import {
   Eye,
   History,
   Loader2,
-  MessageSquare,
+
   Paperclip,
   Plus,
   Send,
@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
 import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
@@ -1649,9 +1650,9 @@ export function AgentChatSidebar({
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <MessageSquare
-                              className="h-10 w-10 text-muted-foreground/60"
+                            <ChatBotIcon
                               aria-hidden="true"
+                              className="h-16 w-16 text-muted-foreground"
                             />
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
