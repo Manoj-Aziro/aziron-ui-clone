@@ -41,6 +41,7 @@ export default function EmpBreakDownTable({
     : null;
 
   const subtitle = getSubtitle({ filterMode, batch, fromDate, toDate, statusFilterLabel });
+
   const emptyMessage = getEmptyMessage({ search, employees, statusFilter, filterMode });
 
   if (isLoading) {
@@ -102,7 +103,7 @@ export default function EmpBreakDownTable({
     <Card hoverable={false} className="overflow-hidden p-0 shadow-none">
       <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 border-b border-border">
         <div>
-          <p className="text-sm font-semibold text-foreground">Dependents by employee</p>
+          <p className="text-sm font-semibold text-foreground">Enrollments</p>
           <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
         </div>
 

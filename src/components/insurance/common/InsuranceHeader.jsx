@@ -276,6 +276,13 @@ function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
   );
 }
 
+function formatMonthYear(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 function BatchSlotCard({ batch, isSelected, onSelect }) {
   if (!batch) {
     return (
@@ -288,12 +295,14 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
     );
   }
 
+  const monthYear = formatMonthYear(batch.batchMonth);
+
   return (
     <Button
       type="button"
       variant={isSelected ? 'default' : 'outline'}
       onClick={onSelect}
-      aria-label={`${batch.label}, ${batch.dateRange}`}
+      aria-label={`${batch.label}, ${monthYear}`}
       aria-pressed={isSelected}
       className={cn(
         'flex h-auto flex-1 min-w-0 flex-col items-start gap-1 rounded-lg px-3 py-2 text-left',
@@ -320,7 +329,7 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
           isSelected ? 'text-primary-foreground/70' : 'text-muted-foreground'
         )}
       >
-        {batch.dateRange}
+        {monthYear}
       </span>
     </Button>
   );

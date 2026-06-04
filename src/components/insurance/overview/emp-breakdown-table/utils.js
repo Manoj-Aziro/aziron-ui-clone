@@ -14,10 +14,17 @@ export function getEmptyMessage({ search, employees = [], statusFilter, filterMo
   return `No employees who did not enroll in this ${filterMode === 'batch' ? 'batch' : 'period'}.`;
 }
 
+function formatMonthYear(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export function getSubtitle({ filterMode, batch, fromDate, toDate, statusFilterLabel }) {
   const base =
     filterMode === 'batch'
-      ? `${batch?.label ?? 'Batch'} · ${batch?.dateRange ?? ''}`
+      ? `${batch?.label ?? 'Batch'} · ${formatMonthYear(batch?.batchMonth)}`
       : `${fromDate ?? ''} – ${toDate ?? ''}`;
   return statusFilterLabel ? `${base} · Filter: ${statusFilterLabel}` : base;
 }

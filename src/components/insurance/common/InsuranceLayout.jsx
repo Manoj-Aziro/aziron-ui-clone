@@ -6,7 +6,7 @@ import Layout from '@/components/layout';
 
 export default function InsuranceLayout() {
   const [filterMode, setFilterMode] = useState('batch');
-  const [activeBatch, setActiveBatch] = useState(4);
+  const [activeBatch, setActiveBatch] = useState('batch_1');
   const [fromDate, setFromDate] = useState(new Date('2026-04-01'));
   const [toDate, setToDate] = useState(new Date('2026-05-18'));
 

@@ -103,6 +103,13 @@ function toSafeDateString(date) {
   return `${year}-${month}-${day}`;
 }
 
+function formatMonthYear(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export function buildReportScope(
   reportId,
   { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
@@ -113,7 +120,7 @@ export function buildReportScope(
   if (reportId === 'batch') {
     if (filterMode === 'batch' && batch) {
       return {
-        subtitle: `${batch.label} · ${batch.dateRange}`,
+        subtitle: `${batch.label} · ${formatMonthYear(batch.batchMonth)}`,
         employees: filteredCount,
         filename: `insurance-${batch.label.toLowerCase().replace(/\s+/g, '-')}`,
       };

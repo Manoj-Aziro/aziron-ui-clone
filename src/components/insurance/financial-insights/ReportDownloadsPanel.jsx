@@ -49,7 +49,13 @@ export function ReportDownloadsPanel({
   }, [readyId]);
 
   const filterContext = useMemo(() => {
-    if (filterMode === 'batch' && batch) return `${batch.label} · ${batch.dateRange}`;
+    if (filterMode === 'batch' && batch) {
+      const date = new Date(batch.batchMonth);
+      const monthYear = Number.isNaN(date.getTime())
+        ? String(batch.batchMonth)
+        : date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      return `${batch.label} · ${monthYear}`;
+    }
     return `${fromDate} – ${toDate}`;
   }, [filterMode, batch, fromDate, toDate]);
 

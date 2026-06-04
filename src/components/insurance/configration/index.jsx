@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { InsurerSection } from './InsurerSection';
 import { PremiumSlabsSection } from './PremiumSlabsSection';
 import { DocumentsSection } from './DocumentsSection';
@@ -12,9 +13,24 @@ import SetupProgress from './SetupProgress';
 import SectionJumpNav from './SectionJump';
 import PremiumMatrixSection from './premium-matrix/PremiumMatrix';
 import { DEFAULT_PREMIUM_MATRIX } from './premium-matrix/utils';
+import { fetchBatchConfigs } from '../common/api-batches';
+
+function usePlanYear() {
+  const { data: batchConfigs } = useQuery({
+    queryKey: ['batch-configs'],
+    queryFn: fetchBatchConfigs,
+  });
+
+  const firstBatchMonth = batchConfigs?.[0]?.batchMonth;
+  if (!firstBatchMonth) return null;
+
+  const match = String(firstBatchMonth).match(/^(\d{4})/);
+  return match ? match[1] : null;
+}
 
 function PageHeader() {
   const nav = useNavigate();
+  const planYear = usePlanYear();
 
   return (
     <div className="flex flex-col items-start justify-between gap-1">
@@ -30,10 +46,11 @@ function PageHeader() {
       <div className="flex items-center gap-2">
         <Title>Insurance setup</Title>
 
-        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/25">
-          {/* TODO: the year should be dynamic  */}
-          Plan year 2026
-        </span>
+        {planYear && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/25">
+            Plan year {planYear}
+          </span>
+        )}
       </div>
 
       <Text variant="muted">
@@ -62,9 +79,9 @@ export default function InsuranceConfigPage() {
 
           <PremiumMatrixSection />
 
-          <BatchDurationSection />
+          {/* <BatchDurationSection /> */}
 
-          <DocumentsSection />
+          {/* <DocumentsSection /> */}
         </div>
       </div>
     </Container>

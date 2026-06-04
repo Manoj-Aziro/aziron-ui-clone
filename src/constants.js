@@ -91,6 +91,9 @@ export const API_ENDPOINTS = {
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ADMIN_BATCHES: '/api/v1/gmi/admin/enrollments/batches',
+    ADMIN_BATCH_SUMMARY: (batchName, batchMonth) =>
+      `/api/v1/gmi/admin/enrollments/batch-summary?batch_name=${encodeURIComponent(batchName)}&batch_month=${encodeURIComponent(batchMonth)}`,
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',

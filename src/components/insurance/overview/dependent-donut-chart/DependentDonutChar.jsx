@@ -3,10 +3,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import DependentDonutLegend from './DependentDonutLegend';
 import DonutChart from './DonutChat';
 
+function formatMonthYear(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 export default function DependentDonutChart({ data, filterMode, batch, fromDate, toDate, isLoading }) {
   const subtitle = useMemo(() => {
     if (filterMode === 'batch' && batch) {
-      return `${batch.label} · ${batch.dateRange}`;
+      return `${batch.label} · ${formatMonthYear(batch.batchMonth)}`;
     }
     return `${fromDate} – ${toDate}`;
   }, [filterMode, batch, fromDate, toDate]);
