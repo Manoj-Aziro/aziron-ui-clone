@@ -51,13 +51,7 @@ export default function PremiumMatrixSection() {
 
   const handleBandStartEdit = (band) => {
     pm.setEditingBandId(band.id);
-    pm.setBandDraft({ ageFrom: band.ageFrom, ageTo: band.ageTo });
-  };
-
-  const handleBandDoubleClick = (band) => {
-    if (!pm.editing) return;
-    pm.setEditingBandId(band.id);
-    pm.setBandDraft({ ageFrom: band.ageFrom, ageTo: band.ageTo });
+    pm.setBandDraft({ premiums: { ...band.premiums } });
   };
 
   const handleBandCancel = () => {
@@ -66,7 +60,24 @@ export default function PremiumMatrixSection() {
   };
 
   const handleBandChange = (patch) => {
-    pm.setBandDraft((d) => ({ ...d, ...patch }));
+    pm.setBandDraft((d) => {
+      if (!d) return d;
+      const next = { ...d, ...patch };
+      if (patch.premiums && d.premiums) {
+        next.premiums = { ...d.premiums, ...patch.premiums };
+      }
+      return next;
+    });
+  };
+
+  const handleAgeBandStartEdit = (band) => {
+    pm.setEditingAgeBandId(band.id);
+    pm.setBandDraft({ ageFrom: band.ageFrom, ageTo: band.ageTo });
+  };
+
+  const handleAgeBandCancel = () => {
+    pm.setEditingAgeBandId(null);
+    pm.setBandDraft(null);
   };
 
   const handleConfirmAddBand = () => {
@@ -112,7 +123,7 @@ export default function PremiumMatrixSection() {
           />
         }
       >
-        {pm.matrixError && pm.editing && (
+        {pm.matrixError && (
           <p className="mb-3 text-xs text-destructive flex items-center gap-1.5" role="alert">
             <AlertCircle size={14} aria-hidden /> {pm.matrixError}
           </p>
@@ -137,19 +148,20 @@ export default function PremiumMatrixSection() {
         <PremiumMatrixTable
           coverageColumns={pm.coverageColumns}
           ageBands={pm.ageBands}
-          editing={pm.editing}
           editingBandId={pm.editingBandId}
+          editingAgeBandId={pm.editingAgeBandId}
           bandDraft={pm.bandDraft}
           addBandMode={pm.addBandMode}
           newBand={pm.newBand}
           isAddingBand={pm.addAgeBandMutation.isPending}
           isDeletingBand={pm.deleteAgeBandMutation.isPending}
           onBandStartEdit={handleBandStartEdit}
-          onBandDoubleClick={handleBandDoubleClick}
           onBandCancel={handleBandCancel}
           onBandSave={pm.saveBandEdit}
           onBandChange={handleBandChange}
-          onPremiumSave={pm.updatePremium}
+          onAgeBandStartEdit={handleAgeBandStartEdit}
+          onAgeBandSave={pm.saveAgeBandEdit}
+          onAgeBandCancel={handleAgeBandCancel}
           onConfirmDeleteBand={pm.setConfirmDeleteBand}
           onAddBand={handleConfirmAddBand}
           onCancelAddBand={handleCancelAddBand}
