@@ -73,7 +73,7 @@ export function transformBatchSummary(response, batchConfig = null) {
   };
 }
 
-function normalizeBatchMonth(batchMonth) {
+export function normalizeBatchMonth(batchMonth) {
   if (!batchMonth) return '';
   if (/^\d{4}-\d{2}$/.test(batchMonth)) return batchMonth;
   // Extract YYYY-MM from ISO strings like 2026-06-01T00:00:00Z

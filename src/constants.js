@@ -94,6 +94,13 @@ export const API_ENDPOINTS = {
     ADMIN_BATCHES: '/api/v1/gmi/admin/enrollments/batches',
     ADMIN_BATCH_SUMMARY: (batchName, batchMonth) =>
       `/api/v1/gmi/admin/enrollments/batch-summary?batch_name=${encodeURIComponent(batchName)}&batch_month=${encodeURIComponent(batchMonth)}`,
+    ADMIN_BATCH_REPORT: (batchName, batchMonth, status) => {
+      const params = new URLSearchParams();
+      params.set('batch_name', batchName);
+      params.set('batch_month', batchMonth);
+      if (status) params.set('status', status);
+      return `/api/v1/gmi/admin/reports/coverage?${params.toString()}`;
+    },
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',

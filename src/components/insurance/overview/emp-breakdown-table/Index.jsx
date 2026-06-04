@@ -1,11 +1,17 @@
+import { useState } from 'react';
 import { Card, CardHeader } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Download } from 'lucide-react';
 import { OVERVIEW_STATUS_META } from '../../common/data';
 import { SearchBar } from './SearchBar';
 import { EmployeeTable } from './EmployeeTable';
 import { TablePagination } from './TablePagination';
 import { useEmployeeTable } from './useEmployeeTable';
 import { getEmptyMessage, getSubtitle } from './utils';
+import { normalizeBatchMonth } from '../api-batch-summary';
+import apiClient from '@/lib/apiClient';
+import { API_ENDPOINTS } from '@/constants';
 
 export default function EmpBreakDownTable({
   employees = [],
@@ -44,6 +50,57 @@ export default function EmpBreakDownTable({
 
   const emptyMessage = getEmptyMessage({ search, employees, statusFilter, filterMode });
 
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    if (!batch?.batchName || !batch?.batchMonth) return;
+
+    const statusMap = {
+      completed: 'submitted',
+      pending: 'draft',
+    };
+    const backendStatus = statusMap[statusFilter];
+
+    try {
+      setIsDownloading(true);
+      const normalizedMonth = normalizeBatchMonth(batch.batchMonth);
+      const url = API_ENDPOINTS.GMI.ADMIN_BATCH_REPORT(
+        batch.batchName,
+        normalizedMonth,
+        backendStatus
+      );
+      const response = await apiClient.get(url, { responseType: 'blob' });
+
+      const blob = new Blob([response.data]);
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+
+      const contentDisposition = response.headers?.['content-disposition'];
+      let filename = `coverage-report-${batch.batchName}-${batch.batchMonth}`;
+      if (contentDisposition) {
+        const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+        if (match && match[1]) {
+          filename = match[1].replace(/['"]/g, '');
+        }
+      }
+      link.download = filename;
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('[EmpBreakDownTable] Download failed:', error);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const canDownload =
+    filterMode === 'batch' && batch?.batchName && batch?.batchMonth;
+
   if (isLoading) {
     return (
       <Card hoverable={false} className="overflow-hidden p-0 shadow-none">
@@ -52,7 +109,10 @@ export default function EmpBreakDownTable({
             <Skeleton className="h-4 w-40 bg-secondary" />
             <Skeleton className="h-3 w-56 bg-secondary" />
           </div>
+          <div className="flex items-center gap-2">
+          <Skeleton className="h-8 w-8 rounded-lg bg-secondary" />
           <Skeleton className="h-8 w-32 rounded-lg bg-secondary" />
+        </div>
         </CardHeader>
         <div className="p-0">
           <table className="w-full">
@@ -107,12 +167,27 @@ export default function EmpBreakDownTable({
           <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
         </div>
 
-        <SearchBar
-          value={search}
-          onChange={handleSearchChange}
-          showClearButton={statusFilterLabel && onClearStatusFilter}
-          onClear={onClearStatusFilter}
-        />
+        <div className="flex items-center gap-2">
+          {canDownload && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className="h-8 gap-1.5"
+            >
+              <Download size={14} />
+              {isDownloading ? 'Downloading…' : 'Download'}
+            </Button>
+          )}
+          <SearchBar
+            value={search}
+            onChange={handleSearchChange}
+            showClearButton={statusFilterLabel && onClearStatusFilter}
+            onClear={onClearStatusFilter}
+          />
+        </div>
       </CardHeader>
 
       <EmployeeTable table={table} hasData={hasData} emptyMessage={emptyMessage} />
