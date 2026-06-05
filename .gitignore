@@ -90,3 +90,4 @@ dev-dist/*
 # AI Agents and Graphify
 .agents/
 graphify-out/
+.codex/
