@@ -62,7 +62,7 @@ describe('PulseIDE', () => {
     Object.keys(mocks.listeners).forEach((key) => delete mocks.listeners[key]);
     mocks.getPulseMessenger.mockReturnValue(mocks.messenger);
     mocks.useAuth.mockReturnValue({ token: 'jwt-token' });
-    import.meta.env.VITE_PULSE_BASE_URL = 'http://localhost:8081';
+    import.meta.env.VITE_BACKEND_BASE_URL = 'http://localhost:8080';
   });
 
   afterEach(() => {
@@ -83,14 +83,17 @@ describe('PulseIDE', () => {
     render(<PulseIDE pulseId="pulse-1" onFileOpened={onFileOpened} />);
 
     const iframe = screen.getByTitle('VS Code Workspace - pulse-1');
-    expect(iframe).toHaveAttribute('src', 'http://localhost:8081/pulse/pulse-1/?token=jwt-token');
-    expect(screen.getByText('Loading VS Code workspace...')).toBeInTheDocument();
+    expect(iframe).toHaveAttribute(
+      'src',
+      'http://localhost:8080/api/v1/pulse/workspaces/pulse-1/ide/?token=jwt-token'
+    );
+    expect(screen.getByText('Loading vscode.dev workspace...')).toBeInTheDocument();
 
     fireEvent.load(iframe);
 
     await waitFor(() => {
-      expect(mocks.messenger.init).toHaveBeenCalledWith(iframe, 'http://localhost:8081');
-      expect(screen.queryByText('Loading VS Code workspace...')).not.toBeInTheDocument();
+      expect(mocks.messenger.init).toHaveBeenCalledWith(iframe, 'http://localhost:8080');
+      expect(screen.queryByText('Loading vscode.dev workspace...')).not.toBeInTheDocument();
     });
 
     act(() => {
@@ -150,9 +153,9 @@ describe('PulseIDE', () => {
     vi.useFakeTimers();
     const { rerender } = render(<PulseIDE pulseId="pulse-4" />);
 
-    expect(screen.getByText(/Code-Server Password:/)).toBeInTheDocument();
+    expect(screen.getByText(/Workspace session:/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByText(/Code-Server Password:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Workspace session:/)).not.toBeInTheDocument();
 
     rerender(<PulseIDE pulseId="pulse-5" />);
     act(() => {

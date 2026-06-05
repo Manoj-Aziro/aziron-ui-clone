@@ -53,6 +53,9 @@ vi.mock('@/components/setting/AccountSection', () => ({
 vi.mock('@/components/setting/AppearanceSection', () => ({
   default: () => <div>Appearance Section</div>,
 }));
+vi.mock('@/components/setting/AppConnectSection', () => ({
+  default: () => <div>App Connect Section</div>,
+}));
 vi.mock('@/components/setting/NotificationSection', () => ({
   default: () => <div>Notification Section</div>,
 }));

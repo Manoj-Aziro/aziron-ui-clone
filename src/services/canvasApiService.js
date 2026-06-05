@@ -1,0 +1,86 @@
+import { authFetch, getValidAccessToken } from '@/lib/apiClient';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { CANVAS_API_BASE } from '@/constants/canvas-constants';
+
+// Canvas calls travel through the existing Pulse proxy (/api/v1/pulse/* -> aziron-pulse).
+const canvasBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
+
+const canvasUrl = (path) => `${canvasBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+
+async function request(path, options = {}) {
+  const response = await authFetch(canvasUrl(path), {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { error: text };
+    }
+  }
+  if (!response.ok) {
+    throw new Error(payload?.error || `Canvas request failed (${response.status})`);
+  }
+  return payload;
+}
+
+// Public fetch — used by the published-dashboard page where no auth header is available
+// (unauthenticated viewers). Falls back to a plain fetch with no Authorization header.
+async function publicRequest(path) {
+  const response = await fetch(canvasUrl(path), {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw new Error(`Canvas request failed (${response.status})`);
+  }
+  return response.json();
+}
+
+const projects = `${CANVAS_API_BASE}/projects`;
+
+export const canvasApi = {
+  listModels: () => request(`${CANVAS_API_BASE}/models`),
+  listProjects: () => request(projects),
+  createProject: (prompt, model) =>
+    request(projects, { method: 'POST', body: JSON.stringify({ prompt, model }) }),
+  getProject: (id) => request(`${projects}/${id}`),
+  getMessages: (id) => request(`${projects}/${id}/messages`),
+  sendMessage: (id, prompt, model) =>
+    request(`${projects}/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt, model }),
+    }),
+  getFiles: (id) => request(`${projects}/${id}/files`),
+  getFileContent: (id, path) =>
+    request(`${projects}/${id}/files/content?path=${encodeURIComponent(path)}`),
+  host: (id) => request(`${projects}/${id}/host`, { method: 'POST' }),
+  getHost: (id) => request(`${projects}/${id}/host`),
+  publish: (id) => request(`${projects}/${id}/publish`, { method: 'POST' }),
+  // Published dashboards are served from the public router — use an unauthenticated fetch
+  // so the shareable URL works for anyone, including visitors without an Aziron account.
+  getPublished: (slug) => publicRequest(`${projects}/by-slug/${encodeURIComponent(slug)}`),
+};
+
+// Builds an authenticated preview URL for the live pod app iframe / open-in-new.
+// The pod-proxy route (/pulse/{id}/app/*) requires a JWT. Browsers cannot set an
+// Authorization header on iframe loads, so the token is appended as ?token=.
+// This mirrors the pattern used in PulseIDE.jsx.
+export const canvasPreviewUrl = async (previewPath) => {
+  if (!previewPath) return null;
+  try {
+    const token = await getValidAccessToken();
+    const base = canvasUrl(previewPath);
+    const sep = base.includes('?') ? '&' : '?';
+    return `${base}${sep}token=${encodeURIComponent(token)}`;
+  } catch {
+    // If we can't get a token (e.g. logged out), return the bare URL;
+    // the proxy will return 401 which the user can refresh away.
+    return canvasUrl(previewPath);
+  }
+};
