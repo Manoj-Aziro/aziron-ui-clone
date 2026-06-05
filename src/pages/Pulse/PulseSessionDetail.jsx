@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { relativeTime } from '@/lib/pulse/format';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -486,10 +487,23 @@ export default function PulseSessionDetail() {
               <Icon className="h-5 w-5 text-muted-foreground" />
               <h1 className="text-2xl font-semibold tracking-normal">{session.title}</h1>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>{session.session_type}</span>
               <span>·</span>
               <StatusBadge status={session.status} />
+              {session.created_at ? (
+                <>
+                  <span>·</span>
+                  <span title={new Date(session.created_at).toLocaleString()}>
+                    started {relativeTime(session.created_at)}
+                  </span>
+                </>
+              ) : null}
+              {session.completed_at && session.status === 'completed' ? (
+                <span title={new Date(session.completed_at).toLocaleString()}>
+                  · finished {relativeTime(session.completed_at)}
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
