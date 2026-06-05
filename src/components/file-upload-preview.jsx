@@ -19,6 +19,7 @@ export function FileUploadPreview({
   acceptedFileTypes = ALLOWED_FILE_EXTENSIONS,
   allowedMimeTypes = ALLOWED_FILE_TYPES,
   maxFileSizeMB = MAX_FILE_SIZE_MB,
+  maxFiles = 10,
   disabled = false,
   className = '',
   hidePreview = false,
@@ -40,6 +41,29 @@ export function FileUploadPreview({
 
     // Reset the input so the same files can be uploaded again
     event.target.value = '';
+
+    // Validate file count before anything else
+    if (files.length > maxFiles) {
+      const errorMsg = `You can upload a maximum of ${maxFiles} files at once. You selected ${files.length} files.`;
+      if (onValidationError) {
+        onValidationError(errorMsg);
+      }
+      setValidationError(errorMsg);
+      return;
+    }
+
+    // Validate total size of the selected batch
+    const totalBatchSize = files.reduce((sum, f) => sum + f.size, 0);
+    const maxSizeBytes = maxFileSizeMB * 1024 * 1024;
+    if (totalBatchSize > maxSizeBytes) {
+      const totalMB = (totalBatchSize / (1024 * 1024)).toFixed(2);
+      const errorMsg = `Total file size (${totalMB} MB) exceeds the ${maxFileSizeMB} MB limit. Please select smaller files or fewer files.`;
+      if (onValidationError) {
+        onValidationError(errorMsg);
+      }
+      setValidationError(errorMsg);
+      return;
+    }
 
     // Validate each file and collect errors
     const errors = [];
@@ -215,6 +239,7 @@ FileUploadPreview.propTypes = {
   acceptedFileTypes: PropTypes.string,
   allowedMimeTypes: PropTypes.arrayOf(PropTypes.string),
   maxFileSizeMB: PropTypes.number,
+  maxFiles: PropTypes.number,
   disabled: PropTypes.bool,
   className: PropTypes.string,
   hidePreview: PropTypes.bool,
