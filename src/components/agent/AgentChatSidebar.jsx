@@ -5,7 +5,7 @@ import {
   Eye,
   History,
   Loader2,
-  MessageSquare,
+
   Paperclip,
   Plus,
   Send,
@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
 import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
@@ -368,6 +369,8 @@ export function AgentChatSidebar({
   const flowBuilderCtx = useFlowBuilderContext();
   const _reduxSelectedNode = useAppSelector(selectSelectedNode);
   const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedFlowContextRef = useRef(resolvedFlowContext);
+  resolvedFlowContextRef.current = resolvedFlowContext;
   const resolvedSelectedNode =
     selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
   const resolvedCurrentExecutingNode =
@@ -421,6 +424,47 @@ export function AgentChatSidebar({
     awaitingApprovalNodeType,
     isApprovalActionPending,
   });
+  const hasInlineHumanApprovalProgressStep = useMemo(() => {
+    if (!shouldRenderHumanApprovalCard) return false;
+
+    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
+    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
+
+    return messages.some((msg) => {
+      if (msg?.model !== 'flow-progress') return false;
+      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
+      return steps.some((step) => {
+        const nodeType = String(step?.nodeType || '')
+          .replace(/[_-]+/g, ' ')
+          .trim()
+          .toLowerCase();
+        if (nodeType !== 'human approval') return false;
+
+        const stepNodeId = String(step?.nodeId || '').trim();
+        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
+        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
+        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }, [
+    awaitingApproval?.executionId,
+    awaitingApproval?.nodeId,
+    messages,
+    shouldRenderHumanApprovalCard,
+  ]);
+  const approvalFollowKey = shouldRenderHumanApprovalCard
+    ? [
+        'approval',
+        awaitingApproval?.executionId || '',
+        awaitingApproval?.nodeId || '',
+        awaitingApproval?.capturedAt || '',
+        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
+      ].join(':')
+    : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const [, setDisableSend] = useState({
@@ -1035,6 +1079,15 @@ export function AgentChatSidebar({
     }
   }, [voice]);
 
+  const handleFlowStepOpen = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
+      resolvedFlowContextRef.current?.onChatNodeInspect?.(normalizedNodeId);
+    },
+    [] // stable — reads latest context via ref
+  );
+
   if (!activeConversationAgent) {
     return null;
   }
@@ -1619,12 +1672,13 @@ export function AgentChatSidebar({
                         )}
                         status={status}
                         messages={messages}
+                        followKey={approvalFollowKey}
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <MessageSquare
-                              className="h-10 w-10 text-muted-foreground/60"
+                            <ChatBotIcon
                               aria-hidden="true"
+                              className="h-16 w-16 text-muted-foreground"
                             />
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
@@ -1647,6 +1701,7 @@ export function AgentChatSidebar({
                                         (status === 'loading' || status === 'streaming') &&
                                         index >= groupedMessages.length - 2
                                       }
+                                      onFlowStepOpen={handleFlowStepOpen}
                                     />
                                   </div>
                                 </div>
@@ -1671,6 +1726,17 @@ export function AgentChatSidebar({
                                 onShare={handleShareMessage}
                                 allMessages={messages}
                                 agentName={agentName}
+                                onFlowStepOpen={handleFlowStepOpen}
+                                approvalControls={
+                                  shouldRenderHumanApprovalCard
+                                    ? {
+                                        awaitingApproval,
+                                        disabled: isSending || isApprovalActionPending,
+                                        onApprove: handleApprove,
+                                        onReject: handleReject,
+                                      }
+                                    : null
+                                }
                               />
                             );
                           })
@@ -1688,7 +1754,7 @@ export function AgentChatSidebar({
                           </div>
                         )}
 
-                        {shouldRenderHumanApprovalCard && (
+                        {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
                           <div ref={approvalCardRef} className="w-full">
                             <HumanApprovalCard
                               disabled={isSending || isApprovalActionPending}
