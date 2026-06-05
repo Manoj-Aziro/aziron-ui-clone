@@ -7,6 +7,7 @@ import {
   resolveCurrentFlowNode,
   resolveFlowEventType,
 } from '@/utils/flow-util';
+import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendFlowMessage } from '../thunks/flowChatThunk';
@@ -1729,6 +1730,18 @@ export const resumeFlowExecution = createAsyncThunk(
             try {
               const parsed = JSON.parse(data);
               const flowEventType = resolveFlowEventType(parsed);
+              const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
+              if (flowProgressEvent) {
+                dispatch(
+                  upsertFlowProgressEvent({
+                    agentId,
+                    displayEvent: flowProgressEvent,
+                    executionId: parsed.execution_id || null,
+                    flowStatus: parsed.status?.flow_status || null,
+                    progress: parsed.status?.progress || null,
+                  })
+                );
+              }
 
               if (parsed.type === 'event') {
                 if (flowEventType === 'input_required') {

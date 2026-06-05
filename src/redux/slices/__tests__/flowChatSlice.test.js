@@ -1,4 +1,6 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TextEncoder } from 'util';
 
 import flowChatReducer, {
   addAgentStreamEvent,
@@ -528,6 +530,66 @@ describe('flowChatSlice reducers', () => {
       isNotification: true,
       content: 'Stage(2/8): Getting Issue Summary...',
     });
+  });
+
+  it('renders resume approval stream notifications in the existing flow progress timeline', async () => {
+    const encoded = new TextEncoder().encode(
+      [
+        'data: {"event":{"event_type":"execution_resumed","node_id":"restart_pod","node_name":"Restart Pod / Deployment","node_type":"agent_call","priority":"low"},"event_id":"msg-resumed","execution_id":"exec-resume","flow_id":"flow-resume","message":{"content":"↩ Resuming: Restart Pod / Deployment","metadata":{"notification_type":"execution_resumed"},"role":"assistant","show_in_conversation":true},"status":{"current_node":"restart_pod","flow_status":"running","progress":{"completed_nodes":8,"total_nodes":13,"percentage":61.538464}},"timestamp":"2026-06-05T18:03:57+05:30","type":"notification"}',
+        'data: {"event":{"event_type":"tool_call_start","node_id":"restart_pod","node_name":"Restart Pod / Deployment","node_type":"","priority":"medium"},"event_id":"msg-tool-start","execution_id":"exec-resume","flow_id":"flow-resume","message":{"content":"🔍 **Calling tool:** `execute_remote_command`","metadata":{"notification_type":"tool_call_start"},"role":"assistant","show_in_conversation":true},"status":{"current_node":"restart_pod","flow_status":"running"},"timestamp":"2026-06-05T18:04:05+05:30","type":"notification"}',
+        'data: [DONE]',
+        '',
+      ].join('\n')
+    );
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ done: false, value: encoded })
+      .mockResolvedValueOnce({ done: true });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read }),
+      },
+    });
+
+    const store = configureStore({
+      reducer: {
+        auth: () => ({ token: 'tok' }),
+        flowChat: flowChatReducer,
+      },
+    });
+
+    await store.dispatch(
+      resumeFlowExecution({
+        agentId: 'flow-resume',
+        executionId: 'exec-resume',
+        nodeId: 'request_approval',
+        inputValue: 'approve',
+      })
+    );
+
+    const messages = store.getState().flowChat.chats['flow-resume'].messages;
+    const progressMessage = messages.find((message) => message.model === 'flow-progress');
+
+    expect(progressMessage).toBeTruthy();
+    expect(progressMessage.metadata.executionId).toBe('exec-resume');
+    expect(progressMessage.metadata.steps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'msg-resumed',
+          eventType: 'execution_resumed',
+          isNotification: true,
+          content: '↩ Resuming: Restart Pod / Deployment',
+        }),
+        expect.objectContaining({
+          id: 'msg-tool-start',
+          eventType: 'tool_call_start',
+          isNotification: true,
+          content: '🔍 **Calling tool:** `execute_remote_command`',
+        }),
+      ])
+    );
+    expect(messages.some((message) => message.model === 'flow-notification')).toBe(false);
   });
 
   it('deduplicates progress notification steps by id', () => {
