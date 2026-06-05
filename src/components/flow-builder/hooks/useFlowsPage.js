@@ -90,7 +90,7 @@ export function useFlowsPage() {
           }
         : null;
 
-      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary } });
+      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary, from: 'flows' } });
     },
     [navigate]
   );
@@ -108,7 +108,9 @@ export function useFlowsPage() {
           }
         : null;
 
-      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary, pageMode: 'edit' } });
+      navigate(`/flows/${flow.id}`, {
+        state: { flowData: flowSummary, pageMode: 'edit', from: 'flows' },
+      });
     },
     [navigate]
   );
