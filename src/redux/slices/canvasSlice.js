@@ -139,6 +139,18 @@ export const publishProject = createAsyncThunk(
   }
 );
 
+export const deleteProject = createAsyncThunk(
+  'canvas/deleteProject',
+  async (id, { rejectWithValue }) => {
+    try {
+      await canvasApi.deleteProject(id);
+      return id;
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 const statusFromProject = (project) => {
   switch (project?.status) {
     case 'ready':
@@ -373,6 +385,14 @@ const canvasSlice = createSlice({
       .addCase(publishProject.rejected, (state, action) => {
         state.publishing = false;
         state.error = action.payload;
+      })
+
+      // ── delete ────────────────────────────────────────────────────────────
+      .addCase(deleteProject.fulfilled, (state, action) => {
+        state.projects = state.projects.filter((p) => p.id !== action.payload);
+        if (state.currentProject?.id === action.payload) {
+          state.currentProject = null;
+        }
       });
   },
 });

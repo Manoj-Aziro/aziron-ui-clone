@@ -72,6 +72,11 @@ export default function CanvasPublished() {
           <span className="rounded-full border bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
             Published
           </span>
+          {project.published_data_at ? (
+            <span className="text-xs text-muted-foreground">
+              Data as of {new Date(project.published_data_at).toLocaleString()}
+            </span>
+          ) : null}
         </div>
         <a href="/" className="text-xs text-muted-foreground hover:text-foreground">
           Powered by Aziron Canvas

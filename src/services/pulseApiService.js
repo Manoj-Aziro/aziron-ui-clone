@@ -80,6 +80,8 @@ export const pulseApi = {
       body: JSON.stringify({ token }),
     }),
   unlinkGitConnection: (id) => request(`/api/v1/pulse/git-connections/${id}`, { method: 'DELETE' }),
+  backfillInbox: (id) =>
+    request(`/api/v1/pulse/git-connections/${id}/backfill-inbox`, { method: 'POST' }),
   repoIntelligence: () => request('/api/v1/pulse/repo-intelligence'),
   triggerRepoIndex: (id) =>
     request(`/api/v1/pulse/repo-intelligence/${id}/index`, { method: 'POST' }),

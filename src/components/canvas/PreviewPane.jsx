@@ -212,7 +212,14 @@ export default function PreviewPane({
             </div>
           </div>
         ) : (
-          <DashboardRenderer spec={spec} />
+          <div className="flex h-full w-full items-start justify-center p-4">
+            <div
+              className="w-full overflow-auto rounded-xl border bg-background shadow-sm"
+              style={{ width: dims.width, maxWidth: '100%' }}
+            >
+              <DashboardRenderer spec={spec} deviceSize={deviceSize} />
+            </div>
+          </div>
         )}
       </div>
     </div>

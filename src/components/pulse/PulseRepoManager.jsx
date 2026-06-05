@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   CheckCircle2,
+  DownloadCloud,
   ExternalLink,
   GitBranch,
   Github,
@@ -54,6 +55,7 @@ export default function PulseRepoManager({ onChanged }) {
   const [openIndexLogs, setOpenIndexLogs] = useState({});
   const [unlinkingRepo, setUnlinkingRepo] = useState('');
   const [unlinkTarget, setUnlinkTarget] = useState(null);
+  const [syncingRepo, setSyncingRepo] = useState('');
   const [loading, setLoading] = useState(true);
   const autoIndexSourcesRef = useRef(new Map());
 
@@ -282,6 +284,25 @@ export default function PulseRepoManager({ onChanged }) {
     } finally {
       source?.close();
       setIndexingRepo('');
+    }
+  };
+
+  // Pull this repo's already-open PRs/issues into the inbox via the GitHub API.
+  // Idempotent on the backend (same dedupe_key as the webhook path).
+  const syncRepo = async (connection) => {
+    if (!connection?.id || syncingRepo) return;
+    setSyncingRepo(connection.id);
+    try {
+      const res = await pulseApi.backfillInbox(connection.id);
+      toast.success(
+        `${connection.repo_full_name}: ${res?.inserted || 0} new, ${res?.updated || 0} refreshed ` +
+          `(${res?.pull_requests || 0} PRs, ${res?.issues || 0} issues)`
+      );
+      onChanged?.();
+    } catch (error) {
+      toast.error(error.message || 'Failed to sync inbox');
+    } finally {
+      setSyncingRepo('');
     }
   };
 
@@ -537,6 +558,20 @@ export default function PulseRepoManager({ onChanged }) {
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={syncingRepo === connection.id}
+                          onClick={() => syncRepo(connection)}
+                          title="Pull this repo's open PRs & issues into the inbox"
+                        >
+                          {syncingRepo === connection.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <DownloadCloud className="h-4 w-4" />
+                          )}
+                          Sync
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"

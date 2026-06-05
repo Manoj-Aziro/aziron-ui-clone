@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  DownloadCloud,
   GitPullRequest,
   Play,
   Plus,
@@ -247,6 +248,7 @@ export default function PulseDashboard() {
   const [drilldown, setDrilldown] = useState(null);
   const [drilldownRows, setDrilldownRows] = useState([]);
   const [drilldownLoading, setDrilldownLoading] = useState(false);
+  const [syncingInbox, setSyncingInbox] = useState(false);
   const loadingRef = useRef(false);
 
   const load = async () => {
@@ -275,6 +277,46 @@ export default function PulseDashboard() {
       loadingRef.current = false;
       setLoading(false);
     }
+  };
+
+  // Pull already-open PRs/issues from GitHub into the inbox. The inbox is
+  // otherwise webhook-only, so repos linked before a hook went live — or quiet
+  // since — never surface their existing items until this runs. Fans out over
+  // every linked repo; idempotent on the backend.
+  const syncInbox = async () => {
+    if (syncingInbox) return;
+    const repos = connections.filter((c) => c.id);
+    if (repos.length === 0) {
+      toast.info('Link a repository first to sync its PRs and issues.');
+      return;
+    }
+    setSyncingInbox(true);
+    const toastId = toast.loading(
+      `Syncing ${repos.length} ${repos.length === 1 ? 'repo' : 'repos'} from GitHub…`
+    );
+    let inserted = 0;
+    let updated = 0;
+    let failed = 0;
+    await Promise.all(
+      repos.map(async (c) => {
+        try {
+          const res = await pulseApi.backfillInbox(c.id);
+          inserted += res?.inserted || 0;
+          updated += res?.updated || 0;
+        } catch {
+          failed += 1;
+        }
+      })
+    );
+    setSyncingInbox(false);
+    if (failed === repos.length) {
+      toast.error('Inbox sync failed — check repo access and tokens.', { id: toastId });
+    } else {
+      const parts = [`${inserted} new`, `${updated} refreshed`];
+      if (failed) parts.push(`${failed} repo${failed === 1 ? '' : 's'} failed`);
+      toast.success(`Inbox synced — ${parts.join(', ')}.`, { id: toastId });
+    }
+    await load();
   };
 
   useEffect(() => {
@@ -481,6 +523,15 @@ export default function PulseDashboard() {
           <Button variant="outline" onClick={load} disabled={loading}>
             <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
+          </Button>
+          <Button
+            variant="outline"
+            onClick={syncInbox}
+            disabled={syncingInbox || connections.length === 0}
+            title="Pull open PRs & issues from all linked repos into the inbox"
+          >
+            <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
+            {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
           <Button variant="outline" onClick={() => setRepoSheetOpen(true)}>
             <Settings className="h-4 w-4" />

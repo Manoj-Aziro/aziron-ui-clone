@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import {
   Area,
   AreaChart,
@@ -16,6 +18,19 @@ import {
   YAxis,
 } from 'recharts';
 
+import MapWidget from './MapWidget';
+import KpiWidget from './widgets/KpiWidget';
+import SegmentedWidget from './widgets/SegmentedWidget';
+import DataTableWidget from './widgets/DataTableWidget';
+import TabsWidget from './widgets/TabsWidget';
+import HeatmapWidget from './widgets/HeatmapWidget';
+import TreemapWidget from './widgets/TreemapWidget';
+import RadarWidget from './widgets/RadarWidget';
+import ScatterWidget from './widgets/ScatterWidget';
+import GaugeWidget from './widgets/GaugeWidget';
+import SankeyWidget from './widgets/SankeyWidget';
+import { applyRegionFilter } from './regionFilter';
+
 // Renders a DashboardSpec (the same shape the generated pod app uses) so the preview
 // matches the hosted dashboard. Pure, deterministic — never executes generated code.
 
@@ -30,6 +45,19 @@ const tooltipStyle = {
 };
 
 const SPAN_CLASS = { 1: 'lg:col-span-1', 2: 'lg:col-span-2', 3: 'lg:col-span-3' };
+
+// Device-forced layouts for the static preview, so the device toggle actually changes the columns.
+// (Tailwind sm:/lg: are viewport-based and wouldn't respond to a width-constrained preview box.)
+const GRID_COLS = {
+  mobile: 'grid-cols-1',
+  tablet: 'grid-cols-2',
+  desktop: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+};
+const DEVICE_SPAN = {
+  mobile: { 1: '', 2: '', 3: '' },
+  tablet: { 1: '', 2: 'col-span-2', 3: 'col-span-2' },
+  desktop: SPAN_CLASS,
+};
 
 function keysOf(rows) {
   return Object.keys(rows?.[0] || {});
@@ -226,30 +254,98 @@ function TableWidget({ widget }) {
   );
 }
 
-function Widget({ widget }) {
-  if (widget.type === 'stat') return <StatWidget widget={widget} />;
-  if (widget.type === 'pie')
+// New chart-type widgets — rendered inside the titled CardWrapper. The self-surface widgets
+// (kpi, segmented) and the filter-source segmented are handled specially in Widget().
+const NEW_CHART = {
+  datatable: DataTableWidget,
+  tabs: TabsWidget,
+  heatmap: HeatmapWidget,
+  treemap: TreemapWidget,
+  radar: RadarWidget,
+  scatter: ScatterWidget,
+  gauge: GaugeWidget,
+  sankey: SankeyWidget,
+};
+
+function Widget({ widget, selectedRegion, onSelectRegion, filterKey }) {
+  // Filter-source widgets render the FULL dataset (they drive the cross-filter).
+  if (widget.type === 'map')
     return (
       <CardWrapper widget={widget}>
-        <PieWidget widget={widget} />
+        <MapWidget widget={widget} selected={selectedRegion} onSelectRegion={onSelectRegion} />
       </CardWrapper>
     );
-  if (widget.type === 'table') return <TableWidget widget={widget} />;
+  if (widget.type === 'segmented')
+    return (
+      <SegmentedWidget
+        widget={widget}
+        rows={widget.data || []}
+        selected={selectedRegion}
+        onSelectRegion={onSelectRegion}
+        filterKey={filterKey}
+      />
+    );
+
+  // Cross-filter: feed the other renderers a region-filtered copy of the data. applyRegionFilter
+  // returns the same array reference when nothing changes, so unaffected widgets keep their identity.
+  const data = applyRegionFilter(widget.data, filterKey, selectedRegion);
+  const w = data === widget.data ? widget : { ...widget, data };
+
+  if (w.type === 'stat') return <StatWidget widget={w} />;
+  if (w.type === 'kpi') return <KpiWidget widget={w} rows={w.data || []} />;
+  if (w.type === 'pie')
+    return (
+      <CardWrapper widget={w}>
+        <PieWidget widget={w} />
+      </CardWrapper>
+    );
+  if (w.type === 'table') return <TableWidget widget={w} />;
+  const ChartC = NEW_CHART[w.type];
+  if (ChartC)
+    return (
+      <CardWrapper widget={w}>
+        <ChartC widget={w} rows={w.data || []} />
+      </CardWrapper>
+    );
   return (
-    <CardWrapper widget={widget}>
-      <BarOrLineOrArea widget={widget} />
+    <CardWrapper widget={w}>
+      <BarOrLineOrArea widget={w} />
     </CardWrapper>
   );
 }
 
-export default function DashboardRenderer({ spec }) {
-  if (!spec || !Array.isArray(spec.widgets) || spec.widgets.length === 0) {
+export default function DashboardRenderer({ spec, deviceSize = 'desktop' }) {
+  // The first map OR segmented widget is the cross-filter source; its key is the filter dimension.
+  const widgets = Array.isArray(spec?.widgets) ? spec.widgets : [];
+  const filterWidget = widgets.find((w) => w.type === 'map' || w.type === 'segmented');
+  const filterKey = filterWidget
+    ? filterWidget.config?.regionKey ||
+      filterWidget.config?.filterKey ||
+      filterWidget.config?.nameKey ||
+      'region'
+    : null;
+
+  // Cross-filter selection. Reset it when a genuinely new/edited dashboard arrives (the widget id
+  // set changes) via the "adjust state during render" pattern — not an effect — so the reset lands
+  // before paint and doesn't fire on every poll that hands us a fresh spec object with the same widgets.
+  const specSig = widgets.map((w) => w.id).join('|');
+  const [selectedRegion, setSelectedRegion] = useState(null);
+  const [prevSig, setPrevSig] = useState(specSig);
+  if (specSig !== prevSig) {
+    setPrevSig(specSig);
+    setSelectedRegion(null);
+  }
+
+  if (widgets.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-10 text-sm text-muted-foreground">
         No dashboard yet — describe one in the chat to generate it.
       </div>
     );
   }
+
+  const toggleRegion = (r) =>
+    setSelectedRegion((cur) => (cur != null && String(cur) === String(r) ? null : r));
 
   return (
     <div className="mx-auto max-w-6xl p-6">
@@ -258,11 +354,25 @@ export default function DashboardRenderer({ spec }) {
         {spec.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{spec.description}</p>
         ) : null}
+        {selectedRegion != null ? (
+          <button
+            type="button"
+            onClick={() => setSelectedRegion(null)}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1 text-xs font-medium hover:bg-muted/70"
+          >
+            Region: {String(selectedRegion)} <span aria-hidden>✕</span>
+          </button>
+        ) : null}
       </header>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={`grid gap-4 ${GRID_COLS[deviceSize] || GRID_COLS.desktop}`}>
         {spec.widgets.map((widget) => (
-          <div key={widget.id} className={SPAN_CLASS[widget.span] || 'lg:col-span-1'}>
-            <Widget widget={widget} />
+          <div key={widget.id} className={(DEVICE_SPAN[deviceSize] || SPAN_CLASS)[widget.span] || ''}>
+            <Widget
+              widget={widget}
+              selectedRegion={selectedRegion}
+              onSelectRegion={toggleRegion}
+              filterKey={filterKey}
+            />
           </div>
         ))}
       </div>
