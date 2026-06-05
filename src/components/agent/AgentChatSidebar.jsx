@@ -1675,10 +1675,12 @@ export function AgentChatSidebar({
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <ChatBotIcon
-                              aria-hidden="true"
-                              className="h-[30vh] w-[50%] text-muted-foreground"
-                            />
+                            <div className="h-36 w-36">
+                              <ChatBotIcon
+                                aria-hidden="true"
+                                className="h-[100%] w-32 text-muted-foreground"
+                              />
+                            </div>
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
                             </p>
@@ -1708,7 +1710,6 @@ export function AgentChatSidebar({
                             }
 
                             const msg = item;
-                            console.log('msg', msg);
                             return (
                               <ChatMessageItem
                                 key={msg.id}
