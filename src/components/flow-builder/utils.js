@@ -1909,9 +1909,25 @@ export const formatDurationLabel = (durationMs) => {
     return `${seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0)} s`;
   }
 
-  const minutes = Math.floor(durationMs / 60000);
-  const seconds = Math.round((durationMs % 60000) / 1000);
-  return `${minutes}m ${seconds}s`;
+  // Floor total seconds so we never render an invalid "60s" remainder (e.g. 1m 59.9s → 1m 59s, not 1m 60s)
+  const totalSeconds = Math.floor(durationMs / 1000);
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m ${seconds}s`;
+  }
+
+  const hours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+
+  if (hours < 24) {
+    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+  }
+
+  const days = Math.floor(hours / 24);
+  const remainingHours = hours % 24;
+  return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days}d`;
 };
 
 export const getTimeAgo = (date) => {

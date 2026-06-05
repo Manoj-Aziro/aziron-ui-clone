@@ -615,3 +615,11 @@ export const getNotebookRunDetail = (runIdOrName) =>
  */
 export const kernelShutdown = (notebookId) =>
   apiClient.delete(`/api/v1/notebooks/${encodeURIComponent(notebookId)}/kernel`);
+
+// Keka API
+export const getKekaEmployees = (emails) => {
+  const params = new URLSearchParams();
+  if (emails) params.set('emails', emails);
+  const qs = params.toString();
+  return apiClient.get(qs ? `${API_ENDPOINTS.KEKA.EMPLOYEES}?${qs}` : API_ENDPOINTS.KEKA.EMPLOYEES);
+};

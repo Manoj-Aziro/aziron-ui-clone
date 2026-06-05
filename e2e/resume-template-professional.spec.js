@@ -1,6 +1,12 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL, PROVIDER_TOKEN_DEFAULTS, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  PROVIDER_TOKEN_DEFAULTS,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 import { DocumentViewerPage } from './pages/DocumentViewerPage.js';
 import { ResumeTemplatePage } from './pages/ResumeTemplatePage.js';
 import { PROFESSIONAL_FULL } from './fixtures/resume-section-data.js';
@@ -44,7 +50,9 @@ test.describe('Resume Template — Professional', () => {
         description: 'E2E agent for Professional resume template rendering tests.',
         provider,
         model,
-        ...(PROVIDER_TOKEN_DEFAULTS[provider] ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] } : {}),
+        ...(PROVIDER_TOKEN_DEFAULTS[provider]
+          ? { api_token: PROVIDER_TOKEN_DEFAULTS[provider] }
+          : {}),
         config: {
           system_prompt: SYSTEM_PROMPT,
           mcp_tools_enabled: false,
@@ -57,13 +65,12 @@ test.describe('Resume Template — Professional', () => {
         },
         status: 'active',
         visibility: 'private',
-        max_iterations: 1,
-        timeout: 120,
-        retry_count: 0,
       };
       testAgent = await createTestAgent(context, token, agentPayload);
     } catch (e) {
-      console.warn(`[resume-template-professional] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn(
+        `[resume-template-professional] Agent creation failed — tests will skip: ${e instanceof Error ? e.message : String(e)}`
+      );
     } finally {
       await context.close();
     }
@@ -109,7 +116,10 @@ test.describe('Resume Template — Professional', () => {
     const previewBtn = page.getByRole('button', { name: 'Preview' }).last();
     const appeared = await previewBtn.isVisible({ timeout: 8000 }).catch(() => false);
     if (!appeared) {
-      test.skip(true, 'Agent did not return a parseable document payload — re-run or check system prompt');
+      test.skip(
+        true,
+        'Agent did not return a parseable document payload — re-run or check system prompt'
+      );
       return null;
     }
 
@@ -276,7 +286,9 @@ test.describe('Resume Template — Professional', () => {
       const result = await openResumeViewer(agentChatPage, page);
       if (!result) return;
 
-      await expect(result.template.timelineEntry('experience', 0)).toContainText('Led E2E automation');
+      await expect(result.template.timelineEntry('experience', 0)).toContainText(
+        'Led E2E automation'
+      );
     });
 
     test('second timeline entry is rendered', async ({ agentChatPage, page }) => {
@@ -328,7 +340,9 @@ test.describe('Resume Template — Professional', () => {
       const result = await openResumeViewer(agentChatPage, page);
       if (!result) return;
 
-      await expect(result.template.sectionHeading('skills-grouped')).toBeAttached({ timeout: 10000 });
+      await expect(result.template.sectionHeading('skills-grouped')).toBeAttached({
+        timeout: 10000,
+      });
     });
 
     test('first tag group renders title and highlights', async ({ agentChatPage, page }) => {
@@ -364,7 +378,9 @@ test.describe('Resume Template — Professional', () => {
       const result = await openResumeViewer(agentChatPage, page);
       if (!result) return;
 
-      await expect(result.template.sectionHeading('certifications')).toBeAttached({ timeout: 10000 });
+      await expect(result.template.sectionHeading('certifications')).toBeAttached({
+        timeout: 10000,
+      });
       await expect(result.template.sectionHeading('certifications')).toHaveText('Certifications');
     });
 
@@ -461,9 +477,9 @@ test.describe('Resume Template — Professional', () => {
       const result = await openResumeViewer(agentChatPage, page);
       if (!result) return;
 
-      await expect(
-        result.template.root.getByText('This section must not appear')
-      ).not.toBeAttached({ timeout: 5000 });
+      await expect(result.template.root.getByText('This section must not appear')).not.toBeAttached(
+        { timeout: 5000 }
+      );
     });
   });
 });

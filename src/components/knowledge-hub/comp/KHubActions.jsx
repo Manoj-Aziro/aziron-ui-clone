@@ -11,6 +11,9 @@ export default function KHubActions({ info, onDeleteClick }) {
   const dispatch = useDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
   const resource = info.row.original;
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
+
+  if (!resource.is_owned) return null;
 
   const handleEdit = () => {
     handleViewOrEdit(info, dispatch, 'edit');
@@ -21,8 +24,6 @@ export default function KHubActions({ info, onDeleteClick }) {
     setMenuOpen(false);
     onDeleteClick(resource);
   };
-
-  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
 
   return (
     <Popover open={menuOpen} onOpenChange={setMenuOpen}>

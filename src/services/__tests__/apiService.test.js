@@ -124,7 +124,7 @@ describe('apiService', () => {
     api.createFlow({ name: 'flow' });
     api.updateFlow('f1', { name: 'flow2' });
     api.deleteFlow('f1');
-    api.publishFlow('f1', { version_id: '2' });
+    api.publishFlow('f1', { version_number: '2' });
     api.unpublishFlow('f1');
 
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows');
@@ -139,7 +139,7 @@ describe('apiService', () => {
     expect(apiClientMock.post).toHaveBeenCalledWith('/flows', { name: 'flow' });
     expect(apiClientMock.put).toHaveBeenCalledWith('/flows/f1', { name: 'flow2' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/flows/f1');
-    expect(apiClientMock.post).toHaveBeenCalledWith('/flows/f1/publish', { version_id: '2' });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/flows/f1/publish', { version_number: '2' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/flows/f1/publish');
   });
 

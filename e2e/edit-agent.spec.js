@@ -24,19 +24,12 @@ const TEST_AGENT_BASE = {
   },
   status: 'active',
   visibility: 'private',
-  max_iterations: 5,
-  timeout: 300,
-  retry_count: 3,
   metadata: {
     category: 'recruitment',
     use_case: 'cv_processing',
     version: '2.0.0',
-    supports_conversation: true,
-    supports_file_processing: true,
-    supports_structured_output: true,
   },
 };
-
 
 // AgentDetailsStep.jsx uses these hardcoded token IDs (PROVIDER_API_TOKENS) for providers
 // that require an api_token. The IDs match real tokens registered in the backend.
@@ -182,9 +175,9 @@ test.describe('Edit Agent Tests', () => {
     });
 
     test('Step 1 wizard header is visible after load', async ({ agentsPage }) => {
-      await expect(
-        agentsPage.page.getByTestId('wizard-current-step-title')
-      ).toBeVisible({ timeout: 10000 });
+      await expect(agentsPage.page.getByTestId('wizard-current-step-title')).toBeVisible({
+        timeout: 10000,
+      });
     });
 
     test('step indicator shows Step 1 of 4', async ({ agentsPage }) => {
@@ -320,7 +313,9 @@ test.describe('Edit Agent Tests', () => {
     });
 
     test('can change the description', async ({ agentsPage }) => {
-      await agentsPage.page.locator('#agent-description').fill('New description text for the agent.');
+      await agentsPage.page
+        .locator('#agent-description')
+        .fill('New description text for the agent.');
       await expect(agentsPage.page.locator('#agent-description')).toHaveValue(
         'New description text for the agent.'
       );
@@ -377,8 +372,7 @@ test.describe('Edit Agent Tests', () => {
 
       const [putRequest] = await Promise.all([
         agentsPage.page.waitForRequest(
-          (req) =>
-            req.url().includes(`/api/v1/agents/${testAgent.id}`) && req.method() === 'PUT',
+          (req) => req.url().includes(`/api/v1/agents/${testAgent.id}`) && req.method() === 'PUT',
           { timeout: 15000 }
         ),
         agentsPage.page.getByTestId('wizard-next').click(),

@@ -10,6 +10,7 @@ import ProfileTabsBar from '@/components/profile/ProfileTabsBar';
 import { Tabs } from '@/components/ui/tabs';
 import { useAuthUser } from '@/hooks/use-auth';
 import { usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
 import { getDisplayName, getInitials, getProfileMeta } from '@/utils/profile.utils';
 
 const PROFILE_TAB_VALUES = new Set(['overview', 'insurance']);
@@ -34,7 +35,6 @@ export default function Profile() {
   const navigate = useNavigate();
   const location = useLocation();
   const authUser = useAuthUser();
-  const [activeTab, setActiveTab] = useState(() => getActiveTabFromPath(location.pathname));
   const [showPolicyAssistant, setShowPolicyAssistant] = useState(false);
   const [policyOpen, setPolicyOpen] = useState(false);
   const [showDeadlineInfo, setShowDeadlineInfo] = useState(false);
@@ -46,15 +46,31 @@ export default function Profile() {
   const hasEnrollmentId = Boolean(pendingEnrollmentId);
   const canAccessInsuranceTab = isPendingEnrollment || hasEnrollmentId;
 
+  const userEmail = authUser?.email || authUser?.user_email || authUser?.preferred_username;
+  const { data: kekaData, isLoading: isKekaLoading } = useKekaEmployee(userEmail);
+
   const insuranceViewMode = isPendingEnrollment
     ? 'enrollment'
     : hasEnrollmentId
       ? 'submitted'
       : 'overview';
 
-  const displayName = getDisplayName(authUser);
+  const displayName = kekaData?.full_name || getDisplayName(authUser);
   const initials = getInitials(displayName);
-  const { userTitle, userLocation, userDepartment, avatarUrl } = getProfileMeta(authUser);
+  const {
+    userTitle,
+    userLocation,
+    userDepartment,
+    avatarUrl: fallbackAvatarUrl,
+  } = getProfileMeta(authUser);
+
+  const avatarUrl = kekaData?.image || fallbackAvatarUrl;
+  const profileTitle = kekaData?.role || userTitle;
+  const profileLocation = kekaData?.location || userLocation;
+  const profileDepartment = kekaData?.department || userDepartment;
+  const nextActiveTab = getActiveTabFromPath(location.pathname);
+  const activeTab =
+    nextActiveTab === 'insurance' && !canAccessInsuranceTab ? 'overview' : nextActiveTab;
 
   const handleSettingsClick = () => {
     navigate('/settings');
@@ -73,21 +89,14 @@ export default function Profile() {
       return;
     }
 
-    const nextActiveTab = getActiveTabFromPath(location.pathname);
-    const safeActiveTab =
-      nextActiveTab === 'insurance' && !canAccessInsuranceTab ? 'overview' : nextActiveTab;
-
-    setActiveTab((prev) => (prev === safeActiveTab ? prev : safeActiveTab));
   }, [canAccessInsuranceTab, isPendingEnrollmentLoading, location.pathname, navigate]);
 
   const handleTabChange = (tabValue) => {
     if (tabValue === 'insurance' && !canAccessInsuranceTab) {
-      setActiveTab('overview');
       navigate('/profile', { replace: true });
       return;
     }
 
-    setActiveTab(tabValue);
     navigate(tabValue === 'insurance' ? '/profile/insurance' : '/profile');
 
     if (tabValue !== 'insurance') {
@@ -97,12 +106,10 @@ export default function Profile() {
 
   const handleProceed = () => {
     setPolicyOpen(false);
-    setActiveTab('insurance');
     navigate('/profile/insurance');
   };
 
   const handleContinueEnrollment = () => {
-    setActiveTab('insurance');
     navigate('/profile/insurance');
   };
 
@@ -113,11 +120,12 @@ export default function Profile() {
       <ProfileHeader
         isInsurance={isInsurance}
         displayName={displayName}
-        userTitle={userTitle}
-        userLocation={userLocation}
-        userDepartment={userDepartment}
+        userTitle={profileTitle}
+        userLocation={profileLocation}
+        userDepartment={profileDepartment}
         avatarUrl={avatarUrl}
         initials={initials}
+        loading={isKekaLoading}
       />
 
       <ProfileTabsBar

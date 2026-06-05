@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Search, X } from 'lucide-react';
 
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
+import { AgentUnpublishDialog } from '@/components/agent/AgentUnpublishDialog';
 import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
 import { MarketplacePrecheckModal } from '@/components/marketplace/marketplace-precheck-modal';
@@ -19,6 +20,8 @@ import {
   forkMarketplaceAgent,
   forkMarketplaceFlow,
   getMarketplaceAssets,
+  unpublishAgent,
+  unpublishFlow,
 } from '@/services/apiService';
 
 const DEFAULT_LIMIT = 20;
@@ -150,6 +153,8 @@ export default function Marketplace() {
   const [forkError, setForkError] = useState('');
   const [forkSubmitting, setForkSubmitting] = useState(false);
   const [precheckContext, setPrecheckContext] = useState(null);
+  const [unpublishTarget, setUnpublishTarget] = useState(null);
+  const [unpublishBusy, setUnpublishBusy] = useState(false);
   const precheckResolverRef = useRef(null);
 
   const querySignature = `${urlOnly}|${urlSearch}|${urlLimit}`;
@@ -482,7 +487,7 @@ export default function Marketplace() {
       };
 
       navigate(appRoutes.flowEdit(flow.id), {
-        state: { flowData: flowSummary, pageMode: 'edit' },
+        state: { flowData: flowSummary, pageMode: 'edit', from: 'marketplace' },
       });
     },
     [navigate, openPrecheckGate]
@@ -496,6 +501,35 @@ export default function Marketplace() {
       }
     };
   }, []);
+
+  const handleUnpublish = useCallback((asset, type) => {
+    setUnpublishTarget({ asset, type });
+  }, []);
+
+  const handleConfirmUnpublish = useCallback(async () => {
+    if (!unpublishTarget) return;
+    const { asset, type } = unpublishTarget;
+    setUnpublishBusy(true);
+    try {
+      if (type === 'agent') {
+        await unpublishAgent(asset.id);
+        setAgents((prev) => prev.filter((a) => String(a.id) !== String(asset.id)));
+      } else {
+        await unpublishFlow(asset.id);
+        setFlows((prev) => prev.filter((f) => String(f.id) !== String(asset.id)));
+      }
+      toast.success(t('toast.unpublishSuccess', 'Unpublished successfully.'));
+      setUnpublishTarget(null);
+    } catch (error) {
+      const msg =
+        error?.response?.data?.message ||
+        error?.message ||
+        t('toast.unpublishError', 'Failed to unpublish.');
+      toast.error(msg);
+    } finally {
+      setUnpublishBusy(false);
+    }
+  }, [t, unpublishTarget]);
 
   const handleSubmitFork = async ({ name, description }) => {
     if (!forkTarget?.id) {
@@ -527,7 +561,7 @@ export default function Marketplace() {
       }
 
       navigate(appRoutes.flowEdit(nextId), {
-        state: { flowOpenIntent: 'edit' },
+        state: { flowOpenIntent: 'edit', from: 'marketplace' },
       });
     } catch (submitError) {
       setForkError(resolveForkApiMessage(submitError, t));
@@ -697,12 +731,14 @@ export default function Marketplace() {
                                 <MarketplaceAgentCard
                                   agent={item}
                                   onFork={handleOpenFork}
+                                  onUnpublish={handleUnpublish}
                                   onSelect={handleOpenAgentWithPrecheck}
                                 />
                               ) : (
                                 <MarketplaceFlowCard
                                   flow={item}
                                   onFork={handleOpenFork}
+                                  onUnpublish={handleUnpublish}
                                   onSelect={handleOpenFlow}
                                 />
                               )}
@@ -764,6 +800,16 @@ export default function Marketplace() {
             executeMessage={precheckContext?.executeMessage || ''}
             onClose={() => settlePrecheck(false)}
             onContinue={() => settlePrecheck(true)}
+          />
+
+          <AgentUnpublishDialog
+            open={Boolean(unpublishTarget)}
+            onOpenChange={(open) => {
+              if (!open && !unpublishBusy) setUnpublishTarget(null);
+            }}
+            agentName={unpublishTarget?.asset?.name || ''}
+            busy={unpublishBusy}
+            onConfirm={handleConfirmUnpublish}
           />
         </section>
       </ResizableLayout.LeftPanel>
