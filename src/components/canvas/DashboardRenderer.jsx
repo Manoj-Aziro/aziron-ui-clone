@@ -69,13 +69,14 @@ function StatWidget({ widget }) {
   );
 }
 
-function ChartFrame({ widget, children }) {
+// Card shell only. ResponsiveContainer must wrap the chart element DIRECTLY (inside each
+// chart renderer) — Recharts injects width/height by cloning its direct child, so wrapping a
+// custom component here would render 0×0 charts.
+function CardWrapper({ widget, children }) {
   return (
     <div className="rounded-2xl border bg-card p-5 shadow-sm">
       <h3 className="mb-3 text-sm font-semibold">{widget.title}</h3>
-      <ResponsiveContainer width="100%" height={224}>
-        {children}
-      </ResponsiveContainer>
+      {children}
     </div>
   );
 }
@@ -97,53 +98,59 @@ function BarOrLineOrArea({ widget }) {
 
   if (widget.type === 'line') {
     return (
-      <LineChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-        {common}
-        {yKeys.map((k, i) => (
-          <Line
-            key={k}
-            type="monotone"
-            dataKey={k}
-            stroke={PALETTE[i % PALETTE.length]}
-            strokeWidth={2}
-            dot={false}
-          />
-        ))}
-      </LineChart>
+      <ResponsiveContainer width="100%" height={224}>
+        <LineChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          {common}
+          {yKeys.map((k, i) => (
+            <Line
+              key={k}
+              type="monotone"
+              dataKey={k}
+              stroke={PALETTE[i % PALETTE.length]}
+              strokeWidth={2}
+              dot={false}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
     );
   }
   if (widget.type === 'area') {
     return (
-      <AreaChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-        <defs>
+      <ResponsiveContainer width="100%" height={224}>
+        <AreaChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+          <defs>
+            {yKeys.map((k, i) => (
+              <linearGradient key={k} id={`g-${widget.id}-${i}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={0.4} />
+                <stop offset="95%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={0} />
+              </linearGradient>
+            ))}
+          </defs>
+          {common}
           {yKeys.map((k, i) => (
-            <linearGradient key={k} id={`g-${widget.id}-${i}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={0.4} />
-              <stop offset="95%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={0} />
-            </linearGradient>
+            <Area
+              key={k}
+              type="monotone"
+              dataKey={k}
+              stroke={PALETTE[i % PALETTE.length]}
+              strokeWidth={2}
+              fill={`url(#g-${widget.id}-${i})`}
+            />
           ))}
-        </defs>
-        {common}
-        {yKeys.map((k, i) => (
-          <Area
-            key={k}
-            type="monotone"
-            dataKey={k}
-            stroke={PALETTE[i % PALETTE.length]}
-            strokeWidth={2}
-            fill={`url(#g-${widget.id}-${i})`}
-          />
-        ))}
-      </AreaChart>
+        </AreaChart>
+      </ResponsiveContainer>
     );
   }
   return (
-    <BarChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-      {common}
-      {yKeys.map((k, i) => (
-        <Bar key={k} dataKey={k} fill={PALETTE[i % PALETTE.length]} radius={[6, 6, 0, 0]} />
-      ))}
-    </BarChart>
+    <ResponsiveContainer width="100%" height={224}>
+      <BarChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+        {common}
+        {yKeys.map((k, i) => (
+          <Bar key={k} dataKey={k} fill={PALETTE[i % PALETTE.length]} radius={[6, 6, 0, 0]} />
+        ))}
+      </BarChart>
+    </ResponsiveContainer>
   );
 }
 
@@ -153,22 +160,24 @@ function PieWidget({ widget }) {
   const nameKey = cfg.nameKey || keysOf(rows)[0];
   const valueKey = cfg.valueKey || keysOf(rows)[1] || 'value';
   return (
-    <PieChart>
-      <Pie
-        data={rows}
-        dataKey={valueKey}
-        nameKey={nameKey}
-        innerRadius={50}
-        outerRadius={80}
-        paddingAngle={2}
-      >
-        {rows.map((_, i) => (
-          <Cell key={i} fill={PALETTE[i % PALETTE.length]} stroke="#fff" />
-        ))}
-      </Pie>
-      <Tooltip contentStyle={tooltipStyle} />
-      <Legend wrapperStyle={{ fontSize: 12 }} />
-    </PieChart>
+    <ResponsiveContainer width="100%" height={224}>
+      <PieChart>
+        <Pie
+          data={rows}
+          dataKey={valueKey}
+          nameKey={nameKey}
+          innerRadius={50}
+          outerRadius={80}
+          paddingAngle={2}
+        >
+          {rows.map((_, i) => (
+            <Cell key={i} fill={PALETTE[i % PALETTE.length]} stroke="#fff" />
+          ))}
+        </Pie>
+        <Tooltip contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+      </PieChart>
+    </ResponsiveContainer>
   );
 }
 
@@ -221,15 +230,15 @@ function Widget({ widget }) {
   if (widget.type === 'stat') return <StatWidget widget={widget} />;
   if (widget.type === 'pie')
     return (
-      <ChartFrame widget={widget}>
+      <CardWrapper widget={widget}>
         <PieWidget widget={widget} />
-      </ChartFrame>
+      </CardWrapper>
     );
   if (widget.type === 'table') return <TableWidget widget={widget} />;
   return (
-    <ChartFrame widget={widget}>
+    <CardWrapper widget={widget}>
       <BarOrLineOrArea widget={widget} />
-    </ChartFrame>
+    </CardWrapper>
   );
 }
 

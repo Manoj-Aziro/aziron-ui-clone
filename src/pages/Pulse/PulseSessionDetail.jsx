@@ -6,9 +6,12 @@ import {
   Circle,
   ExternalLink,
   GitPullRequest,
+  Loader2,
   RotateCcw,
+  Square,
   ShieldCheck,
   Wrench,
+  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -40,36 +43,108 @@ function JsonBlock({ value }) {
   );
 }
 
-function Timeline({ events }) {
+function eventIcon(status) {
+  if (status === 'failed' || status === 'error') {
+    return <XCircle className="h-4 w-4 text-red-600" />;
+  }
+  if (status === 'running') {
+    return <Loader2 className="h-4 w-4 animate-spin text-blue-600" />;
+  }
+  if (status === 'success' || status === 'info') {
+    return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
+  }
+  return <Circle className="h-4 w-4 text-amber-600" />;
+}
+
+function Timeline({ events, active }) {
   return (
     <div className="space-y-3">
-      {events.length === 0 ? (
+      {events.length === 0 && !active ? (
         <div className="text-sm text-muted-foreground">No events yet.</div>
       ) : (
-        events.map((event) => {
-          const done = event.status === 'success' || event.status === 'info';
-          return (
-            <div key={event.id} className="flex gap-3">
-              <div className="mt-0.5">
-                {done ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                ) : (
-                  <Circle className="h-4 w-4 text-amber-600" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-medium">{event.title}</div>
-                {event.message && (
-                  <div className="text-xs text-muted-foreground">{event.message}</div>
-                )}
-                <div className="text-xs text-muted-foreground">
-                  {new Date(event.occurred_at || event.created_at).toLocaleString()}
-                </div>
+        events.map((event) => (
+          <div key={event.id} className="flex gap-3">
+            <div className="mt-0.5">{eventIcon(event.status)}</div>
+            <div className="min-w-0">
+              <div className="text-sm font-medium">{event.title}</div>
+              {event.message && (
+                <div className="text-xs text-muted-foreground">{event.message}</div>
+              )}
+              <div className="text-xs text-muted-foreground">
+                {new Date(event.occurred_at || event.created_at).toLocaleString()}
               </div>
             </div>
-          );
-        })
+          </div>
+        ))
       )}
+      {active ? (
+        <div className="flex items-center gap-3 pt-1">
+          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+          <span className="text-sm font-medium text-blue-700">Working…</span>
+          <span className="text-xs text-muted-foreground">streaming live updates</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LiveDot() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+      <span className="relative flex h-2 w-2">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+      </span>
+      Live
+    </span>
+  );
+}
+
+function StatusBadge({ status }) {
+  if (activeSessionStatuses.has(status)) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-blue-700">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        {status}
+      </span>
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-red-600">
+        <XCircle className="h-3.5 w-3.5" />
+        {status}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-emerald-700">
+      <CheckCircle2 className="h-3.5 w-3.5" />
+      {status || 'unknown'}
+    </span>
+  );
+}
+
+function sessionTypeLabel(type) {
+  if (type === 'pr_review') return 'PR review';
+  if (type === 'rca') return 'RCA';
+  if (type === 'fix') return 'Fix session';
+  return 'Session';
+}
+
+function RunningOutput({ session, events }) {
+  const latest = events[events.length - 1];
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="text-sm font-medium">
+        {sessionTypeLabel(session.session_type)} in progress…
+      </div>
+      <div className="max-w-md text-xs text-muted-foreground">
+        {latest
+          ? `${latest.title}${latest.message ? ` — ${latest.message}` : ''}`
+          : 'Gathering evidence and running the sandbox + LLM review. Results appear here when the run completes.'}
+      </div>
     </div>
   );
 }
@@ -92,7 +167,8 @@ function reviewFindingStats(output) {
 function FindingCard({ finding, onGenerateFix, fixing }) {
   const fixMode = finding.fix_mode || 'none';
   const location = `${finding.path || 'General'}${finding.line ? `:${finding.line}` : ''}`;
-  const canGenerateFix = finding.finding_id && (fixMode === 'fix_session' || fixMode === 'suggestion');
+  const canGenerateFix =
+    finding.finding_id && (fixMode === 'fix_session' || fixMode === 'suggestion');
   return (
     <div className="rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -122,7 +198,9 @@ function FindingCard({ finding, onGenerateFix, fixing }) {
       </div>
       {fixMode === 'suggestion' && finding.suggested_change ? (
         <div className="mt-3">
-          <div className="mb-1 text-xs font-medium text-muted-foreground">GitHub suggested change</div>
+          <div className="mb-1 text-xs font-medium text-muted-foreground">
+            GitHub suggested change
+          </div>
           <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-3 text-xs">
             {finding.suggested_change}
           </pre>
@@ -204,6 +282,7 @@ export default function PulseSessionDetail() {
   const [evidenceItems, setEvidenceItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [retriggering, setRetriggering] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [fixingFindingID, setFixingFindingID] = useState('');
   const loadInFlightRef = useRef(false);
   const lastTimelineSignatureRef = useRef('');
@@ -229,64 +308,64 @@ export default function PulseSessionDetail() {
     return url.toString();
   }, [token, workspacePulseId]);
 
-  const load = useCallback(async (options = {}) => {
-    const { silent = false, skipEvents = false } = options;
-    if (silent && loadInFlightRef.current) return;
-    loadInFlightRef.current = true;
-    try {
-      const sessionRes = await pulseApi.session(sessionId);
-      setSession(sessionRes);
+  const load = useCallback(
+    async (options = {}) => {
+      const { silent = false, skipEvents = false } = options;
+      if (silent && loadInFlightRef.current) return;
+      loadInFlightRef.current = true;
+      try {
+        const sessionRes = await pulseApi.session(sessionId);
+        setSession(sessionRes);
 
-      const requests = [];
-      if (!skipEvents) {
-        requests.push(pulseApi.sessionEvents(sessionId));
-      } else {
-        requests.push(Promise.resolve(null));
-      }
+        const requests = [];
+        if (!skipEvents) {
+          requests.push(pulseApi.sessionEvents(sessionId));
+        } else {
+          requests.push(Promise.resolve(null));
+        }
 
-      if (sessionRes.session_type === 'pr_review') {
-        requests.push(pulseApi.prReview(sessionId));
-      } else if (sessionRes.session_type === 'rca') {
-        requests.push(pulseApi.rca(sessionId));
-      } else if (sessionRes.session_type === 'fix') {
-        requests.push(pulseApi.fix(sessionId));
-      } else {
-        requests.push(Promise.resolve(null));
-      }
+        if (sessionRes.session_type === 'pr_review') {
+          requests.push(pulseApi.prReview(sessionId));
+        } else if (sessionRes.session_type === 'rca') {
+          requests.push(pulseApi.rca(sessionId));
+        } else if (sessionRes.session_type === 'fix') {
+          requests.push(pulseApi.fix(sessionId));
+        } else {
+          requests.push(Promise.resolve(null));
+        }
 
-      requests.push(
-        pulseApi.sessionContext(sessionId),
-        pulseApi.sessionEvidence(sessionId)
-      );
+        requests.push(pulseApi.sessionContext(sessionId), pulseApi.sessionEvidence(sessionId));
 
-      const [eventsRes, outputRes, contextRes, evidenceRes] = await Promise.allSettled(requests);
-      if (eventsRes.status === 'fulfilled' && eventsRes.value) {
-        const nextEvents = eventsRes.value?.events || [];
-        lastTimelineSignatureRef.current = timelineSignature(nextEvents);
-        setEvents(nextEvents);
+        const [eventsRes, outputRes, contextRes, evidenceRes] = await Promise.allSettled(requests);
+        if (eventsRes.status === 'fulfilled' && eventsRes.value) {
+          const nextEvents = eventsRes.value?.events || [];
+          lastTimelineSignatureRef.current = timelineSignature(nextEvents);
+          setEvents(nextEvents);
+        }
+        if (outputRes.status === 'fulfilled') {
+          setOutput(outputRes.value);
+        } else if (!activeSessionStatuses.has(sessionRes.status)) {
+          setOutput(null);
+        }
+        if (contextRes.status === 'fulfilled') {
+          setContextBundles(contextRes.value?.bundles || []);
+        }
+        if (evidenceRes.status === 'fulfilled') {
+          setEvidenceItems(evidenceRes.value?.evidence || []);
+        }
+      } catch (error) {
+        if (!silent) {
+          toast.error(error.message || 'Failed to load session');
+        }
+      } finally {
+        loadInFlightRef.current = false;
+        if (!silent) {
+          setLoading(false);
+        }
       }
-      if (outputRes.status === 'fulfilled') {
-        setOutput(outputRes.value);
-      } else if (!activeSessionStatuses.has(sessionRes.status)) {
-        setOutput(null);
-      }
-      if (contextRes.status === 'fulfilled') {
-        setContextBundles(contextRes.value?.bundles || []);
-      }
-      if (evidenceRes.status === 'fulfilled') {
-        setEvidenceItems(evidenceRes.value?.evidence || []);
-      }
-    } catch (error) {
-      if (!silent) {
-        toast.error(error.message || 'Failed to load session');
-      }
-    } finally {
-      loadInFlightRef.current = false;
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, [sessionId]);
+    },
+    [sessionId]
+  );
 
   useEffect(() => {
     load();
@@ -347,24 +426,41 @@ export default function PulseSessionDetail() {
     }
   }, [load, navigate, session]);
 
-  const generateFindingFix = useCallback(async (finding) => {
-    if (!session?.id || !finding?.finding_id) return;
-    setFixingFindingID(finding.finding_id);
+  const stopSession = useCallback(async () => {
+    if (!session?.id) return;
+    setStopping(true);
     try {
-      const fixSession = await pulseApi.startFindingFix(session.id, finding.finding_id, {
-        provision_pod: true,
-        auto_approve: true,
-      });
-      toast.success('Fix session created');
-      if (fixSession?.id) {
-        navigate(`/pulse/sessions/${fixSession.id}`);
-      }
+      await pulseApi.cancelSession(session.id);
+      toast.success('Session stopped');
+      await load();
     } catch (error) {
-      toast.error(error.message || 'Failed to create fix session');
+      toast.error(error.message || 'Failed to stop session');
     } finally {
-      setFixingFindingID('');
+      setStopping(false);
     }
-  }, [navigate, session?.id]);
+  }, [load, session?.id]);
+
+  const generateFindingFix = useCallback(
+    async (finding) => {
+      if (!session?.id || !finding?.finding_id) return;
+      setFixingFindingID(finding.finding_id);
+      try {
+        const fixSession = await pulseApi.startFindingFix(session.id, finding.finding_id, {
+          provision_pod: true,
+          auto_approve: true,
+        });
+        toast.success('Fix session created');
+        if (fixSession?.id) {
+          navigate(`/pulse/sessions/${fixSession.id}`);
+        }
+      } catch (error) {
+        toast.error(error.message || 'Failed to create fix session');
+      } finally {
+        setFixingFindingID('');
+      }
+    },
+    [navigate, session?.id]
+  );
 
   if (loading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading Pulse session...</div>;
@@ -373,6 +469,8 @@ export default function PulseSessionDetail() {
   if (!session) {
     return <div className="p-6 text-sm text-muted-foreground">Session not found.</div>;
   }
+
+  const sessionActive = activeSessionStatuses.has(session.status);
 
   return (
     <div className="flex min-h-full flex-col gap-5 p-6">
@@ -388,12 +486,20 @@ export default function PulseSessionDetail() {
               <Icon className="h-5 w-5 text-muted-foreground" />
               <h1 className="text-2xl font-semibold tracking-normal">{session.title}</h1>
             </div>
-            <p className="text-sm text-muted-foreground">
-              {session.session_type} · {session.status}
-            </p>
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span>{session.session_type}</span>
+              <span>·</span>
+              <StatusBadge status={session.status} />
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {sessionActive && (
+            <Button variant="outline" onClick={stopSession} disabled={stopping}>
+              <Square className="h-4 w-4" />
+              {stopping ? 'Stopping...' : 'Stop'}
+            </Button>
+          )}
           {session.session_type === 'pr_review' && (
             <Button
               variant="outline"
@@ -431,21 +537,31 @@ export default function PulseSessionDetail() {
 
       <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
         <section className="rounded-lg border bg-background p-4">
-          <h2 className="mb-4 text-base font-semibold">Timeline</h2>
-          <Timeline events={events} />
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-semibold">Timeline</h2>
+            {sessionActive ? <LiveDot /> : null}
+          </div>
+          <Timeline events={events} active={sessionActive} />
         </section>
 
         <section className="rounded-lg border bg-background p-4">
-          <h2 className="mb-4 text-base font-semibold">Session Output</h2>
-          {session.session_type === 'pr_review' && output && (
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-semibold">Session Output</h2>
+            {sessionActive ? <LiveDot /> : null}
+          </div>
+          {!output && sessionActive ? (
+            <RunningOutput session={session} events={events} />
+          ) : !output ? (
+            <div className="text-sm text-muted-foreground">
+              No output recorded for this session.
+            </div>
+          ) : session.session_type === 'pr_review' ? (
             <PRReviewOutput
               output={output}
               onGenerateFix={generateFindingFix}
               fixingFindingID={fixingFindingID}
             />
-          )}
-
-          {session.session_type === 'rca' && output && (
+          ) : session.session_type === 'rca' ? (
             <div className="space-y-4">
               <div>
                 <div className="text-sm font-medium">Impact</div>
@@ -465,9 +581,7 @@ export default function PulseSessionDetail() {
               </div>
               <JsonBlock value={output.evidence_refs} />
             </div>
-          )}
-
-          {session.session_type === 'fix' && output && (
+          ) : session.session_type === 'fix' ? (
             <div className="space-y-4">
               <div>
                 <div className="text-sm font-medium">Branch</div>
@@ -491,7 +605,7 @@ export default function PulseSessionDetail() {
               ) : null}
               <JsonBlock value={output} />
             </div>
-          )}
+          ) : null}
         </section>
       </div>
 

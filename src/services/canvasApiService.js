@@ -45,13 +45,17 @@ async function publicRequest(path) {
 const projects = `${CANVAS_API_BASE}/projects`;
 
 export const canvasApi = {
+  listModels: () => request(`${CANVAS_API_BASE}/models`),
   listProjects: () => request(projects),
-  createProject: (prompt) =>
-    request(projects, { method: 'POST', body: JSON.stringify({ prompt }) }),
+  createProject: (prompt, model) =>
+    request(projects, { method: 'POST', body: JSON.stringify({ prompt, model }) }),
   getProject: (id) => request(`${projects}/${id}`),
   getMessages: (id) => request(`${projects}/${id}/messages`),
-  sendMessage: (id, prompt) =>
-    request(`${projects}/${id}/messages`, { method: 'POST', body: JSON.stringify({ prompt }) }),
+  sendMessage: (id, prompt, model) =>
+    request(`${projects}/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ prompt, model }),
+    }),
   getFiles: (id) => request(`${projects}/${id}/files`),
   getFileContent: (id, path) =>
     request(`${projects}/${id}/files/content?path=${encodeURIComponent(path)}`),

@@ -223,7 +223,9 @@ describe('PulseSessionDetail', () => {
       expect(screen.getByText('GitHub suggested change')).toBeInTheDocument();
     });
     expect(screen.getByText('const value = validateInput(raw);')).toBeInTheDocument();
-    expect(screen.getByText('Change the API contract and update affected tests.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Change the API contract and update affected tests.')
+    ).toBeInTheDocument();
 
     const buttons = screen.getAllByRole('button', { name: /generate fix/i });
     fireEvent.click(buttons[1]);
@@ -234,5 +236,44 @@ describe('PulseSessionDetail', () => {
         auto_approve: true,
       });
     });
+  });
+
+  it('shows an in-progress output state while a PR review runs (404 swallowed, no error toast)', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'pr_review',
+      status: 'running',
+      title: 'Review PR',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({
+      events: [
+        {
+          id: 'event-1',
+          status: 'info',
+          title: 'Provisioning PR review sandbox',
+          occurred_at: '2026-06-04T22:00:00Z',
+        },
+      ],
+    });
+    // pr_review row does not exist yet while running -> 404
+    mocks.pulseApi.prReview.mockRejectedValue(new Error('PR review session not found'));
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/PR review in progress/i)).toBeInTheDocument();
+    });
+    // the latest event is surfaced as the current activity (timeline + output)
+    expect(screen.getAllByText(/Provisioning PR review sandbox/).length).toBeGreaterThan(0);
+    // the swallowed 404 must not surface as an error toast
+    expect(mocks.toastError).not.toHaveBeenCalled();
   });
 });

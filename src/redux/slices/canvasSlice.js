@@ -1,9 +1,35 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 
 import { canvasApi } from '@/services/canvasApiService';
-import { GENERATION_STATUS, PREVIEW_MODE, DEVICE_SIZE } from '@/constants/canvas-constants';
+import {
+  GENERATION_STATUS,
+  PREVIEW_MODE,
+  DEVICE_SIZE,
+  DEFAULT_MODEL,
+} from '@/constants/canvas-constants';
 
-const unwrap = (res) => res?.data ?? res;
+// Unwrap the { data: ... } envelope. Must check for the `data` key explicitly:
+// the backend returns { data: null } for empty lists (Go nil slice -> null), and
+// `res?.data ?? res` would wrongly fall back to the wrapper object in that case.
+const unwrap = (res) => (res && typeof res === 'object' && 'data' in res ? res.data : res);
+
+const asArray = (v) => (Array.isArray(v) ? v : []);
+
+// Loads the selectable model catalog from the backend (once). Returns the raw
+// { data: [...], default } envelope so we can seed the default selection.
+export const fetchModels = createAsyncThunk(
+  'canvas/fetchModels',
+  async (_, { rejectWithValue }) => {
+    try {
+      return await canvasApi.listModels();
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  },
+  {
+    condition: (_, { getState }) => !getState().canvas.modelsLoaded,
+  }
+);
 
 export const fetchProjects = createAsyncThunk(
   'canvas/fetchProjects',
@@ -19,9 +45,10 @@ export const fetchProjects = createAsyncThunk(
 // createProject now returns immediately (status=generating); UI polls via fetchProject.
 export const createProject = createAsyncThunk(
   'canvas/createProject',
-  async (prompt, { rejectWithValue }) => {
+  async (prompt, { getState, rejectWithValue }) => {
     try {
-      return unwrap(await canvasApi.createProject(prompt));
+      const model = getState().canvas.model;
+      return unwrap(await canvasApi.createProject(prompt, model));
     } catch (error) {
       return rejectWithValue(error.message);
     }
@@ -53,9 +80,10 @@ export const fetchMessages = createAsyncThunk(
 // sendMessage now returns immediately (status=generating); UI polls via fetchProject + fetchMessages.
 export const sendMessage = createAsyncThunk(
   'canvas/sendMessage',
-  async ({ id, prompt }, { rejectWithValue }) => {
+  async ({ id, prompt }, { getState, rejectWithValue }) => {
     try {
-      return unwrap(await canvasApi.sendMessage(id, prompt));
+      const model = getState().canvas.model;
+      return unwrap(await canvasApi.sendMessage(id, prompt, model));
     } catch (error) {
       return rejectWithValue(error.message);
     }
@@ -148,6 +176,9 @@ const initialState = {
 
   previewMode: PREVIEW_MODE.PREVIEW,
   deviceSize: DEVICE_SIZE.DESKTOP,
+  model: DEFAULT_MODEL,
+  models: [],
+  modelsLoaded: false,
 
   hosting: false,
   publishing: false,
@@ -165,6 +196,9 @@ const canvasSlice = createSlice({
     },
     setDeviceSize(state, action) {
       state.deviceSize = action.payload;
+    },
+    setModel(state, action) {
+      state.model = action.payload;
     },
     selectFile(state, action) {
       state.selectedFilePath = action.payload;
@@ -196,6 +230,17 @@ const canvasSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // ── model catalog ────────────────────────────────────────────────────
+      .addCase(fetchModels.fulfilled, (state, action) => {
+        const list = action.payload?.data || [];
+        state.models = list;
+        state.modelsLoaded = true;
+        const keys = list.map((m) => m.key);
+        if (list.length > 0 && !keys.includes(state.model)) {
+          state.model = action.payload?.default || keys[0];
+        }
+      })
+
       // ── projects list ────────────────────────────────────────────────────
       .addCase(fetchProjects.pending, (state) => {
         state.projectsLoading = true;
@@ -203,7 +248,7 @@ const canvasSlice = createSlice({
       })
       .addCase(fetchProjects.fulfilled, (state, action) => {
         state.projectsLoading = false;
-        state.projects = action.payload || [];
+        state.projects = asArray(action.payload);
       })
       .addCase(fetchProjects.rejected, (state, action) => {
         state.projectsLoading = false;
@@ -249,7 +294,7 @@ const canvasSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         state.messagesLoading = false;
-        state.messages = action.payload || [];
+        state.messages = asArray(action.payload);
       })
       .addCase(fetchMessages.rejected, (state, action) => {
         state.messagesLoading = false;
@@ -279,7 +324,7 @@ const canvasSlice = createSlice({
       })
       .addCase(fetchFiles.fulfilled, (state, action) => {
         state.filesLoading = false;
-        state.files = action.payload || [];
+        state.files = asArray(action.payload);
       })
       .addCase(fetchFiles.rejected, (state, action) => {
         state.filesLoading = false;
@@ -332,7 +377,13 @@ const canvasSlice = createSlice({
   },
 });
 
-export const { setPreviewMode, setDeviceSize, selectFile, appendUserMessage, clearCurrentProject } =
-  canvasSlice.actions;
+export const {
+  setPreviewMode,
+  setDeviceSize,
+  setModel,
+  selectFile,
+  appendUserMessage,
+  clearCurrentProject,
+} = canvasSlice.actions;
 
 export default canvasSlice.reducer;

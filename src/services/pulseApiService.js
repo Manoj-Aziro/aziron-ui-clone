@@ -44,8 +44,8 @@ export const pulseApi = {
   sessionEvidence: (id) => request(`/api/v1/pulse/sessions/${id}/evidence`),
   startPRReview: (data) =>
     request('/api/v1/pulse/sessions/pr-review', { method: 'POST', body: JSON.stringify(data) }),
-  retriggerPRReview: (id) =>
-    request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  retriggerPRReview: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  cancelSession: (id) => request(`/api/v1/pulse/sessions/${id}/cancel`, { method: 'POST' }),
   startRCA: (data) =>
     request('/api/v1/pulse/sessions/rca', { method: 'POST', body: JSON.stringify(data) }),
   startFix: (data) =>

@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { fetchProjects, createProject } from '@/redux/slices/canvasSlice';
 import { CANVAS_APP_NAME } from '@/constants/canvas-constants';
+import ModelSelector from '@/components/canvas/ModelSelector';
 
 const STATUS_TONE = {
   ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -41,7 +42,12 @@ function HeroPrompt({ onCreate, creating }) {
         className="resize-none bg-background"
       />
       <div className="mt-3 flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">⌘/Ctrl + Enter to generate</span>
+        <div className="flex items-center gap-3">
+          <ModelSelector />
+          <span className="hidden text-xs text-muted-foreground sm:inline">
+            ⌘/Ctrl + Enter to generate
+          </span>
+        </div>
         <Button onClick={submit} disabled={creating || !prompt.trim()} className="gap-1.5">
           {creating ? (
             <Loader2 className="h-4 w-4 animate-spin" />

@@ -14,6 +14,14 @@ export const GENERATION_STATUS = {
   ERROR: 'error',
 };
 
+// Selectable generation models. The UI sends the `key`; the backend maps it to a concrete
+// Anthropic model id (so the UI never hardcodes/injects raw model ids).
+export const CANVAS_MODELS = [
+  { key: 'sonnet', label: 'Sonnet', hint: 'Fast — great default' },
+  { key: 'opus', label: 'Opus', hint: 'Highest quality' },
+];
+export const DEFAULT_MODEL = 'sonnet';
+
 export const HOST_STATUS = {
   NONE: 'none',
   PROVISIONING: 'provisioning',

@@ -4,6 +4,7 @@ import { Sparkles, FileEdit, Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { GENERATION_STATUS } from '@/constants/canvas-constants';
+import ModelSelector from './ModelSelector';
 
 function Edits({ edits }) {
   const [open, setOpen] = useState(false);
@@ -100,6 +101,9 @@ export default function ChatPanel({ messages, generationStatus, sending, onSend 
       </div>
 
       <div className="border-t p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <ModelSelector />
+        </div>
         <div className="relative">
           <Textarea
             value={value}
