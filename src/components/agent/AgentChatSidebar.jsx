@@ -59,6 +59,7 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -1864,6 +1865,17 @@ export function AgentChatSidebar({
                                         {uploadedFiles.length} file
                                         {uploadedFiles.length > 1 ? 's' : ''}
                                       </span>
+                                      <span className="text-xs text-muted-foreground/60">
+                                        {(() => {
+                                          const totalBytes = calculateTotalFileSize(uploadedFiles);
+                                          const totalMB = totalBytes / (1024 * 1024);
+                                          const display =
+                                            totalMB < 0.1
+                                              ? `${(totalBytes / 1024).toFixed(1)} KB`
+                                              : `${totalMB.toFixed(2)} MB`;
+                                          return `(${display})`;
+                                        })()}
+                                      </span>
                                     </div>
                                     <div className="flex items-center gap-1">
                                       {kbEnabled && (
@@ -2122,6 +2134,7 @@ export function AgentChatSidebar({
                                     }}
                                   />
                                   <FileUploadPreview
+                                    uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
                                     onFileRemove={handleFileRemove}
                                     onValidationError={handleValidationError}
