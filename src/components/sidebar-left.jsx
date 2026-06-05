@@ -19,6 +19,7 @@ import {
   Shield,
   RadioTower,
   LayoutDashboard,
+  Database,
 } from 'lucide-react';
 
 import {
