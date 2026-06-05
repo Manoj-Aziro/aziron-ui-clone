@@ -5,7 +5,6 @@ import {
   Eye,
   History,
   Loader2,
-
   Paperclip,
   Plus,
   Send,
@@ -1097,6 +1096,7 @@ export function AgentChatSidebar({
   const isSending = status === 'loading';
 
   const submitAwaitingApproval = (inputValue) => {
+    console.log({ activeConversationAgent, awaitingApproval, isApprovalActionPending });
     if (!activeConversationAgent?.id || !awaitingApproval) {
       return;
     }
@@ -1678,7 +1678,7 @@ export function AgentChatSidebar({
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                             <ChatBotIcon
                               aria-hidden="true"
-                              className="h-16 w-16 text-muted-foreground"
+                              className="h-[30vh] w-[50%] text-muted-foreground"
                             />
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
@@ -1687,28 +1687,29 @@ export function AgentChatSidebar({
                         ) : (
                           groupedMessages.map((item, index) => {
                             // Handle event groups (thinking or tool execution)
-                            if (item.type && item.type.endsWith('-group')) {
-                              return (
-                                <div
-                                  key={item.id}
-                                  className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
-                                >
-                                  <div className="w-full max-w-full">
-                                    <ChatStatusAccordion
-                                      steps={item.eventGroupSteps}
-                                      eventType={item.eventType}
-                                      isStreaming={
-                                        (status === 'loading' || status === 'streaming') &&
-                                        index >= groupedMessages.length - 2
-                                      }
-                                      onFlowStepOpen={handleFlowStepOpen}
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            }
+                            // if (item.type && item.type.endsWith('-group')) {
+                            //   return (
+                            //     <div
+                            //       key={item.id}
+                            //       className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                            //     >
+                            //       <div className="w-full max-w-full">
+                            //         <ChatStatusAccordion
+                            //           steps={item.eventGroupSteps}
+                            //           eventType={item.eventType}
+                            //           isStreaming={
+                            //             (status === 'loading' || status === 'streaming') &&
+                            //             index >= groupedMessages.length - 2
+                            //           }
+                            //           onFlowStepOpen={handleFlowStepOpen}
+                            //         />
+                            //       </div>
+                            //     </div>
+                            //   );
+                            // }
 
                             const msg = item;
+                            console.log('msg', msg);
                             return (
                               <ChatMessageItem
                                 key={msg.id}
