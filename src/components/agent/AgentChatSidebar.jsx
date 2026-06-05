@@ -456,6 +456,15 @@ export function AgentChatSidebar({
     messages,
     shouldRenderHumanApprovalCard,
   ]);
+  const approvalFollowKey = shouldRenderHumanApprovalCard
+    ? [
+        'approval',
+        awaitingApproval?.executionId || '',
+        awaitingApproval?.nodeId || '',
+        awaitingApproval?.capturedAt || '',
+        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
+      ].join(':')
+    : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const [, setDisableSend] = useState({
@@ -1663,6 +1672,7 @@ export function AgentChatSidebar({
                         )}
                         status={status}
                         messages={messages}
+                        followKey={approvalFollowKey}
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">

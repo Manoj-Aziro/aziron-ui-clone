@@ -5,6 +5,7 @@ import {
   isExecutionConversationUserPrompt,
   mapFlowNodeStatusFromEventType,
   resolveCurrentFlowNode,
+  resolveFlowEventType,
 } from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
@@ -568,8 +569,8 @@ const flowChatSlice = createSlice({
       const flowState = ensureFlowChatState(state, agentId);
       const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
 
-      const eventType = event?.event?.type || event?.type || '';
-      const eventActionType = event?.event?.event_type || '';
+      const eventType = resolveFlowEventType(event);
+      const eventActionType = eventType;
 
       const executionId = event?.execution_id || null;
       const timestamp = event?.timestamp || new Date().toISOString();
@@ -1727,11 +1728,10 @@ export const resumeFlowExecution = createAsyncThunk(
 
             try {
               const parsed = JSON.parse(data);
+              const flowEventType = resolveFlowEventType(parsed);
 
               if (parsed.type === 'event') {
-                const eventType = parsed.event?.type;
-
-                if (eventType === 'input_required') {
+                if (flowEventType === 'input_required') {
                   const inputReq = parsed.event?.input_request;
                   // buildAwaitingApprovalState equivalent inline
                   awaitingApproval = {
@@ -1761,7 +1761,7 @@ export const resumeFlowExecution = createAsyncThunk(
                 }
                 if (parsed.event?.node_id) {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (parsed.event?.event_type === 'flow_completed') {
+                } else if (flowEventType === 'flow_completed') {
                   // flow_completed has no node_id — dispatch explicitly so reducer marks status
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
@@ -1775,9 +1775,37 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(addFlowNotification({ agentId, notification: parsed }));
                 }
 
+                if (flowEventType === 'input_required') {
+                  const inputReq = parsed.event?.input_request;
+                  awaitingApproval = {
+                    executionId: parsed.execution_id || executionId,
+                    nodeId: parsed.event?.node_id || nodeId,
+                    nodeType: parsed.event?.node_type || '',
+                    nodeName: parsed.event?.node_name || '',
+                    inputRequest: inputReq
+                      ? {
+                          prompt: inputReq.prompt,
+                          input_type: inputReq.input_type,
+                          custom_fields: inputReq.custom_fields,
+                          default_value: inputReq.default_value,
+                          options: inputReq.options,
+                        }
+                      : null,
+                    capturedAt: Date.now(),
+                  };
+                  if (inputReq?.prompt) {
+                    dispatch(
+                      addAgentMessage({
+                        agentId,
+                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
+                      })
+                    );
+                  }
+                }
+
                 if (parsed.event?.node_id) {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (parsed.event?.event_type === 'flow_completed') {
+                } else if (flowEventType === 'flow_completed') {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               }

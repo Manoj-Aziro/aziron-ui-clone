@@ -244,6 +244,22 @@ const isFlowHumanApprovalStep = (step) => {
   );
 };
 
+const isFlowApprovalRequestStep = (step) => {
+  if (!isFlowHumanApprovalStep(step)) return false;
+
+  const eventType = normalizeLabel(step?.eventType).toLowerCase();
+  const title = normalizeLabel(step?.title).toLowerCase();
+  const status = normalizeLabel(step?.status).toLowerCase();
+
+  return (
+    eventType === 'approval requested' ||
+    eventType === 'input required' ||
+    title.includes('awaiting approval') ||
+    title.includes('awaiting input') ||
+    (status === 'pending' && !eventType.includes('started'))
+  );
+};
+
 const matchesAwaitingApproval = (step, awaitingApproval) => {
   if (!awaitingApproval) return true;
 
@@ -807,13 +823,14 @@ function FlowProgressBlock({
   const hasNotificationSteps = steps.some((step) => isFlowNotificationStep(step));
   const activeApprovalIds = steps.reduce((ids, step, index) => {
     if (
-      isFlowHumanApprovalStep(step) &&
+      isFlowApprovalRequestStep(step) &&
       matchesAwaitingApproval(step, approvalControls?.awaitingApproval)
     ) {
       ids.push(step.id || index);
     }
     return ids;
   }, []);
+  const activeApprovalControlId = activeApprovalIds[activeApprovalIds.length - 1] ?? null;
   const expanded =
     userExpanded !== null
       ? userExpanded
@@ -939,7 +956,8 @@ function FlowProgressBlock({
             const lineCount = stepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
             const showApprovalControls =
-              isFlowHumanApprovalStep(step) &&
+              (step.id || i) === activeApprovalControlId &&
+              isFlowApprovalRequestStep(step) &&
               typeof approvalControls?.onApprove === 'function' &&
               typeof approvalControls?.onReject === 'function' &&
               matchesAwaitingApproval(step, approvalControls?.awaitingApproval);

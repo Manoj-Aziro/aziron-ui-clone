@@ -22,23 +22,66 @@ function getIsAtBottom() {
   return atBottom;
 }
 
+function getMessageScrollSignature(messages = [], followKey = '') {
+  const lastMsg = messages[messages.length - 1];
+  if (!lastMsg) return `empty|${followKey}`;
+
+  const steps = Array.isArray(lastMsg?.metadata?.steps) ? lastMsg.metadata.steps : [];
+  const lastStep = steps[steps.length - 1] || null;
+  return [
+    messages.length,
+    lastMsg.id || '',
+    lastMsg.model || '',
+    lastMsg.data?.length || 0,
+    lastMsg.metadata?.timestamp || '',
+    steps.length,
+    lastStep?.id || '',
+    lastStep?.status || '',
+    lastStep?.content?.length || 0,
+    followKey,
+  ].join('|');
+}
+
 function StickToBottom({ children, ...props }) {
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const programmaticScrollRef = useRef(false);
+  const programmaticScrollTimeoutRef = useRef(null);
 
-  const scrollToBottom = useCallback(() => {
+  const scrollToBottom = useCallback((options = {}) => {
     const sentinel = getSentinelEl();
 
     if (!sentinel) return;
 
-    sentinel.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    const behavior = typeof options?.behavior === 'string' ? options.behavior : 'smooth';
+    programmaticScrollRef.current = true;
+    if (programmaticScrollTimeoutRef.current) {
+      window.clearTimeout(programmaticScrollTimeoutRef.current);
+    }
+    sentinel.scrollIntoView({ block: 'end', behavior });
     setIsAtBottom(true);
+    programmaticScrollTimeoutRef.current = window.setTimeout(
+      () => {
+        programmaticScrollRef.current = false;
+      },
+      behavior === 'smooth' ? 900 : 80
+    );
   }, []);
+
+  useEffect(
+    () => () => {
+      if (programmaticScrollTimeoutRef.current) {
+        window.clearTimeout(programmaticScrollTimeoutRef.current);
+      }
+    },
+    []
+  );
 
   const context = useMemo(
     () => ({
       scrollToBottom,
       isAtBottom,
       setIsAtBottom,
+      programmaticScrollRef,
     }),
     [isAtBottom, scrollToBottom]
   );
@@ -50,10 +93,10 @@ function StickToBottom({ children, ...props }) {
   );
 }
 
-function Content({ children, className, status: _status, messages, ...props }) {
+function Content({ children, className, status: _status, messages, followKey = '', ...props }) {
   const context = useStickToBottomContext();
-  const { isAtBottom, setIsAtBottom } = context;
-  const lastMessageRef = useRef(messages?.[messages.length - 1]?.id);
+  const { isAtBottom, setIsAtBottom, scrollToBottom, programmaticScrollRef } = context;
+  const lastMessageSignatureRef = useRef(getMessageScrollSignature(messages, followKey));
   const hoverPausedRef = useRef(false);
 
   const handleWheelChange = useCallback(
@@ -90,14 +133,29 @@ function Content({ children, className, status: _status, messages, ...props }) {
 
   const handleScroll = useCallback(() => {
     const atBottom = getIsAtBottom();
+    if (programmaticScrollRef.current) {
+      if (hoverPausedRef.current) {
+        if (atBottom) {
+          programmaticScrollRef.current = false;
+          hoverPausedRef.current = false;
+        }
+        setIsAtBottom(atBottom);
+        return;
+      }
+      if (atBottom) {
+        programmaticScrollRef.current = false;
+        hoverPausedRef.current = false;
+      }
+      setIsAtBottom(true);
+      return;
+    }
     hoverPausedRef.current = !atBottom;
     setIsAtBottom(atBottom);
-  }, [setIsAtBottom]);
+  }, [programmaticScrollRef, setIsAtBottom]);
 
   useEffect(() => {
-    getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
-    setIsAtBottom(true);
-  }, [setIsAtBottom]);
+    scrollToBottom({ behavior: 'instant' });
+  }, [scrollToBottom]);
 
   // Keep scroll at bottom when content resizes (e.g. typing effect)
   useEffect(() => {
@@ -106,7 +164,7 @@ function Content({ children, className, status: _status, messages, ...props }) {
 
     const observer = new ResizeObserver(() => {
       if (isAtBottom && !hoverPausedRef.current) {
-        getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
+        scrollToBottom({ behavior: 'instant' });
       } else if (hoverPausedRef.current) {
         setIsAtBottom(getIsAtBottom());
       }
@@ -114,25 +172,25 @@ function Content({ children, className, status: _status, messages, ...props }) {
 
     observer.observe(container.firstElementChild);
     return () => observer.disconnect();
-  }, [isAtBottom, setIsAtBottom]);
+  }, [isAtBottom, scrollToBottom, setIsAtBottom]);
 
   // Handle new messages arriving
   useEffect(() => {
     const lastMsg = messages?.[messages.length - 1];
-    if (lastMsg && lastMsg.id !== lastMessageRef.current) {
-      lastMessageRef.current = lastMsg.id;
+    const messageSignature = getMessageScrollSignature(messages, followKey);
+    if (lastMsg && messageSignature !== lastMessageSignatureRef.current) {
+      lastMessageSignatureRef.current = messageSignature;
       // If user sent a message, or we are already at bottom, scroll down for the new message
       const shouldAutoScroll =
         (lastMsg.sender === 'user' || lastMsg.role === 'user' || isAtBottom) &&
         !hoverPausedRef.current;
       if (shouldAutoScroll) {
-        getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-        setIsAtBottom(true);
+        scrollToBottom({ behavior: 'smooth' });
       } else if (hoverPausedRef.current) {
         setIsAtBottom(getIsAtBottom());
       }
     }
-  }, [messages, isAtBottom, setIsAtBottom]);
+  }, [messages, followKey, isAtBottom, scrollToBottom, setIsAtBottom]);
 
   return (
     <div

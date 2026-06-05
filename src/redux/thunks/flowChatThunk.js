@@ -13,6 +13,7 @@ import {
   buildFlowExecuteStreamUrl,
   buildGenerateFlowDynamicUrl,
   getFlowGenerationErrorDetails,
+  resolveFlowEventType,
 } from '@/utils/flow-util';
 import {
   addAgentMessage,
@@ -471,6 +472,7 @@ export const sendFlowMessage = createAsyncThunk(
                   const parsed = JSON.parse(data);
                   const chunkPayload = resolveAgentStreamPayload(parsed);
                   const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
+                  const flowEventType = resolveFlowEventType(parsed);
                   const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
                   const streamConversationId =
                     chunkPayload?.conversation_id ||
@@ -589,7 +591,7 @@ export const sendFlowMessage = createAsyncThunk(
                     continue;
                   }
 
-                  if (parsed.event?.type === 'resume_json_preview') {
+                  if (flowEventType === 'resume_json_preview') {
                     dispatch(addFlowNotification({ agentId, notification: parsed }));
                   } else if (parsed.type === 'notification') {
                     const priority = parsed.event?.priority || parsed.priority || '';
@@ -599,7 +601,7 @@ export const sendFlowMessage = createAsyncThunk(
                     if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
-                    if (parsed.event?.type === 'node_started') {
+                    if (flowEventType === 'node_started') {
                       const startedNodeId = parsed.event.node_id;
                       if (startedNodeId && parsed.event.node_input) {
                         pendingNodeInputs[startedNodeId] = parsed.event.node_input;
@@ -611,7 +613,7 @@ export const sendFlowMessage = createAsyncThunk(
                         };
                       }
                     }
-                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                    if (flowEventType === 'node_progress' && parsed.event?.panel) {
                       // Live panel emission from ml_notebook_stream_run.
                       // Append to (or create) the flow-node-result card for this nodeId.
                       dispatch(
@@ -625,7 +627,7 @@ export const sendFlowMessage = createAsyncThunk(
                         })
                       );
                     }
-                    if (parsed.event?.type === 'node_completed') {
+                    if (flowEventType === 'node_completed') {
                       const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
                       // code_block nodes wrap their return value inside .output
                       const effectiveOutput =
@@ -674,14 +676,41 @@ export const sendFlowMessage = createAsyncThunk(
                         );
                       }
                     }
+                    if (flowEventType === 'input_required') {
+                      const nodeId = parsed.event.node_id;
+                      const inputReqFromEvent = parsed.event?.input_request;
+                      const nodeConfig =
+                        inputReqFromEvent ||
+                        (pendingInputNodeConfig?.nodeId === nodeId
+                          ? pendingInputNodeConfig.config
+                          : null);
+                      awaitingApprovalState = buildAwaitingApprovalState({
+                        parsedEvent: parsed.event,
+                        executionId: parsed.execution_id,
+                        fallbackNodeId: nodeId,
+                        inputRequest: nodeConfig,
+                      });
+                      if (nodeConfig?.prompt) {
+                        dispatch(
+                          addAgentMessage({
+                            agentId,
+                            response: {
+                              id: generateId(),
+                              content: nodeConfig.prompt,
+                              model: 'flow',
+                            },
+                          })
+                        );
+                      }
+                    }
                   } else if (parsed.type === 'event') {
-                    if (parsed.event?.type === 'node_started') {
+                    if (flowEventType === 'node_started') {
                       const startedNodeId = parsed.event.node_id;
                       if (startedNodeId && parsed.event.node_input) {
                         pendingNodeInputs[startedNodeId] = parsed.event.node_input;
                       }
                     }
-                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                    if (flowEventType === 'node_progress' && parsed.event?.panel) {
                       dispatch(
                         appendNodePanel({
                           agentId,
@@ -693,7 +722,7 @@ export const sendFlowMessage = createAsyncThunk(
                         })
                       );
                     }
-                    if (parsed.event?.type === 'node_completed') {
+                    if (flowEventType === 'node_completed') {
                       const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
                       // code_block nodes wrap their return value inside .output
                       const effectiveOutput =
@@ -742,7 +771,7 @@ export const sendFlowMessage = createAsyncThunk(
                         );
                       }
                     }
-                    if (parsed.event?.type === 'input_required') {
+                    if (flowEventType === 'input_required') {
                       const nodeId = parsed.event.node_id;
                       const inputReqFromEvent = parsed.event?.input_request;
                       const nodeConfig =

@@ -10,10 +10,10 @@ function setScrollMetrics(element, { scrollTop, scrollHeight, clientHeight }) {
   Object.defineProperty(element, 'clientHeight', { configurable: true, value: clientHeight });
 }
 
-function ChatScroller({ messages }) {
+function ChatScroller({ messages, followKey = '' }) {
   return (
     <StickToBottom>
-      <StickToBottom.Content messages={messages}>
+      <StickToBottom.Content messages={messages} followKey={followKey}>
         <div data-testid="chat-content">
           {messages.map((message) => (
             <p key={message.id}>{message.content}</p>
@@ -22,6 +22,19 @@ function ChatScroller({ messages }) {
       </StickToBottom.Content>
     </StickToBottom>
   );
+}
+
+function flowProgressMessage(steps) {
+  return {
+    id: 'flow-progress-exec-1',
+    role: 'assistant',
+    model: 'flow-progress',
+    content: '',
+    metadata: {
+      timestamp: `2026-06-04T13:19:${String(steps.length).padStart(2, '0')}Z`,
+      steps,
+    },
+  };
 }
 
 describe('StickToBottom', () => {
@@ -132,6 +145,157 @@ describe('StickToBottom', () => {
     act(() => {
       resizeObserverCallback?.([{ contentRect: { height: 900 } }]);
     });
+
+    expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('auto scrolls when a flow progress message updates in place while at the bottom', () => {
+    const initialMessages = [
+      flowProgressMessage([{ id: 'step-1', status: 'running', content: 'Started' }]),
+    ];
+    const { rerender } = render(<ChatScroller messages={initialMessages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 400,
+      scrollHeight: 600,
+      clientHeight: 200,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    rerender(
+      <ChatScroller
+        messages={[
+          flowProgressMessage([
+            { id: 'step-1', status: 'completed', content: 'Started' },
+            { id: 'approval-required', status: 'pending', content: 'Awaiting input' },
+          ]),
+        ]}
+      />
+    );
+
+    expect(sentinel.scrollIntoView).toHaveBeenCalledWith({
+      block: 'end',
+      behavior: 'smooth',
+    });
+  });
+
+  it('does not pause auto scroll from programmatic scroll events before reaching bottom', () => {
+    const initialMessages = [
+      flowProgressMessage([{ id: 'step-1', status: 'running', content: 'Started' }]),
+    ];
+    const { rerender } = render(<ChatScroller messages={initialMessages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 400,
+      scrollHeight: 600,
+      clientHeight: 200,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    rerender(
+      <ChatScroller
+        messages={[
+          flowProgressMessage([
+            { id: 'step-1', status: 'completed', content: 'Started' },
+            { id: 'approval-required', status: 'pending', content: 'Awaiting input' },
+          ]),
+        ]}
+      />
+    );
+
+    expect(sentinel.scrollIntoView).toHaveBeenCalledWith({
+      block: 'end',
+      behavior: 'smooth',
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    setScrollMetrics(container, {
+      scrollTop: 460,
+      scrollHeight: 760,
+      clientHeight: 200,
+    });
+    fireEvent.scroll(container);
+
+    act(() => {
+      resizeObserverCallback?.([{ contentRect: { height: 960 } }]);
+    });
+
+    expect(sentinel.scrollIntoView).toHaveBeenCalledWith({
+      block: 'end',
+      behavior: 'instant',
+    });
+  });
+
+  it('does not auto scroll flow progress in-place updates while manual scroll is paused', () => {
+    const initialMessages = [
+      flowProgressMessage([{ id: 'step-1', status: 'running', content: 'Started' }]),
+    ];
+    const { rerender } = render(<ChatScroller messages={initialMessages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 120,
+      scrollHeight: 700,
+      clientHeight: 220,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+    fireEvent.pointerDown(container);
+
+    rerender(
+      <ChatScroller
+        messages={[
+          flowProgressMessage([
+            { id: 'step-1', status: 'completed', content: 'Started' },
+            { id: 'approval-required', status: 'pending', content: 'Awaiting input' },
+          ]),
+        ]}
+      />
+    );
+
+    expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('auto scrolls when the follow key changes while at the bottom', () => {
+    const messages = [flowProgressMessage([{ id: 'approval-required', status: 'pending' }])];
+    const { rerender } = render(<ChatScroller messages={messages} followKey="" />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 400,
+      scrollHeight: 600,
+      clientHeight: 200,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    rerender(<ChatScroller messages={messages} followKey="approval:exec-1:request_approval" />);
+
+    expect(sentinel.scrollIntoView).toHaveBeenCalledWith({
+      block: 'end',
+      behavior: 'smooth',
+    });
+  });
+
+  it('does not auto scroll follow key changes while manual scroll is paused', () => {
+    const messages = [flowProgressMessage([{ id: 'approval-required', status: 'pending' }])];
+    const { rerender } = render(<ChatScroller messages={messages} followKey="" />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, {
+      scrollTop: 120,
+      scrollHeight: 700,
+      clientHeight: 220,
+    });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+    fireEvent.pointerDown(container);
+
+    rerender(<ChatScroller messages={messages} followKey="approval:exec-1:request_approval" />);
 
     expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
   });

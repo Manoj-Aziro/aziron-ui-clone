@@ -9,6 +9,12 @@ const mocks = vi.hoisted(() => ({
   buildFlowExecuteStreamUrl: vi.fn(() => '/flow/execute'),
   buildGenerateFlowDynamicUrl: vi.fn(() => '/flow/generate'),
   getFlowGenerationErrorDetails: vi.fn(() => null),
+  resolveFlowEventType: vi.fn((event = {}) => {
+    const payload = event?.event && typeof event.event === 'object' ? event.event : {};
+    return String(
+      payload.event_type || payload.type || event.event_type || event.type || ''
+    ).trim();
+  }),
   buildAwaitingApprovalState: vi.fn(() => ({ awaiting: true })),
   recordFlowExecutionEvent: vi.fn((payload) => ({ type: 'recordFlowExecutionEvent', payload })),
   upsertFlowProgressEvent: vi.fn((payload) => ({
@@ -32,6 +38,7 @@ vi.mock('@/utils/flow-util', () => ({
   buildFlowExecuteStreamUrl: (...args) => mocks.buildFlowExecuteStreamUrl(...args),
   buildGenerateFlowDynamicUrl: (...args) => mocks.buildGenerateFlowDynamicUrl(...args),
   getFlowGenerationErrorDetails: (...args) => mocks.getFlowGenerationErrorDetails(...args),
+  resolveFlowEventType: (...args) => mocks.resolveFlowEventType(...args),
 }));
 vi.mock('../slices/flowChatSlice', () => ({
   addAgentMessage: vi.fn((payload) => ({ type: 'addAgentMessage', payload })),
@@ -209,5 +216,61 @@ describe('flowChatThunk', () => {
       flowStatus: 'completed',
       displayEvent: { eventType: 'flow_completed', status: 'completed' },
     });
+  });
+
+  it('captures human approval from event_type based input_required streams', async () => {
+    const awaitingApproval = {
+      executionId: 'exec-approval',
+      nodeId: 'approve_scaling',
+      nodeType: 'human_approval',
+      nodeName: 'Approve Scaling',
+      inputRequest: {
+        prompt: 'Approve scaling?',
+        input_type: 'choice',
+        options: ['approve', 'reject'],
+      },
+    };
+    mocks.buildAwaitingApprovalState.mockReturnValueOnce(awaitingApproval);
+    const encoded = new TextEncoder().encode(
+      [
+        'data: {"event":{"event_type":"input_required","node_id":"approve_scaling","node_name":"Approve Scaling","node_type":"human_approval","input_request":{"prompt":"Approve scaling?","input_type":"choice","options":["approve","reject"]}},"event_id":"evt-approval","execution_id":"exec-approval","flow_id":"flow-approval","status":{"flow_status":"pending"},"timestamp":"2026-06-03T09:53:39Z","type":"event"}',
+        '',
+      ].join('\n')
+    );
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ done: false, value: encoded })
+      .mockResolvedValueOnce({ done: true });
+    const dispatch = vi.fn();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read, cancel: vi.fn() }),
+      },
+    });
+
+    const action = await sendFlowMessage({
+      agentId: 'f7',
+      message: 'run flow',
+      agent: { isFlow: true },
+    })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f7: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    expect(action.payload.response).toMatchObject({
+      content: null,
+      awaitingApproval,
+      model: 'flow-pending',
+    });
+    expect(mocks.buildAwaitingApprovalState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parsedEvent: expect.objectContaining({
+          event_type: 'input_required',
+          node_type: 'human_approval',
+        }),
+        executionId: 'exec-approval',
+        fallbackNodeId: 'approve_scaling',
+        inputRequest: expect.objectContaining({ prompt: 'Approve scaling?' }),
+      })
+    );
   });
 });

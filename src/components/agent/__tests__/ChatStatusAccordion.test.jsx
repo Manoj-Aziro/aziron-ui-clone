@@ -464,4 +464,50 @@ describe('ChatStatusAccordion', () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onReject).toHaveBeenCalledTimes(1);
   });
+
+  it('renders approval controls only once for the active input request step', () => {
+    const onApprove = vi.fn();
+    const onReject = vi.fn();
+
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'approval-started',
+            title: 'Started Approval',
+            content: 'Select Approve or Reject after reviewing the remediation.',
+            status: 'running',
+            eventType: 'node_started',
+            nodeId: 'request_approval',
+            nodeType: 'human_approval',
+            raw: { executionId: 'exec-approval' },
+          },
+          {
+            id: 'approval-required',
+            title: 'Awaiting input',
+            content: 'Awaiting your input to continue',
+            status: 'pending',
+            eventType: 'input_required',
+            nodeId: 'request_approval',
+            nodeType: 'human_approval',
+            raw: { executionId: 'exec-approval' },
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={false}
+        progress={{ percentage: 54 }}
+        flowStatus="pending"
+        approvalControls={{
+          awaitingApproval: { executionId: 'exec-approval', nodeId: 'request_approval' },
+          disabled: false,
+          onApprove,
+          onReject,
+        }}
+      />
+    );
+    advanceTimersForItems(2);
+
+    expect(screen.getAllByRole('button', { name: /^approve$/i })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^reject$/i })).toHaveLength(1);
+  });
 });
