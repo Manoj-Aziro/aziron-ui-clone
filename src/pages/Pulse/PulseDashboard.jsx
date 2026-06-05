@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  ArrowUpRight,
   ChevronDown,
   ChevronRight,
   CheckCircle2,
@@ -295,19 +296,107 @@ function InboxItemRow({ item, startingItem, onStart }) {
   );
 }
 
+function approvalFindings(approval) {
+  const comments = approval?.proposed_payload?.findings?.comments;
+  return Array.isArray(comments) ? comments : [];
+}
+
+const verdictTone = {
+  approve: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  comment: 'bg-blue-50 text-blue-700 border-blue-200',
+  request_changes: 'bg-amber-50 text-amber-700 border-amber-200',
+};
+
 function ApprovalRow({ approval, onDecide }) {
+  const [open, setOpen] = useState(false);
+  const findings = approvalFindings(approval);
+  const verdict = approval?.proposed_payload?.verdict;
+  const sessionId = approval.session_id;
   return (
     <div className="space-y-3 p-4">
       <div>
         <div className="text-sm font-medium">{approval.title}</div>
-        <div className="text-xs text-muted-foreground">
-          {approval.approval_type}
-          {approval.created_at ? ` · ${relativeTime(approval.created_at)}` : ''}
+        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{approval.approval_type}</span>
+          {approval.created_at ? <span>· {relativeTime(approval.created_at)}</span> : null}
+          {verdict ? (
+            <span
+              className={`rounded-full border px-2 py-0.5 font-medium ${verdictTone[verdict] || 'border-border'}`}
+            >
+              {verdict.replace('_', ' ')}
+            </span>
+          ) : null}
         </div>
         {approvalSummaryText(approval) ? (
           <div className="mt-1 text-xs text-muted-foreground">{approvalSummaryText(approval)}</div>
         ) : null}
       </div>
+
+      {findings.length > 0 || sessionId ? (
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {findings.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+            >
+              {open ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+              {open
+                ? 'Hide preview'
+                : `Preview ${findings.length} finding${findings.length === 1 ? '' : 's'}`}
+            </button>
+          ) : null}
+          {sessionId ? (
+            <Link
+              to={`/pulse/sessions/${sessionId}`}
+              className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+            >
+              Open full review <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {open && findings.length > 0 ? (
+        <div className="max-h-80 space-y-2 overflow-y-auto rounded-md border bg-muted/30 p-3">
+          {findings.map((finding, index) => {
+            const location = `${finding.path || 'general'}${finding.line ? `:${finding.line}` : ''}`;
+            return (
+              <div
+                key={finding.finding_id || `${location}-${index}`}
+                className="border-b pb-2 last:border-0 last:pb-0"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                    {finding.severity || 'warning'}
+                  </span>
+                  <span className="font-mono text-[11px] text-foreground/80">{location}</span>
+                  {finding.confidence ? (
+                    <span className="text-[10px] text-muted-foreground">
+                      confidence {finding.confidence}
+                    </span>
+                  ) : null}
+                </div>
+                {finding.body ? (
+                  <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">
+                    {finding.body}
+                  </p>
+                ) : null}
+                {finding.fix_mode === 'suggestion' && finding.suggested_change ? (
+                  <pre className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-[11px] leading-4 text-slate-100">
+                    <code>{finding.suggested_change}</code>
+                  </pre>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
       <div className="flex gap-2">
         <Button size="sm" onClick={() => onDecide(approval.id, 'approve')}>
           <CheckCircle2 className="h-4 w-4" />
