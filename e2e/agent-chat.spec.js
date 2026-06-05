@@ -22,16 +22,10 @@ const TEST_AGENT_BASE = {
   },
   status: 'active',
   visibility: 'private',
-  max_iterations: 5,
-  timeout: 300,
-  retry_count: 3,
   metadata: {
     category: 'recruitment',
     use_case: 'cv_processing',
     version: '2.0.0',
-    supports_conversation: true,
-    supports_file_processing: true,
-    supports_structured_output: true,
   },
 };
 
@@ -210,10 +204,7 @@ test.describe('Agent Chat Tests', () => {
       await expect(agentChatPage.chatInput).toHaveText('', { timeout: 5000 });
     });
 
-    test('can send a second message in the same conversation', async ({
-      agentChatPage,
-      page,
-    }) => {
+    test('can send a second message in the same conversation', async ({ agentChatPage, page }) => {
       await agentChatPage.sendMessage('Say exactly: first');
       await agentChatPage.waitForResponse();
       const msg2 = 'ping-e2e-agent-chat-second';
@@ -251,10 +242,7 @@ test.describe('Agent Chat Tests', () => {
       await expect(agentChatPage.historyPanel).toBeVisible({ timeout: 5000 });
       // History may take a moment to load from backend
       await expect(
-        page
-          .getByTestId('agent-chat-history-panel')
-          .locator('button')
-          .first()
+        page.getByTestId('agent-chat-history-panel').locator('button').first()
       ).toBeVisible({ timeout: 10000 });
     });
   });
@@ -298,7 +286,8 @@ test.describe('Agent Chat Tests', () => {
     test.beforeAll(async ({ browser }) => {
       test.setTimeout(60000);
       const token = readAuthToken();
-      if (!token) throw new Error('No auth token found in e2e/.auth/user.json — run the setup first');
+      if (!token)
+        throw new Error('No auth token found in e2e/.auth/user.json — run the setup first');
 
       const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
       try {
@@ -341,16 +330,10 @@ test.describe('Agent Chat Tests', () => {
           },
           status: 'active',
           visibility: 'private',
-          max_iterations: 5,
-          timeout: 300,
-          retry_count: 3,
           metadata: {
             category: 'recruitment',
             use_case: 'cv_processing',
             version: '2.0.0',
-            supports_conversation: true,
-            supports_file_processing: true,
-            supports_structured_output: true,
           },
         };
         const agentBData = { ...AGENT_B_BASE, provider, model };
@@ -386,7 +369,8 @@ test.describe('Agent Chat Tests', () => {
           });
         }
 
-        if (!res.ok()) throw new Error(`Agent B creation failed: ${res.status()}: ${await res.text()}`);
+        if (!res.ok())
+          throw new Error(`Agent B creation failed: ${res.status()}: ${await res.text()}`);
         const body = await res.json();
         agentB = body.data ?? body;
       } finally {
@@ -467,12 +451,8 @@ test.describe('Agent Chat Tests', () => {
       await expect(agentChatPage.messagesContainer.locator('p').first()).toBeVisible();
     });
 
-    test('download conversation button is not visible when no messages exist', async ({
-      page,
-    }) => {
-      await expect(
-        page.getByRole('button', { name: 'Download conversation' })
-      ).not.toBeVisible();
+    test('download conversation button is not visible when no messages exist', async ({ page }) => {
+      await expect(page.getByRole('button', { name: 'Download conversation' })).not.toBeVisible();
     });
   });
 
@@ -487,9 +467,7 @@ test.describe('Agent Chat Tests', () => {
     });
 
     test('download conversation button is visible after messages exist', async ({ page }) => {
-      await expect(
-        page.getByRole('button', { name: 'Download conversation' })
-      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Download conversation' })).toBeVisible();
     });
   });
 
@@ -692,9 +670,7 @@ test.describe('Agent Chat Tests', () => {
     });
 
     test('voice mic button is visible in the chat toolbar', async ({ page }) => {
-      const voiceBtn = page
-        .locator('[aria-label*="oice"], [aria-label*="icrophone"]')
-        .first();
+      const voiceBtn = page.locator('[aria-label*="oice"], [aria-label*="icrophone"]').first();
       const voiceBtnVisible = await voiceBtn.isVisible({ timeout: 5000 }).catch(() => false);
       test.skip(
         !voiceBtnVisible,
@@ -704,14 +680,9 @@ test.describe('Agent Chat Tests', () => {
     });
 
     test('clicking the voice button calls handleVoiceToggle without crashing', async ({ page }) => {
-      const voiceBtn = page
-        .locator('[aria-label*="oice"], [aria-label*="icrophone"]')
-        .first();
+      const voiceBtn = page.locator('[aria-label*="oice"], [aria-label*="icrophone"]').first();
       const voiceBtnVisible = await voiceBtn.isVisible({ timeout: 5000 }).catch(() => false);
-      test.skip(
-        !voiceBtnVisible,
-        'Voice button not visible — voice feature may be disabled'
-      );
+      test.skip(!voiceBtnVisible, 'Voice button not visible — voice feature may be disabled');
 
       // Clicking voice toggle calls handleVoiceToggle — component must remain interactive
       await voiceBtn.click();
@@ -767,7 +738,10 @@ test.describe('Agent Chat Tests', () => {
         .waitFor({ state: 'visible', timeout: 3000 })
         .then(() => true)
         .catch(() => false);
-      test.skip(!editVisible, 'Edit button not visible — message action bar may differ in this build');
+      test.skip(
+        !editVisible,
+        'Edit button not visible — message action bar may differ in this build'
+      );
 
       // Re-hover so the action bar is still active when Playwright moves to click the button
       await messageEl.hover();
@@ -793,10 +767,7 @@ test.describe('Agent Chat Tests', () => {
     test('resize separator is present in the chat input area', async ({ page }) => {
       const resizeHandle = page.getByRole('separator', { name: 'Drag to resize chat input' });
       const handleVisible = await resizeHandle.isVisible({ timeout: 5000 }).catch(() => false);
-      test.skip(
-        !handleVisible,
-        'Resize separator not found — may not be rendered in this build'
-      );
+      test.skip(!handleVisible, 'Resize separator not found — may not be rendered in this build');
       await expect(resizeHandle).toBeVisible();
     });
 
@@ -805,10 +776,7 @@ test.describe('Agent Chat Tests', () => {
     }) => {
       const resizeHandle = page.getByRole('separator', { name: 'Drag to resize chat input' });
       const handleVisible = await resizeHandle.isVisible({ timeout: 5000 }).catch(() => false);
-      test.skip(
-        !handleVisible,
-        'Resize separator not found — may not be rendered in this build'
-      );
+      test.skip(!handleVisible, 'Resize separator not found — may not be rendered in this build');
 
       const handleBox = await resizeHandle.boundingBox();
       if (!handleBox) {

@@ -80,21 +80,29 @@ export default function KHubResources() {
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.thead' });
   const { t: tActions } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
 
+  const getIsOwned = (hub) => hub?.is_owned ?? false;
+
   const columns = [
     {
       id: 'select',
-      header: ({ table }) => (
-        <Checkbox
-          checked={table.getIsAllPageRowsSelected()}
-          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all knowledge hubs"
-          className="border-border"
-        />
-      ),
+      header: ({ table }) => {
+        const ownedRows = table.getRowModel().rows.filter((r) => getIsOwned(r.original));
+        const allOwnedSelected = ownedRows.length > 0 && ownedRows.every((r) => r.getIsSelected());
+        const someOwnedSelected = ownedRows.some((r) => r.getIsSelected());
+        return (
+          <Checkbox
+            checked={allOwnedSelected || (someOwnedSelected ? 'indeterminate' : false)}
+            onCheckedChange={(value) => ownedRows.forEach((r) => r.toggleSelected(!!value))}
+            aria-label="Select all knowledge hubs"
+            className="border-border"
+          />
+        );
+      },
       cell: ({ row }) => (
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
+          disabled={!row.original.is_owned}
           aria-label="Select knowledge hub"
           className="border-border"
         />
@@ -120,6 +128,11 @@ export default function KHubResources() {
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             )}
             <Text className="truncate">{info.getValue() || 'N/A'}</Text>
+            {!hub.is_owned && (
+              <span className="shrink-0 rounded-full border border-blue-400/60 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium leading-none text-blue-400">
+                Shared
+              </span>
+            )}
             <HubProgressBadge hubId={hub.id} />
           </button>
         );

@@ -194,11 +194,14 @@ export const normalizeFlowExecutionHistory = (payload) => {
       const duration =
         executionEntry.duration ?? executionEntry.durationMs ?? executionEntry.duration_ms ?? null;
 
+      const startedAt = executionEntry.started_at ?? executionEntry.startedAt ?? null;
+
       return {
         id: String(rawId),
         label: label ? String(label) : '',
         status: status ? String(status) : '',
         createdAt,
+        startedAt: startedAt ? String(startedAt) : null,
         duration: duration !== null ? Number(duration) : null,
         _sortIndex: index,
       };
@@ -325,6 +328,18 @@ export const normalizeFlowStatusFromExecution = (statusValue) => {
     return 'completed';
   }
 
+  return 'idle';
+};
+
+/**
+ * Derives the TopBar badge status string from a flow execution status + isExecuting flag.
+ * Returns one of: 'idle' | 'running' | 'success' | 'error'
+ */
+export const resolveFlowBadgeStatus = (flowExecutionStatus, isExecuting) => {
+  const s = normalizeFlowStatusFromExecution(flowExecutionStatus);
+  if (s === 'completed') return 'success';
+  if (s === 'failed' || s === 'cancelled') return 'error';
+  if (isExecuting) return 'running';
   return 'idle';
 };
 

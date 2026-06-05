@@ -97,27 +97,52 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: ({ children, ...props }) => <div {...props}>{children}</div>,
 }));
 
-vi.mock('lexical', () => ({
-  $getRoot: () => fakeRoot,
-  $createTextNode: (text) => ({
-    text,
-    setTextContent: vi.fn(),
-    insertAfter: vi.fn(),
-    replace: vi.fn(),
-    getKey: () => 'node-1',
-    getTextContent: () => text,
-  }),
-  $getSelection: () => null,
-  KEY_ENTER_COMMAND: 'KEY_ENTER_COMMAND',
-  COMMAND_PRIORITY_HIGH: 1,
-  CLICK_COMMAND: 'CLICK_COMMAND',
-  $isRangeSelection: () => false,
-  $createParagraphNode: () => ({
-    append: vi.fn(),
-    selectEnd: vi.fn(),
-    getChildren: () => [],
-  }),
-}));
+vi.mock('lexical', () => {
+  class TextNode {
+    constructor(text) {
+      this.__text = text;
+    }
+    getTextContent() {
+      return this.__text;
+    }
+    setTextContent(t) {
+      this.__text = t;
+    }
+    insertAfter() {}
+    replace() {}
+    getKey() {
+      return 'node-1';
+    }
+  }
+  class DecoratorNode {
+    constructor() {}
+    static getType() {
+      return 'decorator';
+    }
+    createDOM() {
+      return document.createElement('span');
+    }
+    updateDOM() {
+      return false;
+    }
+  }
+  return {
+    TextNode,
+    DecoratorNode,
+    $getRoot: () => fakeRoot,
+    $createTextNode: (text) => new TextNode(text),
+    $getSelection: () => null,
+    KEY_ENTER_COMMAND: 'KEY_ENTER_COMMAND',
+    COMMAND_PRIORITY_HIGH: 1,
+    CLICK_COMMAND: 'CLICK_COMMAND',
+    $isRangeSelection: () => false,
+    $createParagraphNode: () => ({
+      append: vi.fn(),
+      selectEnd: vi.fn(),
+      getChildren: () => [],
+    }),
+  };
+});
 
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onVaultCreated }) => (
@@ -297,7 +322,7 @@ describe('CustomMentionsEditor - Extended Coverage', () => {
     });
 
     it('renders disabled state correctly', () => {
-      const { container } = render(
+      render(
         <CustomMentionsEditor
           value=""
           onChange={vi.fn()}

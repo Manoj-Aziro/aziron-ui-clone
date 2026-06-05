@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Card } from '@/components/ui/card';
@@ -27,7 +27,8 @@ async function getToolsSchema() {
 
 export function ToolConfigurationStep({ values = {}, onFieldChange }) {
   const [dialogOpen, setDialogOpen] = useState(null);
-  const categoryConfigurations = values.categoryConfigurations || {};
+  const { categoryConfigurations = {}, rawToolCategories = [], rawAllowedTools = [] } = values;
+  const hasReconstructedRef = useRef(false);
 
   const {
     data: tiles,
@@ -38,6 +39,36 @@ export function ToolConfigurationStep({ values = {}, onFieldChange }) {
     queryFn: getToolsSchema,
     initialData: {},
   });
+
+  useEffect(() => {
+    if (
+      hasReconstructedRef.current ||
+      Object.keys(categoryConfigurations).length > 0 ||
+      rawToolCategories.length === 0 ||
+      isLoading ||
+      Object.keys(tiles).length === 0
+    ) {
+      return;
+    }
+
+    const reconstructed = {};
+    for (const cat of rawToolCategories) {
+      if (tiles[cat]) {
+        reconstructed[cat] = {
+          categoryLabel: formatLabel(cat),
+          selectedToolIds: tiles[cat]
+            .filter((t) => rawAllowedTools.includes(t.name))
+            .map((t) => t.name),
+          configValues: {},
+        };
+      }
+    }
+
+    if (Object.keys(reconstructed).length > 0) {
+      hasReconstructedRef.current = true;
+      onFieldChange?.('categoryConfigurations', reconstructed);
+    }
+  }, [tiles, isLoading, categoryConfigurations, rawToolCategories, rawAllowedTools, onFieldChange]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
@@ -129,6 +160,8 @@ export function ToolConfigurationStep({ values = {}, onFieldChange }) {
 ToolConfigurationStep.propTypes = {
   values: PropTypes.shape({
     categoryConfigurations: PropTypes.object,
+    rawToolCategories: PropTypes.arrayOf(PropTypes.string),
+    rawAllowedTools: PropTypes.arrayOf(PropTypes.string),
   }),
   onFieldChange: PropTypes.func,
 };

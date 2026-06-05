@@ -601,6 +601,13 @@ export function AgentChatSidebar({
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
+  const isKbSaveAllowed =
+    (activeConversationAgent?.is_owned_by_me == null
+      ? true
+      : Boolean(activeConversationAgent.is_owned_by_me)) &&
+    (activeConversationAgent?.can_save_kb == null
+      ? true
+      : Boolean(activeConversationAgent.can_save_kb));
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
@@ -738,7 +745,14 @@ export function AgentChatSidebar({
     const fetchHistory = async () => {
       if (!activeConversationAgent?.id || isFlowContext) {
         if (isMounted) {
-          setConversationHistory({ items: [], isLoading: false, error: null, page: 1, totalPages: 1, pageSize: 10 });
+          setConversationHistory({
+            items: [],
+            isLoading: false,
+            error: null,
+            page: 1,
+            totalPages: 1,
+            pageSize: 10,
+          });
         }
         return;
       }
@@ -746,10 +760,12 @@ export function AgentChatSidebar({
       setConversationHistory((prev) => ({ ...prev, isLoading: true, error: null }));
 
       try {
-        const response = await getConversationHistory(
-          activeConversationAgent.id,
-          { page: historyPage, pageSize: 10, sortBy: 'updated_at', sortDir: 'desc' }
-        );
+        const response = await getConversationHistory(activeConversationAgent.id, {
+          page: historyPage,
+          pageSize: 10,
+          sortBy: 'updated_at',
+          sortDir: 'desc',
+        });
         if (!isMounted) return;
         const payload = response?.data ?? response;
         const conversationsData = Array.isArray(payload?.conversations)
@@ -1971,7 +1987,7 @@ export function AgentChatSidebar({
                                           file={file}
                                           fileObj={fileObj}
                                           onRemove={() => handleFileRemove(fileObj.id)}
-                                          showCheckbox={kbEnabled}
+                                          showCheckbox={kbEnabled && isKbSaveAllowed}
                                           isChecked={selectedKbFileIds.has(fileObj.id)}
                                           onCheckedChange={(id, checked) =>
                                             setSelectedKbFileIds((prev) => {
@@ -1996,6 +2012,7 @@ export function AgentChatSidebar({
                                   setDisableSend={setDisableSend}
                                   setSelectedKbFileIds={setSelectedKbFileIds}
                                   onHubChange={(hubId) => setKbSelectedHubId(hubId)}
+                                  disabled={!isKbSaveAllowed}
                                 />
                               </div>
                             </>

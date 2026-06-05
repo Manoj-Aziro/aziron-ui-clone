@@ -119,6 +119,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     selectedVersion,
     setSelectedVersion,
     flowVisibility,
+    flowReadOnly,
     loadedFlowRawRef,
     hasAppliedInitialFitRef,
     hasAppliedWideFlowWrapRef,
@@ -511,6 +512,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     isFlowHydrationLoading,
     flowId,
     flowVisibility,
+    flowReadOnly,
     flowVersionLabel,
     availableVersions,
     selectedVersion,
@@ -525,6 +527,11 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,
+    onDiscardChanges: useCallback(() => {
+      if (loadedFlowRawRef.current) {
+        hydrateFlowData(loadedFlowRawRef.current);
+      }
+    }, [hydrateFlowData, loadedFlowRawRef]),
   });
 
   // ── Flow overview → Redux (includes live nodes/execution; does NOT trigger chat re-renders) ──
@@ -680,7 +687,9 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
               <>
                 <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
                   <InfoIcon size={14} />
-                  You&apos;re in view mode — switch to Edit to make changes
+                  {canEnterEditMode
+                    ? 'You\u2019re in view mode \u2014 switch to Edit to make changes'
+                    : 'You\u2019re in view mode'}
                 </div>
               </>
             )

@@ -22,16 +22,10 @@ const TEST_AGENT_BASE = {
   },
   status: 'active',
   visibility: 'private',
-  max_iterations: 5,
-  timeout: 300,
-  retry_count: 3,
   metadata: {
     category: 'testing',
     use_case: 'save_to_khub_e2e',
     version: '1.0.0',
-    supports_conversation: true,
-    supports_file_processing: true,
-    supports_structured_output: true,
   },
 };
 
@@ -121,7 +115,9 @@ test.describe('Save to Knowledge Hub', () => {
       }
 
       if (!res.ok()) {
-        console.warn(`[save-to-knowledge-hub] Setup skipped — ${res.status()}: ${await res.text()}`);
+        console.warn(
+          `[save-to-knowledge-hub] Setup skipped — ${res.status()}: ${await res.text()}`
+        );
       } else {
         const body = await res.json();
         testAgent = body.data ?? body;
@@ -157,7 +153,9 @@ test.describe('Save to Knowledge Hub', () => {
       await agentChatPage.gotoAgent(testAgent.id);
     });
 
-    test('save to knowledge hub toggle is not visible without file attachment', async ({ page }) => {
+    test('save to knowledge hub toggle is not visible without file attachment', async ({
+      page,
+    }) => {
       await expect(page.getByTestId('save-to-khub-section')).not.toBeVisible();
     });
 
@@ -234,9 +232,12 @@ test.describe('Save to Knowledge Hub', () => {
       // that the click actually populated selectedKbFileIds before asserting the count.
       await expect(page.getByTestId('save-to-kb-hub-trigger')).toBeEnabled({ timeout: 8000 });
 
-      await expect(page.getByTestId('save-to-khub-file-count')).toHaveText(/2 files will be saved/, {
-        timeout: 5000,
-      });
+      await expect(page.getByTestId('save-to-khub-file-count')).toHaveText(
+        /2 files will be saved/,
+        {
+          timeout: 5000,
+        }
+      );
     });
 
     test('singular file count text for single file', async ({ page }) => {
@@ -280,9 +281,12 @@ test.describe('Save to Knowledge Hub', () => {
       await expect(page.getByTestId('save-to-khub-section')).toBeVisible({ timeout: 10000 });
       await page.getByTestId('save-to-khub-toggle').click();
 
-      await expect(page.getByTestId('save-to-kb-hub-trigger')).toContainText('Select Knowledge hub', {
-        timeout: 5000,
-      });
+      await expect(page.getByTestId('save-to-kb-hub-trigger')).toContainText(
+        'Select Knowledge hub',
+        {
+          timeout: 5000,
+        }
+      );
     });
 
     test('clicking hub selector opens dropdown', async ({ page }) => {
@@ -354,7 +358,9 @@ test.describe('Save to Knowledge Hub', () => {
       await agentChatPage.gotoAgent(testAgent.id);
     });
 
-    test('send button is disabled when toggle is enabled but no hub is selected', async ({ page }) => {
+    test('send button is disabled when toggle is enabled but no hub is selected', async ({
+      page,
+    }) => {
       const fileInput = page.locator('input[type="file"]').first();
       const inputCount = await fileInput.count();
       test.skip(inputCount === 0, 'File input element not found');

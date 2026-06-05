@@ -218,7 +218,10 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   };
 
   return (
-    <div data-testid="file-preview-thumbnail" className={cn('flex-shrink-0 flex flex-col items-center gap-1', className)}>
+    <div
+      data-testid="file-preview-thumbnail"
+      className={cn('flex-shrink-0 flex flex-col items-center gap-1', className)}
+    >
       {/* Thumbnail */}
       <div
         data-testid="file-thumbnail-card"

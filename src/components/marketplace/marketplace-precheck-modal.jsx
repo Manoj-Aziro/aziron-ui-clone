@@ -148,6 +148,7 @@ export function MarketplacePrecheckModal({
       canContinue &&
       !isLoading &&
       !precheckError &&
+      variableChecks.length === 0 &&
       String(precheckResult?.overall_status || '').toLowerCase() === 'passed';
 
     if (!canAutoContinueExecute || autoContinuedRef.current) {
@@ -290,133 +291,11 @@ export function MarketplacePrecheckModal({
                   (check) =>
                     String(check?.code || '').toLowerCase() !== 'missing_variable' &&
                     String(check?.code || '').toLowerCase() !== 'inaccessible_variable' &&
+                    String(check?.code || '').toLowerCase() !== 'optional_variable' &&
                     String(check?.code || '').toLowerCase() !== 'tool_capability_missing'
                 )}
                 tone="warning"
               />
-
-              {variableChecks.length > 0 ? (
-                <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {t('precheck.variables.heading')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {t('precheck.variables.description')}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    {variableChecks.map((check, index) => {
-                      const variableKey = String(check?.metadata?.variable_key || '').trim();
-                      if (!variableKey) {
-                        return null;
-                      }
-
-                      const fieldId = `precheck-variable-${variableKey}-${index}`;
-                      const rowStatus = variableRowStatus[variableKey];
-                      const isSensitive = Boolean(check?.metadata?.sensitive);
-                      const isExpanded = Boolean(expandedVariableKeys[variableKey]);
-
-                      return (
-                        <div
-                          key={fieldId}
-                          className="space-y-1.5 rounded-lg border border-border bg-background px-3 py-3"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <label
-                              htmlFor={fieldId}
-                              className="text-sm font-medium text-foreground"
-                            >
-                              {variableKey}
-                            </label>
-
-                            {!isExpanded ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 gap-1 px-2 text-xs"
-                                onClick={() =>
-                                  setExpandedVariableKeys((current) => ({
-                                    ...current,
-                                    [variableKey]: true,
-                                  }))
-                                }
-                                aria-label={t('precheck.variables.addAria', { variableKey })}
-                              >
-                                <Plus className="size-3" aria-hidden />
-                                {t('precheck.variables.add')}
-                              </Button>
-                            ) : null}
-                          </div>
-
-                          {isExpanded ? (
-                            <div className="flex items-center gap-2">
-                              <Input
-                                id={fieldId}
-                                type={isSensitive ? 'password' : 'text'}
-                                value={variableValues[variableKey] || ''}
-                                onChange={(event) =>
-                                  updateVariableValue(variableKey, event.target.value)
-                                }
-                                placeholder={t('precheck.variables.placeholder')}
-                                aria-invalid={rowStatus?.status === 'error' ? 'true' : 'false'}
-                                className="flex-1"
-                              />
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-9"
-                                onClick={() => saveVariables(variableKey)}
-                                disabled={!canSaveVariables}
-                              >
-                                {isSavingVariables ? (
-                                  <>
-                                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                                    {t('precheck.variables.saving')}
-                                  </>
-                                ) : (
-                                  t('precheck.variables.save')
-                                )}
-                              </Button>
-                            </div>
-                          ) : null}
-
-                          {check?.metadata?.description ? (
-                            <p className="text-xs text-muted-foreground">
-                              {check.metadata.description}
-                            </p>
-                          ) : null}
-                          {rowStatus?.message ? (
-                            <p
-                              className={cn(
-                                'text-xs',
-                                rowStatus.status === 'error'
-                                  ? 'text-destructive'
-                                  : 'text-emerald-700'
-                              )}
-                            >
-                              {rowStatus.message}
-                            </p>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {hasPartialSaveError ? (
-                    <p className="text-xs text-destructive">
-                      {t('precheck.variables.partialError')}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t('precheck.variables.rerunHint')}
-                    </p>
-                  )}
-                </div>
-              ) : null}
 
               {toolCapabilityChecks.length > 0 ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
@@ -436,6 +315,148 @@ export function MarketplacePrecheckModal({
                   </div>
                 </div>
               ) : null}
+            </section>
+          ) : null}
+
+          {!isLoading && variableChecks.length > 0 ? (
+            <section className="space-y-3" aria-label={t('precheck.variables.section')}>
+              <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('precheck.variables.heading')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('precheck.variables.description')}
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  {variableChecks.map((check, index) => {
+                    const variableKey = String(check?.metadata?.variable_key || '').trim();
+                    if (!variableKey) {
+                      return null;
+                    }
+
+                    const isOptional =
+                      String(check?.code || '').toLowerCase() === 'optional_variable';
+                    const fieldId = `precheck-variable-${variableKey}-${index}`;
+                    const rowStatus = variableRowStatus[variableKey];
+                    const isSensitive = Boolean(check?.metadata?.sensitive);
+                    const isExpanded = Boolean(expandedVariableKeys[variableKey]);
+
+                    return (
+                      <div
+                        key={fieldId}
+                        className="space-y-1.5 rounded-lg border border-border bg-background px-3 py-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <label
+                              htmlFor={fieldId}
+                              className="text-sm font-medium text-foreground"
+                            >
+                              {variableKey}
+                            </label>
+                            {isOptional ? (
+                              <span className="rounded-full border border-blue-400/60 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium leading-none text-blue-400">
+                                {t('precheck.variables.optional', 'Optional')}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {!isExpanded ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={() =>
+                                setExpandedVariableKeys((current) => ({
+                                  ...current,
+                                  [variableKey]: true,
+                                }))
+                              }
+                              aria-label={t('precheck.variables.addAria', { variableKey })}
+                            >
+                              <Plus className="size-3" aria-hidden />
+                              {t('precheck.variables.add')}
+                            </Button>
+                          ) : null}
+                        </div>
+
+                        {isExpanded ? (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              id={fieldId}
+                              type={isSensitive ? 'password' : 'text'}
+                              value={variableValues[variableKey] || ''}
+                              onChange={(event) =>
+                                updateVariableValue(variableKey, event.target.value)
+                              }
+                              placeholder={t('precheck.variables.placeholder')}
+                              aria-invalid={rowStatus?.status === 'error' ? 'true' : 'false'}
+                              className="flex-1"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-9"
+                              onClick={() => saveVariables(variableKey)}
+                              disabled={
+                                !canSaveVariables ||
+                                (isOptional && !variableValues[variableKey]?.trim())
+                              }
+                            >
+                              {isSavingVariables ? (
+                                <>
+                                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                                  {t('precheck.variables.saving')}
+                                </>
+                              ) : (
+                                t('precheck.variables.save')
+                              )}
+                            </Button>
+                          </div>
+                        ) : null}
+
+                        {check?.metadata?.description ? (
+                          <p className="text-xs text-muted-foreground">
+                            {check.metadata.description}
+                          </p>
+                        ) : null}
+                        {isOptional && !isExpanded ? (
+                          <p className="text-xs text-muted-foreground">
+                            {check.message ||
+                              t(
+                                'precheck.variables.optionalHint',
+                                "You can continue using the agent owner's variable."
+                              )}
+                          </p>
+                        ) : null}
+                        {rowStatus?.message ? (
+                          <p
+                            className={cn(
+                              'text-xs',
+                              rowStatus.status === 'error' ? 'text-destructive' : 'text-emerald-700'
+                            )}
+                          >
+                            {rowStatus.message}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {hasPartialSaveError ? (
+                  <p className="text-xs text-destructive">{t('precheck.variables.partialError')}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {t('precheck.variables.rerunHint')}
+                  </p>
+                )}
+              </div>
             </section>
           ) : null}
 

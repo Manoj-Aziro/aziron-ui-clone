@@ -1,8 +1,17 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL, discoverFirstProviderAndModel, createTestAgent } from './utils/api-helpers.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 import { ChatStatusAccordionPage } from './pages/ChatStatusAccordionPage.js';
-import { buildReasoningSSE, buildToolCallSSE, buildCombinedSSE } from './fixtures/mock-sse-events.js';
+import {
+  buildReasoningSSE,
+  buildToolCallSSE,
+  buildCombinedSSE,
+} from './fixtures/mock-sse-events.js';
 
 // ─── Shared state ────────────────────────────────────────────────────────────
 
@@ -39,9 +48,6 @@ test.describe('ChatStatusAccordion', () => {
         },
         status: 'active',
         visibility: 'private',
-        max_iterations: 1,
-        timeout: 60,
-        retry_count: 0,
       });
     } finally {
       await context.close();
@@ -77,7 +83,9 @@ test.describe('ChatStatusAccordion', () => {
     }
     await agentChatPage.gotoAgent(testAgent.id);
     // Start a new conversation so accordion elements from previous tests don't appear
-    const newBtnVisible = await agentChatPage.newChatBtn.isVisible({ timeout: 3000 }).catch(() => false);
+    const newBtnVisible = await agentChatPage.newChatBtn
+      .isVisible({ timeout: 3000 })
+      .catch(() => false);
     if (newBtnVisible) await agentChatPage.newChatBtn.click();
     return true;
   }
@@ -122,7 +130,11 @@ test.describe('ChatStatusAccordion', () => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
-      const accordion = await sendWithMockStream(page, agentChatPage, buildReasoningSSE('r-conv-1'));
+      const accordion = await sendWithMockStream(
+        page,
+        agentChatPage,
+        buildReasoningSSE('r-conv-1')
+      );
 
       await expect(accordion.reasoningToggle).toBeAttached({ timeout: 10000 });
       await expect(accordion.reasoningToggle).toContainText('Thinking');
@@ -132,7 +144,11 @@ test.describe('ChatStatusAccordion', () => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
-      const accordion = await sendWithMockStream(page, agentChatPage, buildReasoningSSE('r-conv-2'));
+      const accordion = await sendWithMockStream(
+        page,
+        agentChatPage,
+        buildReasoningSSE('r-conv-2')
+      );
 
       // Accordion defaults to collapsed after streaming ends (no user interaction)
       // Click to expand so rows become visible
@@ -146,7 +162,11 @@ test.describe('ChatStatusAccordion', () => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
-      const accordion = await sendWithMockStream(page, agentChatPage, buildReasoningSSE('r-conv-3'));
+      const accordion = await sendWithMockStream(
+        page,
+        agentChatPage,
+        buildReasoningSSE('r-conv-3')
+      );
 
       await expect(accordion.reasoningToggle).toBeAttached({ timeout: 10000 });
 
@@ -164,7 +184,11 @@ test.describe('ChatStatusAccordion', () => {
       test.setTimeout(60000);
       if (!(await openFreshChat(agentChatPage))) return;
 
-      const accordion = await sendWithMockStream(page, agentChatPage, buildReasoningSSE('r-conv-4'));
+      const accordion = await sendWithMockStream(
+        page,
+        agentChatPage,
+        buildReasoningSSE('r-conv-4')
+      );
 
       await expect(accordion.reasoningToggle).toBeAttached({ timeout: 10000 });
 
@@ -242,7 +266,10 @@ test.describe('ChatStatusAccordion', () => {
       await expect(accordion.stepTrigger(0)).toBeAttached({ timeout: 5000 });
 
       // Ensure step is closed first; if already open, close it
-      const alreadyOpen = await accordion.stepContent(0).isVisible().catch(() => false);
+      const alreadyOpen = await accordion
+        .stepContent(0)
+        .isVisible()
+        .catch(() => false);
       if (alreadyOpen) await accordion.stepTrigger(0).click();
       await expect(accordion.stepContent(0)).not.toBeAttached({ timeout: 3000 });
 
@@ -265,7 +292,10 @@ test.describe('ChatStatusAccordion', () => {
       await expect(accordion.stepTrigger(0)).toBeAttached({ timeout: 5000 });
 
       // Open step
-      const alreadyOpen = await accordion.stepContent(0).isVisible().catch(() => false);
+      const alreadyOpen = await accordion
+        .stepContent(0)
+        .isVisible()
+        .catch(() => false);
       if (!alreadyOpen) await accordion.stepTrigger(0).click();
       await expect(accordion.stepContent(0)).toBeAttached({ timeout: 5000 });
 

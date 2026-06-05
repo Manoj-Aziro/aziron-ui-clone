@@ -23,48 +23,10 @@ import {
   FormLabel,
   FormDescription,
 } from '@/components/ui/form';
-import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
-
-// Mock response for tokens
-const PROVIDER_API_TOKENS = {
-  anthropic: [
-    {
-      id: 'anthropic-token-1',
-      label: 'Anthropic Default',
-      maskedValue: 'sk-ant-api03-cg2...aqAA',
-    },
-    {
-      id: 'anthropic-token-2',
-      label: 'Anthropic Tier 1',
-      maskedValue: 'sk-ant-api03-gqw...LgAA',
-    },
-    {
-      id: 'anthropic-token-3',
-      label: 'Anthropic R&D',
-      maskedValue: 'sk-ant-api03-Mz4...jwAA',
-    },
-  ],
-  openai: [
-    {
-      id: 'openai-token-1',
-      label: 'OpenAI Default',
-      maskedValue: 'sk-openai-api03-xks...mA0A',
-    },
-    {
-      id: 'openai-token-2',
-      label: 'OpenAI Tier 1',
-      maskedValue: 'sk-openai-api03-bn2...0QxA',
-    },
-    {
-      id: 'openai-token-3',
-      label: 'OpenAI Labs',
-      maskedValue: 'sk-openai-api03-pd9...vFHA',
-    },
-  ],
-};
 
 function normalizeValues(values = {}) {
   return {
@@ -73,11 +35,8 @@ function normalizeValues(values = {}) {
     systemPrompt: values.systemPrompt || '',
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
-    llmApiToken: values.llmApiToken || '',
-    vectorSearchEnabled: values.vectorSearchEnabled ?? false,
-    isRag: values.isRag ?? false,
-    category: values.category || 'recruitment',
-    useCase: values.useCase || 'cv_processing',
+    temperature:
+      values.temperature !== undefined && values.temperature !== '' ? values.temperature : 0.7,
     quickPrompts: values.quickPrompts || [],
   };
 }
@@ -146,11 +105,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
-  const apiTokens = useMemo(() => {
-    return provider && PROVIDER_API_TOKENS[provider] ? PROVIDER_API_TOKENS[provider] : [];
-  }, [provider]);
-  const showApiTokenField = apiTokens.length > 0;
-
   const updateState = (field, value) => {
     lastSyncedRef.current = {
       ...lastSyncedRef.current,
@@ -158,6 +112,9 @@ export function AgentDetailsStep({ values, onFieldChange }) {
     };
     onFieldChange(field, value);
   };
+
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
 
   const handleProviderChange = (nextProvider) => {
     form.setValue('llmProvider', nextProvider, {
@@ -173,17 +130,7 @@ export function AgentDetailsStep({ values, onFieldChange }) {
       shouldValidate: true,
     });
     updateState('llmModel', '');
-
-    form.setValue('llmApiToken', '', {
-      shouldDirty: true,
-      shouldTouch: true,
-      shouldValidate: true,
-    });
-    updateState('llmApiToken', '');
   };
-
-  const sidebar = useSidebar();
-  const isMobile = sidebar?.isMobile ?? false;
 
   return (
     <Form {...form}>
@@ -347,160 +294,62 @@ export function AgentDetailsStep({ values, onFieldChange }) {
               </FormItem>
             )}
           />
-          {showApiTokenField && (
-            <FormField
-              control={form.control}
-              name="llmApiToken"
-              rules={{
-                validate: (value) => {
-                  if (!showApiTokenField) {
-                    return true;
-                  }
-                  if (!value) {
-                    return t('llmApiTokenLabel');
-                  }
-                  return true;
-                },
-              }}
-              render={({ field }) => (
-                <FormItem className="flex-1 space-y-2">
-                  <FormLabel htmlFor="llm-api-token">{t('llmApiTokenLabel')}</FormLabel>
-                  <FormControl>
-                    <Select
-                      value={field.value || ''}
-                      onValueChange={(value) => {
-                        field.onChange(value);
-                        updateState('llmApiToken', value);
-                      }}
-                    >
-                      <SelectTrigger
-                        id="llm-api-token"
-                        className="w-full"
-                        isError={formErrors.llmApiToken}
-                      >
-                        <SelectValue placeholder={t('llmApiTokenPlaceholder')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectLabel>{t('llmApiTokensLabel')}</SelectLabel>
-                          {apiTokens.map((token) => {
-                            const secondaryText =
-                              token.maskedValue ||
-                              token.masked_value ||
-                              token.subtitle ||
-                              token.hint ||
-                              token.description ||
-                              token.preview ||
-                              token.value;
-
-                            return (
-                              <SelectItem key={token.id} value={token.id} className="py-2">
-                                <div className="flex flex-col gap-0.5 text-left">
-                                  <span className="text-sm font-medium text-foreground">
-                                    {token.label}
-                                  </span>
-                                  {secondaryText ? (
-                                    <span className="text-xs text-muted-foreground font-mono truncate">
-                                      {secondaryText}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </SelectItem>
-                            );
-                          })}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-          )}
         </div>
 
         <div className="border-t border-border pt-6 mt-6" data-testid="advanced-config-section">
           <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
-            <div className="flex flex-col gap-4 md:flex-row md:gap-4">
-              <FormField
-                control={form.control}
-                name="category"
-                render={({ field }) => (
-                  <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-category">{t('categoryLabel')}</FormLabel>
-                    <FormControl>
-                      <Input id="agent-category" {...field} disabled className="bg-muted" />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="useCase"
-                render={({ field }) => (
-                  <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-use-case">{t('useCaseLabel')}</FormLabel>
-                    <FormControl>
-                      <Input id="agent-use-case" {...field} disabled className="bg-muted" />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-            </div>
-
             <FormField
               control={form.control}
-              name="vectorSearchEnabled"
+              name="temperature"
+              rules={{
+                required: t('temperatureLabel'),
+                validate: (value) => {
+                  const num = parseFloat(value);
+                  if (isNaN(num) || num < 0 || num > 1) {
+                    return t('temperatureRangeHint');
+                  }
+                  return true;
+                },
+              }}
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <label
-                    htmlFor="vector-search-switch"
-                    className="flex-1 space-y-0.5 cursor-pointer"
-                  >
-                    <FormLabel className="text-base cursor-pointer">
-                      {t('vectorSearchLabel')}
-                    </FormLabel>
-                    <FormDescription>{t('vectorSearchDescription')}</FormDescription>
-                  </label>
+                <FormItem className="space-y-2" data-testid="temperature-field">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <FormLabel htmlFor="agent-temperature">{t('temperatureLabel')}</FormLabel>
+                      <FormDescription>{t('temperatureHint')}</FormDescription>
+                    </div>
+                    <span className="text-sm font-mono font-semibold text-foreground min-w-[3rem] text-right">
+                      {parseFloat(field.value).toFixed(2)}
+                    </span>
+                  </div>
                   <FormControl>
-                    <Switch
-                      id="vector-search-switch"
-                      checked={field.value}
-                      onCheckedChange={(checked) => {
-                        field.onChange(checked);
-                        updateState('vectorSearchEnabled', checked);
-                      }}
-                    />
+                    <div className="space-y-3">
+                      <Slider
+                        id="agent-temperature"
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        value={[field.value]}
+                        onValueChange={([val]) => {
+                          field.onChange(val);
+                          updateState('temperature', val);
+                        }}
+                        aria-label={t('temperatureLabel')}
+                      />
+                      <div className="flex justify-between text-[11px] text-muted-foreground select-none">
+                        <span>0 — {t('temperatureLabelPrecise')}</span>
+                        <span>0.5 — {t('temperatureLabelBalanced')}</span>
+                        <span>1 — {t('temperatureLabelCreative')}</span>
+                      </div>
+                    </div>
                   </FormControl>
+                  {formErrors.temperature && (
+                    <p className="text-sm text-destructive">{formErrors.temperature.message}</p>
+                  )}
                 </FormItem>
               )}
             />
-
-            <FormField
-              control={form.control}
-              name="isRag"
-              render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                  <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
-                    <FormLabel className="text-base cursor-pointer">{t('ragModeLabel')}</FormLabel>
-                    <FormDescription>{t('ragModeDescription')}</FormDescription>
-                  </label>
-                  <FormControl>
-                    <Switch
-                      id="is-rag-switch"
-                      checked={field.value}
-                      onCheckedChange={(checked) => {
-                        field.onChange(checked);
-                        updateState('isRag', checked);
-                      }}
-                    />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-
-            {/* Quick Prompts Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -540,7 +389,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
                     <div key={index} data-testid={`quick-prompt-row-${index}`} className="px-3">
                       <div className="flex flex-row md:flex-row items-start gap-4 relative">
-                        {/* <div className="contents md:flex md:w-[85%] md:flex-row md:gap-2"> */}
                         <div className="md:contents flex w-full flex-col gap-2 md:flex-row md:w-[90%] md:gap-2">
                           <div className="w-full md:w-40 relative">
                             <Input
@@ -554,8 +402,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                                 );
                                 form.setValue('quickPrompts', updated, { shouldDirty: true });
                                 updateState('quickPrompts', updated);
-
-                                // Mark prompt as touched if label has content
                                 if (e.target.value.trim()) {
                                   const newTouched = [...quickPromptsTouched];
                                   if (!newTouched[index]) newTouched[index] = {};
@@ -594,8 +440,6 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                                 );
                                 form.setValue('quickPrompts', updated, { shouldDirty: true });
                                 updateState('quickPrompts', updated);
-
-                                // Mark label as touched if prompt has content
                                 if (e.target.value.trim()) {
                                   const newTouched = [...quickPromptsTouched];
                                   if (!newTouched[index]) newTouched[index] = {};
@@ -633,11 +477,8 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                             const updated = prompts.filter((_, i) => i !== index);
                             form.setValue('quickPrompts', updated, { shouldTouch: false });
                             updateState('quickPrompts', updated);
-
-                            // Remove touched state for the deleted row
                             const newTouched = quickPromptsTouched.filter((_, i) => i !== index);
                             setQuickPromptsTouched(newTouched);
-
                             if (updated.length === 0) {
                               form.clearErrors('quickPrompts');
                             }
@@ -666,11 +507,7 @@ AgentDetailsStep.propTypes = {
     systemPrompt: PropTypes.string,
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
-    llmApiToken: PropTypes.string,
-    vectorSearchEnabled: PropTypes.bool,
-    isRag: PropTypes.bool,
-    category: PropTypes.string,
-    useCase: PropTypes.string,
+    temperature: PropTypes.number,
     quickPrompts: PropTypes.arrayOf(
       PropTypes.shape({
         label: PropTypes.string,

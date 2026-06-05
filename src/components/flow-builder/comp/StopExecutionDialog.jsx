@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Square } from 'lucide-react';
+import { OctagonX } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 export function StopExecutionDialog({ open, onClose, onConfirm, loading }) {
@@ -13,7 +13,7 @@ export function StopExecutionDialog({ open, onClose, onConfirm, loading }) {
       confirmText="Stop Execution"
       cancelText="Cancel"
       variant="destructive"
-      icon={Square}
+      icon={OctagonX}
       size="sm"
       loading={loading}
     />

@@ -89,14 +89,14 @@ export default function Settings() {
     () => translatedTabs.map((tab) => tab.value),
     [translatedTabs]
   );
-  const fallbackTab = 'account';
+  const fallbackTab = 'appearance';
   const activeTab = availableTabValues.includes(tabName) ? tabName : fallbackTab;
 
   const handleTabChange = (newTab) => {
     navigate(`/settings/${newTab}`, { replace: true });
   };
 
-  // Redirect /settings to /settings/account
+  // Redirect /settings to /settings/appearance
   useEffect(() => {
     if (!tabName || !availableTabValues.includes(tabName)) {
       navigate(`/settings/${fallbackTab}`, { replace: true });
