@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
 import { deleteFlow, publishFlow, unpublishFlow } from '@/services/apiService';
-import { normalizeFlowStatusFromExecution } from '../normalizers';
+import { resolveFlowBadgeStatus } from '../normalizers';
 import { useState, useEffect } from 'react';
 
 const getApiErrorMessage = (error, fallback) =>
@@ -55,15 +55,10 @@ export function FlowBuilderHeaderActions({
         date: version.createdAtLabel,
       }))
     : [];
-  const flowBadgeStatus = (() => {
-    // Normalize the raw Redux status first — terminal states always win over local isExecuting
-    const s = normalizeFlowStatusFromExecution(flowHeaderConfig.flowExecutionStatus);
-    if (s === 'completed') return 'success';
-    if (s === 'failed' || s === 'cancelled') return 'error';
-    // Only use isExecuting for the 'running' badge while no terminal status is known
-    if (flowHeaderConfig.isExecuting) return 'running';
-    return 'idle';
-  })();
+  const flowBadgeStatus = resolveFlowBadgeStatus(
+    flowHeaderConfig.flowExecutionStatus,
+    flowHeaderConfig.isExecuting
+  );
 
   const handlePublishFlow = async () => {
     const flowId = flowHeaderConfig.flowId;
@@ -146,6 +141,7 @@ export function FlowBuilderHeaderActions({
         visibility: flowVisibility,
         version: String(flowVersionValue),
         steps: [{}],
+        read_only: Boolean(flowHeaderConfig.flowReadOnly),
       }}
       isRunning={Boolean(flowHeaderConfig.isExecuting)}
       runElapsedLabel={null}
