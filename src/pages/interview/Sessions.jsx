@@ -42,7 +42,23 @@ const CONSENT_COLORS = {
   pending: 'bg-amber-100 text-amber-800',
 };
 
+const TRANSCRIPT_COLORS = {
+  available: 'bg-green-100 text-green-800',
+  pending: 'bg-amber-100 text-amber-800',
+  missing: 'bg-gray-100 text-gray-700',
+  purged: 'bg-gray-100 text-gray-700',
+};
+
 const INTERVIEW_TYPES = ['technical', 'behavioral', 'cultural_fit', 'system_design', 'hr'];
+
+const humanize = (value) => String(value || '').replaceAll('_', ' ');
+
+function openTeamsMeeting(joinUrl) {
+  const url = String(joinUrl || '').trim();
+  if (!url) return false;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
+}
 
 function SessionForm({ applications, plans, candidates, requisitions, onSave, onCancel, saving }) {
   const [form, setForm] = useState({
@@ -253,12 +269,36 @@ function Sessions() {
     }
   };
 
+  const startSession = async (session) => {
+    const meetingOpened = openTeamsMeeting(session.teams_join_url || session.join_url);
+    setActioning(session.id);
+    try {
+      const res = await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION_START(session.id));
+      const joinUrl = res.data?.teams_join_url || res.data?.join_url || session.teams_join_url || session.join_url;
+      if (!meetingOpened && !openTeamsMeeting(joinUrl)) {
+        toast.info('Session started. No Teams join URL is stored yet.');
+      } else {
+        toast.success('Session started and Teams opened');
+      }
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to start session'));
+    } finally {
+      setActioning(null);
+    }
+  };
+
   const scheduleTeams = async (id) => {
-    const joinUrl = window.prompt('Paste a Teams join URL if already created, or leave blank to mark manual Teams setup.');
+    const joinUrl = window.prompt('Paste an existing Teams join URL, or leave blank to let Microsoft Graph create and send the invite when configured.');
     setActioning(id);
     try {
-      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id), { join_url: joinUrl || '' });
-      toast.success('Teams details updated');
+      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id), { join_url: joinUrl || '' });
+      const status = res.data?.teams_status || res.data?.status;
+      if (res.status === 202 || (status && !['graph_created', 'manual_setup_required'].includes(status))) {
+        toast.info(apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration'));
+      } else {
+        toast.success(status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams details updated');
+      }
       load();
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to update Teams details'));
@@ -321,6 +361,23 @@ function Sessions() {
       load();
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to generate scorecard. Upload a transcript first.'));
+    } finally {
+      setActioning(null);
+    }
+  };
+
+  const completeInterview = async (sessionId) => {
+    setActioning(sessionId);
+    try {
+      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(sessionId), {});
+      if (res.data?.status === 'scorecard_ready') {
+        toast.success('Interview completed and scorecard ready');
+      } else {
+        toast.info(res.data?.message || humanize(res.data?.status));
+      }
+      load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to complete interview workflow'));
     } finally {
       setActioning(null);
     }
@@ -393,6 +450,7 @@ function Sessions() {
               <TableHead>Scheduled</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Consent</TableHead>
+              <TableHead>Transcript</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -400,14 +458,14 @@ function Sessions() {
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 7 }).map((__, j) => (
+                  {Array.from({ length: 8 }).map((__, j) => (
                     <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                   ))}
                 </TableRow>
               ))
             ) : sessions.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                   No sessions found.
                 </TableCell>
               </TableRow>
@@ -436,7 +494,12 @@ function Sessions() {
                     </TableCell>
                     <TableCell>
                       <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}>
-                        {s.consent_status?.replace('_', ' ') || 'pending'}
+                        {humanize(s.consent_status) || 'pending'}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TRANSCRIPT_COLORS[s.transcript_status] || 'bg-gray-100 text-gray-600'}`}>
+                        {humanize(s.transcript_status) || 'pending'}
                       </span>
                     </TableCell>
                     <TableCell className="text-right space-x-1">
@@ -449,7 +512,7 @@ function Sessions() {
                           variant="outline"
                           className="text-yellow-700 border-yellow-300"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_START(s.id), 'Session started')}
+                          onClick={() => startSession(s)}
                         >
                           {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}
                           Start
@@ -497,10 +560,22 @@ function Sessions() {
                           variant="outline"
                           className="text-green-700 border-green-300"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE(s.id), 'Session completed')}
+                          onClick={() => completeInterview(s.id)}
                         >
                           {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3 mr-1" />}
-                          Complete
+                          Finish
+                        </Button>
+                      )}
+                      {s.status === 'completed' && s.scorecard_status !== 'ready' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-green-700 border-green-300"
+                          disabled={isActioning}
+                          onClick={() => completeInterview(s.id)}
+                        >
+                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3 mr-1" />}
+                          Finish
                         </Button>
                       )}
                       {(s.status === 'scheduled' || s.status === 'in_progress') && (

@@ -67,6 +67,7 @@ const AUTH_TYPE_LABELS = {
   api_token: 'API token',
   aws_sigv4: 'AWS SigV4',
   session_token: 'Session token',
+  client_headers: 'Client headers',
 };
 
 const field = (key, label, type, required, placeholder = '', help = '', options = []) => ({
@@ -343,6 +344,32 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     ],
     credentialFields: [
       field('client_id', 'Client ID', 'text', true, '', 'Azure application client ID.'),
+      secretField('client_secret', 'Client secret', true),
+    ],
+    configuredState: 'needs_account_setup',
+  },
+  {
+    id: 'mynexthire',
+    provider: 'mynexthire',
+    connectionProvider: 'mynexthire',
+    name: 'MyNextHire',
+    providerLabel: 'Client headers',
+    description: 'MyNextHire ATS Core API access for Talent Assurance data import.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'client_headers',
+    setupFields: [
+      field(
+        'base_url',
+        'Core API base URL',
+        'url',
+        true,
+        'https://aziro.prod.us1.mynexthire.io/d18',
+        'Tenant Core API base URL from MyNextHire developer documentation.'
+      ),
+    ],
+    credentialFields: [
+      field('client_id', 'Client ID', 'text', true, '', 'MyNextHire client ID.'),
       secretField('client_secret', 'Client secret', true),
     ],
     configuredState: 'needs_account_setup',
@@ -720,7 +747,12 @@ function AppIcon({ app, className }) {
     );
   }
 
-  if (app.id === 'servicenow' || app.id === 'keka' || app.id === 'vmware_vcenter') {
+  if (
+    app.id === 'servicenow' ||
+    app.id === 'keka' ||
+    app.id === 'vmware_vcenter' ||
+    app.id === 'mynexthire'
+  ) {
     return (
       <span
         className={cn(

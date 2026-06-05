@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronRight,
   CheckCircle2,
@@ -40,7 +38,7 @@ const visibleIndexMetadata = (metadata = {}) => {
   return Object.keys(visible).length ? visible : null;
 };
 
-export default function PulseSettings() {
+export default function PulseRepoManager({ onChanged }) {
   const [connections, setConnections] = useState([]);
   const [repoIntelligence, setRepoIntelligence] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
@@ -218,6 +216,7 @@ export default function PulseSettings() {
       toast.success(`${repo.full_name} added to Pulse`);
       void followAutomaticIndex(connection);
       load();
+      onChanged?.();
     } catch (error) {
       toast.error(error.message || 'Failed to add repository');
     } finally {
@@ -270,6 +269,7 @@ export default function PulseSettings() {
       await pulseApi.triggerRepoIndex(connectionId);
       toast.success('Repository index queued');
       load();
+      onChanged?.();
     } catch (error) {
       appendIndexLog(connectionId, {
         id: `error-${Date.now()}`,
@@ -296,6 +296,7 @@ export default function PulseSettings() {
       toast.success(`${target.repo_full_name} unlinked from Pulse`);
       setUnlinkTarget(null);
       load();
+      onChanged?.();
     } catch (error) {
       toast.error(error.message || 'Failed to unlink repository');
     } finally {
@@ -312,6 +313,7 @@ export default function PulseSettings() {
       }
       toast.success(decision === 'approve' ? 'Repo link approved' : 'Suggestion rejected');
       load();
+      onChanged?.();
     } catch (error) {
       toast.error(error.message || 'Failed to update suggestion');
     }
@@ -338,21 +340,11 @@ export default function PulseSettings() {
     .slice(0, 50);
 
   return (
-    <div className="flex min-h-full flex-col gap-5 p-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Button variant="outline" size="icon" asChild>
-            <Link to="/pulse">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal">Pulse Repositories</h1>
-            <p className="text-sm text-muted-foreground">
-              Connect GitHub repositories for PR review and fix sessions.
-            </p>
-          </div>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Connect GitHub repositories for PR review and fix sessions.
+        </p>
         <Button variant="outline" onClick={load} disabled={loading}>
           <RefreshCcw className="h-4 w-4" />
           Refresh

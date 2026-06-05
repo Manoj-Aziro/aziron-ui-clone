@@ -45,8 +45,6 @@ const ProfilePage = lazy(() => import('@/pages/Profile'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
-const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
-const PulseCodeSearchPage = lazy(() => import('@/pages/Pulse/PulseCodeSearch'));
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -303,8 +301,8 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseDashboardPage />} />
                 <Route path="pulse/sessions/:sessionId" element={<PulseSessionDetailPage />} />
-                <Route path="pulse/settings" element={<PulseSettingsPage />} />
-                <Route path="pulse/code-search" element={<PulseCodeSearchPage />} />
+                <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
+                <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile/*" element={<ProfilePage />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />

@@ -14,7 +14,15 @@ async function request(path, options = {}) {
     },
   });
   const text = await response.text();
-  const payload = text ? JSON.parse(text) : null;
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      // Non-JSON body (e.g. plain-text proxy/gateway error like "pulse-service unavailable")
+      payload = { error: text };
+    }
+  }
   if (!response.ok) {
     throw new Error(payload?.error || `Pulse request failed (${response.status})`);
   }
@@ -42,6 +50,11 @@ export const pulseApi = {
     request('/api/v1/pulse/sessions/rca', { method: 'POST', body: JSON.stringify(data) }),
   startFix: (data) =>
     request('/api/v1/pulse/sessions/fix', { method: 'POST', body: JSON.stringify(data) }),
+  startFindingFix: (sessionId, findingId, data = {}) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/fix`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
   approvals: (params = {}) => request(`/api/v1/pulse/approvals?${new URLSearchParams(params)}`),
   approve: (id, data = {}) =>
     request(`/api/v1/pulse/approvals/${id}/approve`, {
@@ -85,26 +98,6 @@ export const pulseApi = {
     request(`/api/v1/pulse/repo-intelligence/suggestions/${id}/approve`, { method: 'POST' }),
   rejectRepoSuggestion: (id) =>
     request(`/api/v1/pulse/repo-intelligence/suggestions/${id}/reject`, { method: 'POST' }),
-
-  // Code Intelligence — powered by BM25 + Qdrant semantic search
-  codeSearch: (repoId, query, opts = {}) =>
-    request(`/api/v1/pulse/repos/${repoId}/code/search`, {
-      method: 'POST',
-      body: JSON.stringify({ query, limit: opts.limit || 10, ...opts }),
-    }),
-  codeSemanticSearch: (repoId, query, opts = {}) =>
-    request(`/api/v1/pulse/repos/${repoId}/code/semantic-search`, {
-      method: 'POST',
-      body: JSON.stringify({ query, limit: opts.limit || 10, ...opts }),
-    }),
-  codeSymbolLookup: (repoId, symbolName) =>
-    request(`/api/v1/pulse/repos/${repoId}/code/symbols/${encodeURIComponent(symbolName)}`),
-  codeGetCallers: (repoId, symbolName) =>
-    request(`/api/v1/pulse/repos/${repoId}/code/callers/${encodeURIComponent(symbolName)}`),
-  codeGetImpact: (repoId, symbols = []) =>
-    request(
-      `/api/v1/pulse/repos/${repoId}/code/impact?${symbols.map((s) => `symbols=${encodeURIComponent(s)}`).join('&')}`
-    ),
 };
 
 export const pulseEventsUrl = async (sessionId) => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileSearch, RefreshCw, UploadCloud, Users } from 'lucide-react';
+import { FileDown, RefreshCw, UploadCloud, Users } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -17,6 +17,7 @@ import {
   safeArray,
 } from './detailHelpers';
 import { apiErrorMessage } from './interviewErrors';
+import { downloadCandidateCV, hasMNHCV } from './cvDownload';
 
 function CandidateDetail() {
   const { id } = useParams();
@@ -79,6 +80,17 @@ function CandidateDetail() {
     }
   };
 
+  const downloadCV = async () => {
+    setActioning('download');
+    try {
+      await downloadCandidateCV(candidate);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to download CV from MyNextHire'));
+    } finally {
+      setActioning('');
+    }
+  };
+
   if (loading) return <LoadingDetail />;
   if (!candidate) return <EmptyDetail title="Candidate not found" />;
 
@@ -92,6 +104,11 @@ function CandidateDetail() {
       actions={(
         <>
           <input ref={fileInputRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,.rtf" className="hidden" onChange={uploadCV} />
+          {hasMNHCV(candidate) && (
+            <ActionButton variant="outline" loading={actioning === 'download'} icon={FileDown} onClick={downloadCV}>
+              Download CV
+            </ActionButton>
+          )}
           <ActionButton variant="outline" loading={actioning === 'upload'} icon={UploadCloud} onClick={() => fileInputRef.current?.click()}>
             Upload CV
           </ActionButton>

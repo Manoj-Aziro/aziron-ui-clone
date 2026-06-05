@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,9 +13,11 @@ const mocks = vi.hoisted(() => ({
     fix: vi.fn(),
     sessionContext: vi.fn(),
     sessionEvidence: vi.fn(),
+    startFindingFix: vi.fn(),
   },
   pulseEventsUrl: vi.fn(),
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 
 vi.mock('@/services/pulseApiService', () => ({
@@ -34,6 +36,7 @@ vi.mock('@/hooks/use-auth', () => ({
 vi.mock('sonner', () => ({
   toast: {
     error: (...args) => mocks.toastError(...args),
+    success: (...args) => mocks.toastSuccess(...args),
   },
 }));
 
@@ -42,10 +45,12 @@ describe('PulseSessionDetail', () => {
     vi.clearAllMocks();
     import.meta.env.VITE_BACKEND_BASE_URL = 'http://localhost:8080';
     mocks.pulseEventsUrl.mockResolvedValue('http://localhost:8080/events');
-    global.EventSource = vi.fn(() => ({
-      addEventListener: vi.fn(),
-      close: vi.fn(),
-    }));
+    window.EventSource = vi.fn(function MockEventSource() {
+      return {
+        addEventListener: vi.fn(),
+        close: vi.fn(),
+      };
+    });
   });
 
   it('embeds the proxied vscode.dev workspace for fix sessions', async () => {
@@ -88,5 +93,146 @@ describe('PulseSessionDetail', () => {
       'href',
       'http://localhost:8080/api/v1/pulse/workspaces/pulse-123/ide/?token=jwt-token'
     );
+  });
+
+  it('refreshes PR review output when the timeline stream changes', async () => {
+    const listeners = {};
+    window.EventSource = vi.fn(function MockEventSource() {
+      return {
+        addEventListener: vi.fn((eventName, callback) => {
+          listeners[eventName] = callback;
+        }),
+        close: vi.fn(),
+      };
+    });
+    mocks.pulseApi.session
+      .mockResolvedValueOnce({
+        id: 'session-1',
+        session_type: 'pr_review',
+        status: 'running',
+        title: 'Review PR',
+      })
+      .mockResolvedValueOnce({
+        id: 'session-1',
+        session_type: 'pr_review',
+        status: 'completed',
+        title: 'Review PR',
+      });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.prReview
+      .mockRejectedValueOnce(new Error('review output not ready'))
+      .mockResolvedValueOnce({
+        verdict: 'changes_requested',
+        review_status: 'draft',
+        summary: 'Live review output is ready',
+        findings: { comments: [] },
+      });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(listeners.timeline).toBeTypeOf('function');
+    });
+
+    await act(async () => {
+      listeners.timeline({
+        data: JSON.stringify({
+          events: [
+            {
+              id: 'event-1',
+              status: 'success',
+              title: 'Aziron LLM review completed',
+              occurred_at: '2026-06-04T22:24:49.687929Z',
+            },
+          ],
+        }),
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Live review output is ready')).toBeInTheDocument();
+    });
+  });
+
+  it('renders suggested changes and starts a fix session from a finding', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'pr_review',
+      status: 'completed',
+      title: 'Review PR',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.prReview.mockResolvedValue({
+      verdict: 'request_changes',
+      review_status: 'draft',
+      summary: 'Two findings need attention.',
+      findings: {
+        comment_mapping: {
+          inline_comments_count: 2,
+          suggested_changes_count: 1,
+          fix_session_candidates: 1,
+          skipped_count: 0,
+        },
+        comments: [
+          {
+            finding_id: 'finding-suggestion',
+            path: 'src/app.js',
+            line: 12,
+            side: 'RIGHT',
+            severity: 'warning',
+            body: 'Use the validated value.',
+            fix_mode: 'suggestion',
+            suggested_change: 'const value = validateInput(raw);',
+            confidence: 'high',
+          },
+          {
+            finding_id: 'finding-complex',
+            path: 'src/api.js',
+            line: 20,
+            side: 'RIGHT',
+            severity: 'error',
+            body: 'Update API and tests together.',
+            fix_mode: 'fix_session',
+            fix_prompt: 'Change the API contract and update affected tests.',
+            confidence: 'medium',
+          },
+        ],
+      },
+    });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.startFindingFix.mockResolvedValue({ id: 'fix-session-1' });
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('GitHub suggested change')).toBeInTheDocument();
+    });
+    expect(screen.getByText('const value = validateInput(raw);')).toBeInTheDocument();
+    expect(screen.getByText('Change the API contract and update affected tests.')).toBeInTheDocument();
+
+    const buttons = screen.getAllByRole('button', { name: /generate fix/i });
+    fireEvent.click(buttons[1]);
+
+    await waitFor(() => {
+      expect(mocks.pulseApi.startFindingFix).toHaveBeenCalledWith('session-1', 'finding-complex', {
+        provision_pod: true,
+        auto_approve: true,
+      });
+    });
   });
 });

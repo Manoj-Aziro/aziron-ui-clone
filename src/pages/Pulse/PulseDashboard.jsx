@@ -15,7 +15,6 @@ import {
   Play,
   Plus,
   RefreshCcw,
-  Search,
   Settings,
   ShieldCheck,
   Terminal,
@@ -27,6 +26,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
 const statusTone = {
@@ -80,6 +87,19 @@ function Metric({ label, value, icon: Icon }) {
   );
 }
 
+function approvalSummaryText(approval) {
+  const payload = approval?.proposed_payload || {};
+  if (approval?.approval_type !== 'pr_review') {
+    return approval?.summary || '';
+  }
+  const inline = payload.inline_comments_count ?? payload.findings?.comment_mapping?.mapped_count ?? 0;
+  const suggestions =
+    payload.suggested_changes_count ?? payload.findings?.comment_mapping?.suggested_changes_count ?? 0;
+  const fixCandidates =
+    payload.fix_session_candidates ?? payload.findings?.comment_mapping?.fix_session_candidates ?? 0;
+  return `${inline} inline comment(s), ${suggestions} suggested change(s), ${fixCandidates} fix candidate(s)`;
+}
+
 export default function PulseDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -93,6 +113,7 @@ export default function PulseDashboard() {
   const [indexLogs, setIndexLogs] = useState({});
   const [openIndexLogs, setOpenIndexLogs] = useState({});
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
+  const [repoSheetOpen, setRepoSheetOpen] = useState(false);
 
   const appendIndexLog = (connectionId, event) => {
     setIndexLogs((current) => {
@@ -283,11 +304,9 @@ export default function PulseDashboard() {
             <RefreshCcw className="h-4 w-4" />
             Refresh
           </Button>
-          <Button variant="outline" asChild>
-            <Link to="/pulse/settings">
-              <Settings className="h-4 w-4" />
-              Repos
-            </Link>
+          <Button variant="outline" onClick={() => setRepoSheetOpen(true)}>
+            <Settings className="h-4 w-4" />
+            Manage Repos
           </Button>
         </div>
       </div>
@@ -432,61 +451,6 @@ export default function PulseDashboard() {
         ) : null}
       </section>
 
-      {/* Code Intelligence section */}
-      <section className="rounded-lg border bg-background">
-        <div className="flex items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Code2 className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Code Intelligence</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/pulse/code-search')}
-            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-muted"
-          >
-            <Search className="h-3.5 w-3.5" />
-            Search code
-          </button>
-        </div>
-        {repoIntelligence.length === 0 ? (
-          <div className="border-t px-4 py-6 text-center text-xs text-muted-foreground">
-            Index a repository above to enable semantic code search and cross-service impact analysis.
-          </div>
-        ) : (
-          <div className="divide-y border-t">
-            {repoIntelligence.map((repo) => (
-              <div key={repo.git_connection_id || repo.repo_full_name} className="flex items-center justify-between px-4 py-2.5">
-                <span className="text-sm font-medium">{repo.repo_full_name}</span>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-muted-foreground">
-                    {(repo.file_count || 0).toLocaleString()} files · {(repo.symbol_count || 0).toLocaleString()} symbols
-                  </span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-xs ${
-                      repo.status === 'ready'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}
-                  >
-                    {repo.status || 'pending'}
-                  </span>
-                  {repo.status === 'ready' && (
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/pulse/code-search?repo_id=${repo.repo_index_id}`)}
-                      className="flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium transition-colors hover:bg-muted"
-                    >
-                      <Search className="h-3 w-3" />
-                      Search
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       <section className="rounded-lg border bg-background p-4">
         <div className="mb-3 flex items-center gap-2">
           <Plus className="h-4 w-4 text-muted-foreground" />
@@ -600,6 +564,11 @@ export default function PulseDashboard() {
                     <div>
                       <div className="text-sm font-medium">{approval.title}</div>
                       <div className="text-xs text-muted-foreground">{approval.approval_type}</div>
+                      {approvalSummaryText(approval) ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {approvalSummaryText(approval)}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="flex gap-2">
                       <Button size="sm" onClick={() => decideApproval(approval.id, 'approve')}>
@@ -649,6 +618,22 @@ export default function PulseDashboard() {
           </section>
         </div>
       </div>
+
+      <Sheet open={repoSheetOpen} onOpenChange={setRepoSheetOpen}>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
+          <SheetHeader>
+            <SheetTitle>Pulse Repositories</SheetTitle>
+            <SheetDescription>
+              Connect, index, and manage repositories for PR review, RCA, and fix sessions.
+            </SheetDescription>
+          </SheetHeader>
+          {repoSheetOpen ? (
+            <div className="mt-4">
+              <PulseRepoManager onChanged={load} />
+            </div>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

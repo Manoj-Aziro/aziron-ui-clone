@@ -395,11 +395,6 @@ export function SidebarLeft({ data, ...props }) {
             icon: RadioTower,
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
-            items: [
-              { title: 'Dashboard', url: '/pulse' },
-              { title: 'Code Search', url: '/pulse/code-search' },
-              { title: 'Settings', url: '/pulse/settings' },
-            ],
           },
           // {
           //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),

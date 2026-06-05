@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, Users, UploadCloud } from 'lucide-react';
+import { FileDown, Plus, Search, Loader2, Users, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiErrorMessage } from './interviewErrors';
 import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
+import { downloadCandidateCV, hasMNHCV } from './cvDownload';
 
 function CandidateForm({ initial, onSave, onCancel, saving }) {
   const [form, setForm] = useState(
@@ -81,6 +82,7 @@ function Candidates() {
   const [editTarget, setEditTarget] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
   const cvInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -143,6 +145,21 @@ function Candidates() {
   const chooseCV = (candidateId) => {
     setUploadingId(candidateId);
     cvInputRef.current?.click();
+  };
+
+  const handleCVAction = async (candidate) => {
+    if (!hasMNHCV(candidate)) {
+      chooseCV(candidate.id);
+      return;
+    }
+    setDownloadingId(candidate.id);
+    try {
+      await downloadCandidateCV(candidate);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to download CV from MyNextHire'));
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   const handleCVUpload = async (event) => {
@@ -255,8 +272,14 @@ function Candidates() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right space-x-2">
-                    <Button size="sm" variant="ghost" onClick={() => chooseCV(c.id)} disabled={uploadingId === c.id}>
-                      {uploadingId === c.id ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <UploadCloud className="mr-1 h-3 w-3" />}
+                    <Button size="sm" variant="ghost" onClick={() => handleCVAction(c)} disabled={uploadingId === c.id || downloadingId === c.id}>
+                      {uploadingId === c.id || downloadingId === c.id ? (
+                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                      ) : hasMNHCV(c) ? (
+                        <FileDown className="mr-1 h-3 w-3" />
+                      ) : (
+                        <UploadCloud className="mr-1 h-3 w-3" />
+                      )}
                       CV
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>Edit</Button>

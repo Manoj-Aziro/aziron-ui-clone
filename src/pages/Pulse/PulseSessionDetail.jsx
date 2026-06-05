@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -23,6 +23,13 @@ const typeIcon = {
   rca: ShieldCheck,
   fix: Wrench,
 };
+
+const activeSessionStatuses = new Set(['running', 'queued', 'pending']);
+
+function timelineSignature(events = []) {
+  const last = events[events.length - 1];
+  return `${events.length}:${last?.id || ''}:${last?.status || ''}:${last?.occurred_at || last?.created_at || ''}`;
+}
 
 function JsonBlock({ value }) {
   if (!value) return null;
@@ -67,6 +74,125 @@ function Timeline({ events }) {
   );
 }
 
+function reviewFindings(output) {
+  const comments = output?.findings?.comments;
+  return Array.isArray(comments) ? comments : [];
+}
+
+function reviewFindingStats(output) {
+  const mapping = output?.findings?.comment_mapping || {};
+  return {
+    inline: mapping.inline_comments_count ?? mapping.mapped_count ?? reviewFindings(output).length,
+    suggestions: mapping.suggested_changes_count ?? 0,
+    fixSessions: mapping.fix_session_candidates ?? 0,
+    skipped: mapping.skipped_count ?? 0,
+  };
+}
+
+function FindingCard({ finding, onGenerateFix, fixing }) {
+  const fixMode = finding.fix_mode || 'none';
+  const location = `${finding.path || 'General'}${finding.line ? `:${finding.line}` : ''}`;
+  const canGenerateFix = finding.finding_id && (fixMode === 'fix_session' || fixMode === 'suggestion');
+  return (
+    <div className="rounded-md border p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded border px-2 py-0.5 text-xs font-medium">
+              {finding.severity || 'warning'}
+            </span>
+            <span className="text-xs text-muted-foreground">{location}</span>
+            {finding.confidence ? (
+              <span className="text-xs text-muted-foreground">confidence {finding.confidence}</span>
+            ) : null}
+          </div>
+          <p className="text-sm text-muted-foreground">{finding.body}</p>
+        </div>
+        {canGenerateFix ? (
+          <Button
+            size="sm"
+            variant={fixMode === 'fix_session' ? 'default' : 'outline'}
+            onClick={() => onGenerateFix(finding)}
+            disabled={fixing}
+          >
+            <Wrench className="h-4 w-4" />
+            {fixing ? 'Starting...' : 'Generate fix'}
+          </Button>
+        ) : null}
+      </div>
+      {fixMode === 'suggestion' && finding.suggested_change ? (
+        <div className="mt-3">
+          <div className="mb-1 text-xs font-medium text-muted-foreground">GitHub suggested change</div>
+          <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-3 text-xs">
+            {finding.suggested_change}
+          </pre>
+        </div>
+      ) : null}
+      {fixMode === 'fix_session' ? (
+        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          {finding.fix_prompt || 'This finding needs a sandbox-backed fix session.'}
+        </div>
+      ) : null}
+      {finding.suggestion_status === 'downgraded' ? (
+        <div className="mt-2 text-xs text-muted-foreground">
+          Suggested change was downgraded: {finding.suggestion_skip_reason}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function PRReviewOutput({ output, onGenerateFix, fixingFindingID }) {
+  const findings = reviewFindings(output);
+  const stats = reviewFindingStats(output);
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 md:grid-cols-4">
+        <div>
+          <div className="text-xs text-muted-foreground">Verdict</div>
+          <div className="text-sm font-medium">{output.verdict || 'draft'}</div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground">Review status</div>
+          <div className="text-sm font-medium">{output.review_status || 'draft'}</div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground">Suggested changes</div>
+          <div className="text-sm font-medium">{stats.suggestions}</div>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground">Fix candidates</div>
+          <div className="text-sm font-medium">{stats.fixSessions}</div>
+        </div>
+      </div>
+      {output.posted_at ? (
+        <div className="text-xs text-muted-foreground">
+          Posted {new Date(output.posted_at).toLocaleString()}
+        </div>
+      ) : null}
+      {output.summary ? <p className="text-sm text-muted-foreground">{output.summary}</p> : null}
+      <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
+        {stats.inline} inline comment(s), {stats.suggestions} GitHub suggested change(s),{' '}
+        {stats.fixSessions} sandbox fix candidate(s), {stats.skipped} skipped.
+      </div>
+      {findings.length === 0 ? (
+        <div className="text-sm text-muted-foreground">No actionable findings recorded.</div>
+      ) : (
+        <div className="space-y-3">
+          {findings.map((finding, index) => (
+            <FindingCard
+              key={finding.finding_id || `${finding.path}-${finding.line}-${index}`}
+              finding={finding}
+              onGenerateFix={onGenerateFix}
+              fixing={fixingFindingID === finding.finding_id}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function PulseSessionDetail() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
@@ -78,6 +204,9 @@ export default function PulseSessionDetail() {
   const [evidenceItems, setEvidenceItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [retriggering, setRetriggering] = useState(false);
+  const [fixingFindingID, setFixingFindingID] = useState('');
+  const loadInFlightRef = useRef(false);
+  const lastTimelineSignatureRef = useRef('');
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -100,23 +229,47 @@ export default function PulseSessionDetail() {
     return url.toString();
   }, [token, workspacePulseId]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options = {}) => {
+    const { silent = false, skipEvents = false } = options;
+    if (silent && loadInFlightRef.current) return;
+    loadInFlightRef.current = true;
     try {
       const sessionRes = await pulseApi.session(sessionId);
       setSession(sessionRes);
-      const eventsRes = await pulseApi.sessionEvents(sessionId);
-      setEvents(eventsRes?.events || []);
-      if (sessionRes.session_type === 'pr_review') {
-        setOutput(await pulseApi.prReview(sessionId));
-      } else if (sessionRes.session_type === 'rca') {
-        setOutput(await pulseApi.rca(sessionId));
-      } else if (sessionRes.session_type === 'fix') {
-        setOutput(await pulseApi.fix(sessionId));
+
+      const requests = [];
+      if (!skipEvents) {
+        requests.push(pulseApi.sessionEvents(sessionId));
+      } else {
+        requests.push(Promise.resolve(null));
       }
-      const [contextRes, evidenceRes] = await Promise.allSettled([
+
+      if (sessionRes.session_type === 'pr_review') {
+        requests.push(pulseApi.prReview(sessionId));
+      } else if (sessionRes.session_type === 'rca') {
+        requests.push(pulseApi.rca(sessionId));
+      } else if (sessionRes.session_type === 'fix') {
+        requests.push(pulseApi.fix(sessionId));
+      } else {
+        requests.push(Promise.resolve(null));
+      }
+
+      requests.push(
         pulseApi.sessionContext(sessionId),
-        pulseApi.sessionEvidence(sessionId),
-      ]);
+        pulseApi.sessionEvidence(sessionId)
+      );
+
+      const [eventsRes, outputRes, contextRes, evidenceRes] = await Promise.allSettled(requests);
+      if (eventsRes.status === 'fulfilled' && eventsRes.value) {
+        const nextEvents = eventsRes.value?.events || [];
+        lastTimelineSignatureRef.current = timelineSignature(nextEvents);
+        setEvents(nextEvents);
+      }
+      if (outputRes.status === 'fulfilled') {
+        setOutput(outputRes.value);
+      } else if (!activeSessionStatuses.has(sessionRes.status)) {
+        setOutput(null);
+      }
       if (contextRes.status === 'fulfilled') {
         setContextBundles(contextRes.value?.bundles || []);
       }
@@ -124,9 +277,14 @@ export default function PulseSessionDetail() {
         setEvidenceItems(evidenceRes.value?.evidence || []);
       }
     } catch (error) {
-      toast.error(error.message || 'Failed to load session');
+      if (!silent) {
+        toast.error(error.message || 'Failed to load session');
+      }
     } finally {
-      setLoading(false);
+      loadInFlightRef.current = false;
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [sessionId]);
 
@@ -144,7 +302,13 @@ export default function PulseSessionDetail() {
         source.addEventListener('timeline', (event) => {
           try {
             const payload = JSON.parse(event.data);
-            setEvents(payload.events || []);
+            const nextEvents = payload.events || [];
+            setEvents(nextEvents);
+            const signature = timelineSignature(nextEvents);
+            if (signature !== lastTimelineSignatureRef.current) {
+              lastTimelineSignatureRef.current = signature;
+              load({ silent: true, skipEvents: true });
+            }
           } catch {
             /* ignore malformed stream events */
           }
@@ -155,7 +319,15 @@ export default function PulseSessionDetail() {
       cancelled = true;
       source?.close();
     };
-  }, [sessionId]);
+  }, [load, sessionId]);
+
+  useEffect(() => {
+    if (!activeSessionStatuses.has(session?.status)) return undefined;
+    const interval = window.setInterval(() => {
+      load({ silent: true });
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [load, session?.status]);
 
   const retriggerPRReview = useCallback(async () => {
     if (!session?.id || session.session_type !== 'pr_review') return;
@@ -174,6 +346,25 @@ export default function PulseSessionDetail() {
       setRetriggering(false);
     }
   }, [load, navigate, session]);
+
+  const generateFindingFix = useCallback(async (finding) => {
+    if (!session?.id || !finding?.finding_id) return;
+    setFixingFindingID(finding.finding_id);
+    try {
+      const fixSession = await pulseApi.startFindingFix(session.id, finding.finding_id, {
+        provision_pod: true,
+        auto_approve: true,
+      });
+      toast.success('Fix session created');
+      if (fixSession?.id) {
+        navigate(`/pulse/sessions/${fixSession.id}`);
+      }
+    } catch (error) {
+      toast.error(error.message || 'Failed to create fix session');
+    } finally {
+      setFixingFindingID('');
+    }
+  }, [navigate, session?.id]);
 
   if (loading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading Pulse session...</div>;
@@ -247,26 +438,11 @@ export default function PulseSessionDetail() {
         <section className="rounded-lg border bg-background p-4">
           <h2 className="mb-4 text-base font-semibold">Session Output</h2>
           {session.session_type === 'pr_review' && output && (
-            <div className="space-y-4">
-              <div>
-                <div className="text-sm font-medium">Verdict</div>
-                <div className="text-sm text-muted-foreground">{output.verdict || 'draft'}</div>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Review Status</div>
-                <p className="text-sm text-muted-foreground">
-                  {output.review_status || 'draft'}
-                  {output.posted_at
-                    ? ` · posted ${new Date(output.posted_at).toLocaleString()}`
-                    : ''}
-                </p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Summary</div>
-                <p className="text-sm text-muted-foreground">{output.summary}</p>
-              </div>
-              <JsonBlock value={output.findings} />
-            </div>
+            <PRReviewOutput
+              output={output}
+              onGenerateFix={generateFindingFix}
+              fixingFindingID={fixingFindingID}
+            />
           )}
 
           {session.session_type === 'rca' && output && (

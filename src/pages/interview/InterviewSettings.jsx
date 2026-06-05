@@ -12,11 +12,13 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import interviewApiClient from '@/lib/interviewApiClient';
 import { API_ENDPOINTS } from '@/constants';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,6 +45,7 @@ const ATS_PATH_FIELDS = [
   ['candidates_path', 'Candidates Path'],
   ['applications_path', 'Applications Path'],
   ['application_detail_path', 'Application Detail Path'],
+  ['requisition_detail_path', 'Requisition Detail Path'],
   ['scorecard_push_path', 'Scorecard Push Path'],
   ['stage_update_path', 'Stage Update Path'],
 ];
@@ -69,6 +72,7 @@ const DEFAULT_ATS_PATHS = {
   candidates_path: '/api/v1/candidates',
   applications_path: '/api/v1/applications',
   application_detail_path: '',
+  requisition_detail_path: '',
   scorecard_push_path: '/api/v1/applications/{external_id}/scorecards',
   stage_update_path: '/api/v1/applications/{external_id}/stage',
 };
@@ -77,8 +81,9 @@ const DEFAULT_PROVIDER_PATHS = {
   mynexthire: {
     requisitions_path: '',
     candidates_path: '',
-    applications_path: '/apigateway/application_offered_hired_metadata_list/get',
-    application_detail_path: '/apigateway/application_details/get/{external_id}',
+    applications_path: '/core-apis/v1/tracker/offer-accepted-plus/list',
+    application_detail_path: '/core-apis/v1/supply/application/object',
+    requisition_detail_path: '/core-apis/v1/demand/requisition/object',
     scorecard_push_path: '',
     stage_update_path: '',
   },
@@ -103,7 +108,10 @@ function connectorToForm(connector = {}) {
     requisitions_path: settings.requisitions_path ?? defaultPaths.requisitions_path,
     candidates_path: settings.candidates_path ?? defaultPaths.candidates_path,
     applications_path: settings.applications_path ?? defaultPaths.applications_path,
-    application_detail_path: settings.application_detail_path ?? defaultPaths.application_detail_path,
+    application_detail_path:
+      settings.application_detail_path ?? defaultPaths.application_detail_path,
+    requisition_detail_path:
+      settings.requisition_detail_path ?? defaultPaths.requisition_detail_path,
     scorecard_push_path: settings.scorecard_push_path ?? defaultPaths.scorecard_push_path,
     stage_update_path: settings.stage_update_path ?? defaultPaths.stage_update_path,
     ...Object.fromEntries(ATS_MAPPING_FIELDS.map(([field]) => [field, settings[field] || ''])),
@@ -117,6 +125,7 @@ function connectorFormPayload(form) {
     candidates_path: form.candidates_path,
     applications_path: form.applications_path,
     application_detail_path: form.application_detail_path,
+    requisition_detail_path: form.requisition_detail_path,
     scorecard_push_path: form.scorecard_push_path,
     stage_update_path: form.stage_update_path,
   };
@@ -245,7 +254,9 @@ function connectorResultSummary(result) {
           <div className="text-xs uppercase text-muted-foreground">
             {preview ? 'Records Read' : 'Skipped'}
           </div>
-          <div className="font-medium">{preview ? data.records_read ?? 0 : data.skipped ?? 0}</div>
+          <div className="font-medium">
+            {preview ? (data.records_read ?? 0) : (data.skipped ?? 0)}
+          </div>
         </div>
       </div>
     );
@@ -525,6 +536,8 @@ function ATSConnectorPanel({
   const isPreviewing = actioning === `${provider}-preview`;
   const isSyncing = actioning === `${provider}-sync`;
   const ready = Boolean(connector?.ready_for_sync);
+  const configSource = connector?.settings?.config_source || 'ta_connector';
+  const appConnectAccount = connector?.settings?.app_connect_account;
 
   return (
     <Card hoverable={false} className="rounded-lg">
@@ -546,6 +559,17 @@ function ATSConnectorPanel({
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <div className="rounded-md border p-3">
+            <div className="text-xs uppercase text-muted-foreground">Config Source</div>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <Badge variant="outline">{formatLabel(configSource)}</Badge>
+              {configSource === 'app_connect' && (
+                <Button asChild variant="link" size="sm" className="h-auto p-0">
+                  <Link to="/settings/integration?app=mynexthire">Open App Connect</Link>
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="rounded-md border p-3">
             <div className="text-xs uppercase text-muted-foreground">Base URL</div>
             <div className="mt-1">{statusBadge(connector?.base_url_configured)}</div>
           </div>
@@ -557,7 +581,7 @@ function ATSConnectorPanel({
                   ? connector?.oauth_client_configured
                   : connector?.auth_type === 'client_headers'
                     ? connector?.client_header_configured
-                  : connector?.auth_token_configured
+                    : connector?.auth_token_configured
               )}
             </div>
           </div>
@@ -568,15 +592,26 @@ function ATSConnectorPanel({
           <div className="rounded-md border p-3">
             <div className="text-xs uppercase text-muted-foreground">Client ID Env</div>
             <div className="mt-1 break-words text-sm font-medium">
-              {connector?.client_id_env || '—'}
+              {connector?.client_id_env ||
+                (configSource === 'app_connect' ? 'Stored in App Connect' : '—')}
             </div>
           </div>
           <div className="rounded-md border p-3">
             <div className="text-xs uppercase text-muted-foreground">Secret Env</div>
             <div className="mt-1 break-words text-sm font-medium">
-              {connector?.client_secret_env || connector?.auth_token_env || '—'}
+              {connector?.client_secret_env ||
+                connector?.auth_token_env ||
+                (configSource === 'app_connect' ? 'Stored in App Connect' : '—')}
             </div>
           </div>
+          {configSource === 'app_connect' && (
+            <div className="rounded-md border p-3">
+              <div className="text-xs uppercase text-muted-foreground">App Connect Account</div>
+              <div className="mt-1 break-words text-sm font-medium">
+                {appConnectAccount || 'Configured'}
+              </div>
+            </div>
+          )}
           <div className="rounded-md border p-3">
             <div className="text-xs uppercase text-muted-foreground">Token URL</div>
             <div className="mt-1">
@@ -773,7 +808,10 @@ function InterviewSettings() {
         type === 'validate'
           ? API_ENDPOINTS.INTERVIEW.ATS_VALIDATE(provider)
           : API_ENDPOINTS.INTERVIEW.ATS_SYNC(provider);
-      const res = await interviewApiClient.post(endpoint, type === 'preview' ? { dry_run: true } : undefined);
+      const res = await interviewApiClient.post(
+        endpoint,
+        type === 'preview' ? { dry_run: true } : undefined
+      );
 
       setConnectorResults((current) => ({
         ...current,

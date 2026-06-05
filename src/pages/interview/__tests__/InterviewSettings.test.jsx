@@ -83,8 +83,9 @@ const mynexthireConnector = {
     client_secret_env: 'TA_MYNEXTHIRE_CLIENT_SECRET',
     requisitions_path: '',
     candidates_path: '',
-    applications_path: '/apigateway/application_offered_hired_metadata_list/get',
-    application_detail_path: '/apigateway/application_details/get/{external_id}',
+    applications_path: '/core-apis/v1/tracker/offer-accepted-plus/list',
+    application_detail_path: '/core-apis/v1/supply/application/object',
+    requisition_detail_path: '/core-apis/v1/demand/requisition/object',
     scorecard_push_path: '',
     stage_update_path: '',
   },
@@ -114,7 +115,7 @@ describe('InterviewSettings', () => {
     });
   });
 
-  it('saves MyNextHire gateway connector settings with env references only', async () => {
+  it('saves MyNextHire Core API connector settings with env references only', async () => {
     const user = userEvent.setup();
 
     render(
@@ -148,8 +149,9 @@ describe('InterviewSettings', () => {
             auth_type: 'client_headers',
             client_id_env: 'TA_MYNEXTHIRE_CLIENT_ID',
             client_secret_env: 'TA_MYNEXTHIRE_CLIENT_SECRET',
-            applications_path: '/apigateway/application_offered_hired_metadata_list/get',
-            application_detail_path: '/apigateway/application_details/get/{external_id}',
+            applications_path: '/core-apis/v1/tracker/offer-accepted-plus/list',
+            application_detail_path: '/core-apis/v1/supply/application/object',
+            requisition_detail_path: '/core-apis/v1/demand/requisition/object',
             application_id_keys: 'mnhApplicationRef',
           }),
         })
