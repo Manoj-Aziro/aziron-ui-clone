@@ -18,6 +18,7 @@ import {
   Store,
   Shield,
   RadioTower,
+  LayoutDashboard,
 } from 'lucide-react';
 
 import {
@@ -123,6 +124,13 @@ const DEFAULT_DATA = {
           icon: RadioTower,
           description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
           pulseOnly: true,
+        },
+        {
+          title: 'Canvas',
+          url: '/canvas',
+          icon: LayoutDashboard,
+          description: 'Build dashboards from a prompt — live preview and publish.',
+          canvasOnly: true,
         },
         {
           title: 'Knowledge Hub',
@@ -396,6 +404,13 @@ export function SidebarLeft({ data, ...props }) {
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
           },
+          {
+            title: 'Canvas',
+            url: '/canvas',
+            icon: LayoutDashboard,
+            description: 'Build dashboards from a prompt — live preview and publish.',
+            canvasOnly: true,
+          },
           // {
           //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
           //   url: '/connectors',
@@ -620,6 +635,7 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
     if (entry.pulseOnly) return canAccessPulse;
+    if (entry.canvasOnly) return canAccessPulse;
     return true;
   };
 
