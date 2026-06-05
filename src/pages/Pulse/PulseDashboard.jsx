@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -31,6 +31,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
@@ -154,6 +155,196 @@ function approvalSummaryText(approval) {
   return `${inline} inline comment(s), ${suggestions} suggested change(s), ${fixCandidates} fix candidate(s)`;
 }
 
+// Severity-then-recency ordering, shared by the main inbox panel and the inbox drilldown.
+const sortInbox = (items) =>
+  [...items].sort((a, b) => {
+    const rankA = SEVERITY_RANK[deriveSeverity(a).key] ?? 4;
+    const rankB = SEVERITY_RANK[deriveSeverity(b).key] ?? 4;
+    if (rankA !== rankB) return rankA - rankB;
+    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return timeB - timeA;
+  });
+
+// Per-tile drilldown config. `kind` selects the row renderer; `fetch` returns the rows.
+// The sessions endpoint has no server-side type filter, so type tiles fetch the list
+// (limit 200) and filter client-side — exact at current volumes.
+const DRILLDOWNS = {
+  needs_you: {
+    title: 'Needs You',
+    description: 'Approvals waiting on a human decision.',
+    kind: 'approval',
+    empty: 'Nothing waiting on you right now 🎉',
+    fetch: () =>
+      pulseApi.approvals({ status: 'pending', limit: 200 }).then((r) => r?.approvals || []),
+  },
+  open_inbox: {
+    title: 'Open Inbox',
+    description: 'New and queued GitHub PRs, issues, and incidents.',
+    kind: 'inbox',
+    empty: 'Inbox is clear — new GitHub PRs, issues, and incidents land here.',
+    fetch: () =>
+      pulseApi.inbox({ status: 'open', limit: 200 }).then((r) => sortInbox(r?.items || [])),
+  },
+  pr_reviews: {
+    title: 'PR Reviews',
+    description: 'PR review sessions.',
+    kind: 'session',
+    empty: 'No PR review sessions yet.',
+    fetch: () =>
+      pulseApi
+        .sessions({ limit: 200 })
+        .then((r) => (r?.sessions || []).filter((s) => s.session_type === 'pr_review')),
+  },
+  in_progress: {
+    title: 'In Progress',
+    description: 'Sessions currently pending or running.',
+    kind: 'session',
+    empty: 'Nothing in progress right now.',
+    fetch: () =>
+      pulseApi
+        .sessions({ limit: 200 })
+        .then((r) => (r?.sessions || []).filter((s) => ['pending', 'running'].includes(s.status))),
+  },
+  rcas: {
+    title: 'RCAs',
+    description: 'Root cause analysis sessions.',
+    kind: 'session',
+    empty: 'No RCA sessions yet.',
+    fetch: () =>
+      pulseApi
+        .sessions({ limit: 200 })
+        .then((r) => (r?.sessions || []).filter((s) => s.session_type === 'rca')),
+  },
+};
+
+function InboxItemRow({ item, startingItem, onStart }) {
+  const severity = deriveSeverity(item);
+  const owner = item.assignee || item.author;
+  const age = relativeTime(item.created_at);
+  const reviewing = startingItem === `${item.id}:pr_review`;
+  const rcaing = startingItem === `${item.id}:rca`;
+  const fixing = startingItem === `${item.id}:fix`;
+  const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
+  return (
+    <div className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          {severity.key !== 'Unprioritized' ? (
+            <span
+              className={`rounded-full border px-2 py-0.5 text-xs font-medium ${severity.tone}`}
+            >
+              {severity.label}
+            </span>
+          ) : null}
+          <StatusPill value={item.status} />
+        </div>
+        {item.html_url ? (
+          <a
+            href={item.html_url}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 block truncate text-sm font-medium underline-offset-4 hover:underline"
+          >
+            {item.title}
+          </a>
+        ) : (
+          <div className="mt-1 truncate text-sm font-medium">{item.title}</div>
+        )}
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span className="uppercase">{(item.item_type || '').replace('_', ' ') || 'item'}</span>
+          {item.repo_full_name ? <span>{item.repo_full_name}</span> : null}
+          {owner ? (
+            <span className="inline-flex items-center gap-1">
+              <User className="h-3 w-3" />
+              {owner}
+            </span>
+          ) : null}
+          {age ? <span>{age}</span> : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {item.item_type === 'pull_request' && (
+          <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
+            {reviewing ? (
+              <RefreshCcw className="h-4 w-4 animate-spin" />
+            ) : (
+              <GitPullRequest className="h-4 w-4" />
+            )}
+            {reviewing ? 'Starting…' : 'Review'}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'rca')}>
+          {rcaing ? (
+            <RefreshCcw className="h-4 w-4 animate-spin" />
+          ) : (
+            <ShieldCheck className="h-4 w-4" />
+          )}
+          {rcaing ? 'Starting…' : 'RCA'}
+        </Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'fix')}>
+          {fixing ? (
+            <RefreshCcw className="h-4 w-4 animate-spin" />
+          ) : (
+            <Wrench className="h-4 w-4" />
+          )}
+          {fixing ? 'Starting…' : 'Fix'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ApprovalRow({ approval, onDecide }) {
+  return (
+    <div className="space-y-3 p-4">
+      <div>
+        <div className="text-sm font-medium">{approval.title}</div>
+        <div className="text-xs text-muted-foreground">
+          {approval.approval_type}
+          {approval.created_at ? ` · ${relativeTime(approval.created_at)}` : ''}
+        </div>
+        {approvalSummaryText(approval) ? (
+          <div className="mt-1 text-xs text-muted-foreground">{approvalSummaryText(approval)}</div>
+        ) : null}
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={() => onDecide(approval.id, 'approve')}>
+          <CheckCircle2 className="h-4 w-4" />
+          Approve
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => onDecide(approval.id, 'reject')}>
+          Reject
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SessionRow({ session }) {
+  return (
+    <Link
+      to={`/pulse/sessions/${session.id}`}
+      className="flex items-center justify-between gap-3 p-4 hover:bg-muted/40"
+    >
+      <div className="min-w-0">
+        <div className="truncate text-sm font-medium">{session.title}</div>
+        <div className="text-xs text-muted-foreground">
+          {session.session_type}
+          {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
+        </div>
+        {session.status === 'failed' && session.error_message ? (
+          <div className="mt-1 truncate text-xs text-red-600">{session.error_message}</div>
+        ) : null}
+      </div>
+      <div className="flex items-center gap-2">
+        <StatusPill value={session.status} />
+        <Play className="h-4 w-4 text-muted-foreground" />
+      </div>
+    </Link>
+  );
+}
+
 export default function PulseDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -171,6 +362,9 @@ export default function PulseDashboard() {
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [drilldown, setDrilldown] = useState(null);
+  const [drilldownRows, setDrilldownRows] = useState([]);
+  const [drilldownLoading, setDrilldownLoading] = useState(false);
   const loadingRef = useRef(false);
 
   const appendIndexLog = (connectionId, event) => {
@@ -216,6 +410,22 @@ export default function PulseDashboard() {
     return () => window.clearInterval(id);
   }, []);
 
+  const openDrilldown = useCallback(async (key) => {
+    const cfg = DRILLDOWNS[key];
+    if (!cfg) return;
+    setDrilldown(key);
+    setDrilldownLoading(true);
+    setDrilldownRows([]);
+    try {
+      const rows = await cfg.fetch();
+      setDrilldownRows(rows || []);
+    } catch (error) {
+      toast.error(error.message || 'Failed to load details');
+    } finally {
+      setDrilldownLoading(false);
+    }
+  }, []);
+
   const metrics = useMemo(() => {
     // Reconcile the (sometimes stale) backend aggregate with the live approvals list so the
     // hero tile never under-reports work that is visibly waiting in the panel.
@@ -237,22 +447,35 @@ export default function PulseDashboard() {
           pendingApprovals > 0 && oldestApproval
             ? `oldest ${relativeTime(new Date(oldestApproval).toISOString())}`
             : 'nothing waiting',
-        onClick: () =>
-          document
-            .getElementById('pending-approvals')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+        onClick: () => openDrilldown('needs_you'),
       },
-      { label: 'Open Inbox', value: dashboard.inbox_open, icon: Activity },
-      { label: 'PR Reviews', value: dashboard.pr_reviews, icon: GitPullRequest },
+      {
+        label: 'Open Inbox',
+        value: dashboard.inbox_open,
+        icon: Activity,
+        onClick: () => openDrilldown('open_inbox'),
+      },
+      {
+        label: 'PR Reviews',
+        value: dashboard.pr_reviews,
+        icon: GitPullRequest,
+        onClick: () => openDrilldown('pr_reviews'),
+      },
       {
         label: 'In Progress',
         value: activeSessions + fixSessions,
         icon: Wrench,
         sublabel: `${activeSessions} active · ${fixSessions} fix`,
+        onClick: () => openDrilldown('in_progress'),
       },
-      { label: 'RCAs', value: dashboard.rcas_completed, icon: ShieldCheck },
+      {
+        label: 'RCAs',
+        value: dashboard.rcas_completed,
+        icon: ShieldCheck,
+        onClick: () => openDrilldown('rcas'),
+      },
     ];
-  }, [dashboard, approvals]);
+  }, [dashboard, approvals, openDrilldown]);
 
   const readyRepos = useMemo(
     () => repoIntelligence.filter((repo) => repo.status === 'ready').length,
@@ -264,18 +487,7 @@ export default function PulseDashboard() {
     [repoIntelligence]
   );
 
-  const sortedInbox = useMemo(
-    () =>
-      [...inbox].sort((a, b) => {
-        const rankA = SEVERITY_RANK[deriveSeverity(a).key] ?? 4;
-        const rankB = SEVERITY_RANK[deriveSeverity(b).key] ?? 4;
-        if (rankA !== rankB) return rankA - rankB;
-        const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-        return timeB - timeA;
-      }),
-    [inbox]
-  );
+  const sortedInbox = useMemo(() => sortInbox(inbox), [inbox]);
 
   const startFromInbox = async (item, type) => {
     setStartingItem(`${item.id}:${type}`);
@@ -365,6 +577,7 @@ export default function PulseDashboard() {
       }
       toast.success(action === 'approve' ? 'Approved' : 'Rejected');
       load();
+      if (drilldown) openDrilldown(drilldown);
     } catch (error) {
       toast.error(error.message || 'Failed to update approval');
     }
@@ -389,6 +602,8 @@ export default function PulseDashboard() {
 
   const updateIncident = (field, value) =>
     setIncidentForm((current) => ({ ...current, [field]: value }));
+
+  const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
 
   return (
     <div className="flex min-h-full flex-col gap-5 p-6">
@@ -571,101 +786,14 @@ export default function PulseDashboard() {
                 Inbox is clear — new GitHub PRs, issues, and incidents land here.
               </div>
             ) : (
-              sortedInbox.map((item) => {
-                const severity = deriveSeverity(item);
-                const owner = item.assignee || item.author;
-                const age = relativeTime(item.created_at);
-                const reviewing = startingItem === `${item.id}:pr_review`;
-                const rcaing = startingItem === `${item.id}:rca`;
-                const fixing = startingItem === `${item.id}:fix`;
-                const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {severity.key !== 'Unprioritized' ? (
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${severity.tone}`}
-                          >
-                            {severity.label}
-                          </span>
-                        ) : null}
-                        <StatusPill value={item.status} />
-                      </div>
-                      {item.html_url ? (
-                        <a
-                          href={item.html_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-1 block truncate text-sm font-medium underline-offset-4 hover:underline"
-                        >
-                          {item.title}
-                        </a>
-                      ) : (
-                        <div className="mt-1 truncate text-sm font-medium">{item.title}</div>
-                      )}
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        <span className="uppercase">
-                          {(item.item_type || '').replace('_', ' ') || 'item'}
-                        </span>
-                        {item.repo_full_name ? <span>{item.repo_full_name}</span> : null}
-                        {owner ? (
-                          <span className="inline-flex items-center gap-1">
-                            <User className="h-3 w-3" />
-                            {owner}
-                          </span>
-                        ) : null}
-                        {age ? <span>{age}</span> : null}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {item.item_type === 'pull_request' && (
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => startFromInbox(item, 'pr_review')}
-                        >
-                          {reviewing ? (
-                            <RefreshCcw className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <GitPullRequest className="h-4 w-4" />
-                          )}
-                          {reviewing ? 'Starting…' : 'Review'}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => startFromInbox(item, 'rca')}
-                      >
-                        {rcaing ? (
-                          <RefreshCcw className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <ShieldCheck className="h-4 w-4" />
-                        )}
-                        {rcaing ? 'Starting…' : 'RCA'}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => startFromInbox(item, 'fix')}
-                      >
-                        {fixing ? (
-                          <RefreshCcw className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Wrench className="h-4 w-4" />
-                        )}
-                        {fixing ? 'Starting…' : 'Fix'}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })
+              sortedInbox.map((item) => (
+                <InboxItemRow
+                  key={item.id}
+                  item={item}
+                  startingItem={startingItem}
+                  onStart={startFromInbox}
+                />
+              ))
             )}
           </div>
         </section>
@@ -682,33 +810,7 @@ export default function PulseDashboard() {
                 </div>
               ) : (
                 approvals.map((approval) => (
-                  <div key={approval.id} className="space-y-3 p-4">
-                    <div>
-                      <div className="text-sm font-medium">{approval.title}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {approval.approval_type}
-                        {approval.created_at ? ` · ${relativeTime(approval.created_at)}` : ''}
-                      </div>
-                      {approvalSummaryText(approval) ? (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {approvalSummaryText(approval)}
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={() => decideApproval(approval.id, 'approve')}>
-                        <CheckCircle2 className="h-4 w-4" />
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => decideApproval(approval.id, 'reject')}
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
+                  <ApprovalRow key={approval.id} approval={approval} onDecide={decideApproval} />
                 ))
               )}
             </div>
@@ -724,30 +826,9 @@ export default function PulseDashboard() {
                   No sessions yet — start one from an inbox item.
                 </div>
               ) : (
-                sessions.slice(0, 8).map((session) => (
-                  <Link
-                    key={session.id}
-                    to={`/pulse/sessions/${session.id}`}
-                    className="flex items-center justify-between gap-3 p-4 hover:bg-muted/40"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">{session.title}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {session.session_type}
-                        {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
-                      </div>
-                      {session.status === 'failed' && session.error_message ? (
-                        <div className="mt-1 truncate text-xs text-red-600">
-                          {session.error_message}
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusPill value={session.status} />
-                      <Play className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </Link>
-                ))
+                sessions
+                  .slice(0, 8)
+                  .map((session) => <SessionRow key={session.id} session={session} />)
               )}
             </div>
           </section>
@@ -806,6 +887,54 @@ export default function PulseDashboard() {
               <PulseRepoManager onChanged={load} />
             </div>
           ) : null}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet
+        open={Boolean(drilldown)}
+        onOpenChange={(open) => {
+          if (!open) setDrilldown(null);
+        }}
+      >
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              {drilldownConfig?.title}
+              {!drilldownLoading ? <Badge variant="secondary">{drilldownRows.length}</Badge> : null}
+            </SheetTitle>
+            <SheetDescription>{drilldownConfig?.description}</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            {drilldownLoading ? (
+              <div className="space-y-3">
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <Skeleton key={row} className="h-16 w-full" />
+                ))}
+              </div>
+            ) : drilldownRows.length === 0 ? (
+              <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
+                {drilldownConfig?.empty || 'No items in this view right now.'}
+              </div>
+            ) : (
+              <div className="divide-y rounded-lg border">
+                {drilldownConfig?.kind === 'inbox' &&
+                  drilldownRows.map((item) => (
+                    <InboxItemRow
+                      key={item.id}
+                      item={item}
+                      startingItem={startingItem}
+                      onStart={startFromInbox}
+                    />
+                  ))}
+                {drilldownConfig?.kind === 'approval' &&
+                  drilldownRows.map((approval) => (
+                    <ApprovalRow key={approval.id} approval={approval} onDecide={decideApproval} />
+                  ))}
+                {drilldownConfig?.kind === 'session' &&
+                  drilldownRows.map((session) => <SessionRow key={session.id} session={session} />)}
+              </div>
+            )}
+          </div>
         </SheetContent>
       </Sheet>
     </div>
