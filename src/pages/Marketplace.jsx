@@ -487,7 +487,7 @@ export default function Marketplace() {
       };
 
       navigate(appRoutes.flowEdit(flow.id), {
-        state: { flowData: flowSummary, pageMode: 'edit' },
+        state: { flowData: flowSummary, pageMode: 'edit', from: 'marketplace' },
       });
     },
     [navigate, openPrecheckGate]
@@ -561,7 +561,7 @@ export default function Marketplace() {
       }
 
       navigate(appRoutes.flowEdit(nextId), {
-        state: { flowOpenIntent: 'edit' },
+        state: { flowOpenIntent: 'edit', from: 'marketplace' },
       });
     } catch (submitError) {
       setForkError(resolveForkApiMessage(submitError, t));

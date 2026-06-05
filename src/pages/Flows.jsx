@@ -1,6 +1,8 @@
 ﻿import { useTranslation } from 'react-i18next';
 
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { FlowPublishDialog } from '@/components/flow-builder/comp/FlowPublishDialog';
+import { FlowUnpublishDialog } from '@/components/flow-builder/comp/FlowUnpublishDialog';
 import { FlowsListView } from '@/components/flow-builder/comp/FlowsListView';
 import { useFlowsPage } from '@/components/flow-builder/hooks';
 
@@ -30,6 +32,15 @@ function Flows() {
     deletingFlowId,
     handleConfirmDeleteFlow,
     handleDeleteDialogOpenChange,
+    flowPendingPublish,
+    flowPendingUnpublish,
+    publishingFlowId,
+    handlePublishFlow,
+    handleConfirmPublishFlow,
+    handlePublishDialogOpenChange,
+    handleUnpublishFlow,
+    handleConfirmUnpublishFlow,
+    handleUnpublishDialogOpenChange,
   } = useFlowsPage();
 
   return (
@@ -54,6 +65,8 @@ function Flows() {
         onEditFlow={handleEditFlow}
         onForkFlow={handleForkFlow}
         onDeleteFlow={handleDeleteFlow}
+        onPublishFlow={handlePublishFlow}
+        onUnpublishFlow={handleUnpublishFlow}
       />
 
       <ConfirmDialog
@@ -66,6 +79,35 @@ function Flows() {
         description={t('deleteDialog.description')}
         confirmText={t('deleteDialog.confirm')}
         loading={Boolean(deletingFlowId)}
+      />
+
+      <FlowPublishDialog
+        open={Boolean(flowPendingPublish)}
+        onOpenChange={handlePublishDialogOpenChange}
+        flowName={flowPendingPublish?.name}
+        busy={Boolean(publishingFlowId)}
+        versionLabel={flowPendingPublish?.latest_version}
+        onConfirm={async () => {
+          try {
+            await handleConfirmPublishFlow(flowPendingPublish?.latest_version);
+          } catch {
+            // keep dialog open on error
+          }
+        }}
+      />
+
+      <FlowUnpublishDialog
+        open={Boolean(flowPendingUnpublish)}
+        onOpenChange={handleUnpublishDialogOpenChange}
+        flowName={flowPendingUnpublish?.name}
+        busy={Boolean(publishingFlowId)}
+        onConfirm={async () => {
+          try {
+            await handleConfirmUnpublishFlow();
+          } catch {
+            // keep dialog open on error
+          }
+        }}
       />
     </>
   );

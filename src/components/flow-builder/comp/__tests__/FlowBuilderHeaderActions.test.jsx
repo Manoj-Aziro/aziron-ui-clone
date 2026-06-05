@@ -305,7 +305,7 @@ describe('FlowBuilderHeaderActions', () => {
       fireEvent.click(screen.getByTestId('btn-publish'));
     });
 
-    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_id: 'ver-1' });
+    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: 'ver-1' });
     expect(toast.success).toHaveBeenCalledWith('Flow published successfully.');
   });
 
@@ -319,7 +319,7 @@ describe('FlowBuilderHeaderActions', () => {
     });
 
     // normalizeVersionId strips leading 'v' → '3'
-    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_id: '3' });
+    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: '3' });
   });
 
   it('publish: throws and shows error when flowId is missing', async () => {

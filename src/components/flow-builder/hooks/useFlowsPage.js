@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import { useAgentSidebar } from '@/components/app-layout';
 import { normalizeFlowsListResponse } from '@/components/flow-builder/normalizers';
-import { deleteFlow, getFlows } from '@/services/apiService';
+import { deleteFlow, getFlows, publishFlow, unpublishFlow } from '@/services/apiService';
 import { useFlowListFilters } from './useFlowListFilters';
 
 /**
@@ -25,6 +25,9 @@ export function useFlowsPage() {
   const [error, setError] = useState(null);
   const [flowPendingDelete, setFlowPendingDelete] = useState(null);
   const [deletingFlowId, setDeletingFlowId] = useState(null);
+  const [flowPendingPublish, setFlowPendingPublish] = useState(null);
+  const [flowPendingUnpublish, setFlowPendingUnpublish] = useState(null);
+  const [publishingFlowId, setPublishingFlowId] = useState(null);
 
   // ── Data fetch ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -87,7 +90,7 @@ export function useFlowsPage() {
           }
         : null;
 
-      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary } });
+      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary, from: 'flows' } });
     },
     [navigate]
   );
@@ -105,7 +108,9 @@ export function useFlowsPage() {
           }
         : null;
 
-      navigate(`/flows/${flow.id}`, { state: { flowData: flowSummary, pageMode: 'edit' } });
+      navigate(`/flows/${flow.id}`, {
+        state: { flowData: flowSummary, pageMode: 'edit', from: 'flows' },
+      });
     },
     [navigate]
   );
@@ -134,8 +139,7 @@ export function useFlowsPage() {
       setFlowPendingDelete(null);
       toast.success(t('deleteDialog.success', { name: deletingName }));
     } catch (deleteError) {
-      const message =
-        deleteError instanceof Error ? deleteError.message : t('deleteDialog.error');
+      const message = deleteError instanceof Error ? deleteError.message : t('deleteDialog.error');
       toast.error(message);
     } finally {
       setDeletingFlowId(null);
@@ -149,6 +153,88 @@ export function useFlowsPage() {
       }
     },
     [deletingFlowId]
+  );
+
+  // ── Publish state machine ─────────────────────────────────────────────────
+  const handlePublishFlow = useCallback((flow) => {
+    console.log('flow', flow);
+    setFlowPendingPublish(flow);
+  }, []);
+
+  const handleConfirmPublishFlow = useCallback(
+    async (flow_version) => {
+      if (!flowPendingPublish?.id || publishingFlowId) return;
+
+      const flowId = flowPendingPublish.id;
+      const flowName = flowPendingPublish.name || t('publishDialog.defaultName');
+      setPublishingFlowId(flowId);
+
+      try {
+        await publishFlow(flowId, {
+          version_number: flow_version,
+        });
+        setFlows((prev) =>
+          prev.map((f) => (String(f.id) === String(flowId) ? { ...f, visibility: 'public' } : f))
+        );
+        setFlowPendingPublish(null);
+        toast.success(t('publishDialog.success', { name: flowName }));
+      } catch (publishError) {
+        const message =
+          publishError instanceof Error ? publishError.message : t('publishDialog.error');
+        toast.error(message);
+        throw publishError;
+      } finally {
+        setPublishingFlowId(null);
+      }
+    },
+    [flowPendingPublish, publishingFlowId, t]
+  );
+
+  const handlePublishDialogOpenChange = useCallback(
+    (open) => {
+      if (!open && !publishingFlowId) {
+        setFlowPendingPublish(null);
+      }
+    },
+    [publishingFlowId]
+  );
+
+  // ── Unpublish state machine ───────────────────────────────────────────────
+  const handleUnpublishFlow = useCallback((flow) => {
+    setFlowPendingUnpublish(flow);
+  }, []);
+
+  const handleConfirmUnpublishFlow = useCallback(async () => {
+    if (!flowPendingUnpublish?.id || publishingFlowId) return;
+
+    const flowId = flowPendingUnpublish.id;
+    const flowName = flowPendingUnpublish.name || t('unpublishDialog.defaultName');
+    setPublishingFlowId(flowId);
+
+    try {
+      await unpublishFlow(flowId);
+      setFlows((prev) =>
+        prev.map((f) => (String(f.id) === String(flowId) ? { ...f, visibility: 'private' } : f))
+      );
+      setFlowPendingUnpublish(null);
+      toast.success(t('unpublishDialog.success', { name: flowName }));
+    } catch (unpublishError) {
+      const message =
+        unpublishError instanceof Error ? unpublishError.message : t('unpublishDialog.error');
+      toast.error(message);
+      throw unpublishError;
+    } finally {
+      setPublishingFlowId(null);
+    }
+  }, [flowPendingUnpublish, publishingFlowId, t]);
+
+  const handleUnpublishDialogOpenChange = useCallback(
+    (open) => {
+      if (!open && !publishingFlowId) {
+        setFlowPendingUnpublish(null);
+      }
+    },
+    [publishingFlowId]
   );
 
   // ── Filtering ─────────────────────────────────────────────────────────────
@@ -170,6 +256,16 @@ export function useFlowsPage() {
     handleDeleteFlow,
     handleConfirmDeleteFlow,
     handleDeleteDialogOpenChange,
+    // publish
+    flowPendingPublish,
+    flowPendingUnpublish,
+    publishingFlowId,
+    handlePublishFlow,
+    handleConfirmPublishFlow,
+    handlePublishDialogOpenChange,
+    handleUnpublishFlow,
+    handleConfirmUnpublishFlow,
+    handleUnpublishDialogOpenChange,
     // filter state (spread-friendly)
     ...filterState,
   };

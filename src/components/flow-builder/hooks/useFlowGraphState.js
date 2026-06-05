@@ -41,6 +41,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   // ── Versioning ───────────────────────────────────────────────────────────
   const [selectedVersion, setSelectedVersion] = useState(null);
   const [flowVisibility, setFlowVisibility] = useState('private');
+  const [flowReadOnly, setFlowReadOnly] = useState(false);
 
   // ── Flow metadata ────────────────────────────────────────────────────────
   const [flowMetadata, setFlowMetadata] = useState({
@@ -140,6 +141,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
         setEdges(newEdges);
         setFlowMetadata(newMeta);
         setFlowVisibility(newVisibility);
+        setFlowReadOnly(Boolean(flowData.read_only));
         setHasUnsavedChanges(false);
 
         // Store baseline after state updates settle
@@ -213,6 +215,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   useEffect(() => {
     if (!flowId) {
       setFlowVisibility('private');
+      setFlowReadOnly(false);
     }
   }, [flowId]);
 
@@ -243,6 +246,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     selectedVersion,
     setSelectedVersion,
     flowVisibility,
+    flowReadOnly,
     // Refs
     loadedFlowRawRef,
     hasAppliedInitialFitRef,

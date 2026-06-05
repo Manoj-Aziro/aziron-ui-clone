@@ -29,6 +29,7 @@ const STATUS_BADGE = {
   idle: { label: 'Idle', text: 'var(--muted-foreground)', dot: 'var(--muted-foreground)' },
   running: { label: 'Running', text: 'var(--primary)', dot: 'var(--primary)' },
   completed: { label: 'Completed', text: 'rgb(16 185 129)', dot: 'rgb(16 185 129)' },
+  success: { label: 'Completed', text: 'rgb(16 185 129)', dot: 'rgb(16 185 129)' },
   error: { label: 'Error', text: 'rgb(239 68 68)', dot: 'rgb(239 68 68)' },
   draft: { label: 'Draft', text: 'rgb(245 158 11)', dot: 'rgb(245 158 11)' },
 };
@@ -88,6 +89,7 @@ function TopBar({
   const hasFlowOwner = flow?.user_id !== null && flow?.user_id !== undefined;
   const isOwnedByCurrentUser =
     !hasFlowOwner || (Boolean(currentUserId) && String(currentUserId) === String(flow.user_id));
+  const isReadOnly = Boolean(flow?.read_only);
   const canFork = hasFlowOwner && !isOwnedByCurrentUser && Boolean(onForkFlow);
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
@@ -431,6 +433,7 @@ function TopBar({
                 </PopoverTrigger>
                 <MoreOptionsMenu
                   canFork={canFork}
+                  canDelete={!isReadOnly && Boolean(onDeleteFlow)}
                   onFork={() => {
                     setMenuOpen(false);
                     setForkOpen(true);
@@ -471,7 +474,7 @@ function TopBar({
                     </Button>
                   )}
 
-                  {pageMode === 'view' && allowEditMode && (
+                  {pageMode === 'view' && allowEditMode && !isReadOnly && (
                     <Button
                       variant="ghost"
                       disabled={!isOwnedByCurrentUser}
@@ -495,38 +498,40 @@ function TopBar({
                     </Button>
                   )}
 
-                  {isPublished ? (
-                    <Button
-                      disabled={!isOwnedByCurrentUser}
-                      title={
-                        isOwnedByCurrentUser
-                          ? undefined
-                          : 'You can only change publish status for flows that you own.'
-                      }
-                      onClick={() => setUnpublishOpen(true)}
-                      onMouseEnter={closeAllPopovers}
-                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
-                    >
-                      {' '}
-                      <Globe size={13} className="text-muted-foreground" /> Published{' '}
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      disabled={!isOwnedByCurrentUser}
-                      title={
-                        isOwnedByCurrentUser
-                          ? undefined
-                          : 'You can only publish flows that you own.'
-                      }
-                      onClick={() => setPublishOpen(true)}
-                      onMouseEnter={closeAllPopovers}
-                      className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
-                    >
-                      {' '}
-                      <Globe size={10} className="text-muted-foreground" /> Publish{' '}
-                    </Button>
-                  )}
+                  {isPublished
+                    ? !isReadOnly && (
+                        <Button
+                          disabled={!isOwnedByCurrentUser}
+                          title={
+                            isOwnedByCurrentUser
+                              ? undefined
+                              : 'You can only change publish status for flows that you own.'
+                          }
+                          onClick={() => setUnpublishOpen(true)}
+                          onMouseEnter={closeAllPopovers}
+                          className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
+                        >
+                          {' '}
+                          <Globe size={13} className="text-muted-foreground" /> Published{' '}
+                        </Button>
+                      )
+                    : !isReadOnly && (
+                        <Button
+                          type="button"
+                          disabled={!isOwnedByCurrentUser}
+                          title={
+                            isOwnedByCurrentUser
+                              ? undefined
+                              : 'You can only publish flows that you own.'
+                          }
+                          onClick={() => setPublishOpen(true)}
+                          onMouseEnter={closeAllPopovers}
+                          className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
+                        >
+                          {' '}
+                          <Globe size={10} className="text-muted-foreground" /> Publish{' '}
+                        </Button>
+                      )}
                 </>
               )}
             </div>
