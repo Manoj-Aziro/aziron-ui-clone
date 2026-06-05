@@ -63,7 +63,7 @@ const isFlowCompleteMessage = (message, content) =>
 function FlowCompleteMessage() {
   return (
     <div
-      className="hidden flex min-w-0 items-center gap-2 text-sm text-foreground/90"
+      className="flex min-w-0 items-center gap-2 text-sm text-foreground/90"
       role="status"
       aria-label={FLOW_COMPLETE_TEXT}
     >
