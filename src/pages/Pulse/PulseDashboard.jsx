@@ -217,7 +217,9 @@ export default function PulseDashboard() {
   }, []);
 
   const metrics = useMemo(() => {
-    const pendingApprovals = dashboard.pending_approvals || 0;
+    // Reconcile the (sometimes stale) backend aggregate with the live approvals list so the
+    // hero tile never under-reports work that is visibly waiting in the panel.
+    const pendingApprovals = Math.max(dashboard.pending_approvals || 0, approvals.length);
     const oldestApproval = approvals.reduce((oldest, approval) => {
       const time = approval.created_at ? new Date(approval.created_at).getTime() : null;
       if (!time) return oldest;
