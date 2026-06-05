@@ -85,7 +85,7 @@ export function FlowBuilderHeaderActions({
     }
 
     try {
-      await publishFlow(flowId, { version_id: versionId });
+      await publishFlow(flowId, { version_number: versionId });
       setFlowVisibility('public');
       toast.success('Flow published successfully.');
     } catch (error) {

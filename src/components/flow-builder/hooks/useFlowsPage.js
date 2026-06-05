@@ -169,7 +169,7 @@ export function useFlowsPage() {
 
       try {
         await publishFlow(flowId, {
-          version_id: flow_version,
+          version_number: flow_version,
         });
         setFlows((prev) =>
           prev.map((f) => (String(f.id) === String(flowId) ? { ...f, visibility: 'public' } : f))
