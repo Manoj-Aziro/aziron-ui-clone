@@ -6,7 +6,7 @@ import {
 import { buildSubmittedViewFromMy, getSelfDetailsFromPrefill } from './apiAdapters';
 import SubmittedEnrollmentView from './SubmittedEnrollmentView';
 
-export default function SubmittedEnrollmentFetcher() {
+export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
   const { data: policyData } = useActivePolicyDetails();
   const { data: prefillData } = useEnrollmentPrefill();
   const { data: myPayload, isLoading, isError, error } = useMyEnrollment();
@@ -41,5 +41,5 @@ export default function SubmittedEnrollmentFetcher() {
     prefillData,
   });
 
-  return <SubmittedEnrollmentView submission={submission} />;
+  return <SubmittedEnrollmentView submission={submission} policyAgentId={policyAgentId} />;
 }
