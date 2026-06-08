@@ -40,6 +40,7 @@ import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
 import { useSelector } from 'react-redux';
 import { useAppDispatch } from '@/hooks/useRedux';
+import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
 import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
@@ -92,6 +93,16 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
+const getFlowVariableValue = (variable) =>
+  variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+
+const hasMissingRequiredFlowVariables = (variables) =>
+  (Array.isArray(variables) ? variables : []).some((variable) => {
+    if (!variable?.required) return false;
+    const value = getFlowVariableValue(variable);
+    return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+  });
+
 // Helper function to extract reasoning from thinking event content
 function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
@@ -124,203 +135,435 @@ function extractReasoning(content) {
   return content;
 }
 
-// Helper function to group important streaming events by user message and event type
-// Group events by their association with a user message and event type
-function groupImportantEvents(messages) {
-  const result = [];
+const isStreamAgentEvent = (msg) => msg.sender === 'agent' && msg.model === 'stream-event';
+
+const getImportantEventType = (msg) => {
+  if (!isStreamAgentEvent(msg)) {
+    return VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+  }
+
+  const eventType = msg.metadata?.eventType;
+  if (eventType === 'thinking' || eventType === 'agent_thinking') {
+    return VITAL_EVENTS_GROUPS.REASONING;
+  }
+  if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+    return VITAL_EVENTS_GROUPS.TOOL_CALL;
+  }
+  return VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+};
+
+const addEventToMessageGroup = ({ eventGroupsByMessage, messageIndex, eventType, msg }) => {
+  if (!eventGroupsByMessage[messageIndex]) {
+    eventGroupsByMessage[messageIndex] = {};
+  }
+  if (!eventGroupsByMessage[messageIndex][eventType]) {
+    eventGroupsByMessage[messageIndex][eventType] = [];
+  }
+  eventGroupsByMessage[messageIndex][eventType].push(msg);
+};
+
+const collectImportantEventGroups = (messages) => {
+  const visibleMessages = [];
+  const eventGroupsByMessage = {};
   let currentUserMessageIndex = -1;
-  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
 
-  for (let i = 0; i < messages.length; i++) {
+  for (let i = 0; i < messages.length; i += 1) {
     const msg = messages[i];
-
     if (msg.sender === 'user') {
       currentUserMessageIndex = i;
-      result.push({ ...msg, originalIndex: i });
+      visibleMessages.push({ ...msg, originalIndex: i });
       continue;
     }
 
-    const isThinkingEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
-
-    const isToolExecutionEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'tool_execution_start' ||
-        msg.metadata?.eventType === 'tool_execution_complete');
-
-    let eventType;
-    if (isThinkingEvent) {
-      eventType = VITAL_EVENTS_GROUPS.REASONING;
-    } else if (isToolExecutionEvent) {
-      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
-    } else {
-      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
-    }
-
+    const eventType = getImportantEventType(msg);
     if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
-      result.push(msg);
+      visibleMessages.push(msg);
       continue;
     }
 
-    if (!eventGroupsByMessage[currentUserMessageIndex]) {
-      eventGroupsByMessage[currentUserMessageIndex] = {};
-    }
-    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
-      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
-    }
-    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
+    addEventToMessageGroup({ eventGroupsByMessage, messageIndex: currentUserMessageIndex, eventType, msg });
   }
 
-  const finalResult = [];
-  for (let i = 0; i < result.length; i++) {
-    const currentMsg = result[i];
+  return { visibleMessages, eventGroupsByMessage };
+};
+
+const buildReasoningGroup = ({ messageIndex, thinkingEvents }) => ({
+  type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+  eventType: VITAL_EVENTS_GROUPS.REASONING,
+  id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
+  eventGroupSteps: thinkingEvents.map((step) => ({
+    id: step.id,
+    content: extractReasoning(step.data),
+    timestamp: step.metadata?.timestamp,
+  })),
+});
+
+const pushCurrentToolGroup = ({ groupedByToolName, currentGroup }) => {
+  if (currentGroup) {
+    groupedByToolName.push(currentGroup);
+  }
+};
+
+const groupToolEventsByName = (toolEvents) => {
+  const groupedByToolName = [];
+  let currentGroup = null;
+
+  for (const step of toolEvents) {
+    const eventType = step.metadata?.eventType;
+    const toolName = step.metadata?.tool_name || 'tool';
+    const isToolBoundary =
+      eventType === 'tool_execution_start' || eventType === 'tool_execution_complete';
+
+    if (!isToolBoundary) {
+      pushCurrentToolGroup({ groupedByToolName, currentGroup });
+      currentGroup = null;
+      continue;
+    }
+
+    if (currentGroup && currentGroup.toolName === toolName) {
+      currentGroup.steps.push(step);
+    } else {
+      pushCurrentToolGroup({ groupedByToolName, currentGroup });
+      currentGroup = { toolName, steps: [step] };
+    }
+  }
+
+  pushCurrentToolGroup({ groupedByToolName, currentGroup });
+  return groupedByToolName;
+};
+
+const normalizeToolStepData = (step) => {
+  let contentToParse = step.data;
+  if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+    const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch?.[1]) {
+      contentToParse = jsonMatch[1].trim();
+    }
+  }
+  return JSON.parse(contentToParse);
+};
+
+const buildCompletedToolContent = (completeEvents) => {
+  const combinedData = [];
+  const allContents = [];
+  let hasNonJsonContent = false;
+
+  for (const step of completeEvents) {
+    allContents.push(typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? ''));
+    try {
+      combinedData.push(normalizeToolStepData(step));
+    } catch {
+      hasNonJsonContent = true;
+    }
+  }
+
+  if (hasNonJsonContent) {
+    return allContents.join('\n\n---\n\n');
+  }
+
+  const formattedJson = JSON.stringify(combinedData.length === 1 ? combinedData[0] : combinedData, null, 2);
+  return `\`\`\`json\n${formattedJson}\n\`\`\``;
+};
+
+const buildToolGroupStep = (group) => {
+  const startEvents = group.steps.filter((step) => step.metadata?.eventType === 'tool_execution_start');
+  const completeEvents = group.steps.filter(
+    (step) => step.metadata?.eventType === 'tool_execution_complete'
+  );
+
+  if (completeEvents.length > 0) {
+    return {
+      id: completeEvents[0].id,
+      title: `${group.toolName} executed`,
+      content: buildCompletedToolContent(completeEvents),
+      eventType: 'tool_execution_complete',
+      timestamp: completeEvents[0].metadata?.timestamp,
+    };
+  }
+
+  if (startEvents.length === 0) {
+    return null;
+  }
+
+  return {
+    id: startEvents[0].id,
+    title: group.toolName,
+    content: undefined,
+    eventType: 'tool_execution_start',
+    timestamp: startEvents[0].metadata?.timestamp,
+  };
+};
+
+const buildToolCallGroup = ({ messageIndex, toolEvents }) => {
+  const eventGroupSteps = groupToolEventsByName(toolEvents).map(buildToolGroupStep).filter(Boolean);
+  if (eventGroupSteps.length === 0) {
+    return null;
+  }
+
+  return {
+    type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+    eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+    id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
+    eventGroupSteps,
+  };
+};
+
+const appendGroupedEventsForUserMessage = ({ finalResult, messageIndex, eventGroups }) => {
+  const thinkingEvents = eventGroups?.[VITAL_EVENTS_GROUPS.REASONING];
+  if (thinkingEvents) {
+    finalResult.push(buildReasoningGroup({ messageIndex, thinkingEvents }));
+  }
+
+  const toolEvents = eventGroups?.[VITAL_EVENTS_GROUPS.TOOL_CALL];
+  const toolCallGroup = toolEvents ? buildToolCallGroup({ messageIndex, toolEvents }) : null;
+  if (toolCallGroup) {
+    finalResult.push(toolCallGroup);
+  }
+};
+
+function groupImportantEvents(messages) {
+  const { visibleMessages, eventGroupsByMessage } = collectImportantEventGroups(messages);
+
+  return visibleMessages.flatMap((currentMsg) => {
     const { originalIndex, ...msgWithoutIndex } = currentMsg;
-    const messageIndex = originalIndex;
-
-    finalResult.push(msgWithoutIndex);
-
-    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
-        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
-        finalResult.push({
-          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-          eventType: VITAL_EVENTS_GROUPS.REASONING,
-          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
-          eventGroupSteps: thinkingEvents.map((step) => ({
-            id: step.id,
-            content: extractReasoning(step.data),
-            timestamp: step.metadata?.timestamp,
-          })),
-        });
-      }
-
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
-        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-
-        const groupedByToolName = [];
-        let currentGroup = null;
-
-        toolEvents.forEach((step) => {
-          const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name || 'tool';
-
-          if (eventType === 'tool_execution_start') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (eventType === 'tool_execution_complete') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (currentGroup) {
-            groupedByToolName.push(currentGroup);
-            currentGroup = null;
-          }
-        });
-
-        if (currentGroup) {
-          groupedByToolName.push(currentGroup);
-        }
-
-        const allToolSteps = [];
-
-        groupedByToolName.forEach((group) => {
-          const startEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_start'
-          );
-          const completeEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_complete'
-          );
-
-          if (completeEvents.length > 0) {
-            const combinedData = [];
-            let hasNonJsonContent = false;
-            const allContents = [];
-
-            completeEvents.forEach((step) => {
-              allContents.push(
-                typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
-              );
-
-              try {
-                let contentToParse = step.data;
-                if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                  const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                  if (jsonMatch && jsonMatch[1]) {
-                    contentToParse = jsonMatch[1].trim();
-                  }
-                }
-
-                const parsed = JSON.parse(contentToParse);
-                combinedData.push(parsed);
-              } catch {
-                hasNonJsonContent = true;
-              }
-            });
-
-            let content;
-            if (hasNonJsonContent) {
-              content = allContents.join('\n\n---\n\n');
-            } else {
-              const formattedJson = JSON.stringify(
-                combinedData.length === 1 ? combinedData[0] : combinedData,
-                null,
-                2
-              );
-              content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-            }
-
-            allToolSteps.push({
-              id: completeEvents[0].id,
-              title: `${group.toolName} executed`,
-              content,
-              eventType: 'tool_execution_complete',
-              timestamp: completeEvents[0].metadata?.timestamp,
-            });
-          } else if (startEvents.length > 0) {
-            allToolSteps.push({
-              id: startEvents[0].id,
-              title: group.toolName,
-              content: undefined,
-              eventType: 'tool_execution_start',
-              timestamp: startEvents[0].metadata?.timestamp,
-            });
-          }
-        });
-
-        if (allToolSteps.length > 0) {
-          finalResult.push({
-            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
-            eventGroupSteps: allToolSteps,
-          });
-        }
-      }
+    if (currentMsg.sender !== 'user') {
+      return [msgWithoutIndex];
     }
+
+    const groupedMessages = [msgWithoutIndex];
+    appendGroupedEventsForUserMessage({
+      finalResult: groupedMessages,
+      messageIndex: originalIndex,
+      eventGroups: eventGroupsByMessage[originalIndex],
+    });
+    return groupedMessages;
+  });
+}
+
+const selectSendMessageThunk = (agent) => (agent?.isFlow ? sendFlowMessage : sendAgentMessage);
+
+const buildFlowMessageExtras = ({ agent, resolvedFlowContext, resolvedFlowVariables }) =>
+  agent?.isFlow
+    ? {
+        selectedNode: resolvedFlowContext?.selectedNode || null,
+        flowVariables: resolvedFlowVariables,
+      }
+    : {};
+
+const dispatchConversationMessage = ({
+  activeRequestRef,
+  agent,
+  allVaults,
+  conversationId,
+  dispatch,
+  fileAttachments,
+  fileMetadataIds,
+  message,
+  resolvedFlowContext,
+  resolvedFlowVariables,
+}) => {
+  const request = dispatch(
+    selectSendMessageThunk(agent)({
+      agentId: agent.id,
+      message,
+      agent,
+      conversationId,
+      vaultKeys: allVaults.map((vault) => vault.key),
+      ...(fileAttachments && { fileAttachments }),
+      ...(fileMetadataIds && { fileMetadataIds }),
+      ...buildFlowMessageExtras({ agent, resolvedFlowContext, resolvedFlowVariables }),
+    })
+  );
+  activeRequestRef.current = request;
+};
+
+const getUploadedFileSendBlocker = (uploadedFiles) => {
+  if (uploadedFiles.some((file) => file.status === 'uploading')) {
+    return 'Please wait for all files to finish uploading';
+  }
+  if (uploadedFiles.some((file) => file.status === 'error')) {
+    return 'Cannot send message: one or more files failed to upload. Please remove failed files and try again.';
+  }
+  return null;
+};
+
+const getUploadedFileMetadataIds = (uploadedFiles) =>
+  uploadedFiles.map((file) => file.fileMetadataId).filter(Boolean);
+
+const verifyUploadedFilesReady = async ({ activeConversationAgent, dispatch, fileMetadataIds }) => {
+  const statusResult = await dispatch(
+    checkFilesStatus({
+      agentId: activeConversationAgent.id,
+      fileMetadataIds,
+      agent: activeConversationAgent,
+    })
+  ).unwrap();
+
+  return statusResult.statusResults.every(
+    (statusResultItem) =>
+      statusResultItem.status === 'completed' || statusResultItem.status === 'uploaded'
+  );
+};
+
+const sendUploadedFileMessage = async ({
+  actions,
+  activeConversationAgent,
+  activeRequestRef,
+  allVaults,
+  conversationId,
+  dispatch,
+  resolvedFlowContext,
+  resolvedFlowVariables,
+  setUploadError,
+  trimmed,
+  uploadedFiles,
+}) => {
+  const fileMetadataIds = getUploadedFileMetadataIds(uploadedFiles);
+  if (fileMetadataIds.length === 0) {
+    toast.error('File metadata missing. Please try re-uploading the files.');
+    return false;
   }
 
-  return finalResult;
-}
+  const allCompleted = await verifyUploadedFilesReady({
+    activeConversationAgent,
+    dispatch,
+    fileMetadataIds,
+  });
+  if (!allCompleted) {
+    toast.error('Files are still processing. Please wait.');
+    return false;
+  }
+
+  const conversionResult = await dispatch(
+    convertFilesToBase64({ agentId: activeConversationAgent.id, fileMetadataIds })
+  ).unwrap();
+
+  actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+  dispatchConversationMessage({
+    activeRequestRef,
+    agent: activeConversationAgent,
+    allVaults,
+    conversationId,
+    dispatch,
+    fileAttachments: conversionResult.convertedFiles,
+    fileMetadataIds,
+    message: trimmed,
+    resolvedFlowContext,
+    resolvedFlowVariables,
+  });
+  actions.clearUploadedFiles({
+    agentId: activeConversationAgent.id,
+    preserveRegistry: true,
+  });
+  setUploadError(null);
+  return true;
+};
+
+const sendPlainTextMessage = ({
+  actions,
+  activeConversationAgent,
+  activeRequestRef,
+  allVaults,
+  conversationId,
+  dispatch,
+  resolvedFlowContext,
+  resolvedFlowVariables,
+  trimmed,
+}) => {
+  actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+  dispatchConversationMessage({
+    activeRequestRef,
+    agent: activeConversationAgent,
+    allVaults,
+    conversationId,
+    dispatch,
+    message: trimmed,
+    resolvedFlowContext,
+    resolvedFlowVariables,
+  });
+};
+
+const getUploadErrorMessage = (error) => {
+  if (typeof error === 'string') {
+    return error;
+  }
+  return error?.message || error?.error || 'File upload failed';
+};
+
+const showUploadResult = ({ setUploadError, uploadResult }) => {
+  const uploadedResultFiles = uploadResult.files || [];
+  const errorFiles = uploadedResultFiles.filter((file) => file.status === 'error');
+  const successFiles = uploadedResultFiles.filter(
+    (file) => file.status === 'uploaded' || file.status === 'completed'
+  );
+
+  if (errorFiles.length > 0 && successFiles.length === 0) {
+    const errorMsg = errorFiles[0]?.error || 'File upload failed';
+    setUploadError(errorMsg);
+    toast.error(`Upload failed: ${errorMsg}`);
+    return;
+  }
+
+  if (errorFiles.length > 0) {
+    toast.warning(`${successFiles.length} file(s) uploaded, ${errorFiles.length} failed`);
+    setUploadError(`${errorFiles.length} file(s) failed to upload`);
+    return;
+  }
+
+  setUploadError(null);
+  toast.success(`${successFiles.length} file(s) uploaded successfully`);
+};
+
+const uploadDroppedFiles = async ({ activeConversationAgent, dispatch, setUploadError, validFiles }) => {
+  try {
+    const uploadResult = await dispatch(
+      uploadAgentFiles({
+        agentId: activeConversationAgent.id,
+        files: validFiles.map((fileObj) => fileObj.file),
+        agent: activeConversationAgent,
+      })
+    ).unwrap();
+
+    showUploadResult({ setUploadError, uploadResult });
+  } catch (error) {
+    const errorMsg = getUploadErrorMessage(error);
+    setUploadError(errorMsg);
+    toast.error(`Upload failed: ${errorMsg}`);
+  }
+};
+
+const findPreviousUserMessage = ({ messages, messageId }) => {
+  const messageIndex = messages.findIndex((message) => message.id === messageId);
+  for (let i = messageIndex - 1; i >= 0; i -= 1) {
+    if (messages[i].sender === 'user') {
+      return messages[i];
+    }
+  }
+  return null;
+};
+
+const buildFileFromBase64Attachment = (attachment) => {
+  if (!attachment.data) {
+    return null;
+  }
+
+  const [metadata, payload] = attachment.data.split(',');
+  const mimeString = metadata.split(':')[1].split(';')[0];
+  const byteString = window.atob(payload);
+  const buffer = new ArrayBuffer(byteString.length);
+  const bytes = new Uint8Array(buffer);
+
+  for (let i = 0; i < byteString.length; i += 1) {
+    bytes[i] = byteString.charCodeAt(i);
+  }
+
+  return new File([new Blob([buffer], { type: mimeString })], attachment.name, {
+    type: attachment.type,
+  });
+};
+
+const rebuildFilesFromAttachments = (fileAttachments) =>
+  fileAttachments.map(buildFileFromBase64Attachment).filter(Boolean);
 
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 const MIN_EDITOR_HEIGHT = 50;
@@ -346,6 +589,13 @@ export function AgentChatSidebar({
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
+  const flowBuilderCtx = useFlowBuilderContext();
+  const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedFlowVariables = useMemo(
+    () =>
+      Array.isArray(resolvedFlowContext?.flowVariables) ? resolvedFlowContext.flowVariables : [],
+    [resolvedFlowContext?.flowVariables]
+  );
   const showExecuteTab =
     enableExecuteTab &&
     agent?.isFlow === true &&
@@ -775,53 +1025,13 @@ export function AgentChatSidebar({
       setUploadError(result.errors.join('; '));
     }
 
-    // NEW STRATEGY: Upload valid files immediately
     if (result.validFiles.length > 0) {
-      try {
-        // Extract actual File objects from wrapped file objects
-        const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
-        const uploadResult = await dispatch(
-          uploadAgentFiles({
-            agentId: activeConversationAgent.id,
-            files: filesToUpload,
-            agent: activeConversationAgent,
-          })
-        ).unwrap();
-
-        // Check upload results for errors
-        const uploadedFiles = uploadResult.files || [];
-        const errorFiles = uploadedFiles.filter((f) => f.status === 'error');
-        const successFiles = uploadedFiles.filter(
-          (f) => f.status === 'uploaded' || f.status === 'completed'
-        );
-
-        if (errorFiles.length > 0 && successFiles.length === 0) {
-          // All files failed
-          const errorMsg = errorFiles[0]?.error || 'File upload failed';
-          setUploadError(errorMsg);
-          toast.error(`Upload failed: ${errorMsg}`);
-        } else if (errorFiles.length > 0) {
-          // Some files failed
-          toast.warning(`${successFiles.length} file(s) uploaded, ${errorFiles.length} failed`);
-          setUploadError(`${errorFiles.length} file(s) failed to upload`);
-        } else {
-          // All files succeeded - clear any previous errors
-          setUploadError(null);
-          toast.success(`${successFiles.length} file(s) uploaded successfully`);
-        }
-      } catch (error) {
-        // Extract error message from various possible error structures
-        const errorMsg =
-          typeof error === 'string'
-            ? error
-            : error?.message
-              ? error.message
-              : error?.error
-                ? error.error
-                : 'File upload failed';
-        setUploadError(errorMsg);
-        toast.error(`Upload failed: ${errorMsg}`);
-      }
+      await uploadDroppedFiles({
+        activeConversationAgent,
+        dispatch,
+        setUploadError,
+        validFiles: result.validFiles,
+      });
     }
   };
 
@@ -852,65 +1062,34 @@ export function AgentChatSidebar({
     (message) => {
       if (!activeConversationAgent?.id || !message?.id) return;
 
-      // Find the user message before this agent message
-      const messageIndex = messages.findIndex((m) => m.id === message.id);
-      if (messageIndex > 0) {
-        // Look backwards to find the user message (skip all agent messages)
-        let userMessage = null;
-        for (let i = messageIndex - 1; i >= 0; i--) {
-          if (messages[i].sender === 'user') {
-            userMessage = messages[i];
-            break;
-          }
-        }
-
-        if (userMessage) {
-          const content = userMessage.data || userMessage.content || '';
-          const fileAttachments = userMessage.fileAttachments || [];
-          const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
-
-          // Reconstruct File objects from file attachments if they exist
-          const files = hasFiles
-            ? fileAttachments
-                .map((attachment) => {
-                  // If we have base64 data, convert it back to a File object
-                  if (attachment.data) {
-                    // Convert base64 to blob
-                    const byteString = window.atob(attachment.data.split(',')[1]);
-                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
-                    const ab = new ArrayBuffer(byteString.length);
-                    const ia = new Uint8Array(ab);
-                    for (let i = 0; i < byteString.length; i++) {
-                      ia[i] = byteString.charCodeAt(i);
-                    }
-                    const blob = new Blob([ab], { type: mimeString });
-                    return new File([blob], attachment.name, { type: attachment.type });
-                  }
-                  return null;
-                })
-                .filter(Boolean)
-            : null;
-
-          // Send the previous user message as a new message with files if they existed
-          const sendMessageThunk = activeConversationAgent?.isFlow
-            ? sendFlowMessage
-            : sendAgentMessage;
-          const request = dispatch(
-            sendMessageThunk({
-              agentId: activeConversationAgent.id,
-              message: content,
-              agent: activeConversationAgent,
-              conversationId,
-              vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
-              fileAttachments: hasFiles ? fileAttachments : null,
-            })
-          );
-          activeRequestRef.current = request;
-
-          toast.info('Retrying message...');
-        }
+      const userMessage = findPreviousUserMessage({ messages, messageId: message.id });
+      if (!userMessage) {
+        return;
       }
+
+      const content = userMessage.data || userMessage.content || '';
+      const fileAttachments = userMessage.fileAttachments || [];
+      const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
+      const files = hasFiles ? rebuildFilesFromAttachments(fileAttachments) : null;
+
+      const request = dispatch(
+        selectSendMessageThunk(activeConversationAgent)({
+          agentId: activeConversationAgent.id,
+          message: content,
+          agent: activeConversationAgent,
+          conversationId,
+          vaultKeys: allVaults?.map((v) => v.key) || [],
+          files,
+          fileAttachments: hasFiles ? fileAttachments : null,
+          ...buildFlowMessageExtras({
+            agent: activeConversationAgent,
+            resolvedFlowContext,
+            resolvedFlowVariables,
+          }),
+        })
+      );
+      activeRequestRef.current = request;
+      toast.info('Retrying message...');
     },
     [activeConversationAgent, messages, dispatch, allVaults, conversationId]
   );
@@ -961,30 +1140,16 @@ export function AgentChatSidebar({
 
   const handleSend = async () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
-
-    // Check if there are any uploaded files with metadata IDs
     const hasUploadedFiles = uploadedFiles.length > 0;
-    const anyFileError = uploadedFiles.some((f) => f.status === 'error');
-    const anyFileUploading = uploadedFiles.some((f) => f.status === 'uploading');
 
-    // Validate: cannot send if files are still uploading
-    if (hasUploadedFiles && anyFileUploading) {
-      toast.error('Please wait for all files to finish uploading');
+    const fileBlockerMessage = getUploadedFileSendBlocker(uploadedFiles);
+    if (hasUploadedFiles && fileBlockerMessage) {
+      toast.error(fileBlockerMessage);
       return;
     }
 
-    // Validate: cannot send if files have errors
-    if (hasUploadedFiles && anyFileError) {
-      toast.error(
-        'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
-      );
-      return;
-    }
-
-    // Must have either message or files (or awaiting approval response)
     if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
 
-    // Handle flow execution approval response
     if (awaitingApproval) {
       if (!trimmed) {
         return;
@@ -993,92 +1158,46 @@ export function AgentChatSidebar({
       return;
     }
 
-    // Check file status before sending (verify with API)
+    if (activeConversationAgent?.isFlow && hasMissingRequiredFlowVariables(resolvedFlowVariables)) {
+      toast.error('Enter required flow values before running.');
+      onActiveTabChange?.('values');
+      return;
+    }
+
     if (hasUploadedFiles) {
       try {
-        const fileMetadataIds = uploadedFiles.map((f) => f.fileMetadataId).filter(Boolean);
-
-        if (fileMetadataIds.length === 0) {
-          toast.error('File metadata missing. Please try re-uploading the files.');
-          return;
-        }
-
-        // Verify file status with API
-        const statusResult = await dispatch(
-          checkFilesStatus({
-            agentId: activeConversationAgent.id,
-            fileMetadataIds,
-            agent: activeConversationAgent,
-          })
-        ).unwrap();
-
-        // Accept 'completed' or 'uploaded' — some backends mark files ready as 'uploaded'
-        const allCompleted = statusResult.statusResults.every(
-          (s) => s.status === 'completed' || s.status === 'uploaded'
-        );
-
-        if (!allCompleted) {
-          toast.error('Files are still processing. Please wait.');
-          return;
-        }
-
-        // Convert files to base64 before sending
-        const conversionResult = await dispatch(
-          convertFilesToBase64({ agentId: activeConversationAgent.id, fileMetadataIds })
-        ).unwrap();
-
-        const convertedFileAttachments = conversionResult.convertedFiles;
-
-        // Send message with converted file attachments
-        actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
-        const sendMessageThunk = activeConversationAgent?.isFlow
-          ? sendFlowMessage
-          : sendAgentMessage;
-        const request = dispatch(
-          sendMessageThunk({
-            agentId: activeConversationAgent.id,
-            message: trimmed,
-            agent: activeConversationAgent,
-            conversationId,
-            fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
-            fileMetadataIds, // Still pass IDs for backend
-            vaultKeys: allVaults.map((v) => v.key),
-          })
-        );
-        activeRequestRef.current = request;
-
-        // Clear uploaded files after sending, but preserve registry for abort recovery
-        actions.clearUploadedFiles({
-          agentId: activeConversationAgent.id,
-          preserveRegistry: true,
+        const sent = await sendUploadedFileMessage({
+          actions,
+          activeConversationAgent,
+          activeRequestRef,
+          allVaults,
+          conversationId,
+          dispatch,
+          resolvedFlowContext,
+          resolvedFlowVariables,
+          setUploadError,
+          trimmed,
+          uploadedFiles,
         });
-
-        // Clear any upload errors after successful send
-        setUploadError(null);
+        if (!sent) return;
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;
       }
     } else {
-      // No files - simple text message
-      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
-      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
-      const request = dispatch(
-        sendMessageThunk({
-          agentId: activeConversationAgent.id,
-          message: trimmed,
-          agent: activeConversationAgent,
-          conversationId,
-          vaultKeys: allVaults.map((v) => v.key),
-          ...(activeConversationAgent?.isFlow && {
-            selectedNode: flowContext?.selectedNode || null,
-          }),
-        })
-      );
-      activeRequestRef.current = request;
+      sendPlainTextMessage({
+        actions,
+        activeConversationAgent,
+        activeRequestRef,
+        allVaults,
+        conversationId,
+        dispatch,
+        resolvedFlowContext,
+        resolvedFlowVariables,
+        trimmed,
+      });
     }
 
-    // Fire KB save alongside message dispatch if the toggle is ON
     kbSectionRef.current?.save();
   };
 

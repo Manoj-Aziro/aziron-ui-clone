@@ -40,6 +40,57 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 
+const hasMentionTrigger = (textContent, mentionTriggers) =>
+  Array.isArray(mentionTriggers) &&
+  mentionTriggers.some((trigger) => textContent.includes(trigger));
+
+const buildValidMentionKeys = (mentionData) =>
+  new Set(Array.isArray(mentionData) ? mentionData.map((item) => item.value) : []);
+
+const countValues = (values) => {
+  const counts = new Map();
+  for (const value of values) {
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  return counts;
+};
+
+const extractPendingMentionKeys = (normalizedValue, validMentionKeys) => {
+  if (validMentionKeys.size === 0) {
+    return [];
+  }
+
+  const braceMentions = [...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map(
+    (match) => match[1]
+  );
+  const slashMentions = [...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
+    (match) => match[1]
+  );
+  return [...braceMentions, ...slashMentions].filter((key) => validMentionKeys.has(key));
+};
+
+const countExistingMentionNodes = (root) => {
+  const values = [];
+  for (const paragraph of root.getChildren()) {
+    for (const child of paragraph.getChildren?.() ?? []) {
+      if (typeof child.getValue === 'function') {
+        values.push(child.getValue());
+      }
+    }
+  }
+  return countValues(values);
+};
+
+const hasEnoughExistingMentionNodes = (existingMentionCounts, pendingMentions) => {
+  const pendingMentionCounts = countValues(pendingMentions);
+  for (const [key, count] of pendingMentionCounts.entries()) {
+    if ((existingMentionCounts.get(key) || 0) < count) {
+      return false;
+    }
+  }
+  return true;
+};
+
 /**
  * Custom Mention Component with hover tooltip showing vault value
  */
@@ -229,9 +280,7 @@ function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTriggers = [] }) {
       editorState.read(() => {
         const root = $getRoot();
         const textContent = root.getTextContent();
-        hasTriggerRef.current = Array.isArray(mentionTriggers)
-          ? mentionTriggers.some((trigger) => textContent.includes(trigger))
-          : false;
+        hasTriggerRef.current = hasMentionTrigger(textContent, mentionTriggers);
       });
     });
 
@@ -394,8 +443,25 @@ function CustomValueSyncPlugin({ value, mentionData }) {
         const currentText = root.getTextContent();
         const normalizedValue = value ?? '';
 
+        // Build the valid mention keys set early so we can use it in the skip check below
+        const validMentionKeys = buildValidMentionKeys(mentionData);
+
         if (currentText === normalizedValue) {
-          return;
+          // Even when text matches, pasted /VAR or {{VAR}} tokens may still be
+          // plain text nodes rather than mention nodes.  Check both patterns.
+          const pendingMentions = extractPendingMentionKeys(normalizedValue, validMentionKeys);
+
+          if (pendingMentions.length === 0) return;
+
+          // Count values that are already stored as mention nodes so duplicate
+          // {{KEY}} occurrences are only considered satisfied when each occurrence
+          // is represented by a corresponding mention node.
+          const existingMentionCounts = countExistingMentionNodes(root);
+          // All patterns already have enough mention nodes — nothing to do
+          if (hasEnoughExistingMentionNodes(existingMentionCounts, pendingMentions)) {
+            return;
+          }
+          // Otherwise fall through and re-parse so plain text becomes mention nodes
         }
 
         root.clear();

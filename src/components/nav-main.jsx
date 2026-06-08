@@ -118,10 +118,66 @@ export function NavMain({ items }) {
   const shouldShowCollapsedLabel = (itemKey) =>
     isCollapsed && !isMobile && hoveredItemKey === itemKey && lockedClosedItemKey !== itemKey;
 
+  const setItemOpen = (itemKey, nextOpen) => {
+    setOpenItems((current) => ({ ...current, [itemKey]: nextOpen }));
+  };
+
+  const openItem = (itemKey) => setItemOpen(itemKey, true);
+
+  const openItemAfterCollapsedLabelClose = (itemKey) => {
+    runAfterCollapsedLabelClose(itemKey, () => {
+      sidebar.setOpen?.(true);
+      openItem(itemKey);
+    });
+  };
+
+  const handleParentLinkClick = (event, itemKey, isOpen) => {
+    if (isMobile && !isOpen) {
+      event.preventDefault();
+      openItem(itemKey);
+      return;
+    }
+    openItem(itemKey);
+    handleMobileMenuClick();
+  };
+
+  const handleCollapsedLeafClick = (item) => {
+    const itemKey = item.url || item.title;
+    if (item.external) {
+      handleCollapsedIconClick(itemKey);
+      window.open(item.url, '_blank', 'noopener,noreferrer');
+      handleMobileMenuClick();
+      return;
+    }
+
+    runAfterCollapsedLabelClose(itemKey, () => {
+      navigate(item.url);
+      handleMobileMenuClick();
+    });
+  };
+
+  const renderSubMenuItem = (subItem, itemKey) => {
+    const subIsActive = isPathActive(subItem);
+    const isSubExternal = Boolean(subItem.external);
+    const linkProps = isSubExternal
+      ? { to: subItem.url, target: '_blank', rel: 'noopener noreferrer' }
+      : { to: subItem.url };
+
+    return (
+      <SidebarMenuSubItem key={subItem.title}>
+        <SidebarMenuSubButton asChild isActive={subIsActive}>
+          <Link {...linkProps} onClick={() => handleSubMenuAction(itemKey)}>
+            <span>{subItem.title}</span>
+          </Link>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    );
+  };
+
   const handleSubMenuAction = (parentItemKey) => {
     if (!isMobile) {
       sidebar?.setOpen?.(true);
-      setOpenItems((current) => ({ ...current, [parentItemKey]: true }));
+      openItem(parentItemKey);
     } else {
       handleMobileMenuClick();
     }
@@ -172,9 +228,7 @@ export function NavMain({ items }) {
                     key={item.title}
                     asChild
                     open={isOpen}
-                    onOpenChange={(nextOpen) =>
-                      setOpenItems((current) => ({ ...current, [itemKey]: nextOpen }))
-                    }
+                    onOpenChange={(nextOpen) => setItemOpen(itemKey, nextOpen)}
                     className="group/collapsible"
                   >
                     <SidebarMenuItem>
@@ -185,12 +239,7 @@ export function NavMain({ items }) {
                           isActive={isActive}
                           onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
                           onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
-                          onClick={() => {
-                            runAfterCollapsedLabelClose(itemKey, () => {
-                              sidebar.setOpen?.(true);
-                              setOpenItems((current) => ({ ...current, [itemKey]: true }));
-                            });
-                          }}
+                          onClick={() => openItemAfterCollapsedLabelClose(itemKey)}
                           className={cn(
                             'justify-start border border-transparent transition-all duration-200 ease-out',
                             'hover:border-sidebar-border hover:bg-sidebar',
@@ -220,15 +269,7 @@ export function NavMain({ items }) {
                           <SidebarMenuButton asChild isActive={isActive}>
                             <Link
                               to={item.url}
-                              onClick={(event) => {
-                                if (isMobile && !isOpen) {
-                                  event.preventDefault();
-                                  setOpenItems((current) => ({ ...current, [itemKey]: true }));
-                                  return;
-                                }
-                                setOpenItems((current) => ({ ...current, [itemKey]: true }));
-                                handleMobileMenuClick();
-                              }}
+                              onClick={(event) => handleParentLinkClick(event, itemKey, isOpen)}
                             >
                               {icon}
                               <span>{item.title}</span>
@@ -248,37 +289,7 @@ export function NavMain({ items }) {
                       {showLabels && (
                         <CollapsibleContent>
                           <SidebarMenuSub>
-                            {item.items.map((subItem) => {
-                              const subIsActive = isPathActive(subItem);
-                              const isSubExternal = Boolean(subItem.external);
-                              return (
-                                <SidebarMenuSubItem key={subItem.title}>
-                                  <SidebarMenuSubButton asChild isActive={subIsActive}>
-                                    {isSubExternal ? (
-                                      <Link
-                                        to={subItem.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={() => {
-                                          handleSubMenuAction(itemKey);
-                                        }}
-                                      >
-                                        <span>{subItem.title}</span>
-                                      </Link>
-                                    ) : (
-                                      <Link
-                                        to={subItem.url}
-                                        onClick={() => {
-                                          handleSubMenuAction(itemKey);
-                                        }}
-                                      >
-                                        <span>{subItem.title}</span>
-                                      </Link>
-                                    )}
-                                  </SidebarMenuSubButton>
-                                </SidebarMenuSubItem>
-                              );
-                            })}
+                            {item.items.map((subItem) => renderSubMenuItem(subItem, itemKey))}
                           </SidebarMenuSub>
                         </CollapsibleContent>
                       )}
@@ -296,19 +307,7 @@ export function NavMain({ items }) {
                       aria-label={item.title}
                       onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
                       onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
-                      onClick={() => {
-                        if (isExternal) {
-                          handleCollapsedIconClick(itemKey);
-                          window.open(item.url, '_blank', 'noopener,noreferrer');
-                        } else {
-                          runAfterCollapsedLabelClose(itemKey, () => {
-                            navigate(item.url);
-                            handleMobileMenuClick();
-                          });
-                          return;
-                        }
-                        handleMobileMenuClick();
-                      }}
+                      onClick={() => handleCollapsedLeafClick(item)}
                       className={cn(
                         'justify-start border border-transparent transition-all duration-200 ease-out',
                         'hover:border-sidebar-border hover:bg-sidebar',

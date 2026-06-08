@@ -26,6 +26,27 @@ import { downloadConversation } from '@/utils/conversation-download-util';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
+const selectDiscoveryModel = (previous, sections) => {
+  if (sections.length === 0) return '';
+  const selectionExists = sections.some((section) => section.models.includes(previous));
+  if (selectionExists && previous) return previous;
+  return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
+};
+
+const selectDiscoveryDatabase = (previous, options) => {
+  if (!previous) return '';
+  const stillValid = options.some((option) => option.id === previous);
+  return stillValid ? previous : '';
+};
+
+const selectDiscoveryTool = (previous, categories) => {
+  if (!previous) return '';
+  const selectionExists = categories.some((category) =>
+    category.tools.some((tool) => tool.value === previous)
+  );
+  return selectionExists ? previous : '';
+};
+
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -215,12 +236,7 @@ export default function Dashboard() {
       if (modelsResult.status === 'fulfilled') {
         const sections = normalizeModelSections(modelsResult.value?.data?.data);
         setModelSections(sections);
-        setSelectedModel((previous) => {
-          if (sections.length === 0) return '';
-          const selectionExists = sections.some((section) => section.models.includes(previous));
-          if (selectionExists && previous) return previous;
-          return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
-        });
+        setSelectedModel((previous) => selectDiscoveryModel(previous, sections));
       } else {
         console.error('Failed to load discovery models:', modelsResult.reason);
         setModelSections([]);
@@ -231,10 +247,7 @@ export default function Dashboard() {
       if (databasesResult.status === 'fulfilled') {
         const options = normalizeDatabaseOptions(databasesResult.value?.data?.data);
         setDatabaseOptions(options);
-        setSelectedDatabase((previous) => {
-          if (!previous) return '';
-          return options.some((option) => option.id === previous) ? previous : '';
-        });
+        setSelectedDatabase((previous) => selectDiscoveryDatabase(previous, options));
       } else {
         console.error('Failed to load vector databases:', databasesResult.reason);
         setDatabaseOptions([]);
@@ -245,13 +258,7 @@ export default function Dashboard() {
       if (toolsResult.status === 'fulfilled') {
         const categories = normalizeToolCategories(toolsResult.value?.data?.data);
         setToolCategories(categories);
-        setSelectedTool((previous) => {
-          if (!previous) return '';
-          const selectionExists = categories.some((category) =>
-            category.tools.some((tool) => tool.value === previous)
-          );
-          return selectionExists ? previous : '';
-        });
+        setSelectedTool((previous) => selectDiscoveryTool(previous, categories));
       } else {
         console.error('Failed to load discovery tools:', toolsResult.reason);
         setToolCategories([]);

@@ -918,7 +918,7 @@ export const sendAgentMessage = createAsyncThunk(
       message,
       agent,
       files = null,
-      fileAttachments = null,
+      fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
@@ -926,7 +926,6 @@ export const sendAgentMessage = createAsyncThunk(
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
-      void fileAttachments;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -939,7 +938,6 @@ export const sendAgentMessage = createAsyncThunk(
       const firstFile = files && files.length > 0 ? files[0] : null;
 
       if (isCreateFlowAgent) {
-        void activeRequestId;
         const genResponse = await authFetch(buildGenerateFlowDynamicUrl(), {
           method: 'POST',
           headers: {

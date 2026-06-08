@@ -70,11 +70,76 @@ export function useVoiceRecognition() {
   const speechStartRef = useRef(0);
   const onFinalRef = useRef(null);
 
+  const stopCurrentEchoRecorder = () => {
+    if (
+      vadStateRef.current === 'recording' &&
+      echoMediaRecorderRef.current?.state === 'recording'
+    ) {
+      echoMediaRecorderRef.current.stop();
+    }
+  };
+
+  const transcribeEchoAudio = async (blob) => {
+    const formData = new FormData();
+    formData.append('audio', blob, 'speech.webm');
+    const resp = await apiClient.post(API_ENDPOINTS.VOICE.TRANSCRIBE, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return resp.data?.transcript?.trim() ?? '';
+  };
+
+  const handleEchoRecorderStop = async () => {
+    if (!echoCancelActiveRef.current) return;
+
+    const speechDuration = Date.now() - speechStartRef.current;
+    if (speechDuration < MIN_SPEECH_DURATION_MS) {
+      vadStateRef.current = 'idle';
+      setInterimTranscript('');
+      return;
+    }
+
+    vadStateRef.current = 'processing';
+    setInterimTranscript('…');
+
+    const blob = new Blob(echoAudioChunksRef.current, { type: 'audio/webm' });
+    echoAudioChunksRef.current = [];
+
+    try {
+      const text = await transcribeEchoAudio(blob);
+      if (text && echoCancelActiveRef.current) {
+        setTranscript((prev) => prev + (prev ? ' ' : '') + text);
+        onFinalRef.current?.(text);
+      }
+    } catch (err) {
+      console.warn('[useVoiceRecognition] Whisper transcription failed:', err);
+    }
+
+    if (echoCancelActiveRef.current) {
+      vadStateRef.current = 'idle';
+      setInterimTranscript('');
+    }
+  };
+
+  const startEchoRecorder = (stream) => {
+    if (!echoCancelActiveRef.current || vadStateRef.current !== 'recording') return;
+
+    const mediaRecorder = new window.MediaRecorder(stream);
+    echoMediaRecorderRef.current = mediaRecorder;
+    mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size > 0) echoAudioChunksRef.current.push(event.data);
+    };
+    mediaRecorder.onstop = handleEchoRecorderStop;
+    mediaRecorder.start();
+
+    // Hard cap: stop after MAX_RECORDING_MS to prevent stuck recordings
+    setTimeout(stopCurrentEchoRecorder, MAX_RECORDING_MS);
+  };
+
   // ── Echo-cancel mode stop (internal) ────────────────────────────────────
   const stopEchoCancel = useCallback(() => {
     echoCancelActiveRef.current = false;
 
-    clearInterval(vadIntervalRef.current);
+    window.clearInterval(vadIntervalRef.current);
     vadIntervalRef.current = null;
 
     clearTimeout(silenceTimerRef.current);
@@ -234,7 +299,7 @@ export function useVoiceRecognition() {
       // ── VAD polling loop ────────────────────────────────────────────────
       // A fresh MediaRecorder starts at each speech onset — every recording is
       // an independent, self-contained WebM file (no cross-utterance contamination).
-      vadIntervalRef.current = setInterval(() => {
+      vadIntervalRef.current = window.setInterval(() => {
         if (!echoCancelActiveRef.current) return;
 
         const rms = getRms();
@@ -283,65 +348,7 @@ export function useVoiceRecognition() {
 
           const startDelay = duringTTS ? 200 : 0;
 
-          setTimeout(() => {
-            if (!echoCancelActiveRef.current || vadStateRef.current !== 'recording') return;
-
-            const mr = new window.MediaRecorder(stream);
-            echoMediaRecorderRef.current = mr;
-
-            mr.ondataavailable = (e) => {
-              if (e.data.size > 0) echoAudioChunksRef.current.push(e.data);
-            };
-
-            mr.onstop = async () => {
-              if (!echoCancelActiveRef.current) return;
-
-              const speechDuration = Date.now() - speechStartRef.current;
-              if (speechDuration < MIN_SPEECH_DURATION_MS) {
-                vadStateRef.current = 'idle';
-                setInterimTranscript('');
-                return;
-              }
-
-              vadStateRef.current = 'processing';
-              setInterimTranscript('…');
-
-              const blob = new Blob(echoAudioChunksRef.current, { type: 'audio/webm' });
-              echoAudioChunksRef.current = [];
-
-              try {
-                const formData = new FormData();
-                formData.append('audio', blob, 'speech.webm');
-                const resp = await apiClient.post(API_ENDPOINTS.VOICE.TRANSCRIBE, formData, {
-                  headers: { 'Content-Type': 'multipart/form-data' },
-                });
-                const text = resp.data?.transcript?.trim() ?? '';
-                if (text && echoCancelActiveRef.current) {
-                  setTranscript((prev) => prev + (prev ? ' ' : '') + text);
-                  onFinalRef.current?.(text);
-                }
-              } catch (err) {
-                console.warn('[useVoiceRecognition] Whisper transcription failed:', err);
-              }
-
-              if (echoCancelActiveRef.current) {
-                vadStateRef.current = 'idle';
-                setInterimTranscript('');
-              }
-            };
-
-            mr.start();
-
-            // Hard cap: stop after MAX_RECORDING_MS to prevent stuck recordings
-            setTimeout(() => {
-              if (
-                vadStateRef.current === 'recording' &&
-                echoMediaRecorderRef.current?.state === 'recording'
-              ) {
-                echoMediaRecorderRef.current.stop();
-              }
-            }, MAX_RECORDING_MS);
-          }, startDelay);
+          setTimeout(() => startEchoRecorder(stream), startDelay);
 
         } else if (vadState === 'idle' && rms <= effectiveThreshold) {
           // Reset onset counter when signal drops — prevents accumulating across gaps
@@ -352,12 +359,7 @@ export function useVoiceRecognition() {
           if (!silenceTimerRef.current) {
             silenceTimerRef.current = setTimeout(() => {
               silenceTimerRef.current = null;
-              if (
-                vadStateRef.current === 'recording' &&
-                echoMediaRecorderRef.current?.state === 'recording'
-              ) {
-                echoMediaRecorderRef.current.stop();
-              }
+              stopCurrentEchoRecorder();
             }, SILENCE_DURATION_MS);
           }
         } else if (vadState === 'recording' && rms >= silenceThreshold) {
@@ -434,7 +436,7 @@ export function useVoiceRecognition() {
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           });
-          const mediaRecorder = new MediaRecorder(stream);
+          const mediaRecorder = new window.MediaRecorder(stream);
           audioChunksRef.current = [];
 
           mediaRecorder.ondataavailable = (e) => {

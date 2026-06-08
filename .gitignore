@@ -11,6 +11,11 @@ package-lock.json
 # IDE and Editor Settings
 # .vscode/*
 .claude/*
+.agent/
+.agents/
+.codex/
+graphfy/
+graphify-out/
 
 # Keep workspace-specific VS Code settings if needed
 # !.vscode/settings.json

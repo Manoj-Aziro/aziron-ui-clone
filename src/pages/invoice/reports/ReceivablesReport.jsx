@@ -57,6 +57,24 @@ const createInitialFilters = () => ({
   asOnDate: getTodayDateValue(),
 });
 
+const applyBillingBookFilter = (currentFilters, billingBooks, customerOptions) => {
+  if (billingBooks.length === 0) {
+    return { ...currentFilters, billingBooks };
+  }
+
+  const allowedBillingBooks = new Set(billingBooks);
+  const nextCustomerIds = currentFilters.customerIds.filter((customerId) => {
+    const customer = customerOptions.find((option) => option.value === customerId);
+    return customer ? allowedBillingBooks.has(customer.billingBook) : false;
+  });
+
+  return {
+    ...currentFilters,
+    billingBooks,
+    customerIds: nextCustomerIds,
+  };
+};
+
 const buildReceivablesQueryParams = (currency, filters) => {
   const params = {
     currency,
@@ -411,23 +429,9 @@ export default function ReceivablesReport() {
             selectedValues={draftFilters.billingBooks}
             searchPlaceholder={t('receivables.searchBillingBooks')}
             onChange={(billingBooks) =>
-              setDraftFilters((current) => {
-                if (billingBooks.length === 0) {
-                  return { ...current, billingBooks };
-                }
-
-                const allowedBillingBooks = new Set(billingBooks);
-                const nextCustomerIds = current.customerIds.filter((customerId) => {
-                  const customer = customerOptions.find((option) => option.value === customerId);
-                  return customer ? allowedBillingBooks.has(customer.billingBook) : false;
-                });
-
-                return {
-                  ...current,
-                  billingBooks,
-                  customerIds: nextCustomerIds,
-                };
-              })
+              setDraftFilters((current) =>
+                applyBillingBookFilter(current, billingBooks, customerOptions)
+              )
             }
           />
 
