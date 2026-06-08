@@ -13,6 +13,7 @@ export default function PremiumMatrixDialogs({
   confirmDeleteColumn,
   onConfirmDeleteColumn,
   onDismissDeleteColumn,
+  isDeletingColumn = false,
   importOpen,
   importText,
   importError,
@@ -54,6 +55,7 @@ export default function PremiumMatrixDialogs({
             : ''
         }
         confirmText="Remove"
+        loading={isDeletingColumn}
       />
 
       <Dialog open={importOpen} onOpenChange={(open) => !open && onCloseImport()}>
