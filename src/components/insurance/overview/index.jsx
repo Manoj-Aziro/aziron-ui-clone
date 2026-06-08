@@ -10,7 +10,7 @@ import {
   getOverviewStatus,
   isEnrollmentClosed,
 } from '../common/utils.js';
-import { fetchBatchConfigs } from '../common/api-batches';
+import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 import { fetchEmployees, fetchEmployeeDependents } from './api-employees';
 import { fetchBatchSummary, transformBatchSummary } from './api-batch-summary';
 import EmpBreakDownTable from './emp-breakdown-table/Index';
@@ -18,7 +18,7 @@ import SummaryCard from './SummaryCard';
 import LocationOverviewPanel from './LocationOverviewPanel';
 import DependentDonutChart from './dependent-donut-chart/DependentDonutChar';
 
-export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate }) {
+export default function OverviewComp({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   const [statusFilter, setStatusFilter] = useState(null);
 
   // Shared batch configs (cached by React Query)
@@ -29,8 +29,8 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
   });
 
   const activeBatchConfig = useMemo(
-    () => batchConfigs?.find((b) => b.id === activeBatch) || null,
-    [batchConfigs, activeBatch]
+    () => getActiveBatchConfig(batchConfigs, activeBatch, selectedMonth),
+    [batchConfigs, activeBatch, selectedMonth]
   );
 
   // ── Data fetching ──

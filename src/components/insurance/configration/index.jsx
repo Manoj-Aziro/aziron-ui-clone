@@ -13,7 +13,7 @@ import SetupProgress from './SetupProgress';
 import SectionJumpNav from './SectionJump';
 import PremiumMatrixSection from './premium-matrix/PremiumMatrix';
 import { DEFAULT_PREMIUM_MATRIX } from './premium-matrix/utils';
-import { fetchBatchConfigs } from '../common/api-batches';
+import { fetchBatchConfigs, getBatchList } from '../common/api-batches';
 
 function usePlanYear() {
   const { data: batchConfigs } = useQuery({
@@ -21,7 +21,7 @@ function usePlanYear() {
     queryFn: fetchBatchConfigs,
   });
 
-  const firstBatchMonth = batchConfigs?.[0]?.batchMonth;
+  const firstBatchMonth = getBatchList(batchConfigs)?.[0]?.batchMonth;
   if (!firstBatchMonth) return null;
 
   const match = String(firstBatchMonth).match(/^(\d{4})/);

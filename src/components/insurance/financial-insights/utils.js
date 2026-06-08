@@ -1,4 +1,5 @@
 // Utility functions for Financial Insights
+import { getBatchList } from '../common/api-batches';
 import { LOCATION_SHORT, DEPENDENT_COST_TYPES } from '../common/data';
 
 export function fmtCurrencyFull(n) {
@@ -112,10 +113,21 @@ function formatMonthYear(value) {
 
 export function buildReportScope(
   reportId,
-  { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
+  {
+    filterMode,
+    batch,
+    activeBatch,
+    fromDate,
+    toDate,
+    filteredCount,
+    batchConfigs = [],
+    employees = [],
+    selectedMonth,
+  }
 ) {
   const fromStr = toSafeDateString(fromDate);
   const toStr = toSafeDateString(toDate);
+  const list = getBatchList(batchConfigs);
 
   if (reportId === 'batch') {
     if (filterMode === 'batch' && batch) {
@@ -136,8 +148,14 @@ export function buildReportScope(
   }
   const batchCount =
     filterMode === 'batch'
-      ? batchConfigs.filter((b) => b.id <= activeBatch).length
-      : batchConfigs.length;
+      ? selectedMonth
+        ? list.filter((b) => {
+            const batchTime = new Date(b.batchMonth).getTime();
+            const selectedTime = new Date(selectedMonth).getTime();
+            return batchTime < selectedTime || (batchTime === selectedTime && b.id <= activeBatch);
+          }).length
+        : list.filter((b) => b.id <= activeBatch).length
+      : list.length;
   return {
     subtitle:
       filterMode === 'batch'

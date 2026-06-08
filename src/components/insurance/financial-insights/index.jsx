@@ -14,9 +14,9 @@ import {
 import { fetchEmployees, fetchEmployeeDependents } from '../overview/api-employees';
 import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
 import { fetchBatchTrend, fetchLocationCost } from './api-financials';
-import { fetchBatchConfigs } from '../common/api-batches';
+import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 
-export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate }) {
+export default function FinancialTab({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   // Shared batch configs (cached by React Query)
   const {
     data: batchConfigs,
@@ -28,8 +28,8 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
   });
 
   const activeBatchConfig = useMemo(
-    () => batchConfigs?.find((b) => b.id === activeBatch) || null,
-    [batchConfigs, activeBatch]
+    () => getActiveBatchConfig(batchConfigs, activeBatch, selectedMonth),
+    [batchConfigs, activeBatch, selectedMonth]
   );
 
   // ── Data fetching ──
@@ -111,8 +111,8 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
 
   const selectedBatch = useMemo(() => {
     if (!batchConfigs || filterMode !== 'batch') return null;
-    return batchConfigs.find((b) => b.id === activeBatch);
-  }, [batchConfigs, filterMode, activeBatch]);
+    return getActiveBatchConfig(batchConfigs, activeBatch, selectedMonth);
+  }, [batchConfigs, filterMode, activeBatch, selectedMonth]);
 
   const locationData = useMemo(
     () =>
@@ -215,6 +215,7 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
         layout="horizontal"
         filterMode={filterMode}
         activeBatch={activeBatch}
+        selectedMonth={selectedMonth}
         fromDate={fromDate}
         toDate={toDate}
         employees={employees ?? []}
