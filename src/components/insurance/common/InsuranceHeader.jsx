@@ -115,7 +115,6 @@ function InsuranceTitle({ year }) {
 
 function EnrollmentFilterBar({
   filterMode,
-  setFilterMode,
   activeBatch,
   setActiveBatch,
   fromDate,
@@ -136,7 +135,7 @@ function EnrollmentFilterBar({
 
   return (
     <Card hoverable={false} className="flex flex-wrap items-center gap-3 p-3 shadow-none">
-      { /*<div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
+      {/*<div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
         {[
           { mode: 'batch', label: 'By batch' },
           { mode: 'range', label: 'By date range' },

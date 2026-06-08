@@ -131,7 +131,9 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
 
   const locationOverview = useMemo(
     () =>
-      filteredEmps.length > 0 ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode }) : [],
+      filteredEmps.length > 0
+        ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
+        : [],
     [filteredEmps, batchInfo, filterMode]
   );
 
@@ -211,9 +213,10 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
         <p className="text-sm text-destructive">
           {error?.message || 'Failed to load overview data.'}
         </p>
+
         <button
           type="button"
-          onClick={() => refetch()}
+          onClick={refetch}
           className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
         >
           Retry

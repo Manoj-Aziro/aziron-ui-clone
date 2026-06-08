@@ -9,24 +9,34 @@ const formatBatchLabel = (raw) => {
 
 const formatBatchDateRange = (batchMonth) => {
   if (!batchMonth) return '-';
+
   const date = new Date(batchMonth);
+
   if (Number.isNaN(date.getTime())) return String(batchMonth);
 
-  const monthName = date.toLocaleDateString('en-US', { month: 'short' });
-  const year = date.getFullYear();
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
   const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-  const startStr = start.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-  const endStr = end.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  return `${startStr} – ${endStr}`;
+  const endStr = end.toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  });
+
+  return endStr;
 };
 
 const getBatchStatus = (batchMonth) => {
   if (!batchMonth) return 'unknown';
   const now = new Date();
   const monthStart = new Date(batchMonth);
-  const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0, 23, 59, 59, 999);
+  const monthEnd = new Date(
+    monthStart.getFullYear(),
+    monthStart.getMonth() + 1,
+    0,
+    23,
+    59,
+    59,
+    999
+  );
 
   if (now < monthStart) return 'upcoming';
   if (now > monthEnd) return 'completed';
@@ -46,16 +56,10 @@ const transformBatch = (batch) => ({
  * Fetch batch configurations from the admin API.
  */
 export async function fetchBatchConfigs() {
-  try {
-    const response = await apiClient.get(API_ENDPOINTS.GMI.ADMIN_BATCHES);
-    const raw = response?.data || response || {};
-    const batches = Array.isArray(raw.batches) ? raw.batches : [];
-    return batches.map(transformBatch);
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('[fetchBatchConfigs] API error:', error);
-    throw error;
-  }
+  const response = await apiClient.get(API_ENDPOINTS.GMI.ADMIN_BATCHES);
+  const raw = response?.data || response || {};
+  const batches = Array.isArray(raw.batches) ? raw.batches : [];
+  return batches.map(transformBatch);
 }
 
 /**
