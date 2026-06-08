@@ -45,6 +45,7 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    GET_FILE_CONTENT: (fileId) => `/api/v1/files/${fileId}/content`, // GET file content by ID
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {

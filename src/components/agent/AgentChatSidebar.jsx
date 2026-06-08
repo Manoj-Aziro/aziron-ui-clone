@@ -49,6 +49,7 @@ import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
 import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
@@ -594,6 +595,7 @@ export function AgentChatSidebar({
 
   const activeRequestRef = useRef(null);
   const kbSectionRef = useRef(null);
+  const historyLoadAbortRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
   const [kbSelectedHubId, setKbSelectedHubId] = useState(null);
@@ -1342,6 +1344,12 @@ export function AgentChatSidebar({
     if (!activeConversationAgent || !historyItem?.id) {
       return;
     }
+
+    // Cancel any in-flight history load (including file content fetches)
+    historyLoadAbortRef.current?.abort();
+    const controller = new window.AbortController();
+    historyLoadAbortRef.current = controller;
+
     setHistoryError(null);
     setHistoryLoadingId(historyItem.id);
 
@@ -1357,7 +1365,97 @@ export function AgentChatSidebar({
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
       }
+
       const normalizedMessages = normalizeConversationMessages(conversationData);
+
+      // Build a map of userMsgId → fileIds and collect embedded base64 from old format
+      const messageFileMap = new Map();
+      // Old format: agent metadata contains native_file_inputs with embedded base64
+      const nativeFileMap = new Map();
+      let lastUserMsgId = null;
+      for (const msg of normalizedMessages) {
+        if (msg.sender === 'user') {
+          lastUserMsgId = msg.id;
+        } else if (msg.sender === 'agent') {
+          // Old format: native_file_inputs contains {base64_data, file_id, file_name, mime_type}
+          const nativeInputs = msg.metadata?.native_file_inputs;
+          if (Array.isArray(nativeInputs)) {
+            for (const nf of nativeInputs) {
+              if (nf.file_id && nf.base64_data && ALLOWED_FILE_TYPES.includes(nf.mime_type)) {
+                nativeFileMap.set(nf.file_id, {
+                  id: nf.file_id,
+                  name: nf.file_name,
+                  size: Math.round(nf.base64_data.length * 0.75),
+                  type: nf.mime_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${nf.mime_type};base64,${nf.base64_data}`,
+                  fileRefId: null,
+                  fileMetadataId: nf.file_id,
+                });
+              }
+            }
+          }
+          if (
+            msg.metadata?.uploaded_file_ids?.length &&
+            lastUserMsgId &&
+            !messageFileMap.has(lastUserMsgId)
+          ) {
+            messageFileMap.set(lastUserMsgId, msg.metadata.uploaded_file_ids);
+          }
+        }
+      }
+
+      const allFileIds = [...new Set([...messageFileMap.values()].flat())];
+      // Skip API fetch for IDs already covered by embedded native_file_inputs
+      const idsToFetch = allFileIds.filter((id) => !nativeFileMap.has(id));
+
+      if (allFileIds.length > 0) {
+        const fileDataMap = new Map(nativeFileMap);
+
+        if (idsToFetch.length > 0) {
+          // Fetch remaining file contents concurrently; individual failures do not block others
+          const results = await Promise.allSettled(
+            idsToFetch.map((fileId) =>
+              fileUploadService
+                .getFileContent(fileId, controller.signal)
+                .then((res) => ({ fileId, ...res }))
+            )
+          );
+
+          results
+            .filter((r) => r.status === 'fulfilled')
+            .forEach(({ value: { fileId, base64_content, content_type, filename, size } }) => {
+              if (ALLOWED_FILE_TYPES.includes(content_type)) {
+                fileDataMap.set(fileId, {
+                  id: fileId,
+                  name: filename,
+                  size,
+                  type: content_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${content_type};base64,${base64_content}`,
+                  fileRefId: null,
+                  fileMetadataId: fileId,
+                });
+              }
+            });
+        }
+
+        // Attach file attachments to the correct user messages
+        for (const msg of normalizedMessages) {
+          if (msg.sender !== 'user') continue;
+          const fileIds = messageFileMap.get(msg.id);
+          if (!fileIds?.length) continue;
+          const attachments = fileIds.map((id) => fileDataMap.get(id)).filter(Boolean);
+          if (attachments.length > 0) {
+            msg.fileAttachments = attachments;
+          }
+        }
+      }
+
       actions.setAgentConversationHistory({
         agentId: activeConversationAgent.id,
         messages: normalizedMessages,
@@ -1366,6 +1464,7 @@ export function AgentChatSidebar({
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
+      if (error.name === 'AbortError' || error.name === 'CanceledError') return;
       console.error('Failed to load conversation history', error);
       setHistoryError('Unable to load conversation. Please try again.');
     } finally {
