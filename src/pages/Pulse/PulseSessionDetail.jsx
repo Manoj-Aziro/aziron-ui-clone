@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { relativeTime } from '@/lib/pulse/format';
+import { findingTone, relativeTime } from '@/lib/pulse/format';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Circle,
+  ClipboardCheck,
   ExternalLink,
+  GitCommit,
   GitPullRequest,
+  Layers,
   Loader2,
   RotateCcw,
+  SearchCheck,
   Square,
   ShieldCheck,
   Wrench,
@@ -17,7 +22,9 @@ import {
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { IconChip } from '@/components/pulse/atoms';
 import { PulseIDE } from '@/components/pulse/PulseIDE';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
@@ -26,6 +33,13 @@ const typeIcon = {
   pr_review: GitPullRequest,
   rca: ShieldCheck,
   fix: Wrench,
+};
+
+// Tinted icon-chip color per session type, used on the session header.
+const sessionTone = {
+  pr_review: 'bg-primary/10 text-primary',
+  rca: 'bg-emerald-100 text-emerald-600',
+  fix: 'bg-amber-100 text-amber-600',
 };
 
 const activeSessionStatuses = new Set(['running', 'queued', 'pending']);
@@ -38,51 +52,119 @@ function timelineSignature(events = []) {
 function JsonBlock({ value }) {
   if (!value) return null;
   return (
-    <pre className="max-h-72 overflow-auto rounded-md border bg-muted/30 p-3 text-xs">
+    <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
       {JSON.stringify(value, null, 2)}
     </pre>
   );
 }
 
-function eventIcon(status) {
-  if (status === 'failed' || status === 'error') {
-    return <XCircle className="h-4 w-4 text-red-600" />;
+// Circular timeline node, colored by event status (done/running/failed/waiting).
+function TimelineNode({ status, spin }) {
+  const map = {
+    success: ['bg-emerald-100 text-emerald-700', Check],
+    info: ['bg-emerald-100 text-emerald-700', Check],
+    running: ['bg-blue-100 text-blue-700', Loader2],
+    failed: ['bg-red-100 text-red-700', XCircle],
+    error: ['bg-red-100 text-red-700', XCircle],
+  };
+  const [tone, Icon] = map[status] || ['bg-muted text-muted-foreground', Circle];
+  const isSpin = spin ?? status === 'running';
+  return (
+    <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-full', tone)}>
+      <Icon className={cn('h-3.5 w-3.5', isSpin && 'animate-spin')} />
+    </span>
+  );
+}
+
+function eventTime(event) {
+  const raw = event.occurred_at || event.created_at;
+  if (!raw) return '';
+  try {
+    return new Date(raw).toLocaleTimeString();
+  } catch {
+    return '';
   }
-  if (status === 'running') {
-    return <Loader2 className="h-4 w-4 animate-spin text-blue-600" />;
-  }
-  if (status === 'success' || status === 'info') {
-    return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
-  }
-  return <Circle className="h-4 w-4 text-amber-600" />;
 }
 
 function Timeline({ events, active }) {
+  if (events.length === 0 && !active) {
+    return <div className="text-sm text-muted-foreground">No events yet.</div>;
+  }
   return (
-    <div className="space-y-3">
-      {events.length === 0 && !active ? (
-        <div className="text-sm text-muted-foreground">No events yet.</div>
-      ) : (
-        events.map((event) => (
-          <div key={event.id} className="flex gap-3">
-            <div className="mt-0.5">{eventIcon(event.status)}</div>
-            <div className="min-w-0">
-              <div className="text-sm font-medium">{event.title}</div>
-              {event.message && (
-                <div className="text-xs text-muted-foreground">{event.message}</div>
-              )}
-              <div className="text-xs text-muted-foreground">
-                {new Date(event.occurred_at || event.created_at).toLocaleString()}
-              </div>
+    <ol>
+      {events.map((event, index) => {
+        const last = index === events.length - 1 && !active;
+        return (
+          <li key={event.id} className="flex gap-3">
+            <div className="flex flex-col items-center">
+              <TimelineNode status={event.status} />
+              {!last ? <span className="my-1 w-px flex-1 bg-border" /> : null}
             </div>
-          </div>
-        ))
-      )}
+            <div className="min-w-0 pb-5">
+              <div className="text-sm font-medium">{event.title}</div>
+              {event.message ? (
+                <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  {event.message}
+                </div>
+              ) : null}
+              {eventTime(event) ? (
+                <div className="mt-1 font-mono text-[10px] text-muted-foreground">
+                  {eventTime(event)}
+                </div>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
       {active ? (
-        <div className="flex items-center gap-3 pt-1">
-          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-          <span className="text-sm font-medium text-blue-700">Working…</span>
-          <span className="text-xs text-muted-foreground">streaming live updates</span>
+        <li className="flex gap-3">
+          <TimelineNode status="running" />
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-blue-700">Working…</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">streaming live updates</div>
+          </div>
+        </li>
+      ) : null}
+    </ol>
+  );
+}
+
+// Compact terminal-style stream of the session's running logs (the relayed agent output +
+// milestones), auto-scrolling to the newest line. Denser than the milestone Timeline so it shows
+// the actual running output without eating the page.
+function LogStream({ events, active }) {
+  const containerRef = useRef(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [events.length, active]);
+  const toneFor = (status) => {
+    if (status === 'failed' || status === 'error') return 'text-red-400';
+    if (status === 'running') return 'text-blue-300';
+    if (status === 'success') return 'text-emerald-300';
+    return 'text-slate-300';
+  };
+  if (events.length === 0 && !active) {
+    return <div className="text-sm text-muted-foreground">No logs yet.</div>;
+  }
+  return (
+    <div
+      ref={containerRef}
+      className="h-[60vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11.5px] leading-relaxed"
+    >
+      {events.map((event) => (
+        <div key={event.id} className="flex gap-2 py-[1px]">
+          <span className="shrink-0 select-none text-slate-600">{eventTime(event)}</span>
+          <span className={cn('min-w-0 break-words', toneFor(event.status))}>
+            <span className="font-semibold">{event.title}</span>
+            {event.message ? <span className="text-slate-400"> — {event.message}</span> : null}
+          </span>
+        </div>
+      ))}
+      {active ? (
+        <div className="flex items-center gap-2 py-0.5 text-blue-300">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span className="animate-pulse">streaming…</span>
         </div>
       ) : null}
     </div>
@@ -102,9 +184,11 @@ function LiveDot() {
 }
 
 function StatusBadge({ status }) {
+  const base =
+    'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize';
   if (activeSessionStatuses.has(status)) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-blue-700">
+      <span className={cn(base, 'bg-blue-50 text-blue-700')}>
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         {status}
       </span>
@@ -112,17 +196,39 @@ function StatusBadge({ status }) {
   }
   if (status === 'failed') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-red-600">
+      <span className={cn(base, 'bg-red-50 text-red-700')}>
         <XCircle className="h-3.5 w-3.5" />
         {status}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-emerald-700">
+    <span className={cn(base, 'bg-emerald-50 text-emerald-700')}>
       <CheckCircle2 className="h-3.5 w-3.5" />
       {status || 'unknown'}
     </span>
+  );
+}
+
+// Uppercase-label + value block used across the RCA and Fix session outputs.
+function Field({ label, children }) {
+  return (
+    <div>
+      <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div className="mt-1 text-sm leading-relaxed text-foreground/90">{children}</div>
+    </div>
+  );
+}
+
+// Compact stat card for the PR-review output summary grid.
+function StatCard({ label, value, valueClassName }) {
+  return (
+    <div className="rounded-lg border bg-muted/40 p-3">
+      <div className="text-[10.5px] font-semibold text-muted-foreground">{label}</div>
+      <div className={cn('mt-1.5 text-sm font-semibold', valueClassName)}>{value}</div>
+    </div>
   );
 }
 
@@ -171,19 +277,26 @@ function FindingCard({ finding, onGenerateFix, fixing }) {
   const canGenerateFix =
     finding.finding_id && (fixMode === 'fix_session' || fixMode === 'suggestion');
   return (
-    <div className="rounded-md border p-3">
+    <div className="rounded-xl border p-3.5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded border px-2 py-0.5 text-xs font-medium">
+            <span
+              className={cn(
+                'rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase',
+                findingTone(finding.severity)
+              )}
+            >
               {finding.severity || 'warning'}
             </span>
-            <span className="text-xs text-muted-foreground">{location}</span>
+            <span className="font-mono text-[11px] text-muted-foreground">{location}</span>
             {finding.confidence ? (
-              <span className="text-xs text-muted-foreground">confidence {finding.confidence}</span>
+              <span className="text-[11px] text-muted-foreground">
+                {finding.confidence} confidence
+              </span>
             ) : null}
           </div>
-          <p className="text-sm text-muted-foreground">{finding.body}</p>
+          <p className="text-sm leading-relaxed text-foreground/90">{finding.body}</p>
         </div>
         {canGenerateFix ? (
           <Button
@@ -199,16 +312,16 @@ function FindingCard({ finding, onGenerateFix, fixing }) {
       </div>
       {fixMode === 'suggestion' && finding.suggested_change ? (
         <div className="mt-3">
-          <div className="mb-1 text-xs font-medium text-muted-foreground">
+          <div className="mb-1 text-[11px] font-medium text-muted-foreground">
             GitHub suggested change
           </div>
-          <pre className="max-h-48 overflow-auto rounded-md border bg-muted/30 p-3 text-xs">
-            {finding.suggested_change}
+          <pre className="max-h-48 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-100">
+            <code>{finding.suggested_change}</code>
           </pre>
         </div>
       ) : null}
       {fixMode === 'fix_session' ? (
-        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
           {finding.fix_prompt || 'This finding needs a sandbox-backed fix session.'}
         </div>
       ) : null}
@@ -224,25 +337,20 @@ function FindingCard({ finding, onGenerateFix, fixing }) {
 function PRReviewOutput({ output, onGenerateFix, fixingFindingID }) {
   const findings = reviewFindings(output);
   const stats = reviewFindingStats(output);
+  const verdict = output.verdict || 'draft';
+  const verdictClass =
+    verdict === 'approve'
+      ? 'text-emerald-700'
+      : verdict === 'request_changes' || verdict === 'changes_requested'
+        ? 'text-amber-700'
+        : '';
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-4">
-        <div>
-          <div className="text-xs text-muted-foreground">Verdict</div>
-          <div className="text-sm font-medium">{output.verdict || 'draft'}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Review status</div>
-          <div className="text-sm font-medium">{output.review_status || 'draft'}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Suggested changes</div>
-          <div className="text-sm font-medium">{stats.suggestions}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground">Fix candidates</div>
-          <div className="text-sm font-medium">{stats.fixSessions}</div>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+        <StatCard label="Verdict" value={verdict} valueClassName={verdictClass} />
+        <StatCard label="Review status" value={output.review_status || 'draft'} />
+        <StatCard label="Suggested changes" value={stats.suggestions} />
+        <StatCard label="Fix candidates" value={stats.fixSessions} />
       </div>
       {output.posted_at ? (
         <div className="text-xs text-muted-foreground">
@@ -250,7 +358,7 @@ function PRReviewOutput({ output, onGenerateFix, fixingFindingID }) {
         </div>
       ) : null}
       {output.summary ? <p className="text-sm text-muted-foreground">{output.summary}</p> : null}
-      <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
+      <div className="rounded-lg border bg-primary/5 p-3 text-xs text-muted-foreground">
         {stats.inline} inline comment(s), {stats.suggestions} GitHub suggested change(s),{' '}
         {stats.fixSessions} sandbox fix candidate(s), {stats.skipped} skipped.
       </div>
@@ -285,6 +393,7 @@ export default function PulseSessionDetail() {
   const [retriggering, setRetriggering] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [fixingFindingID, setFixingFindingID] = useState('');
+  const [activityView, setActivityView] = useState('logs');
   const loadInFlightRef = useRef(false);
   const lastTimelineSignatureRef = useRef('');
 
@@ -409,19 +518,21 @@ export default function PulseSessionDetail() {
     return () => window.clearInterval(interval);
   }, [load, session?.status]);
 
-  const retriggerPRReview = useCallback(async () => {
-    if (!session?.id || session.session_type !== 'pr_review') return;
+  const retrigger = useCallback(async () => {
+    const type = session?.session_type;
+    if (!session?.id || (type !== 'pr_review' && type !== 'rca')) return;
+    const label = type === 'rca' ? 'RCA' : 'PR review';
     setRetriggering(true);
     try {
-      const nextSession = await pulseApi.retriggerPRReview(session.id);
-      toast.success('PR review re-run started');
+      const nextSession = await pulseApi.retriggerSession(session.id);
+      toast.success(`${label} re-run started`);
       if (nextSession?.id) {
         navigate(`/pulse/sessions/${nextSession.id}`);
       } else {
         await load();
       }
     } catch (error) {
-      toast.error(error.message || 'Failed to re-run PR review');
+      toast.error(error.message || `Failed to re-run ${label}`);
     } finally {
       setRetriggering(false);
     }
@@ -482,10 +593,36 @@ export default function PulseSessionDetail() {
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
+          <IconChip
+            icon={Icon}
+            size="h-10 w-10"
+            iconClassName="h-5 w-5"
+            className={sessionTone[session.session_type] || sessionTone.pr_review}
+          />
           <div>
             <div className="flex items-center gap-2">
-              <Icon className="h-5 w-5 text-muted-foreground" />
-              <h1 className="text-2xl font-semibold tracking-normal">{session.title}</h1>
+              {(() => {
+                const sourceUrl =
+                  session.pr_url ||
+                  session.metadata?.incident_url ||
+                  session.metadata?.issue_url ||
+                  session.metadata?.html_url ||
+                  '';
+                return sourceUrl ? (
+                  <a
+                    href={sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                    title="Open the source issue/PR on GitHub"
+                  >
+                    <h1 className="text-2xl font-semibold tracking-normal">{session.title}</h1>
+                    <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                  </a>
+                ) : (
+                  <h1 className="text-2xl font-semibold tracking-normal">{session.title}</h1>
+                );
+              })()}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>{session.session_type}</span>
@@ -514,14 +651,18 @@ export default function PulseSessionDetail() {
               {stopping ? 'Stopping...' : 'Stop'}
             </Button>
           )}
-          {session.session_type === 'pr_review' && (
+          {(session.session_type === 'pr_review' || session.session_type === 'rca') && (
             <Button
               variant="outline"
-              onClick={retriggerPRReview}
+              onClick={retrigger}
               disabled={retriggering || session.status === 'running'}
             >
               <RotateCcw className="h-4 w-4" />
-              {retriggering ? 'Starting...' : 'Re-run review'}
+              {retriggering
+                ? 'Starting...'
+                : session.session_type === 'rca'
+                  ? 'Re-run RCA'
+                  : 'Re-run review'}
             </Button>
           )}
           {workspaceHref && (
@@ -544,23 +685,50 @@ export default function PulseSessionDetail() {
       </div>
 
       {session.session_type === 'fix' && workspacePulseId ? (
-        <section className="min-h-[72vh] overflow-hidden rounded-lg border bg-background">
+        <section className="min-h-[72vh] overflow-hidden rounded-xl border bg-background shadow-sm">
           <PulseIDE pulseId={workspacePulseId} />
         </section>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-        <section className="rounded-lg border bg-background p-4">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Timeline</h2>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <section className="rounded-xl border bg-background p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="inline-flex rounded-lg border bg-muted/40 p-0.5 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setActivityView('logs')}
+                className={cn(
+                  'rounded-md px-2.5 py-1 transition-colors',
+                  activityView === 'logs' ? 'bg-background shadow-sm' : 'text-muted-foreground'
+                )}
+              >
+                Logs
+              </button>
+              <button
+                type="button"
+                onClick={() => setActivityView('timeline')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors',
+                  activityView === 'timeline' ? 'bg-background shadow-sm' : 'text-muted-foreground'
+                )}
+              >
+                <GitCommit className="h-3.5 w-3.5" /> Timeline
+              </button>
+            </div>
             {sessionActive ? <LiveDot /> : null}
           </div>
-          <Timeline events={events} active={sessionActive} />
+          {activityView === 'logs' ? (
+            <LogStream events={events} active={sessionActive} />
+          ) : (
+            <Timeline events={events} active={sessionActive} />
+          )}
         </section>
 
-        <section className="rounded-lg border bg-background p-4">
+        <section className="rounded-xl border bg-background p-4 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold">Session Output</h2>
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <ClipboardCheck className="h-4 w-4 text-muted-foreground" /> Session output
+            </h2>
             {sessionActive ? <LiveDot /> : null}
           </div>
           {!output && sessionActive ? (
@@ -577,45 +745,36 @@ export default function PulseSessionDetail() {
             />
           ) : session.session_type === 'rca' ? (
             <div className="space-y-4">
-              <div>
-                <div className="text-sm font-medium">Impact</div>
-                <p className="text-sm text-muted-foreground">{output.impact_summary}</p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Root Cause</div>
-                <p className="text-sm text-muted-foreground">{output.root_cause}</p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Recommended Fix</div>
-                <p className="text-sm text-muted-foreground">{output.recommended_fix}</p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Approval</div>
-                <p className="text-sm text-muted-foreground">{output.approval_status}</p>
-              </div>
-              <JsonBlock value={output.evidence_refs} />
+              <Field label="Impact">{output.impact_summary || '—'}</Field>
+              <Field label="Root cause">{output.root_cause || '—'}</Field>
+              <Field label="Recommended fix">{output.recommended_fix || '—'}</Field>
+              <Field label="Approval">
+                <span className="capitalize">{output.approval_status || 'pending'}</span>
+              </Field>
+              {output.evidence_refs ? (
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                    Evidence refs
+                  </div>
+                  <JsonBlock value={output.evidence_refs} />
+                </div>
+              ) : null}
             </div>
           ) : session.session_type === 'fix' ? (
             <div className="space-y-4">
-              <div>
-                <div className="text-sm font-medium">Branch</div>
-                <p className="text-sm text-muted-foreground">{output.branch_name}</p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Tests</div>
-                <p className="text-sm text-muted-foreground">{output.tests_status}</p>
-              </div>
-              <div>
-                <div className="text-sm font-medium">Approval</div>
-                <p className="text-sm text-muted-foreground">{output.approval_status}</p>
-              </div>
+              <Field label="Branch">
+                <span className="font-mono text-xs">{output.branch_name || '—'}</span>
+              </Field>
+              <Field label="Tests">
+                <span className="capitalize">{output.tests_status || 'not run'}</span>
+              </Field>
+              <Field label="Approval">
+                <span className="capitalize">{output.approval_status || 'pending'}</span>
+              </Field>
               {workspacePulseId ? (
-                <div>
-                  <div className="text-sm font-medium">Workspace</div>
-                  <p className="text-sm text-muted-foreground">
-                    {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
-                  </p>
-                </div>
+                <Field label="Workspace">
+                  {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
+                </Field>
               ) : null}
               <JsonBlock value={output} />
             </div>
@@ -624,8 +783,10 @@ export default function PulseSessionDetail() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <section className="rounded-lg border bg-background p-4">
-          <h2 className="mb-4 text-base font-semibold">Context Used</h2>
+        <section className="rounded-xl border bg-background p-4 shadow-sm">
+          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
+            <Layers className="h-4 w-4 text-muted-foreground" /> Context used
+          </h2>
           {contextBundles.length === 0 ? (
             <div className="text-sm text-muted-foreground">No context bundle recorded.</div>
           ) : (
@@ -645,8 +806,10 @@ export default function PulseSessionDetail() {
           )}
         </section>
 
-        <section className="rounded-lg border bg-background p-4">
-          <h2 className="mb-4 text-base font-semibold">RCA Evidence</h2>
+        <section className="rounded-xl border bg-background p-4 shadow-sm">
+          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
+            <SearchCheck className="h-4 w-4 text-muted-foreground" /> RCA evidence
+          </h2>
           {evidenceItems.length === 0 ? (
             <div className="text-sm text-muted-foreground">No RCA evidence recorded.</div>
           ) : (

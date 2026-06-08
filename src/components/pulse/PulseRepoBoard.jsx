@@ -1,4 +1,4 @@
-import { GitBranch, GitPullRequest, RefreshCcw, ShieldCheck, Wrench } from 'lucide-react';
+import { GitBranch, GitPullRequest, Play, RefreshCcw, ShieldCheck, Wrench } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { ItemOwnerAvatar, SeverityChip, StatusPill } from '@/components/pulse/atoms';
 
-function PulseItemCard({ item, startingItem, onStart }) {
+function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) {
   const age = relativeTime(item.created_at);
   const reviewing = startingItem === `${item.id}:pr_review`;
   const rcaing = startingItem === `${item.id}:rca`;
@@ -39,7 +39,18 @@ function PulseItemCard({ item, startingItem, onStart }) {
         <span className="truncate">{item.assignee || item.author || 'unassigned'}</span>
         {age ? <span className="ml-auto whitespace-nowrap">{age}</span> : null}
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      {session ? (
+        <button
+          type="button"
+          onClick={() => onViewSession?.(session)}
+          className="mt-2 inline-flex w-fit items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline"
+        >
+          <Play className="h-3.5 w-3.5" />
+          View {session.session_type} session
+          <span className="text-muted-foreground">· {session.status}</span>
+        </button>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-2.5">
         {isPR && (
           <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
             {reviewing ? (
@@ -71,7 +82,14 @@ function PulseItemCard({ item, startingItem, onStart }) {
   );
 }
 
-export default function PulseRepoBoard({ groups, startingItem, onStart, repoStatusByName }) {
+export default function PulseRepoBoard({
+  groups,
+  startingItem,
+  onStart,
+  repoStatusByName,
+  sessionByItemId,
+  onViewSession,
+}) {
   if (!groups.length) {
     return (
       <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
@@ -94,8 +112,14 @@ export default function PulseRepoBoard({ groups, startingItem, onStart, repoStat
               <span className="truncate text-sm font-semibold" title={lane.repo}>
                 {lane.repo}
               </span>
-              {indexed ? (
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" title="indexed" />
+              {repoStatus ? (
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 shrink-0 rounded-full',
+                    indexed ? 'bg-emerald-500' : 'bg-amber-500'
+                  )}
+                  title={indexed ? 'indexed' : repoStatus.status || 'indexing'}
+                />
               ) : null}
               <Badge variant="secondary" className="ml-auto">
                 {lane.items.length}
@@ -108,6 +132,8 @@ export default function PulseRepoBoard({ groups, startingItem, onStart, repoStat
                   item={item}
                   startingItem={startingItem}
                   onStart={onStart}
+                  session={sessionByItemId?.get(item.id)}
+                  onViewSession={onViewSession}
                 />
               ))}
             </div>

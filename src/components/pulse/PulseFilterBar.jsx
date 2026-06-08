@@ -1,4 +1,6 @@
+import { useMemo, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   GitBranch,
   LayoutGrid,
@@ -13,14 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ITEM_TYPE_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS } from '@/lib/pulse/format';
 
@@ -32,11 +27,33 @@ const emptyFilters = () => ({
   q: '',
 });
 
-function MultiSelect({ label, icon: Icon, options, selected, onToggle }) {
+function MultiSelect({
+  label,
+  icon: Icon,
+  options,
+  selected,
+  onToggle,
+  onClear,
+  searchable = false,
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
   const count = selected.size;
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (!query) return options;
+    return options.filter((opt) => opt.label.toLowerCase().includes(query));
+  }, [options, q]);
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQ('');
+      }}
+    >
+      <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           {Icon ? <Icon className="h-4 w-4 opacity-70" /> : null}
           {label}
@@ -47,27 +64,67 @@ function MultiSelect({ label, icon: Icon, options, selected, onToggle }) {
           ) : null}
           <ChevronDown className="h-3.5 w-3.5 opacity-60" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 w-60 overflow-y-auto">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {options.length === 0 ? (
-          <div className="px-2 py-1.5 text-xs text-muted-foreground">No options</div>
-        ) : (
-          options.map((opt) => (
-            <DropdownMenuCheckboxItem
-              key={opt.value}
-              checked={selected.has(opt.value)}
-              onCheckedChange={() => onToggle(opt.value)}
-              onSelect={(event) => event.preventDefault()}
-              className="truncate"
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-0">
+        <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+          <span className="text-sm font-medium">{label}</span>
+          {count > 0 ? (
+            <button
+              type="button"
+              onClick={onClear}
+              className="text-xs text-primary underline-offset-4 hover:underline"
             >
-              {opt.label}
-            </DropdownMenuCheckboxItem>
-          ))
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              Clear ({count})
+            </button>
+          ) : null}
+        </div>
+        {searchable ? (
+          <div className="border-b p-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                autoFocus
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder={`Search ${label.toLowerCase()}…`}
+                className="h-8 pl-8 text-sm"
+              />
+            </div>
+          </div>
+        ) : null}
+        <div className="max-h-64 overflow-y-auto p-1">
+          {filtered.length === 0 ? (
+            <div className="px-2 py-6 text-center text-xs text-muted-foreground">
+              {options.length === 0 ? 'No options' : 'No matches'}
+            </div>
+          ) : (
+            filtered.map((opt) => {
+              const active = selected.has(opt.value);
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onToggle(opt.value)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                >
+                  <span
+                    className={cn(
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                      active ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
+                    )}
+                  >
+                    {active ? <Check className="h-3 w-3" /> : null}
+                  </span>
+                  <span className="truncate" title={opt.label}>
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -146,6 +203,8 @@ export default function PulseFilterBar({
           options={repoOptions.map((r) => ({ value: r, label: r }))}
           selected={filters.repos}
           onToggle={(v) => toggleSet('repos', v)}
+          onClear={() => setFilters((f) => ({ ...f, repos: new Set() }))}
+          searchable
         />
         <MultiSelect
           label="Status"
@@ -153,6 +212,7 @@ export default function PulseFilterBar({
           options={STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
           selected={filters.statuses}
           onToggle={(v) => toggleSet('statuses', v)}
+          onClear={() => setFilters((f) => ({ ...f, statuses: new Set() }))}
         />
         <MultiSelect
           label="Severity"
@@ -160,6 +220,7 @@ export default function PulseFilterBar({
           options={SEVERITY_OPTIONS.map((s) => ({ value: s, label: s }))}
           selected={filters.severities}
           onToggle={(v) => toggleSet('severities', v)}
+          onClear={() => setFilters((f) => ({ ...f, severities: new Set() }))}
         />
 
         <div className="relative">

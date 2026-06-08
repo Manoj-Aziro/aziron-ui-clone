@@ -92,28 +92,25 @@ export const verdictTone = {
   request_changes: 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
-export function approvalFindings(approval) {
-  const comments = approval?.proposed_payload?.findings?.comments;
-  return Array.isArray(comments) ? comments : [];
-}
+// Short uppercase labels for review verdicts, used on the compact verdict badges.
+export const verdictLabel = {
+  approve: 'APPROVE',
+  comment: 'COMMENT',
+  request_changes: 'CHANGES',
+};
 
-export function approvalSummaryText(approval) {
-  const payload = approval?.proposed_payload || {};
-  if (approval?.approval_type !== 'pr_review') {
-    return approval?.summary || '';
-  }
-  const inline =
-    payload.inline_comments_count ?? payload.findings?.comment_mapping?.mapped_count ?? 0;
-  const suggestions =
-    payload.suggested_changes_count ??
-    payload.findings?.comment_mapping?.suggested_changes_count ??
-    0;
-  const fixCandidates =
-    payload.fix_session_candidates ??
-    payload.findings?.comment_mapping?.fix_session_candidates ??
-    0;
-  return `${inline} inline comment(s), ${suggestions} suggested change(s), ${fixCandidates} fix candidate(s)`;
-}
+// PR-review findings carry a free-text severity (critical/error/warning/info/note), distinct
+// from the inbox P0–P3 scale. Map it to a tinted chip tone; unknown values fall back to note.
+export const findingSeverityTone = {
+  critical: 'bg-red-50 text-red-700 border-red-200',
+  error: 'bg-orange-50 text-orange-700 border-orange-200',
+  warning: 'bg-amber-50 text-amber-700 border-amber-200',
+  info: 'bg-slate-100 text-slate-700 border-slate-200',
+  note: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+export const findingTone = (severity) =>
+  findingSeverityTone[String(severity || '').toLowerCase()] || findingSeverityTone.note;
 
 // Client-side filtering over the loaded inbox. filters = { type, repos:Set, statuses:Set,
 // severities:Set, q }.

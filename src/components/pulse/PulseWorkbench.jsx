@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CheckCircle2, GitPullRequest, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowUpRight, GitPullRequest, ShieldCheck, Wrench } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,21 +15,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
-import {
-  approvalFindings,
-  approvalSummaryText,
-  relativeTime,
-  verdictTone,
-} from '@/lib/pulse/format';
+import { relativeTime } from '@/lib/pulse/format';
 import { ItemOwnerAvatar, SeverityChip, StatusPill } from '@/components/pulse/atoms';
 
 function MasterItem({ row, kind, active, onClick }) {
-  const meta =
-    kind === 'session'
-      ? row.session_type
-      : kind === 'approval'
-        ? row.approval_type
-        : row.repo_full_name || '';
+  const meta = kind === 'session' ? row.session_type : row.repo_full_name || '';
   return (
     <button
       type="button"
@@ -48,80 +38,6 @@ function MasterItem({ row, kind, active, onClick }) {
         ) : null}
       </div>
     </button>
-  );
-}
-
-function ApprovalDetail({ approval, onDecide }) {
-  const findings = approvalFindings(approval);
-  const verdict = approval?.proposed_payload?.verdict;
-  return (
-    <div className="space-y-4">
-      <div>
-        <div className="text-base font-semibold">{approval.title}</div>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{approval.approval_type}</span>
-          {approval.created_at ? <span>· {relativeTime(approval.created_at)}</span> : null}
-          {verdict ? (
-            <span
-              className={`rounded-full border px-2 py-0.5 font-medium ${verdictTone[verdict] || 'border-border'}`}
-            >
-              {verdict.replace('_', ' ')}
-            </span>
-          ) : null}
-        </div>
-        {approvalSummaryText(approval) ? (
-          <p className="mt-1 text-sm text-muted-foreground">{approvalSummaryText(approval)}</p>
-        ) : null}
-      </div>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => onDecide(approval.id, 'approve')}>
-          <CheckCircle2 className="h-4 w-4" /> Approve
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => onDecide(approval.id, 'reject')}>
-          Reject
-        </Button>
-        {approval.session_id ? (
-          <Button size="sm" variant="ghost" asChild>
-            <Link to={`/pulse/sessions/${approval.session_id}`}>
-              Open full review <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </Button>
-        ) : null}
-      </div>
-      {findings.length > 0 ? (
-        <div className="space-y-2">
-          <div className="text-xs font-medium uppercase text-muted-foreground">
-            {findings.length} finding{findings.length === 1 ? '' : 's'}
-          </div>
-          {findings.map((finding, index) => {
-            const location = `${finding.path || 'general'}${finding.line ? `:${finding.line}` : ''}`;
-            return (
-              <div
-                key={finding.finding_id || `${location}-${index}`}
-                className="rounded-md border p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-                    {finding.severity || 'warning'}
-                  </span>
-                  <span className="font-mono text-[11px] text-foreground/80">{location}</span>
-                </div>
-                {finding.body ? (
-                  <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">
-                    {finding.body}
-                  </p>
-                ) : null}
-                {finding.fix_mode === 'suggestion' && finding.suggested_change ? (
-                  <pre className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-[11px] leading-4 text-slate-100">
-                    <code>{finding.suggested_change}</code>
-                  </pre>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -196,6 +112,8 @@ function SessionDetail({ session }) {
   }, [session.id]);
 
   const s = detail || session;
+  const latestEvent = events.length ? events[events.length - 1] : null;
+  const live = ['pending', 'running'].includes(s.status);
   return (
     <div className="space-y-3">
       <div>
@@ -211,12 +129,31 @@ function SessionDetail({ session }) {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
-        <TabsContent value="overview" className="mt-3 space-y-2 text-sm">
-          {s.repo_full_name ? (
-            <div>
-              <span className="text-muted-foreground">Repo:</span> {s.repo_full_name}
-            </div>
-          ) : null}
+        <TabsContent value="overview" className="mt-3 space-y-3 text-sm">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+            {s.repo_full_name ? (
+              <div className="col-span-2 min-w-0">
+                <dt className="text-xs text-muted-foreground">Repo</dt>
+                <dd className="truncate">{s.repo_full_name}</dd>
+              </div>
+            ) : null}
+            {s.created_at ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">Started</dt>
+                <dd title={new Date(s.created_at).toLocaleString()}>
+                  {relativeTime(s.created_at)}
+                </dd>
+              </div>
+            ) : null}
+            {s.completed_at ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">Finished</dt>
+                <dd title={new Date(s.completed_at).toLocaleString()}>
+                  {relativeTime(s.completed_at)}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
           {s.pr_url ? (
             <div className="truncate">
               <span className="text-muted-foreground">PR:</span>{' '}
@@ -231,6 +168,26 @@ function SessionDetail({ session }) {
             </div>
           ) : null}
           {s.summary ? <p className="text-muted-foreground">{s.summary}</p> : null}
+          {live ? (
+            <div className="flex items-start gap-2 rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+              <span className="mt-1 h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+              <span>
+                {latestEvent ? (
+                  <>
+                    <span className="font-medium text-foreground">
+                      {latestEvent.title || latestEvent.event_type}
+                    </span>
+                    {latestEvent.message ? ` — ${latestEvent.message}` : ''}
+                  </>
+                ) : (
+                  'Working… open the Timeline tab or the full session for live updates.'
+                )}
+              </span>
+            </div>
+          ) : null}
+          {!live && !s.summary && !s.pr_url ? (
+            <p className="text-muted-foreground">No output recorded for this session.</p>
+          ) : null}
           {s.status === 'failed' && s.error_message ? (
             <p className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
               {s.error_message}
@@ -286,7 +243,6 @@ export default function PulseWorkbench({
   loading,
   startingItem,
   onStart,
-  onDecide,
 }) {
   const [selectedId, setSelectedId] = useState(null);
 
@@ -334,8 +290,6 @@ export default function PulseWorkbench({
             <div className="min-w-0 flex-1 overflow-y-auto rounded-lg border p-4">
               {!selected ? (
                 <div className="text-sm text-muted-foreground">Select an item to see details.</div>
-              ) : kind === 'approval' ? (
-                <ApprovalDetail approval={selected} onDecide={onDecide} />
               ) : kind === 'session' ? (
                 <SessionDetail key={selected.id} session={selected} />
               ) : (

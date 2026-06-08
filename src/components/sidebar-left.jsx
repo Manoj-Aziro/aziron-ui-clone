@@ -124,6 +124,10 @@ const DEFAULT_DATA = {
           icon: RadioTower,
           description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
           pulseOnly: true,
+          items: [
+            { title: 'Overview', url: '/pulse' },
+            { title: 'Tickets', url: '/pulse/tickets' },
+          ],
         },
         {
           title: 'Canvas',

@@ -88,6 +88,10 @@ export const API_ENDPOINTS = {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
+    // Public, room-token-authenticated proxies used by the candidate interview room (no login).
+    ROOM_SESSION: '/api/v1/voice/room/session',
+    ROOM_SYNTHESIZE: '/api/v1/voice/room/synthesize',
+    ROOM_PROCTOR: '/api/v1/voice/room/proctor',
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
@@ -236,6 +240,13 @@ export const API_ENDPOINTS = {
     SESSION_LIVE_BOT_VALIDATE: (id) => `/api/v1/ta/sessions/${id}/live-bot/validate`,
     SESSION_LIVE_BOT_JOIN: (id) => `/api/v1/ta/sessions/${id}/live-bot/join`,
     SESSION_LIVE_BOT_LEAVE: (id) => `/api/v1/ta/sessions/${id}/live-bot/leave`,
+    // Candidate interview room (public, room-token-authenticated)
+    SESSION_ROOM_BOOTSTRAP: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-bootstrap`,
+    SESSION_ROOM_CONSENT: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-consent`,
+    SESSION_ROOM_TURN: (id) => `/api/v1/ta/sessions/${id}/live-bot/turn`,
+    SESSION_ROOM_TRANSCRIPT_APPEND: (id) => `/api/v1/ta/sessions/${id}/live-bot/transcript-append`,
+    SESSION_ROOM_PROCTOR_FRAME: (id) => `/api/v1/ta/sessions/${id}/live-bot/proctor-frame`,
+    SESSION_ROOM_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/live-bot/complete`,
     // Evaluations
     EVALUATIONS: '/api/v1/ta/evaluations',
     EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,
