@@ -11,6 +11,7 @@ import { fetchBatchConfigs } from './api-batches';
 import { fetchEmployees } from '../overview/api-employees';
 import { getBatchTriplet, getFilteredEmployees } from './utils';
 import { INSURANCE_PAGES } from './constants';
+import { MonthPicker } from '@/components/ui/month-picker';
 
 export default function InsuranceHeader({
   filterMode,
@@ -114,6 +115,7 @@ function InsuranceTitle({ year }) {
 }
 
 function EnrollmentFilterBar({
+  setFilterMode,
   filterMode,
   activeBatch,
   setActiveBatch,
@@ -135,8 +137,8 @@ function EnrollmentFilterBar({
 
   return (
     <Card hoverable={false} className="flex flex-wrap items-center gap-3 p-3 shadow-none">
-      {/*<div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
-        {[
+      <div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
+        {/*{[
           { mode: 'batch', label: 'By batch' },
           { mode: 'range', label: 'By date range' },
         ].map(({ mode, label }) => (
@@ -153,8 +155,10 @@ function EnrollmentFilterBar({
           >
             {label}
           </Button>
-        ))}
-      </div> */}
+        ))} */}
+
+        <MonthPicker />
+      </div>
 
       <div className="hidden sm:block w-px h-6 bg-border flex-shrink-0" />
 
@@ -208,53 +212,25 @@ function EnrollmentFilterBar({
 function BatchFilterSection({ batchConfigs, activeBatch, setActiveBatch }) {
   const configs = batchConfigs || [];
   const { index, previous, current, next } = getBatchTriplet(activeBatch, configs);
-  const canGoPrev = index > 0;
-  const canGoNext = index < configs.length - 1;
 
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={() => canGoPrev && setActiveBatch(configs[index - 1].id)}
-        disabled={!canGoPrev}
-        aria-label="Previous batch"
-        className="flex-shrink-0"
-      >
-        <ChevronLeft size={15} />
-      </Button>
-
-      <div className="grid flex-1 min-w-0 grid-cols-3 gap-2">
-        <BatchSlotCard
-          batch={previous}
-          isSelected={false}
-          onSelect={() => previous && setActiveBatch(previous.id)}
-        />
-        <BatchSlotCard
-          batch={current}
-          isSelected
-          onSelect={() => current && setActiveBatch(current.id)}
-        />
-        <BatchSlotCard
-          batch={next}
-          isSelected={false}
-          onSelect={() => next && setActiveBatch(next.id)}
-        />
-      </div>
-
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={() => canGoNext && setActiveBatch(configs[index + 1].id)}
-        disabled={!canGoNext}
-        aria-label="Next batch"
-        className="flex-shrink-0"
-      >
-        <ChevronRight size={15} />
-      </Button>
-    </>
+    <div className="grid flex-1 min-w-0 grid-cols-3 gap-2">
+      <BatchSlotCard
+        batch={previous}
+        isSelected={false}
+        onSelect={() => previous && setActiveBatch(previous.id)}
+      />
+      <BatchSlotCard
+        batch={current}
+        isSelected
+        onSelect={() => current && setActiveBatch(current.id)}
+      />
+      <BatchSlotCard
+        batch={next}
+        isSelected={false}
+        onSelect={() => next && setActiveBatch(next.id)}
+      />
+    </div>
   );
 }
 
