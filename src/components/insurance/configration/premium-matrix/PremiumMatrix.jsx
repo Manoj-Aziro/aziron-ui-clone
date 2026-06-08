@@ -131,6 +131,8 @@ export default function PremiumMatrixSection() {
           onAdd={pm.addCoverageColumn}
           onRemove={(col) => pm.setConfirmDeleteColumn({ id: col.id, label: `${col.lakh}L` })}
           canRemove={pm.coverageColumns.length > 1}
+          isAddingColumn={pm.addCoverageColumnMutation.isPending}
+          isDeletingColumn={pm.deleteSumInsuredMutation.isPending}
         />
 
         <p className="text-[11px] font-medium text-muted-foreground mb-2">
@@ -177,6 +179,7 @@ export default function PremiumMatrixSection() {
         confirmDeleteColumn={pm.confirmDeleteColumn}
         onConfirmDeleteColumn={pm.removeCoverageColumn}
         onDismissDeleteColumn={() => pm.setConfirmDeleteColumn(null)}
+        isDeletingColumn={pm.deleteSumInsuredMutation.isPending}
         importOpen={pm.importOpen}
         importText={pm.importText}
         importError={pm.importError}

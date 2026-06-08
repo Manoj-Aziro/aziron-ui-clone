@@ -361,27 +361,85 @@ export function usePremiumMatrix() {
     showToast?.('Sum insured updated');
   };
 
+  const addCoverageColumnMutation = useMutation({
+    mutationFn: async () => {
+      const lakh = nextCoverageLakh(coverageColumns);
+      const amount = lakh * 100000;
+
+      // 1. Create sum insured
+      const policyId = ageBands[0]?.policyId;
+      const sumInsuredResponse = await apiClient.post(SUM_INSURED, {
+        policy_id: policyId,
+        amount,
+        name: `${lakh} Lakhs`,
+        description: `Coverage of ${lakh} lakh rupees`,
+        is_default: false,
+      });
+
+      const sumInsuredData = sumInsuredResponse?.data ?? sumInsuredResponse;
+      const sumInsuredId =
+        sumInsuredData?.id || sumInsuredData?.sum_insured_id;
+      if (!sumInsuredId) {
+        throw new Error('Sum insured created but no ID returned');
+      }
+
+      // 2. Create premiums for each age band
+      const lastCol = coverageColumns[coverageColumns.length - 1];
+      const newPremiums = {};
+      const premiumPromises = ageBands.map((band) => {
+        const basePremium = lastCol ? band.premiums?.[lastCol.id] : null;
+        const newPremium =
+          basePremium != null && basePremium !== ''
+            ? Math.round(Number(basePremium) * 1.1)
+            : 5000;
+
+        newPremiums[band.id] = newPremium;
+
+        return apiClient.post(PREMIUM_GRID, {
+          age_group_id: band.id,
+          sum_insured_id: sumInsuredId,
+          premium_amount: newPremium,
+          company_share: 0,
+          employee_share: 0,
+        });
+      });
+
+      await Promise.all(premiumPromises);
+      return { sumInsuredId, lakh, newPremiums };
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: [PREMIUM_MATRIX_QUERY_KEY] });
+      refetch();
+
+      // Sync draft so edit-mode UI reflects the new column immediately
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const { sumInsuredId, lakh, newPremiums } = result;
+        return {
+          ...prev,
+          coverageColumns: [
+            ...prev.coverageColumns,
+            { id: sumInsuredId, lakh },
+          ],
+          ageBands: prev.ageBands.map((b) => ({
+            ...b,
+            premiums: {
+              ...b.premiums,
+              [sumInsuredId]: newPremiums[b.id] ?? 5000,
+            },
+          })),
+        };
+      });
+
+      showToast?.('Sum insured column added');
+    },
+    onError: (err) => {
+      showToast?.(err?.message || 'Failed to add sum insured column');
+    },
+  });
+
   const addCoverageColumn = () => {
-    const lakh = nextCoverageLakh(coverageColumns);
-    const id = nextColId.current;
-    nextColId.current += 1;
-    const lastColId = coverageColumns[coverageColumns.length - 1]?.id;
-    const next = {
-      coverageColumns: [...coverageColumns, { id, lakh }],
-      ageBands: ageBands.map((b) => ({
-        ...b,
-        premiums: {
-          ...b.premiums,
-          [id]:
-            lastColId != null && b.premiums[lastColId] != null && b.premiums[lastColId] !== ''
-              ? b.premiums[lastColId]
-              : 5000,
-        },
-      })),
-    };
-    setDraftMatrix(next);
-    setMatrixError('');
-    showToast?.('Sum insured column added');
+    addCoverageColumnMutation.mutate();
   };
 
   const saveAgeBandEdit = () => {
@@ -470,17 +528,96 @@ export function usePremiumMatrix() {
     setMatrixError('');
   };
 
+  const deleteSumInsuredMutation = useMutation({
+    mutationFn: async ({ sumInsuredId }) => {
+      // 1. Fetch latest premium data to find all records for this sum_insured_id
+      const { data } = await apiClient.get(PREMIUM_GRID);
+      const { premiums } = data || {};
+
+      const recordIds = [];
+      if (premiums?.length) {
+        premiums.forEach((pre) => {
+          if (pre.sum_insured_id === sumInsuredId && pre.id) {
+            recordIds.push(pre.id);
+          }
+        });
+      }
+
+      // 2. Delete all premium records for this sum insured (sequentially to avoid race conditions)
+      if (recordIds.length > 0) {
+        for (const recordId of recordIds) {
+          await apiClient.delete(`${PREMIUM_GRID}/${recordId}`);
+        }
+      }
+
+      // 3. Delete the sum insured
+      await apiClient.delete(`${SUM_INSURED}/${sumInsuredId}`);
+
+      return { sumInsuredId };
+    },
+    onMutate: async ({ sumInsuredId }) => {
+      const previousData = queryClient.getQueryData([PREMIUM_MATRIX_QUERY_KEY]);
+      const previousDraft = draft;
+
+      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], (old) => {
+        if (!old) return old;
+        const nextCellRecordMap = { ...old.cellRecordMap };
+        for (const key of Object.keys(nextCellRecordMap)) {
+          if (key.endsWith(`|${sumInsuredId}`)) {
+            delete nextCellRecordMap[key];
+          }
+        }
+        return {
+          ...old,
+          coverageColumns: old.coverageColumns.filter((c) => c.id !== sumInsuredId),
+          ageBands: old.ageBands.map((b) => {
+            const premiums = { ...b.premiums };
+            delete premiums[sumInsuredId];
+            return { ...b, premiums };
+          }),
+          cellRecordMap: nextCellRecordMap,
+        };
+      });
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const nextCellRecordMap = { ...prev.cellRecordMap };
+        for (const key of Object.keys(nextCellRecordMap)) {
+          if (key.endsWith(`|${sumInsuredId}`)) {
+            delete nextCellRecordMap[key];
+          }
+        }
+        return {
+          ...prev,
+          coverageColumns: prev.coverageColumns.filter((c) => c.id !== sumInsuredId),
+          ageBands: prev.ageBands.map((b) => {
+            const premiums = { ...b.premiums };
+            delete premiums[sumInsuredId];
+            return { ...b, premiums };
+          }),
+          cellRecordMap: nextCellRecordMap,
+        };
+      });
+
+      return { previousData, previousDraft };
+    },
+    onError: (err, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
+      }
+      if (context?.previousDraft) {
+        setDraft(context.previousDraft);
+      }
+      showToast?.(err?.message || 'Failed to delete sum insured');
+    },
+    onSettled: () => {
+      refetch();
+    },
+  });
+
   const removeCoverageColumn = (colId) => {
     if (coverageColumns.length <= 1) return;
-    const next = {
-      coverageColumns: coverageColumns.filter((c) => c.id !== colId),
-      ageBands: ageBands.map((b) => {
-        const premiums = { ...b.premiums };
-        delete premiums[colId];
-        return { ...b, premiums };
-      }),
-    };
-    applyMatrix(next, 'Coverage column removed');
+    deleteSumInsuredMutation.mutate({ sumInsuredId: colId });
     setConfirmDeleteColumn(null);
   };
 
@@ -551,7 +688,7 @@ export function usePremiumMatrix() {
       ageTo,
       premiums,
     };
-    const next = { ...draft, ageBands: [...ageBands, candidate] };
+    const next = { coverageColumns, ageBands: [...ageBands, candidate] };
     const ageErr = ageBandsValidationError(next.ageBands);
     if (ageErr) {
       setMatrixError(ageErr);
@@ -755,7 +892,9 @@ export function usePremiumMatrix() {
     removeCoverageColumn,
     addAgeBand,
     addAgeBandMutation,
+    addCoverageColumnMutation,
     deleteAgeBandMutation,
+    deleteSumInsuredMutation,
     removeAgeBand,
     openImport,
     runImport,

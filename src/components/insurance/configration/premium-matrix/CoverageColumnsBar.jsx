@@ -13,6 +13,8 @@ export default function CoverageColumnsBar({
   onRemove,
   onAdd,
   canRemove,
+  isAddingColumn = false,
+  isDeletingColumn = false,
 }) {
   return (
     <>
@@ -50,7 +52,8 @@ export default function CoverageColumnsBar({
             <button
               type="button"
               onClick={onAdd}
-              className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15"
+              disabled={isAddingColumn}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15 disabled:opacity-50"
             >
               <Plus size={12} aria-hidden /> Add amount
             </button>
@@ -82,6 +85,8 @@ export default function CoverageColumnsBar({
         onClose={() => onManageOpenChange(false)}
         onAdd={onAdd}
         onChangeLakh={onChangeLakh}
+        isAdding={isAddingColumn}
+        isDeleting={isDeletingColumn}
         onRemove={(col) => {
           onRemove(col);
           if (columns.length <= 2) onManageOpenChange(false);
