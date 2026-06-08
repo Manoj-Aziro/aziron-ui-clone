@@ -73,6 +73,10 @@ import {
   normalizeConversationMessages,
   processConversationHistory,
 } from '@/utils/conversation-util';
+import {
+  buildDocumentPreviewPayload,
+  normalizePreviewContent,
+} from '@/redux/slices/chat/preview-utils';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
@@ -1453,6 +1457,26 @@ export function AgentChatSidebar({
           if (attachments.length > 0) {
             msg.fileAttachments = attachments;
           }
+        }
+      }
+
+      // Process document/CV preview messages to match the active-chat data shape.
+      // agentMessageThunk builds a previewPayload via buildDocumentPreviewPayload so that
+      // documentData.data is set — required by handleDocumentDownload/handleDocumentPreview.
+      // History messages arrive as raw JSON strings and must go through the same pipeline.
+      for (const msg of normalizedMessages) {
+        if (msg.sender !== 'agent' || typeof msg.data !== 'string') continue;
+        const { documentData } = normalizePreviewContent(msg.data);
+        if (documentData?.metadata?.viewType === 'preview') {
+          const metadata = documentData.metadata;
+          const previewPayload = buildDocumentPreviewPayload({
+            documentData,
+            metadata,
+            fileName: metadata?.title,
+            fileType: metadata?.type,
+            fileSize: metadata?.size,
+          });
+          msg.data = JSON.stringify(previewPayload);
         }
       }
 
