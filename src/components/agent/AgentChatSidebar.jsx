@@ -856,9 +856,9 @@ export function AgentChatSidebar({
 
     setUploadError(null);
 
-    if (files.length > MAX_FILES_PER_UPLOAD) {
+    if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
       setUploadError(
-        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${files.length} files.`
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${uploadedFiles.length + files.length} files.`
       );
       return;
     }

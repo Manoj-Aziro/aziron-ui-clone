@@ -56,7 +56,7 @@ export function FileUploadPreview({
 
     // Validate total size of the selected batch
     const existingFilesSize = uploadedFiles?.length
-      ? uploadedFiles.reduce((sum, f) => sum + f.size, 0)
+      ? uploadedFiles.reduce((sum, f) => sum + (f.size ?? 0), 0)
       : 0;
     const currentBatchSize = files.reduce((sum, f) => sum + f.size, 0);
 

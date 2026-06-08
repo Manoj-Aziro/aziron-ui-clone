@@ -48,6 +48,7 @@ export function validateFileSize(selectedFiles, newFiles) {
  * @returns {Object} { isValid: boolean, count: number }
  */
 export function validateFileCount(files) {
+  if (files == null) return { isValid: true, count: 0 };
   const count = Array.isArray(files) ? files.length : 1;
   return {
     isValid: count <= MAX_FILES_PER_UPLOAD,

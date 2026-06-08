@@ -82,6 +82,11 @@ describe('agent utils', () => {
       expect(result.count).toBe(0);
     });
 
+    it('returns isValid true with count 0 for null or undefined', () => {
+      expect(validateFileCount(null)).toEqual({ isValid: true, count: 0 });
+      expect(validateFileCount(undefined)).toEqual({ isValid: true, count: 0 });
+    });
+
     it('MAX_FILES_PER_UPLOAD is 10', () => {
       expect(MAX_FILES_PER_UPLOAD).toBe(10);
     });
