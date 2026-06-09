@@ -2,15 +2,18 @@ import { useState, useEffect, memo } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2 } from 'lucide-react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-// Bundle the worker locally so it is served from the same origin as the app.
-// Using an external CDN URL causes the browser to create a blob: Worker, which
-// is blocked by strict worker-src CSP policies in deployed environments.
-pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+// new URL(path, import.meta.url) is intercepted by Vite's transform layer and
+// bundled as a separate worker entry (IIFE-compatible). Using a static ?url
+// import causes Rolldown (Vite 8) to validate react-pdf's package.json exports
+// map, which contains an invalid node_modules target that throws a build error.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 // WASM URL for JPX (JPEG 2000) image decoding — required for PDFs that use
 // JPX-compressed images. Derived from pdfjs.version so it stays in sync with
