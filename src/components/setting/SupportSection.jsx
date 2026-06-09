@@ -42,7 +42,7 @@ export default function SupportSection() {
         'Get help from our 24/7 support team whenever you need it'
       ),
       btn: t('cards.support.footerBtn', 'Contact Us'),
-      url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+      url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
     },
   ];
 
