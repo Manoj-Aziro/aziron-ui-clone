@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { renderAsync } from 'docx-preview';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,8 +11,12 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-// Bundle the worker locally — avoids CSP worker-src violations in deployed environments.
-pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+/* global atob */
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
