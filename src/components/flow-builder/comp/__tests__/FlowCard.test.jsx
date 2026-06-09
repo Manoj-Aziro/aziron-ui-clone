@@ -9,6 +9,8 @@ vi.mock('react-i18next', () => ({
       if (key === 'untitled') return 'Untitled';
       if (key === 'noDescription') return 'No description';
       if (key === 'moreOptions') return 'More options';
+      if (key === 'actions.editFlow') return 'Edit flow';
+      if (key === 'card.delete') return 'Delete';
       return key;
     },
   }),
@@ -282,7 +284,7 @@ describe('FlowCard', () => {
   // -- More options button ---------------------------------------------------
 
   it('dots button click stops propagation and toggles popover', () => {
-    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
+    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onEditFlow={onEditFlow} />);
     const btn = screen.getByRole('button', { name: 'More options' });
     const mockEvent = { stopPropagation: vi.fn() };
     fireEvent.click(btn, mockEvent);
@@ -291,7 +293,7 @@ describe('FlowCard', () => {
   });
 
   it('onMouseLeave on card closes the popover', () => {
-    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} />);
+    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onEditFlow={onEditFlow} />);
     fireEvent.mouseLeave(screen.getByTestId('card'));
     // Popover should be closed (open=false)
     expect(screen.getByTestId('popover').dataset.open).toBe('false');

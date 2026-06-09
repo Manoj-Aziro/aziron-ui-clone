@@ -14,6 +14,8 @@ vi.mock('@xyflow/react', () => ({
   ),
   getBezierPath: vi.fn(() => ['M0 0 L100 100', 50, 50]),
   useUpdateNodeInternals: () => mockUpdateNodeInternals,
+  // Provide useReactFlow so components calling it (getNodes) don't fail
+  useReactFlow: () => ({ getNodes: vi.fn(() => []) }),
 }));
 
 // -- @tabler/icons-react ----------------------------------------
@@ -36,6 +38,15 @@ vi.mock('../../utils', () => ({
   getHashedAccentIndex: vi.fn(() => 0),
   getHashedIconIndex: vi.fn(() => 0),
   ICON_ACCENTS: ['#ff0000'],
+  getUniqueDynamicIcon: vi.fn((id, label, nodeType) => {
+    function MockDynamicIcon() {
+      if (nodeType === 'api_call') {
+        return <span data-testid="icon-api-call" />;
+      }
+      return <span data-testid="fallback-icon" />;
+    }
+    return MockDynamicIcon;
+  }),
 }));
 
 // -- node-library ----------------------------------------
