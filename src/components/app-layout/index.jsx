@@ -149,15 +149,13 @@ export function AppLayout({ children }) {
     }
   }, [leftSidebarOpen]);
 
-  // Clear any page-level header actions when route changes
+  // Clear page-level header actions while leaving the previous route, before the next route registers its own.
   useEffect(() => {
-    const resetHeader = setTimeout(() => {
+    return () => {
       setHeaderRightContent(null);
       setBreadcrumbOverride(null);
       setHideAppHeader(false);
-    }, 0);
-
-    return () => clearTimeout(resetHeader);
+    };
   }, [pathname]);
 
   const agentSidebarContextValue = useMemo(
