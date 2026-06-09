@@ -74,10 +74,7 @@ describe('executeSendAgentMessage', () => {
       'POST',
       expect.stringContaining('/api/v1/agents/agent-1/stream')
     );
-    expect(xhr.setRequestHeader).toHaveBeenCalledWith(
-      'Authorization',
-      'Bearer valid-access-token'
-    );
+    expect(xhr.setRequestHeader).toHaveBeenCalledWith('Authorization', 'Bearer valid-access-token');
     expect(result).toMatchObject({
       agentId: 'agent-1',
       response: {

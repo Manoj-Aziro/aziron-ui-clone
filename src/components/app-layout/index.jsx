@@ -132,7 +132,8 @@ export function AppLayout({ children }) {
   // Close left sidebar automatically when navigating to settings routes
   useEffect(() => {
     if (pathname?.startsWith('/settings')) {
-      setLeftSidebarOpen(false);
+      const closeSidebar = setTimeout(() => setLeftSidebarOpen(false), 0);
+      return () => clearTimeout(closeSidebar);
     }
   }, [pathname]);
 
@@ -149,9 +150,13 @@ export function AppLayout({ children }) {
 
   // Clear any page-level header actions when route changes
   useEffect(() => {
-    setHeaderRightContent(null);
-    setBreadcrumbOverride(null);
-    setHideAppHeader(false);
+    const resetHeader = setTimeout(() => {
+      setHeaderRightContent(null);
+      setBreadcrumbOverride(null);
+      setHideAppHeader(false);
+    }, 0);
+
+    return () => clearTimeout(resetHeader);
   }, [pathname]);
 
   const agentSidebarContextValue = useMemo(

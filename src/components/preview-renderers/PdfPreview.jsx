@@ -47,17 +47,24 @@ export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
     // Create blob URL for PDF from File object
     try {
       const blobUrl = URL.createObjectURL(file);
-      setPreview(blobUrl);
-      setLoading(false);
-      setError(false);
+      const loadPreview = setTimeout(() => {
+        setPreview(blobUrl);
+        setLoading(false);
+        setError(false);
+      }, 0);
 
       return () => {
+        clearTimeout(loadPreview);
         URL.revokeObjectURL(blobUrl);
       };
     } catch (err) {
       console.error('Error creating blob URL:', err);
-      setError(true);
-      setLoading(false);
+      const failPreview = setTimeout(() => {
+        setError(true);
+        setLoading(false);
+      }, 0);
+
+      return () => clearTimeout(failPreview);
     }
   }, [file, hasBase64Data]);
 

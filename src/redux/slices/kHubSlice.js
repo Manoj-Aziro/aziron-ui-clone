@@ -134,7 +134,8 @@ const kHubSlice = createSlice({
       state.selectionResetToken += 1;
     },
   },
-  extraReducers: (builder) => {  // ✅ CORRECT - at same level as reducers
+  extraReducers: (builder) => {
+    // ✅ CORRECT - at same level as reducers
     builder
       // Handle fetchKHubFiles pending
       .addCase(fetchKHubFiles.pending, (state) => {

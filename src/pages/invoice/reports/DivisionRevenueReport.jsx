@@ -321,14 +321,14 @@ export default function DivisionRevenueReport() {
                     >
                       <AccordionTrigger className="px-4 py-0 hover:no-underline">
                         <div className="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(120px,0.8fr)_minmax(120px,0.8fr)_minmax(140px,0.9fr)_minmax(160px,1fr)] items-center gap-4 py-4 text-left text-sm">
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-foreground">
-                          {customer.customerName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {t('divisionRevenue.expandToViewProject')}
-                        </p>
-                      </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">
+                              {customer.customerName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t('divisionRevenue.expandToViewProject')}
+                            </p>
+                          </div>
                           <div className="text-center">{customer.projectCount}</div>
                           <div className="text-center">{customer.invoiceCount}</div>
                           <div className="text-right text-muted-foreground">
@@ -338,7 +338,10 @@ export default function DivisionRevenueReport() {
                             )}
                           </div>
                           <div className="text-right">
-                            <RevenueValue amount={customer.totalRevenue} currency={reportCurrency} />
+                            <RevenueValue
+                              amount={customer.totalRevenue}
+                              currency={reportCurrency}
+                            />
                           </div>
                         </div>
                       </AccordionTrigger>
@@ -349,16 +352,26 @@ export default function DivisionRevenueReport() {
                             <TableHeader>
                               <TableRow>
                                 <TableHead>{t('divisionRevenue.project')}</TableHead>
-                                <TableHead className="text-center">{t('divisionRevenue.invoiceCount')}</TableHead>
-                                <TableHead className="text-right">{t('divisionRevenue.contributionPercent')}</TableHead>
-                                <TableHead className="text-right">{t('divisionRevenue.revenue')}</TableHead>
+                                <TableHead className="text-center">
+                                  {t('divisionRevenue.invoiceCount')}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t('divisionRevenue.contributionPercent')}
+                                </TableHead>
+                                <TableHead className="text-right">
+                                  {t('divisionRevenue.revenue')}
+                                </TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
                               {customer.projects.map((project) => (
                                 <TableRow key={`${customer.customerId}-${project.projectId}`}>
-                                  <TableCell className="font-medium">{project.projectName}</TableCell>
-                                  <TableCell className="text-center">{project.invoiceCount}</TableCell>
+                                  <TableCell className="font-medium">
+                                    {project.projectName}
+                                  </TableCell>
+                                  <TableCell className="text-center">
+                                    {project.invoiceCount}
+                                  </TableCell>
                                   <TableCell className="text-right text-muted-foreground">
                                     {formatDivisionRevenueContributionPercentage(
                                       project.revenue,
@@ -366,7 +379,10 @@ export default function DivisionRevenueReport() {
                                     )}
                                   </TableCell>
                                   <TableCell className="text-right">
-                                    <RevenueValue amount={project.revenue} currency={reportCurrency} />
+                                    <RevenueValue
+                                      amount={project.revenue}
+                                      currency={reportCurrency}
+                                    />
                                   </TableCell>
                                 </TableRow>
                               ))}

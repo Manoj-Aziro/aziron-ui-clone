@@ -64,7 +64,7 @@ describe('authStorage', () => {
 
   it('handles localStorage set failures while persisting', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const setItemSpy = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new Error('quota exceeded');
     });
 
@@ -76,7 +76,7 @@ describe('authStorage', () => {
 
   it('handles localStorage remove failures while clearing', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+    const removeItemSpy = vi.spyOn(window.localStorage, 'removeItem').mockImplementation(() => {
       throw new Error('remove failed');
     });
 

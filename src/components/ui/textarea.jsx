@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 
-const Textarea = React.forwardRef(function Textarea({ className, isError=false, ...props }, ref) {
+const Textarea = React.forwardRef(function Textarea({ className, isError = false, ...props }, ref) {
   return (
     <textarea
       className={cn(

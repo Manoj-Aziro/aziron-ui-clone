@@ -127,9 +127,7 @@ export function useFlowEditPage() {
           setSelectedFlowVersion(String(nextVersion));
         }
 
-        toast.success(
-          saveAsNewVersion ? 'save as new version' : 'saved successfully'
-        );
+        toast.success(saveAsNewVersion ? 'save as new version' : 'saved successfully');
       } catch (submitError) {
         console.error('Submit error:', submitError);
         toast.error(

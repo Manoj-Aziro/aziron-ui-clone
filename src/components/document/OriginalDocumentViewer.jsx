@@ -11,8 +11,6 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-/* global atob */
-
 // Configure PDF.js worker to use CDN with matching version
 // Using CDN ensures consistent availability and correct MIME type across all environments
 pdfjs.GlobalWorkerOptions.workerSrc =
@@ -128,7 +126,7 @@ export default function OriginalDocumentViewer({ file }) {
         setError(null);
 
         const base64Data = file.data.includes(',') ? file.data.split(',')[1] : file.data;
-        const binaryString = atob(base64Data);
+        const binaryString = window.atob(base64Data);
         const bytes = new Uint8Array(binaryString.length);
         for (let i = 0; i < binaryString.length; i++) {
           bytes[i] = binaryString.charCodeAt(i);

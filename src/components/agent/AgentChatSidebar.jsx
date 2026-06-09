@@ -181,7 +181,12 @@ const collectImportantEventGroups = (messages) => {
       continue;
     }
 
-    addEventToMessageGroup({ eventGroupsByMessage, messageIndex: currentUserMessageIndex, eventType, msg });
+    addEventToMessageGroup({
+      eventGroupsByMessage,
+      messageIndex: currentUserMessageIndex,
+      eventType,
+      msg,
+    });
   }
 
   return { visibleMessages, eventGroupsByMessage };
@@ -261,12 +266,18 @@ const buildCompletedToolContent = (completeEvents) => {
     return allContents.join('\n\n---\n\n');
   }
 
-  const formattedJson = JSON.stringify(combinedData.length === 1 ? combinedData[0] : combinedData, null, 2);
+  const formattedJson = JSON.stringify(
+    combinedData.length === 1 ? combinedData[0] : combinedData,
+    null,
+    2
+  );
   return `\`\`\`json\n${formattedJson}\n\`\`\``;
 };
 
 const buildToolGroupStep = (group) => {
-  const startEvents = group.steps.filter((step) => step.metadata?.eventType === 'tool_execution_start');
+  const startEvents = group.steps.filter(
+    (step) => step.metadata?.eventType === 'tool_execution_start'
+  );
   const completeEvents = group.steps.filter(
     (step) => step.metadata?.eventType === 'tool_execution_complete'
   );
@@ -514,7 +525,12 @@ const showUploadResult = ({ setUploadError, uploadResult }) => {
   toast.success(`${successFiles.length} file(s) uploaded successfully`);
 };
 
-const uploadDroppedFiles = async ({ activeConversationAgent, dispatch, setUploadError, validFiles }) => {
+const uploadDroppedFiles = async ({
+  activeConversationAgent,
+  dispatch,
+  setUploadError,
+  validFiles,
+}) => {
   try {
     const uploadResult = await dispatch(
       uploadAgentFiles({

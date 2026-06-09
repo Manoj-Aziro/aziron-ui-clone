@@ -119,7 +119,9 @@ describe('apiService', () => {
 
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows');
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/executions', { params: { debug: false } });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/executions', {
+      params: { debug: false },
+    });
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/versions');
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/versions/2');
     expect(apiClientMock.get).toHaveBeenCalledWith('/executions/e1', { params: { debug: true } });
@@ -162,7 +164,9 @@ describe('apiService', () => {
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/create', { provider: 'p' });
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/validate', { provider: 'p' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/detail', { params: { include: 'x' } });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/detail', {
+      params: { include: 'x' },
+    });
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/grant', { user: 'u' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2/users/u');
     expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/models');

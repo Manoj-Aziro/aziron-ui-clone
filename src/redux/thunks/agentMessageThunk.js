@@ -21,7 +21,7 @@ export const sendAgentMessage = createAsyncThunk(
     {
       agentId,
       message,
-      agent,
+      agent: _agent,
       files: _files = null,
       fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,

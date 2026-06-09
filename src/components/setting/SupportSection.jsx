@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookText, Headset, GraduationCap } from 'lucide-react';
-import { useTheme } from 'next-themes';
 
 import {
   Card,
@@ -11,138 +9,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 
-import {
-  DEFAULT_COLOR_ID,
-  DEFAULT_MODE_ID,
-  THEME_COLOR_MAP,
-  getThemeForSelection,
-} from '@/constants/theme-options';
-
-import { applyThemePreference } from '@/lib/theme';
 import { Button } from '../ui/button';
 import { useTranslation } from 'react-i18next';
 
 export default function SupportSection() {
-  const { theme, setTheme, systemTheme } = useTheme();
-
-  const [mounted, setMounted] = useState(false);
-  const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
-  const [selectedMode, setSelectedMode] = useState(DEFAULT_MODE_ID);
   const { t } = useTranslation('settings', { keyPrefix: 'support' });
-
-  /* -------------------------------- */
-  /* Mount Fix for Next Themes        */
-  /* -------------------------------- */
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  /* -------------------------------- */
-  /* Selected Border Color            */
-  /* -------------------------------- */
-
-  const selectedBorder = useMemo(() => {
-    if (selectedMode === 'system') {
-      return systemTheme === 'dark' ? 'white' : 'black';
-    }
-
-    return selectedMode === 'dark' ? 'white' : 'black';
-  }, [selectedMode, systemTheme]);
-
-  /* -------------------------------- */
-  /* Selected Check Text Color        */
-  /* -------------------------------- */
-
-  const selectedText = useMemo(() => {
-    if (selectedMode === 'system') {
-      return systemTheme === 'dark' ? 'black' : 'white';
-    }
-
-    return selectedMode === 'dark' ? 'black' : 'white';
-  }, [selectedMode, systemTheme]);
-
-  /* -------------------------------- */
-  /* Sync Theme From Next Themes      */
-  /* -------------------------------- */
-
-  const syncThemeSelection = useCallback((activeTheme) => {
-    if (activeTheme === 'system') {
-      setSelectedColor(DEFAULT_COLOR_ID);
-      setSelectedMode('system');
-      return;
-    }
-
-    const [colorId, colorOption] = Object.entries(THEME_COLOR_MAP).find(([, option]) =>
-      Object.values(option.modes).includes(activeTheme)
-    ) ?? [DEFAULT_COLOR_ID, THEME_COLOR_MAP[DEFAULT_COLOR_ID]];
-
-    const [modeId] = Object.entries(colorOption.modes).find(
-      ([, value]) => value === activeTheme
-    ) ?? [activeTheme === 'dark' ? 'dark' : DEFAULT_MODE_ID];
-
-    setSelectedColor(colorId);
-    setSelectedMode(modeId);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
-    syncThemeSelection(theme ?? getThemeForSelection(DEFAULT_COLOR_ID, DEFAULT_MODE_ID));
-  }, [mounted, theme, systemTheme, syncThemeSelection]);
-
-  /* -------------------------------- */
-  /* Update Theme                     */
-  /* -------------------------------- */
-
-  const updateTheme = useCallback(
-    (colorId, modeId) => {
-      if (modeId === 'system') {
-        setTheme('system');
-
-        if (typeof document !== 'undefined') {
-          const html = document.documentElement;
-          const resolvedScheme = systemTheme === 'dark' ? 'dark' : 'light';
-
-          setTimeout(() => {
-            html.style.removeProperty('color-scheme');
-            html.style.colorScheme = resolvedScheme;
-          }, 0);
-        }
-
-        return;
-      }
-
-      const nextTheme = getThemeForSelection(colorId, modeId);
-
-      if (nextTheme) {
-        applyThemePreference(nextTheme, setTheme);
-      }
-    },
-    [setTheme, systemTheme]
-  );
-
-  /* -------------------------------- */
-  /* Color Select                     */
-  /* -------------------------------- */
-
-  const handleColorSelect = (colorId) => {
-    if (colorId === selectedColor) return;
-
-    setSelectedColor(colorId);
-    updateTheme(colorId, selectedMode);
-  };
-
-  /* -------------------------------- */
-  /* Mode Select                      */
-  /* -------------------------------- */
-
-  const handleModeSelect = (modeId) => {
-    if (modeId === selectedMode) return;
-
-    setSelectedMode(modeId);
-    updateTheme(selectedColor, modeId);
-  };
 
   const supportCards = [
     {
@@ -173,8 +44,6 @@ export default function SupportSection() {
       btn: t('cards.support.footerBtn', 'Contact Us'),
     },
   ];
-
-  if (!mounted) return null;
 
   return (
     <div className="space-y-6">

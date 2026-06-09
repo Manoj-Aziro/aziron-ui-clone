@@ -139,7 +139,8 @@ describe('preview renderers', () => {
   });
 
   it('renders CSV rows with quoted fields and read error state', async () => {
-    MockFileReader.textResult = 'name,city,note,role\n"Ada Lovelace","New York, NY","She said ""hello""",Admin';
+    MockFileReader.textResult =
+      'name,city,note,role\n"Ada Lovelace","New York, NY","She said ""hello""",Admin';
 
     const file = new File(['csv'], 'people.csv', { type: 'text/csv' });
     const { rerender } = render(<CsvPreview file={file} fileObj={{ name: 'people.csv' }} />);
@@ -165,7 +166,10 @@ describe('preview renderers', () => {
 
   it('renders image previews from base64 and FileReader failures', async () => {
     const { rerender } = render(
-      <ImagePreview file={null} fileObj={{ data: 'data:image/png;base64,PRESET=', name: 'a.png' }} />
+      <ImagePreview
+        file={null}
+        fileObj={{ data: 'data:image/png;base64,PRESET=', name: 'a.png' }}
+      />
     );
     expect(screen.getByAltText('Preview')).toHaveAttribute('src', 'data:image/png;base64,PRESET=');
 
@@ -182,7 +186,10 @@ describe('preview renderers', () => {
 
     MockFileReader.failDataUrl = true;
     rerender(
-      <ImagePreview file={new File(['img'], 'c.png', { type: 'image/png' })} fileObj={{ name: 'c.png' }} />
+      <ImagePreview
+        file={new File(['img'], 'c.png', { type: 'image/png' })}
+        fileObj={{ name: 'c.png' }}
+      />
     );
     await waitFor(() => {
       expect(screen.getByText('Failed to load image')).toBeInTheDocument();
@@ -222,7 +229,9 @@ describe('preview renderers', () => {
     });
     file.arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(16));
 
-    const { container, unmount } = render(<DocxPreview file={file} fileObj={{ name: 'doc.docx' }} />);
+    const { container, unmount } = render(
+      <DocxPreview file={file} fileObj={{ name: 'doc.docx' }} />
+    );
     await waitFor(() => {
       expect(mockRenderAsync).toHaveBeenCalled();
       const sections = container.querySelectorAll('.docx-wrapper > section');
@@ -248,7 +257,6 @@ describe('preview renderers', () => {
     await waitFor(() => {
       expect(screen.getByText('Failed to render DOCX')).toBeInTheDocument();
     });
-
   });
 
   it('shows docx missing-file state', () => {
@@ -276,7 +284,12 @@ describe('preview renderers', () => {
     unmount();
     expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:pdf');
 
-    render(<PdfPreview file={null} fileObj={{ data: 'data:application/pdf;base64,AA==', name: 'preset.pdf' }} />);
+    render(
+      <PdfPreview
+        file={null}
+        fileObj={{ data: 'data:application/pdf;base64,AA==', name: 'preset.pdf' }}
+      />
+    );
     await waitFor(() => {
       expect(screen.getByTestId('pdf-document')).toHaveAttribute(
         'data-file',

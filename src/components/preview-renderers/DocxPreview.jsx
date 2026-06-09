@@ -44,7 +44,7 @@ export const DocxPreview = memo(function DocxPreview({ file, fileObj }) {
         } else if (fileObj?.data) {
           // Convert base64 to ArrayBuffer
           const base64Data = fileObj.data.split(',')[1] || fileObj.data;
-          const binaryString = atob(base64Data);
+          const binaryString = window.atob(base64Data);
           const bytes = new Uint8Array(binaryString.length);
           for (let i = 0; i < binaryString.length; i++) {
             bytes[i] = binaryString.charCodeAt(i);

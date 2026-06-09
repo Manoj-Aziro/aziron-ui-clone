@@ -100,7 +100,13 @@ const buildAgentStreamResult = ({ agentId, content, fallbackContent, streamState
   };
 };
 
-const notifyAgentStreamMetadataEvent = ({ activeRequestId, agentId, eventType, notifyAgentStreamEvent, parsed }) => {
+const notifyAgentStreamMetadataEvent = ({
+  activeRequestId,
+  agentId,
+  eventType,
+  notifyAgentStreamEvent,
+  parsed,
+}) => {
   notifyAgentStreamEvent?.({
     agentId,
     requestId: activeRequestId,
@@ -111,7 +117,13 @@ const notifyAgentStreamMetadataEvent = ({ activeRequestId, agentId, eventType, n
   });
 };
 
-const handleParsedAgentStreamEvent = ({ activeRequestId, agentId, notifyAgentStreamEvent, parsed, streamState }) => {
+const handleParsedAgentStreamEvent = ({
+  activeRequestId,
+  agentId,
+  notifyAgentStreamEvent,
+  parsed,
+  streamState,
+}) => {
   const eventType = parsed.event_type;
   if (applyAgentStreamMetadata({ parsed, streamState })) {
     return null;
@@ -158,7 +170,13 @@ const handleParsedAgentStreamEvent = ({ activeRequestId, agentId, notifyAgentStr
   return null;
 };
 
-const processAgentStreamLine = ({ activeRequestId, agentId, line, notifyAgentStreamEvent, streamState }) => {
+const processAgentStreamLine = ({
+  activeRequestId,
+  agentId,
+  line,
+  notifyAgentStreamEvent,
+  streamState,
+}) => {
   const parsedLine = parseAgentStreamLine(line);
   if (parsedLine.skip || parsedLine.stopChunk) {
     return parsedLine;
@@ -213,7 +231,12 @@ const parseFlowStreamLine = (line) => {
   return data === '[DONE]' ? { stopChunk: true } : { data };
 };
 
-const handleParsedFlowStreamEvent = ({ agentId, conversationId, notifyFlowNotification, parsed }) => {
+const handleParsedFlowStreamEvent = ({
+  agentId,
+  conversationId,
+  notifyFlowNotification,
+  parsed,
+}) => {
   if (parsed.event?.type === 'resume_json_preview') {
     notifyFlowNotification?.({ agentId, notification: parsed });
     return null;
@@ -520,7 +543,11 @@ export async function executeSendAgentMessage(
           buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
           for (const line of lines) {
-            const { hasReceivedData: lineReceivedData, result, stopChunk } = processFlowStreamLine({
+            const {
+              hasReceivedData: lineReceivedData,
+              result,
+              stopChunk,
+            } = processFlowStreamLine({
               agentId,
               conversationId: existingConversationId,
               line,

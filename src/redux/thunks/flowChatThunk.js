@@ -99,7 +99,10 @@ const shouldShowFlowNotification = (parsed) => {
 };
 
 const extractStreamConversationId = ({ parsed, chunkPayload }) =>
-  chunkPayload?.conversation_id || parsed?.conversation_id || parsed?.metadata?.conversation_id || null;
+  chunkPayload?.conversation_id ||
+  parsed?.conversation_id ||
+  parsed?.metadata?.conversation_id ||
+  null;
 
 const applyStreamMetadata = ({ streamState, parsed, chunkPayload, streamConversationId }) => {
   if (streamConversationId) {
@@ -153,7 +156,12 @@ const buildAwaitingApprovalResult = ({ agentId, awaitingApprovalState, conversat
   conversationId,
 });
 
-const buildFlowStreamFallbackResult = ({ agentId, finalContent, hasReceivedData, conversationId }) => ({
+const buildFlowStreamFallbackResult = ({
+  agentId,
+  finalContent,
+  hasReceivedData,
+  conversationId,
+}) => ({
   agentId,
   response: {
     content: finalContent
@@ -260,22 +268,23 @@ const getAdaptiveCardFromNodeInput = (nodeInput) => {
 const hasRichNodeOutput = (output) =>
   Boolean(
     output &&
-      (output.inference_metrics ||
-        output.metrics ||
-        output.artifact_path ||
-        output.artifact_url ||
-        output.training_metrics ||
-        output.result ||
-        output.media_type ||
-        output.adaptive_card ||
-        (Array.isArray(output.panels) && output.panels.length))
+    (output.inference_metrics ||
+      output.metrics ||
+      output.artifact_path ||
+      output.artifact_url ||
+      output.training_metrics ||
+      output.result ||
+      output.media_type ||
+      output.adaptive_card ||
+      (Array.isArray(output.panels) && output.panels.length))
   );
 
 const buildEnrichedNodeOutput = ({ parsed, pendingNodeInputs }) => {
   const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
   const effectiveOutput =
     nodeOutput?.output && typeof nodeOutput.output === 'object' ? nodeOutput.output : nodeOutput;
-  const resolvedNodeInput = pendingNodeInputs[parsed.event?.node_id] || parsed.event?.node_input || null;
+  const resolvedNodeInput =
+    pendingNodeInputs[parsed.event?.node_id] || parsed.event?.node_input || null;
   const adaptiveCard = getAdaptiveCardFromNodeInput(resolvedNodeInput);
 
   return adaptiveCard ? { ...effectiveOutput, adaptive_card: adaptiveCard } : effectiveOutput;
@@ -341,7 +350,14 @@ const handleInputRequiredEvent = ({ dispatch, agentId, parsed, streamState }) =>
   }
 };
 
-const handleNodeLifecycleEvent = ({ dispatch, agentId, parsed, flowEventType, streamState, captureInputConfig }) => {
+const handleNodeLifecycleEvent = ({
+  dispatch,
+  agentId,
+  parsed,
+  flowEventType,
+  streamState,
+  captureInputConfig,
+}) => {
   if (flowEventType === 'node_started') {
     recordStartedNodeInput({ parsed, streamState, captureInputConfig });
   }

@@ -567,99 +567,103 @@ export default function ReceivablesReport() {
                     <AccordionContent className="px-4 pb-4">
                       <div className="rounded-md border bg-background">
                         <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{t('receivables.invoiceNumber')}</TableHead>
-                          <TableHead>{t('receivables.invoiceDate')}</TableHead>
-                          <TableHead>{t('receivables.dueDate')}</TableHead>
-                          <TableHead className="text-right">
-                            {t('receivables.totalAmount')}
-                          </TableHead>
-                          <TableHead className="text-right">
-                            {t('receivables.outstandingAmount')}
-                          </TableHead>
-                          <TableHead className="text-right">
-                            {t('receivables.daysOverdue')}
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {customer.invoices.length > 0 ? (
-                          customer.invoices.map((invoice, invoiceIndex) => {
-                            const invoiceNumber = normalizeInvoiceNumber(
-                              invoice?.invoice_no || invoice?.invoice_number
-                            );
-                            const invoiceId =
-                              resolveInvoiceId(invoice) || invoiceIdByNumber.get(invoiceNumber);
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>{t('receivables.invoiceNumber')}</TableHead>
+                              <TableHead>{t('receivables.invoiceDate')}</TableHead>
+                              <TableHead>{t('receivables.dueDate')}</TableHead>
+                              <TableHead className="text-right">
+                                {t('receivables.totalAmount')}
+                              </TableHead>
+                              <TableHead className="text-right">
+                                {t('receivables.outstandingAmount')}
+                              </TableHead>
+                              <TableHead className="text-right">
+                                {t('receivables.daysOverdue')}
+                              </TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {customer.invoices.length > 0 ? (
+                              customer.invoices.map((invoice, invoiceIndex) => {
+                                const invoiceNumber = normalizeInvoiceNumber(
+                                  invoice?.invoice_no || invoice?.invoice_number
+                                );
+                                const invoiceId =
+                                  resolveInvoiceId(invoice) || invoiceIdByNumber.get(invoiceNumber);
 
-                            return (
-                              <TableRow
-                                key={`${customer.customer_id || index}-${invoiceId || invoice.invoice_no || invoiceIndex}`}
-                              >
-                                <TableCell className="font-medium">
-                                  {invoiceId ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => navigate(`/invoices/${invoiceId}`)}
-                                      className="font-medium text-az-primary hover:underline"
-                                    >
-                                      {invoice.invoice_no || invoiceId}
-                                    </button>
-                                  ) : (
-                                    invoice.invoice_no || '-'
-                                  )}
-                                </TableCell>
-                                <TableCell>
-                                  {invoice.invoice_date ? (
-                                    <DateDisplay date={invoice.invoice_date} />
-                                  ) : (
-                                    '-'
-                                  )}
-                                </TableCell>
-                                <TableCell>
-                                  {invoice.due_date ? <DateDisplay date={invoice.due_date} /> : '-'}
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <CurrencyDisplay
-                                    amount={invoice.total_amount || 0}
-                                    currency={
-                                      invoice.currency || customer.currency || reportCurrency
-                                    }
-                                  />
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <CurrencyDisplay
-                                    amount={invoice.outstanding_amount || 0}
-                                    currency={
-                                      invoice.currency || customer.currency || reportCurrency
-                                    }
-                                  />
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  <span
-                                    className={
-                                      Number(invoice.days_overdue || 0) > 0
-                                        ? 'font-medium text-red-600'
-                                        : 'text-muted-foreground'
-                                    }
+                                return (
+                                  <TableRow
+                                    key={`${customer.customer_id || index}-${invoiceId || invoice.invoice_no || invoiceIndex}`}
                                   >
-                                    {Number(invoice.days_overdue || 0)}
-                                  </span>
+                                    <TableCell className="font-medium">
+                                      {invoiceId ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                          className="font-medium text-az-primary hover:underline"
+                                        >
+                                          {invoice.invoice_no || invoiceId}
+                                        </button>
+                                      ) : (
+                                        invoice.invoice_no || '-'
+                                      )}
+                                    </TableCell>
+                                    <TableCell>
+                                      {invoice.invoice_date ? (
+                                        <DateDisplay date={invoice.invoice_date} />
+                                      ) : (
+                                        '-'
+                                      )}
+                                    </TableCell>
+                                    <TableCell>
+                                      {invoice.due_date ? (
+                                        <DateDisplay date={invoice.due_date} />
+                                      ) : (
+                                        '-'
+                                      )}
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <CurrencyDisplay
+                                        amount={invoice.total_amount || 0}
+                                        currency={
+                                          invoice.currency || customer.currency || reportCurrency
+                                        }
+                                      />
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <CurrencyDisplay
+                                        amount={invoice.outstanding_amount || 0}
+                                        currency={
+                                          invoice.currency || customer.currency || reportCurrency
+                                        }
+                                      />
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <span
+                                        className={
+                                          Number(invoice.days_overdue || 0) > 0
+                                            ? 'font-medium text-red-600'
+                                            : 'text-muted-foreground'
+                                        }
+                                      >
+                                        {Number(invoice.days_overdue || 0)}
+                                      </span>
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              })
+                            ) : (
+                              <TableRow>
+                                <TableCell
+                                  colSpan={6}
+                                  className="py-8 text-center text-muted-foreground"
+                                >
+                                  {t('receivables.noInvoices')}
                                 </TableCell>
                               </TableRow>
-                            );
-                          })
-                        ) : (
-                          <TableRow>
-                            <TableCell
-                              colSpan={6}
-                              className="py-8 text-center text-muted-foreground"
-                            >
-                              {t('receivables.noInvoices')}
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </TableBody>
+                            )}
+                          </TableBody>
                         </Table>
                       </div>
                     </AccordionContent>

@@ -647,6 +647,107 @@ const flowChatSlice = createSlice({
 
       flowState.flowExecution = flowExecution;
     },
+    upsertFlowProgressEvent(state, action) {
+      const {
+        agentId,
+        displayEvent,
+        executionId = null,
+        flowStatus = null,
+        progress = null,
+      } = action.payload ?? {};
+      if (!agentId || !displayEvent || typeof displayEvent !== 'object') {
+        return;
+      }
+
+      const flowState = ensureFlowChatState(state, agentId);
+      const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
+      const eventId =
+        displayEvent.id ||
+        `${displayEvent.eventType || 'flow-event'}-${displayEvent.timestamp || Date.now()}`;
+      const nextEvent = {
+        ...displayEvent,
+        id: eventId,
+        executionId: executionId || displayEvent.executionId || flowExecution.executionId || null,
+      };
+      const existingIndex = flowExecution.events.findIndex((event) => event.id === eventId);
+
+      if (existingIndex >= 0) {
+        flowExecution.events[existingIndex] = {
+          ...flowExecution.events[existingIndex],
+          ...nextEvent,
+        };
+      } else {
+        flowExecution.events.push(nextEvent);
+      }
+
+      if (flowExecution.events.length > 150) {
+        flowExecution.events = flowExecution.events.slice(-150);
+      }
+
+      flowExecution.executionId = executionId || flowExecution.executionId;
+      flowExecution.flowStatus = flowStatus || flowExecution.flowStatus;
+      flowExecution.progress = progress || flowExecution.progress;
+      flowExecution.lastEventType = displayEvent.eventType || flowExecution.lastEventType;
+      flowExecution.updatedAt = displayEvent.timestamp || new Date().toISOString();
+      flowState.flowExecution = flowExecution;
+    },
+    appendNodePanel(state, action) {
+      const {
+        agentId,
+        nodeId,
+        nodeName = '',
+        nodeType = '',
+        panel,
+        executionId = null,
+      } = action.payload ?? {};
+      if (!agentId || !nodeId || !panel) {
+        return;
+      }
+
+      const flowState = ensureFlowChatState(state, agentId);
+      const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
+      const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+      const panels = Array.isArray(existingNodeDetails.panels)
+        ? [...existingNodeDetails.panels, panel]
+        : [panel];
+
+      flowExecution.nodeDetails[nodeId] = {
+        ...existingNodeDetails,
+        executionId: executionId || existingNodeDetails.executionId || flowExecution.executionId,
+        nodeId,
+        nodeName: nodeName || existingNodeDetails.nodeName || '',
+        nodeType: nodeType || existingNodeDetails.nodeType || '',
+        panels,
+      };
+      flowState.flowExecution = flowExecution;
+    },
+    addFlowNodeResult(state, action) {
+      const {
+        agentId,
+        nodeId,
+        nodeName = '',
+        nodeType = '',
+        nodeOutput,
+        executionId = null,
+      } = action.payload ?? {};
+      if (!agentId || !nodeId) {
+        return;
+      }
+
+      const flowState = ensureFlowChatState(state, agentId);
+      const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
+      const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+
+      flowExecution.nodeDetails[nodeId] = {
+        ...existingNodeDetails,
+        executionId: executionId || existingNodeDetails.executionId || flowExecution.executionId,
+        nodeId,
+        nodeName: nodeName || existingNodeDetails.nodeName || '',
+        nodeType: nodeType || existingNodeDetails.nodeType || '',
+        nodeOutput,
+      };
+      flowState.flowExecution = flowExecution;
+    },
     recordFlowGenerationEvent(state, action) {
       const { agentId, event } = action.payload ?? {};
       if (!agentId || !event || typeof event !== 'object') return;
@@ -1361,6 +1462,9 @@ export const {
   setVoiceSummary,
   setAgentConversationId,
   recordFlowExecutionEvent,
+  upsertFlowProgressEvent,
+  appendNodePanel,
+  addFlowNodeResult,
   recordFlowGenerationEvent,
   setFlowExecutionSnapshot,
   addFlowNotification,
@@ -1515,7 +1619,7 @@ export const watchExecutionConversationStream = createAsyncThunk(
 
     const state = getState();
     const token = state.auth?.token;
-    // eslint-disable-next-line no-undef
+
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 

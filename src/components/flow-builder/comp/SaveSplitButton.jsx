@@ -91,7 +91,9 @@ export function SaveSplitButton({
               type="button"
               size="icon"
               variant="ghost"
-              onClick={() => saveAllowed && saveStatus !== 'saving' && setSaveMenuOpen((prev) => !prev)}
+              onClick={() =>
+                saveAllowed && saveStatus !== 'saving' && setSaveMenuOpen((prev) => !prev)
+              }
               aria-label="Save options"
               aria-disabled={!saveAllowed || saveStatus === 'saving'}
               className={cn(

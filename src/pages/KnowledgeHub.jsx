@@ -3,9 +3,6 @@ import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
-import Flex from '@/components/ui/flex';
-import Text from '@/components/ui/text';
-import { Title } from '@/components/ui/title';
 import { cn } from '@/lib/utils';
 import { Plus } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
@@ -46,11 +43,20 @@ function KhubHeader() {
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground" data-testid="knowledge-hub-heading">{t('title')}</h1>
+          <h1
+            className="text-3xl font-semibold text-foreground"
+            data-testid="knowledge-hub-heading"
+          >
+            {t('title')}
+          </h1>
           <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
         <div className="flex-shrink-0">
-          <Button variant="primary" onClick={handleCreateClick} data-testid="add-knowledge-hub-button">
+          <Button
+            variant="primary"
+            onClick={handleCreateClick}
+            data-testid="add-knowledge-hub-button"
+          >
             <Plus className="h-4 w-4" />
             {t('table.actionBtns.addKnowlegeHub', 'Add Knowledge Hub')}
           </Button>

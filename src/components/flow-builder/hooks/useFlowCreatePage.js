@@ -77,7 +77,6 @@ export function useFlowCreatePage() {
   const sidebar = useSidebar();
   const isMobile = sidebar?.isMobile ?? false;
   const dispatch = useAppDispatch();
-  const autoOpenedFlowChatRef = useRef(null);
   const handledGeneratedFlowIdRef = useRef(null);
   const flowContextRef = useRef(null);
 

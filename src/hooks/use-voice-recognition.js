@@ -8,9 +8,9 @@ import { API_ENDPOINTS } from '@/constants';
 // These multipliers are applied to the measured noise floor.
 const SPEECH_MULTIPLIER = 2.5; // noise floor × 2.0 = speech onset
 const SILENCE_MULTIPLIER = 2.0; // noise floor × 1.5 = back to silence
-const SPEECH_FLOOR = 6;         // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 15
-const SPEECH_ONSET_TICKS = 3;  // consecutive ticks above threshold required — prevents single-spike false triggers
-const CALIBRATION_MS = 300;    // short wait — time-domain RMS settles fast
+const SPEECH_FLOOR = 6; // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 15
+const SPEECH_ONSET_TICKS = 3; // consecutive ticks above threshold required — prevents single-spike false triggers
+const CALIBRATION_MS = 300; // short wait — time-domain RMS settles fast
 const SILENCE_DURATION_MS = 1500; // ms of continuous silence before utterance ends
 const MIN_SPEECH_DURATION_MS = 250; // ignore segments shorter than this (clicks, etc.)
 const VAD_INTERVAL_MS = 50; // how often we sample audio energy (ms)
@@ -40,7 +40,6 @@ const MAX_RECORDING_MS = 30000; // hard cap — prevent stuck recording (30s)
  */
 export function useVoiceRecognition() {
   const [isListening, setIsListening] = useState(false);
-  const [isCalibrating, setIsCalibrating] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState(null);
@@ -145,10 +144,7 @@ export function useVoiceRecognition() {
     clearTimeout(silenceTimerRef.current);
     silenceTimerRef.current = null;
 
-    if (
-      echoMediaRecorderRef.current &&
-      echoMediaRecorderRef.current.state !== 'inactive'
-    ) {
+    if (echoMediaRecorderRef.current && echoMediaRecorderRef.current.state !== 'inactive') {
       // Suppress the onstop handler so we don't send a partial clip
       echoMediaRecorderRef.current.onstop = null;
       echoMediaRecorderRef.current.stop();
@@ -256,7 +252,10 @@ export function useVoiceRecognition() {
       // ── Calibrate ambient noise floor ───────────────────────────────────
       console.log('[VAD] calibrating…');
       await new Promise((resolve) => setTimeout(resolve, CALIBRATION_MS));
-      if (!echoCancelActiveRef.current) { console.log('[VAD] cancelled during calibration'); return; }
+      if (!echoCancelActiveRef.current) {
+        console.log('[VAD] cancelled during calibration');
+        return;
+      }
 
       const calibrationSamples = [];
       for (let i = 0; i < 20; i++) {
@@ -269,9 +268,14 @@ export function useVoiceRecognition() {
       calibrationSamples.sort((a, b) => a - b);
       const median = calibrationSamples[Math.floor(calibrationSamples.length / 2)];
       const noiseFloor = Math.max(SPEECH_FLOOR, median);
-      const speechThreshold = Math.max(SPEECH_FLOOR * SPEECH_MULTIPLIER, noiseFloor * SPEECH_MULTIPLIER);
+      const speechThreshold = Math.max(
+        SPEECH_FLOOR * SPEECH_MULTIPLIER,
+        noiseFloor * SPEECH_MULTIPLIER
+      );
       const silenceThreshold = noiseFloor * SILENCE_MULTIPLIER;
-      console.log(`[VAD] calibrated — noiseFloor=${noiseFloor.toFixed(2)} speechThreshold=${speechThreshold.toFixed(2)} silenceThreshold=${silenceThreshold.toFixed(2)}`);
+      console.log(
+        `[VAD] calibrated — noiseFloor=${noiseFloor.toFixed(2)} speechThreshold=${speechThreshold.toFixed(2)} silenceThreshold=${silenceThreshold.toFixed(2)}`
+      );
 
       if (!echoCancelActiveRef.current) return;
       setIsListening(true);
@@ -291,7 +295,9 @@ export function useVoiceRecognition() {
         gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22);
         osc.start(audioCtx.currentTime);
         osc.stop(audioCtx.currentTime + 0.22);
-      } catch { /* non-critical */ }
+      } catch {
+        /* non-critical */
+      }
 
       let _vadLogThrottle = 0;
       let _onsetTickCount = 0; // consecutive ticks above threshold before declaring onset
@@ -307,7 +313,9 @@ export function useVoiceRecognition() {
 
         // Log RMS every ~500ms so we can see if audio is flowing
         if (Date.now() - _vadLogThrottle > 500) {
-          console.log(`[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`);
+          console.log(
+            `[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`
+          );
           _vadLogThrottle = Date.now();
         }
 
@@ -349,11 +357,9 @@ export function useVoiceRecognition() {
           const startDelay = duringTTS ? 200 : 0;
 
           setTimeout(() => startEchoRecorder(stream), startDelay);
-
         } else if (vadState === 'idle' && rms <= effectiveThreshold) {
           // Reset onset counter when signal drops — prevents accumulating across gaps
           _onsetTickCount = 0;
-
         } else if (vadState === 'recording' && rms < silenceThreshold) {
           // ── Silence detected — begin countdown to end utterance ─────
           if (!silenceTimerRef.current) {
@@ -386,8 +392,7 @@ export function useVoiceRecognition() {
 
       onFinalRef.current = onFinal;
 
-      const SpeechRecognition =
-        window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
       if (SpeechRecognition) {
         // ── Web Speech API mode ─────────────────────────────────────────
@@ -450,11 +455,9 @@ export function useVoiceRecognition() {
             try {
               const formData = new FormData();
               formData.append('audio', blob, 'recording.webm');
-              const response = await apiClient.post(
-                API_ENDPOINTS.VOICE.TRANSCRIBE,
-                formData,
-                { headers: { 'Content-Type': 'multipart/form-data' } }
-              );
+              const response = await apiClient.post(API_ENDPOINTS.VOICE.TRANSCRIBE, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+              });
               const text = response.data?.transcript?.trim() ?? '';
               if (text) {
                 setTranscript(text);
@@ -489,10 +492,7 @@ export function useVoiceRecognition() {
       recognitionRef.current.stop();
       recognitionRef.current = null;
     }
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== 'inactive'
-    ) {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
       mediaRecorderRef.current = null;
     }
