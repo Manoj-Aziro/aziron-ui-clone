@@ -120,10 +120,7 @@ describe('DockHeader', () => {
   it('shows duration in seconds when events < 1 minute', () => {
     mockCtx.flowExecution = {
       flowStatus: 'completed',
-      events: [
-        { timestamp: '2024-01-01T10:00:00Z' },
-        { timestamp: '2024-01-01T10:00:45Z' },
-      ],
+      events: [{ timestamp: '2024-01-01T10:00:00Z' }, { timestamp: '2024-01-01T10:00:45Z' }],
     };
     render(<DockHeader />);
     expect(screen.getByText('Done · 45s')).toBeInTheDocument();
@@ -132,10 +129,7 @@ describe('DockHeader', () => {
   it('shows duration in minutes when events >= 1 minute', () => {
     mockCtx.flowExecution = {
       flowStatus: 'completed',
-      events: [
-        { timestamp: '2024-01-01T10:00:00Z' },
-        { timestamp: '2024-01-01T10:05:30Z' },
-      ],
+      events: [{ timestamp: '2024-01-01T10:00:00Z' }, { timestamp: '2024-01-01T10:05:30Z' }],
     };
     render(<DockHeader />);
     expect(screen.getByText('Done · 5m 30s')).toBeInTheDocument();
@@ -144,10 +138,7 @@ describe('DockHeader', () => {
   it('shows duration in hours when events >= 1 hour', () => {
     mockCtx.flowExecution = {
       flowStatus: 'completed',
-      events: [
-        { timestamp: '2024-01-01T10:00:00Z' },
-        { timestamp: '2024-01-01T12:30:00Z' },
-      ],
+      events: [{ timestamp: '2024-01-01T10:00:00Z' }, { timestamp: '2024-01-01T12:30:00Z' }],
     };
     render(<DockHeader />);
     expect(screen.getByText('Done · 2h 30m')).toBeInTheDocument();
@@ -161,7 +152,10 @@ describe('DockHeader', () => {
   });
 
   it('handles invalid events array', () => {
-    mockCtx.flowExecution = { flowStatus: 'completed', events: [{ timestamp: '2024-01-01T10:00:00Z' }] };
+    mockCtx.flowExecution = {
+      flowStatus: 'completed',
+      events: [{ timestamp: '2024-01-01T10:00:00Z' }],
+    };
     render(<DockHeader />);
     expect(screen.getByText('Done')).toBeInTheDocument();
   });

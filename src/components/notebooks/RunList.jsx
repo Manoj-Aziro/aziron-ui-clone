@@ -11,9 +11,7 @@ const STATUS_STYLES = {
 function StatusIcon({ status, className = '' }) {
   const cfg = STATUS_STYLES[status] ?? STATUS_STYLES.error;
   const Icon = cfg.icon;
-  return (
-    <Icon className={`h-3.5 w-3.5 shrink-0 ${cfg.color} ${cfg.iconExtra} ${className}`} />
-  );
+  return <Icon className={`h-3.5 w-3.5 shrink-0 ${cfg.color} ${cfg.iconExtra} ${className}`} />;
 }
 
 function formatDuration(seconds) {
@@ -61,7 +59,11 @@ function formatRunTime(d) {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
-  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const time = d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
   if (sameDay) return time;
   const date = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `${date} · ${time}`;

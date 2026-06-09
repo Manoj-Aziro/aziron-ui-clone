@@ -53,7 +53,7 @@ describe('usePwaDismissal', () => {
 
   describe('Initial state', () => {
     it('returns default state', () => {
-      mockGetDismissalState.mockImplementation(() => new Promise(() => { })); // Never resolves
+      mockGetDismissalState.mockImplementation(() => new Promise(() => {})); // Never resolves
 
       const { result } = renderHook(() => usePwaDismissal(), { wrapper });
 

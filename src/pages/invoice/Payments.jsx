@@ -303,9 +303,7 @@ export default function Payments() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">
-              {t('payments.filters.paymentMethod')}
-            </label>
+            <label className="text-sm font-medium">{t('payments.filters.paymentMethod')}</label>
             <Select
               value={localFilters.payment_method}
               onValueChange={(value) => setFilter('payment_method', value)}
@@ -315,9 +313,7 @@ export default function Payments() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="">{t('payments.filters.allMethods')}</SelectItem>
-                <SelectItem value="Wire Transfer">
-                  {t('payments.methods.wireTransfer')}
-                </SelectItem>
+                <SelectItem value="Wire Transfer">{t('payments.methods.wireTransfer')}</SelectItem>
                 <SelectItem value="ACH">{t('payments.methods.ach')}</SelectItem>
                 <SelectItem value="Check">{t('payments.methods.check')}</SelectItem>
                 <SelectItem value="Cash">{t('payments.methods.cash')}</SelectItem>

@@ -36,7 +36,13 @@ function CandidateDetail() {
       ]);
       if (candidateRes.status !== 'fulfilled') throw candidateRes.reason;
       setCandidate(candidateRes.value.data);
-      setClaims(claimsRes.status === 'fulfilled' ? safeArray(claimsRes.value.data?.claims || claimsRes.value.data?.data || claimsRes.value.data) : []);
+      setClaims(
+        claimsRes.status === 'fulfilled'
+          ? safeArray(
+              claimsRes.value.data?.claims || claimsRes.value.data?.data || claimsRes.value.data
+            )
+          : []
+      );
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load candidate'));
       setCandidate(null);
@@ -45,7 +51,9 @@ function CandidateDetail() {
     }
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const uploadCV = async (event) => {
     const file = event.target.files?.[0];
@@ -101,22 +109,38 @@ function CandidateDetail() {
       title={candidate.name || 'Candidate'}
       subtitle={candidate.email}
       icon={Users}
-      actions={(
+      actions={
         <>
-          <input ref={fileInputRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,.rtf" className="hidden" onChange={uploadCV} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.pdf,.doc,.docx,.rtf"
+            className="hidden"
+            onChange={uploadCV}
+          />
           {hasMNHCV(candidate) && (
-            <ActionButton variant="outline" loading={actioning === 'download'} icon={FileDown} onClick={downloadCV}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'download'}
+              icon={FileDown}
+              onClick={downloadCV}
+            >
               Download CV
             </ActionButton>
           )}
-          <ActionButton variant="outline" loading={actioning === 'upload'} icon={UploadCloud} onClick={() => fileInputRef.current?.click()}>
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'upload'}
+            icon={UploadCloud}
+            onClick={() => fileInputRef.current?.click()}
+          >
             Upload CV
           </ActionButton>
           <ActionButton loading={actioning === 'extract'} icon={RefreshCw} onClick={extract}>
             Extract
           </ActionButton>
         </>
-      )}
+      }
     >
       <InfoGrid
         items={[
@@ -131,18 +155,27 @@ function CandidateDetail() {
         <PillList title="Skills" items={candidate.skills} />
         <PillList title="Certifications" items={candidate.certifications} />
         <PillList title="Education" items={candidate.education} />
-        <PillList title="Extracted Claims" items={claims.length ? claims : candidate.experience_claims} />
+        <PillList
+          title="Extracted Claims"
+          items={claims.length ? claims : candidate.experience_claims}
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <TextBlock title="CV Text" description={candidate.cv_file_name || candidate.resume_url} value={candidate.cv_text || candidate.resume_text} />
+        <TextBlock
+          title="CV Text"
+          description={candidate.cv_file_name || candidate.resume_url}
+          value={candidate.cv_text || candidate.resume_text}
+        />
         <JsonBlock title="Structured CV" value={candidate.structured_cv} />
       </div>
 
       <TextBlock
         title="Claim Review"
         description="Claims are the interview validation inventory for this candidate."
-        value={safeArray(claims.length ? claims : candidate.experience_claims).map((claim, index) => `${index + 1}. ${claim}`).join('\n')}
+        value={safeArray(claims.length ? claims : candidate.experience_claims)
+          .map((claim, index) => `${index + 1}. ${claim}`)
+          .join('\n')}
         empty="No extracted claims yet. Upload or extract the CV first."
       />
     </DetailShell>

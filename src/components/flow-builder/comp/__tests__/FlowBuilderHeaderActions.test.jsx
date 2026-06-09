@@ -317,7 +317,7 @@ describe('FlowBuilderHeaderActions', () => {
       fireEvent.click(screen.getByTestId('btn-publish'));
     });
 
-  expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: '1' });
+    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: '1' });
     expect(toast.success).toHaveBeenCalledWith('Flow published successfully.');
   });
 

@@ -19,13 +19,7 @@ import interviewApiClient from '@/lib/interviewApiClient';
 import { API_ENDPOINTS } from '@/constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -100,14 +94,19 @@ function SessionDetail() {
     }
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const startSession = async () => {
-    const meetingOpened = openTeamsMeeting(session?.teams_join_url || session?.join_url || teamsJoinUrl);
+    const meetingOpened = openTeamsMeeting(
+      session?.teams_join_url || session?.join_url || teamsJoinUrl
+    );
     setActioning('start');
     try {
       const res = await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION_START(id));
-      const joinUrl = res.data?.teams_join_url || res.data?.join_url || session?.teams_join_url || teamsJoinUrl;
+      const joinUrl =
+        res.data?.teams_join_url || res.data?.join_url || session?.teams_join_url || teamsJoinUrl;
       if (!meetingOpened && !openTeamsMeeting(joinUrl)) {
         toast.info('Session started. No Teams join URL is stored yet.');
       } else {
@@ -137,7 +136,10 @@ function SessionDetail() {
   const completeInterview = async () => {
     setActioning('finish');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(id), {});
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(id),
+        {}
+      );
       const status = res.data?.status;
       if (status === 'scorecard_ready') {
         toast.success('Interview completed and scorecard generated');
@@ -158,14 +160,24 @@ function SessionDetail() {
   const scheduleTeams = async () => {
     setActioning('teams');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id), {
-        join_url: teamsJoinUrl,
-      });
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id),
+        {
+          join_url: teamsJoinUrl,
+        }
+      );
       const status = res.data?.teams_status || res.data?.status;
-      if (res.status === 202 || (status && !['graph_created', 'manual_setup_required'].includes(status))) {
-        toast.info(apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration'));
+      if (
+        res.status === 202 ||
+        (status && !['graph_created', 'manual_setup_required'].includes(status))
+      ) {
+        toast.info(
+          apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration')
+        );
       } else {
-        toast.success(status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams meeting updated');
+        toast.success(
+          status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams meeting updated'
+        );
       }
       await load();
     } catch (error) {
@@ -190,7 +202,9 @@ function SessionDetail() {
   const loadBotManifest = async () => {
     setActioning('bot-manifest');
     try {
-      const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id));
+      const res = await interviewApiClient.get(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id)
+      );
       setBotManifest(res.data);
       toast.success('Live bot script loaded');
     } catch (error) {
@@ -203,14 +217,25 @@ function SessionDetail() {
   const validateLiveBot = async () => {
     setActioning('bot-validate');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_VALIDATE(id), {});
-      setLiveBot((current) => ({ ...(current || {}), validation: res.data, status: res.data?.status || current?.status }));
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_VALIDATE(id),
+        {}
+      );
+      setLiveBot((current) => ({
+        ...(current || {}),
+        validation: res.data,
+        status: res.data?.status || current?.status,
+      }));
       toast.success('Live bot validation passed');
       await refreshLiveBot();
     } catch (error) {
       const validation = error?.response?.data;
       if (validation?.checks) {
-        setLiveBot((current) => ({ ...(current || {}), validation, status: validation.status || current?.status }));
+        setLiveBot((current) => ({
+          ...(current || {}),
+          validation,
+          status: validation.status || current?.status,
+        }));
       }
       toast.error(apiErrorMessage(error, 'Live bot validation failed'));
     } finally {
@@ -221,7 +246,10 @@ function SessionDetail() {
   const joinLiveBot = async () => {
     setActioning('bot-join');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_JOIN(id), {});
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_JOIN(id),
+        {}
+      );
       if (res.data?.status === 'joined') {
         toast.success('Live bot joined the Teams meeting');
       } else {
@@ -231,7 +259,11 @@ function SessionDetail() {
     } catch (error) {
       const validation = error?.response?.data;
       if (validation?.checks) {
-        setLiveBot((current) => ({ ...(current || {}), validation, status: validation.status || current?.status }));
+        setLiveBot((current) => ({
+          ...(current || {}),
+          validation,
+          status: validation.status || current?.status,
+        }));
       }
       toast.error(apiErrorMessage(error, 'Failed to join live bot'));
     } finally {
@@ -277,13 +309,19 @@ function SessionDetail() {
     formData.append('file', file);
     setActioning('upload');
     try {
-      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(id), formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(id),
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        }
+      );
       toast.success('Transcript uploaded');
       await load();
     } catch (error) {
-      toast.error(apiErrorMessage(error, 'Failed to upload transcript. Confirm candidate consent is granted.'));
+      toast.error(
+        apiErrorMessage(error, 'Failed to upload transcript. Confirm candidate consent is granted.')
+      );
     } finally {
       setActioning('');
     }
@@ -292,7 +330,10 @@ function SessionDetail() {
   const fetchTranscript = async () => {
     setActioning('fetch');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_FETCH(id), {});
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_FETCH(id),
+        {}
+      );
       if (res.data?.status && res.data.status !== 'available') {
         toast.info(formatLabel(res.data.status));
       } else {
@@ -309,14 +350,18 @@ function SessionDetail() {
   const generateScorecard = async () => {
     setActioning('scorecard');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_GENERATE_EVALUATION(id));
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_GENERATE_EVALUATION(id)
+      );
       toast.success('Scorecard generated');
       await load();
       if (res.data?.id) {
         navigate(`/interview/scorecards/${res.data.id}`);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error, 'Failed to generate scorecard. Transcript and consent are required.'));
+      toast.error(
+        apiErrorMessage(error, 'Failed to generate scorecard. Transcript and consent are required.')
+      );
     } finally {
       setActioning('');
     }
@@ -327,11 +372,18 @@ function SessionDetail() {
 
   const botChecks = liveBot?.validation?.checks || liveBot?.checks || [];
   const botEvents = Array.isArray(liveBot?.events) ? liveBot.events : [];
-  const latestJoin = botEvents.find((event) => event.action === 'join' && event.status === 'joined' && event.graph_call_id);
-  const latestLeave = botEvents.find((event) => event.action === 'leave' && event.status === 'left');
-  const botJoined = liveBot?.status === 'joined' || Boolean(
-    latestJoin && (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+  const latestJoin = botEvents.find(
+    (event) => event.action === 'join' && event.status === 'joined' && event.graph_call_id
   );
+  const latestLeave = botEvents.find(
+    (event) => event.action === 'leave' && event.status === 'left'
+  );
+  const botJoined =
+    liveBot?.status === 'joined' ||
+    Boolean(
+      latestJoin &&
+      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+    );
   const botEnabled = Boolean(liveBot?.enabled);
   const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);
   const botQuestions = Array.isArray(botManifest?.questions) ? botManifest.questions : [];
@@ -343,26 +395,42 @@ function SessionDetail() {
       title={`${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}`}
       subtitle={requisition?.title}
       icon={CalendarClock}
-      actions={(
+      actions={
         <>
           {session.status === 'scheduled' && (
-            <ActionButton variant="outline" loading={actioning === 'start'} icon={Play} onClick={startSession}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'start'}
+              icon={Play}
+              onClick={startSession}
+            >
               Start Session
             </ActionButton>
           )}
           {session.status === 'in_progress' && (
-            <ActionButton variant="outline" loading={actioning === 'complete'} icon={CheckCircle} onClick={completeSession}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'complete'}
+              icon={CheckCircle}
+              onClick={completeSession}
+            >
               Complete Session
             </ActionButton>
           )}
           {session.status !== 'cancelled' && (
-            <ActionButton loading={actioning === 'finish'} icon={ClipboardCheck} onClick={completeInterview}>
+            <ActionButton
+              loading={actioning === 'finish'}
+              icon={ClipboardCheck}
+              onClick={completeInterview}
+            >
               Finish Interview
             </ActionButton>
           )}
           {session.teams_join_url && (
             <Button asChild variant="outline">
-              <a href={session.teams_join_url} target="_blank" rel="noreferrer">Open Teams</a>
+              <a href={session.teams_join_url} target="_blank" rel="noreferrer">
+                Open Teams
+              </a>
             </Button>
           )}
           <Button asChild variant="outline">
@@ -374,16 +442,24 @@ function SessionDetail() {
             </Button>
           )}
         </>
-      )}
+      }
     >
       <InfoGrid
         items={[
           { label: 'Status', value: formatLabel(session.status) },
-          { label: 'Scheduled', value: session.scheduled_at ? new Date(session.scheduled_at).toLocaleString() : 'Not scheduled' },
+          {
+            label: 'Scheduled',
+            value: session.scheduled_at
+              ? new Date(session.scheduled_at).toLocaleString()
+              : 'Not scheduled',
+          },
           { label: 'Consent', value: formatLabel(session.consent_status) },
           { label: 'Transcript', value: formatLabel(session.transcript_status) },
           { label: 'Teams', value: session.teams_join_url ? 'Ready' : 'Not scheduled' },
-          { label: 'Live bot', value: `${botEnabled ? 'Enabled' : 'Disabled'} · ${formatLabel(liveBot?.status)} · ${botTranscriptSegments} transcript segments` },
+          {
+            label: 'Live bot',
+            value: `${botEnabled ? 'Enabled' : 'Disabled'} · ${formatLabel(liveBot?.status)} · ${botTranscriptSegments} transcript segments`,
+          },
         ]}
       />
 
@@ -391,17 +467,25 @@ function SessionDetail() {
         <Card hoverable={false} className="rounded-lg">
           <CardHeader>
             <CardTitle>Teams Meeting</CardTitle>
-            <CardDescription>Graph scheduling is used when configured; manual join URL remains available.</CardDescription>
+            <CardDescription>
+              Graph scheduling is used when configured; manual join URL remains available.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input value={teamsJoinUrl} onChange={(event) => setTeamsJoinUrl(event.target.value)} placeholder="https://teams.microsoft.com/l/meetup-join/..." />
+            <Input
+              value={teamsJoinUrl}
+              onChange={(event) => setTeamsJoinUrl(event.target.value)}
+              placeholder="https://teams.microsoft.com/l/meetup-join/..."
+            />
             <div className="flex flex-wrap gap-2">
               <ActionButton loading={actioning === 'teams'} icon={Video} onClick={scheduleTeams}>
                 Schedule / Update Teams
               </ActionButton>
               {session.teams_join_url && (
                 <Button asChild variant="outline">
-                  <a href={session.teams_join_url} target="_blank" rel="noreferrer">Open Meeting</a>
+                  <a href={session.teams_join_url} target="_blank" rel="noreferrer">
+                    Open Meeting
+                  </a>
                 </Button>
               )}
             </div>
@@ -411,11 +495,22 @@ function SessionDetail() {
         <Card hoverable={false} className="rounded-lg">
           <CardHeader>
             <CardTitle>Consent</CardTitle>
-            <CardDescription>Consent must be granted before transcript or scorecard processing.</CardDescription>
+            <CardDescription>
+              Consent must be granted before transcript or scorecard processing.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Textarea value={consentNotes} onChange={(event) => setConsentNotes(event.target.value)} placeholder="Consent method, timestamp, or reference..." />
-            <ActionButton className="w-full" loading={actioning === 'consent'} icon={ShieldCheck} onClick={captureConsent}>
+            <Textarea
+              value={consentNotes}
+              onChange={(event) => setConsentNotes(event.target.value)}
+              placeholder="Consent method, timestamp, or reference..."
+            />
+            <ActionButton
+              className="w-full"
+              loading={actioning === 'consent'}
+              icon={ShieldCheck}
+              onClick={captureConsent}
+            >
               Capture Consent
             </ActionButton>
           </CardContent>
@@ -427,11 +522,17 @@ function SessionDetail() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Live Teams Bot</CardTitle>
-              <CardDescription>Graph communications bot control for live interview attendance.</CardDescription>
+              <CardDescription>
+                Graph communications bot control for live interview attendance.
+              </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Badge variant={botEnabled ? 'default' : 'secondary'}>{botEnabled ? 'Enabled' : 'Disabled'}</Badge>
-              <Badge variant={botJoined ? 'default' : 'outline'}>{formatLabel(liveBot?.status)}</Badge>
+              <Badge variant={botEnabled ? 'default' : 'secondary'}>
+                {botEnabled ? 'Enabled' : 'Disabled'}
+              </Badge>
+              <Badge variant={botJoined ? 'default' : 'outline'}>
+                {formatLabel(liveBot?.status)}
+              </Badge>
               <Badge variant={botTranscriptSegments > 0 ? 'default' : 'outline'}>
                 {botTranscriptSegments} transcript segments
               </Badge>
@@ -440,13 +541,28 @@ function SessionDetail() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            <ActionButton variant="outline" loading={actioning === 'bot-status'} icon={RefreshCw} onClick={refreshLiveBot}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'bot-status'}
+              icon={RefreshCw}
+              onClick={refreshLiveBot}
+            >
               Refresh
             </ActionButton>
-            <ActionButton variant="outline" loading={actioning === 'bot-manifest'} icon={ClipboardCheck} onClick={loadBotManifest}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'bot-manifest'}
+              icon={ClipboardCheck}
+              onClick={loadBotManifest}
+            >
               Load Script
             </ActionButton>
-            <ActionButton variant="outline" loading={actioning === 'bot-validate'} icon={ShieldCheck} onClick={validateLiveBot}>
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'bot-validate'}
+              icon={ShieldCheck}
+              onClick={validateLiveBot}
+            >
               Validate Bot
             </ActionButton>
             <ActionButton
@@ -474,7 +590,9 @@ function SessionDetail() {
                 <div key={check.capability} className="rounded-md border p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium">{formatLabel(check.capability)}</span>
-                    <Badge variant={check.status === 'ok' ? 'default' : 'secondary'}>{formatLabel(check.status)}</Badge>
+                    <Badge variant={check.status === 'ok' ? 'default' : 'secondary'}>
+                      {formatLabel(check.status)}
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">{check.message}</p>
                 </div>
@@ -487,22 +605,31 @@ function SessionDetail() {
               <div>
                 <div className="text-sm font-medium">Bot Interview Script</div>
                 <div className="text-xs text-muted-foreground">
-                  {botManifest ? `${botQuestions.length} questions · ${formatLabel(botManifest.status)}` : 'Not loaded'}
+                  {botManifest
+                    ? `${botQuestions.length} questions · ${formatLabel(botManifest.status)}`
+                    : 'Not loaded'}
                 </div>
               </div>
               {botManifest?.manifest_path && (
-                <Badge variant="outline" className="max-w-full break-all">{botManifest.manifest_path}</Badge>
+                <Badge variant="outline" className="max-w-full break-all">
+                  {botManifest.manifest_path}
+                </Badge>
               )}
             </div>
             {botQuestions.length > 0 ? (
               <div className="mt-3 grid gap-2">
                 {botQuestions.slice(0, 6).map((question) => (
-                  <div key={`${question.index}-${question.question}`} className="rounded-md bg-muted/50 p-3">
+                  <div
+                    key={`${question.index}-${question.question}`}
+                    className="rounded-md bg-muted/50 p-3"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">{question.index}</Badge>
                       <Badge variant="secondary">{formatLabel(question.section)}</Badge>
                     </div>
-                    <p className="mt-2 break-words text-sm font-medium leading-6">{question.question}</p>
+                    <p className="mt-2 break-words text-sm font-medium leading-6">
+                      {question.question}
+                    </p>
                     {Array.isArray(question.followups) && question.followups.length > 0 && (
                       <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
                         Follow-ups: {question.followups.slice(0, 3).join(' · ')}
@@ -526,17 +653,26 @@ function SessionDetail() {
           {botEvents.length > 0 ? (
             <div className="space-y-2">
               {botEvents.slice(0, 3).map((event) => (
-                <div key={event.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+                <div
+                  key={event.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"
+                >
                   <div className="font-medium">{formatLabel(event.action)}</div>
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <Badge variant={event.status === 'joined' ? 'default' : 'outline'}>{formatLabel(event.status)}</Badge>
-                    <span>{event.created_at ? new Date(event.created_at).toLocaleString() : ''}</span>
+                    <Badge variant={event.status === 'joined' ? 'default' : 'outline'}>
+                      {formatLabel(event.status)}
+                    </Badge>
+                    <span>
+                      {event.created_at ? new Date(event.created_at).toLocaleString() : ''}
+                    </span>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No live bot events recorded.</div>
+            <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+              No live bot events recorded.
+            </div>
           )}
         </CardContent>
       </Card>
@@ -544,20 +680,52 @@ function SessionDetail() {
       <Card hoverable={false} className="rounded-lg">
         <CardHeader>
           <CardTitle>Transcript And Scorecard</CardTitle>
-          <CardDescription>Only transcript text segments are stored; raw meeting recordings are not stored.</CardDescription>
+          <CardDescription>
+            Only transcript text segments are stored; raw meeting recordings are not stored.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <input ref={fileInputRef} type="file" accept=".txt,.md,.vtt,.srt" className="hidden" onChange={uploadTranscript} />
-          <ActionButton variant="outline" loading={actioning === 'upload'} icon={UploadCloud} onClick={() => fileInputRef.current?.click()} disabled={session.consent_status !== 'granted'}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.vtt,.srt"
+            className="hidden"
+            onChange={uploadTranscript}
+          />
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'upload'}
+            icon={UploadCloud}
+            onClick={() => fileInputRef.current?.click()}
+            disabled={session.consent_status !== 'granted'}
+          >
             Upload Transcript
           </ActionButton>
-          <ActionButton variant="outline" loading={actioning === 'fetch'} icon={DownloadCloud} onClick={fetchTranscript} disabled={session.consent_status !== 'granted'}>
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'fetch'}
+            icon={DownloadCloud}
+            onClick={fetchTranscript}
+            disabled={session.consent_status !== 'granted'}
+          >
             Fetch From Teams
           </ActionButton>
-          <ActionButton loading={actioning === 'scorecard'} icon={ClipboardCheck} onClick={generateScorecard} disabled={session.consent_status !== 'granted' || session.transcript_status !== 'available'}>
+          <ActionButton
+            loading={actioning === 'scorecard'}
+            icon={ClipboardCheck}
+            onClick={generateScorecard}
+            disabled={
+              session.consent_status !== 'granted' || session.transcript_status !== 'available'
+            }
+          >
             Generate Scorecard
           </ActionButton>
-          <ActionButton loading={actioning === 'finish'} icon={CheckCircle} onClick={completeInterview} disabled={session.status === 'cancelled'}>
+          <ActionButton
+            loading={actioning === 'finish'}
+            icon={CheckCircle}
+            onClick={completeInterview}
+            disabled={session.status === 'cancelled'}
+          >
             Complete Interview
           </ActionButton>
         </CardContent>
@@ -571,12 +739,19 @@ function SessionDetail() {
           </CardHeader>
           <CardContent className="space-y-2">
             {(session.participants || []).length === 0 ? (
-              <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">No participants were stored.</div>
+              <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+                No participants were stored.
+              </div>
             ) : (
               session.participants.map((participant) => (
-                <div key={participant.id || participant.email} className="flex items-center justify-between rounded-md border p-3">
+                <div
+                  key={participant.id || participant.email}
+                  className="flex items-center justify-between rounded-md border p-3"
+                >
                   <div>
-                    <div className="font-medium">{participant.display_name || participant.email || participant.user_id}</div>
+                    <div className="font-medium">
+                      {participant.display_name || participant.email || participant.user_id}
+                    </div>
                     <div className="text-sm text-muted-foreground">{participant.email}</div>
                   </div>
                   <Badge variant="outline">{formatLabel(participant.participant_role)}</Badge>

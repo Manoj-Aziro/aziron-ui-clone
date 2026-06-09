@@ -3,15 +3,16 @@ import { useEnrollmentPrefill } from '@/hooks/useInsuranceGmiPolicy';
 import { InsuranceDetailsCard, InsuranceHeroCard } from './insurance-tab';
 import InsuranceEnrollment from './InsuranceEnrollment';
 
-const normalizeText = (value) => String(value || '').trim().toLowerCase();
+const normalizeText = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
 const pickDraftEnrollment = (enrollments = []) => {
   if (!Array.isArray(enrollments) || enrollments.length === 0) {
     return null;
   }
-  return (
-    enrollments.find((item) => normalizeText(item?.status) === 'draft') || enrollments[0]
-  );
+  return enrollments.find((item) => normalizeText(item?.status) === 'draft') || enrollments[0];
 };
 
 export default function InsuranceTabContent({

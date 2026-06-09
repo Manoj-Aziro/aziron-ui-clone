@@ -9,7 +9,16 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { listModels, getModelVersions, promoteModel, registerModel, listNotebooks, listWorkspaceModels, predictModel, deleteModel } from '@/services/apiService';
+import {
+  listModels,
+  getModelVersions,
+  promoteModel,
+  registerModel,
+  listNotebooks,
+  listWorkspaceModels,
+  predictModel,
+  deleteModel,
+} from '@/services/apiService';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -72,7 +81,9 @@ function VersionHistoryRow({ name, onClose }) {
                     </td>
                     <td className="py-2 pr-4">{v.framework || '—'}</td>
                     <td className="py-2 pr-4">{v.created_by || '—'}</td>
-                    <td className="py-2">{v.created_at ? new Date(v.created_at).toLocaleString() : '—'}</td>
+                    <td className="py-2">
+                      {v.created_at ? new Date(v.created_at).toLocaleString() : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -104,7 +115,9 @@ function PredictDialog({ model, onClose }) {
     try {
       let parsed = inputValue;
       if (inputType !== 'text') {
-        try { parsed = JSON.parse(inputValue); } catch {
+        try {
+          parsed = JSON.parse(inputValue);
+        } catch {
           setError('Input must be valid JSON for non-text types.');
           return;
         }
@@ -146,7 +159,11 @@ function PredictDialog({ model, onClose }) {
                 value={stage}
                 onChange={(e) => setStage(e.target.value)}
               >
-                {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+                {STAGES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -163,16 +180,33 @@ function PredictDialog({ model, onClose }) {
           {error && <p className="text-sm text-destructive">{error}</p>}
           {result && (
             <div className="rounded bg-muted p-3 text-sm">
-              <p><span className="font-semibold">Predictions:</span> {JSON.stringify(result.predictions)}</p>
-              {result.confidence != null && <p><span className="font-semibold">Confidence:</span> {JSON.stringify(result.confidence)}</p>}
-              <p><span className="font-semibold">Model:</span> {result.model_name} v{result.version} ({result.stage})</p>
-              <p><span className="font-semibold">Framework:</span> {result.framework}</p>
-              {result.run_id && <p className="font-mono text-xs text-muted-foreground">Run ID: {result.run_id}</p>}
+              <p>
+                <span className="font-semibold">Predictions:</span>{' '}
+                {JSON.stringify(result.predictions)}
+              </p>
+              {result.confidence != null && (
+                <p>
+                  <span className="font-semibold">Confidence:</span>{' '}
+                  {JSON.stringify(result.confidence)}
+                </p>
+              )}
+              <p>
+                <span className="font-semibold">Model:</span> {result.model_name} v{result.version}{' '}
+                ({result.stage})
+              </p>
+              <p>
+                <span className="font-semibold">Framework:</span> {result.framework}
+              </p>
+              {result.run_id && (
+                <p className="font-mono text-xs text-muted-foreground">Run ID: {result.run_id}</p>
+              )}
             </div>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
           <Button onClick={handlePredict} disabled={loading || !inputValue.trim()}>
             {loading ? 'Running…' : 'Predict'}
           </Button>
@@ -205,10 +239,13 @@ function DeleteConfirmDialog({ model, onClose, onSuccess }) {
           <DialogTitle>Delete model — {model.name}</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground py-2">
-          This will permanently delete <span className="font-semibold">{model.name}</span> and all its versions. This action cannot be undone.
+          This will permanently delete <span className="font-semibold">{model.name}</span> and all
+          its versions. This action cannot be undone.
         </p>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
           <Button variant="destructive" onClick={handleDelete} disabled={loading}>
             {loading ? 'Deleting…' : 'Delete'}
           </Button>
@@ -309,17 +346,20 @@ function RegisterDialog({ onClose, onSuccess }) {
       setDiscoveredModels(files);
       setScanDebug({ scannedPaths, selectedPath });
       const checked = {};
-      files.forEach((f) => { checked[f.artifact_path] = true; });
+      files.forEach((f) => {
+        checked[f.artifact_path] = true;
+      });
       setCheckedModels(checked);
     } catch (err) {
-      toast.error(err?.response?.data?.error ?? 'Could not scan workspace models for this notebook');
+      toast.error(
+        err?.response?.data?.error ?? 'Could not scan workspace models for this notebook'
+      );
     } finally {
       setDiscovering(false);
     }
   };
 
-  const toggleCheck = (path) =>
-    setCheckedModels((prev) => ({ ...prev, [path]: !prev[path] }));
+  const toggleCheck = (path) => setCheckedModels((prev) => ({ ...prev, [path]: !prev[path] }));
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
@@ -342,7 +382,11 @@ function RegisterDialog({ onClose, onSuccess }) {
         }
         toast.success(`Registered ${toRegister.length} model(s) at dev stage`);
       } else {
-        if (!form.name.trim()) { toast.error('Name is required'); setLoading(false); return; }
+        if (!form.name.trim()) {
+          toast.error('Name is required');
+          setLoading(false);
+          return;
+        }
         await registerModel({
           name: form.name.trim(),
           artifact_path: form.artifact_path.trim() || undefined,
@@ -395,21 +439,25 @@ function RegisterDialog({ onClose, onSuccess }) {
                 >
                   <option value="">— select a notebook —</option>
                   {notebooks.map((nb) => (
-                    <option key={nb.id} value={nb.name}>{nb.name}</option>
+                    <option key={nb.id} value={nb.name}>
+                      {nb.name}
+                    </option>
                   ))}
                 </select>
               </div>
 
-              {discovering && (
-                <p className="text-sm text-muted-foreground">Scanning workspace…</p>
-              )}
+              {discovering && <p className="text-sm text-muted-foreground">Scanning workspace…</p>}
 
               {!discovering && selectedNotebook && discoveredModels.length === 0 && (
                 <div className="space-y-1 rounded border border-input bg-muted/20 px-3 py-2">
-                  <p className="text-sm text-muted-foreground">No model artifacts found in this notebook's workspace.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No model artifacts found in this notebook's workspace.
+                  </p>
                   <p className="text-xs text-muted-foreground">
-                    Expected files under <span className="font-mono">model/</span> with extensions like
-                    {' '}<span className="font-mono">.pkl</span>, <span className="font-mono">.joblib</span>, <span className="font-mono">.onnx</span>.
+                    Expected files under <span className="font-mono">model/</span> with extensions
+                    like <span className="font-mono">.pkl</span>,{' '}
+                    <span className="font-mono">.joblib</span>,{' '}
+                    <span className="font-mono">.onnx</span>.
                   </p>
                   {scanDebug.selectedPath && (
                     <p className="text-xs text-muted-foreground break-all">
@@ -418,7 +466,8 @@ function RegisterDialog({ onClose, onSuccess }) {
                   )}
                   {scanDebug.scannedPaths.length > 1 && (
                     <p className="text-xs text-muted-foreground break-all">
-                      Also checked fallback: <span className="font-mono">{scanDebug.scannedPaths[1]}</span>
+                      Also checked fallback:{' '}
+                      <span className="font-mono">{scanDebug.scannedPaths[1]}</span>
                     </p>
                   )}
                 </div>
@@ -440,7 +489,9 @@ function RegisterDialog({ onClose, onSuccess }) {
                           className="h-4 w-4 rounded border-input"
                         />
                         <span className="flex-1 text-sm font-medium">{f.name}</span>
-                        <span className="text-xs text-muted-foreground font-mono">{f.artifact_path}</span>
+                        <span className="text-xs text-muted-foreground font-mono">
+                          {f.artifact_path}
+                        </span>
                       </label>
                     ))}
                   </div>
@@ -451,22 +502,45 @@ function RegisterDialog({ onClose, onSuccess }) {
             <>
               <div>
                 <Label htmlFor="reg-name">Name *</Label>
-                <Input id="reg-name" value={form.name} onChange={set('name')} placeholder="e.g. sentiment-model" className="mt-1" />
+                <Input
+                  id="reg-name"
+                  value={form.name}
+                  onChange={set('name')}
+                  placeholder="e.g. sentiment-model"
+                  className="mt-1"
+                />
               </div>
               <div>
                 <Label htmlFor="reg-artifact">Artifact path</Label>
-                <Input id="reg-artifact" value={form.artifact_path} onChange={set('artifact_path')} placeholder="e.g. model/sentiment_model.pkl" className="mt-1" />
+                <Input
+                  id="reg-artifact"
+                  value={form.artifact_path}
+                  onChange={set('artifact_path')}
+                  placeholder="e.g. model/sentiment_model.pkl"
+                  className="mt-1"
+                />
               </div>
               <div>
                 <Label htmlFor="reg-nb-run">Notebook run ID</Label>
-                <Input id="reg-nb-run" value={form.notebook_run} onChange={set('notebook_run')} placeholder="optional" className="mt-1" />
+                <Input
+                  id="reg-nb-run"
+                  value={form.notebook_run}
+                  onChange={set('notebook_run')}
+                  placeholder="optional"
+                  className="mt-1"
+                />
               </div>
             </>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={loading || (mode === 'notebook' && !selectedNotebook)}>
+          <Button variant="outline" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={loading || (mode === 'notebook' && !selectedNotebook)}
+          >
             {loading ? 'Registering…' : 'Register'}
           </Button>
         </DialogFooter>
@@ -550,7 +624,9 @@ export default function Models() {
               </option>
             ))}
           </select>
-          <Button size="sm" onClick={() => setShowRegister(true)}>+ Register model</Button>
+          <Button size="sm" onClick={() => setShowRegister(true)}>
+            + Register model
+          </Button>
         </div>
       </div>
 
@@ -597,38 +673,28 @@ export default function Models() {
                       >
                         {String(m.notebook_run).slice(-6)}
                       </a>
-                    ) : '—'}
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    {(m.updated_at || m.promoted_at || m.created_at)
+                    {m.updated_at || m.promoted_at || m.created_at
                       ? new Date(m.updated_at || m.promoted_at || m.created_at).toLocaleString()
                       : '—'}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
                       {STAGES.indexOf(m.stage) < STAGES.length - 1 && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setPromoteTarget(m)}
-                        >
+                        <Button size="sm" variant="outline" onClick={() => setPromoteTarget(m)}>
                           Promote
                         </Button>
                       )}
                       {(m.stage === 'staging' || m.stage === 'production') && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setPredictTarget(m)}
-                        >
+                        <Button size="sm" variant="secondary" onClick={() => setPredictTarget(m)}>
                           Predict
                         </Button>
                       )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setHistoryTarget(m.name)}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(m.name)}>
                         History
                       </Button>
                       <Button
@@ -669,16 +735,16 @@ export default function Models() {
       {showRegister && (
         <RegisterDialog
           onClose={() => setShowRegister(false)}
-          onSuccess={() => { setShowRegister(false); load(); }}
+          onSuccess={() => {
+            setShowRegister(false);
+            load();
+          }}
         />
       )}
 
       {/* Predict dialog */}
       {predictTarget && (
-        <PredictDialog
-          model={predictTarget}
-          onClose={() => setPredictTarget(null)}
-        />
+        <PredictDialog model={predictTarget} onClose={() => setPredictTarget(null)} />
       )}
 
       {/* Delete confirm dialog */}
@@ -686,7 +752,10 @@ export default function Models() {
         <DeleteConfirmDialog
           model={deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onSuccess={() => { setDeleteTarget(null); load(); }}
+          onSuccess={() => {
+            setDeleteTarget(null);
+            load();
+          }}
         />
       )}
     </div>

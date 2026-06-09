@@ -54,9 +54,7 @@ export function DocumentsSection() {
       };
     });
 
-    setUploading(
-      fileList.length > 1 ? `${fileList.length} files` : fileList[0]?.name
-    );
+    setUploading(fileList.length > 1 ? `${fileList.length} files` : fileList[0]?.name);
 
     setTimeout(() => {
       const currentDocs = queryClient.getQueryData(DOCS_QUERY_KEY) ?? [];

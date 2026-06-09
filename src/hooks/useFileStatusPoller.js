@@ -31,9 +31,7 @@ export function useFileStatusPoller(agentId, uploadedFiles, agent, intervalMs = 
   const timerRef = useRef(null);
   const activeRef = useRef(false);
 
-  const filesToPoll = uploadedFiles.filter(
-    (f) => f.fileMetadataId && POLL_STATUSES.has(f.status)
-  );
+  const filesToPoll = uploadedFiles.filter((f) => f.fileMetadataId && POLL_STATUSES.has(f.status));
   // Stable key based on actual IDs — catches the case where count stays the
   // same but the set of IDs changes (one file finishes, another enters).
   const fileIdsKey = filesToPoll.map((f) => f.fileMetadataId).join(',');
@@ -58,9 +56,7 @@ export function useFileStatusPoller(agentId, uploadedFiles, agent, intervalMs = 
   // Clear IDB records for any file that just reached a terminal state
   useEffect(() => {
     if (!agentId) return;
-    const terminalFiles = uploadedFiles.filter(
-      (f) => f.id && TERMINAL_STATUSES.has(f.status)
-    );
+    const terminalFiles = uploadedFiles.filter((f) => f.id && TERMINAL_STATUSES.has(f.status));
     terminalFiles.forEach((f) => removeAgentUpload(f.id));
   }, [agentId, uploadedFiles]);
 

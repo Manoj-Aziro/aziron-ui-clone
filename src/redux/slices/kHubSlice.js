@@ -26,16 +26,16 @@ const initialState = {
   fetchFilesError: null,
 
   // ── Cloud storage (OneDrive) ─────────────────────────────────────────────
-  cloudConnections: [],        // AppConnection[] for provider=microsoft
-  selectedConnection: null,    // currently chosen AppConnection
-  cloudFiles: [],              // cloudstorage.Item[] from listing
-  selectedCloudItems: [],      // items selected for ingestion
+  cloudConnections: [], // AppConnection[] for provider=microsoft
+  selectedConnection: null, // currently chosen AppConnection
+  cloudFiles: [], // cloudstorage.Item[] from listing
+  selectedCloudItems: [], // items selected for ingestion
   isFetchingCloudFiles: false,
   cloudFolderPath: '/',
   cloudFolderItemId: '',
-  cloudFolderDriveId: '',      // remote drive ID for shared folder navigation
-  cloudFolderHistory: [],      // [{path, itemId, name, driveId}] breadcrumb stack
-  cloudLocation: 'my-drive',  // 'my-drive' | 'shared'
+  cloudFolderDriveId: '', // remote drive ID for shared folder navigation
+  cloudFolderHistory: [], // [{path, itemId, name, driveId}] breadcrumb stack
+  cloudLocation: 'my-drive', // 'my-drive' | 'shared'
 
   // ── Vectorization status per hub ─────────────────────────────────────────
   // { [vectorDBId]: VectorFileMetadata[] }
@@ -43,8 +43,7 @@ const initialState = {
   isFetchingFileStatuses: false,
 
   // ── Document viewer ──────────────────────────────────────────────────────
-  viewerFile: null,            // VectorFileMetadata augmented with vector_db_id
-
+  viewerFile: null, // VectorFileMetadata augmented with vector_db_id
 };
 
 // ── Async thunks ─────────────────────────────────────────────────────────────
@@ -100,7 +99,10 @@ export const fetchKHubFiles = createAsyncThunk(
  */
 export const fetchCloudFiles = createAsyncThunk(
   'kHub/fetchCloudFiles',
-  async ({ connectionId, itemId = '', path = '/', driveId = '', location = '' }, { rejectWithValue }) => {
+  async (
+    { connectionId, itemId = '', path = '/', driveId = '', location = '' },
+    { rejectWithValue }
+  ) => {
     try {
       const params = new URLSearchParams();
       if (itemId) params.set('itemId', itemId);
@@ -174,13 +176,10 @@ export const ingestCloudFiles = createAsyncThunk(
  * For the normal UI close path (onOpenChange) the fire-and-forget removeDb
  * call inside the reducer is sufficient.
  */
-export const closeKHubModal = createAsyncThunk(
-  'kHub/closeModal',
-  async (_, { dispatch }) => {
-    await removeDb(DB_NAME);
-    dispatch(toggleModal(false));
-  }
-);
+export const closeKHubModal = createAsyncThunk('kHub/closeModal', async (_, { dispatch }) => {
+  await removeDb(DB_NAME);
+  dispatch(toggleModal(false));
+});
 
 // ── Slice ─────────────────────────────────────────────────────────────────────
 
@@ -341,7 +340,6 @@ const kHubSlice = createSlice({
     clearViewerFile(state) {
       state.viewerFile = null;
     },
-
   },
   extraReducers: (builder) => {
     // fetchKHubFiles

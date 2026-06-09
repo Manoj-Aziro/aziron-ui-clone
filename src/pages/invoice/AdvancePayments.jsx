@@ -154,7 +154,7 @@ export default function AdvancePayments() {
         invoice_id: invoiceId,
         invoice_number: invoice.invoice_number,
         outstanding: invoice.outstanding_amount,
-        amount: amount,
+        amount,
       },
     ]);
 

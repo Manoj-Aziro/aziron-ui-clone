@@ -34,33 +34,43 @@ export function UserProfileDialog({ open, onOpenChange }) {
     }
 
     if (!userId) {
-      setStatus('error');
-      setError('Missing user id');
-      return;
+      const markMissingUser = setTimeout(() => {
+        setStatus('error');
+        setError('Missing user id');
+      }, 0);
+
+      return () => clearTimeout(markMissingUser);
     }
 
     let isActive = true;
-    setStatus('loading');
-    setError(null);
+    const loadProfile = setTimeout(() => {
+      if (!isActive) {
+        return;
+      }
 
-    fetchUserProfile(userId)
-      .then((data) => {
-        if (!isActive) {
-          return;
-        }
-        setProfile(data);
-        setStatus('success');
-      })
-      .catch((fetchError) => {
-        if (!isActive) {
-          return;
-        }
-        setStatus('error');
-        setError(fetchError?.message ?? 'Unable to load profile');
-      });
+      setStatus('loading');
+      setError(null);
+
+      fetchUserProfile(userId)
+        .then((data) => {
+          if (!isActive) {
+            return;
+          }
+          setProfile(data);
+          setStatus('success');
+        })
+        .catch((fetchError) => {
+          if (!isActive) {
+            return;
+          }
+          setStatus('error');
+          setError(fetchError?.message ?? 'Unable to load profile');
+        });
+    }, 0);
 
     return () => {
       isActive = false;
+      clearTimeout(loadProfile);
     };
   }, [open, userId]);
 

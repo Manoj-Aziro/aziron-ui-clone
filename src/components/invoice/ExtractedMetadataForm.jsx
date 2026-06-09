@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { getSchemaForType, getSectionsForType } from "../../constants/documentTypeSchemas";
+import React, { useState, useEffect } from 'react';
+import { getSchemaForType, getSectionsForType } from '../../constants/documentTypeSchemas';
 
 /**
  * ExtractedMetadataForm
@@ -28,14 +28,10 @@ export default function ExtractedMetadataForm({
   const schema = getSchemaForType(docType);
 
   // Determine if any local edits exist (comparing against saved metadata).
-  const hasEdits = Object.keys(edits).some(
-    (k) => edits[k] !== (metadata[k] ?? "")
-  );
+  const hasEdits = Object.keys(edits).some((k) => edits[k] !== (metadata[k] ?? ''));
 
   function getValue(field) {
-    return edits[field.key] !== undefined
-      ? edits[field.key]
-      : (metadata[field.key] ?? "");
+    return edits[field.key] !== undefined ? edits[field.key] : (metadata[field.key] ?? '');
   }
 
   function handleChange(field, value) {
@@ -77,12 +73,10 @@ export default function ExtractedMetadataForm({
             className="px-4 py-1.5 text-sm rounded bg-vscode-button-background text-vscode-button-foreground
                        hover:bg-vscode-button-hoverBackground disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {saving ? "Saving…" : "Save Changes"}
+            {saving ? 'Saving…' : 'Save Changes'}
           </button>
           {hasEdits && !saving && (
-            <span className="text-xs text-vscode-editorWarning-foreground">
-              Unsaved changes
-            </span>
+            <span className="text-xs text-vscode-editorWarning-foreground">Unsaved changes</span>
           )}
         </div>
       )}
@@ -94,11 +88,11 @@ export default function ExtractedMetadataForm({
 
 function FieldInput({ field, value, onChange, disabled }) {
   const baseClass =
-    "w-full bg-vscode-input-background text-vscode-input-foreground border border-vscode-input-border " +
-    "rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-vscode-focusBorder " +
-    "disabled:opacity-60 disabled:cursor-default";
+    'w-full bg-vscode-input-background text-vscode-input-foreground border border-vscode-input-border ' +
+    'rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-vscode-focusBorder ' +
+    'disabled:opacity-60 disabled:cursor-default';
 
-  if (field.type === "textarea") {
+  if (field.type === 'textarea') {
     return (
       <div>
         <label className="block text-xs text-vscode-descriptionForeground mb-1">
@@ -109,13 +103,13 @@ function FieldInput({ field, value, onChange, disabled }) {
           value={value}
           onChange={(e) => onChange(field, e.target.value)}
           disabled={disabled}
-          className={baseClass + " resize-y"}
+          className={baseClass + ' resize-y'}
         />
       </div>
     );
   }
 
-  if (field.type === "tags") {
+  if (field.type === 'tags') {
     return (
       <TagsInput
         label={field.label}
@@ -129,11 +123,17 @@ function FieldInput({ field, value, onChange, disabled }) {
 
   return (
     <div>
-      <label className="block text-xs text-vscode-descriptionForeground mb-1">
-        {field.label}
-      </label>
+      <label className="block text-xs text-vscode-descriptionForeground mb-1">{field.label}</label>
       <input
-        type={field.type === "number" ? "number" : field.type === "email" ? "email" : field.type === "date" ? "date" : "text"}
+        type={
+          field.type === 'number'
+            ? 'number'
+            : field.type === 'email'
+              ? 'email'
+              : field.type === 'date'
+                ? 'date'
+                : 'text'
+        }
         value={value}
         onChange={(e) => onChange(field, e.target.value)}
         disabled={disabled}
@@ -149,37 +149,38 @@ function TagsInput({ label, value, onChange, disabled, baseClass }) {
   // value is stored as comma-separated string or array.
   const tags = Array.isArray(value)
     ? value
-    : (value || "").split(",").map((t) => t.trim()).filter(Boolean);
+    : (value || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
 
-  const [inputVal, setInputVal] = useState("");
+  const [inputVal, setInputVal] = useState('');
 
   function addTag(raw) {
     const tag = raw.trim();
     if (tag && !tags.includes(tag)) {
-      onChange([...tags, tag].join(", "));
+      onChange([...tags, tag].join(', '));
     }
-    setInputVal("");
+    setInputVal('');
   }
 
   function removeTag(index) {
     const next = tags.filter((_, i) => i !== index);
-    onChange(next.join(", "));
+    onChange(next.join(', '));
   }
 
   function handleKeyDown(e) {
-    if (e.key === "Enter" || e.key === ",") {
+    if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
       addTag(inputVal);
-    } else if (e.key === "Backspace" && inputVal === "" && tags.length > 0) {
+    } else if (e.key === 'Backspace' && inputVal === '' && tags.length > 0) {
       removeTag(tags.length - 1);
     }
   }
 
   return (
     <div>
-      <label className="block text-xs text-vscode-descriptionForeground mb-1">
-        {label}
-      </label>
+      <label className="block text-xs text-vscode-descriptionForeground mb-1">{label}</label>
       <div className="flex flex-wrap gap-1 min-h-[32px] w-full bg-vscode-input-background border border-vscode-input-border rounded px-2 py-1">
         {tags.map((tag, i) => (
           <span
@@ -205,7 +206,7 @@ function TagsInput({ label, value, onChange, disabled, baseClass }) {
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={() => inputVal.trim() && addTag(inputVal)}
-            placeholder={tags.length === 0 ? "Add tag, press Enter" : ""}
+            placeholder={tags.length === 0 ? 'Add tag, press Enter' : ''}
             className="flex-1 min-w-[80px] bg-transparent outline-none text-sm text-vscode-input-foreground"
           />
         )}

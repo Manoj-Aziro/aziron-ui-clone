@@ -85,7 +85,6 @@ function StreamLines({ lines }) {
   return (
     <pre
       className="text-emerald-400 text-xs font-mono whitespace-pre-wrap leading-relaxed m-0"
-      // eslint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{ __html: html || '<span style="color:#71717a">(no output)</span>' }}
     />
   );

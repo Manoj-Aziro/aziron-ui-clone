@@ -20,7 +20,6 @@
  *   rich_output  – { type, mime, data }  (from kernel display_data)
  */
 
-/* eslint-disable react/no-danger */
 import DOMPurify from 'dompurify';
 import { memo } from 'react';
 import { useSelector } from 'react-redux';
@@ -83,9 +82,7 @@ function PanelWrapper({ title, children }) {
       open
       className="group rounded-lg border border-border overflow-hidden bg-card text-card-foreground"
     >
-      <summary
-        className="flex items-center gap-2 px-3 py-1.5 border-b bg-muted/30 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden"
-      >
+      <summary className="flex items-center gap-2 px-3 py-1.5 border-b bg-muted/30 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
         <svg
           className="h-3 w-3 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
           viewBox="0 0 24 24"
@@ -154,7 +151,7 @@ function TablePanel({ panel }) {
   const columns = rawColumns.map((c, i) =>
     typeof c === 'string'
       ? { key: String(i), label: c }
-      : { key: c?.key ?? String(i), label: c?.label ?? c?.key ?? String(i) },
+      : { key: c?.key ?? String(i), label: c?.label ?? c?.key ?? String(i) }
   );
 
   const formatCell = (cell) => {
@@ -191,15 +188,10 @@ function TablePanel({ panel }) {
             {rawRows.map((row, ri) => (
               <tr key={ri} className="even:bg-muted/20">
                 {columns.map((col) => {
-                  const cellValue = Array.isArray(row)
-                    ? row[Number(col.key)]
-                    : row?.[col.key];
+                  const cellValue = Array.isArray(row) ? row[Number(col.key)] : row?.[col.key];
                   const formatted = formatCell(cellValue);
                   return (
-                    <td
-                      key={col.key}
-                      className="px-2 py-1 border-b border-border/40 font-mono"
-                    >
+                    <td key={col.key} className="px-2 py-1 border-b border-border/40 font-mono">
                       {formatted == null ? (
                         <span className="text-muted-foreground/60">—</span>
                       ) : (
@@ -212,9 +204,7 @@ function TablePanel({ panel }) {
             ))}
           </tbody>
         </table>
-        {rawRows.length === 0 && (
-          <p className="text-xs text-muted-foreground py-1">No rows</p>
-        )}
+        {rawRows.length === 0 && <p className="text-xs text-muted-foreground py-1">No rows</p>}
       </div>
     </PanelWrapper>
   );
@@ -258,7 +248,9 @@ function MetricGroupPanel({ panel }) {
                   : 'border-border bg-muted/20')
               }
             >
-              <div className="text-[10px] text-muted-foreground uppercase tracking-wide truncate">{k}</div>
+              <div className="text-[10px] text-muted-foreground uppercase tracking-wide truncate">
+                {k}
+              </div>
               <div className="text-sm font-semibold font-mono tabular-nums mt-0.5 truncate">
                 {text}
                 {unit && <span className="text-xs text-muted-foreground ml-1">{unit}</span>}

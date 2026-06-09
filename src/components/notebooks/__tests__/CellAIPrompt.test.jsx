@@ -154,7 +154,12 @@ describe('CellAIPrompt', () => {
 
   it('shows loading state while waiting for response', async () => {
     let resolvePromise;
-    notebookAICellDiff.mockImplementation(() => new Promise((r) => { resolvePromise = r; }));
+    notebookAICellDiff.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolvePromise = r;
+        })
+    );
 
     render(<CellAIPrompt {...defaultProps} />);
     const textarea = screen.getByPlaceholderText(/What would you like/);
@@ -249,7 +254,10 @@ describe('CellAIPrompt', () => {
   });
 
   it('changes placeholder after result is received', async () => {
-    notebookAICellDiff.mockResolvedValue({ operations: [{ action: 'modify_current', content: 'x' }], explanation: '' });
+    notebookAICellDiff.mockResolvedValue({
+      operations: [{ action: 'modify_current', content: 'x' }],
+      explanation: '',
+    });
 
     render(<CellAIPrompt {...defaultProps} />);
     const textarea = screen.getByPlaceholderText(/What would you like/);

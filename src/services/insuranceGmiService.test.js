@@ -1,6 +1,6 @@
 /**
  * Unit tests for Insurance GMI Service and Hooks
- * 
+ *
  * Run with: npm run test
  */
 
@@ -186,9 +186,7 @@ describe('Insurance GMI Service', () => {
     });
 
     it('should handle members without matching dependent type', () => {
-      const familyMembers = [
-        { name: 'Unknown', relation: 'unknown-type', age: 30 },
-      ];
+      const familyMembers = [{ name: 'Unknown', relation: 'unknown-type', age: 30 }];
 
       const result = calculatePremiumForMembers('si-1', familyMembers, transformedData);
 
@@ -209,19 +207,15 @@ describe('useActivePolicyDetails Hook', () => {
 
     // Mock the fetch function
     vi.mock('@/services/insuranceGmiService', () => ({
-      fetchActivePolicyDetails: vi.fn(() =>
-        Promise.resolve({ data: mockApiResponse }),
-      ),
-      transformPremiumData: transformPremiumData,
-      calculatePremiumForMembers: calculatePremiumForMembers,
+      fetchActivePolicyDetails: vi.fn(() => Promise.resolve({ data: mockApiResponse })),
+      transformPremiumData,
+      calculatePremiumForMembers,
     }));
   });
 
   it('should fetch and transform policy data', async () => {
     const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
     const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
@@ -238,9 +232,7 @@ describe('useActivePolicyDetails Hook', () => {
 
   it('should handle loading state', () => {
     const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
     const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
@@ -251,15 +243,10 @@ describe('useActivePolicyDetails Hook', () => {
 
   it('should respect enabled option', () => {
     const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
 
-    const { result } = renderHook(
-      () => useActivePolicyDetails({ enabled: false }),
-      { wrapper }
-    );
+    const { result } = renderHook(() => useActivePolicyDetails({ enabled: false }), { wrapper });
 
     expect(result.current.isLoading).toBe(false);
   });

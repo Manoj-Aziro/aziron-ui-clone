@@ -12,7 +12,11 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children, onOpenChange }) =>
-    open ? <div data-testid="dialog" data-onchange={onOpenChange}>{children}</div> : null,
+    open ? (
+      <div data-testid="dialog" data-onchange={onOpenChange}>
+        {children}
+      </div>
+    ) : null,
   DialogContent: ({ children }) => <div>{children}</div>,
   DialogHeader: ({ children }) => <div>{children}</div>,
   DialogTitle: ({ children }) => <h2>{children}</h2>,
@@ -22,7 +26,9 @@ vi.mock('@/components/ui/dialog', () => ({
 
 vi.mock('@/components/ui/button', () => ({
   Button: ({ children, onClick, disabled, ...props }) => (
-    <button onClick={onClick} disabled={disabled} {...props}>{children}</button>
+    <button onClick={onClick} disabled={disabled} {...props}>
+      {children}
+    </button>
   ),
 }));
 
@@ -113,7 +119,12 @@ describe('DeleteNotebookDialog', () => {
 
   it('shows "Deleting…" while delete is in progress', async () => {
     let resolve;
-    deleteNotebook.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    deleteNotebook.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        })
+    );
     render(<DeleteNotebookDialog {...defaultProps} />);
     fireEvent.change(screen.getByPlaceholderText('delete'), { target: { value: 'delete' } });
     fireEvent.click(screen.getByText('Delete'));

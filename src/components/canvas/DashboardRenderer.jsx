@@ -366,7 +366,10 @@ export default function DashboardRenderer({ spec, deviceSize = 'desktop' }) {
       </header>
       <div className={`grid gap-4 ${GRID_COLS[deviceSize] || GRID_COLS.desktop}`}>
         {spec.widgets.map((widget) => (
-          <div key={widget.id} className={(DEVICE_SPAN[deviceSize] || SPAN_CLASS)[widget.span] || ''}>
+          <div
+            key={widget.id}
+            className={(DEVICE_SPAN[deviceSize] || SPAN_CLASS)[widget.span] || ''}
+          >
             <Widget
               widget={widget}
               selectedRegion={selectedRegion}

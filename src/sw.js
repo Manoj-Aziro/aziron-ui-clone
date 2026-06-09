@@ -9,7 +9,11 @@
  */
 
 import { clientsClaim } from 'workbox-core';
-import { cleanupOutdatedCaches, precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching';
+import {
+  cleanupOutdatedCaches,
+  precacheAndRoute,
+  createHandlerBoundToURL,
+} from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkOnly } from 'workbox-strategies';
 import { BackgroundSyncPlugin } from 'workbox-background-sync';
@@ -45,8 +49,7 @@ const uploadSyncPlugin = new BackgroundSyncPlugin('agent-upload-queue', {
 
 registerRoute(
   ({ url, request }) =>
-    request.method === 'POST' &&
-    url.pathname.match(/\/api\/v1\/agents\/[^/]+\/files/),
+    request.method === 'POST' && url.pathname.match(/\/api\/v1\/agents\/[^/]+\/files/),
   new NetworkOnly({ plugins: [uploadSyncPlugin] }),
   'POST'
 );

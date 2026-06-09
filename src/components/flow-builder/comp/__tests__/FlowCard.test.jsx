@@ -63,7 +63,11 @@ vi.mock('@/components/ui/popover', () => ({
   Popover: ({ children, open, onOpenChange }) => {
     capturedPopoverOpen = open;
     capturedPopoverOnOpenChange = onOpenChange;
-    return <div data-testid="popover" data-open={open}>{children}</div>;
+    return (
+      <div data-testid="popover" data-open={open}>
+        {children}
+      </div>
+    );
   },
   PopoverTrigger: ({ children }) => <div data-testid="popover-trigger">{children}</div>,
   PopoverContent: ({ children, onClick }) => {
@@ -183,7 +187,10 @@ describe('FlowCard', () => {
 
   it('shows 0 steps when neither step_count nor steps is available', () => {
     render(
-      <FlowCard flow={makeFlow({ step_count: undefined, steps: undefined })} onOpenFlow={onOpenFlow} />
+      <FlowCard
+        flow={makeFlow({ step_count: undefined, steps: undefined })}
+        onOpenFlow={onOpenFlow}
+      />
     );
     expect(screen.getByText('0 steps')).toBeInTheDocument();
   });
@@ -204,7 +211,10 @@ describe('FlowCard', () => {
 
   it('shows 0 runs when neither execution_count nor runs is set', () => {
     render(
-      <FlowCard flow={makeFlow({ execution_count: undefined, runs: undefined })} onOpenFlow={onOpenFlow} />
+      <FlowCard
+        flow={makeFlow({ execution_count: undefined, runs: undefined })}
+        onOpenFlow={onOpenFlow}
+      />
     );
     expect(screen.getByText('0 runs')).toBeInTheDocument();
   });
@@ -238,7 +248,10 @@ describe('FlowCard', () => {
 
   it('falls back to flow.lastRun when last_execution is null', () => {
     render(
-      <FlowCard flow={makeFlow({ last_execution: null, lastRun: '2024-03-01' })} onOpenFlow={onOpenFlow} />
+      <FlowCard
+        flow={makeFlow({ last_execution: null, lastRun: '2024-03-01' })}
+        onOpenFlow={onOpenFlow}
+      />
     );
     expect(screen.getByText('2024-03-01 ago')).toBeInTheDocument();
   });
@@ -328,16 +341,12 @@ describe('FlowCard', () => {
   });
 
   it('hides Edit button when onEditFlow is not provided', () => {
-    render(
-      <FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onDeleteFlow={onDeleteFlow} />
-    );
+    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onDeleteFlow={onDeleteFlow} />);
     expect(screen.queryByText('Edit flow')).not.toBeInTheDocument();
   });
 
   it('hides Delete button when onDeleteFlow is not provided', () => {
-    render(
-      <FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onEditFlow={onEditFlow} />
-    );
+    render(<FlowCard flow={makeFlow()} onOpenFlow={onOpenFlow} onEditFlow={onEditFlow} />);
     expect(screen.queryByText('Delete')).not.toBeInTheDocument();
   });
 

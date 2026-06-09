@@ -319,7 +319,10 @@ describe('Dashboard page', () => {
     let resolveDb1;
     // db-1 fetch hangs until we manually resolve it
     mocks.getVectorDatabaseCollections.mockImplementationOnce(
-      () => new Promise((res) => { resolveDb1 = res; })
+      () =>
+        new Promise((res) => {
+          resolveDb1 = res;
+        })
     );
     // db-2 fetch resolves immediately
     mocks.getVectorDatabaseCollections.mockResolvedValueOnce({

@@ -88,7 +88,6 @@ export default function Profile() {
       navigate('/profile', { replace: true });
       return;
     }
-
   }, [canAccessInsuranceTab, isPendingEnrollmentLoading, location.pathname, navigate]);
 
   const handleTabChange = (tabValue) => {

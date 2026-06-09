@@ -402,7 +402,7 @@ const flowChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = flowState.messages.find(
+      const streamingMessage = flowState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
@@ -1664,12 +1664,12 @@ export const {
   setVoiceSummary,
   setAgentConversationId,
   recordFlowExecutionEvent,
+  upsertFlowProgressEvent,
+  appendNodePanel,
+  addFlowNodeResult,
   recordFlowGenerationEvent,
   setFlowExecutionSnapshot,
   addFlowNotification,
-  upsertFlowProgressEvent,
-  addFlowNodeResult,
-  appendNodePanel,
   addExecutionConversationMessage,
   setFlowApprovalActionPending,
   clearFlowApprovalActionPending,
@@ -1860,7 +1860,7 @@ export const watchExecutionConversationStream = createAsyncThunk(
 
     const state = getState();
     const token = state.auth?.token;
-    // eslint-disable-next-line no-undef
+
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 
