@@ -7,7 +7,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
-import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
+import {
+  buildVscodeCallbackUrl,
+  extractRedirectUriFromSearch,
+  getVscodeCallbackUri,
+  isVscodeRedirect,
+} from '@/utils/oauth';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -30,9 +35,13 @@ export default function Login() {
     if (!stateParam) return { isVscodeFlow: false, vscodeRedirectUri: null };
     try {
       const decoded = JSON.parse(window.atob(stateParam));
+      // Only honor a vscode:// redirect target; otherwise fall back to the safe
+      // default so an attacker-supplied URL can't become the post-login
+      // navigation target (and leak the auth token appended to it).
+      const candidate = decoded.redirectUri;
       return {
         isVscodeFlow: decoded.vscode || false,
-        vscodeRedirectUri: decoded.redirectUri || null,
+        vscodeRedirectUri: isVscodeRedirect(candidate) ? candidate : getVscodeCallbackUri(),
       };
     } catch {
       return { isVscodeFlow: false, vscodeRedirectUri: null };
