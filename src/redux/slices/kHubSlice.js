@@ -3,7 +3,7 @@ import { DB_NAME, STORE_NAME } from '@/constants';
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import apiClient from '@/lib/apiClient';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
-
+import { logout } from './authSlice';
 const DEFAULT_TAB = 'upload';
 
 const initialState = {
@@ -393,7 +393,10 @@ const kHubSlice = createSlice({
     builder.addCase(ingestCloudFiles.fulfilled, (state) => {
       state.selectedCloudItems = [];
     });
-  },
+    
+    // Reset all kHub state on logout so user2 never sees user1's data
+    builder.addCase(logout, () => initialState);
+    },
 });
 
 export const {
