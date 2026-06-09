@@ -315,7 +315,36 @@ export function usePremiumMatrix() {
       setMatrixError(err);
       return;
     }
-    // Persist draft to query cache so exiting edit mode doesn't flash old API data
+
+    const originalMatrix = data || { coverageColumns: [], ageBands: [], cellRecordMap: {} };
+    const originalAgeBands = originalMatrix.ageBands || [];
+    const draftAgeBands = draft?.ageBands || [];
+
+    for (const draftBand of draftAgeBands) {
+      const originalBand = originalAgeBands.find((b) => b.id === draftBand.id);
+      if (!originalBand) continue;
+      for (const col of draft?.coverageColumns || []) {
+        const originalValue = originalBand.premiums?.[col.id];
+        const draftValue = draftBand.premiums?.[col.id];
+        if (draftValue !== undefined && draftValue !== originalValue) {
+          const key = `${draftBand.id}|${col.id}`;
+          const meta = originalMatrix.cellRecordMap?.[key];
+          if (meta?.recordId) {
+            updatePremiumMutation.mutate({
+              recordId: meta.recordId,
+              payload: {
+                age_group_id: draftBand.id,
+                sum_insured_id: col.id,
+                premium_amount: Number(draftValue) || 0,
+                company_share: meta.companyShare,
+                employee_share: meta.employeeShare,
+              },
+            });
+          }
+        }
+      }
+    }
+
     if (draft) {
       queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], draft);
     }

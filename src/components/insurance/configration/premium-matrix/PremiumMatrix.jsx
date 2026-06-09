@@ -49,16 +49,6 @@ export default function PremiumMatrixSection() {
     );
   }
 
-  const handleBandStartEdit = (band) => {
-    pm.setEditingBandId(band.id);
-    pm.setBandDraft({ premiums: { ...band.premiums } });
-  };
-
-  const handleBandCancel = () => {
-    pm.setEditingBandId(null);
-    pm.setBandDraft(null);
-  };
-
   const handleBandChange = (patch) => {
     pm.setBandDraft((d) => {
       if (!d) return d;
@@ -78,6 +68,20 @@ export default function PremiumMatrixSection() {
   const handleAgeBandCancel = () => {
     pm.setEditingAgeBandId(null);
     pm.setBandDraft(null);
+  };
+
+  const handleGlobalPremiumChange = (bandId, colId, value) => {
+    pm.setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ageBands: prev.ageBands.map((b) =>
+          b.id === bandId
+            ? { ...b, premiums: { ...b.premiums, [colId]: value } }
+            : b
+        ),
+      };
+    });
   };
 
   const handleConfirmAddBand = () => {
@@ -109,6 +113,11 @@ export default function PremiumMatrixSection() {
         subtitle="Step 1: Configure sum insured amounts. Step 2: Enter annual premiums (₹) for each age band. Ranges include both endpoints (e.g. 26–35 includes 26 and 35). Employee enrollment uses the saved matrix."
         action={
           <PremiumMatrixActions
+            editing={pm.editing}
+            onEdit={pm.startEdit}
+            onSave={pm.handleSave}
+            onCancel={pm.requestCancel}
+            saveDisabled={!pm.dirty || pm.addBandMode}
             addBandMode={pm.addBandMode}
             onImport={pm.openImport}
             onAddBand={handleAddBandClick}
@@ -142,16 +151,14 @@ export default function PremiumMatrixSection() {
         <PremiumMatrixTable
           coverageColumns={pm.coverageColumns}
           ageBands={pm.ageBands}
-          editingBandId={pm.editingBandId}
+          globalEditing={pm.editing}
           editingAgeBandId={pm.editingAgeBandId}
           bandDraft={pm.bandDraft}
           addBandMode={pm.addBandMode}
           newBand={pm.newBand}
           isAddingBand={pm.addAgeBandMutation.isPending}
           isDeletingBand={pm.deleteAgeBandMutation.isPending}
-          onBandStartEdit={handleBandStartEdit}
-          onBandCancel={handleBandCancel}
-          onBandSave={pm.saveBandEdit}
+          onGlobalPremiumChange={handleGlobalPremiumChange}
           onBandChange={handleBandChange}
           onAgeBandStartEdit={handleAgeBandStartEdit}
           onAgeBandSave={pm.saveAgeBandEdit}
