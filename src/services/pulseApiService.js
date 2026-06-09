@@ -42,6 +42,24 @@ export const pulseApi = {
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
   sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),
   sessionEvidence: (id) => request(`/api/v1/pulse/sessions/${id}/evidence`),
+  // Read-only diff of the fix branch vs a source/base branch (file list + unified diffs). Works
+  // with the runner/pod down — sourced from GitHub, not the live workspace. Empty 200 before
+  // changes. `base` overrides the source branch (default: the repo's default branch).
+  getChanges: (id, base) =>
+    request(
+      `/api/v1/pulse/sessions/${id}/changes${base ? `?base=${encodeURIComponent(base)}` : ''}`
+    ),
+  // Repo branches for the Changes source-branch picker: { branches: [...] } (default branch first).
+  getBranches: (id) => request(`/api/v1/pulse/sessions/${id}/branches`),
+  // IDE readiness for lifecycle-gating the embedded editor: { ready, state, pod_name?, port? }.
+  getIdeStatus: (id) => request(`/api/v1/pulse/sessions/${id}/ide/status`),
+  // Open a PR for the fix branch from the Changes preview. `base_branch` is the target branch
+  // (defaults server-side to the repo default). Reuses the fix-completion path.
+  raiseFixPR: (id, data = {}) =>
+    request(`/api/v1/pulse/sessions/${id}/fix/complete`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   startPRReview: (data) =>
     request('/api/v1/pulse/sessions/pr-review', { method: 'POST', body: JSON.stringify(data) }),
   // Re-run a session. The backend dispatches by session type (PR review / RCA).

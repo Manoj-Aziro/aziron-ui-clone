@@ -31,6 +31,10 @@ export default {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      boxShadow: {
+        // Pulse steer-composer / active-surface focus glow (mission-control).
+        'pulse-glow': 'var(--pulse-glow)',
+      },
       colors: {
         'az-primary': 'var(--az-primary, #4468AE)',
         'az-secondary': 'var(--az-secondary, #222B36)',

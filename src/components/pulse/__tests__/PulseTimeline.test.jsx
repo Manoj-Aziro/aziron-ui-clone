@@ -1,0 +1,88 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import PulseTimeline from '../PulseTimeline';
+
+const mocks = vi.hoisted(() => ({
+  sendSteer: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock('@/services/pulseApiService', () => ({
+  pulseApi: { sendSteer: (...a) => mocks.sendSteer(...a) },
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: (...a) => mocks.toastSuccess(...a),
+    error: (...a) => mocks.toastError(...a),
+  },
+}));
+
+const EVENTS = [
+  {
+    id: 'e1',
+    status: 'success',
+    title: 'PR review session created',
+    occurred_at: '2026-06-09T11:31:32Z',
+  },
+  {
+    id: 'e2',
+    status: 'success',
+    event_type: 'agent.toolCall',
+    message: '{"tool":"readFile","batchFiles":[{"path":"internal/auth/sso.go"}]}',
+    occurred_at: '2026-06-09T11:31:59Z',
+  },
+  {
+    id: 'e3',
+    status: 'info',
+    event_type: 'agent.say',
+    message: 'Investigating the SSO provider registry now.',
+    occurred_at: '2026-06-09T11:32:10Z',
+  },
+];
+
+describe('PulseTimeline', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('summarizes the event feed into readable pipeline steps', () => {
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    // lifecycle → normalized milestone title
+    expect(screen.getByText('Session created')).toBeInTheDocument();
+    // tool payload → human-readable step (not raw JSON)
+    expect(screen.getByText('Read internal/auth/sso.go')).toBeInTheDocument();
+    // prose agent turn → reasoning card
+    expect(screen.getByText('Agent reasoning')).toBeInTheDocument();
+    // streaming tag + the Pipeline/Raw views
+    expect(screen.getByText(/streaming/i)).toBeInTheDocument();
+    expect(screen.getByText('Pipeline')).toBeInTheDocument();
+    expect(screen.getByText('Raw')).toBeInTheDocument();
+  });
+
+  it('expands the newest step while streaming and collapses it when not', () => {
+    const { rerender } = render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    // newest reasoning card is open by default → its detail is visible
+    expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
+
+    // once the session is no longer active, the newest card is no longer auto-expanded
+    rerender(<PulseTimeline events={EVENTS} sessionId="s1" active={false} />);
+    expect(screen.queryByText(/Investigating the SSO provider registry/)).not.toBeInTheDocument();
+  });
+
+  it('sends a steer message via the composer', async () => {
+    mocks.sendSteer.mockResolvedValue({});
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    const box = screen.getByPlaceholderText(/Steer the agent/i);
+    fireEvent.change(box, { target: { value: 'look in internal/auth' } });
+    fireEvent.click(screen.getByRole('button', { name: /send/i }));
+    await waitFor(() => {
+      expect(mocks.sendSteer).toHaveBeenCalledWith('s1', 'look in internal/auth');
+    });
+  });
+
+  it('disables the composer when the session is not active', () => {
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active={false} />);
+    expect(screen.getByPlaceholderText(/Agent is not running/i)).toBeDisabled();
+  });
+});

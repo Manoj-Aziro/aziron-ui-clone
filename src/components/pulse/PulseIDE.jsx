@@ -21,7 +21,13 @@ import { AlertCircle, RefreshCw, Info } from 'lucide-react';
  * @param {Function} props.onFileOpened - Callback when file is opened in VS Code
  * @param {Function} props.onError - Callback when error occurs
  */
-export function PulseIDE({ pulseId, onFileOpened, onError }) {
+export function PulseIDE({
+  pulseId,
+  workspacePath: workspacePathProp,
+  label,
+  onFileOpened,
+  onError,
+}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeFile, setActiveFile] = useState(null);
@@ -33,9 +39,13 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const unsubscribersRef = useRef([]);
   const { token } = useAuth(); // Get JWT token from auth context
 
-  // Build iframe URL through the Aziron app proxy with JWT token.
+  // Build iframe URL through the Aziron app proxy with JWT token. workspacePathProp lets the caller
+  // target the warm-pool session IDE (/api/v1/pulse/sessions/{id}/ide/) which has no pulse_id.
+  const idLabel = label || pulseId || 'session';
+  const ready = Boolean(pulseId || workspacePathProp);
   const pulseBaseUrl = getBackendBaseUrl().replace(/\/+$/, '');
-  const workspacePath = `/api/v1/pulse/workspaces/${encodeURIComponent(pulseId)}/ide/`;
+  const workspacePath =
+    workspacePathProp || `/api/v1/pulse/workspaces/${encodeURIComponent(pulseId)}/ide/`;
   const iframeUrl = token
     ? `${pulseBaseUrl}${workspacePath}?token=${encodeURIComponent(token)}`
     : `${pulseBaseUrl}${workspacePath}`;
@@ -52,7 +62,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
     console.log('🔑 JWT token present:', !!token);
   }
 
-  const resolvedError = error || (!pulseId ? 'No pulse ID provided' : null);
+  const resolvedError = error || (!ready ? 'No workspace available' : null);
 
   // Auto-dismiss password info after 10 seconds
   useEffect(() => {
@@ -65,7 +75,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   }, [showPasswordInfo]);
 
   useEffect(() => {
-    if (!pulseId) {
+    if (!ready) {
       return;
     }
 
@@ -185,7 +195,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
       // Note: We don't destroy the messenger singleton here
       // as it may be reused by other instances
     };
-  }, [pulseId, pulseOrigin, onFileOpened, onError]);
+  }, [ready, pulseId, workspacePathProp, pulseOrigin, onFileOpened, onError]);
 
   // Retry loading
   const handleRetry = () => {
@@ -286,7 +296,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         ref={iframeRef}
         src={iframeUrl}
         className="w-full h-full border-0"
-        title={`VS Code Workspace - ${pulseId}`}
+        title={`VS Code Workspace - ${idLabel}`}
         allow="clipboard-read; clipboard-write"
         sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
         style={{
@@ -299,7 +309,9 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
 }
 
 PulseIDE.propTypes = {
-  pulseId: PropTypes.string.isRequired,
+  pulseId: PropTypes.string,
+  workspacePath: PropTypes.string,
+  label: PropTypes.string,
   onFileOpened: PropTypes.func,
   onError: PropTypes.func,
 };

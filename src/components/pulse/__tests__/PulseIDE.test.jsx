@@ -69,11 +69,11 @@ describe('PulseIDE', () => {
     vi.useRealTimers();
   });
 
-  it('renders no-pulse-id error state', () => {
+  it('renders no-workspace error state', () => {
     render(<PulseIDE pulseId="" />);
 
     expect(screen.getByText('Failed to load workspace')).toBeInTheDocument();
-    expect(screen.getByText('No pulse ID provided')).toBeInTheDocument();
+    expect(screen.getByText('No workspace available')).toBeInTheDocument();
     expect(screen.getByText(/Pulse ID:/)).toBeInTheDocument();
   });
 

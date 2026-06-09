@@ -4,6 +4,7 @@ import {
   Activity,
   DownloadCloud,
   GitPullRequest,
+  History,
   Play,
   Plus,
   RefreshCcw,
@@ -32,7 +33,13 @@ import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
 import { deriveSparkline } from '@/lib/pulse/trends';
-import { IconChip, ItemOwnerAvatar, SeverityChip, StatusPill } from '@/components/pulse/atoms';
+import {
+  IconChip,
+  ItemOwnerAvatar,
+  LiveDot,
+  SeverityChip,
+  StatusPill,
+} from '@/components/pulse/atoms';
 import PulseFilterBar, { emptyFilters } from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
@@ -50,19 +57,38 @@ const initialIncidentForm = {
 // Sparkline colors are concrete hex (recharts strokes can't resolve CSS vars); the PR-reviews
 // indigo tracks the --primary token visually.
 const KPI_TONE = {
-  danger: { chip: 'bg-red-100 text-red-600', spark: '#ef4444', card: 'border-red-200 bg-red-50' },
-  blue: { chip: 'bg-blue-100 text-blue-600', spark: '#2563eb' },
+  danger: {
+    chip: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300',
+    spark: '#ef4444',
+    card: 'border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10',
+  },
+  blue: {
+    chip: 'bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
+    spark: '#2563eb',
+  },
   primary: { chip: 'bg-primary/10 text-primary', spark: '#6366f1' },
-  amber: { chip: 'bg-amber-100 text-amber-600', spark: '#f59e0b' },
-  green: { chip: 'bg-emerald-100 text-emerald-600', spark: '#10b981' },
+  amber: {
+    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+    spark: '#f59e0b',
+  },
+  green: {
+    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+    spark: '#10b981',
+  },
   neutral: { chip: 'bg-muted text-muted-foreground', spark: '#94a3b8' },
 };
 
 // Colored icon chip per session type, for the Recent activity rows.
 const RECENT_TONE = {
   pr_review: { icon: GitPullRequest, chip: 'bg-primary/10 text-primary' },
-  rca: { icon: ShieldCheck, chip: 'bg-emerald-100 text-emerald-600' },
-  fix: { icon: Wrench, chip: 'bg-amber-100 text-amber-600' },
+  rca: {
+    icon: ShieldCheck,
+    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  fix: {
+    icon: Wrench,
+    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+  },
 };
 
 function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark }) {
@@ -586,16 +612,13 @@ export default function PulseDashboard() {
   const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
 
   return (
-    <div className="flex min-h-full flex-col gap-5 p-6">
+    <div className="pulse-root pulse-grid flex min-h-full flex-col gap-5 p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center text-2xl font-semibold tracking-tight">
             Aziron Pulse
-            <span className="relative ml-2 inline-flex h-2 w-2" title="Live">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
+            <LiveDot className="ml-2" />
           </h1>
           <p className="text-sm text-muted-foreground">
             Engineering AI operations for PR review, RCA, and fix sessions.
@@ -641,77 +664,89 @@ export default function PulseDashboard() {
       </div>
 
       {/* KPI strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => (
           <Metric key={metric.label} {...metric} />
         ))}
       </div>
 
-      {/* Inbox / PR board — the hero */}
-      <section className="rounded-xl border bg-background">
-        <div className="flex flex-col gap-3 border-b px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold">Pulse Inbox</h2>
-            <span className="text-xs text-muted-foreground">
-              PRs, issues &amp; incidents across linked repos
+      {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        {/* Inbox / PR board — the hero */}
+        <section className="rounded-xl border bg-background">
+          <div className="flex flex-col gap-3 border-b px-4 py-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">Pulse Inbox</h2>
+              <span className="text-xs text-muted-foreground">
+                PRs, issues &amp; incidents across linked repos
+              </span>
+            </div>
+            <PulseFilterBar
+              filters={filters}
+              setFilters={setFilters}
+              repoOptions={repoOptions}
+              view={view}
+              onViewChange={setView}
+              shown={filteredInbox.length}
+              total={inbox.length}
+            />
+          </div>
+          {/* Cap the inbox height so a long list/board scrolls inside the panel instead of
+              growing the whole page (the rail stays put). */}
+          <div className="max-h-[calc(100vh-17rem)] overflow-y-auto p-3">
+            {filteredInbox.length === 0 ? (
+              <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+                {inbox.length === 0
+                  ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
+                  : 'No items match your filters.'}
+              </div>
+            ) : view === 'board' ? (
+              <PulseRepoBoard
+                groups={groups}
+                startingItem={startingItem}
+                onStart={startFromInbox}
+                repoStatusByName={repoStatusByName}
+                sessionByItemId={sessionByItemId}
+                onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
+              />
+            ) : (
+              <div className="divide-y rounded-lg border bg-card">
+                {sortedFiltered.map((item) => (
+                  <InboxItemRow
+                    key={item.id}
+                    item={item}
+                    startingItem={startingItem}
+                    onStart={startFromInbox}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Recent activity rail */}
+        <section className="rounded-xl border bg-background lg:sticky lg:top-4">
+          <div className="flex items-center gap-2 border-b px-4 py-3">
+            <History className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-base font-semibold">Recent activity</h2>
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+              <LiveDot size="h-1.5 w-1.5" />
+              live
             </span>
           </div>
-          <PulseFilterBar
-            filters={filters}
-            setFilters={setFilters}
-            repoOptions={repoOptions}
-            view={view}
-            onViewChange={setView}
-            shown={filteredInbox.length}
-            total={inbox.length}
-          />
-        </div>
-        <div className="p-3">
-          {filteredInbox.length === 0 ? (
-            <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-              {inbox.length === 0
-                ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
-                : 'No items match your filters.'}
-            </div>
-          ) : view === 'board' ? (
-            <PulseRepoBoard
-              groups={groups}
-              startingItem={startingItem}
-              onStart={startFromInbox}
-              repoStatusByName={repoStatusByName}
-              sessionByItemId={sessionByItemId}
-              onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
-            />
-          ) : (
-            <div className="divide-y rounded-lg border bg-card">
-              {sortedFiltered.map((item) => (
-                <InboxItemRow
-                  key={item.id}
-                  item={item}
-                  startingItem={startingItem}
-                  onStart={startFromInbox}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Recent activity */}
-      <section className="rounded-xl border bg-background">
-        <div className="border-b px-4 py-3">
-          <h2 className="text-base font-semibold">Recent activity</h2>
-        </div>
-        <div className="divide-y">
-          {sessions.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">
-              No sessions yet — start one from an inbox item.
-            </div>
-          ) : (
-            sessions.slice(0, 8).map((session) => <SessionRow key={session.id} session={session} />)
-          )}
-        </div>
-      </section>
+          <div className="divide-y">
+            {sessions.length === 0 ? (
+              <div className="p-6 text-sm text-muted-foreground">
+                No sessions yet — start one from an inbox item.
+              </div>
+            ) : (
+              sessions
+                .slice(0, 8)
+                .map((session) => <SessionRow key={session.id} session={session} />)
+            )}
+          </div>
+        </section>
+      </div>
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">

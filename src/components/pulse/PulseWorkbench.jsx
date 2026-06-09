@@ -189,7 +189,7 @@ function SessionDetail({ session }) {
             <p className="text-muted-foreground">No output recorded for this session.</p>
           ) : null}
           {s.status === 'failed' && s.error_message ? (
-            <p className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+            <p className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
               {s.error_message}
             </p>
           ) : null}

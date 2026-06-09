@@ -22,6 +22,7 @@ const AppLayout = lazy(() =>
 );
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
+const SsoHandoffPage = lazy(() => import('@/pages/SsoHandoff'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
@@ -281,6 +282,9 @@ function App() {
             </Route>
 
             <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
+
+            {/* Cross-app SSO handoff — returns a token to an allowlisted external app */}
+            <Route path="/sso/handoff" element={<SsoHandoffPage />} />
 
             {/* Public canvas published page — shareable without login */}
             <Route path="/canvas/p/:slug" element={<CanvasPublishedPage />} />
