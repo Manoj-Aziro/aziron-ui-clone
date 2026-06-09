@@ -997,8 +997,8 @@ export function StickySummary({
   policyName = '-',
 }) {
   const [openSections, setOpenSections] = useState({
-    self: true,
-    family: true,
+    self: false,
+    family: false,
     coverage: true,
   });
 
@@ -1247,7 +1247,7 @@ export function StickySummary({
                         : '-'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
+                  <div className="hidden flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
                     <span className="text-muted-foreground">Coverage Type</span>
                     <span className="font-semibold text-foreground">Floater</span>
                   </div>
