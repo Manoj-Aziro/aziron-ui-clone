@@ -3,21 +3,19 @@ import AgeBandCell from './AgeBandCell';
 import MatrixPremiumInput from './MatrixPremiumInput';
 import MatrixNumInput from './MatrixNumInput';
 import { formatMatrixPremiumInr } from './utils';
-import { Check, X, Loader2, Edit2, Trash2 } from 'lucide-react';
+import { Check, X, Loader2, Trash2 } from 'lucide-react';
 
 export default function PremiumMatrixTable({
   coverageColumns,
   ageBands,
-  editingBandId,
+  globalEditing,
   editingAgeBandId,
   bandDraft,
   addBandMode,
   newBand,
   isAddingBand,
   isDeletingBand,
-  onBandStartEdit,
-  onBandCancel,
-  onBandSave,
+  onGlobalPremiumChange,
   onBandChange,
   onAgeBandStartEdit,
   onAgeBandSave,
@@ -84,16 +82,15 @@ export default function PremiumMatrixTable({
         </thead>
         <tbody>
           {ageBands.map((band) => {
-            const rowActive = editingBandId === band.id;
             const ageBandActive = editingAgeBandId === band.id;
-            const anyActive = editingBandId != null || editingAgeBandId != null;
-            const rowDimmed = anyActive && !rowActive && !ageBandActive;
+            const anyActive = editingAgeBandId != null;
+            const rowDimmed = !globalEditing && anyActive && !ageBandActive;
             return (
               <tr
                 key={band.id}
                 className={cn(
                   'border-b border-border last:border-0 transition-colors group',
-                  (rowActive || ageBandActive) ? 'bg-primary/5' : 'hover:bg-muted/15',
+                  ageBandActive ? 'bg-primary/5' : 'hover:bg-muted/15',
                   rowDimmed && 'opacity-60'
                 )}
               >
@@ -111,14 +108,10 @@ export default function PremiumMatrixTable({
                 </td>
                 {coverageColumns.map((col, colIdx) => (
                   <td key={col.id} className={cn('px-3 py-2.5', colIdx % 2 === 1 && 'bg-muted/10')}>
-                    {rowActive ? (
+                    {globalEditing ? (
                       <MatrixPremiumInput
-                        value={bandDraft?.premiums?.[col.id] ?? band.premiums?.[col.id] ?? ''}
-                        onChange={(v) =>
-                          onBandChange({
-                            premiums: { [col.id]: v },
-                          })
-                        }
+                        value={band.premiums?.[col.id] ?? ''}
+                        onChange={(v) => onGlobalPremiumChange(band.id, col.id, v)}
                         ariaLabel={`Premium for ages ${band.ageFrom}–${band.ageTo}, ${col.lakh}L`}
                       />
                     ) : (
@@ -129,60 +122,27 @@ export default function PremiumMatrixTable({
                   </td>
                 ))}
                 <td className="px-2 py-2.5 text-right">
-                  {rowActive ? (
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={onBandSave}
-                        className="size-8 rounded-lg bg-success/10 text-success flex items-center justify-center hover:bg-success/20"
-                        aria-label="Save row"
-                        title="Save row"
-                      >
-                        <Check size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onBandCancel}
-                        className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-border"
-                        aria-label="Cancel"
-                        title="Cancel"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        disabled={anyActive}
-                        onClick={() => onBandStartEdit(band)}
-                        aria-label={`Edit age band ${band.ageFrom}–${band.ageTo}`}
-                        title="Edit row"
-                        className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-primary/10 hover:text-primary transition-colors disabled:opacity-50"
-                      >
-                        <Edit2 size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDeletingBand || anyActive}
-                        onClick={() =>
-                          onConfirmDeleteBand({
-                            id: band.id,
-                            label: `${band.ageFrom}–${band.ageTo}`,
-                          })
-                        }
-                        aria-label={`Delete age band ${band.ageFrom}–${band.ageTo}`}
-                        title="Delete row"
-                        className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
-                      >
-                        {isDeletingBand ? (
-                          <Loader2 size={12} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={12} />
-                        )}
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      disabled={isDeletingBand || ageBandActive}
+                      onClick={() =>
+                        onConfirmDeleteBand({
+                          id: band.id,
+                          label: `${band.ageFrom}–${band.ageTo}`,
+                        })
+                      }
+                      aria-label={`Delete age band ${band.ageFrom}–${band.ageTo}`}
+                      title="Delete row"
+                      className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
+                    >
+                      {isDeletingBand ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Trash2 size={12} />
+                      )}
+                    </button>
+                  </div>
                 </td>
               </tr>
             );
