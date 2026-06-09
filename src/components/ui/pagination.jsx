@@ -64,7 +64,7 @@ export function DataTablePagination({
 
     // Calculate range around current page
     let startPage = Math.max(2, currentPage - leftSiblings);
-    let endPage = Math.min(totalPages - 1, currentPage + rightSiblings);
+    const endPage = Math.min(totalPages - 1, currentPage + rightSiblings);
 
     // Add left ellipsis if needed
     if (startPage > 2) {

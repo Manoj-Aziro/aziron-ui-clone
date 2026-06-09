@@ -929,7 +929,7 @@ export function NotebookEditor({
 
   const handleApplyDiff = useCallback((cellId, operations, shouldRun) => {
     setCells((prev) => {
-      let next = [...prev];
+      const next = [...prev];
       const idx = next.findIndex((c) => c.id === cellId);
       if (idx < 0) return prev;
 

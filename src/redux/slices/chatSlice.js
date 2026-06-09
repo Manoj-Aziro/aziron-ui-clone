@@ -254,7 +254,6 @@ export const watchExecutionConversationStream = createAsyncThunk(
       return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: true };
     }
 
-    // eslint-disable-next-line no-undef
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 
@@ -2139,7 +2138,7 @@ const chatSlice = createSlice({
       }
 
       // Find existing streaming message or create new one
-      let streamingMessage = agentState.messages.find(
+      const streamingMessage = agentState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 

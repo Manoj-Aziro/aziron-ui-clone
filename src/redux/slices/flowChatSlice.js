@@ -358,7 +358,7 @@ const flowChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = flowState.messages.find(
+      const streamingMessage = flowState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 

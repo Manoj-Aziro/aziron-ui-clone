@@ -167,7 +167,7 @@ const agentChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = agentState.messages.find(
+      const streamingMessage = agentState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 

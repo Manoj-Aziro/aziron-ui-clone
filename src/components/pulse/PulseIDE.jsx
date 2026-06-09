@@ -67,7 +67,10 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
       return;
     }
 
-    let iframeLoadTimeout;
+    const iframeLoadTimeout = setTimeout(() => {
+      setError('VS Code failed to load (timeout)');
+      setLoading(false);
+    }, 30000);
 
     // Initialize messenger when iframe loads
     const handleIframeLoad = () => {
@@ -155,12 +158,6 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         setLoading(false);
       }
     };
-
-    // Set timeout for iframe loading (30 seconds)
-    iframeLoadTimeout = setTimeout(() => {
-      setError('VS Code failed to load (timeout)');
-      setLoading(false);
-    }, 30000);
 
     // Add load event listener
     const iframe = iframeRef.current;

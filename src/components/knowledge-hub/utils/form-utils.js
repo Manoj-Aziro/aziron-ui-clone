@@ -146,7 +146,7 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
       refetchType: 'all',
     });
   } catch (error) {
-    let msg = 'An unexpected error occurred.';
+    const msg = 'An unexpected error occurred.';
 
     logIfNotProd(msg, error.message);
   } finally {
@@ -189,7 +189,7 @@ export async function handleInput(e, tableData, dispatch) {
       const id = await storeFile(db, file);
 
       enrichedFiles.push({
-        id: id,
+        id,
         name: file.name,
         size: file.size,
         date: file.lastModified,
