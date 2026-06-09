@@ -425,29 +425,30 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={imageContainerRef}
-          className="flex-1 overflow-auto bg-gray-100 p-2 sm:p-4 flex justify-center"
+          className="flex-1 min-h-0 overflow-auto bg-gray-100 p-2 sm:p-4 flex items-center justify-center"
           {...imageHandlers}
           role="img"
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
-          style={{
-            userSelect: isImagePanModeActive ? 'none' : 'auto',
-            alignItems: 'flex-start',
-          }}
+          style={{ userSelect: isImagePanModeActive ? 'none' : 'auto' }}
         >
           <div
             ref={imageContentRef}
             style={{
               pointerEvents: isImagePanning ? 'none' : 'auto',
               transform: `scale(${zoom / 100})`,
-              transformOrigin: isMobile ? 'top left' : 'top center',
-              minWidth: 'min-content',
+              transformOrigin: 'center',
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             <img
               src={file.data}
               alt={`Preview of ${file.name || 'uploaded image'}`}
-              className="max-w-full h-auto shadow-lg"
+              className="max-w-full max-h-full object-contain shadow-lg"
               onLoad={() => setLoading(false)}
             />
           </div>
