@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LayoutTemplate, PenLine, Plus } from 'lucide-react';
+import { ChevronDown, LayoutTemplate, PenLine, Plus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 
 export function CreateFlowDropdown({
   onCreateFlow,
+  onImportFlow,
   variant = 'toolbar',
   buttonLabel = 'Create Flow',
 }) {
@@ -85,6 +87,26 @@ export function CreateFlowDropdown({
               <span className="font-medium text-foreground">Choose from template</span>
               <span className="text-xs leading-snug text-muted-foreground">
                 Starter layouts you can customize.
+              </span>
+            </span>
+          </button>
+          <Separator className="my-1" />
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+            onClick={() => {
+              setOpen(false);
+              onImportFlow?.();
+            }}
+          >
+            <span className="mt-0.5 flex size-8 flex-shrink-0 items-center justify-center rounded-md bg-muted">
+              <Upload className="size-4 text-muted-foreground" aria-hidden />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium text-foreground">Import from file</span>
+              <span className="text-xs leading-snug text-muted-foreground">
+                Upload a JSON flow config.
               </span>
             </span>
           </button>

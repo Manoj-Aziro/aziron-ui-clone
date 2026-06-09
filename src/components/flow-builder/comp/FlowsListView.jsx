@@ -34,6 +34,7 @@ export function FlowsListView({
   onDeleteFlow,
   onPublishFlow,
   onUnpublishFlow,
+  onImportFlow,
 }) {
   const { t } = useTranslation('flows');
   return (
@@ -78,7 +79,11 @@ export function FlowsListView({
                 </Button>
               )}
             </div>
-            <CreateFlowDropdown onCreateFlow={onCreateFlow} variant="toolbar" />
+            <CreateFlowDropdown
+              onImportFlow={onImportFlow}
+              onCreateFlow={onCreateFlow}
+              variant="toolbar"
+            />
           </div>
         )}
       </header>

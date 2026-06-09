@@ -9,6 +9,7 @@ import { useFlowsPage } from '@/components/flow-builder/hooks';
 function Flows() {
   const { t } = useTranslation('flows');
   const {
+    fileImportRef,
     loading,
     error,
     hasFlows,
@@ -26,6 +27,8 @@ function Flows() {
     handleCreateFlow,
     handleOpenFlow,
     handleEditFlow,
+    handleImportFlow,
+    handleImportJson,
     handleForkFlow,
     handleDeleteFlow,
     flowPendingDelete,
@@ -45,6 +48,15 @@ function Flows() {
 
   return (
     <>
+      <input
+        ref={fileImportRef}
+        type="file"
+        accept="application/json,.json"
+        className="sr-only"
+        aria-hidden
+        tabIndex={-1}
+        onChange={handleImportJson}
+      />
       <FlowsListView
         loading={loading}
         error={error}
@@ -61,6 +73,7 @@ function Flows() {
         errorN={errorN}
         filteredFlows={filteredFlows}
         onCreateFlow={handleCreateFlow}
+        onImportFlow={handleImportFlow}
         onOpenFlow={handleOpenFlow}
         onEditFlow={handleEditFlow}
         onForkFlow={handleForkFlow}
