@@ -532,8 +532,15 @@ test.describe('Conversation History Tests', () => {
       await page.getByTestId('agent-chat-history').click();
       const panel = page.getByTestId('agent-chat-history-panel');
 
-      // Find and click the item that is NOT the current conversation
-      const firstItem = panel.locator('button').filter({ hasNotText: msg2 }).first();
+      // Find and click the item that is NOT the current conversation.
+      // filter({ hasText: /\S/ }) excludes icon-only download buttons (no visible text)
+      // so .first() resolves to a conversation-title button, which closes the panel.
+      const firstItem = panel
+        .locator('button')
+        .filter({ hasText: /\S/ })
+        .filter({ hasNotText: msg2 })
+        .filter({ hasNotText: /← Prev|Next →/ })
+        .first();
       await expect(firstItem).toBeVisible({ timeout: 15000 });
       await firstItem.click();
 
