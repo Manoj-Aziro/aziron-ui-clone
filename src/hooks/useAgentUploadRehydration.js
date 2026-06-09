@@ -17,10 +17,7 @@ import { useDispatch } from 'react-redux';
 
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { rehydrateAgentUploads } from '@/redux/slices/agentChatSlice';
-import {
-  getAgentUploads,
-  removeAgentUpload,
-} from '@/lib/agentUploadStorage';
+import { getAgentUploads, removeAgentUpload } from '@/lib/agentUploadStorage';
 
 /**
  * @param {string} agentId

@@ -3,13 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 export function normalizeList(response) {
@@ -25,7 +19,11 @@ export function formatLabel(value) {
 export function safeArray(value) {
   if (Array.isArray(value)) return value;
   if (!value) return [];
-  if (typeof value === 'string') return value.split(',').map((item) => item.trim()).filter(Boolean);
+  if (typeof value === 'string')
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
   return [];
 }
 
@@ -66,7 +64,10 @@ export function LoadingDetail({ rows = 6 }) {
   );
 }
 
-export function EmptyDetail({ title = 'Not found', message = 'The requested record could not be loaded.' }) {
+export function EmptyDetail({
+  title = 'Not found',
+  message = 'The requested record could not be loaded.',
+}) {
   return (
     <section className="px-4 py-10 lg:px-8">
       <Card hoverable={false} className="rounded-lg">
@@ -102,7 +103,9 @@ export function PillList({ title, items, empty = 'None captured.' }) {
       </CardHeader>
       <CardContent>
         {list.length === 0 ? (
-          <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">{empty}</div>
+          <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+            {empty}
+          </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             {list.map((item, index) => (
@@ -130,7 +133,9 @@ export function TextBlock({ title, description, value, empty = 'No text availabl
             {value}
           </pre>
         ) : (
-          <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">{empty}</div>
+          <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+            {empty}
+          </div>
         )}
       </CardContent>
     </Card>
@@ -155,7 +160,11 @@ export function JsonBlock({ title, value }) {
 export function ActionButton({ loading, icon: Icon, children, ...props }) {
   return (
     <Button {...props} disabled={props.disabled || loading}>
-      {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : Icon ? <Icon className="mr-2 h-4 w-4" /> : null}
+      {loading ? (
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+      ) : Icon ? (
+        <Icon className="mr-2 h-4 w-4" />
+      ) : null}
       {children}
     </Button>
   );

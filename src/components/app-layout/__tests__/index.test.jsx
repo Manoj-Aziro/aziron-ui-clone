@@ -62,7 +62,9 @@ vi.mock('@/components/notification', () => ({
 }));
 
 vi.mock('../LanguageSelect', () => ({
-  default: () => <span className="font-medium text-sm tracking-wide lowercase">LanguageSelect</span>,
+  default: () => (
+    <span className="font-medium text-sm tracking-wide lowercase">LanguageSelect</span>
+  ),
 }));
 
 import { AppLayout, useAgentSidebar, useHeaderActions } from '../index';

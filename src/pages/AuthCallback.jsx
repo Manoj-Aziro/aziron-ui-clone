@@ -76,7 +76,9 @@ function AuthCallback() {
         if (decoded?.p) {
           // App-connect flow — hand off to backend which will exchange code + redirect back
           window.location.replace(
-            joinBackendUrl(`/api/v1/app-connections/${decoded.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`)
+            joinBackendUrl(
+              `/api/v1/app-connections/${decoded.p}/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`
+            )
           );
           return;
         }

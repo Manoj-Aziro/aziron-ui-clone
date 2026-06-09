@@ -32,32 +32,24 @@ describe('DependentCostTable', () => {
   });
 
   it('renders the section heading when not loading', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText('Premium by dependent type')).toBeInTheDocument();
   });
 
   it('renders the subtitle', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText(/Batch 4/)).toBeInTheDocument();
   });
 
   it('renders column headers: Dependent type, Count, Premium', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText('Dependent type')).toBeInTheDocument();
     expect(screen.getByText('Count')).toBeInTheDocument();
     expect(screen.getByText('Premium')).toBeInTheDocument();
   });
 
   it('renders a row for each dependent type', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText('Employee (Self)')).toBeInTheDocument();
     expect(screen.getByText('Spouse')).toBeInTheDocument();
     expect(screen.getByText('Father')).toBeInTheDocument();
@@ -66,24 +58,18 @@ describe('DependentCostTable', () => {
   });
 
   it('shows "—" for rows with zero premium', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     // Mother and Children have premium=0, expect at least one "—"
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders the totals row with type label', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText('Total')).toBeInTheDocument();
   });
 
   it('renders the total count', () => {
-    render(
-      <DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />
-    );
+    render(<DependentCostTable rows={sampleRows} totals={sampleTotals} subtitle="Batch 4" />);
     expect(screen.getByText('18')).toBeInTheDocument();
   });
 });

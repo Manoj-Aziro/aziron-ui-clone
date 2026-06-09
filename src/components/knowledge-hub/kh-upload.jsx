@@ -218,7 +218,9 @@ export function KHubUpload() {
                 )}
                 onClick={() => handleCloudIconClick(service.alt)}
                 disabled={service.alt !== 'OneDrive'}
-                title={service.alt === 'OneDrive' ? 'Connect OneDrive' : `${service.alt} — coming soon`}
+                title={
+                  service.alt === 'OneDrive' ? 'Connect OneDrive' : `${service.alt} — coming soon`
+                }
               >
                 <img src={service.src} alt={service.alt} width={50} height={50} />
               </Button>

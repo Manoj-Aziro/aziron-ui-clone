@@ -1,6 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { BaseEdge, Handle, Position, getBezierPath, useUpdateNodeInternals, useReactFlow } from '@xyflow/react';
+import {
+  BaseEdge,
+  Handle,
+  Position,
+  getBezierPath,
+  useUpdateNodeInternals,
+  useReactFlow,
+} from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,

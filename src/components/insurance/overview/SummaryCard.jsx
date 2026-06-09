@@ -58,8 +58,8 @@ export default function SummaryCard({
               batch.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
               batch.status === 'completed' && 'border-border bg-muted text-muted-foreground',
               batch.status !== 'active' &&
-              batch.status !== 'completed' &&
-              'border-border bg-muted text-muted-foreground'
+                batch.status !== 'completed' &&
+                'border-border bg-muted text-muted-foreground'
             )}
           >
             {batch.status === 'active'

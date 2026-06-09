@@ -12,8 +12,6 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-/* global atob */
-
 // Bundle the worker locally — avoids CSP worker-src violations in deployed environments.
 pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
 

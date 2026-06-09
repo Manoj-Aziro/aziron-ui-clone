@@ -40,4 +40,10 @@ export async function fetchProfileActivity(userId) {
   return response?.data ?? response;
 }
 
-export default { fetchUserProfile, searchUsers, fetchProfileActivity, fetchProfileOverview, fetchGmiUserDetails };
+export default {
+  fetchUserProfile,
+  searchUsers,
+  fetchProfileActivity,
+  fetchProfileOverview,
+  fetchGmiUserDetails,
+};

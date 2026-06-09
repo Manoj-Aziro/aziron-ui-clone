@@ -73,7 +73,14 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '1', executionId: 'exec-abc-123', timestamp: '10:00:00', eventType: 'info', nodeName: 'NodeA', message: 'Started' },
+        {
+          id: '1',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:00',
+          eventType: 'info',
+          nodeName: 'NodeA',
+          message: 'Started',
+        },
       ],
     };
     render(<ExecutionLogsPanel />);
@@ -86,7 +93,14 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '1', executionId: 'exec-abc-123', timestamp: '10:00:00', eventType: 'info', nodeName: 'NodeA', message: 'Started' },
+        {
+          id: '1',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:00',
+          eventType: 'info',
+          nodeName: 'NodeA',
+          message: 'Started',
+        },
       ],
     };
     render(<ExecutionLogsPanel />);
@@ -98,7 +112,14 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '2', executionId: 'exec-abc-123', timestamp: '10:00:01', eventType: 'info', nodeId: 'node-42', message: 'Done' },
+        {
+          id: '2',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:01',
+          eventType: 'info',
+          nodeId: 'node-42',
+          message: 'Done',
+        },
       ],
     };
     render(<ExecutionLogsPanel />);
@@ -109,7 +130,13 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '3', executionId: 'exec-abc-123', timestamp: '10:00:02', eventType: 'info', message: 'Flow started' },
+        {
+          id: '3',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:02',
+          eventType: 'info',
+          message: 'Flow started',
+        },
       ],
     };
     render(<ExecutionLogsPanel />);
@@ -120,7 +147,14 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '4', executionId: 'exec-abc-123', timestamp: '10:00:03', eventType: 'error', nodeName: 'NodeX', message: 'Something failed' },
+        {
+          id: '4',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:03',
+          eventType: 'error',
+          nodeName: 'NodeX',
+          message: 'Something failed',
+        },
       ],
     };
     const { container } = render(<ExecutionLogsPanel />);
@@ -131,7 +165,13 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123-xyz',
       events: [
-        { id: '5', executionId: 'execabc123xyz', timestamp: '10:00:04', eventType: 'info', message: 'test' },
+        {
+          id: '5',
+          executionId: 'execabc123xyz',
+          timestamp: '10:00:04',
+          eventType: 'info',
+          message: 'test',
+        },
       ],
     };
     render(<ExecutionLogsPanel />);
@@ -152,7 +192,13 @@ describe('ExecutionLogsPanel', () => {
   });
 
   it('deduplicates events with same key', () => {
-    const event = { id: '7', executionId: 'exec-1', timestamp: '10:00:06', eventType: 'info', message: 'dup' };
+    const event = {
+      id: '7',
+      executionId: 'exec-1',
+      timestamp: '10:00:06',
+      eventType: 'info',
+      message: 'dup',
+    };
     mockFlowExecution = {
       executionId: 'exec-1',
       events: [event, event],
@@ -166,7 +212,14 @@ describe('ExecutionLogsPanel', () => {
     mockFlowExecution = {
       executionId: 'exec-abc-123',
       events: [
-        { id: '8', executionId: 'exec-abc-123', timestamp: '10:00:07', eventType: 'info', nodeName: 'NodeB', nodeOutput: { message: 'Output msg' } },
+        {
+          id: '8',
+          executionId: 'exec-abc-123',
+          timestamp: '10:00:07',
+          eventType: 'info',
+          nodeName: 'NodeB',
+          nodeOutput: { message: 'Output msg' },
+        },
       ],
     };
     render(<ExecutionLogsPanel />);

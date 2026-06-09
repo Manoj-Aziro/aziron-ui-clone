@@ -1048,7 +1048,7 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
+              files,
               fileAttachments: hasFiles ? fileAttachments : null,
               ...(activeConversationAgent?.isFlow && {
                 selectedNode: resolvedFlowContext?.selectedNode || null,

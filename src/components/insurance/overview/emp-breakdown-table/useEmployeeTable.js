@@ -63,9 +63,7 @@ export function useEmployeeTable({
     currentPage: table.getState().pagination.pageIndex + 1,
     totalPages: Math.max(
       1,
-      Math.ceil(
-        table.getPrePaginationRowModel().rows.length / table.getState().pagination.pageSize
-      )
+      Math.ceil(table.getPrePaginationRowModel().rows.length / table.getState().pagination.pageSize)
     ),
     totalItems: table.getPrePaginationRowModel().rows.length,
     table,

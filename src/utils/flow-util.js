@@ -13,9 +13,6 @@ const FLOW_GENERATION_ERROR_MESSAGES = {
 const isActiveFlowNodeEvent = (eventType) =>
   ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
 
-export const resolveFlowEventType = (payload) =>
-  payload?.event?.event_type || payload?.event?.type || payload?.event_type || payload?.type || '';
-
 /**
  * Determines whether an execution conversation message should be rendered as a user prompt.
  * Supports both snake_case and camelCase payload shapes used across stream and REST responses.
