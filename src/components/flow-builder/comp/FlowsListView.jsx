@@ -83,7 +83,7 @@ export function FlowsListView({
         )}
       </header>
 
-      {!loading && hasFlows ? (
+      {!loading ? (
         <div
           className="flex flex-wrap items-center gap-3 text-sm h-6"
           role="toolbar"
