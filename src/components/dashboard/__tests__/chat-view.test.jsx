@@ -28,8 +28,13 @@ vi.mock('@/components/agent/CustomMentionsEditor', () => ({
 
 vi.mock('../chat-message', () => ({
   default: ({ message, isStreaming }) => (
-    <div data-testid="chat-message-row">
+    <div data-testid="chat-message-row" data-model={message.model || ''}>
       {message.role}:{message.content}
+      {message.model === 'flow-progress' && (
+        <span data-testid="flow-progress-step-title">
+          {message.metadata?.steps?.[0]?.title || ''}
+        </span>
+      )}
       <span data-testid="chat-message-streaming">{String(isStreaming)}</span>
     </div>
   ),
@@ -49,6 +54,13 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
 vi.mock('../model-selector', () => ({ default: () => <div>ModelSelector</div> }));
 vi.mock('../database-selector', () => ({ default: () => <div>DatabaseSelector</div> }));
 vi.mock('../tool-selector', () => ({ default: () => <div>ToolSelector</div> }));
+vi.mock('../web-search-toggle', () => ({
+  default: ({ enabled, onToggle }) => (
+    <button type="button" onClick={() => onToggle(!enabled)}>
+      WebSearchToggle:{String(enabled)}
+    </button>
+  ),
+}));
 
 vi.mock('@/components/LoadingMessage', () => ({
   default: ({ userMessageCount }) => <span>LoadingMessage:{userMessageCount}</span>,
@@ -92,6 +104,8 @@ const baseProps = {
   isModelLoading: false,
   selectedTool: '',
   onSelectTool: vi.fn(),
+  webSearchEnabled: false,
+  onToggleWebSearch: vi.fn(),
   toolCategories: [],
   isToolLoading: false,
   selectedDatabase: '',
@@ -369,8 +383,54 @@ describe('ChatView', () => {
       />
     );
 
-    expect(screen.getByText('{"result":1}')).toBeInTheDocument();
-    expect(screen.getByText('plain tool output')).toBeInTheDocument();
+    expect(screen.getByText(/\{"result":1\}/)).toBeInTheDocument();
+    expect(screen.getByText(/plain tool output/)).toBeInTheDocument();
+  });
+
+  it('passes flow progress messages through the shared message renderer', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-flow-progress',
+          status: 'loading',
+          messages: [
+            { id: 'u-flow', role: 'user', content: 'Run RCA' },
+            {
+              id: 'flow-progress-exec-1',
+              role: 'assistant',
+              content: '',
+              model: 'flow-progress',
+              metadata: {
+                executionId: 'exec-1',
+                steps: [
+                  {
+                    id: 'evt-node-start',
+                    title: 'Started: Analyze (Agent Call)',
+                    status: 'running',
+                  },
+                ],
+              },
+            },
+            {
+              id: 'tool-1',
+              role: 'stream-event',
+              content: '{"ok":true}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'flow' },
+            },
+            { id: 'a-final', role: 'assistant', content: 'Flow finished' },
+          ],
+        }}
+      />
+    );
+
+    const messageRows = screen.getAllByTestId('chat-message-row');
+    expect(messageRows).toHaveLength(3);
+    expect(messageRows[1]).toHaveAttribute('data-model', 'flow-progress');
+    expect(screen.getByTestId('flow-progress-step-title')).toHaveTextContent(
+      'Started: Analyze (Agent Call)'
+    );
+    expect(screen.getByText(/flow executed/i)).toBeInTheDocument();
   });
 
   it('handles malformed fenced content and no-complete tool groups safely', () => {

@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ChevronsUpDown, Edit } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -159,6 +160,7 @@ const DetailField = ({ label, value }) => (
 );
 
 export default function InvoiceCustomerDetail() {
+  const { t } = useTranslation('common');
   const { customerId } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -263,6 +265,10 @@ export default function InvoiceCustomerDetail() {
   };
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
     if (!customer?.id) {
       toast.error('Customer details are not available yet');
       return;

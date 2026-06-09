@@ -25,6 +25,7 @@ import {
   convertBackendFlowToReactFlow,
   createDefaultFlow,
   unwrapFlowResponse,
+  normalizeFlowVariables,
 } from '../utils';
 import { DEFAULT_FLOW } from '../constants';
 import { useFlowHydration } from './useFlowHydration';
@@ -39,12 +40,14 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
 
   // ── Versioning ───────────────────────────────────────────────────────────
   const [selectedVersion, setSelectedVersion] = useState(null);
+  const [flowVisibility, setFlowVisibility] = useState('private');
+  const [flowReadOnly, setFlowReadOnly] = useState(false);
 
   // ── Flow metadata ────────────────────────────────────────────────────────
   const [flowMetadata, setFlowMetadata] = useState({
     name: DEFAULT_FLOW.name || 'Untitled Flow',
     description: DEFAULT_FLOW.description || '',
-    version: DEFAULT_FLOW.version || '1.0.0',
+    version: DEFAULT_FLOW.version || '1',
   });
 
   // ── Refs ─────────────────────────────────────────────────────────────────
@@ -129,11 +132,16 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
         const newMeta = {
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
+          version: convertedFlow.version || flowData.version || DEFAULT_FLOW.version || '1',
+          variables: normalizeFlowVariables(flowData.variables),
         };
+        const newVisibility = flowData.visibility === 'public' ? 'public' : 'private';
 
         setNodes(newNodes);
         setEdges(newEdges);
         setFlowMetadata(newMeta);
+        setFlowVisibility(newVisibility);
+        setFlowReadOnly(Boolean(flowData.read_only));
         setHasUnsavedChanges(false);
 
         // Store baseline after state updates settle
@@ -204,6 +212,13 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     }
   }, [nodes, edges, flowMetadata, isFlowHydrationLoading]);
 
+  useEffect(() => {
+    if (!flowId) {
+      setFlowVisibility('private');
+      setFlowReadOnly(false);
+    }
+  }, [flowId]);
+
   return {
     // Graph
     nodes,
@@ -230,6 +245,8 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     // Version
     selectedVersion,
     setSelectedVersion,
+    flowVisibility,
+    flowReadOnly,
     // Refs
     loadedFlowRawRef,
     hasAppliedInitialFitRef,

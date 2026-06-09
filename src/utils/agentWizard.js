@@ -8,6 +8,8 @@ import { SummaryStep } from '@/components/form-wizard/SummaryStep';
 /* ----------------------------------------------
    Shared Constants
 ---------------------------------------------- */
+export const DEFAULT_TEMPERATURE = 0.7;
+
 export const initialWizardState = {
   'agent-details': {
     name: '',
@@ -15,7 +17,7 @@ export const initialWizardState = {
     systemPrompt: '',
     llmProvider: '',
     llmModel: '',
-    llmApiToken: '',
+    temperature: DEFAULT_TEMPERATURE,
     vectorSearchEnabled: false,
     isRag: false,
     category: 'recruitment',
@@ -24,6 +26,8 @@ export const initialWizardState = {
   },
   tools: {
     categoryConfigurations: {},
+    rawToolCategories: [],
+    rawAllowedTools: [],
   },
   vector: {
     enableKnowledge: false,
@@ -94,10 +98,6 @@ export const WIZARD_STEPS = [
 
 export const DEFAULT_AGENT_STATUS = 'active';
 export const DEFAULT_AGENT_VISIBILITY = 'private';
-export const DEFAULT_MAX_ITERATIONS = 5;
-export const DEFAULT_TIMEOUT_SECONDS = 300;
-export const DEFAULT_RETRY_COUNT = 3;
-export const DEFAULT_TEMPERATURE = 0.7;
 export const DEFAULT_AGENT_METADATA_VERSION = '2.0.0';
 
 /* ----------------------------------------------
@@ -129,9 +129,6 @@ const buildAgentMetadata = (agentDetails = {}) => ({
   category: agentDetails.category || 'recruitment',
   use_case: agentDetails.useCase || 'cv_processing',
   version: DEFAULT_AGENT_METADATA_VERSION,
-  supports_conversation: true,
-  supports_file_processing: true,
-  supports_structured_output: true,
 });
 
 /* ----------------------------------------------
@@ -154,9 +151,15 @@ export function validateGeneral(values, t = (key) => key) {
   if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
   if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
-  const providerNeedsToken = ['anthropic', 'openai'].includes(values.llmProvider);
-  if (providerNeedsToken && !values.llmApiToken) {
-    errors.llmApiToken = t('agent-validation:llmApiTokenRequired');
+  const temp = parseFloat(values?.temperature);
+  if (
+    values?.temperature === '' ||
+    values?.temperature === null ||
+    values?.temperature === undefined
+  ) {
+    errors.temperature = t('agent-validation:temperatureRequired');
+  } else if (isNaN(temp) || temp < 0 || temp > 1) {
+    errors.temperature = t('agent-validation:temperatureRange');
   }
 
   // Validate quick prompts - only validate non-empty prompts
@@ -204,7 +207,10 @@ export function buildAgentPayload(state) {
       mcp_tools_enabled: mcpToolsEnabled,
       tool_categories: toolCategories,
       quick_prompts: agentDetails.quickPrompts || [],
-      temperature: DEFAULT_TEMPERATURE,
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
       goal: state?.configurations?.goal || '',
@@ -216,9 +222,6 @@ export function buildAgentPayload(state) {
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
-    max_iterations: DEFAULT_MAX_ITERATIONS,
-    timeout: DEFAULT_TIMEOUT_SECONDS,
-    retry_count: DEFAULT_RETRY_COUNT,
     metadata: buildAgentMetadata(agentDetails),
   };
 
@@ -227,14 +230,12 @@ export function buildAgentPayload(state) {
   if (vector.collectionIds?.length) payload.vectordb_collections = vector.collectionIds;
   if (Object.keys(categoryConfigurations).length)
     payload.category_configurations = categoryConfigurations;
-  if (agentDetails.llmApiToken) payload.api_token = agentDetails.llmApiToken;
 
   return payload;
 }
 
-export function buildAgentUpdatePayload(state, initialState = null) {
+export function buildAgentUpdatePayload(state) {
   const agentDetails = state?.['agent-details'] || {};
-  const initialAgentDetails = initialState?.['agent-details'] || {};
   const vector = state?.vector || {};
   const categoryConfigurations = getCategoryConfigurations(state);
   const { toolCategories, allowedTools, mcpToolsEnabled } =
@@ -247,6 +248,10 @@ export function buildAgentUpdatePayload(state, initialState = null) {
     model: agentDetails.llmModel || '',
     config: {
       system_prompt: agentDetails.systemPrompt || '',
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
       quick_prompts: agentDetails.quickPrompts || [],
@@ -262,10 +267,6 @@ export function buildAgentUpdatePayload(state, initialState = null) {
     category_configurations: categoryConfigurations,
     metadata: buildAgentMetadata(agentDetails),
   };
-
-  if (agentDetails.llmApiToken && agentDetails.llmApiToken !== initialAgentDetails.llmApiToken) {
-    payload.api_token = agentDetails.llmApiToken;
-  }
 
   return payload;
 }
@@ -285,7 +286,7 @@ export function mapApiToWizardState(agent) {
       systemPrompt: config.system_prompt || '',
       llmProvider: provider,
       llmModel: agent.model || '',
-      llmApiToken: agent.api_token || '',
+      temperature: config.temperature !== undefined ? config.temperature : DEFAULT_TEMPERATURE,
       vectorSearchEnabled: config.vector_search_enabled ?? agent.vector_search_enabled ?? false,
       isRag: config.is_rag ?? agent.is_rag ?? false,
       category: agent.category || 'recruitment',
@@ -293,7 +294,9 @@ export function mapApiToWizardState(agent) {
       quickPrompts: config.quick_prompts || [],
     },
     tools: {
-      categoryConfigurations: agent.category_configurations || {},
+      categoryConfigurations: agent.category_configurations || config.category_configurations || {},
+      rawToolCategories: config.tool_categories || [],
+      rawAllowedTools: config.allowed_tools || [],
     },
     vector: {
       enableKnowledge: Boolean(vectorDbIds.length),

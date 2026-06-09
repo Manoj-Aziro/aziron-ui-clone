@@ -1,28 +1,6 @@
 import { ChevronDown, Info } from 'lucide-react';
 import { useActivePolicyDetails } from '@/hooks/useInsuranceGmiPolicy';
 
-const getMemberPremium = (member, premiumsByAgeGroup) => {
-  const memberAge = member.age || 0;
-  const ageGroup = Object.values(premiumsByAgeGroup).find(
-    (ageGroupData) =>
-      memberAge >= ageGroupData.ageGroup.minAge && memberAge <= ageGroupData.ageGroup.maxAge
-  );
-  const premium = ageGroup?.premiums.find((item) => item.dependentType === member.relation);
-  return premium?.premiumAmount ?? 0;
-};
-
-const calculateEstimatedPremium = ({ selectedCoverage, premiumsByOption, familyMembers }) => {
-  if (!selectedCoverage || !premiumsByOption[selectedCoverage]) {
-    return 0;
-  }
-
-  const premiumsByAgeGroup = premiumsByOption[selectedCoverage];
-  return familyMembers.reduce(
-    (total, member) => total + getMemberPremium(member, premiumsByAgeGroup),
-    0
-  );
-};
-
 /**
  * Updated CoverageSection component that dynamically fetches coverage options and premiums from API
  * Uses TanStack Query for data fetching with automatic caching
@@ -34,11 +12,38 @@ export function CoverageSectionWithAPI({ selectedCoverage, onCoverageChange, fam
   const policyInfo = policyData?.policy || {};
   const premiumsByOption = policyData?.premiumsByOption || {};
 
-  const estimatedPremium = calculateEstimatedPremium({
-    selectedCoverage,
-    premiumsByOption,
-    familyMembers,
-  });
+  // Calculate estimated premium based on selected coverage and family members
+  const calculateEstimatedPremium = () => {
+    if (!selectedCoverage || !premiumsByOption[selectedCoverage]) {
+      return 0;
+    }
+
+    let totalPremium = 0;
+    const premiumsByAgeGroup = premiumsByOption[selectedCoverage];
+
+    // Sum premiums for all family members in the selected coverage
+    familyMembers.forEach((member) => {
+      const memberAge = member.age || 0;
+
+      // Find appropriate age group for this member
+      Object.values(premiumsByAgeGroup).forEach((ageGroupData) => {
+        if (
+          memberAge >= ageGroupData.ageGroup.minAge &&
+          memberAge <= ageGroupData.ageGroup.maxAge
+        ) {
+          // Find premium for this dependent type
+          const premium = ageGroupData.premiums.find((p) => p.dependentType === member.relation);
+          if (premium) {
+            totalPremium += premium.premiumAmount;
+          }
+        }
+      });
+    });
+
+    return totalPremium;
+  };
+
+  const estimatedPremium = calculateEstimatedPremium();
   const selectedCoverageOption = coverageOptions.find((c) => c.id === selectedCoverage);
 
   if (isError) {

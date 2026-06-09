@@ -10,6 +10,7 @@ import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 export const INITIAL_FOOTER_HEIGHT = 150;
 export const MAX_TOTAL_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
 export const MAX_FILE_SIZE_MB = 5;
+export const MAX_FILES_PER_UPLOAD = 10;
 
 /**
  * Calculate total size of selected files
@@ -39,6 +40,20 @@ export function validateFileSize(selectedFiles, newFiles) {
   const totalMB = (totalSize / (1024 * 1024)).toFixed(2);
 
   return { isValid, totalSize, totalMB };
+}
+
+/**
+ * Validate the number of files in an upload batch
+ * @param {Array} files - Files to validate (File[] or wrapped file objects[])
+ * @returns {Object} { isValid: boolean, count: number }
+ */
+export function validateFileCount(files) {
+  if (files == null) return { isValid: true, count: 0 };
+  const count = Array.isArray(files) ? files.length : 1;
+  return {
+    isValid: count <= MAX_FILES_PER_UPLOAD,
+    count,
+  };
 }
 
 /**
@@ -329,7 +344,7 @@ export function handleFileDrop(droppedFiles, selectedFiles, validateFileFn, vali
 export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
   return {
     contentContainer: cn(
-      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-2',
+      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-4',
       shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
     ),
     contentWrapper: cn(
@@ -379,3 +394,12 @@ export const debounce = (func, wait) => {
 
   return debounced;
 };
+
+/**
+ * Check if any provided condition is truthy
+ * @param {...unknown} conditions - Conditions to evaluate for truthiness
+ * @returns {boolean} True if any provided condition is truthy, false otherwise
+ */
+export function anyTrue(...conditions) {
+  return conditions.some(Boolean);
+}

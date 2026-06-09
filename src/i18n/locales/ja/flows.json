@@ -7,6 +7,9 @@
     "searchPlaceholder": "フローを検索...",
     "empty": {
       "buttonLabel": "フローの作成"
+    },
+    "error": {
+      "loadFailed": "フローを読み込めませんでした。もう一度お試しください。"
     }
   },
   "create": {
@@ -42,7 +45,9 @@
     "viewExecutions": "実行を表示",
     "viewVersions": "バージョンを表示",
     "exportFlow": "フローエクスポート",
-    "importFlow": "フローインポート"
+    "importFlow": "フローインポート",
+    "publishFlow": "公開する",
+    "unpublishFlow": "非公開にする"
   },
   "builder": {
     "addNode": "ノード追加",
@@ -80,5 +85,40 @@
     "startNode": "開始ノード",
     "notSet": "未設定"
   },
-  "moreOptions": "その他のオプション"
+  "deleteDialog": {
+    "title": "\"{{name}}\" を削除しますか?",
+    "description": "このフローとすべての実行履歴は完全に削除されます。",
+    "confirm": "削除",
+    "success": "フロー \"{{name}}\" を削除しました",
+    "error": "フロー削除に失敗しました。もう一度お試しください。",
+    "missingFlowId": "フローを削除できません。もう一度お試しください。",
+    "defaultFlowName": "このフロー"
+  },
+  "moreOptions": "その他のオプション",
+  "publishDialog": {
+    "title": "このフローを公開しますか?",
+    "description": "はすべてのログインユーザーのフローリストに表示されます。",
+    "visibilityTitle": "すべてのユーザーに表示",
+    "visibilityDescription": "ログインしているすべてのユーザーがフローページからこのフローを見つけて実行できます。",
+    "configTitle": "最新のフロー設定が共有されます",
+    "configDescription": "ユーザーは現在保存されている設定でこのフローにアクセスします。",
+    "versionTitle": "バージョン {{version}} を公開",
+    "versionDescription": "現在保存されているバージョンがユーザーに表示・実行されます。",
+    "secretsTitle": "シークレットと変数は公開されません",
+    "secretsDescription": "フローの公開部分のみ共有されます。保存されたシークレットと変数はプライベートのままです。",
+    "cancel": "キャンセル",
+    "confirm": "公開する",
+    "defaultName": "このフロー",
+    "success": "フロー \"{{name}}\" を公開しました",
+    "error": "フローの公開に失敗しました。もう一度お試しください。"
+  },
+  "unpublishDialog": {
+    "title": "\"{{name}}\" を非公開にしますか?",
+    "description": "{{name}} は他のユーザーから非表示になり、公開リストに表示されなくなります。",
+    "cancel": "公開を維持する",
+    "confirm": "非公開にする",
+    "defaultName": "このフロー",
+    "success": "フロー \"{{name}}\" を非公開にしました",
+    "error": "フローの非公開化に失敗しました。もう一度お試しください。"
+  }
 }

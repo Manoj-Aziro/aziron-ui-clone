@@ -58,6 +58,42 @@ const getFlowGenerationErrorDetails = (event) => {
   };
 };
 
+const extractCreatedFlowFromPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return { flowId: null, flowName: null };
+  }
+
+  const rootFlowId =
+    payload.flow_id ?? payload.flowId ?? payload.created_flow_id ?? payload.createdFlowId ?? null;
+  const rootFlowName = payload.name ?? payload.flow_name ?? payload.flowName ?? null;
+
+  const details =
+    payload?.event && typeof payload.event === 'object' ? payload.event.details || {} : {};
+  const eventFlowId = details?.flow_id ?? details?.flowId ?? null;
+  const eventFlowName = details?.name ?? details?.flow_name ?? details?.flowName ?? null;
+
+  const dataBlock = payload?.data && typeof payload.data === 'object' ? payload.data : {};
+  const dataFlowId = dataBlock?.id ?? dataBlock?.flow_id ?? dataBlock?.flowId ?? null;
+  const dataFlowName = dataBlock?.name ?? dataBlock?.flow_name ?? dataBlock?.flowName ?? null;
+
+  return {
+    flowId: eventFlowId ?? rootFlowId ?? dataFlowId ?? null,
+    flowName: eventFlowName ?? rootFlowName ?? dataFlowName ?? null,
+  };
+};
+
+const safeParseJson = (value) => {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
 const FLOW_APPROVAL_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 const activeExecutionConversationStreams = new Map();
 
@@ -79,6 +115,8 @@ const createInitialFlowExecutionState = () => ({
   flowGenerationEvents: [],
   approvalActionPending: null,
   resolvedApproval: null,
+  createdFlowId: null,
+  createdFlowName: null,
 });
 
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
@@ -314,12 +352,38 @@ export const watchExecutionConversationStream = createAsyncThunk(
             const parsed = JSON.parse(rawData);
 
             if (currentEventType === 'message') {
-              dispatch(
-                addExecutionConversationMessage({
-                  agentId: normalizedAgentId,
-                  message: parsed,
-                })
-              );
+              const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
+              if (msgEventType === 'agent_input') {
+                // raw LLM prompt — never useful in chat UI
+              } else if (msgEventType === 'notification') {
+                dispatch(
+                  addFlowNotification({
+                    agentId: normalizedAgentId,
+                    notification: {
+                      id: parsed?.id,
+                      event_id: parsed?.id,
+                      type: 'notification',
+                      message: { content: parsed?.message },
+                      event: {
+                        type: 'notification',
+                        node_id: parsed?.node_id,
+                        node_name: parsed?.node_name,
+                        message: parsed?.message,
+                      },
+                      execution_id: parsed?.execution_id,
+                      flow_id: parsed?.flow_id,
+                      timestamp: parsed?.created_at,
+                    },
+                  })
+                );
+              } else {
+                dispatch(
+                  addExecutionConversationMessage({
+                    agentId: normalizedAgentId,
+                    message: parsed,
+                  })
+                );
+              }
             }
 
             if (currentEventType === 'done') {
@@ -983,13 +1047,27 @@ export const sendAgentMessage = createAsyncThunk(
               if (parsedError && !flowGenerationError) {
                 flowGenerationError = parsedError;
               }
-              if (parsed.event?.action === 'create_flow_completed') {
-                createdFlowId = parsed.event?.details?.flow_id ?? null;
-                createdFlowName = parsed.event?.details?.name ?? null;
+              const extractedFlow = extractCreatedFlowFromPayload(parsed);
+              if (extractedFlow.flowId && !createdFlowId) {
+                createdFlowId = extractedFlow.flowId;
+              }
+              if (extractedFlow.flowName && !createdFlowName) {
+                createdFlowName = extractedFlow.flowName;
               }
             } catch {
               // skip malformed lines
             }
+          }
+        }
+
+        if (!createdFlowId || !createdFlowName) {
+          const parsedBody = safeParseJson(genRawResponse);
+          const extractedFlow = extractCreatedFlowFromPayload(parsedBody);
+          if (extractedFlow.flowId && !createdFlowId) {
+            createdFlowId = extractedFlow.flowId;
+          }
+          if (extractedFlow.flowName && !createdFlowName) {
+            createdFlowName = extractedFlow.flowName;
           }
         }
 
@@ -1230,6 +1308,7 @@ export const sendAgentMessage = createAsyncThunk(
           try {
             let awaitingApprovalState = null;
             let pendingInputNodeConfig = null; // saved from node_started when node_type === 'input'
+            const pendingNodeInputs = {}; // node_id -> node_input from node_started
             while (true) {
               const { done, value } = await reader.read();
 
@@ -1282,7 +1361,141 @@ export const sendAgentMessage = createAsyncThunk(
                           config: parsed.event.node_input?.node_config,
                         };
                       }
+                      if (parsed.event?.type === 'node_started') {
+                        const startedNodeId = parsed.event.node_id;
+                        if (startedNodeId && parsed.event.node_input) {
+                          pendingNodeInputs[startedNodeId] = parsed.event.node_input;
+                        }
+                      }
+                      if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                        dispatch(
+                          appendNodePanel({
+                            agentId,
+                            nodeId: parsed.event?.node_id || '',
+                            nodeName: parsed.event?.node_name || '',
+                            nodeType: parsed.event?.node_type || '',
+                            panel: parsed.event.panel,
+                            executionId: parsed.execution_id || null,
+                          })
+                        );
+                      }
+                      if (parsed.event?.type === 'node_completed') {
+                        const nodeOutput = parsed.event?.node_output;
+                        const effectiveOutput =
+                          nodeOutput?.output && typeof nodeOutput.output === 'object'
+                            ? nodeOutput.output
+                            : nodeOutput;
+                        const resolvedNodeInput =
+                          pendingNodeInputs[parsed.event?.node_id] ||
+                          parsed.event?.node_input ||
+                          null;
+                        const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
+                        const adaptiveCard =
+                          Array.isArray(inputAttachments) && inputAttachments.length > 0
+                            ? (inputAttachments.find(
+                                (a) =>
+                                  a?.content?.type === 'AdaptiveCard' ||
+                                  a?.contentType === 'application/vnd.microsoft.card.adaptive'
+                              )?.content ?? null)
+                            : null;
+                        const enrichedOutput = adaptiveCard
+                          ? { ...effectiveOutput, adaptive_card: adaptiveCard }
+                          : effectiveOutput;
+                        const hasRichOutput =
+                          enrichedOutput &&
+                          (enrichedOutput.inference_metrics ||
+                            enrichedOutput.metrics ||
+                            enrichedOutput.artifact_path ||
+                            enrichedOutput.training_metrics ||
+                            enrichedOutput.result ||
+                            enrichedOutput.adaptive_card ||
+                            enrichedOutput.uploaded_count ||
+                            enrichedOutput.upload_summary ||
+                            enrichedOutput.batch_id ||
+                            enrichedOutput.image_data_dir ||
+                            enrichedOutput.image_data_dir_relative ||
+                            (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
+                        if (hasRichOutput) {
+                          dispatch(
+                            addFlowNodeResult({
+                              agentId,
+                              nodeId: parsed.event?.node_id || '',
+                              nodeName: parsed.event?.node_name || '',
+                              nodeType: parsed.event?.node_type || '',
+                              nodeOutput: enrichedOutput,
+                              executionId: parsed.execution_id || null,
+                            })
+                          );
+                        }
+                      }
                     } else if (parsed.type === 'event') {
+                      if (parsed.event?.type === 'node_started') {
+                        const startedNodeId = parsed.event.node_id;
+                        if (startedNodeId && parsed.event.node_input) {
+                          pendingNodeInputs[startedNodeId] = parsed.event.node_input;
+                        }
+                      }
+                      if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                        dispatch(
+                          appendNodePanel({
+                            agentId,
+                            nodeId: parsed.event?.node_id || '',
+                            nodeName: parsed.event?.node_name || '',
+                            nodeType: parsed.event?.node_type || '',
+                            panel: parsed.event.panel,
+                            executionId: parsed.execution_id || null,
+                          })
+                        );
+                      }
+                      if (parsed.event?.type === 'node_completed') {
+                        const nodeOutput = parsed.event?.node_output;
+                        const effectiveOutput =
+                          nodeOutput?.output && typeof nodeOutput.output === 'object'
+                            ? nodeOutput.output
+                            : nodeOutput;
+                        const resolvedNodeInput =
+                          pendingNodeInputs[parsed.event?.node_id] ||
+                          parsed.event?.node_input ||
+                          null;
+                        const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
+                        const adaptiveCard =
+                          Array.isArray(inputAttachments) && inputAttachments.length > 0
+                            ? (inputAttachments.find(
+                                (a) =>
+                                  a?.content?.type === 'AdaptiveCard' ||
+                                  a?.contentType === 'application/vnd.microsoft.card.adaptive'
+                              )?.content ?? null)
+                            : null;
+                        const enrichedOutput = adaptiveCard
+                          ? { ...effectiveOutput, adaptive_card: adaptiveCard }
+                          : effectiveOutput;
+                        const hasRichOutput =
+                          enrichedOutput &&
+                          (enrichedOutput.inference_metrics ||
+                            enrichedOutput.metrics ||
+                            enrichedOutput.artifact_path ||
+                            enrichedOutput.training_metrics ||
+                            enrichedOutput.result ||
+                            enrichedOutput.adaptive_card ||
+                            enrichedOutput.uploaded_count ||
+                            enrichedOutput.upload_summary ||
+                            enrichedOutput.batch_id ||
+                            enrichedOutput.image_data_dir ||
+                            enrichedOutput.image_data_dir_relative ||
+                            (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
+                        if (hasRichOutput) {
+                          dispatch(
+                            addFlowNodeResult({
+                              agentId,
+                              nodeId: parsed.event?.node_id || '',
+                              nodeName: parsed.event?.node_name || '',
+                              nodeType: parsed.event?.node_type || '',
+                              nodeOutput: enrichedOutput,
+                              executionId: parsed.execution_id || null,
+                            })
+                          );
+                        }
+                      }
                       // Detect input_required — the flow is now paused waiting for user input
                       if (parsed.event?.type === 'input_required') {
                         const nodeId = parsed.event.node_id;
@@ -1710,6 +1923,120 @@ const chatSlice = createSlice({
         });
       }
 
+      const executionEventType = String(message?.event_type || message?.eventType || '').trim();
+      const rawNodeOutput = message?.node_output || message?.nodeOutput || null;
+      const effectiveOutput =
+        rawNodeOutput?.output && typeof rawNodeOutput.output === 'object'
+          ? rawNodeOutput.output
+          : rawNodeOutput;
+      const hasRichOutput =
+        effectiveOutput &&
+        (effectiveOutput.inference_metrics ||
+          effectiveOutput.metrics ||
+          effectiveOutput.artifact_path ||
+          effectiveOutput.training_metrics ||
+          effectiveOutput.result ||
+          effectiveOutput.adaptive_card ||
+          effectiveOutput.uploaded_count ||
+          effectiveOutput.upload_summary ||
+          effectiveOutput.batch_id ||
+          effectiveOutput.image_data_dir ||
+          effectiveOutput.image_data_dir_relative ||
+          (Array.isArray(effectiveOutput.panels) && effectiveOutput.panels.length));
+
+      if (messageNodeId && executionEventType === 'node_progress' && message?.panel) {
+        const existingIdx = (agentState.messages || []).findIndex(
+          (m) =>
+            m?.model === 'flow-node-result' &&
+            m?.metadata?.nodeId === messageNodeId &&
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+        );
+        if (existingIdx === -1) {
+          agentState.messages.push({
+            id: generateId(),
+            sender: 'agent',
+            data: `Node **${message?.node_name || messageNodeId}** running…`,
+            model: 'flow-node-result',
+            error: false,
+            metadata: {
+              eventType: 'node_progress',
+              nodeId: messageNodeId,
+              nodeName: message?.node_name || message?.nodeName || '',
+              nodeType: message?.node_type || message?.nodeType || '',
+              executionId: messageExecutionId || null,
+              timestamp: executionMessageTimestamp,
+              nodeOutput: {
+                status: 'running',
+                panels: [message.panel],
+              },
+            },
+          });
+        } else {
+          const existing = agentState.messages[existingIdx];
+          const prevPanels = Array.isArray(existing?.metadata?.nodeOutput?.panels)
+            ? existing.metadata.nodeOutput.panels
+            : [];
+          agentState.messages[existingIdx] = {
+            ...existing,
+            metadata: {
+              ...existing.metadata,
+              nodeOutput: {
+                ...(existing.metadata?.nodeOutput || {}),
+                panels: [...prevPanels, message.panel],
+              },
+            },
+          };
+        }
+      }
+
+      if (messageNodeId && executionEventType === 'node_completed' && hasRichOutput) {
+        const existingIdx = (agentState.messages || []).findIndex(
+          (m) =>
+            m?.model === 'flow-node-result' &&
+            m?.metadata?.nodeId === messageNodeId &&
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+        );
+        if (existingIdx !== -1) {
+          const existing = agentState.messages[existingIdx];
+          const livePanels = existing?.metadata?.nodeOutput?.panels;
+          const finalPanels = effectiveOutput?.panels;
+          const mergedPanels =
+            Array.isArray(livePanels) && livePanels.length
+              ? livePanels
+              : finalPanels;
+          agentState.messages[existingIdx] = {
+            ...existing,
+            metadata: {
+              ...existing.metadata,
+              eventType: 'node_completed',
+              nodeName: message?.node_name || message?.nodeName || existing.metadata?.nodeName,
+              nodeType: message?.node_type || message?.nodeType || existing.metadata?.nodeType,
+              nodeOutput: {
+                ...(effectiveOutput || {}),
+                ...(mergedPanels ? { panels: mergedPanels } : {}),
+              },
+            },
+          };
+        } else {
+          agentState.messages.push({
+            id: generateId(),
+            sender: 'agent',
+            data: `Node **${message?.node_name || messageNodeId}** completed`,
+            model: 'flow-node-result',
+            error: false,
+            metadata: {
+              eventType: 'node_completed',
+              nodeId: messageNodeId,
+              nodeName: message?.node_name || message?.nodeName || '',
+              nodeType: message?.node_type || message?.nodeType || '',
+              nodeOutput: effectiveOutput || {},
+              executionId: messageExecutionId || null,
+              timestamp: executionMessageTimestamp,
+            },
+          });
+        }
+      }
+
       if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
         const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
         flowExecution.awaitingApproval = nextAwaitingApproval;
@@ -2005,8 +2332,7 @@ const chatSlice = createSlice({
       // Extract event type
       const eventType = notification?.event?.type || notification?.type || 'notification';
 
-      // Skip adding resume_json_preview to chat messages (handled by document preview responses)
-      if (eventType === 'resume_json_preview') {
+      if (eventType === 'resume_json_preview' || eventType === 'agent_input') {
         return;
       }
 
@@ -2018,8 +2344,13 @@ const chatSlice = createSlice({
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
 
+      const messageId = notification?.event_id || notification?.id;
+      if (messageId && agentState.messages.some((m) => m.id === messageId)) {
+        return;
+      }
+
       agentState.messages.push({
-        id: notification?.event_id || notification?.id || generateId(),
+        id: messageId || generateId(),
         sender: 'agent',
         data: messageContent,
         model: 'flow-notification',
@@ -2033,6 +2364,107 @@ const chatSlice = createSlice({
           executionId: notification?.execution_id,
         },
       });
+    },
+    addFlowNodeResult(state, action) {
+      const { agentId, nodeId, nodeName, nodeType, nodeOutput, executionId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+
+      const existingIdx = (agentState.messages || []).findIndex(
+        (m) =>
+          m?.model === 'flow-node-result' &&
+          m?.metadata?.nodeId === nodeId &&
+          (executionId == null || m?.metadata?.executionId === executionId),
+      );
+      if (existingIdx !== -1) {
+        const existing = agentState.messages[existingIdx];
+        const livePanels = existing?.metadata?.nodeOutput?.panels;
+        const finalPanels = nodeOutput?.panels;
+        const mergedPanels =
+          Array.isArray(livePanels) && livePanels.length
+            ? livePanels
+            : finalPanels;
+        agentState.messages[existingIdx] = {
+          ...existing,
+          metadata: {
+            ...existing.metadata,
+            eventType: 'node_completed',
+            nodeName: nodeName || existing.metadata?.nodeName || '',
+            nodeType: nodeType || existing.metadata?.nodeType || '',
+            nodeOutput: {
+              ...(nodeOutput || {}),
+              ...(mergedPanels ? { panels: mergedPanels } : {}),
+            },
+          },
+        };
+        return;
+      }
+
+      agentState.messages.push({
+        id: generateId(),
+        sender: 'agent',
+        data: `Node **${nodeName || nodeId}** completed`,
+        model: 'flow-node-result',
+        error: false,
+        metadata: {
+          eventType: 'node_completed',
+          nodeId: nodeId || '',
+          nodeName: nodeName || '',
+          nodeType: nodeType || '',
+          nodeOutput: nodeOutput || {},
+          executionId: executionId || null,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    },
+    appendNodePanel(state, action) {
+      const { agentId, nodeId, nodeName, nodeType, panel, executionId } = action.payload || {};
+      if (!agentId || !nodeId || !panel || typeof panel !== 'object') return;
+      const agentState = ensureAgentState(state, agentId);
+
+      const idx = (agentState.messages || []).findIndex(
+        (m) =>
+          m?.model === 'flow-node-result' &&
+          m?.metadata?.nodeId === nodeId &&
+          (executionId == null || m?.metadata?.executionId === executionId),
+      );
+
+      if (idx === -1) {
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'agent',
+          data: `Node **${nodeName || nodeId}** running…`,
+          model: 'flow-node-result',
+          error: false,
+          metadata: {
+            eventType: 'node_progress',
+            nodeId,
+            nodeName: nodeName || '',
+            nodeType: nodeType || '',
+            executionId: executionId || null,
+            timestamp: new Date().toISOString(),
+            nodeOutput: {
+              status: 'running',
+              panels: [panel],
+            },
+          },
+        });
+        return;
+      }
+
+      const existing = agentState.messages[idx];
+      const prevPanels = Array.isArray(existing?.metadata?.nodeOutput?.panels)
+        ? existing.metadata.nodeOutput.panels
+        : [];
+      agentState.messages[idx] = {
+        ...existing,
+        metadata: {
+          ...existing.metadata,
+          nodeOutput: {
+            ...(existing.metadata?.nodeOutput || {}),
+            panels: [...prevPanels, panel],
+          },
+        },
+      };
     },
     addAgentStreamEvent(state, action) {
       const { agentId, requestId, event } = action.payload;
@@ -2472,8 +2904,8 @@ const chatSlice = createSlice({
           if (!agentState.flowExecution) {
             agentState.flowExecution = createInitialFlowExecutionState();
           }
-          agentState.flowExecution.generatedFlowId = response?.flowId ?? null;
-          agentState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          agentState.flowExecution.createdFlowId = response?.flowId ?? null;
+          agentState.flowExecution.createdFlowName = response?.flowName ?? null;
           agentState.status = 'succeeded';
           agentState.error = null;
         } else {
@@ -2644,7 +3076,7 @@ const chatSlice = createSlice({
 
         // Add files with uploading status (register files in registry)
         const fileEntries = files.map((file, index) => {
-          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileId = `${action.meta.requestId}-${index}-${file.name}`;
           const fileRefId = fileRegistry.register(file, fileId);
           return {
             id: fileId,
@@ -2665,13 +3097,14 @@ const chatSlice = createSlice({
         const { agentId, files } = action.payload;
         const agentState = ensureAgentState(state, agentId);
 
-        // Update files that were just uploaded (match by name, size, and uploading status)
+        // Update files that were just uploaded (match by requestId prefix and name)
+        const requestId = action.meta.requestId;
         files.forEach((uploadedFile) => {
           const index = agentState.uploadedFiles.findIndex(
             (f) =>
-              f.name === uploadedFile.name &&
-              f.size === uploadedFile.size &&
-              f.status === 'uploading'
+              f.id.startsWith(requestId + '-') &&
+              f.status === 'uploading' &&
+              f.name === uploadedFile.name
           );
           if (index !== -1) {
             // Update the existing file entry with upload results (preserve fileRefId)
@@ -2729,6 +3162,8 @@ export const {
   syncFlowApprovalFromNotification,
   completeExecutionConversationStream,
   addFlowNotification,
+  addFlowNodeResult,
+  appendNodePanel,
   addAgentStreamEvent,
   updateAgentStreamingMessage,
   updateFileUploadProgress,

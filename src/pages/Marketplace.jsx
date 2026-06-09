@@ -50,12 +50,6 @@ function normalizeOnly(value) {
   return 'all';
 }
 
-function mergeById(currentItems, incomingItems) {
-  const existingIds = new Set(currentItems.map((item) => String(item?.id)));
-  const uniqueIncoming = incomingItems.filter((item) => !existingIds.has(String(item?.id)));
-  return [...currentItems, ...uniqueIncoming];
-}
-
 function resolveListApiMessage(error, t) {
   const status = error?.response?.status;
 
@@ -243,6 +237,12 @@ export default function Marketplace() {
 
         const queryChanged = previousQuerySignatureRef.current !== querySignature;
         const shouldReplace = urlOffset === 0 || queryChanged;
+
+        const mergeById = (currentItems, incomingItems) => {
+          const existingIds = new Set(currentItems.map((item) => String(item?.id)));
+          const uniqueIncoming = incomingItems.filter((item) => !existingIds.has(String(item?.id)));
+          return [...currentItems, ...uniqueIncoming];
+        };
 
         setAgents((current) => (shouldReplace ? nextAgents : mergeById(current, nextAgents)));
         setFlows((current) => (shouldReplace ? nextFlows : mergeById(current, nextFlows)));

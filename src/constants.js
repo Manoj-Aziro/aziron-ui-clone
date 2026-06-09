@@ -19,6 +19,11 @@ export const APP_DESCRIPTION =
   'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
 export const APP_TITLE = 'Build Intelligent Automation';
 
+export const API = 'api';
+export const VERSION = 'v1';
+
+export const API_VER_ONE = `/${API}/${VERSION}`;
+
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
@@ -27,18 +32,23 @@ export const API_ENDPOINTS = {
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,
+    GET_OVERVIEW: (userId) => `/api/v1/users/${userId}/overview`,
+    GET_ACTIVITY: (userId) => `/api/v1/users/${userId}/activity`,
+    SEARCH: '/api/v1/users',
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
     GET_ALL: '/api/v1/agents', // GET all agents
     GET_ONE: (agentId) => `/api/v1/agents/${agentId}`, // GET single agent
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
+    DELETE: (agentId) => `/api/v1/agents/${agentId}`, // DELETE agent
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
-    GET_ALL: '/api/v1/flows', // GET all flows
+    GET_ALL: '/api/v1/flows?limit=100', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
     GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
     GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
@@ -46,10 +56,19 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+    PUBLISH: (flowId) => `/api/v1/flows/${flowId}/publish`, // POST publish / DELETE unpublish
+  },
+  MARKETPLACE: {
+    LIST: '/api/v1/marketplace',
+    FORK_AGENT: (agentId) => `/api/v1/marketplace/${agentId}/fork?type=agent`,
+    FORK_FLOW: (flowId) => `/api/v1/marketplace/${flowId}/fork?type=flow`,
+    PRECHECK_AGENT: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=agent`,
+    PRECHECK_FLOW: (assetId) => `/api/v1/marketplace/${assetId}/precheck?type=flow`,
   },
   EXECUTIONS: {
     GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
+    STOP: (executionId) => `/api/v1/executions/${executionId}/stop`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -60,6 +79,7 @@ export const API_ENDPOINTS = {
   },
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
+    COLLECTIONS: (dbId) => `/api/v1/vectordb/${dbId}/collections`,
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
@@ -69,8 +89,19 @@ export const API_ENDPOINTS = {
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
   },
+  GMI: {
+    ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
+    ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
+    ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
+    ENROLLMENT_SUBMIT: '/api/v1/gmi/enrollment/submit',
+    PREMIUM_CALCULATE: '/api/v1/gmi/premiums/calculate',
+    PENDING_ENROLLMENT: '/api/v1/gmi/user/pending_enrollment',
+    USER_DETAILS: '/api/v1/gmi/user/details',
+  },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
+    BY_AGENT: (agentId) => `/api/v1/conversations/agent/${encodeURIComponent(agentId)}`,
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
   VAULTS: {
@@ -80,6 +111,14 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/env-variables',
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+  },
+  ML_MODELS: {
+    GET_ALL: '/api/v1/models',
+    REGISTER: '/api/v1/models',
+    GET_VERSIONS: (name) => `/api/v1/models/${encodeURIComponent(name)}/versions`,
+    PROMOTE: (name) => `/api/v1/models/${encodeURIComponent(name)}/promote`,
+    PREDICT: (name) => `/api/v1/models/${encodeURIComponent(name)}/predict`,
+    DELETE: (name) => `/api/v1/models/${encodeURIComponent(name)}`,
   },
   SETTINGS: {
     API_KEY: {
@@ -156,6 +195,71 @@ export const API_ENDPOINTS = {
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
+  },
+  INTERVIEW: {
+    // Requisitions
+    REQUISITIONS: '/api/v1/ta/requisitions',
+    REQUISITION: (id) => `/api/v1/ta/requisitions/${id}`,
+    REQUISITION_JD_UPLOAD: (id) => `/api/v1/ta/requisitions/${id}/jd-upload`,
+    REQUISITION_EXTRACT: (id) => `/api/v1/ta/requisitions/${id}/extract`,
+    // Candidates
+    CANDIDATES: '/api/v1/ta/candidates',
+    CANDIDATE: (id) => `/api/v1/ta/candidates/${id}`,
+    CANDIDATE_CV_UPLOAD: (id) => `/api/v1/ta/candidates/${id}/cv-upload`,
+    CANDIDATE_CV_DOWNLOAD: (id) => `/api/v1/ta/candidates/${id}/cv-download`,
+    CANDIDATE_EXTRACT: (id) => `/api/v1/ta/candidates/${id}/extract`,
+    CANDIDATE_CLAIMS: (id) => `/api/v1/ta/candidates/${id}/claims`,
+    // Applications
+    APPLICATIONS: '/api/v1/ta/applications',
+    APPLICATION: (id) => `/api/v1/ta/applications/${id}`,
+    APPLICATION_PRECHECK: (id) => `/api/v1/ta/applications/${id}/precheck`,
+    APPLICATION_FOCUS_AREAS: (id) => `/api/v1/ta/applications/${id}/focus-areas`,
+    APPLICATION_GENERATE_PLAN: (id) => `/api/v1/ta/applications/${id}/plans/generate`,
+    // Interview Plans
+    PLANS: '/api/v1/ta/plans',
+    PLAN: (id) => `/api/v1/ta/plans/${id}`,
+    PLAN_APPROVE: (id) => `/api/v1/ta/plans/${id}/approve`,
+    // Interview Sessions
+    SESSIONS: '/api/v1/ta/sessions',
+    SESSION: (id) => `/api/v1/ta/sessions/${id}`,
+    SESSION_START: (id) => `/api/v1/ta/sessions/${id}/start`,
+    SESSION_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/complete`,
+    SESSION_COMPLETE_INTERVIEW: (id) => `/api/v1/ta/sessions/${id}/complete-interview`,
+    SESSION_CANCEL: (id) => `/api/v1/ta/sessions/${id}/cancel`,
+    SESSION_SCHEDULE_TEAMS: (id) => `/api/v1/ta/sessions/${id}/schedule-teams`,
+    SESSION_CONSENT: (id) => `/api/v1/ta/sessions/${id}/consent`,
+    SESSION_TRANSCRIPT_UPLOAD: (id) => `/api/v1/ta/sessions/${id}/transcript-upload`,
+    SESSION_TRANSCRIPT_FETCH: (id) => `/api/v1/ta/sessions/${id}/transcript-fetch`,
+    SESSION_GENERATE_EVALUATION: (id) => `/api/v1/ta/sessions/${id}/evaluations/generate`,
+    SESSION_LIVE_BOT_STATUS: (id) => `/api/v1/ta/sessions/${id}/live-bot/status`,
+    SESSION_LIVE_BOT_MANIFEST: (id) => `/api/v1/ta/sessions/${id}/live-bot/manifest`,
+    SESSION_LIVE_BOT_VALIDATE: (id) => `/api/v1/ta/sessions/${id}/live-bot/validate`,
+    SESSION_LIVE_BOT_JOIN: (id) => `/api/v1/ta/sessions/${id}/live-bot/join`,
+    SESSION_LIVE_BOT_LEAVE: (id) => `/api/v1/ta/sessions/${id}/live-bot/leave`,
+    // Evaluations
+    EVALUATIONS: '/api/v1/ta/evaluations',
+    EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,
+    EVALUATION_REVIEW: (id) => `/api/v1/ta/evaluations/${id}/review`,
+    EVALUATION_FINALIZE: (id) => `/api/v1/ta/evaluations/${id}/finalize`,
+    // Decisions
+    DECISIONS: '/api/v1/ta/decisions',
+    DECISION: (id) => `/api/v1/ta/decisions/${id}`,
+    DASHBOARD: '/api/v1/ta/dashboard',
+    AUDIT: '/api/v1/ta/audit',
+    SETTINGS: '/api/v1/ta/settings',
+    RETENTION_POLICY: '/api/v1/ta/retention/policy',
+    RETENTION_PURGE: '/api/v1/ta/retention/purge',
+    ATS_CONNECTORS: '/api/v1/ta/ats/connectors',
+    ATS_CONNECTOR: (provider) => `/api/v1/ta/ats/connectors/${encodeURIComponent(provider)}`,
+    ATS_VALIDATE: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/validate`,
+    ATS_SYNC: (provider) => `/api/v1/ta/ats/${encodeURIComponent(provider)}/sync`,
+    EVALUATION_PUSH_ATS: (id) => `/api/v1/ta/evaluations/${id}/push-ats`,
+  },
+  FILES: {
+    EXTRACT_TEXT: '/api/v1/files/extract',
+  },
+  KEKA: {
+    EMPLOYEES: '/api/v1/keka/employees',
   },
 };
 
@@ -354,10 +458,11 @@ export const ALLOWED_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
 
 /**
  * Document file types enumeration
@@ -414,6 +519,12 @@ export const KHUB_RESOURCES = 'kHubResources';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 
+export const PWA_DB_NAME = 'aziron-pwa-db';
+export const PWA_STORE_NAME = 'pwa-preferences';
+
+export const AGENT_UPLOADS_DB_NAME = 'aziron-agent-uploads';
+export const AGENT_UPLOADS_STORE = 'agentUploads';
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';
@@ -429,6 +540,7 @@ export const VITAL_EVENTS_GROUPS = {
   TOOL_CALL: 'TOOL_CALL',
   AGENT_ANSWER: 'AGENT_ANSWER',
   FLOW_GENERATION: 'FLOW_GENERATION',
+  FLOW_PROGRESS: 'FLOW_PROGRESS',
 };
 
 export const EVENT_CONFIG = {
@@ -451,8 +563,8 @@ export const EVENT_CONFIG = {
 };
 
 export const PROFILE_TABS = [
-  { value: 'account', label: 'Account', icon: User },
   { value: 'appearance', label: 'Appearance', icon: Palette },
+  // { value: 'account', label: 'Account', icon: User },
   { value: 'notification', label: 'Notifications', icon: Bell },
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
@@ -464,6 +576,7 @@ export const PROFILE_TABS = [
 
 export const VS_CODE_REDIRECT_DELAY_MS = 800;
 export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+export const THEME_STORAGE_KEY = 'aziron-ui-theme';
 
 export const ENV_VALUE = 'prod';
 
@@ -479,3 +592,7 @@ export const DISABLE_FEATURES = [
 
 export const LABEL_ANIMATION_MS = 300;
 export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
+
+export const ROOT_PAGES = {
+  INSURANCE: 'insurance',
+};

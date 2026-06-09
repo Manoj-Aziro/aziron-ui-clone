@@ -4,9 +4,6 @@ import {
   WIZARD_STEPS,
   DEFAULT_AGENT_STATUS,
   DEFAULT_AGENT_VISIBILITY,
-  DEFAULT_MAX_ITERATIONS,
-  DEFAULT_TIMEOUT_SECONDS,
-  DEFAULT_RETRY_COUNT,
   DEFAULT_TEMPERATURE,
   uniqueStrings,
   validateGeneral,
@@ -59,9 +56,6 @@ describe('agentWizard', () => {
     it('should have correct default constants', () => {
       expect(DEFAULT_AGENT_STATUS).toBe('active');
       expect(DEFAULT_AGENT_VISIBILITY).toBe('private');
-      expect(DEFAULT_MAX_ITERATIONS).toBe(5);
-      expect(DEFAULT_TIMEOUT_SECONDS).toBe(300);
-      expect(DEFAULT_RETRY_COUNT).toBe(3);
       expect(DEFAULT_TEMPERATURE).toBe(0.7);
     });
 
@@ -302,9 +296,6 @@ describe('agentWizard', () => {
       expect(payload.api_token).toBe('token-123');
       expect(payload.status).toBe('active');
       expect(payload.visibility).toBe('private');
-      expect(payload.max_iterations).toBe(5);
-      expect(payload.timeout).toBe(300);
-      expect(payload.retry_count).toBe(3);
     });
 
     it('should include system config', () => {
@@ -408,9 +399,6 @@ describe('agentWizard', () => {
         category: 'recruitment',
         use_case: 'cv_processing',
         version: '2.0.0',
-        supports_conversation: true,
-        supports_file_processing: true,
-        supports_structured_output: true,
       });
     });
 
@@ -510,9 +498,6 @@ describe('agentWizard', () => {
           category: 'recruitment',
           use_case: 'cv_processing',
           version: '2.0.0',
-          supports_conversation: true,
-          supports_file_processing: true,
-          supports_structured_output: true,
         },
       });
     });

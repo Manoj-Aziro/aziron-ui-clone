@@ -18,7 +18,13 @@ export class InvoicePage {
   }
 
   async gotoCreate() {
-    await this.page.goto('/invoices/create');
+    try {
+      await this.page.goto('/invoices/create');
+    } catch (err) {
+      if (!/crashed/i.test(err.message ?? '')) throw err;
+      // Tab crashed — likely memory pressure from coverage instrumentation. Retry once.
+      await this.page.goto('/invoices/create');
+    }
   }
 
   async gotoCustomers() {

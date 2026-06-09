@@ -10,13 +10,138 @@ import { handleInput } from './utils/form-utils';
 import { DialogTitle, DialogDescription } from '../ui/dialog';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { useTranslation } from 'react-i18next';
+import { useState, useMemo } from 'react';
+import KhFooter from './kh-footer';
+import EditableInput from './comp/editable-input';
+import EditableTextarea from './comp/editable-textarea';
+import { FormProvider, useForm } from 'react-hook-form';
+import { initDB } from './utils';
+import { uploadFiles } from './utils/form-utils';
+import apiClient from '@/lib/apiClient';
+import { fetchMicrosoftConnections, startMicrosoftConnection } from '@/lib/appConnections';
+import { toggleModal, setCloudConnections, setTabValue } from '@/redux/slices/kHubSlice';
+import { queryClient } from '@/lib/queryUtils';
+import { toast } from 'sonner';
+import {
+  DB_NAME,
+  DEFAULT_CHUNK_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_PROVIDER,
+  KHUB_RESOURCES,
+  STORE_NAME,
+} from '@/constants';
 
 export function KHubUpload() {
   const dispatch = useDispatch();
-  const { tableData, fileValidationError, isModalOpen: mode } = useSelector((state) => state.kHub);
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'upload' });
-  return (
-    <div className="flex flex-col gap-2 px-6">
+  const { t: tEdit } = useTranslation('knowledgeHub', { keyPrefix: 'editList' });
+  const {
+    tableData,
+    fileValidationError,
+    isModalOpen: mode,
+    resource,
+  } = useSelector((state) => state.kHub);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleCloudIconClick = async (alt) => {
+    if (alt !== 'OneDrive') return;
+    try {
+      const msConns = await fetchMicrosoftConnections();
+      if (msConns.length > 0) {
+        dispatch(setCloudConnections(msConns));
+        dispatch(setTabValue('cloud-connections'));
+      } else {
+        window.location.href = await startMicrosoftConnection();
+      }
+    } catch {
+      toast.error('Failed to connect to OneDrive');
+    }
+  };
+
+  // Show name and description fields when editing a hub with no collections or no table data
+  // This covers both: initially empty hubs and hubs where all collections were deleted
+  const showNameDescFields =
+    mode === FILE_UPLOAD_MODE.EDIT &&
+    resource &&
+    (!resource?.collections?.length || tableData?.length === 0);
+
+  const methods = useForm({
+    defaultValues: {
+      name: resource?.name || '',
+      description: resource?.description || '',
+    },
+  });
+
+  const { handleSubmit, watch } = methods;
+
+  // Watch current form values
+  const currentValues = watch();
+
+  // Check if data has changed
+  const hasChanges = useMemo(() => {
+    if (!resource) return false;
+
+    return (
+      currentValues.name !== resource.name || currentValues.description !== resource.description
+    );
+  }, [currentValues, resource]);
+
+  const onSubmit = async (data) => {
+    setIsSubmitting(true);
+
+    try {
+      const db = await initDB(DB_NAME);
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
+      await tx.done;
+
+      if (dataFromStore.length === 0 && hasChanges === false) {
+        throw new Error('No changes detected or no data in IndexedDB, skipping update');
+      }
+
+      await apiClient.put(`/api/v1/vectordb/${resource.id}`, {
+        name: data.name,
+        description: data.description,
+        metadata: {
+          project: '',
+          environment: '',
+          last_modified_by: '',
+          version: '2.0',
+          tags: ['production', 'nlp', 'search'],
+        },
+      });
+
+      if (dataFromStore.length > 0) {
+        const upldFrm = new FormData();
+        const collection = resource.collection_name ?? resource.collection;
+        const dbId = resource.id;
+
+        upldFrm.append('collection_name', collection);
+        upldFrm.append('embedding_provider', DEFAULT_EMBEDDING_PROVIDER);
+        upldFrm.append('embedding_model', DEFAULT_EMBEDDING_MODEL);
+        upldFrm.append('chunk_size', String(DEFAULT_CHUNK_SIZE));
+        upldFrm.append('chunk_overlap', String(DEFAULT_CHUNK_OVERLAP));
+
+        for (const file of dataFromStore) {
+          upldFrm.append('files', file);
+        }
+
+        await uploadFiles(upldFrm, dbId);
+      }
+
+      dispatch(toggleModal(false));
+      queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
+    } catch (error) {
+      console.error('Error updating knowledge hub:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const content = (
+    <>
       {mode === FILE_UPLOAD_MODE.ADD && (
         <>
           <DialogTitle>Create Knowledge Hub</DialogTitle>
@@ -25,6 +150,22 @@ export function KHubUpload() {
             reasoning, and workflows.
           </DialogDescription>
         </>
+      )}
+
+      {showNameDescFields && (
+        <div className="mb-4">
+          <EditableInput
+            id="k-h-edit-input"
+            name="name"
+            placeholder={tEdit('namePlaceholder', 'Enter Knowledge Hub Name')}
+          />
+
+          <EditableTextarea
+            id="k-h-edit-textarea"
+            name="description"
+            placeholder={tEdit('descPlaceholder', 'Enter description')}
+          />
+        </div>
       )}
 
       <div className="py-14">
@@ -46,6 +187,7 @@ export function KHubUpload() {
             </Text>
 
             <Button
+              type="button"
               variant="outline"
               onClick={handleFileUpload}
               className="ring-offset-border ring-2 ring-[var(--background)] ring-offset-2 rounded-2xl"
@@ -68,10 +210,15 @@ export function KHubUpload() {
             {iconsArr.map((service) => (
               <Button
                 key={service.alt}
+                type="button"
                 variant="outline"
                 className={cn(
-                  'bg-transparent size-20 lg:size-28 md:flex-[0_0_calc(33.33%-0.833rem)]'
+                  'bg-transparent size-20 lg:size-28 md:flex-[0_0_calc(33.33%-0.833rem)]',
+                  service.alt !== 'OneDrive' && 'opacity-40 cursor-not-allowed'
                 )}
+                onClick={() => handleCloudIconClick(service.alt)}
+                disabled={service.alt !== 'OneDrive'}
+                title={service.alt === 'OneDrive' ? 'Connect OneDrive' : `${service.alt} — coming soon`}
               >
                 <img src={service.src} alt={service.alt} width={50} height={50} />
               </Button>
@@ -83,6 +230,22 @@ export function KHubUpload() {
           <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>
         )}
       </div>
-    </div>
+    </>
   );
+
+  // Wrap in FormProvider when editing an empty hub
+  if (showNameDescFields) {
+    const loading = isSubmitting;
+
+    return (
+      <FormProvider {...methods}>
+        <form className="flex flex-col gap-2 px-6" onSubmit={handleSubmit(onSubmit)}>
+          {content}
+          <KhFooter loading={loading} />
+        </form>
+      </FormProvider>
+    );
+  }
+
+  return <div className="flex flex-col gap-2 px-6">{content}</div>;
 }

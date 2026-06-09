@@ -1,7 +1,7 @@
+import { IconDotsVertical } from '@tabler/icons-react';
+import { Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, GitFork, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
-import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -10,29 +10,33 @@ import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 import { Separator } from '@/components/ui/separator';
-import { cn } from '@/lib/utils';
 import { useAuthUser } from '@/hooks/use-auth';
-import { FlowAccessBadge } from './FlowBadges';
+import { cn } from '@/lib/utils';
 import { getTimeAgo } from '../utils';
+import { FlowAccessBadge } from './FlowBadges';
 
-export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlow }) {
+export function FlowCard({
+  flow,
+  onOpenFlow,
+  onEditFlow,
+  onDeleteFlow,
+  onPublishFlow,
+  onUnpublishFlow,
+}) {
   const { t } = useTranslation('flows');
   const authUser = useAuthUser();
 
   const [open, setOpen] = useState(false);
-
-  // Get current user ID
   const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
-
-  // Check if current user owns this flow
   const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
+  const isReadOnly = Boolean(flow?.read_only);
+  const canEdit = isOwner && !isReadOnly && Boolean(onEditFlow);
+  const canDelete = isOwner && !isReadOnly && Boolean(onDeleteFlow);
+  const isPublic = flow?.visibility === 'public';
+  const canPublish = isOwner && !isReadOnly && !isPublic && Boolean(onPublishFlow);
 
-  // Show fork option only if user doesn't own the flow
-  const canFork = !isOwner && Boolean(onForkFlow);
-
-  // Show edit/delete options only if user owns the flow
-  const canEdit = isOwner && Boolean(onEditFlow);
-  const canDelete = isOwner && Boolean(onDeleteFlow);
+  const canUnpublish = isOwner && !isReadOnly && isPublic && Boolean(onUnpublishFlow);
+  const hasActions = canEdit || canDelete || canPublish || canUnpublish;
 
   const rawVersion = flow.version ? String(flow.version) : '';
 
@@ -49,7 +53,7 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
   const lastExecutionTime =
     flow?.last_execution?.completed_at || flow?.last_execution?.started_at || flow?.lastRun;
 
-  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : '-';
+  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : 'Never';
 
   const lastExecStatus = flow?.last_execution?.status || '';
 
@@ -88,87 +92,104 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
               {flow.name || t('untitled')}
             </CardTitle>
 
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t('moreOptions')}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setOpen((prev) => !prev);
-                  }}
-                  className={cn(
-                    'inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150',
-                    'hover:bg-accent hover:text-foreground',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                    'text-muted-foreground',
-                    open || 'group-hover:opacity-100 group-hover:pointer-events-auto',
-                    open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-                  )}
+            {hasActions && (
+              <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('moreOptions')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpen((prev) => !prev);
+                    }}
+                    className={cn(
+                      'inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150',
+                      'hover:bg-accent hover:text-foreground',
+                      'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                      'text-muted-foreground',
+                      open || 'group-hover:opacity-100 group-hover:pointer-events-auto',
+                      open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                    )}
+                  >
+                    <IconDotsVertical className="h-4 w-4" />
+                  </button>
+                </PopoverTrigger>
+
+                <PopoverContent
+                  align="end"
+                  className="w-40 p-1"
+                  style={{ zIndex: 200 }}
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <IconDotsVertical className="h-4 w-4" />
-                </button>
-              </PopoverTrigger>
-
-              <PopoverContent
-                align="end"
-                className="w-40 p-1"
-                style={{ zIndex: 200 }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setOpen(false);
-                      if (onEditFlow) {
-                        onEditFlow(flow);
-                      } else {
-                        onOpenFlow(flow);
-                      }
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <Pencil className="size-3.5 text-muted-foreground" />
-                    Edit flow
-                  </button>
-                )}
-
-                {canFork && (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setOpen(false);
-                      onForkFlow?.(flow);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <GitFork className="size-3.5 text-muted-foreground" />
-                    Fork
-                  </button>
-                )}
-
-                {canDelete && (
-                  <>
-                    <Separator className="my-1" />
+                  {canEdit && (
                     <button
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
                         setOpen(false);
-                        onDeleteFlow?.(flow);
+                        if (onEditFlow) {
+                          onEditFlow(flow);
+                        } else {
+                          onOpenFlow(flow);
+                        }
                       }}
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
-                      <Trash2 className="size-3.5" />
-                      Delete
+                      <Pencil className="size-3.5 text-muted-foreground" />
+                      {t('actions.editFlow', 'Edit flow')}
                     </button>
-                  </>
-                )}
-              </PopoverContent>
-            </Popover>
+                  )}
+
+                  {canPublish && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpen(false);
+                        onPublishFlow?.(flow);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                      <Globe className="size-3.5 text-muted-foreground" />
+                      {t('actions.publishFlow', 'Publish')}
+                    </button>
+                  )}
+
+                  {canUnpublish && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpen(false);
+                        onUnpublishFlow?.(flow);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                      <Lock className="size-3.5 text-muted-foreground" />
+                      {t('actions.unpublishFlow', 'Unpublish')}
+                    </button>
+                  )}
+
+                  {canDelete && (
+                    <>
+                      <Separator className="my-1" />
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setOpen(false);
+                          onDeleteFlow?.(flow);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+                      >
+                        <Trash2 className="size-3.5" />
+                        {t('card.delete', 'Delete')}
+                      </button>
+                    </>
+                  )}
+                </PopoverContent>
+              </Popover>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

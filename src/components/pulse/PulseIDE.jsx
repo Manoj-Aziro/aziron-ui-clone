@@ -6,13 +6,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { AlertCircle, RefreshCw, Info } from 'lucide-react';
 
 /**
  * PulseIDE Component
- * Embeds VS Code (code-server) in an iframe with bidirectional communication
+ * Embeds the Pulse vscode.dev + FusionX workspace in an iframe with bidirectional communication
  *
- * Authentication: Uses JWT token as code-server password
+ * Authentication: Uses the Aziron JWT as a workspace-bound token
  * The JWT token is passed to the pod during provisioning and set as PASSWORD env var
  *
  * @param {Object} props
@@ -32,11 +33,12 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const unsubscribersRef = useRef([]);
   const { token } = useAuth(); // Get JWT token from auth context
 
-  // Build iframe URL through aziron-pulse proxy with JWT token
-  const pulseBaseUrl = import.meta.env.VITE_PULSE_BASE_URL || 'http://localhost:8081';
+  // Build iframe URL through the Aziron app proxy with JWT token.
+  const pulseBaseUrl = getBackendBaseUrl().replace(/\/+$/, '');
+  const workspacePath = `/api/v1/pulse/workspaces/${encodeURIComponent(pulseId)}/ide/`;
   const iframeUrl = token
-    ? `${pulseBaseUrl}/pulse/${pulseId}/?token=${encodeURIComponent(token)}`
-    : `${pulseBaseUrl}/pulse/${pulseId}/`;
+    ? `${pulseBaseUrl}${workspacePath}?token=${encodeURIComponent(token)}`
+    : `${pulseBaseUrl}${workspacePath}`;
   const pulseOrigin = (() => {
     try {
       return new URL(pulseBaseUrl).origin;
@@ -225,7 +227,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         <div className="absolute inset-0 z-30 bg-background/95 flex flex-col items-center justify-center gap-4">
           <Skeleton className="w-32 h-32" />
           <div className="text-center">
-            <p className="text-sm text-muted-foreground">Loading VS Code workspace...</p>
+            <p className="text-sm text-muted-foreground">Loading vscode.dev workspace...</p>
             <p className="text-xs text-muted-foreground mt-2">Pulse ID: {pulseId}</p>
           </div>
         </div>
@@ -237,8 +239,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
           <Info className="h-4 w-4 text-info" />
           <AlertDescription className="ml-2 flex items-center justify-between">
             <div className="text-sm text-info">
-              <strong>Code-Server Password:</strong> Your JWT token is used as the password. It will
-              be auto-filled on first load.
+              <strong>Workspace session:</strong> FusionX is loaded with this Pulse session context.
             </div>
             <Button
               variant="ghost"

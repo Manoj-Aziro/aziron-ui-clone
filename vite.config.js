@@ -4,6 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import process from 'node:process';
+import istanbulPlugin from 'vite-plugin-istanbul';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJsonPath = path.resolve(__dirname, './package.json');
@@ -65,6 +67,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.js',
         includeAssets: [
           'index.html',
           'favicon.ico',
@@ -106,10 +111,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
 
-        workbox: {
+        injectManifest: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
-          cleanupOutdatedCaches: true,
-          clientsClaim: true,
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
         },
 
@@ -120,6 +123,18 @@ export default defineConfig(({ mode }) => {
           type: 'module',
         },
       }),
+
+      // Only instrument when explicitly running for E2E coverage — keeps normal dev and
+      // production builds fast and uninstrumented. Start dev with VITE_E2E_COVERAGE=true to enable.
+      ...(process.env.VITE_E2E_COVERAGE === 'true'
+        ? [
+            istanbulPlugin({
+              include: 'src/**/*',
+              exclude: ['node_modules', 'test', 'tests', '**/*.spec.*', '**/*.test.*'],
+              extension: ['.js', '.jsx', '.ts', '.tsx'],
+            }),
+          ]
+        : []),
     ],
     define: {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
@@ -144,6 +159,9 @@ export default defineConfig(({ mode }) => {
           manualChunks: getManualChunkName,
         },
       },
+    },
+    optimizeDeps: {
+      include: ['style-to-js', 'docx-preview'],
     },
   };
 });

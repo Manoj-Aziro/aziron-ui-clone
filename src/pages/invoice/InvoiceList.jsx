@@ -64,6 +64,7 @@ import {
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
 import * as invoiceApi from '@/services/invoiceApiService';
 import { generateCsv, downloadCsv } from '@/utils/csvHelper';
+import { isArAdmin } from '@/hooks/use-auth';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -192,6 +193,8 @@ export default function InvoiceList() {
   const { invoices, loading, error, pagination, filters } = useSelector((state) => state.invoice);
   const { allCustomers } = useSelector((state) => state.customer);
   const { allProjects } = useSelector((state) => state.project);
+  const { user } = useSelector((state) => state.auth);
+  const userIsArAdmin = isArAdmin(user);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(true);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
@@ -444,7 +447,7 @@ export default function InvoiceList() {
         <InvoiceTableActions
           invoice={props.row.original}
           onView={() => handleView(props.row.original)}
-          onEdit={() => handleEdit(props.row.original)}
+          onEdit={userIsArAdmin ? () => handleEdit(props.row.original) : undefined}
         />
       ),
     }),
@@ -513,18 +516,22 @@ export default function InvoiceList() {
               <Filter className="h-4 w-4 mr-2" />
               {showFilters ? t('list.actions.hideFilters') : t('list.actions.showFilters')}
             </Button>
-            <Button variant="outline" onClick={() => setBulkUploadOpen(true)}>
-              <Upload className="h-4 w-4 mr-2" />
-              {t('list.actions.bulkUpload')}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => navigate('/invoices/create')}
-              data-testid="create-invoice-button"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              {t('list.actions.createInvoice')}
-            </Button>
+            {userIsArAdmin && (
+              <Button variant="outline" onClick={() => setBulkUploadOpen(true)}>
+                <Upload className="h-4 w-4 mr-2" />
+                {t('list.actions.bulkUpload')}
+              </Button>
+            )}
+            {userIsArAdmin && (
+              <Button
+                variant="outline"
+                onClick={() => navigate('/invoices/create')}
+                data-testid="create-invoice-button"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                {t('list.actions.createInvoice')}
+              </Button>
+            )}
 
             <Button variant="outline" onClick={handleExportInvoicesCsv} disabled={exportCsvLoading}>
               {exportCsvLoading ? (
@@ -668,11 +675,11 @@ export default function InvoiceList() {
           <EmptyContent>
             {Object.values(localFilters).some((v) => v) ? (
               <Button onClick={handleClearFilters}>{t('list.actions.clearFilters')}</Button>
-            ) : (
+            ) : userIsArAdmin ? (
               <Button onClick={() => navigate('/invoices/create')}>
                 {t('list.actions.createInvoice')}
               </Button>
-            )}
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (

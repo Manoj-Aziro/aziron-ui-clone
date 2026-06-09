@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -242,10 +243,7 @@ export function ProjectTimeline({ projectId, entries }) {
   const [docType, setDocType] = useState('all');
   const [changeType, setChangeType] = useState('all');
 
-  const users = useMemo(
-    () => [...new Set(entries.map((e) => e.userName))].sort((a, b) => a.localeCompare(b)),
-    [entries]
-  );
+  const users = useMemo(() => [...new Set(entries.map((e) => e.userName))].sort(), [entries]);
 
   const filtered = useMemo(() => {
     return entries.filter((e) => {
@@ -255,7 +253,7 @@ export function ProjectTimeline({ projectId, entries }) {
       if (docType !== 'all' && e.documentRef?.type !== docType) return false;
       return true;
     });
-  }, [entries, projectId, userFilter, changeType, docType]);
+  }, [entries, projectId, userFilter, changeType, docType, dateFrom]);
 
   const handleClearFilters = useCallback(() => {
     setUserFilter('');

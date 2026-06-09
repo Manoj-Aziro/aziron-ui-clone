@@ -218,9 +218,13 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   };
 
   return (
-    <div className={cn('flex-shrink-0 flex flex-col items-center gap-1', className)}>
+    <div
+      data-testid="file-preview-thumbnail"
+      className={cn('flex-shrink-0 flex flex-col items-center gap-1', className)}
+    >
       {/* Thumbnail */}
       <div
+        data-testid="file-thumbnail-card"
         className="relative w-[72px] h-[86px] rounded-md border border-border bg-card overflow-hidden group text-left"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -248,6 +252,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
             variant="ghost"
             size="icon"
             className="absolute top-1 right-1 h-4 w-4 rounded-full bg-background/80 hover:bg-background opacity-90 hover:opacity-100"
+            data-testid="file-thumbnail-remove"
             onClick={(e) => {
               e.stopPropagation();
               onRemove();
@@ -327,23 +332,31 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       </div>
 
       {/* Round checkbox below thumbnail - shown when KB save is enabled */}
-      {showCheckbox && (
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={isChecked}
-          aria-label={`${isChecked ? 'Deselect' : 'Select'} ${fileObj.name}`}
-          onClick={() => onCheckedChange?.(fileObj.id, !isChecked)}
-          className={cn(
-            'h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0',
-            isChecked
-              ? 'bg-[var(--color-emerald-500)] border-[var(--color-emerald-500)]'
-              : 'border-muted-foreground hover:border-foreground'
-          )}
-        >
-          {isChecked && <Check className="h-2.5 w-2.5 text-white" />}
-        </button>
-      )}
+      {showCheckbox &&
+        (() => {
+          // Only allow selection of files with savable statuses
+          const isSelectable = fileObj.status === 'uploaded' || fileObj.status === 'completed';
+          return (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={isChecked}
+              aria-label={`${isChecked ? 'Deselect' : 'Select'} ${fileObj.name}${!isSelectable ? ' (not available for KB save)' : ''}`}
+              onClick={() => isSelectable && onCheckedChange?.(fileObj.id, !isChecked)}
+              disabled={!isSelectable}
+              className={cn(
+                'h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0',
+                isSelectable
+                  ? isChecked
+                    ? 'bg-[var(--color-emerald-500)] border-[var(--color-emerald-500)]'
+                    : 'border-muted-foreground hover:border-foreground cursor-pointer'
+                  : 'border-muted-foreground/40 cursor-not-allowed opacity-50'
+              )}
+            >
+              {isChecked && <Check className="h-2.5 w-2.5 text-white" />}
+            </button>
+          );
+        })()}
     </div>
   );
 });

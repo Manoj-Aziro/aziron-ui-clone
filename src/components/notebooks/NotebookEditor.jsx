@@ -61,7 +61,7 @@ const outputsKey = (notebookKey) => `${OUTPUTS_PREFIX}${notebookKey}`;
 
 const loadOutputs = (notebookKey) => {
   try {
-    const raw = window.localStorage.getItem(outputsKey(notebookKey));
+    const raw = localStorage.getItem(outputsKey(notebookKey));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -74,10 +74,10 @@ const saveOutputs = (notebookKey, outputs) => {
   try {
     if (!notebookKey) return;
     if (!outputs || Object.keys(outputs).length === 0) {
-      window.localStorage.removeItem(outputsKey(notebookKey));
+      localStorage.removeItem(outputsKey(notebookKey));
       return;
     }
-    window.localStorage.setItem(outputsKey(notebookKey), JSON.stringify(outputs));
+    localStorage.setItem(outputsKey(notebookKey), JSON.stringify(outputs));
   } catch {
     /* ignore quota / serialization errors */
   }
@@ -85,7 +85,7 @@ const saveOutputs = (notebookKey, outputs) => {
 
 const loadCells = () => {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_CELLS();
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_CELLS();
@@ -96,7 +96,7 @@ const loadCells = () => {
 
 const saveCells = (cells) => {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cells));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cells));
   } catch {
     /* ignore */
   }
@@ -110,13 +110,10 @@ function childToOutput(child) {
   return {
     logs: stdout ? stdout.split('\n') : [],
     status:
-      child.status === 'success'
-        ? 'success'
-        : child.status === 'cancelled'
-          ? 'cancelled'
-          : child.status === 'running'
-            ? 'running'
-            : 'error',
+      child.status === 'success' ? 'success'
+      : child.status === 'cancelled' ? 'cancelled'
+      : child.status === 'running' ? 'running'
+      : 'error',
     startedAt: null,
     finishedAt: null,
     execCount: null,
@@ -150,16 +147,11 @@ function AddCellBar({ onAdd }) {
 
 // ─── NotebookEditor ───────────────────────────────────────────────────────────
 
-export function NotebookEditor({
-  token,
-  initialNotebook,
-  historyContainerRef,
-  onHistoryOpenChange,
-}) {
+export function NotebookEditor({ token, initialNotebook, historyContainerRef, onHistoryOpenChange }) {
   const [cells, setCells] = useState(loadCells);
   const [notebookId, setNotebookId] = useState(null);
   const [notebookName, setNotebookName] = useState(
-    () => window.localStorage.getItem(NAME_KEY) || 'my_notebook'
+    () => localStorage.getItem(NAME_KEY) || 'my_notebook'
   );
   const [editingName, setEditingName] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -170,13 +162,10 @@ export function NotebookEditor({
   // dead notebook's runs. Captured from createOrGetNotebook.
   const [notebookCreatedAt, setNotebookCreatedAt] = useState(null);
   // Per-notebook persisted outputs are keyed by notebook name (matches what we
-  // pass to the kernel as `notebookId`). Hydrate from window.localStorage on mount.
+  // pass to the kernel as `notebookId`). Hydrate from localStorage on mount.
   const [cellOutputs, setCellOutputs] = useState(() => {
     try {
-      const seedName = (window.localStorage.getItem(NAME_KEY) || 'my_notebook').replace(
-        /\.py$/,
-        ''
-      );
+      const seedName = (localStorage.getItem(NAME_KEY) || 'my_notebook').replace(/\.py$/, '');
       return loadOutputs(seedName);
     } catch {
       return {};
@@ -226,14 +215,14 @@ export function NotebookEditor({
   // which shows whichever cells have completed so far.
   const historyRuns = runs;
 
-  // Persist cells to window.localStorage on change
+  // Persist cells to localStorage on change
   useEffect(() => {
     saveCells(cells);
   }, [cells]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(NAME_KEY, notebookName);
+      localStorage.setItem(NAME_KEY, notebookName);
     } catch {
       /* ignore */
     }
@@ -297,7 +286,7 @@ export function NotebookEditor({
     }
   }, [notebookName]);
 
-  // Persist per-notebook cell outputs to window.localStorage so they survive
+  // Persist per-notebook cell outputs to localStorage so they survive
   // navigating away and back to the notebook. Keyed by notebookName (which
   // also serves as the kernel id today).
   useEffect(() => {
@@ -308,7 +297,7 @@ export function NotebookEditor({
 
   // When the parent clears the open notebook (e.g. after delete navigates to
   // /notebooks), reset the editor to a fresh "new notebook" state. Without
-  // this the deleted notebook's cells and name linger from window.localStorage.
+  // this the deleted notebook's cells and name linger from localStorage.
   useEffect(() => {
     if (initialNotebook) return;
     kernelCancelRef.current?.();
@@ -328,10 +317,11 @@ export function NotebookEditor({
     setIpynbMeta(null);
     setCellOutputs({});
     try {
-      window.localStorage.setItem(NAME_KEY, 'my_notebook');
+      localStorage.setItem(NAME_KEY, 'my_notebook');
     } catch {
       /* ignore */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialNotebook]);
 
   // Load an existing notebook when the parent switches us to editing one.
@@ -384,7 +374,7 @@ export function NotebookEditor({
           saveCells(loaded);
           setCells(loaded);
           setNotebookName(name);
-          // outputs already hydrated from window.localStorage above; do not clear here
+          // outputs already hydrated from localStorage above; do not clear here
           toast.success(`Opened "${name}.ipynb"`);
         } else {
           setIpynbMeta(null);
@@ -396,11 +386,12 @@ export function NotebookEditor({
           setCells(loaded);
           const cleanName = name.replace(/\.py$/, '');
           setNotebookName(cleanName);
-          // outputs already hydrated from window.localStorage above; do not clear here
+          // outputs already hydrated from localStorage above; do not clear here
           toast.success(`Opened "${cleanName}" in JupyterLab`);
         }
       })
       .catch(() => toast.error('Failed to load notebook content'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialNotebook]);
 
   // ── cell operations ──────────────────────────────────────────────────────────
@@ -436,10 +427,10 @@ export function NotebookEditor({
 
   const resetNotebook = () => {
     const defaults = DEFAULT_CELLS();
-    // Synchronously clear window.localStorage so a page reload also sees defaults
+    // Synchronously clear localStorage so a page reload also sees defaults
     saveCells(defaults);
     try {
-      window.localStorage.setItem(NAME_KEY, 'my_notebook');
+      localStorage.setItem(NAME_KEY, 'my_notebook');
     } catch {
       /* ignore */
     }
@@ -495,74 +486,25 @@ export function NotebookEditor({
     }
   };
 
-  const markCellRunning = (cellId, startedAt, execCount) => {
-    setCellOutputs((prev) => ({
-      ...prev,
-      [cellId]: {
-        logs: [],
-        status: 'running',
-        startedAt,
-        finishedAt: null,
-        execCount,
-        runId: null,
-      },
-    }));
-  };
-
-  const appendCellLog = (cellId, line) => {
-    setCellOutputs((prev) => ({
-      ...prev,
-      [cellId]: { ...prev[cellId], logs: [...(prev[cellId]?.logs ?? []), line] },
-    }));
-    if (runAllLogsRef.current !== null) runAllLogsRef.current.push(line);
-  };
-
-  const finishCellRun = (cellId, result, resolve) => {
-    const status =
-      result.status === 'success'
-        ? 'success'
-        : result.status === 'cancelled'
-          ? 'cancelled'
-          : 'error';
-    setCellOutputs((prev) => ({
-      ...prev,
-      [cellId]: {
-        ...prev[cellId],
-        status,
-        finishedAt: window.performance.now(),
-      },
-    }));
-    setRunningCellId(null);
-    kernelCancelRef.current = null;
-    resolve(result);
-  };
-
-  const rememberCellRunId = (cellId, runId) => {
-    // Backend stamped a notebook_runs row; remember its UUID so the
-    // history list can reflect this execution immediately.
-    setCellOutputs((prev) => ({
-      ...prev,
-      [cellId]: { ...prev[cellId], runId },
-    }));
-  };
-
-  const runCellAfterStateUpdate = (cellId) => {
-    setCells((prev) => {
-      const cell = prev.find((candidate) => candidate.id === cellId);
-      if (cell?.type === 'code') handleRunCell(cell);
-      return prev;
-    });
-  };
-
   const executeCellWithKernel = useCallback(
     (cell, nbId, parentRunId = null) => {
       return new Promise((resolve) => {
-        const startedAt = window.performance.now();
+        const startedAt = performance.now();
         execCounter.current += 1;
         const execCount = execCounter.current;
 
         setRunningCellId(cell.id);
-        markCellRunning(cell.id, startedAt, execCount);
+        setCellOutputs((prev) => ({
+          ...prev,
+          [cell.id]: {
+            logs: [],
+            status: 'running',
+            startedAt,
+            finishedAt: null,
+            execCount,
+            runId: null,
+          },
+        }));
 
         kernelCancelRef.current = kernelExecuteCell(
           {
@@ -574,9 +516,40 @@ export function NotebookEditor({
             parentRunId,
             notebookUuid: notebookId,
           },
-          (line) => appendCellLog(cell.id, line),
-          (result) => finishCellRun(cell.id, result, resolve),
-          (runId) => rememberCellRunId(cell.id, runId)
+          (line) => {
+            setCellOutputs((prev) => ({
+              ...prev,
+              [cell.id]: { ...prev[cell.id], logs: [...(prev[cell.id]?.logs ?? []), line] },
+            }));
+            if (runAllLogsRef.current !== null) runAllLogsRef.current.push(line);
+          },
+          (result) => {
+            const status =
+              result.status === 'success'
+                ? 'success'
+                : result.status === 'cancelled'
+                  ? 'cancelled'
+                  : 'error';
+            setCellOutputs((prev) => ({
+              ...prev,
+              [cell.id]: {
+                ...prev[cell.id],
+                status,
+                finishedAt: performance.now(),
+              },
+            }));
+            setRunningCellId(null);
+            kernelCancelRef.current = null;
+            resolve(result);
+          },
+          (runId) => {
+            // Backend stamped a notebook_runs row; remember its UUID so the
+            // history list can reflect this execution immediately.
+            setCellOutputs((prev) => ({
+              ...prev,
+              [cell.id]: { ...prev[cell.id], runId },
+            }));
+          }
         );
       });
     },
@@ -604,7 +577,7 @@ export function NotebookEditor({
     runAllLogsRef.current = [];
     setCellOutputs({});
     setRunning(true);
-    const startedAtMs = window.performance.now();
+    const startedAtMs = performance.now();
     setRunProgress({ currentIndex: 0, total: codeCells.length, startedAt: startedAtMs });
 
     // Create a parent 'run-all' row in the DB so the batch is visible in
@@ -647,8 +620,12 @@ export function NotebookEditor({
     setRunProgress(null);
 
     const wasCancelled = runAllCancelledRef.current;
-    const finalStatus = wasCancelled ? 'cancelled' : failedCellNumber != null ? 'error' : 'success';
-    const durationSec = (window.performance.now() - startedAtMs) / 1000;
+    const finalStatus = wasCancelled
+      ? 'cancelled'
+      : failedCellNumber != null
+      ? 'error'
+      : 'success';
+    const durationSec = (performance.now() - startedAtMs) / 1000;
 
     if (parentRunId) {
       finalizeNotebookRun(parentRunId, {
@@ -781,9 +758,7 @@ export function NotebookEditor({
   }, []);
 
   // Auto-exit review mode when the user switches notebooks.
-  useEffect(() => {
-    setViewingRun(null);
-  }, [initialNotebook?.id]);
+  useEffect(() => { setViewingRun(null); }, [initialNotebook?.id]);
 
   // ── Run-review derived data ────────────────────────────────────────────────
 
@@ -835,24 +810,16 @@ export function NotebookEditor({
     const r = viewingRun.run || {};
     const fmtTs = (iso) => {
       if (!iso) return '—';
-      try {
-        return new Date(iso).toLocaleString();
-      } catch {
-        return iso;
-      }
+      try { return new Date(iso).toLocaleString(); } catch { return iso; }
     };
     const fmtDur = (s) => {
       if (s == null) return '—';
       if (s < 1) return `${Math.round(s * 1000)} ms`;
       if (s < 60) return `${Number(s).toFixed(2)} s`;
-      const m = Math.floor(s / 60);
-      const sec = (s % 60).toFixed(0);
+      const m = Math.floor(s / 60); const sec = (s % 60).toFixed(0);
       return `${m}m ${sec}s`;
     };
-    const shortId =
-      String(r.id || '')
-        .replace(/-/g, '')
-        .slice(-8) || '------';
+    const shortId = String(r.id || '').replace(/-/g, '').slice(-8) || '------';
     const detailMd = [
       `## Execution \`#${shortId}\``,
       '',
@@ -876,10 +843,7 @@ export function NotebookEditor({
           '',
           `| Metric | Value |`,
           `| --- | --- |`,
-          ...metricKeys.map(
-            (k) =>
-              `| ${k} | ${typeof metrics[k] === 'object' ? JSON.stringify(metrics[k]) : metrics[k]} |`
-          ),
+          ...metricKeys.map((k) => `| ${k} | ${typeof metrics[k] === 'object' ? JSON.stringify(metrics[k]) : metrics[k]} |`),
         ].join('\n')
       : `### Metrics\n\n_No metrics recorded for this run._`;
 
@@ -929,7 +893,7 @@ export function NotebookEditor({
 
   const handleApplyDiff = useCallback((cellId, operations, shouldRun) => {
     setCells((prev) => {
-      const next = [...prev];
+      let next = [...prev];
       const idx = next.findIndex((c) => c.id === cellId);
       if (idx < 0) return prev;
 
@@ -977,203 +941,193 @@ export function NotebookEditor({
 
     if (shouldRun) {
       // Run the target cell after state update
-      setTimeout(() => runCellAfterStateUpdate(cellId), 50);
+      setTimeout(() => {
+        setCells((prev) => {
+          const cell = prev.find((c) => c.id === cellId);
+          if (cell?.type === 'code') handleRunCell(cell);
+          return prev;
+        });
+      }, 50);
     }
   }, []);
 
   // ── render ────────────────────────────────────────────────────────────────────
 
   // Compact toolbar for run review mode: Back · run id · started time · duration.
-  const reviewHeader = viewingRun
-    ? (() => {
-        const r = viewingRun.run || {};
-        const shortId =
-          String(r.id || '')
-            .replace(/-/g, '')
-            .slice(-8) || '------';
-        const startedAt = r.started_at ? new Date(r.started_at).toLocaleString() : '—';
-        const dur =
-          r.duration_seconds == null
-            ? null
-            : r.duration_seconds < 1
-              ? `${Math.round(r.duration_seconds * 1000)} ms`
-              : `${Number(r.duration_seconds).toFixed(2)} s`;
-        const statusColor =
-          r.status === 'success'
-            ? 'text-emerald-500'
-            : r.status === 'cancelled'
-              ? 'text-amber-500'
-              : r.status === 'running'
-                ? 'text-blue-500'
-                : 'text-red-500';
-        return (
-          <div className="flex items-center gap-3 px-4 py-2 border-b shrink-0 bg-muted/40">
-            <button
-              onClick={exitRunReview}
-              title="Back to notebook"
-              className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border border-zinc-500/30 text-muted-foreground hover:text-foreground hover:border-zinc-500/60 transition-colors"
-            >
-              <ChevronRight className="h-3.5 w-3.5 rotate-180" /> Back
-            </button>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Execution</span>
-              <code className="font-mono font-semibold">#{shortId}</code>
-              <span className={`uppercase tracking-wide font-semibold text-[10px] ${statusColor}`}>
-                {r.status || 'unknown'}
-              </span>
-            </div>
-            <span className="text-xs text-muted-foreground">· {startedAt}</span>
-            {dur && (
-              <span className="text-xs font-mono tabular-nums text-muted-foreground">· {dur}</span>
-            )}
-            <button
-              onClick={exitRunReview}
-              title="Close run review"
-              className="ml-auto p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        );
-      })()
-    : null;
+  const reviewHeader = viewingRun ? (() => {
+    const r = viewingRun.run || {};
+    const shortId = String(r.id || '').replace(/-/g, '').slice(-8) || '------';
+    const startedAt = r.started_at ? new Date(r.started_at).toLocaleString() : '—';
+    const dur = r.duration_seconds == null
+      ? null
+      : r.duration_seconds < 1
+        ? `${Math.round(r.duration_seconds * 1000)} ms`
+        : `${Number(r.duration_seconds).toFixed(2)} s`;
+    const statusColor =
+      r.status === 'success' ? 'text-emerald-500' :
+      r.status === 'cancelled' ? 'text-amber-500' :
+      r.status === 'running' ? 'text-blue-500' : 'text-red-500';
+    return (
+      <div className="flex items-center gap-3 px-4 py-2 border-b shrink-0 bg-muted/40">
+        <button
+          onClick={exitRunReview}
+          title="Back to notebook"
+          className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border border-zinc-500/30 text-muted-foreground hover:text-foreground hover:border-zinc-500/60 transition-colors"
+        >
+          <ChevronRight className="h-3.5 w-3.5 rotate-180" /> Back
+        </button>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Execution</span>
+          <code className="font-mono font-semibold">#{shortId}</code>
+          <span className={`uppercase tracking-wide font-semibold text-[10px] ${statusColor}`}>{r.status || 'unknown'}</span>
+        </div>
+        <span className="text-xs text-muted-foreground">· {startedAt}</span>
+        {dur && <span className="text-xs font-mono tabular-nums text-muted-foreground">· {dur}</span>}
+        <button
+          onClick={exitRunReview}
+          title="Close run review"
+          className="ml-auto p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    );
+  })() : null;
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-background">
-      {viewingRun ? (
-        reviewHeader
-      ) : (
-        /* Toolbar */
-        <div className="flex items-center gap-2 px-4 py-2 border-b shrink-0 bg-background flex-wrap gap-y-1.5">
-          {/* Notebook name */}
-          <div className="flex items-center gap-1.5">
-            {editingName ? (
-              <input
-                ref={nameInputRef}
-                value={notebookName}
-                onChange={(e) => setNotebookName(e.target.value)}
-                onBlur={() => setEditingName(false)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'Escape') setEditingName(false);
-                }}
-                className="border rounded px-2 py-0.5 text-sm font-mono font-medium w-48 outline-none focus:ring-1 focus:ring-primary bg-muted"
-              />
-            ) : (
-              <button
-                onClick={() => setEditingName(true)}
-                title="Click to rename"
-                className="flex items-center gap-1 text-sm font-mono font-semibold hover:text-primary transition-colors group/name"
-              >
-                {notebookName}
-                {ipynbMeta ? '.ipynb' : '.py'}
-                <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover/name:opacity-100 transition-opacity" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1 ml-1">
-            <button
-              onClick={() => addCell('code')}
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-blue-500/30 text-blue-500 hover:bg-blue-500/10 transition-colors font-medium"
-            >
-              <Plus className="h-3 w-3" />
-              <Code2 className="h-3.5 w-3.5" /> Code
-            </button>
-            <button
-              onClick={() => addCell('markdown')}
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-green-500/30 text-green-600 dark:text-green-400 hover:bg-green-500/10 transition-colors font-medium"
-            >
-              <Plus className="h-3 w-3" />
-              <FileText className="h-3.5 w-3.5" /> Markdown
-            </button>
-          </div>
-
-          {/* Centered inline run progress (visible only while running) */}
-          <div className="flex-1 flex justify-center min-w-0">
-            <RunProgressBar
-              running={running && runProgress != null}
-              currentIndex={runProgress?.currentIndex}
-              total={runProgress?.total}
-              startedAt={runProgress?.startedAt}
-              onScrollToCell={scrollToRunningCell}
+      {viewingRun ? reviewHeader : (
+      /* Toolbar */
+      <div className="flex items-center gap-2 px-4 py-2 border-b shrink-0 bg-background flex-wrap gap-y-1.5">
+        {/* Notebook name */}
+        <div className="flex items-center gap-1.5">
+          {editingName ? (
+            <input
+              ref={nameInputRef}
+              value={notebookName}
+              onChange={(e) => setNotebookName(e.target.value)}
+              onBlur={() => setEditingName(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') setEditingName(false);
+              }}
+              className="border rounded px-2 py-0.5 text-sm font-mono font-medium w-48 outline-none focus:ring-1 focus:ring-primary bg-muted"
             />
-          </div>
+          ) : (
+            <button
+              onClick={() => setEditingName(true)}
+              title="Click to rename"
+              className="flex items-center gap-1 text-sm font-mono font-semibold hover:text-primary transition-colors group/name"
+            >
+              {notebookName}
+              {ipynbMeta ? '.ipynb' : '.py'}
+              <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover/name:opacity-100 transition-opacity" />
+            </button>
+          )}
+        </div>
 
-          <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 ml-1">
+          <button
+            onClick={() => addCell('code')}
+            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-blue-500/30 text-blue-500 hover:bg-blue-500/10 transition-colors font-medium"
+          >
+            <Plus className="h-3 w-3" />
+            <Code2 className="h-3.5 w-3.5" /> Code
+          </button>
+          <button
+            onClick={() => addCell('markdown')}
+            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-green-500/30 text-green-600 dark:text-green-400 hover:bg-green-500/10 transition-colors font-medium"
+          >
+            <Plus className="h-3 w-3" />
+            <FileText className="h-3.5 w-3.5" /> Markdown
+          </button>
+        </div>
+
+        {/* Centered inline run progress (visible only while running) */}
+        <div className="flex-1 flex justify-center min-w-0">
+          <RunProgressBar
+            running={running && runProgress != null}
+            currentIndex={runProgress?.currentIndex}
+            total={runProgress?.total}
+            startedAt={runProgress?.startedAt}
+            onScrollToCell={scrollToRunningCell}
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setActiveCellAI((v) => (v ? null : (cells[0]?.id ?? null)))}
+            title="AI Assist (select a cell to use sparkle buttons)"
+            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border border-indigo-500/30 text-indigo-400/70 hover:text-indigo-400 hover:border-indigo-500/60 hover:bg-indigo-500/5 transition-colors"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> AI
+          </button>
+          <button
+            onClick={() => setShowHistory((v) => !v)}
+            title="Toggle run history"
+            className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+              showHistory
+                ? 'border-blue-500/60 text-blue-400 bg-blue-500/10'
+                : 'border-zinc-500/30 text-muted-foreground hover:text-foreground hover:border-zinc-500/60'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" /> History
+          </button>
+          <button
+            onClick={resetNotebook}
+            title="Reset notebook to defaults"
+            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> Reset
+          </button>
+          {Object.keys(cellOutputs).length > 0 && (
             <button
-              onClick={() => setActiveCellAI((v) => (v ? null : (cells[0]?.id ?? null)))}
-              title="AI Assist (select a cell to use sparkle buttons)"
-              className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border border-indigo-500/30 text-indigo-400/70 hover:text-indigo-400 hover:border-indigo-500/60 hover:bg-indigo-500/5 transition-colors"
-            >
-              <Sparkles className="h-3.5 w-3.5" /> AI
-            </button>
-            <button
-              onClick={() => setShowHistory((v) => !v)}
-              title="Toggle run history"
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                showHistory
-                  ? 'border-blue-500/60 text-blue-400 bg-blue-500/10'
-                  : 'border-zinc-500/30 text-muted-foreground hover:text-foreground hover:border-zinc-500/60'
-              }`}
-            >
-              <History className="h-3.5 w-3.5" /> History
-            </button>
-            <button
-              onClick={resetNotebook}
-              title="Reset notebook to defaults"
+              onClick={() => {
+                setCellOutputs({});
+              }}
               className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
-              <RotateCcw className="h-3.5 w-3.5" /> Reset
+              <X className="h-3.5 w-3.5" /> Clear
             </button>
-            {Object.keys(cellOutputs).length > 0 && (
-              <button
-                onClick={() => {
-                  setCellOutputs({});
-                }}
-                className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <X className="h-3.5 w-3.5" /> Clear
-              </button>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleSave}
+            disabled={saving}
+            className="h-8 gap-1.5 text-xs"
+          >
+            {saving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Save className="h-3.5 w-3.5" />
             )}
+            Save
+          </Button>
+          {running ? (
             <Button
               size="sm"
-              variant="outline"
-              onClick={handleSave}
-              disabled={saving}
+              variant="destructive"
+              onClick={handleStop}
               className="h-8 gap-1.5 text-xs"
             >
-              {saving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              Save
+              <StopCircle className="h-3.5 w-3.5" /> Stop
             </Button>
-            {running ? (
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={handleStop}
-                className="h-8 gap-1.5 text-xs"
-              >
-                <StopCircle className="h-3.5 w-3.5" /> Stop
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                onClick={handleRunAll}
-                disabled={
-                  saving ||
-                  runningCellId != null ||
-                  cells.filter((c) => c.type === 'code').length === 0
-                }
-                className="h-8 gap-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" /> Run All
-              </Button>
-            )}
-          </div>
+          ) : (
+            <Button
+              size="sm"
+              onClick={handleRunAll}
+              disabled={
+                saving ||
+                runningCellId != null ||
+                cells.filter((c) => c.type === 'code').length === 0
+              }
+              className="h-8 gap-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" /> Run All
+            </Button>
+          )}
         </div>
+      </div>
       )}
 
       {/* Notebook body + optional left-side history popover */}
@@ -1253,9 +1207,7 @@ export function NotebookEditor({
                 {Array.isArray(viewingRun.run?.panels) && viewingRun.run.panels.length > 0 && (
                   <div className="mt-4">
                     <div className="px-3 py-1.5 mb-2 border rounded-t-lg bg-muted/30 border-border">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Panels
-                      </span>
+                      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Panels</span>
                     </div>
                     <NotebookPanelRenderer panels={viewingRun.run.panels} />
                   </div>
@@ -1265,43 +1217,41 @@ export function NotebookEditor({
           </div>
         </div>
 
-        {showHistory &&
-          historyContainerRef?.current &&
-          createPortal(
-            <div className="flex flex-col h-full overflow-hidden bg-background">
-              <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Execution History
-                </span>
-                <button
-                  onClick={fetchRuns}
-                  title="Refresh"
-                  disabled={loadingRuns}
-                  className="ml-auto p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loadingRuns ? 'animate-spin' : ''}`} />
-                </button>
-                <button
-                  onClick={() => setShowHistory(false)}
-                  title="Close"
-                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+        {showHistory && historyContainerRef?.current && createPortal(
+          <div className="flex flex-col h-full overflow-hidden bg-background">
+            <div className="flex items-center gap-1 px-3 py-2 border-b shrink-0">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Execution History
+              </span>
+              <button
+                onClick={fetchRuns}
+                title="Refresh"
+                disabled={loadingRuns}
+                className="ml-auto p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50 transition-colors"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingRuns ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                onClick={() => setShowHistory(false)}
+                title="Close"
+                className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-              <RunList
-                runs={historyRuns}
-                loading={loadingRuns}
-                selectedRunName={viewingRun?.run?.run_name}
-                onSelect={(r) => {
-                  if (!r?.id && !r?.run_name) return;
-                  loadRunForReview(r);
-                }}
-              />
-            </div>,
-            historyContainerRef.current
-          )}
+            <RunList
+              runs={historyRuns}
+              loading={loadingRuns}
+              selectedRunName={viewingRun?.run?.run_name}
+              onSelect={(r) => {
+                if (!r?.id && !r?.run_name) return;
+                loadRunForReview(r);
+              }}
+            />
+          </div>,
+          historyContainerRef.current
+        )}
       </div>
     </div>
   );

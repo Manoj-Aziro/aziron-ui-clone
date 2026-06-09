@@ -67,6 +67,7 @@ import {
 } from '@/components/ui/empty';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -190,6 +191,8 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 export default function Customers() {
   const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const {
     customers,
     allCustomers,
@@ -331,6 +334,11 @@ export default function Customers() {
   }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     openCreate();
     form.reset(CUSTOMER_DEFAULT_VALUES);
     setCurrencyPopoverOpen(false);
@@ -338,6 +346,11 @@ export default function Customers() {
 
   const handleEdit = useCallback(
     (customer) => {
+      if (!userIsArAdmin) {
+        toast.error(t('messages.unauthorized'));
+        return;
+      }
+
       openEdit(customer);
       form.reset({
         name: customer.name || '',
@@ -361,10 +374,15 @@ export default function Customers() {
       });
       setCurrencyPopoverOpen(false);
     },
-    [form, openEdit]
+    [form, openEdit, t, userIsArAdmin]
   );
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      toast.error(t('messages.unauthorized'));
+      return;
+    }
+
     try {
       const payload = buildCustomerPayload(data, {
         division: isEditMode ? selectedCustomer?.division : CUSTOMER_DEFAULT_DIVISION,
@@ -445,17 +463,21 @@ export default function Customers() {
         </span>
       ),
     }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) => (
-        <div className="flex gap-2">
-          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-            <Edit className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
-    }),
+    ...(userIsArAdmin
+      ? [
+          columnHelper.display({
+            id: 'actions',
+            header: 'Actions',
+            cell: (props) => (
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                  <Edit className="h-4 w-4" />
+                </Button>
+              </div>
+            ),
+          }),
+        ]
+      : []),
   ];
 
   const tableData = filteredCustomers;
@@ -517,10 +539,12 @@ export default function Customers() {
         description={t('customers.subtitle')}
         actions={
           <>
-            <Button variant="outline" onClick={handleCreate}>
-              <Plus className="mr-2 h-4 w-4" />
-              {t('customers.addButton')}
-            </Button>
+            {userIsArAdmin && (
+              <Button data-testid="customer-add-button" variant="outline" onClick={handleCreate}>
+                <Plus className="mr-2 h-4 w-4" />
+                {t('customers.addButton')}
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={handleExportCustomersCsv}
@@ -590,9 +614,9 @@ export default function Customers() {
               <Button variant="outline" onClick={() => setCustomerSearch('')}>
                 {t('customers.clearSearch')}
               </Button>
-            ) : (
-              <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
-            )}
+            ) : userIsArAdmin ? (
+              <Button data-testid="customer-add-button" onClick={handleCreate}>{t('customers.addButton')}</Button>
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (
@@ -627,7 +651,16 @@ export default function Customers() {
         </div>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && !userIsArAdmin) {
+            toast.error(t('messages.unauthorized'));
+            return;
+          }
+          setIsDialogOpen(nextOpen);
+        }}
+      >
         <DialogContent
           className="max-h-[90vh] max-w-3xl overflow-y-auto"
           onInteractOutside={(e) => e.preventDefault()}
@@ -652,7 +685,11 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>Name *</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Customer name" />
+                        <Input
+                          {...field}
+                          placeholder="Customer name"
+                          data-testid="customer-form-name"
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -712,6 +749,7 @@ export default function Customers() {
                                 type="button"
                                 role="combobox"
                                 aria-expanded={currencyPopoverOpen}
+                                data-testid="customer-currencies-trigger"
                                 className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                               >
                                 <span className="truncate text-left text-muted-foreground">
@@ -723,12 +761,14 @@ export default function Customers() {
                           </PopoverTrigger>
                           <PopoverContent
                             align="start"
+                            data-testid="customer-currencies-popover"
                             className="w-[var(--radix-popover-trigger-width)] p-2"
                           >
                             <div className="space-y-2">
                               {CUSTOMER_CURRENCY_OPTIONS.map((currency) => (
                                 <label
                                   key={currency.value}
+                                  data-testid={`customer-currency-option-${currency.value}`}
                                   className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
                                 >
                                   <Checkbox
@@ -804,7 +844,7 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>MSA Start Date *</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} type="date" data-testid="customer-form-msa-start" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -819,7 +859,7 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>MSA End Date *</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} type="date" data-testid="customer-form-msa-end" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -984,10 +1024,17 @@ export default function Customers() {
               </div>
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsDialogOpen(false)}
+                  data-testid="customer-form-cancel"
+                >
                   Cancel
                 </Button>
-                <Button type="submit">{isEditMode ? 'Update' : 'Create'}</Button>
+                <Button type="submit" data-testid="customer-form-submit">
+                  {isEditMode ? 'Update' : 'Create'}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

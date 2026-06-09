@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/accordion';
 import AccountSection from '@/components/setting/AccountSection';
 import AppearanceSection from '@/components/setting/AppearanceSection';
+import AppConnectSection from '@/components/setting/AppConnectSection';
 import SettingsTabList from '@/components/setting/SettingsTabList';
 import KeySection from '@/components/setting/api-key/KeySection';
 import NotificationSection from '@/components/setting/NotificationSection';
@@ -89,14 +90,14 @@ export default function Settings() {
     () => translatedTabs.map((tab) => tab.value),
     [translatedTabs]
   );
-  const fallbackTab = 'account';
+  const fallbackTab = 'appearance';
   const activeTab = availableTabValues.includes(tabName) ? tabName : fallbackTab;
 
   const handleTabChange = (newTab) => {
     navigate(`/settings/${newTab}`, { replace: true });
   };
 
-  // Redirect /settings to /settings/account
+  // Redirect /settings to /settings/appearance
   useEffect(() => {
     if (!tabName || !availableTabValues.includes(tabName)) {
       navigate(`/settings/${fallbackTab}`, { replace: true });
@@ -118,6 +119,10 @@ export default function Settings() {
 
     if (tabValue === 'api-keys') {
       return <KeySection />;
+    }
+
+    if (tabValue === 'integration') {
+      return <AppConnectSection />;
     }
 
     if (tabValue === 'support') {

@@ -3,7 +3,9 @@ import './polyfills'; // must be first — sets globalThis.Buffer before other m
 import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
+import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { THEME_STORAGE_KEY } from '@/constants';
 import {
   installChunkLoadRecoveryListeners,
   stripChunkRecoverySearchParam,
@@ -21,6 +23,7 @@ import './i18n/config'; // Initialize i18n
 import { ENV_VALUE } from './constants';
 
 setApiClientStore(store);
+setInterviewApiClientStore(store);
 
 const releaseInfo = getAppReleaseInfo();
 console.info(
@@ -47,7 +50,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <ThemeProvider
-          storageKey="aziron-ui-theme"
+          storageKey={THEME_STORAGE_KEY}
           themes={[
             'light',
             'dark',

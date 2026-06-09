@@ -1,4 +1,13 @@
-import { setTabValue } from '@/redux/slices/kHubSlice';
+import {
+  ingestCloudFiles,
+  setTabValue,
+} from '@/redux/slices/kHubSlice';
+import {
+  DEFAULT_CHUNK_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_PROVIDER,
+} from '@/constants';
 import { ArrowLeft, Check } from 'lucide-react';
 import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -22,6 +31,9 @@ export default function KhubForm() {
     isLoading,
     isModalOpen: mode,
     tabValue,
+    previousTab,
+    selectedCloudItems,
+    selectedConnection,
   } = useSelector((state) => state.kHub);
 
   const [formErrors, setFormErrors] = useState({
@@ -29,10 +41,35 @@ export default function KhubForm() {
     descErr: '',
   });
 
+  const handleFormSubmit = async (e) => {
+    const dbId = await handleSubmit(e, tableData, dispatch, setFormErrors, resource);
+    // After creating a new hub (ADD mode), ingest any pending cloud-selected files.
+    if (dbId && selectedCloudItems?.length > 0 && selectedConnection?.id) {
+      try {
+        await dispatch(
+          ingestCloudFiles({
+            vectorDBId: dbId,
+            connectionId: selectedConnection.id,
+            items: selectedCloudItems,
+            config: {
+              collection_strategy: 'separate',
+              embedding_provider: DEFAULT_EMBEDDING_PROVIDER,
+              embedding_model: DEFAULT_EMBEDDING_MODEL,
+              chunk_size: DEFAULT_CHUNK_SIZE,
+              chunk_overlap: DEFAULT_CHUNK_OVERLAP,
+            },
+          })
+        ).unwrap();
+      } catch {
+        // Ingest failure is non-fatal — hub was already created successfully.
+      }
+    }
+  };
+
   return (
     <div>
       <form
-        onSubmit={(e) => handleSubmit(e, tableData, dispatch, setFormErrors, resource)}
+        onSubmit={handleFormSubmit}
         className="flex flex-col gap-2"
       >
         <Label htmlFor="k-h-name" className="block text-left">
@@ -46,6 +83,7 @@ export default function KhubForm() {
           name="k-h-name"
           defaultValue={resource?.name || ''}
           isError={formErrors.nameErr}
+          data-testid="khub-form-name"
         />
 
         {formErrors.nameErr && <Text className="text-destructive">{formErrors.nameErr}</Text>}
@@ -54,6 +92,7 @@ export default function KhubForm() {
           name="k-h-description"
           className="w-full px-3 py-2 h-52 border border-border rounded-md focus:outline-none"
           defaultValue={resource?.description || ''}
+          data-testid="khub-form-description"
         ></Textarea>
 
         {formErrors.descErr && <Text className="text-destructive">{formErrors.descErr}</Text>}
@@ -70,9 +109,13 @@ export default function KhubForm() {
             type="button"
             className="flex items-center justify-center gap-1"
             onClick={() => {
-              const currentTabIndex = tabsList.findIndex((tab) => tab.val === tabValue);
-              const previousTabIndex = currentTabIndex > 0 ? currentTabIndex - 1 : 0;
-              dispatch(setTabValue(tabsList[previousTabIndex].val));
+              if (previousTab) {
+                dispatch(setTabValue(previousTab));
+              } else {
+                const currentTabIndex = tabsList.findIndex((tab) => tab.val === tabValue);
+                const previousTabIndex = currentTabIndex > 0 ? currentTabIndex - 1 : 0;
+                dispatch(setTabValue(tabsList[previousTabIndex].val));
+              }
             }}
           >
             <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />

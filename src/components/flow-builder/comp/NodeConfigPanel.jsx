@@ -21,6 +21,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
   const [showConfig, setShowConfig] = useState(true);
+  const [showExecutionPayload, setShowExecutionPayload] = useState(true);
 
   // Get node icon using same logic as canvas nodes (must be before early return)
   const fallbackIcon = useMemo(() => {
@@ -37,7 +38,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
     return FALLBACK_ICONS[baseIndex];
   }, [node?.id, node?.data?.nodeIndex]);
 
-  const iconAccentColor = (() => {
+  const iconAccentColor = useMemo(() => {
     if (!node?.id || node?.data?.icon || NODE_LIBRARY_MAP[node?.data?.nodeType]?.icon) return null;
 
     const baseIndex = getHashedAccentIndex(node.id);
@@ -48,7 +49,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
     }
 
     return ICON_ACCENTS[baseIndex];
-  })();
+  }, [node?.id, node?.data?.icon, node?.data?.nodeType, node?.data?.nodeIndex]);
 
   if (!node) {
     return (
@@ -68,6 +69,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const shouldShowConfigSection = hasInputFields || hasOutputFields;
   const nodeExecutionDetails = node.data?.executionDetails || null;
   const nodeStatus = String(node.data?.status || '').toLowerCase();
+  const isPayloadStreaming = nodeStatus === 'streaming';
   const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
   const hasStreamOutput =
@@ -81,11 +83,11 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
       ? nodeExecutionDetails.nodeInput?.node_config?.code
       : '';
   const nodeInputCodeLanguage =
-    nodeExecutionDetails?.nodeInput &&
+    (nodeExecutionDetails?.nodeInput &&
     typeof nodeExecutionDetails.nodeInput === 'object' &&
     nodeExecutionDetails.nodeInput !== null
       ? nodeExecutionDetails.nodeInput?.node_config?.language
-      : '';
+      : '') || 'code';
   const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
   const payloadStreamdownClass =
     'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap stream-code-container';
@@ -230,16 +232,10 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
 
       {/* Latest Stream Execution Payload */}
       {hasExecutionPayload && (
-        <div>
+        <div className="overflow-y-auto">
           {hasNodeInputCode && (
-            <IOSection label="node_config.code" defaultOpen>
+            <IOSection label="node config code" defaultOpen code={nodeInputCodeLanguage}>
               <div className="overflow-auto rounded-[8px] border border-border">
-                <div className="flex items-center justify-between border-b border-border bg-muted/50 px-3 py-1.5">
-                  <span className="text-[9px] font-mono text-muted-foreground">
-                    {nodeInputCodeLanguage || 'code'}
-                  </span>
-                </div>
-
                 <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background">
                   <Streamdown
                     className={payloadStreamdownClass}
@@ -247,6 +243,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
@@ -266,6 +264,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
@@ -285,6 +285,8 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
                     plugins={{
                       code,
                     }}
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={isPayloadStreaming}
                     shikiTheme={shikiTheme}
                   >
                     {toPayloadMarkdown(
@@ -379,7 +381,7 @@ NodeConfigPanel.propTypes = {
 
 export const MemoNodeConfigPanel = memo(NodeConfigPanel);
 
-function IOSection({ label, children, defaultOpen = true }) {
+function IOSection({ label, children, defaultOpen = true, code = 'json' }) {
   const [open, setOpen] = useState(defaultOpen);
 
   return (
@@ -395,7 +397,7 @@ function IOSection({ label, children, defaultOpen = true }) {
 
         <div className="flex items-center gap-2">
           <span className="rounded bg-muted px-1.5 py-px text-[9px] font-medium text-muted-foreground">
-            json
+            {code}
           </span>
 
           <IconChevronDown

@@ -12,6 +12,25 @@ import {
   IconSettings,
   IconSatellite,
   IconAtom,
+  IconWebhook,
+  IconCode,
+  IconBell,
+  IconAdjustmentsAlt,
+  IconUserCheck,
+  IconMessageCircle,
+  IconAlertTriangle,
+  IconVariable,
+  IconChartBar,
+  IconArrowsMaximize,
+  IconGitBranch,
+  IconMicrophone,
+  IconFilter,
+  IconSend,
+  IconHelp,
+  IconTerminal,
+  IconSearch,
+  IconHammer,
+  IconDeviceFloppy,
 } from '@tabler/icons-react';
 import { Position } from '@xyflow/react';
 import {
@@ -25,6 +44,108 @@ import {
   WRAP_AFTER_COLUMNS,
   WRAP_ROW_GAP,
 } from './constants';
+
+const NAME_MAPPINGS = [
+  { keywords: ['chat', 'voice'], icon: IconMicrophone },
+  { keywords: ['clarify', 'clarification'], icon: IconHelp },
+  { keywords: ['extract'], icon: IconFilter },
+  { keywords: ['send', 'response', 'upload'], icon: IconSend },
+  { keywords: ['alert', 'spike'], icon: IconAlertTriangle },
+  { keywords: ['investigate', 'rca', 'fetch', 'get'], icon: IconSearch },
+  { keywords: ['analyze', 'recommend'], icon: IconChartBar },
+  { keywords: ['parse', 'nlp', 'input'], icon: IconBrain },
+  { keywords: ['variable', 'set'], icon: IconVariable },
+  { keywords: ['normalize', 'capture'], icon: IconAdjustmentsAlt },
+  { keywords: ['scale', 'scaling', 'parallel', 'concurrent'], icon: IconArrowsMaximize },
+  { keywords: ['fix', 'apply'], icon: IconTool },
+  { keywords: ['build'], icon: IconHammer },
+  { keywords: ['save', 'workspace', 'store', 'download'], icon: IconDeviceFloppy },
+  { keywords: ['console', 'log'], icon: IconTerminal },
+  { keywords: ['approve', 'reject'], icon: IconUserCheck },
+  { keywords: ['webhook or manual', 'applicable'], icon: IconGitBranch },
+  { keywords: ['notify', 'notification'], icon: IconBell }
+];
+
+const TYPE_MAPPINGS = [
+  { keywords: ['chat_trigger'], icon: IconMessageCircle },
+  { keywords: ['webhook'], icon: IconWebhook },
+  { keywords: ['agent_call', 'agent'], icon: IconBrain },
+  { keywords: ['code_block', 'code'], icon: IconCode },
+  { keywords: ['notification'], icon: IconBell },
+  { keywords: ['if_else'], icon: IconAdjustmentsAlt },
+  { keywords: ['human_approval'], icon: IconUserCheck }
+];
+
+export const getRawDynamicIcon = (name, type) => {
+  const lowerName = (name || '').toLowerCase();
+  
+  if (lowerName) {
+    const match = NAME_MAPPINGS.find(mapping => 
+      mapping.keywords.some(keyword => lowerName.includes(keyword))
+    );
+    if (match) return match.icon;
+  }
+
+  const lowerType = (type || '').toLowerCase();
+  
+  if (lowerType) {
+    const match = TYPE_MAPPINGS.find(mapping => 
+      mapping.keywords.some(keyword => lowerType.includes(keyword))
+    );
+    if (match) return match.icon;
+  }
+  
+  return null; 
+};
+
+export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
+  // 1. Determine the "ideal" icon for THIS node
+  let idealIcon = getRawDynamicIcon(name, type);
+  
+  if (!idealIcon && type && NODE_LIBRARY_MAP[type]) {
+    idealIcon = NODE_LIBRARY_MAP[type].icon;
+  }
+
+  const usedIcons = new Set();
+  
+  if (allNodes && Array.isArray(allNodes)) {
+    for (const node of allNodes) {
+      if (node.id === currentId) continue;
+      
+      if (node.data?.icon) {
+        usedIcons.add(node.data.icon);
+        continue;
+      }
+      
+      let otherIdeal = getRawDynamicIcon(node.data?.label, node.data?.nodeType);
+      if (!otherIdeal && node.data?.nodeType && NODE_LIBRARY_MAP[node.data.nodeType]) {
+        otherIdeal = NODE_LIBRARY_MAP[node.data.nodeType].icon;
+      }
+      if (otherIdeal) {
+        usedIcons.add(otherIdeal);
+      }
+    }
+  }
+
+  // 2. If we have an ideal icon and it's NOT used, return it!
+  if (idealIcon && !usedIcons.has(idealIcon)) {
+    return idealIcon;
+  }
+
+  // 3. Find a FALLBACK_ICON that isn't used
+  const hash = currentId ? String(currentId).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) : 0;
+  const startIndex = Math.abs(hash) % FALLBACK_ICONS.length;
+
+  for (let i = 0; i < FALLBACK_ICONS.length; i++) {
+    const fallback = FALLBACK_ICONS[(startIndex + i) % FALLBACK_ICONS.length];
+    if (!usedIcons.has(fallback)) {
+      return fallback;
+    }
+  }
+
+  // 4. Ultimate fallback if everything is used
+  return idealIcon || FALLBACK_ICONS[startIndex];
+};
 
 /**
  * Generate a unique ID with a prefix
@@ -303,7 +424,7 @@ const normalizeVariableType = (value) => {
   }
 };
 
-const normalizeFlowVariables = (variables) => {
+export const normalizeFlowVariables = (variables) => {
   if (Array.isArray(variables)) {
     return variables;
   }
@@ -597,10 +718,14 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
       typeof flowMetadata?.description === 'string'
         ? flowMetadata.description
         : sourceFlowClone?.description || '',
-    version: flowMetadata?.version || sourceFlowClone?.version || '1.0.0',
+    version: flowMetadata?.version || sourceFlowClone?.version || '1',
     start_node: startNodeId || sourceFlowClone?.start_node || sourceFlowClone?.startNode || '',
     nodes: serializedNodes,
     connections: serializedConnections,
+    variables:
+      flowMetadata && Object.prototype.hasOwnProperty.call(flowMetadata, 'variables')
+        ? flowMetadata.variables
+        : sourceFlowClone?.variables,
   };
 
   payload.variables = normalizeFlowVariables(payload.variables);
@@ -936,7 +1061,7 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     edges: reactFlowEdges,
     name: backendFlow.name || 'Imported Flow',
     description: backendFlow.description || '',
-    version: backendFlow.version || '1.0.0',
+    version: backendFlow.version || '1',
   };
 }
 
@@ -1095,7 +1220,7 @@ export function createDefaultFlow() {
     edges: [],
     name: 'New Flow',
     description: 'Start building your flow',
-    version: '1.0.0',
+    version: '1',
   };
 }
 
@@ -1532,10 +1657,10 @@ export function serializeFlow(nodes, edges, metadata = {}) {
 
   // Build complete flow structure
   const flowData = {
-    id: metadata.id || generateId('flow'),
+    ...(metadata?.id ? { id: metadata.id } : {}),
     name: metadata.name || 'Untitled Flow',
     description: metadata.description || '',
-    version: metadata.version || '1.0.0',
+    version: metadata.version || '1',
     createdAt: metadata.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
 
@@ -1861,15 +1986,26 @@ export const getExecutionDurationMs = (execution) => {
     return null;
   }
 
-  const explicitDurationMs = Number(execution.durationMs);
-  if (Number.isFinite(explicitDurationMs) && explicitDurationMs >= 0) {
-    return explicitDurationMs;
+  const rawDurationMsValue = execution.durationMs ?? execution.duration_ms;
+  if (rawDurationMsValue !== null && rawDurationMsValue !== undefined) {
+    const rawDurationMs = Number(rawDurationMsValue);
+    if (Number.isFinite(rawDurationMs) && rawDurationMs >= 0) {
+      return rawDurationMs;
+    }
+  }
+  const rawDurationValue = execution.duration;
+  if (rawDurationValue !== null && rawDurationValue !== undefined) {
+    const rawDuration = Number(rawDurationValue);
+    if (Number.isFinite(rawDuration) && rawDuration >= 0) {
+      // API returns duration in nanoseconds; convert to milliseconds
+      return rawDuration / 1_000_000;
+    }
   }
 
-  const startedAtMs = execution.startedAt ? new Date(execution.startedAt).getTime() : Number.NaN;
-  const completedAtMs = execution.completedAt
-    ? new Date(execution.completedAt).getTime()
-    : Number.NaN;
+  const startedAtRaw = execution.started_at ?? execution.startedAt;
+  const completedAtRaw = execution.completed_at ?? execution.completedAt;
+  const startedAtMs = startedAtRaw ? new Date(startedAtRaw).getTime() : Number.NaN;
+  const completedAtMs = completedAtRaw ? new Date(completedAtRaw).getTime() : Number.NaN;
   if (
     Number.isFinite(startedAtMs) &&
     Number.isFinite(completedAtMs) &&
@@ -1894,9 +2030,25 @@ export const formatDurationLabel = (durationMs) => {
     return `${seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0)} s`;
   }
 
-  const minutes = Math.floor(durationMs / 60000);
-  const seconds = Math.round((durationMs % 60000) / 1000);
-  return `${minutes}m ${seconds}s`;
+  // Floor total seconds so we never render an invalid "60s" remainder (e.g. 1m 59.9s → 1m 59s, not 1m 60s)
+  const totalSeconds = Math.floor(durationMs / 1000);
+  const totalMinutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m ${seconds}s`;
+  }
+
+  const hours = Math.floor(totalMinutes / 60);
+  const remainingMinutes = totalMinutes % 60;
+
+  if (hours < 24) {
+    return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
+  }
+
+  const days = Math.floor(hours / 24);
+  const remainingHours = hours % 24;
+  return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days}d`;
 };
 
 export const getTimeAgo = (date) => {
@@ -1916,7 +2068,7 @@ export const getTimeAgo = (date) => {
   const hours = minutes / 60;
 
   if (hours < 24) {
-    return `${hours.toFixed(1).replace('.0', '')}h ago`;
+    return `${Math.floor(hours)}h ago`;
   }
 
   const days = hours / 24;

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  setSelectedKbFileIds: vi.fn(),
   hubs: [
     { id: 'hub-1', name: 'Hub One', collections: [{ name: 'collection_a' }] },
     { id: 'hub-2', name: 'Hub Two', collections: [{ name: 'collection_b' }] },
@@ -77,6 +78,9 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     vi.clearAllMocks();
     mocks.apiPost.mockResolvedValue({});
     mocks.fileRegistryGet.mockReturnValue(new File(['x'], 'doc.txt', { type: 'text/plain' }));
+    // Reset hubs to default state
+    mocks.hubs[0] = { id: 'hub-1', name: 'Hub One', collections: [{ name: 'collection_a' }] };
+    mocks.hubs[1] = { id: 'hub-2', name: 'Hub Two', collections: [{ name: 'collection_b' }] };
   });
 
   it('displays uploaded file count when enabled', () => {
@@ -86,6 +90,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
           { id: 'f2', name: 'b.txt', status: 'uploaded', fileRefId: 'ref-2' },
         ]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -97,6 +103,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -113,6 +121,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f3', name: 'c.txt', status: 'failed', fileRefId: 'ref-3' },
           { id: 'f4', name: 'd.txt', status: 'completed', fileRefId: 'ref-4' },
         ]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -125,6 +135,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     const { rerender } = render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -138,6 +150,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     const { container } = render(
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -157,6 +171,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
           { id: 'f2', name: 'b.txt', status: 'completed', fileRefId: 'ref-2' },
         ]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -179,6 +195,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -204,6 +222,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
           { id: 'f3', name: 'c.txt', status: 'pending', fileRefId: 'ref-3' },
         ]}
         selectedFileIds={new Set(['f1', 'f2'])}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -226,6 +246,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -245,6 +267,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
         isExpanded={true}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -264,6 +288,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -292,6 +318,8 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -303,5 +331,61 @@ describe('SaveToKnowledgeHubSection - Extended Coverage', () => {
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith(errorMsg);
     });
+  });
+
+  it('calls onEnabledChange with correct state when toggle is enabled', () => {
+    const onEnabledChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onEnabledChange={onEnabledChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    expect(onEnabledChange).toHaveBeenCalledWith(true);
+  });
+
+  it('calls onHubChange with hub id when hub is selected', () => {
+    const onHubChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onHubChange={onHubChange}
+      />
+    );
+
+    // Enable toggle first
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    // Select a hub
+    fireEvent.click(screen.getByText('Select Hub One'));
+
+    expect(onHubChange).toHaveBeenCalledWith('hub-1');
+  });
+
+  it('calls onHubChange with null when toggle is disabled', () => {
+    const onHubChange = vi.fn();
+    const onEnabledChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onEnabledChange={onEnabledChange}
+        onHubChange={onHubChange}
+      />
+    );
+
+    // Enable toggle
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    // Disable toggle
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    expect(onEnabledChange).toHaveBeenCalledWith(false);
+    expect(onHubChange).toHaveBeenCalledWith(null);
   });
 });

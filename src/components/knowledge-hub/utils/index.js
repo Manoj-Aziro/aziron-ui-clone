@@ -4,6 +4,8 @@ import dropboxIcon from '@/assets/svg/dropbox-icon.svg';
 import gDriveIcon from '@/assets/svg/google-drive-icon.svg';
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import { K_H_UPLOAD, MB, STORE_NAME } from '@/constants';
+import { setResourcesData, toggleInitialPage } from '@/redux/slices/kHubSlice';
+import { getVectorDatabases } from '@/services/apiService';
 import { logIfNotProd } from '@/utils';
 import { deleteDB, openDB } from 'idb';
 
@@ -80,7 +82,7 @@ export async function removeDb(dbName) {
 }
 
 export function checkFileExtensionsAndSize(tableData, maxSizeMB) {
-  const allowedExtensions = ['csv', 'pdf', 'txt', 'docx', 'xlsx'];
+  const allowedExtensions = ['csv', 'pdf', 'txt', 'doc', 'docx', 'xlsx'];
 
   let fileSize = 0;
 
@@ -138,4 +140,13 @@ export function convertBytesToMB(bytes) {
   } catch {
     return null;
   }
+}
+
+export async function getVecDbOrDispatch(dispatch) {
+  const {
+    data: { data },
+  } = await getVectorDatabases();
+  dispatch(toggleInitialPage(data.length === 0));
+  dispatch(setResourcesData(data));
+  return data;
 }

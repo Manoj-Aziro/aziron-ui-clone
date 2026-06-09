@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ArrowLeft, Edit } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Edit, FileText, Loader2, Upload } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isArAdmin, useAuthUser } from '@/hooks/use-auth';
 import { fetchProject, updateProject } from '@/redux/slices/projectSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
@@ -37,6 +37,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import DynamicMetadataViewer from '@/components/invoice/DynamicMetadataViewer';
+import { ProjectTimeline } from '@/components/invoice/ProjectTimeline';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import {
   toIsoDateStart,
@@ -45,6 +47,9 @@ import {
   toOptionalNumber,
   toTrimmedString,
 } from './shared/formValueTransforms';
+import { getValidAccessToken } from '@/lib/apiClient';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { buildProjectTimelineEntries } from './projectTimelineEntries';
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -160,6 +165,8 @@ const DetailField = ({ label, value }) => (
   </div>
 );
 
+const VALID_TABS = new Set(['details', 'documents', 'timeline']);
+
 export default function InvoiceProjectDetail() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -168,10 +175,13 @@ export default function InvoiceProjectDetail() {
   const userIsArAdmin = isArAdmin(authUser);
   const { currentProject } = useSelector((state) => state.project);
   const { allCustomers } = useSelector((state) => state.customer);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab');
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState(VALID_TABS.has(tabFromUrl) ? tabFromUrl : 'details');
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
   );
@@ -179,9 +189,101 @@ export default function InvoiceProjectDetail() {
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
 
+  const [documents, setDocuments] = useState([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [docsError, setDocsError] = useState(null);
+  const [selectedDocId, setSelectedDocId] = useState(null);
+
+  const sortedDocs = useMemo(() => {
+    const byType = {};
+    for (const doc of documents) {
+      const type = doc.document_type ?? doc.documentType ?? 'Document';
+      if (!byType[type]) byType[type] = [];
+      byType[type].push(doc);
+    }
+    for (const type of Object.keys(byType)) {
+      byType[type].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+    }
+    return Object.values(byType).flat();
+  }, [documents]);
+
+  const timelineEntries = useMemo(
+    () =>
+      buildProjectTimelineEntries({
+        currentProject,
+        documents,
+        authUserName: authUser?.username,
+        projectId,
+      }),
+    [documents, currentProject, authUser?.username, projectId]
+  );
+
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
   });
+
+  const syncTabToUrl = useCallback(
+    (tab) => {
+      const next = new URLSearchParams();
+      if (VALID_TABS.has(tab)) next.set('tab', tab);
+      setSearchParams(next, { replace: true });
+      setActiveTab(tab);
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (VALID_TABS.has(tabFromUrl)) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [tabFromUrl]);
+
+  const handleTabChange = useCallback(
+    (tab) => {
+      syncTabToUrl(tab);
+    },
+    [syncTabToUrl]
+  );
+
+  useEffect(() => {
+    if (!['documents', 'timeline'].includes(activeTab) || !projectId) return;
+    let cancelled = false;
+    setDocsLoading(true);
+    setDocsError(null);
+    (async () => {
+      try {
+        const token = await getValidAccessToken();
+        const baseUrl = getBackendBaseUrl();
+        const res = await fetch(
+          `${baseUrl}/api/v1/ar/projects/${projectId}/documents?include_history=true`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error ?? `Failed to load documents (${res.status})`);
+        }
+        const data = await res.json();
+        if (!cancelled) {
+          const docs = Array.isArray(data) ? data : (data.documents ?? data.data ?? []);
+          setDocuments(docs);
+          // Pre-select: first is_current doc, or highest version of first type
+          const firstCurrent =
+            docs.find((d) => d.is_current ?? d.isCurrent) ??
+            [...docs].sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+          setSelectedDocId((prev) => prev ?? firstCurrent?.id ?? null);
+        }
+      } catch (err) {
+        if (!cancelled) setDocsError(err.message);
+      } finally {
+        if (!cancelled) setDocsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, projectId]);
 
   useEffect(() => {
     const id = String(projectId ?? '').trim();
@@ -309,10 +411,11 @@ export default function InvoiceProjectDetail() {
 
   if (isLoading) {
     return (
-      <section className="space-y-4 px-4 py-6 lg:px-8">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
+      <section className="flex min-h-[50vh] items-center justify-center px-4 py-6 lg:px-8">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-sm text-muted-foreground">Loading project details...</p>
+        </div>
       </section>
     );
   }
@@ -345,47 +448,223 @@ export default function InvoiceProjectDetail() {
           <h1 className="text-2xl font-semibold tracking-tight">
             {project?.name || 'Project Details'}
           </h1>
-          <p className="text-sm text-muted-foreground">Read-only project details.</p>
+          <p className="text-sm text-muted-foreground">
+            Project details and documents. Upload contracts to compare extracted data with this
+            record.
+          </p>
         </div>
         {userIsArAdmin && project?.id ? (
-          <Button variant="outline" onClick={openEditDialog}>
-            <Edit className="mr-2 h-4 w-4" />
-            Edit Project
-          </Button>
+          <div className="flex gap-2">
+            <Button asChild>
+              <Link to={`/invoice-projects/${project.id}/upload`}>
+                <Upload className="mr-2 h-4 w-4" />
+                Upload document
+              </Link>
+            </Button>
+            <Button variant="outline" onClick={openEditDialog}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          </div>
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-2">
-        <DetailField label="Project Name" value={project?.name} />
-        <DetailField label="Project Code" value={project?.project_code} />
-        <div>
-          <p className="text-sm text-muted-foreground">Customer</p>
-          {customer?.id ? (
-            <Link
-              className="font-medium text-primary hover:underline"
-              to={`/invoice-customers/${customer.id}`}
-            >
-              {customer.name}
-            </Link>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="details">Project details</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
+          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="details" className="mt-4">
+          <div className="grid grid-cols-1 gap-4 rounded-lg border p-4 md:grid-cols-2">
+            <DetailField label="Project Name" value={project?.name} />
+            <DetailField label="Project Code" value={project?.project_code} />
+            <div>
+              <p className="text-sm text-muted-foreground">Customer</p>
+              {customer?.id ? (
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  to={`/invoice-customers/${customer.id}`}
+                >
+                  {customer.name}
+                </Link>
+              ) : (
+                <p className="font-medium">{project?.customer?.name || '-'}</p>
+              )}
+            </div>
+            <DetailField
+              label="Billing Type"
+              value={
+                project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'
+              }
+            />
+            <DetailField label="Status" value={project?.status} />
+            <DetailField label="Credit Period (Days)" value={project?.credit_period_days} />
+            <DetailField
+              label="GST"
+              value={project?.gst_applicable ? `Yes (${project?.gst_percentage || 0}%)` : 'No'}
+            />
+            <DetailField label="Priority" value={project?.priority} />
+            <DetailField label="Start Date" value={project?.start_date} />
+            <DetailField label="End Date" value={project?.end_date} />
+            <DetailField label="Project Manager" value={project?.project_manager} />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="documents" className="mt-4">
+          {docsLoading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-sm">Loading documents…</span>
+            </div>
+          ) : docsError ? (
+            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
+          ) : documents.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+              <FileText className="h-8 w-8" />
+              <p className="text-sm">No documents yet.</p>
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/invoice-projects/${projectId}/upload`}>Upload documents</Link>
+              </Button>
+            </div>
           ) : (
-            <p className="font-medium">{project?.customer?.name || '-'}</p>
+            <div className="grid h-[calc(100svh-20rem)] grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+              {/* Document list */}
+              <div className="flex flex-col gap-1 rounded-lg border border-border p-2 overflow-y-auto h-full min-h-0">
+                {sortedDocs.map((doc) => {
+                  const isSelected = doc.id === selectedDocId;
+                  const docType = doc.document_type ?? doc.documentType ?? 'Document';
+                  const fileName = doc.file_name ?? doc.fileName ?? '';
+                  const fileSize = doc.file_size ?? doc.fileSize;
+                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+                  const isCurrent = doc.is_current ?? doc.isCurrent ?? false;
+                  const createdAt = doc.created_at ?? doc.createdAt;
+                  const statusColors = {
+                    completed:
+                      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+                    extracting: 'bg-blue-100 text-blue-700',
+                    processing: 'bg-blue-100 text-blue-700',
+                    pending: 'bg-yellow-100 text-yellow-700',
+                    failed: 'bg-red-100 text-red-700',
+                  };
+                  const fmtBytes = (b) => {
+                    if (!b) return '';
+                    if (b < 1024) return `${b} B`;
+                    if (b < 1048576) return `${Math.round(b / 1024)} KB`;
+                    return `${(b / 1048576).toFixed(1)} MB`;
+                  };
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => setSelectedDocId(doc.id)}
+                      className={`w-full text-left rounded-md px-3 py-2.5 transition-colors ${
+                        isSelected
+                          ? 'bg-primary/10 border border-primary/30'
+                          : 'hover:bg-muted/50 border border-transparent'
+                      }`}
+                    >
+                      {/* Type + version + current badge + status */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-foreground shrink-0">
+                            {docType}
+                          </span>
+                          {doc.version != null && (
+                            <span className="text-[10px] font-mono bg-muted px-1 rounded text-muted-foreground shrink-0">
+                              v{doc.version}
+                            </span>
+                          )}
+                          {isCurrent && (
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-primary/10 text-primary font-medium shrink-0 leading-none">
+                              current
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
+                            statusColors[status] ?? statusColors.pending
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      </div>
+                      {/* Filename */}
+                      <p className="text-[11px] text-muted-foreground truncate mt-1">{fileName}</p>
+                      {/* File size + date */}
+                      <div className="flex items-center gap-3 mt-0.5">
+                        {fileSize ? (
+                          <span className="text-[10px] text-muted-foreground">
+                            {fmtBytes(fileSize)}
+                          </span>
+                        ) : null}
+                        {createdAt ? (
+                          <span className="text-[10px] text-muted-foreground">
+                            {new Date(createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Document detail */}
+              <div className="overflow-y-auto h-full min-h-0">
+                {(() => {
+                  const doc = documents.find((d) => d.id === selectedDocId);
+                  if (!doc)
+                    return (
+                      <div className="py-8 text-center text-sm text-muted-foreground">
+                        Select a document to view details.
+                      </div>
+                    );
+                  const status = doc.extraction_status ?? doc.extractionStatus ?? 'pending';
+                  const isLoading = ['pending', 'extracting', 'processing'].includes(status);
+                  const fileInfo = {
+                    id: doc.id,
+                    projectId,
+                    documentType: doc.document_type ?? doc.documentType,
+                    fileName: doc.file_name ?? doc.fileName,
+                    fileSize: doc.file_size ?? doc.fileSize,
+                    mimeType: doc.mime_type ?? doc.mimeType,
+                    version: doc.version,
+                    azironCollectionId: doc.aziron_collection_id ?? doc.azironCollectionId,
+                    azironFileMetadataId: doc.aziron_file_metadata_id ?? doc.azironFileMetadataId,
+                    extractionStatus: status,
+                    createdAt: doc.created_at ?? doc.createdAt,
+                  };
+                  return (
+                    <DynamicMetadataViewer
+                      fileInfo={fileInfo}
+                      metadata={doc.extracted_metadata ?? doc.extractedMetadata ?? {}}
+                      loading={isLoading}
+                    />
+                  );
+                })()}
+              </div>
+            </div>
           )}
-        </div>
-        <DetailField
-          label="Billing Type"
-          value={project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
-        />
-        <DetailField label="Status" value={project?.status} />
-        <DetailField label="Credit Period (Days)" value={project?.credit_period_days} />
-        <DetailField
-          label="GST"
-          value={project?.gst_applicable ? `Yes (${project?.gst_percentage || 0}%)` : 'No'}
-        />
-        <DetailField label="Priority" value={project?.priority} />
-        <DetailField label="Start Date" value={project?.start_date} />
-        <DetailField label="End Date" value={project?.end_date} />
-        <DetailField label="Project Manager" value={project?.project_manager} />
-      </div>
+        </TabsContent>
+
+        <TabsContent value="timeline" className="mt-4">
+          {docsLoading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-sm">Loading timeline…</span>
+            </div>
+          ) : docsError ? (
+            <div className="py-8 text-center text-sm text-destructive">{docsError}</div>
+          ) : (
+            <ProjectTimeline projectId={String(projectId)} entries={timelineEntries} />
+          )}
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">

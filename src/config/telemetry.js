@@ -42,6 +42,10 @@ const getTraceExportUrl = (otelUrl) => {
 };
 
 export const setupTelemetry = async () => {
+  if (!import.meta.env.PROD) {
+    return;
+  }
+
   const otelBaseUrl = getNormalizedUrl(import.meta.env.VITE_OTEL_URL);
   const traceExportUrl = getTraceExportUrl(otelBaseUrl);
 

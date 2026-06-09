@@ -20,6 +20,7 @@ const fakeEditor = {
   registerCommand: () => () => {},
   registerUpdateListener: () => () => {},
   registerRootListener: () => () => {},
+  registerNodeTransform: () => () => {},
 };
 
 vi.mock('@lexical/react/LexicalComposer', () => ({
@@ -80,23 +81,35 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: ({ children }) => <>{children}</>,
 }));
 
-vi.mock('lexical', () => ({
-  $getRoot: () => fakeRoot,
-  $createTextNode: (text) => ({
-    text,
-    setTextContent: vi.fn(),
-    insertAfter: vi.fn(),
-    replace: vi.fn(),
-    getKey: () => 'node-1',
-    getTextContent: () => text,
-  }),
-  $getSelection: () => null,
-  KEY_ENTER_COMMAND: 'KEY_ENTER_COMMAND',
-  COMMAND_PRIORITY_HIGH: 1,
-  CLICK_COMMAND: 'CLICK_COMMAND',
-  $isRangeSelection: () => false,
-  $createParagraphNode: () => ({ append: vi.fn(), selectEnd: vi.fn(), getChildren: () => [] }),
-}));
+vi.mock('lexical', () => {
+  class TextNode {
+    constructor(text) {
+      this.__text = text;
+    }
+    getTextContent() {
+      return this.__text;
+    }
+    setTextContent(t) {
+      this.__text = t;
+    }
+    insertAfter() {}
+    replace() {}
+    getKey() {
+      return 'node-1';
+    }
+  }
+  return {
+    TextNode,
+    $getRoot: () => fakeRoot,
+    $createTextNode: (text) => new TextNode(text),
+    $getSelection: () => null,
+    KEY_ENTER_COMMAND: 'KEY_ENTER_COMMAND',
+    COMMAND_PRIORITY_HIGH: 1,
+    CLICK_COMMAND: 'CLICK_COMMAND',
+    $isRangeSelection: () => false,
+    $createParagraphNode: () => ({ append: vi.fn(), selectEnd: vi.fn(), getChildren: () => [] }),
+  };
+});
 
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onVaultCreated }) => (
@@ -147,6 +160,7 @@ describe('CustomMentionsEditor', () => {
         disabled
         placeholder="Disabled"
         mentionData={[]}
+        testId="content-editable"
       />
     );
 

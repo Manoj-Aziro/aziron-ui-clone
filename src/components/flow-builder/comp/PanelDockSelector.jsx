@@ -48,7 +48,7 @@ export default function PanelDockSelector() {
 
   return (
     <div className="flex items-center justify-between border-t border-border px-3 py-2">
-      <span className="select-none text-[10px] font-medium uppercase tracking-wide text-slate-400">
+      <span className="select-none text-xs font-bold uppercase tracking-wide text-muted-foreground">
         Panel position
       </span>
 

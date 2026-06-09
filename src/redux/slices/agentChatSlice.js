@@ -258,6 +258,9 @@ const agentChatSlice = createSlice({
         });
       }
 
+      // Async IDB cleanup — fire-and-forget, non-fatal
+      import('@/lib/agentUploadStorage').then((m) => m.clearAgentUploads(agentId));
+
       agentState.uploadedFiles = [];
       agentState.fileUploadError = null;
     },
@@ -270,12 +273,44 @@ const agentChatSlice = createSlice({
         fileRegistry.remove(fileToRemove.fileRefId);
       }
 
+      // Async IDB cleanup — fire-and-forget, non-fatal
+      import('@/lib/agentUploadStorage').then((m) => m.removeAgentUpload(fileId));
+
       agentState.uploadedFiles = agentState.uploadedFiles.filter((f) => f.id !== fileId);
     },
     setFileUploadError(state, action) {
       const { agentId, error } = action.payload;
       const agentState = ensureAgentChatState(state, agentId);
       agentState.fileUploadError = error;
+    },
+    /**
+     * Restore persisted file entries from IndexedDB after a page refresh.
+     * Blobs cannot be serialised into Redux state so we omit them here —
+     * the fileRegistry is re-seeded by the caller before dispatching this.
+     *
+     * @param {{ agentId: string, files: Array }} action.payload
+     */
+    rehydrateAgentUploads(state, action) {
+      const { agentId, files } = action.payload;
+      if (!Array.isArray(files) || !files.length) return;
+      const agentState = ensureAgentChatState(state, agentId);
+      // Avoid double-hydration: skip files whose IDs are already present
+      const existingIds = new Set(agentState.uploadedFiles.map((f) => f.id));
+      const newEntries = files
+        .filter((f) => !existingIds.has(f.fileId))
+        .map((f) => ({
+          id: f.fileId,
+          name: f.name,
+          size: f.size,
+          type: f.type,
+          status: f.status,
+          progress: f.progress ?? 100,
+          fileMetadataId: f.fileMetadataId ?? null,
+          error: f.error ?? null,
+          preview: f.preview ?? null,
+          fileRefId: f.fileRefId ?? null, // caller sets this if it re-registered the blob
+        }));
+      agentState.uploadedFiles = [...agentState.uploadedFiles, ...newEntries];
     },
     setAgentConversationHistory(state, action) {
       const { agentId, messages = [], conversationId = null } = action.payload ?? {};
@@ -473,7 +508,7 @@ const agentChatSlice = createSlice({
         agentState.fileUploadError = null;
 
         const fileEntries = files.map((file, index) => {
-          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileId = `${action.meta.requestId}-${index}-${file.name}`;
           const fileRefId = fileRegistry.register(file, fileId);
           return {
             id: fileId,
@@ -493,14 +528,15 @@ const agentChatSlice = createSlice({
       .addCase(uploadAgentFiles.fulfilled, (state, action) => {
         if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId, files } = action.payload;
+        const requestId = action.meta.requestId;
         const agentState = ensureAgentChatState(state, agentId);
 
         files.forEach((uploadedFile) => {
           const index = agentState.uploadedFiles.findIndex(
             (f) =>
-              f.name === uploadedFile.name &&
-              f.size === uploadedFile.size &&
-              f.status === 'uploading'
+              f.id.startsWith(requestId + '-') &&
+              f.status === 'uploading' &&
+              f.name === uploadedFile.name
           );
           if (index !== -1) {
             agentState.uploadedFiles[index] = {
@@ -568,6 +604,7 @@ export const {
   clearUploadedFiles,
   removeUploadedFile,
   setFileUploadError,
+  rehydrateAgentUploads,
   setAgentConversationHistory,
   resetChat,
   stopMessage,

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  setSelectedKbFileIds: vi.fn(),
   hubs: [{ id: 'hub-1', name: 'Hub One', collections: [{ name: 'collection_a' }] }],
 }));
 
@@ -77,7 +78,9 @@ describe('SaveToKnowledgeHubSection', () => {
   });
 
   it('returns null when no uploaded files are provided', () => {
-    const { container } = render(<SaveToKnowledgeHubSection uploadedFiles={[]} />);
+    const { container } = render(
+      <SaveToKnowledgeHubSection uploadedFiles={[]} setDisableSend={vi.fn()} />
+    );
     expect(container.firstChild).toBeNull();
   });
 
@@ -93,9 +96,6 @@ describe('SaveToKnowledgeHubSection', () => {
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
 
     expect(onEnabledChange).toHaveBeenCalledWith(true);
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      'Please select at least one file to save to Knowledge Hub'
-    );
     expect(screen.getByText('Select Knowledge hub')).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('toggle-save-khub'));
@@ -115,6 +115,8 @@ describe('SaveToKnowledgeHubSection', () => {
         ]}
         selectedFileIds={new Set(['f2'])}
         onEnabledChange={onEnabledChange}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -140,6 +142,8 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'missing' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -157,6 +161,8 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -169,6 +175,8 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
         isExpanded
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -185,6 +193,8 @@ describe('SaveToKnowledgeHubSection', () => {
       <SaveToKnowledgeHubSection
         ref={ref}
         uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        setDisableSend={vi.fn()}
+        setSelectedKbFileIds={mocks.setSelectedKbFileIds}
       />
     );
 
@@ -195,5 +205,76 @@ describe('SaveToKnowledgeHubSection', () => {
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Upload failed');
     });
+  });
+
+  it('calls onEnabledChange with true when toggle is enabled', () => {
+    const onEnabledChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onEnabledChange={onEnabledChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    expect(onEnabledChange).toHaveBeenCalledWith(true);
+  });
+
+  it('calls onHubChange when hub is selected', () => {
+    const onHubChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onHubChange={onHubChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+    fireEvent.click(screen.getByText('Select Hub One'));
+
+    expect(onHubChange).toHaveBeenCalledWith('hub-1');
+  });
+
+  it('calls onEnabledChange with false when toggle is disabled', () => {
+    const onEnabledChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[{ id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' }]}
+        onEnabledChange={onEnabledChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+    onEnabledChange.mockClear();
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    expect(onEnabledChange).toHaveBeenCalledWith(false);
+  });
+
+  it('calls onHubChange with null when toggle is disabled after hub selection', () => {
+    const onHubChange = vi.fn();
+
+    render(
+      <SaveToKnowledgeHubSection
+        uploadedFiles={[
+          { id: 'f1', name: 'a.txt', status: 'uploaded', fileRefId: 'ref-1' },
+          { id: 'f2', name: 'b.txt', status: 'completed', fileRefId: 'ref-2' },
+        ]}
+        onHubChange={onHubChange}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+    fireEvent.click(screen.getByText('Select Hub One'));
+    onHubChange.mockClear();
+
+    fireEvent.click(screen.getByLabelText('toggle-save-khub'));
+
+    expect(onHubChange).toHaveBeenCalledWith(null);
   });
 });

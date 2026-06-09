@@ -56,9 +56,15 @@ const syncSelectedFlowNode = (previous, syncContext) => {
  * @param {object|null} params.flowExecution  - Redux flow execution slice for this flow
  * @param {Function} params.setNodes          - ReactFlow setNodes
  * @param {Function} params.setSelectedNode   - local state setter
+ * @param {string|null} params.chatInspectedNodeId - node opened from the chat timeline
  * @returns {{ isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode }}
  */
-export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
+export function useFlowNodeSync({
+  flowExecution,
+  setNodes,
+  setSelectedNode,
+  chatInspectedNodeId = null,
+}) {
   const [isExecuting, setIsExecuting] = useState(false);
   const [currentExecutingNode, setCurrentExecutingNode] = useState(null);
 
@@ -87,6 +93,7 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
             ...node.data,
             status: 'Idle',
             executionDetails: null,
+            chatHighlightedFromChat: false,
           },
         }))
       );
@@ -101,6 +108,7 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
             ...previous.data,
             status: 'Idle',
             executionDetails: null,
+            chatHighlightedFromChat: false,
           },
         };
       });
@@ -120,6 +128,7 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
           ...node.data,
           status: 'Idle',
           executionDetails: null,
+          chatHighlightedFromChat: false,
         },
       }))
     );
@@ -134,6 +143,7 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
           ...previous.data,
           status: 'Idle',
           executionDetails: null,
+          chatHighlightedFromChat: false,
         },
       };
     });
@@ -180,6 +190,30 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
     setNodes,
     setSelectedNode,
   ]);
+
+  useEffect(() => {
+    const inspectedNodeId = String(chatInspectedNodeId || '').trim();
+
+    setNodes((nds) => {
+      let hasChanges = false;
+      const nextNodes = nds.map((node) => {
+        const shouldHighlight = Boolean(inspectedNodeId) && String(node.id) === inspectedNodeId;
+        const currentlyHighlighted = Boolean(node.data?.chatHighlightedFromChat);
+
+        if (currentlyHighlighted === shouldHighlight) {
+          return node;
+        }
+
+        hasChanges = true;
+        return {
+          ...node,
+          data: { ...node.data, chatHighlightedFromChat: shouldHighlight },
+        };
+      });
+
+      return hasChanges ? nextNodes : nds;
+    });
+  }, [chatInspectedNodeId, setNodes]);
 
   // Sync isExecuting / currentExecutingNode from flow lifecycle events
   useEffect(() => {

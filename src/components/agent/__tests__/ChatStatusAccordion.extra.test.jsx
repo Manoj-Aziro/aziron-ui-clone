@@ -10,6 +10,10 @@ vi.mock('next-themes', () => ({
 }));
 
 vi.mock('@streamdown/code', () => ({ code: {} }));
+vi.mock('@/components/chat/renderers/streamdownConfig', () => ({
+  STREAMDOWN_COMPONENTS: { 'fence-renderer': () => null },
+  STREAMDOWN_REHYPE_PLUGINS: [() => {}],
+}));
 
 vi.mock('streamdown', () => ({
   Streamdown: ({ children, shikiTheme }) => (

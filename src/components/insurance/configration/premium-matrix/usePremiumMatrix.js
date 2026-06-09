@@ -14,7 +14,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/apiClient';
 import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
 
-const showToast = (message = 'Toast: action successful') => console.log(message);
+const showToast = () => console.log('Toast: action successful');
 const PREMIUM_MATRIX_QUERY_KEY = 'premiumMatrix';
 const { PREMIUM_GRID, AGE_GROUPS, SUM_INSURED } = CONFIG_ENDPOINTS;
 

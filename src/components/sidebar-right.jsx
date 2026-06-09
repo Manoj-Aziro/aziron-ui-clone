@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Activity, Hammer, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
+import { Activity, Hammer, ListChecks, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import {
   setSelectedNode as setSelectedNodeAction,
-  selectIsFlowHydrationLoading,
+  selectPanelDock,
 } from '@/redux/slices/flowBuilderSlice';
-import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
 import FlowOverview from './flow-builder/comp/FlowOverview';
+import PanelDockSelector from './flow-builder/comp/PanelDockSelector';
+import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
+import { FlowVariablesPanel } from './flow-builder/comp/FlowVariablesPanel';
+
+const noop = () => {};
 
 export function SidebarRight({
   isExpanded = false,
@@ -43,7 +46,6 @@ export function SidebarRight({
   // Consumed here so they are not forwarded to the DOM via ...props
   // eslint-disable-next-line no-unused-vars
   chatTabLabel,
-  // eslint-disable-next-line no-unused-vars
   flowContext,
   onSelectedNodeChange,
 
@@ -54,8 +56,8 @@ export function SidebarRight({
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
 
   const dispatch = useAppDispatch();
-  const isFlowHydrationLoading = useAppSelector(selectIsFlowHydrationLoading);
   const [internalTab, setInternalTab] = useState(activeTab ?? 'node');
+  const panelDock = useAppSelector(selectPanelDock);
 
   // Sync tab to 'node' when a node is selected
   useEffect(() => {
@@ -69,13 +71,25 @@ export function SidebarRight({
   }, [selectedNode]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
+  const flowVariables = Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [];
+  const hasFlowVariables = flowVariables.length > 0;
+  const lgBorderClass =
+    panelDock === 'left'
+      ? 'lg:border-r'
+      : panelDock === 'top'
+        ? 'lg:border-b'
+        : panelDock === 'bottom'
+          ? 'lg:border-t'
+          : 'lg:border-l';
 
   return (
     <Sidebar
       collapsible="none"
       className={cn(
-        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg transition-colors duration-200 ease-out motion-reduce:transition-none lg:relative lg:top-0 lg:z-auto lg:border-l lg:shadow-none',
-        isExpanded ? 'bg-background' : 'lg:bg-sidebar',
+        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg transition-colors duration-200 ease-out motion-reduce:transition-none lg:top-0 lg:z-auto lg:shadow-none',
+        lgBorderClass,
+        isExpanded ? 'bg-background' : 'lg:bg-card',
+        panelDock === 'top' ? 'lg:static' : 'lg:relative',
         className
       )}
       {...props}
@@ -137,86 +151,114 @@ export function SidebarRight({
 
       {/* Content with tabs */}
       {!showHeader || showExecuteTab ? (
-        <Tabs
-          value={resolvedActiveTab}
-          onValueChange={(val) => {
-            setInternalTab(val);
-            onActiveTabChange?.(val);
-          }}
-          className="flex h-full flex-col overflow-hidden"
-        >
-          {/* Tabs header */}
-          <div className="flex-shrink-0 pt-1 z-[1]">
-            <TabsList variant="line" className="w-full">
-              {/* Node / Overview */}
-              <TabsTrigger
-                value="node"
-                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-              >
-                {selectedNode ? (
-                  <>
-                    <Hammer size={16} />
-                    <span className="ml-2">Configuration</span>
-                  </>
-                ) : (
-                  <>
-                    <Activity size={16} />
-                    <span className="ml-2">Overview</span>
-                  </>
-                )}
-              </TabsTrigger>
-
-              {/* Chat */}
-              <TabsTrigger
-                value="chat"
-                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-              >
-                <Sparkles size={16} />
-                <span className="ml-2">Chat</span>
-              </TabsTrigger>
-
-              {/* Execute */}
-              {showExecuteTab && (
+        <div className="flex h-full flex-col">
+          <Tabs
+            value={resolvedActiveTab}
+            onValueChange={(val) => {
+              setInternalTab(val);
+              onActiveTabChange?.(val);
+            }}
+            className="flex-1 flex flex-col overflow-hidden"
+          >
+            {/* Tabs header */}
+            <div className="flex-shrink-0 pt-1 z-[1]">
+              <TabsList variant="line" className="w-full">
+                {/* Node / Overview */}
                 <TabsTrigger
-                  value="execute"
-                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  value="node"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
                 >
-                  <Activity size={16} />
-                  <span className="ml-2">{executeTabLabel}</span>
+                  {selectedNode ? (
+                    <>
+                      <Hammer size={16} />
+                      <span className="ml-2">Configuration</span>
+                    </>
+                  ) : (
+                    <>
+                      <Activity size={16} />
+                      <span className="ml-2">Overview</span>
+                    </>
+                  )}
                 </TabsTrigger>
-              )}
-            </TabsList>
-          </div>
 
-          {/* Tab content */}
-          <div className="flex-1 overflow-auto">
-            {isFlowHydrationLoading && resolvedActiveTab === 'node' ? (
-              <div className="space-y-4 p-4">
-                <Skeleton className="h-8 w-3/4 bg-secondary" />
-                <Skeleton className="h-20 w-full bg-secondary" />
-                <Skeleton className="h-6 w-1/2 bg-secondary" />
-                <Skeleton className="h-32 w-full bg-secondary" />
-                <Skeleton className="h-6 w-2/3 bg-secondary" />
-              </div>
-            ) : resolvedActiveTab === 'node' ? (
-              selectedNode ? (
-                <FlowNodeDetailsSidebar
-                  selectedNode={selectedNode}
-                  currentExecutingNode={currentExecutingNode}
-                  onClose={() => {
-                    dispatch(setSelectedNodeAction(null));
-                    onSelectedNodeChange?.(null);
-                  }}
-                  onUpdateNode={handleUpdateNode}
+                {/* Values */}
+                {hasFlowVariables && (
+                  <TabsTrigger
+                    value="values"
+                    className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  >
+                    <ListChecks size={16} />
+                    <span className="ml-2">Values</span>
+                  </TabsTrigger>
+                )}
+
+                {/* Chat */}
+                <TabsTrigger
+                  value="chat"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                >
+                  <Sparkles size={16} />
+                  <span className="ml-2">Chat</span>
+                </TabsTrigger>
+
+                {/* Execute */}
+                {showExecuteTab && (
+                  <TabsTrigger
+                    value="execute"
+                    className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  >
+                    <Activity size={16} />
+                    <span className="ml-2">{executeTabLabel}</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </div>
+
+            {/* Tab content */}
+            <div className="flex-1 overflow-auto relative">
+              {/* Node / Values panels — conditionally rendered (no persistence needed) */}
+              {resolvedActiveTab === 'node' ? (
+                selectedNode ? (
+                  <div className="min-h-full">
+                    <FlowNodeDetailsSidebar
+                      selectedNode={selectedNode}
+                      currentExecutingNode={currentExecutingNode}
+                      onClose={() => {
+                        dispatch(setSelectedNodeAction(null));
+                        onSelectedNodeChange?.(null);
+                      }}
+                      onUpdateNode={handleUpdateNode}
+                    />
+                  </div>
+                ) : (
+                  <FlowOverview />
+                )
+              ) : resolvedActiveTab === 'values' && hasFlowVariables ? (
+                <FlowVariablesPanel
+                  variables={flowVariables}
+                  onVariablesChange={flowContext?.onUpdateFlowVariables || noop}
+                  onSubmitVariables={flowContext?.onSubmitFlowVariables || null}
                 />
-              ) : (
-                <FlowOverview />
-              )
-            ) : (
-              children
-            )}
+              ) : null}
+              {/* Chat content — always mounted to preserve scroll/state */}
+              <div
+                className="h-full"
+                style={{
+                  display:
+                    resolvedActiveTab !== 'node' &&
+                    !(resolvedActiveTab === 'values' && hasFlowVariables)
+                      ? 'block'
+                      : 'none',
+                }}
+              >
+                {children}
+              </div>
+            </div>
+          </Tabs>
+          <div className="flex-shrink-0">
+            <PanelDockSelector />
           </div>
-        </Tabs>
+        </div>
       ) : (
         <div className="flex-1 overflow-auto">{children}</div>
       )}

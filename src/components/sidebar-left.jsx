@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,6 +14,12 @@ import {
   Vault,
   Bot,
   BookText,
+  User,
+  Store,
+  Shield,
+  RadioTower,
+  LayoutDashboard,
+  Database,
 } from 'lucide-react';
 
 import {
@@ -40,7 +46,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
 
@@ -50,6 +55,8 @@ import {
   isAdminUser,
   isFinanceUser,
   isStakeholdersUser,
+  isInterviewAdminUser,
+  isPulseUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -57,6 +64,7 @@ import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
+import apiClient from '@/lib/apiClient';
 
 const DEFAULT_DATA = {
   teams: [
@@ -93,6 +101,12 @@ const DEFAULT_DATA = {
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
         },
+        {
+          title: 'Marketplace',
+          url: '/marketplace',
+          icon: Store,
+          description: 'Discover, search, and fork public agents and flows.',
+        },
       ],
     },
     {
@@ -104,6 +118,20 @@ const DEFAULT_DATA = {
           icon: Code2,
           description: 'Launch your development environment with VS Code',
           featureKey: 'workspace',
+        },
+        {
+          title: 'Pulse',
+          url: '/pulse',
+          icon: RadioTower,
+          description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+          pulseOnly: true,
+        },
+        {
+          title: 'Canvas',
+          url: '/canvas',
+          icon: LayoutDashboard,
+          description: 'Build dashboards from a prompt — live preview and publish.',
+          canvasOnly: true,
         },
         {
           title: 'Knowledge Hub',
@@ -188,6 +216,17 @@ const DEFAULT_DATA = {
         },
       ],
     },
+    {
+      label: 'ADMIN',
+      items: [
+        {
+          title: 'Insurance',
+          url: '/insurance/overview',
+          icon: Shield,
+          description: 'Manage insurance enrollment and financial insights.',
+        },
+      ],
+    },
   ],
   navSecondary: [
     {
@@ -210,6 +249,7 @@ const DEFAULT_DATA = {
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [registeredApps, setRegisteredApps] = useState([]);
   const authUser = useAuthUser();
   const fallbackUser = data?.user ?? DEFAULT_DATA.user;
   const user = authUser ?? fallbackUser;
@@ -219,7 +259,36 @@ export function SidebarLeft({ data, ...props }) {
   const isFinance = isFinanceUser(user);
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
+  const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
+  const pulseApp = registeredApps.find(
+    (app) =>
+      app?.status === 'active' &&
+      (app?.slug === 'pulse-service' ||
+        app?.slug === 'aziron-pulse' ||
+        app?.route_prefix === '/pulse')
+  );
+  const canAccessPulse =
+    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+
+  useEffect(() => {
+    let mounted = true;
+
+    apiClient
+      .get('/api/v1/apps')
+      .then((response) => {
+        if (!mounted) return;
+        setRegisteredApps(Array.isArray(response.data?.data) ? response.data.data : []);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setRegisteredApps([]);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Disable features only in production; enable all in other modes
   const disabledFeatures = isProd ? DISABLE_FEATURES : [];
@@ -271,6 +340,15 @@ export function SidebarLeft({ data, ...props }) {
               'Create and manage your flows, run history and run issues'
             ),
           },
+          {
+            title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
+            url: '/marketplace',
+            icon: Store,
+            description: t(
+              'navigation:sidebar.items.marketplace.description',
+              'Discover, search, and fork public agents and flows.'
+            ),
+          },
         ],
       },
       {
@@ -287,27 +365,59 @@ export function SidebarLeft({ data, ...props }) {
             featureKey: 'workspace',
           },
           {
+            title: t('navigation:sidebar.items.notebooks.label', 'Notebooks'),
+            url: '/notebooks',
+            icon: BookText,
+            description: t(
+              'navigation:sidebar.items.notebooks.description',
+              'Author and run ML notebooks with marimo'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.models.label', 'Model Registry'),
+            url: '/models',
+            icon: Database,
+            description: t(
+              'navigation:sidebar.items.models.description',
+              'View and promote registered ML models'
+            ),
+          },
+          {
             title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),
             url: '/knowledge-hub',
             icon: StorageIcon,
           },
-          {
-            title: t('navigation:sidebar.items.logs.label', 'Logs'),
-            url: '/logs',
-            icon: TextFileIcon,
-            featureKey: 'logs',
-          },
+          // {
+          //   title: t('navigation:sidebar.items.logs.label', 'Logs'),
+          //   url: '/logs',
+          //   icon: TextFileIcon,
+          //   featureKey: 'logs',
+          // },
           {
             title: t('navigation:sidebar.items.vaults.label', 'Vaults'),
             url: '/vaults',
             icon: Vault,
           },
           {
-            title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
-            url: '/connectors',
-            icon: ConnectorsIcon,
-            featureKey: 'connectors',
+            title: 'Pulse',
+            url: '/pulse',
+            icon: RadioTower,
+            description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+            pulseOnly: true,
           },
+          {
+            title: 'Canvas',
+            url: '/canvas',
+            icon: LayoutDashboard,
+            description: 'Build dashboards from a prompt — live preview and publish.',
+            canvasOnly: true,
+          },
+          // {
+          //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
+          //   url: '/connectors',
+          //   icon: ConnectorsIcon,
+          //   featureKey: 'connectors',
+          // },
         ],
       },
       {
@@ -374,6 +484,56 @@ export function SidebarLeft({ data, ...props }) {
         ],
       },
       {
+        label: 'TALENT ACQUISITION',
+        interviewAccessOnly: true,
+        items: [
+          {
+            title: 'Talent Assurance',
+            url: '/interview/dashboard',
+            icon: BookText,
+            description: 'Validate CV claims against JDs with interview evidence and scorecards',
+            interviewAccessOnly: true,
+            items: [
+              {
+                title: 'Dashboard',
+                url: '/interview/dashboard',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Requisitions',
+                url: '/interview/requisitions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Candidates',
+                url: '/interview/candidates',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Applications',
+                url: '/interview/applications',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Sessions',
+                url: '/interview/sessions',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Scorecards',
+                url: '/interview/scorecards',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Settings',
+                url: '/interview/settings',
+                interviewAccessOnly: true,
+              },
+            ],
+          },
+        ],
+      },
+      {
         label: t('navigation:sidebar.groups.support', 'SUPPORT'),
         items: [
           {
@@ -384,6 +544,20 @@ export function SidebarLeft({ data, ...props }) {
           },
         ],
       },
+      // {
+      //   label: t('navigation:sidebar.groups.admin', 'ADMIN'),
+      //   items: [
+      //     {
+      //       title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
+      //       url: '/insurance/overview',
+      //       icon: Shield,
+      //       description: t(
+      //         'navigation:sidebar.items.insurance.description',
+      //         'Manage insurance enrollment and financial insights.'
+      //       ),
+      //     },
+      //   ],
+      // },
     ],
     navSecondary: [
       {
@@ -434,6 +608,16 @@ export function SidebarLeft({ data, ...props }) {
     navigate('/login', { replace: true });
   };
 
+  const handleOpenProfile = () => {
+    navigate('/profile');
+    // Close sidebar on both mobile (sheet) and desktop
+    // if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+    //   sidebar.setOpenMobile(false);
+    // } else if (sidebar?.setOpen) {
+    //   sidebar.setOpen(false);
+    // }
+  };
+
   const handleOpenSettings = () => {
     navigate('/settings');
 
@@ -450,6 +634,9 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.adminOnly) return isAdmin;
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
+    if (entry.interviewAccessOnly) return canAccessInterviewManagement;
+    if (entry.pulseOnly) return canAccessPulse;
+    if (entry.canvasOnly) return canAccessPulse;
     return true;
   };
 
@@ -512,6 +699,10 @@ export function SidebarLeft({ data, ...props }) {
                     'z-50'
                   )}
                 >
+                  <DropdownMenuItem onSelect={handleOpenProfile}>
+                    <User className="h-4 w-4" />
+                    <span>{t('navigation:header.profile', 'My Profile')}</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />
                     <span>{t('navigation:header.settings', 'Settings')}</span>
@@ -526,7 +717,7 @@ export function SidebarLeft({ data, ...props }) {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
-        <SidebarRail />
+        {/* <SidebarRail /> */}
       </Sidebar>
       <ConfirmDialog
         open={showLogoutConfirm}

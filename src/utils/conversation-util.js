@@ -263,8 +263,19 @@ export function normalizeConversationMessages(conversationData) {
             return null;
           }
 
+          // Strip backend control markers injected by the agent runtime
+          const cleanText = text
+            .replace(/<FINAL_RESPONSE>STOP_TOOL_CALLS<\/FINAL_RESPONSE>/g, '')
+            .trimEnd();
+
+          if (!cleanText) {
+            return null;
+          }
+
           // Convert API format {{variable}} to display format /variable for user messages
-          const displayText = isUser ? text.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, '/$1') : text;
+          const displayText = isUser
+            ? cleanText.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, '/$1')
+            : cleanText;
 
           return {
             id:
@@ -343,8 +354,9 @@ export function getActiveConversationLabel(conversationId, conversationHistory) 
 export function processConversationHistory(conversations, agentId, userId = null, limit = 3) {
   return conversations
     .filter((conversation) => {
-      const matchesAgent = conversation?.agent_id === agentId;
-      const matchesUser = userId ? conversation?.user_id === userId : true;
+      // Normalize to string to safely handle API type mismatches (string vs number IDs)
+      const matchesAgent = String(conversation?.agent_id) === String(agentId);
+      const matchesUser = userId ? String(conversation?.user_id) === String(userId) : true;
       return matchesAgent && matchesUser;
     })
     .sort((a, b) => {

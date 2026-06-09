@@ -79,6 +79,11 @@ export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
 
 export const buildGenerateFlowDynamicUrl = () => joinBackendUrl(FLOW_GENERATION_ENDPOINT);
 
+export const resolveFlowEventType = (event = {}) => {
+  const payload = event?.event && typeof event.event === 'object' ? event.event : {};
+  return String(payload.event_type || payload.type || event.event_type || event.type || '').trim();
+};
+
 export const buildAwaitingApprovalState = ({
   parsedEvent,
   executionId,

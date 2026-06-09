@@ -234,6 +234,8 @@ export function MessageActionBar({
                     size="icon"
                     className="h-6 w-6 hover:bg-accent"
                     onClick={handleCopy}
+                    aria-label="Copy message"
+                    data-testid="message-action-copy"
                   >
                     {isCopied ? (
                       <Check className="h-3 w-3 text-green-500" />
@@ -256,6 +258,8 @@ export function MessageActionBar({
                       size="icon"
                       className="h-6 w-6 hover:bg-accent"
                       onClick={handleEdit}
+                      aria-label="Edit message"
+                      data-testid="message-action-edit"
                     >
                       <Edit className="h-3 w-3" />
                     </Button>
@@ -328,6 +332,8 @@ export function MessageActionBar({
                       size="icon"
                       className="h-6 w-6 hover:bg-accent"
                       onClick={handleRetry}
+                      aria-label="Retry message"
+                      data-testid="message-action-retry"
                     >
                       <RefreshCw className="h-3 w-3" />
                     </Button>

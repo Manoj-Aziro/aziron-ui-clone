@@ -1,64 +1,66 @@
 import { Download, GitFork, Settings2, Share2, Trash2 } from 'lucide-react';
+import { PopoverContent } from '@/components/ui/popover';
 
 export function MoreOptionsMenu({
-  open,
-  position,
+  canFork,
   onFork,
   onExport,
   onShare,
   onSettings,
   onDelete,
+  canDelete = true,
 }) {
-  if (!open) return null;
-
   return (
-    <div
-      data-menu="true"
-      className="fixed z-[9999] w-[200px] overflow-hidden rounded-[10px] border border-border bg-card shadow-xl dark:border-border dark:bg-[#111827]"
-      style={{
-        top: position.top,
-        left: position.left,
-        boxShadow: '0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)',
-      }}
+    <PopoverContent
+      align="end"
+      sideOffset={4}
+      className="w-[200px] overflow-hidden rounded-[10px] p-0"
     >
+      {canFork && (
+        <button
+          type="button"
+          onClick={onFork}
+          className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
+        >
+          <GitFork size={14} className="text-muted-foreground" /> Fork
+        </button>
+      )}
       <button
-        onClick={onFork}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
-      >
-        <GitFork size={14} className="text-muted-foreground dark:text-muted-foreground" /> Fork
-      </button>
-      <button
+        type="button"
         onClick={onExport}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
+        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
       >
-        <Download size={14} className="text-muted-foreground dark:text-muted-foreground" />
-        Export as JSON
+        <Download size={14} className="text-muted-foreground" /> Export as JSON
       </button>
 
-      <div className="h-px bg-muted dark:bg-[#334155]" />
+      <div className="h-px bg-muted" />
 
       <button
+        type="button"
         onClick={onShare}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
+        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
       >
-        <Share2 size={14} className="text-muted-foreground dark:text-muted-foreground" /> Share
+        <Share2 size={14} className="text-muted-foreground" /> Share
       </button>
 
-      <div className="h-px bg-muted dark:bg-[#334155]" />
+      <div className="h-px bg-muted" />
 
       <button
+        type="button"
         onClick={onSettings}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
+        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
       >
-        <Settings2 size={14} className="text-muted-foreground dark:text-muted-foreground" />
-        Settings
+        <Settings2 size={14} className="text-muted-foreground" /> Settings
       </button>
-      <button
-        onClick={onDelete}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-[#ef4444] transition-colors hover:bg-[#fef2f2]"
-      >
-        <Trash2 size={14} /> Delete
-      </button>
-    </div>
+      {canDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+        >
+          <Trash2 size={14} /> Delete
+        </button>
+      )}
+    </PopoverContent>
   );
 }

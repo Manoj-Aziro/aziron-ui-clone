@@ -1,44 +1,84 @@
+﻿import { useCallback } from 'react';
+import { useDispatch } from 'react-redux';
+
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
 import { Card } from '@/components/ui/card';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { useAppSelector } from '@/hooks/useRedux';
 import {
-  selectSelectedNode,
   selectBuilderSidebarTab,
   selectPanelDock,
+  setBuilderSidebarTab,
 } from '@/redux/slices/flowBuilderSlice';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
-import PanelDockSelector from './PanelDockSelector';
+import { useAgentSidebar } from '@/components/app-layout';
 import StickToBottom from '@/components/stick-to-bottom';
+import { useFlowBuilderHeaderActions } from '@/components/flow-builder/hooks';
 
 /**
- * FlowsBuilderView — smart layout.
+ * FlowsBuilderView — zero-prop smart layout.
  *
- * Serializable state (selectedNode, builderSidebarTab) comes from Redux.
- * Callback-heavy state (flowContext, onSubmit…) comes from FlowBuilderContext.
- * The parent only passes truly page-unique props.
+ * All state and page identity are read from FlowBuilderContext
+ * (provided by FlowModeProvider).
+ * No props needed — everything flows through context.
  */
-export function FlowsBuilderView({
-  flowBuilderKey,
-  flowId,
-  initialFlowData,
-  isBuilderChatSidebarOpen,
-  selectedAgent,
-  isCreatePage,
-  generatedFlowExecuteAgent,
-  hasActivatedExecuteTab,
-  onBuilderSidebarTabChange,
-}) {
-  const selectedNode = useAppSelector(selectSelectedNode);
+export function FlowsBuilderView() {
+  const dispatch = useDispatch();
+
   const builderSidebarTab = useAppSelector(selectBuilderSidebarTab);
   const panelDock = useAppSelector(selectPanelDock);
 
+  const { selectedAgent, isAgentSidebarOpen } = useAgentSidebar();
+
   const ctx = useFlowBuilderContext();
-  const flowContext = ctx?.flowContext ?? null;
+  const flowBuilderKey = ctx?.flowBuilderKey;
+  const flowId = ctx?.flowId ?? null;
+  const initialFlowData = ctx?.initialFlowData ?? null;
+  const isCreatePage = ctx?.isCreatePage ?? false;
   const onCloseSidebar = ctx?.onCloseSidebar;
-  const onGeneratedFlowExecute = ctx?.onGeneratedFlowExecute;
-  const onOpenAIChat = ctx?.onOpenAIChat;
+  const flowHeaderConfig = ctx?.flowHeaderConfig ?? null;
+  const generatedFlowExecuteAgent = ctx?.generatedFlowExecuteAgent ?? null;
+  const hasActivatedExecuteTab = ctx?.hasActivatedExecuteTab ?? false;
+
+  // Compute isBuilderChatSidebarOpen locally — logic differs between create and edit.
+  const isBuilderChatSidebarOpen = isCreatePage
+    ? Boolean(
+        isAgentSidebarOpen &&
+        selectedAgent &&
+        (selectedAgent.flowChatMode === 'create' ||
+          (selectedAgent?.isFlow &&
+            selectedAgent?.flowChatMode === 'execute' &&
+            flowId &&
+            String(selectedAgent.id) === String(flowId)))
+      )
+    : Boolean(
+        flowId &&
+        isAgentSidebarOpen &&
+        selectedAgent &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode !== 'create' &&
+        String(selectedAgent.id) === String(flowId)
+      );
+
+  const handleToggleBuilderSidebar = useCallback(() => {
+    if (isBuilderChatSidebarOpen) {
+      onCloseSidebar?.();
+      return;
+    }
+    flowHeaderConfig?.onExecuteFlow?.();
+  }, [isBuilderChatSidebarOpen, onCloseSidebar, flowHeaderConfig]);
+
+  useFlowBuilderHeaderActions({
+    isBuilderView: true,
+    flowHeaderConfig,
+    isBuilderChatSidebarOpen,
+    onToggleBuilderSidebar: handleToggleBuilderSidebar,
+  });
+
+  const handleBuilderSidebarTabChange = (tab) => {
+    dispatch(setBuilderSidebarTab(tab));
+  };
 
   return (
     <ResizableLayout panelDock={panelDock}>
@@ -50,37 +90,25 @@ export function FlowsBuilderView({
               flowId={flowId}
               initialFlowData={initialFlowData}
               isCreatePage={isCreatePage}
-              onOpenAIChat={onOpenAIChat}
-              onSubmit={ctx?.onSubmit}
-              onExecute={ctx?.onExecute}
-              onSelectedVersionChange={ctx?.onSelectedVersionChange}
-              onHeaderConfigChange={ctx?.onHeaderConfigChange}
-              onFlowContextChange={ctx?.onFlowContextChange}
             />
           </Card>
         </section>
       </ResizableLayout.LeftPanel>
 
-      {isBuilderChatSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="">
-          <StickToBottom className="flex h-[100cqh] flex-col">
+      {isBuilderChatSidebarOpen && selectedAgent && (
+        <ResizableLayout.RightPanel isSelectedAgent className="">
+          <StickToBottom data-testid="flow-chat-sidebar" className="flex h-[100%] flex-col">
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
               executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
               activeTab={builderSidebarTab}
-              onActiveTabChange={onBuilderSidebarTabChange}
+              onActiveTabChange={handleBuilderSidebarTabChange}
               enableExecuteTab={hasActivatedExecuteTab}
               onClose={onCloseSidebar}
               showExpandToggle={false}
               className="flex"
-              selectedNode={selectedNode}
-              currentExecutingNode={flowContext?.currentExecutingNode}
-              handleUpdateNode={flowContext?.onUpdateNode}
-              onGeneratedFlowExecute={onGeneratedFlowExecute}
-              flowContext={flowContext}
             />
-            <PanelDockSelector />
           </StickToBottom>
         </ResizableLayout.RightPanel>
       )}

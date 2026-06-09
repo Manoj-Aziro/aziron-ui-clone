@@ -61,7 +61,7 @@
     padding 0.3s ease,
     opacity 0.2s ease,
     flex-basis 0.3s ease;
-  overflow-x: hidden !important;
+  overflow: hidden !important;
   height: 100%;
   right: 0;
   /* Response card inside sidebar: match sidebar background */
@@ -290,14 +290,17 @@
 }
 
 .flow-node:hover {
-  border-color: rgba(96, 165, 250, 0.45);
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 10px 30px rgba(15, 18, 26, 0.15);
   transform: translateY(-1px);
 }
 
 .flow-node--selected {
-  border-color: #457be5;
+  border-color: var(--primary);
   box-shadow:
-    0 0 0 1px #457be5,
+    0 0 0 1px var(--primary),
     0 10px 30px rgba(15, 18, 26, 0.15);
   border-bottom-left-radius: 0.95rem;
   border-bottom-right-radius: 0.95rem;
@@ -363,6 +366,18 @@
   }
 }
 
+@keyframes flowChatInspectRing {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.025);
+  }
+}
+
 .flow-node[data-status='Completed'] {
   border-color: #067647;
   box-shadow:
@@ -382,6 +397,15 @@
   box-shadow:
     0 0 0 2px hsl(0, 75%, 58%),
     0 10px 30px rgba(239, 68, 68, 0.32);
+}
+
+.flow-node--selected[data-status='Completed'],
+.flow-node--selected[data-status='Success'],
+.flow-node--selected[data-status='Failed'] {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 10px 30px rgba(15, 18, 26, 0.15);
 }
 
 .flow-node[data-status='Pending'] {
@@ -1405,6 +1429,7 @@
   height: 20vh !important;
   overflow: scroll;
   background: var(--background) !important;
+  margin: 0 !important;
 }
 
 .stream-code-container > div:first-child > pre > code > span {

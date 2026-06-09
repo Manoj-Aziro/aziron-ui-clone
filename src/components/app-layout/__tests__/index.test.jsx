@@ -6,6 +6,9 @@ const breadcrumbsState = vi.hoisted(() => ({
   items: [{ title: 'Home', href: '/dashboard' }, { title: 'Agents' }, { title: 'Detail' }],
 }));
 const navigateMock = vi.hoisted(() => vi.fn());
+const featureFlagsState = vi.hoisted(() => ({ isNotificationSystemEnabled: false }));
+
+vi.mock('@/config/featureFlags', () => featureFlagsState);
 
 vi.mock('react-router-dom', () => ({
   Link: ({ to, children, className }) => (
@@ -58,8 +61,8 @@ vi.mock('@/components/notification', () => ({
   AppNotifications: () => <div>AppNotifications</div>,
 }));
 
-vi.mock('./LanguageSelect', () => ({
-  default: () => <div>LanguageSelect</div>,
+vi.mock('../LanguageSelect', () => ({
+  default: () => <span className="font-medium text-sm tracking-wide lowercase">LanguageSelect</span>,
 }));
 
 import { AppLayout, useAgentSidebar, useHeaderActions } from '../index';
@@ -191,6 +194,7 @@ describe('app-layout index module', () => {
       { title: 'Agents' },
       { title: 'Detail' },
     ];
+    featureFlagsState.isNotificationSystemEnabled = false;
     navigateMock.mockReset();
     vi.unstubAllEnvs();
     window.localStorage.clear();
@@ -254,8 +258,9 @@ describe('app-layout index module', () => {
     vi.unstubAllEnvs();
   });
 
-  it('renders breadcrumb trail, notifications and language selector in non-prod', () => {
-    vi.stubEnv('VITE_ENV', 'dev');
+  it('renders breadcrumb trail and language selector in non-prod', () => {
+    vi.stubEnv('VITE_ENV', 'staging');
+    featureFlagsState.isNotificationSystemEnabled = true;
 
     render(<AppLayout />);
 
@@ -263,16 +268,16 @@ describe('app-layout index module', () => {
     expect(screen.getByText('Agents')).toBeInTheDocument();
     expect(screen.getByText('Detail')).toBeInTheDocument();
     expect(screen.getByText('AppNotifications')).toBeInTheDocument();
-    expect(document.querySelector('span.tracking-wide.lowercase')).toHaveTextContent('en');
+    expect(screen.getByText('LanguageSelect')).toBeInTheDocument();
     expect(screen.getByText('Outlet Content')).toBeInTheDocument();
     expect(screen.getByTestId('kh-modal')).toBeInTheDocument();
   });
 
-  it('hides language selector in prod env', () => {
-    vi.stubEnv('VITE_ENV', 'prod');
+  it('hides language selector in dev env', () => {
+    vi.stubEnv('VITE_ENV', 'dev');
 
     render(<AppLayout />);
-    expect(document.querySelector('span.tracking-wide.lowercase')).not.toBeInTheDocument();
+    expect(screen.queryByText('LanguageSelect')).not.toBeInTheDocument();
   });
 
   it('renders header right content and breadcrumb title override from context', async () => {
@@ -328,8 +333,8 @@ describe('app-layout index module', () => {
   });
 
   it('handles localStorage write failures gracefully', () => {
-    const setItemSpy = vi.spyOn(window.localStorage.__proto__, 'setItem');
-    setItemSpy.mockImplementation(() => {
+    const originalSetItem = window.localStorage.setItem.bind(window.localStorage);
+    window.localStorage.setItem = vi.fn(() => {
       throw new Error('storage denied');
     });
 
@@ -338,7 +343,7 @@ describe('app-layout index module', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle-left-sidebar' }));
     expect(screen.getByTestId('sidebar-provider')).toBeInTheDocument();
 
-    setItemSpy.mockRestore();
+    window.localStorage.setItem = originalSetItem;
   });
 
   it('exposes agent sidebar controls and supports create-agent navigation', () => {

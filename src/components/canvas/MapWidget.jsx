@@ -67,9 +67,6 @@ export default function MapWidget({ widget, rows: rowsProp, selected, onSelectRe
   const isSelected = (label) => selected != null && normalize(label) === normalize(selected);
   const hasSelection = selected != null;
   const fmt = (v) => (typeof v === 'number' ? v.toLocaleString() : v);
-  const updateHoverPosition = (event) => {
-    setHover((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
-  };
 
   return (
     <div className="relative">
@@ -112,7 +109,11 @@ export default function MapWidget({ widget, rows: rowsProp, selected, onSelectRe
                       ? (e) => setHover({ label: name, value: v, x: e.clientX, y: e.clientY })
                       : undefined
                   }
-                  onMouseMove={interactive ? updateHoverPosition : undefined}
+                  onMouseMove={
+                    interactive
+                      ? (e) => setHover((h) => (h ? { ...h, x: e.clientX, y: e.clientY } : h))
+                      : undefined
+                  }
                   onMouseLeave={interactive ? () => setHover(null) : undefined}
                 />
               );
@@ -134,7 +135,9 @@ export default function MapWidget({ widget, rows: rowsProp, selected, onSelectRe
                   onMouseEnter={(e) =>
                     setHover({ label: r[regionKey], value: v, x: e.clientX, y: e.clientY })
                   }
-                  onMouseMove={updateHoverPosition}
+                  onMouseMove={(e) =>
+                    setHover((h) => (h ? { ...h, x: e.clientX, y: e.clientY } : h))
+                  }
                   onMouseLeave={() => setHover(null)}
                   style={{
                     default: { cursor: 'pointer' },

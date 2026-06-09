@@ -108,7 +108,10 @@ export const normalizeFlowVersionOptions = (payload) => {
           : null;
       const formattedCreatedAt = formatVersionTimestamp(createdAt);
 
+      const versionId = typeof entry === 'object' ? (entry.id ?? entry.uuid ?? value) : value;
+
       return {
+        id: versionId,
         value,
         label: typeof entry === 'object' && entry.label ? entry.label : labelPrefix,
         shortLabel: labelPrefix,
@@ -188,11 +191,18 @@ export const normalizeFlowExecutionHistory = (payload) => {
         executionEntry.description ??
         '';
 
+      const duration =
+        executionEntry.duration ?? executionEntry.durationMs ?? executionEntry.duration_ms ?? null;
+
+      const startedAt = executionEntry.started_at ?? executionEntry.startedAt ?? null;
+
       return {
         id: String(rawId),
         label: label ? String(label) : '',
         status: status ? String(status) : '',
         createdAt,
+        startedAt: startedAt ? String(startedAt) : null,
+        duration: duration !== null ? Number(duration) : null,
         _sortIndex: index,
       };
     })
@@ -245,6 +255,17 @@ export const normalizeExecutionConversationPayload = (payload) => {
         message: typeof entry.message === 'string' ? entry.message : '',
         priority: entry.priority ?? 'low',
         metadata: entry.metadata && typeof entry.metadata === 'object' ? entry.metadata : {},
+        // Persisted node output for node_completed events. The backend
+        // attaches this from workflow_executions.results.node_outputs so the
+        // chat replay can rebuild the rich result card just like the live
+        // SSE stream does.
+        nodeOutput:
+          entry.node_output && typeof entry.node_output === 'object'
+            ? entry.node_output
+            : entry.nodeOutput && typeof entry.nodeOutput === 'object'
+              ? entry.nodeOutput
+              : null,
+        nodeType: entry.node_type ?? entry.nodeType ?? entry.metadata?.node_type ?? '',
         createdAt,
       };
     })
@@ -307,6 +328,18 @@ export const normalizeFlowStatusFromExecution = (statusValue) => {
     return 'completed';
   }
 
+  return 'idle';
+};
+
+/**
+ * Derives the TopBar badge status string from a flow execution status + isExecuting flag.
+ * Returns one of: 'idle' | 'running' | 'success' | 'error'
+ */
+export const resolveFlowBadgeStatus = (flowExecutionStatus, isExecuting) => {
+  const s = normalizeFlowStatusFromExecution(flowExecutionStatus);
+  if (s === 'completed') return 'success';
+  if (s === 'failed' || s === 'cancelled') return 'error';
+  if (isExecuting) return 'running';
   return 'idle';
 };
 
@@ -708,8 +741,30 @@ export const inferNodeStatusFromConversationEvent = (eventType, flowStatus) => {
   return 'Completed';
 };
 
+// Mirror flowChatThunk.js: a node_output is "rich" if it carries any of
+// these fields, in which case the live SSE path renders a FlowNodeResultCard.
+// Replay must emit the same flow-node-result message when the persisted
+// output qualifies.
+const hasRichNodeOutput = (output) =>
+  !!output &&
+  typeof output === 'object' &&
+  (output.inference_metrics ||
+    output.metrics ||
+    output.artifact_path ||
+    output.artifact_url ||
+    output.training_metrics ||
+    output.result ||
+    output.adaptive_card ||
+    output.media_type ||
+    (Array.isArray(output.panels) && output.panels.length));
+
+// code_block nodes wrap the JS return value under .output; unwrap so the
+// renderer reads artifact_path/metrics from the top level.
+const unwrapEffectiveOutput = (output) =>
+  output?.output && typeof output.output === 'object' ? output.output : output;
+
 export const buildChatMessagesFromExecutionConversation = (messages) =>
-  (Array.isArray(messages) ? messages : []).map((entry, index) => {
+  (Array.isArray(messages) ? messages : []).flatMap((entry, index) => {
     const isUserPrompt = isExecutionConversationUserPrompt(entry);
 
     if (import.meta.NODE_ENV === 'development') {
@@ -717,10 +772,11 @@ export const buildChatMessagesFromExecutionConversation = (messages) =>
         id: entry?.id,
         eventType: entry?.eventType || entry?.event_type,
         detectedAs: isUserPrompt ? 'user' : 'agent',
+        hasNodeOutput: !!entry?.nodeOutput,
       });
     }
 
-    return {
+    const baseMessage = {
       id: entry.id || `execution-chat-${index + 1}`,
       sender: isUserPrompt ? 'user' : 'agent',
       role: isUserPrompt ? 'user' : 'assistant',
@@ -738,6 +794,36 @@ export const buildChatMessagesFromExecutionConversation = (messages) =>
         flowId: entry.flowId || undefined,
       },
     };
+
+    // Replay rich result cards for node_completed events whose stored
+    // node_output carries renderable artifacts/metrics.
+    const effectiveOutput = unwrapEffectiveOutput(entry.nodeOutput);
+    if (
+      !isUserPrompt &&
+      entry.eventType === 'node_completed' &&
+      hasRichNodeOutput(effectiveOutput)
+    ) {
+      const resultMessage = {
+        id: `${baseMessage.id}-result`,
+        sender: 'agent',
+        role: 'assistant',
+        data: `Node **${entry.nodeName || entry.nodeId}** completed`,
+        model: 'flow-node-result',
+        error: false,
+        metadata: {
+          eventType: 'node_completed',
+          nodeId: entry.nodeId || '',
+          nodeName: entry.nodeName || '',
+          nodeType: entry.nodeType || entry.metadata?.node_type || '',
+          nodeOutput: effectiveOutput,
+          executionId: entry.executionId || null,
+          timestamp: entry.createdAt || undefined,
+        },
+      };
+      return [baseMessage, resultMessage];
+    }
+
+    return [baseMessage];
   });
 
 export const buildFlowEventsFromExecutionConversation = (messages, { executionId, flowStatus }) =>

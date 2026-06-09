@@ -241,9 +241,9 @@ describe('MentionText', () => {
 
       const mention = container.querySelector('.bg-blue-50');
       expect(mention).toHaveClass('inline-flex');
-      expect(mention).toHaveClass('px-2');
+      expect(mention).toHaveClass('px-1.5');
       expect(mention).toHaveClass('py-0.5');
-      expect(mention).toHaveClass('rounded-md');
+      expect(mention).toHaveClass('rounded-full');
       expect(mention).toHaveClass('text-blue-600');
       expect(mention).toHaveClass('font-medium');
     });

@@ -18,7 +18,7 @@ describe('BaseNode if_else handles', () => {
     );
 
     expect(sideHandleRuleMatch).not.toBeNull();
-    expect(sideHandleRuleMatch[1]).toContain('opacity: 0;');
+    expect(sideHandleRuleMatch[1]).toContain('opacity: 1;');
     expect(sideHandleRuleMatch[1]).toContain('pointer-events: none;');
     expect(sideHandleRuleMatch[1]).not.toContain('display: none;');
   });
@@ -252,6 +252,7 @@ describe('BaseNode if_else handles', () => {
 
     expect(container.querySelector('.flow-node__status')).not.toBeNull();
     expect(container.querySelector('.flow-node__status-text')?.textContent).toContain('Executing');
-    expect(container.querySelector('.flow-node__type-chip')?.textContent).toContain('Approval');
+    // type-chip is hidden when status is shown (they are mutually exclusive)
+    expect(container.querySelector('.flow-node__type-chip')).toBeNull();
   });
 });

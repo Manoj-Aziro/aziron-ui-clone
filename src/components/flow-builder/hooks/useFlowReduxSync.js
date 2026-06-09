@@ -21,6 +21,7 @@ import {
   setPageMode as setPageModeAction,
   setSelectedNode as setSelectedNodeAction,
 } from '@/redux/slices/flowBuilderSlice';
+import { sanitizeFlowNodeForRedux } from '../serialization';
 
 export function useFlowReduxSync({
   flowId,
@@ -43,7 +44,7 @@ export function useFlowReduxSync({
   }, [flowId]);
 
   useEffect(() => {
-    dispatch(setSelectedNodeAction(selectedNode));
+    dispatch(setSelectedNodeAction(sanitizeFlowNodeForRedux(selectedNode)));
   }, [dispatch, selectedNode]);
 
   useEffect(() => {

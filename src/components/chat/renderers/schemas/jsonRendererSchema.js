@@ -24,17 +24,7 @@ const MetricsBlockSchema = v.strictObject({
   metrics: v.array(MetricSchema),
 });
 
-export const JsonBlockSchema = v.lazy(() =>
-  v.variant('type', [
-    TextBlockSchema,
-    ListBlockSchema,
-    MetricsBlockSchema,
-    SectionBlockSchema,
-    CardBlockSchema,
-    RowBlockSchema,
-    ColumnBlockSchema,
-  ])
-);
+let JsonBlockSchema;
 
 const NestedChildrenSchema = v.array(v.lazy(() => JsonBlockSchema));
 
@@ -59,6 +49,18 @@ const ColumnBlockSchema = v.strictObject({
   type: v.literal('column'),
   children: NestedChildrenSchema,
 });
+
+JsonBlockSchema = v.variant('type', [
+  TextBlockSchema,
+  ListBlockSchema,
+  MetricsBlockSchema,
+  SectionBlockSchema,
+  CardBlockSchema,
+  RowBlockSchema,
+  ColumnBlockSchema,
+]);
+
+export { JsonBlockSchema };
 
 export const JsonRendererSchema = v.strictObject({
   title: v.optional(v.string()),

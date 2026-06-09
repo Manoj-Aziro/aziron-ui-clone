@@ -39,10 +39,13 @@ export const sendAgentMessage = createAsyncThunk(
       const existingConversationId = chatRoot?.conversationId ?? null;
       const activeRequestId = chatRoot?.activeRequestId ?? null;
 
+      const isKHub = Boolean(agent?.isKnowledgeHub);
       const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
-      const streamEndpoint = existingConversationId
-        ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
-        : joinBackendUrl(baseStreamPath);
+      const streamEndpoint = isKHub
+        ? joinBackendUrl(`/api/v1/vectordb/${agentId}/chat`)
+        : existingConversationId
+          ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
+          : joinBackendUrl(baseStreamPath);
 
       const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
 
@@ -51,12 +54,19 @@ export const sendAgentMessage = createAsyncThunk(
         Authorization: `Bearer ${token}`,
       };
 
-      const requestBody = JSON.stringify({
-        message: apiMessage,
-        ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
-        stream: true,
-        ...(voiceMode && { voice_mode: true }),
-      });
+      const requestBody = isKHub
+        ? JSON.stringify({
+            message: apiMessage,
+            ...(existingConversationId && { conversation_id: existingConversationId }),
+            ...(agent?.collectionId && { collection_id: agent.collectionId }),
+            ...(agent?.fileId && { file_ids: [agent.fileId] }),
+          })
+        : JSON.stringify({
+            message: apiMessage,
+            ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+            stream: true,
+            ...(voiceMode && { voice_mode: true }),
+          });
 
       const response = await fetch(streamEndpoint, {
         method: 'POST',

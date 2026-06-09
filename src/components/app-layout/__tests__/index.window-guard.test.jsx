@@ -8,6 +8,7 @@ describe('AppLayout window guards', () => {
     vi.doMock('react', () => ({
       createContext: () => ({ Provider: ({ children }) => children }),
       Fragment: ({ children }) => children,
+      forwardRef: (fn) => fn,
       useCallback: (fn) => fn,
       useContext: () => null,
       useEffect: (fn) => fn(),
@@ -52,7 +53,7 @@ describe('AppLayout window guards', () => {
     }));
 
     vi.doMock('prop-types', () => ({
-      default: { node: 'node' },
+      default: { node: 'node', oneOf: () => 'oneOf', string: 'string', bool: 'bool' },
     }));
 
     vi.doMock('@/hooks/useBreadcrumbs', () => ({
@@ -77,6 +78,18 @@ describe('AppLayout window guards', () => {
 
     vi.doMock('@/constants', () => ({
       ENV_VALUE: 'prod',
+    }));
+
+    vi.doMock('@/config/featureFlags', () => ({
+      isNotificationSystemEnabled: false,
+    }));
+
+    vi.doMock('lucide-react', () => ({
+      ArrowLeft: () => null,
+    }));
+
+    vi.doMock('../ui/button', () => ({
+      Button: () => null,
     }));
 
     const { AppLayout } = await import('../index');

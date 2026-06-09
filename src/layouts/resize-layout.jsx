@@ -131,7 +131,7 @@ function ResizableLayout({ children, className, panelDock = 'right', ...props })
 }
 
 function LeftPnl({ children, className, ...props }) {
-  const { setLeftRef, panelDock } = useContext(ResizableLayoutContext);
+  const { setLeftRef, panelDock, isFullWidth } = useContext(ResizableLayoutContext);
   const isVertical = panelDock === 'top' || panelDock === 'bottom';
 
   return (
@@ -142,7 +142,7 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '30%' : '50%'}
+      minSize={isVertical ? '20%' : isFullWidth ? '0%' : '30%'}
       {...props}
     >
       {children}
@@ -152,7 +152,6 @@ function LeftPnl({ children, className, ...props }) {
 
 function RightPnl({ children, isSelectedAgent, className, ...props }) {
   const { rightRef, setRightRef, isFullWidth, panelDock } = useContext(ResizableLayoutContext);
-
   useEffect(() => {
     if (!rightRef) return;
 
@@ -173,8 +172,8 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '50%' : '30%'}
-      maxSize={isFullWidth ? '100%' : '50%'}
+      minSize={isVertical ? '60%' : isFullWidth ? '100%' : '30%'}
+      maxSize={isVertical ? '80%' : isFullWidth ? '100%' : '50%'}
       {...props}
     >
       {children}

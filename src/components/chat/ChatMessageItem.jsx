@@ -3,10 +3,13 @@ import PropTypes from 'prop-types';
 import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
+import flowCompleteGif from '@/assets/gif/complete.gif';
 import { cn } from '@/lib/utils';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
+import FlowNodeResultCard from './FlowNodeResultCard';
+import FlowNotificationCard from './FlowNotificationCard';
 import { formatJsonMarkdown } from './formatJsonMarkdown';
 import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MessageActionBar from './MessageActionBar';
@@ -14,6 +17,10 @@ import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
+import { useSmoothReveal } from '@/hooks/useSmoothReveal';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { VITAL_EVENTS_GROUPS } from '@/constants';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -43,6 +50,40 @@ const resolveContent = (message) => {
   return '';
 };
 
+const FLOW_COMPLETE_TEXT = 'Flow execution completed';
+
+const stripFlowCompletePrefix = (value) =>
+  String(value || '')
+    .replace(/^✅\s*/u, '')
+    .trim();
+
+const isFlowCompleteMessage = (message, content) =>
+  message?.model === 'flow' && stripFlowCompletePrefix(content) === FLOW_COMPLETE_TEXT;
+
+function FlowCompleteMessage() {
+  return (
+    <div
+      className="flex min-w-0 items-center gap-2 text-sm text-foreground/90"
+      role="status"
+      aria-label={FLOW_COMPLETE_TEXT}
+    >
+      <span
+        className="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden"
+        aria-hidden="true"
+      >
+        <img
+          src={flowCompleteGif}
+          alt=""
+          data-testid="flow-complete-gif"
+          className="h-8 w-8 object-contain"
+          draggable={false}
+        />
+      </span>
+      <span>{FLOW_COMPLETE_TEXT}</span>
+    </div>
+  );
+}
+
 export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   isStreaming = false,
@@ -56,6 +97,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   showActions = true,
   allMessages = [],
   agentName = '',
+  approvalControls = null,
+  onFlowStepOpen = null,
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -65,14 +108,68 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
   const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
+  const isFlowComplete = isAgentMessage && isFlowCompleteMessage(message, content);
+
+  // Only smooth-reveal active streaming text. Completed responses should render immediately.
+  const shouldAnimate = isAgentMessage && isStreaming && !isFlowComplete;
+  const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
+    initialDelayMs: 140,
+  });
+
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
-  // not on intermediate notification messages (model: 'flow-notification')
+  // not on intermediate notification messages (model: 'flow-notification') or node result cards
   const isFlowNotification = message?.model === 'flow-notification';
-  const shouldShowActions = showActions && !isFlowNotification;
+  const isFlowNodeResult = message?.model === 'flow-node-result';
+  const isFlowProgress = message?.model === 'flow-progress';
+  const shouldShowActions = showActions && !isFlowNotification && !isFlowNodeResult;
+
+  if (isFlowNotification) {
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-2">
+          <FlowNotificationCard message={message} />
+        </div>
+      </div>
+    );
+  }
+
+  if (isFlowProgress) {
+    const steps = Array.isArray(message?.metadata?.steps) ? message.metadata.steps : [];
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-4">
+          <ChatStatusAccordion
+            steps={steps}
+            eventType={VITAL_EVENTS_GROUPS.FLOW_PROGRESS}
+            isStreaming={isStreaming}
+            progress={message?.metadata?.progress || null}
+            flowStatus={message?.metadata?.flowStatus || ''}
+            approvalControls={approvalControls}
+            onFlowStepOpen={onFlowStepOpen}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (isFlowNodeResult) {
+    return (
+      <div className="flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out justify-start">
+        <div className="w-full mb-4">
+          <FlowNodeResultCard
+            nodeOutput={message?.metadata?.nodeOutput}
+            nodeName={message?.metadata?.nodeName}
+            nodeType={message?.metadata?.nodeType}
+            executionId={message?.metadata?.executionId}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (isError && typeof content !== 'string') {
     return null;
@@ -128,6 +225,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
                 <span>{content}</span>
               </div>
+            ) : isFlowComplete ? (
+              <FlowCompleteMessage />
             ) : documentData ? (
               <DocumentPreview
                 documentData={documentData}
@@ -159,14 +258,20 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <Streamdown
                   //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
                   // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
-                  animated
-                  isAnimating={isStreaming}
+                  className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
+                    prose-p:text-foreground/90 dark:prose-p:text-foreground/85
+                    prose-li:text-foreground/85 dark:prose-li:text-foreground/80
+                    prose-strong:text-foreground"
+                  animated={{ animation: 'fadeIn' }}
+                  isAnimating={shouldAnimate}
                   plugins={{
                     code,
                   }}
+                  rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+                  components={STREAMDOWN_COMPONENTS}
                   shikiTheme={shikiTheme}
                 >
-                  {formattedContent}
+                  {revealedContent}
                 </Streamdown>
               </div>
             )
@@ -282,6 +387,13 @@ ChatMessageItem.propTypes = {
   showActions: PropTypes.bool,
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
+  approvalControls: PropTypes.shape({
+    awaitingApproval: PropTypes.object,
+    disabled: PropTypes.bool,
+    onApprove: PropTypes.func,
+    onReject: PropTypes.func,
+  }),
+  onFlowStepOpen: PropTypes.func,
 };
 
 export default ChatMessageItem;

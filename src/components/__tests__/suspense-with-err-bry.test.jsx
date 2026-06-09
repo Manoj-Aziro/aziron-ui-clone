@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import SuspenseWithErrBry from '../suspense-with-err-bry';
 
-const recoverFromChunkLoadErrorMock = vi.fn();
+const recoverFromChunkLoadErrorMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/utils/chunkLoadRecovery', () => ({
   recoverFromChunkLoadError: (...args) => recoverFromChunkLoadErrorMock(...args),

@@ -12,7 +12,12 @@ import {
   sendDashboardMessage,
   setActiveConversation,
 } from '@/redux/slices/dashboardChatSlice';
-import { getDiscoveryModels, getDiscoveryTools, getVectorDatabases } from '@/services/apiService';
+import {
+  getDiscoveryModels,
+  getDiscoveryTools,
+  getVectorDatabases,
+  getVectorDatabaseCollections,
+} from '@/services/apiService';
 import {
   createConversationId,
   normalizeModelSections,
@@ -26,27 +31,6 @@ import { downloadConversation } from '@/utils/conversation-download-util';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
-const selectDiscoveryModel = (previous, sections) => {
-  if (sections.length === 0) return '';
-  const selectionExists = sections.some((section) => section.models.includes(previous));
-  if (selectionExists && previous) return previous;
-  return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
-};
-
-const selectDiscoveryDatabase = (previous, options) => {
-  if (!previous) return '';
-  const stillValid = options.some((option) => option.id === previous);
-  return stillValid ? previous : '';
-};
-
-const selectDiscoveryTool = (previous, categories) => {
-  if (!previous) return '';
-  const selectionExists = categories.some((category) =>
-    category.tools.some((tool) => tool.value === previous)
-  );
-  return selectionExists ? previous : '';
-};
-
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -59,6 +43,8 @@ export default function Dashboard() {
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
+  const [selectedDatabaseCollections, setSelectedDatabaseCollections] = useState([]);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [optimisticVaults, setOptimisticVaults] = useState([]);
@@ -236,7 +222,12 @@ export default function Dashboard() {
       if (modelsResult.status === 'fulfilled') {
         const sections = normalizeModelSections(modelsResult.value?.data?.data);
         setModelSections(sections);
-        setSelectedModel((previous) => selectDiscoveryModel(previous, sections));
+        setSelectedModel((previous) => {
+          if (sections.length === 0) return '';
+          const selectionExists = sections.some((section) => section.models.includes(previous));
+          if (selectionExists && previous) return previous;
+          return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
+        });
       } else {
         console.error('Failed to load discovery models:', modelsResult.reason);
         setModelSections([]);
@@ -247,18 +238,30 @@ export default function Dashboard() {
       if (databasesResult.status === 'fulfilled') {
         const options = normalizeDatabaseOptions(databasesResult.value?.data?.data);
         setDatabaseOptions(options);
-        setSelectedDatabase((previous) => selectDiscoveryDatabase(previous, options));
+        setSelectedDatabase((previous) => {
+          if (!previous) return '';
+          const stillValid = options.some((option) => option.id === previous);
+          if (!stillValid) setSelectedDatabaseCollections([]);
+          return stillValid ? previous : '';
+        });
       } else {
         console.error('Failed to load vector databases:', databasesResult.reason);
         setDatabaseOptions([]);
         setSelectedDatabase('');
+        setSelectedDatabaseCollections([]);
       }
       setIsDatabaseLoading(false);
 
       if (toolsResult.status === 'fulfilled') {
         const categories = normalizeToolCategories(toolsResult.value?.data?.data);
         setToolCategories(categories);
-        setSelectedTool((previous) => selectDiscoveryTool(previous, categories));
+        setSelectedTool((previous) => {
+          if (!previous) return '';
+          const selectionExists = categories.some((category) =>
+            category.tools.some((tool) => tool.value === previous)
+          );
+          return selectionExists ? previous : '';
+        });
       } else {
         console.error('Failed to load discovery tools:', toolsResult.reason);
         setToolCategories([]);
@@ -273,6 +276,64 @@ export default function Dashboard() {
       isMounted = false;
     };
   }, []);
+
+  const collectionFetchTicketRef = useRef(0);
+
+  const handleSelectDatabase = useCallback(
+    async (dbId) => {
+      // Each selection gets a unique ticket; after the async call we verify
+      // the ticket is still current before committing state, so a response
+      // from a superseded selection is silently discarded.
+      const ticket = ++collectionFetchTicketRef.current;
+
+      setSelectedDatabase(dbId);
+      // Clear immediately so we never show collections for a previous database
+      // while the new request is in flight.
+      setSelectedDatabaseCollections([]);
+
+      if (!dbId) {
+        return;
+      }
+
+      // Immediately seed from embedded collections in the list response (synchronous)
+      const embeddedOption = databaseOptions.find((db) => db.id === dbId);
+      const embeddedCollections = (embeddedOption?.collections || [])
+        .map((col) => (typeof col === 'string' ? col : col?.id || col?.name))
+        .filter(Boolean);
+      if (embeddedCollections.length > 0) {
+        setSelectedDatabaseCollections(embeddedCollections);
+      }
+
+      // Also fetch from the detail endpoint to ensure up-to-date collection IDs
+      try {
+        const response = await getVectorDatabaseCollections(dbId);
+        // Discard if the user has already selected a different database
+        if (ticket !== collectionFetchTicketRef.current) return;
+        const responseData = response?.data;
+        const rawCollections =
+          responseData?.data?.collections ??
+          responseData?.collections ??
+          (Array.isArray(responseData?.data) ? responseData.data : null) ??
+          [];
+        const collectionIds = rawCollections
+          .map((col) => (typeof col === 'string' ? col : col?.id || col?.name))
+          .filter(Boolean);
+        // Use detail endpoint result if non-empty, otherwise keep embedded
+        if (collectionIds.length > 0) {
+          setSelectedDatabaseCollections(collectionIds);
+        } else if (embeddedCollections.length === 0) {
+          setSelectedDatabaseCollections([]);
+        }
+      } catch {
+        if (ticket !== collectionFetchTicketRef.current) return;
+        // Keep whatever we already set from embedded collections
+        if (embeddedCollections.length === 0) {
+          setSelectedDatabaseCollections([]);
+        }
+      }
+    },
+    [databaseOptions]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || hasHydrated) {
@@ -423,8 +484,10 @@ export default function Dashboard() {
             provider,
             model: selectedModel,
             databaseId: selectedDatabase || '',
+            vectordbCollections: selectedDatabaseCollections,
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
+            webSearchEnabled,
             vaultKeys: allVaults?.map((v) => v.key) || [],
             voiceMode,
           })
@@ -448,8 +511,10 @@ export default function Dashboard() {
       modelSections,
       selectedModel,
       selectedDatabase,
+      selectedDatabaseCollections,
       selectedTool,
       toolCategories,
+      webSearchEnabled,
       allVaults,
     ]
   );
@@ -540,6 +605,7 @@ export default function Dashboard() {
           const originalDatabaseId = originalMetadata.databaseId || '';
           const originalToolCategories = originalMetadata.toolCategories || [];
           const originalAllowedTools = originalMetadata.allowedTools || [];
+          const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
           const originalVaultKeys = allVaults?.map((v) => v.key) || [];
 
           // Send the previous user message with original configuration
@@ -553,6 +619,7 @@ export default function Dashboard() {
               databaseId: originalDatabaseId,
               toolCategories: originalToolCategories,
               allowedTools: originalAllowedTools,
+              webSearchEnabled: originalWebSearchEnabled,
               vaultKeys: originalVaultKeys,
             })
           ).finally(() => {
@@ -599,10 +666,12 @@ export default function Dashboard() {
         isModelLoading={isModelLoading}
         selectedTool={selectedTool}
         onSelectTool={setSelectedTool}
+        webSearchEnabled={webSearchEnabled}
+        onToggleWebSearch={setWebSearchEnabled}
         toolCategories={toolCategories}
         isToolLoading={isToolLoading}
         selectedDatabase={selectedDatabase}
-        onSelectDatabase={setSelectedDatabase}
+        onSelectDatabase={handleSelectDatabase}
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
         fullName={fullName}
@@ -633,10 +702,12 @@ export default function Dashboard() {
       isModelLoading={isModelLoading}
       selectedTool={selectedTool}
       onSelectTool={setSelectedTool}
+      webSearchEnabled={webSearchEnabled}
+      onToggleWebSearch={setWebSearchEnabled}
       toolCategories={toolCategories}
       isToolLoading={isToolLoading}
       selectedDatabase={selectedDatabase}
-      onSelectDatabase={setSelectedDatabase}
+      onSelectDatabase={handleSelectDatabase}
       databaseOptions={databaseOptions}
       isDatabaseLoading={isDatabaseLoading}
       vaultVariables={allVaults}

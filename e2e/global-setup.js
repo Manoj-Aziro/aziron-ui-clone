@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { existsSync, readFileSync } from 'fs';
+import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
 
 const AUTH_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.auth/user.json');
 
@@ -46,10 +47,21 @@ function isSavedSessionValid() {
  *
  * Re-authentication is skipped when a saved session exists and is not expired.
  */
-setup('authenticate', async ({ page }) => {
-  // Reuse existing session only when the stored token still has plenty of life left.
+setup('authenticate', async ({ page, request }) => {
+  // Reuse existing session only when the stored token still has plenty of life left
+  // AND the backend actually accepts it. A timestamp-valid token can still be rejected
+  // if the backend restarted with a new signing key or invalidated the session.
   if (isSavedSessionValid()) {
-    return;
+    const token = readAuthToken();
+    if (token) {
+      const probe = await request
+        .get(`${BACKEND_BASE_URL}/api/v1/agents?limit=1`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .catch(() => null);
+      if (probe?.ok()) return; // backend accepted the token — skip re-login
+      // Backend rejected the token (401/network error) — fall through to re-authenticate
+    }
   }
 
   const username = process.env.E2E_USERNAME;
@@ -61,7 +73,8 @@ setup('authenticate', async ({ page }) => {
     );
   }
 
-  await page.goto('/login');
+  await page.goto('/login', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 15000 });
 
   await page.getByLabel('Email address').fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);

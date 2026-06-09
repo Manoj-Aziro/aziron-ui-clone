@@ -125,7 +125,8 @@ export function AppLayout({ children }) {
   const canKeepSidebarOpen =
     pathname.startsWith('/agents') ||
     pathname.startsWith('/flows') ||
-    pathname.startsWith('/create-flow');
+    pathname.startsWith('/create-flow') ||
+    pathname.startsWith('/marketplace');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
 
@@ -220,7 +221,7 @@ export function AppLayout({ children }) {
                     : 'max-h-24 translate-y-0 opacity-100'
                 )}
               >
-                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b sm:pr-4 py-2 px-4">
+                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b sm:pr-4 py-2 px-4 bg-card">
                   <div className={cn('flex', headerRightContent ? 'w-[40%]' : 'w-[100%]')}>
                     <div className="flex flex-1 items-center gap-3">
                       {headerRightContent ? (

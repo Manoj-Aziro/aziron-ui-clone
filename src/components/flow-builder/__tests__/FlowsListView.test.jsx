@@ -126,7 +126,7 @@ describe('FlowsListView', () => {
 
   it('shows empty state and create action when filtered list is empty', () => {
     const onCreateFlow = vi.fn();
-    renderComponent({ filteredFlows: [], onCreateFlow });
+    renderComponent({ filteredFlows: [], hasFlows: false, onCreateFlow });
 
     const emptyState = screen.getByTestId('empty-state');
     expect(emptyState).toBeInTheDocument();

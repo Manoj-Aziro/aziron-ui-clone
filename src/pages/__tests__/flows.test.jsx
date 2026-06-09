@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   },
   sidebarState: { isMobile: false },
   dispatch: vi.fn(),
+  appSelectorState: { flowChat: { chats: {} } },
   appSelector: vi.fn(() => null),
   getAgents: vi.fn(),
   getFlows: vi.fn(),
@@ -55,7 +56,7 @@ vi.mock('@/components/ui/sidebar', () => ({
 
 vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => mocks.dispatch,
-  useAppSelector: (selector) => selector({ flowChat: { chats: {} } }),
+  useAppSelector: (selector) => selector(mocks.appSelectorState),
 }));
 
 vi.mock('@/services/apiService', () => ({
@@ -174,8 +175,10 @@ describe('Flows page', () => {
       isAgentSidebarOpen: false,
       setLeftSidebarOpen: vi.fn(),
     };
+    mocks.appSelectorState = { flowChat: { chats: {} } };
     mocks.getFlows.mockResolvedValue({ data: [] });
     mocks.getAgents.mockResolvedValue({ data: [] });
+    mocks.getFlow.mockResolvedValue({ data: null });
   });
 
   it('renders empty state in list mode and handles create button', async () => {
@@ -212,7 +215,7 @@ describe('Flows page', () => {
           name: 'Flow One',
           description: 'desc',
           status: 'active',
-          version: '1.0.0',
+          version: '1',
           start_node: 'Start',
           updated_at: '2025-01-01',
           nodes: [{ id: 'n1' }],
@@ -237,7 +240,7 @@ describe('Flows page', () => {
           description: 'desc',
           latest_version: undefined,
           latestVersion: undefined,
-          version: '1.0.0',
+          version: '1',
         },
       },
     });
@@ -287,5 +290,59 @@ describe('Flows page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'ExecuteFlow' }));
 
     expect(mocks.toastError).toHaveBeenCalledWith('Flow creation chat is not available right now.');
+  });
+
+  it('updates existing backend-created flow in create mode', async () => {
+    mocks.location = { pathname: '/create-flow', state: null };
+    mocks.getAgents.mockResolvedValue({
+      data: [
+        {
+          id: 'creator-1',
+          name: 'Flow Creator',
+          description: 'build flows',
+          isFlow: true,
+          provider: 'flow',
+        },
+      ],
+    });
+    mocks.appSelectorState = {
+      flowChat: {
+        chats: {
+          'creator-1': {
+            flowExecution: {
+              createdFlowId: 'flow-created-1',
+            },
+          },
+        },
+      },
+    };
+    mocks.getFlow.mockResolvedValue({
+      data: {
+        id: 'flow-created-1',
+        name: 'Created flow',
+        latest_version: '2',
+      },
+    });
+    mocks.updateFlow.mockResolvedValue({
+      data: {
+        id: 'flow-created-1',
+        latest_version: '3',
+      },
+    });
+
+    render(<Flows />);
+
+    await waitFor(() => {
+      expect(mocks.getFlow).toHaveBeenCalledWith('flow-created-1');
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'SubmitFlow' }));
+
+    await waitFor(() => {
+      expect(mocks.updateFlow).toHaveBeenCalledWith(
+        'flow-created-1',
+        expect.objectContaining({ name: 'n', save_as_new_version: false })
+      );
+    });
   });
 });

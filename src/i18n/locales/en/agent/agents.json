@@ -38,5 +38,36 @@
   "moreOptions": "More options",
   "loadingAgent": "Loading agent...",
   "loadAgentError": "Failed to load agent.",
-  "edit": "Edit"
+  "edit": "Edit",
+  "publishDialog": {
+    "title": "Publish this agent?",
+    "description": "will become visible to all logged-in users in the Agents list.",
+    "visibilityTitle": "Visible to all users",
+    "visibilityDescription": "Anyone logged in can find and run this agent from the Agents page.",
+    "configTitle": "Latest agent configuration will be shared",
+    "configDescription": "Users will access this agent with its current saved setup.",
+    "secretsTitle": "Secrets and variables will not be shared publicly",
+    "secretsDescription": "Only the public agent surface is shared — your stored secrets and variables remain private.",
+    "cancel": "Cancel",
+    "confirm": "Publish",
+    "defaultName": "This agent"
+  },
+  "unpublishDialog": {
+    "title": "Unpublish \"{{name}}\"?",
+    "description": "{{name}} will be hidden from other users and no longer listed as public.",
+    "cancel": "Keep published",
+    "confirm": "Unpublish",
+    "defaultName": "this agent"
+  },
+  "delete": "Delete",
+  "deleteTitle": "Delete Agent",
+  "deleteConfirm": "Are you sure you want to delete this agent? This action cannot be undone.",
+  "deleteSuccess": "Agent deleted",
+  "deleteError": "Failed to delete agent",
+  "publish": "Publish",
+  "unpublish": "Unpublish",
+  "publishSuccess": "Agent published",
+  "publishError": "Failed to publish agent",
+  "unpublishSuccess": "Agent unpublished",
+  "unpublishError": "Failed to unpublish agent"
 }

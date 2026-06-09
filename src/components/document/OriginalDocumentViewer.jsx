@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { renderAsync } from 'docx-preview';
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,10 +12,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-// Configure PDF.js worker to use CDN with matching version
-// Using CDN ensures consistent availability and correct MIME type across all environments
-pdfjs.GlobalWorkerOptions.workerSrc =
-  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
+/* global atob */
+
+// Bundle the worker locally — avoids CSP worker-src violations in deployed environments.
+pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
@@ -126,7 +127,7 @@ export default function OriginalDocumentViewer({ file }) {
         setError(null);
 
         const base64Data = file.data.includes(',') ? file.data.split(',')[1] : file.data;
-        const binaryString = window.atob(base64Data);
+        const binaryString = atob(base64Data);
         const bytes = new Uint8Array(binaryString.length);
         for (let i = 0; i < binaryString.length; i++) {
           bytes[i] = binaryString.charCodeAt(i);

@@ -1,5 +1,5 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import PropTypes from 'prop-types';
 import { Upload, FileText, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import * as invoiceApi from '@/services/invoiceApiService';
 import { validateFile } from '@/utils';
 import { downloadBlob } from '@/utils/download-util';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { isArAdmin } from '@/hooks/use-auth';
 import DropZone from '@/components/drop-zone';
 
 import {
@@ -32,6 +33,7 @@ import {
 
 const POLL_INTERVAL_MS = 3000;
 const CSV_MIME_TYPES = ['text/csv', 'application/csv', 'application/vnd.ms-excel'];
+const AR_ADMIN_ONLY_UPLOAD_MESSAGE = 'Only AR Admin can bulk upload invoices.';
 const CSV_TEMPLATE_HEADERS = [
   'Invoice Number',
   'Customer',
@@ -102,6 +104,8 @@ async function parseErrorPayload(blob) {
 
 export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   const dispatch = useDispatch();
+  const { user } = useSelector((state) => state.auth);
+  const userIsArAdmin = isArAdmin(user);
   const fileInputRef = useRef(null);
   const pollRef = useRef(null);
 
@@ -133,10 +137,15 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
 
   const handleOpenChange = useCallback(
     (isOpen) => {
+      if (isOpen && !userIsArAdmin) {
+        toast.error(AR_ADMIN_ONLY_UPLOAD_MESSAGE);
+        onOpenChange(false);
+        return;
+      }
       if (!isOpen) resetState();
       onOpenChange(isOpen);
     },
-    [onOpenChange, resetState]
+    [onOpenChange, resetState, userIsArAdmin]
   );
 
   const validateCsvFile = useCallback((f) => {
@@ -239,6 +248,11 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   );
 
   const handleUpload = useCallback(async () => {
+    if (!userIsArAdmin) {
+      toast.error(AR_ADMIN_ONLY_UPLOAD_MESSAGE);
+      return;
+    }
+
     if (!file) return;
     setUploadError(null);
     setPhase('uploading');
@@ -252,7 +266,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
       const msg = err?.message || getErrorMessage(err, 'Upload failed.');
       setUploadError(err?.active_job_id ? `${msg} (Active job: ${err.active_job_id})` : msg);
     }
-  }, [file, dispatch, startPolling]);
+  }, [file, dispatch, startPolling, userIsArAdmin]);
 
   const handleDownloadTemplate = useCallback(() => {
     const blob = new Blob([CSV_TEMPLATE_HEADERS + '\n'], { type: 'text/csv' });
@@ -531,7 +545,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleUpload} disabled={!file}>
+              <Button onClick={handleUpload} disabled={!file || !userIsArAdmin}>
                 <Upload className="h-4 w-4 mr-2" />
                 Upload
               </Button>
