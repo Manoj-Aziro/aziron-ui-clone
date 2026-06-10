@@ -671,9 +671,9 @@ export default function PulseDashboard() {
       </div>
 
       {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {/* Inbox / PR board — the hero */}
-        <section className="rounded-xl border bg-background">
+        <section className="flex flex-col rounded-xl border bg-background">
           <div className="flex flex-col gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Pulse Inbox</h2>
@@ -691,8 +691,6 @@ export default function PulseDashboard() {
               total={inbox.length}
             />
           </div>
-          {/* Cap the inbox height so a long list/board scrolls inside the panel instead of
-              growing the whole page (the rail stays put). */}
           <div className="max-h-[calc(100vh-17rem)] overflow-y-auto p-3">
             {filteredInbox.length === 0 ? (
               <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
@@ -725,8 +723,8 @@ export default function PulseDashboard() {
         </section>
 
         {/* Recent activity rail */}
-        <section className="rounded-xl border bg-background lg:sticky lg:top-4">
-          <div className="flex items-center gap-2 border-b px-4 py-3">
+        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:max-h-[calc(100vh-17rem)]">
+          <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
             <History className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Recent activity</h2>
             <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
@@ -734,14 +732,14 @@ export default function PulseDashboard() {
               live
             </span>
           </div>
-          <div className="divide-y">
+          <div className="min-h-0 flex-1 overflow-y-auto divide-y">
             {sessions.length === 0 ? (
               <div className="p-6 text-sm text-muted-foreground">
                 No sessions yet — start one from an inbox item.
               </div>
             ) : (
               sessions
-                .slice(0, 8)
+                .slice(0, 20)
                 .map((session) => <SessionRow key={session.id} session={session} />)
             )}
           </div>
