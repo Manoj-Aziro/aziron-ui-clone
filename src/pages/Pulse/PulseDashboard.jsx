@@ -678,7 +678,7 @@ export default function PulseDashboard() {
           <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Pulse Inbox</h2>
-              <span className="text-xs text-muted-foreground">
+              <span className="hidden text-xs text-muted-foreground sm:inline">
                 PRs, issues &amp; incidents across linked repos
               </span>
             </div>
