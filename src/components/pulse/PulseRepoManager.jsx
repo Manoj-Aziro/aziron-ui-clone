@@ -108,7 +108,11 @@ export default function PulseRepoManager({ onChanged }) {
         return;
       }
       try {
-        setGithubRepos(await fetchGitHubRepositories());
+        // Load repos from ALL active GitHub connections (backend requires connection_id)
+        const results = await Promise.all(
+          githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
+        );
+        setGithubRepos(results.flat());
       } catch (error) {
         setGithubRepos([]);
         setGithubError(error.message || 'Failed to load repositories from GitHub');

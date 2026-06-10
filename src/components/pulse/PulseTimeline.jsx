@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  ArrowUp,
   Boxes,
   Check,
   ChevronRight,
@@ -13,6 +12,7 @@ import {
   Flag,
   FolderTree,
   Hourglass,
+  ListChecks,
   Loader2,
   PencilLine,
   Play,
@@ -23,13 +23,10 @@ import {
   Terminal,
   Wrench,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { pulseApi } from '@/services/pulseApiService';
 import { EmptyState, LiveDot, Segmented } from '@/components/pulse/atoms';
-import { eventTimeLabel, summarizeEvent } from '@/lib/pulseTimeline';
+import { coalesceSteps, eventTimeLabel, summarizeEvent } from '@/lib/pulseTimeline';
 
 // One consolidated session timeline rendered as a readable PIPELINE: each step is a title +
 // optional detail/long-text + timestamp (parsed from the SSE event feed via summarizeEvent),
@@ -63,6 +60,7 @@ const ICONS = {
   scroll: ScrollText,
   sparkles: Sparkles,
   warn: RotateCcw,
+  listChecks: ListChecks,
   dot: Circle,
 };
 
@@ -79,6 +77,53 @@ function SpineNode({ tone, icon: Icon, spin }) {
   );
 }
 
+// Badge showing how many calls were grouped into this step (e.g. "·31").
+function CountBadge({ count }) {
+  if (!count || count <= 1) return null;
+  return (
+    <span className="shrink-0 rounded-full border bg-muted px-1.5 py-px font-mono text-[10px] text-muted-foreground">
+      ·{count}
+    </span>
+  );
+}
+
+// Checklist for plan (updateTodoList) steps — shows each todo with its status.
+function TodoList({ todos }) {
+  if (!todos || todos.length === 0) return null;
+  return (
+    <ul className="space-y-1.5">
+      {todos.map((t, i) => {
+        const done = t.status === 'completed';
+        const active = t.status === 'in_progress';
+        return (
+          <li key={i} className="flex items-start gap-2">
+            <span
+              className={cn(
+                'mt-0.5 shrink-0 text-[11px]',
+                done && 'text-emerald-500',
+                active && 'text-primary',
+                !done && !active && 'text-muted-foreground'
+              )}
+            >
+              {done ? '✓' : active ? '›' : '○'}
+            </span>
+            <span
+              className={cn(
+                'text-xs leading-relaxed',
+                done && 'line-through text-muted-foreground',
+                active && 'font-semibold',
+                !done && !active && 'text-foreground'
+              )}
+            >
+              {t.content}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 // A single pipeline step: title + optional detail/long-text + timestamp. Long details (file lists,
 // directives, reasoning, command output) collapse behind a chevron; milestones render as a light row.
 function StepCard({ step, newest }) {
@@ -87,7 +132,7 @@ function StepCard({ step, newest }) {
   // in which case their choice sticks.
   const [userOpen, setUserOpen] = useState(null);
   const open = userOpen !== null ? userOpen : newest;
-  const { tone, title, detail, kind, time } = step;
+  const { tone, title, detail, kind, time, count, items, todos } = step;
   const Icon = ICONS[step.icon] || Circle;
 
   if (kind === 'milestone') {
@@ -125,7 +170,61 @@ function StepCard({ step, newest }) {
     );
   }
 
-  const hasDetail = Boolean(detail && detail.trim());
+  // Plan step: always expandable to show todo checklist.
+  if (kind === 'plan') {
+    const hasTodos = todos && todos.length > 0;
+    const expandable = hasTodos || Boolean(detail && detail.trim());
+    return (
+      <div
+        className={cn(
+          'overflow-hidden rounded-xl border bg-card shadow-sm border-primary/20',
+          newest && 'ring-1 ring-primary/15'
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => expandable && setUserOpen(!open)}
+          className={cn(
+            'flex w-full items-center gap-2 px-3.5 py-2.5 text-left',
+            expandable && 'hover:bg-muted/40'
+          )}
+        >
+          <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
+          <CountBadge count={count} />
+          {hasTodos ? (
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground">
+              {todos.filter((t) => t.status === 'completed').length}/{todos.length}
+            </span>
+          ) : null}
+          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{time}</span>
+          {expandable ? (
+            <ChevronRight
+              className={cn(
+                'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+                open && 'rotate-90'
+              )}
+            />
+          ) : null}
+        </button>
+        {open && expandable ? (
+          <div className="border-t p-3.5">
+            {hasTodos ? (
+              <TodoList todos={todos} />
+            ) : (
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                {detail}
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // For grouped steps, prefer items list over raw detail string when expanded.
+  const hasItems = Array.isArray(items) && items.length > 0;
+  const hasDetail = hasItems || Boolean(detail && detail.trim());
   const mono = kind === 'command' || kind === 'read';
   return (
     <div
@@ -145,6 +244,7 @@ function StepCard({ step, newest }) {
       >
         <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
+        <CountBadge count={count} />
         <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{time}</span>
         {hasDetail ? (
           <ChevronRight
@@ -157,7 +257,18 @@ function StepCard({ step, newest }) {
       </button>
       {open && hasDetail ? (
         <div className="border-t p-3.5">
-          {mono ? (
+          {hasItems ? (
+            <ul className="max-h-64 overflow-auto space-y-0.5">
+              {items.map((item, i) => (
+                <li
+                  key={i}
+                  className="truncate font-mono text-[11px] leading-relaxed text-muted-foreground"
+                >
+                  {item}
+                </li>
+              ))}
+            </ul>
+          ) : mono ? (
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-muted-foreground">
               <code>{detail}</code>
             </pre>
@@ -173,11 +284,14 @@ function StepCard({ step, newest }) {
 }
 
 function Spine({ events, active }) {
-  const steps = [];
+  const flat = [];
   for (const e of events) {
     const s = summarizeEvent(e);
-    if (s) steps.push({ ...s, _id: e.id, _status: e.status });
+    if (s) flat.push({ ...s, _id: e.id, _status: e.status });
   }
+  // Collapse consecutive same-kind tool runs (reads/searches/edits/…) + fold plan updates into one
+  // node so the timeline shows grouped steps ("Read 31 files") instead of dozens of fragmented cards.
+  const steps = coalesceSteps(flat);
   if (steps.length === 0 && !active) {
     return (
       <EmptyState icon={Activity} title="No activity yet">
@@ -264,30 +378,13 @@ const VIEWS = [
   { value: 'raw', label: 'Raw' },
 ];
 
-export default function PulseTimeline({ events = [], sessionId, active }) {
+export default function PulseTimeline({ events = [], active }) {
   const [view, setView] = useState('activity');
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
   const scrollRef = useRef(null);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [events.length, active]);
-
-  const send = async () => {
-    const msg = draft.trim();
-    if (!msg) return;
-    setSending(true);
-    try {
-      await pulseApi.sendSteer(sessionId, msg);
-      setDraft('');
-      toast.success('Steer message sent to the agent');
-    } catch (err) {
-      toast.error(`Failed to steer: ${err?.message || err}`);
-    } finally {
-      setSending(false);
-    }
-  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -309,43 +406,6 @@ export default function PulseTimeline({ events = [], sessionId, active }) {
         ) : (
           <Spine events={events} active={active} />
         )}
-      </div>
-
-      {/* Steer composer — docked at the bottom; injected into the agent's next turn. */}
-      <div className="mt-3 border-t pt-3">
-        <div
-          className={cn(
-            'flex items-end gap-2 rounded-xl border bg-card p-2 pl-3 transition focus-within:shadow-pulse-glow',
-            !active && 'opacity-70'
-          )}
-        >
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                send();
-              }
-            }}
-            placeholder={
-              active
-                ? 'Steer the agent…  e.g. "search internal/auth for the SSO provider registry"'
-                : 'Agent is not running'
-            }
-            disabled={!active || sending}
-            rows={1}
-            className="max-h-28 flex-1 resize-none border-0 bg-transparent p-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-60"
-          />
-          <Button size="sm" onClick={send} disabled={!active || sending || !draft.trim()}>
-            <ArrowUp className="h-4 w-4" />
-            {sending ? 'Sending…' : 'Send'}
-          </Button>
-        </div>
-        <div className="mt-2 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
-          <span>Your message is injected into the agent&apos;s next turn.</span>
-          <span>⌘/Ctrl + Enter to send</span>
-        </div>
       </div>
     </div>
   );

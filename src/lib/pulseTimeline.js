@@ -34,6 +34,36 @@ export function parseToolPayload(message) {
   }
 }
 
+// Normalize an update_todo_list payload (array of {content,status} OR a markdown checklist string)
+// into [{content,status}] for the Plan node. status: completed | in_progress | pending.
+function parseTodos(raw) {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((t) =>
+        typeof t === 'string'
+          ? { content: t, status: 'pending' }
+          : {
+              content: t.content || t.text || t.title || '',
+              status: t.status || (t.completed ? 'completed' : 'pending'),
+            }
+      )
+      .filter((t) => t.content);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split('\n')
+      .map((ln) => {
+        const m = ln.match(/^\s*[-*]\s*\[([ xX~/-])\]\s*(.+)$/);
+        if (!m) return null;
+        const c = m[1].toLowerCase();
+        const status = c === 'x' ? 'completed' : c === ' ' ? 'pending' : 'in_progress';
+        return { content: m[2].trim(), status };
+      })
+      .filter(Boolean);
+  }
+  return [];
+}
+
 // Map a parsed tool payload to a readable step. `icon` is a string key resolved to a lucide icon by
 // the renderer (keeps this module JSX-free).
 function summarizeTool(o) {
@@ -120,6 +150,16 @@ function summarizeTool(o) {
       kind: 'list',
       title: `Listed ${o.path || 'directory'}`,
       detail: '',
+    };
+  }
+  if (norm.includes('updatetodolist') || norm === 'update_todo_list' || norm.includes('todo')) {
+    return {
+      icon: 'listChecks',
+      tone: 'pri',
+      kind: 'plan',
+      title: 'Plan',
+      detail: typeof (o.content || o.text) === 'string' ? o.content || o.text : '',
+      todos: parseTodos(o.todos || o.todoList || o.content || o.text),
     };
   }
   if (norm.includes('mcp') || o.toolName || norm === 'tool_calls') {
@@ -279,23 +319,102 @@ export function summarizeEvent(e) {
   return { ...summarizeLifecycle(e), time };
 }
 
-// Build the pipeline (filtered, summarized) + derived panels (context files, evidence commands).
+// Kinds whose consecutive runs collapse into ONE grouped step (count + items) so the timeline shows
+// "Read 31 files" / "Searched the codebase · 40 queries" instead of dozens of fragmented cards.
+const COALESCE_KINDS = new Set(['read', 'search', 'edit', 'command', 'list', 'mcp', 'thought', 'directive']);
+
+function itemsOf(s) {
+  if (Array.isArray(s.files) && s.files.length) return s.files.filter(Boolean);
+  if (s.command) return [s.command];
+  if (s.detail) return [String(s.detail).split('\n')[0]];
+  return s.title ? [s.title] : [];
+}
+
+function groupTitle(kind, count, items) {
+  switch (kind) {
+    case 'read':
+      return count === 1 ? (items[0] ? `Read ${items[0]}` : 'Read a file') : `Read ${count} files`;
+    case 'search':
+      return count === 1 ? 'Searched the codebase' : `Searched the codebase · ${count} queries`;
+    case 'edit':
+      return count === 1 ? (items[0] ? `Edited ${items[0]}` : 'Edited a file') : `Edited ${count} files`;
+    case 'command':
+      return count === 1 ? 'Ran a command' : `Ran ${count} commands`;
+    case 'list':
+      return count === 1 ? 'Listed a directory' : `Listed ${count} directories`;
+    case 'mcp':
+      return count === 1 ? items[0] || 'Used a tool' : `Used tools · ${count} calls`;
+    case 'thought':
+      return count === 1 ? 'Agent reasoning' : `Agent reasoning · ${count} thoughts`;
+    case 'directive':
+      return count === 1 ? 'Task directive' : `Task directives · ${count}`;
+    default:
+      return null;
+  }
+}
+
+// Collapse consecutive same-kind tool runs into grouped steps (count + items), and fold all plan
+// updates into a single live Plan node (latest todos) so repetitive tool-calls stop fragmenting the
+// timeline. Narrative / milestone / directive / warn / completion steps pass through and break a run.
+export function coalesceSteps(steps) {
+  const out = [];
+  let cur = null; // current open coalescing group
+  let planIdx = -1; // index in `out` of the single Plan node
+  for (const s of steps) {
+    if (s.kind === 'plan') {
+      if (planIdx >= 0) {
+        out[planIdx] = {
+          ...out[planIdx],
+          detail: s.detail,
+          todos: s.todos && s.todos.length ? s.todos : out[planIdx].todos,
+          time: s.time,
+          count: (out[planIdx].count || 1) + 1,
+        };
+      } else {
+        planIdx = out.length;
+        out.push({ ...s, count: 1 });
+      }
+      cur = null;
+      continue;
+    }
+    if (COALESCE_KINDS.has(s.kind)) {
+      if (cur && cur.kind === s.kind) {
+        cur.count += 1;
+        for (const it of itemsOf(s)) cur.items.push(it);
+        cur.title = groupTitle(s.kind, cur.count, cur.items) || cur.title;
+        cur.time = s.time;
+        cur.detail = cur.items.join('\n'); // expand shows every file/query/command in the run
+        continue;
+      }
+      cur = { ...s, count: 1, items: itemsOf(s) };
+      cur.title = groupTitle(s.kind, 1, cur.items) || s.title;
+      out.push(cur);
+      continue;
+    }
+    cur = null;
+    out.push(s);
+  }
+  return out;
+}
+
+// Build the pipeline (filtered, summarized, coalesced) + derived panels (context files, commands).
+// Panels are computed from the FLAT steps (accurate counts); the timeline uses the coalesced steps.
 export function buildPipeline(events = []) {
-  const steps = [];
+  const flat = [];
   const filesRead = new Set();
   const filesEdited = new Set();
   const commands = [];
   for (const e of events) {
     const s = summarizeEvent(e);
     if (!s) continue;
-    steps.push({ ...s, id: e.id, status: e.status });
+    flat.push({ ...s, id: e.id, status: e.status });
     if (s.files && s.kind === 'read') s.files.forEach((f) => filesRead.add(f));
     if (s.files && s.kind === 'edit') s.files.forEach((f) => filesEdited.add(f));
     if (s.kind === 'command' && (s.command || s.detail))
       commands.push({ command: s.command || s.detail, time: s.time });
   }
   return {
-    steps,
+    steps: coalesceSteps(flat),
     filesRead: [...filesRead],
     filesEdited: [...filesEdited],
     commands,

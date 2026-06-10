@@ -101,7 +101,12 @@ export default function PulseWorkspaceDrawer({
   newTabHref,
   onRetry,
 }) {
-  const [tab, setTab] = useState(initialTab);
+  // Editor embed temporarily disabled — show only the code diff. The embedded VS Code editor's
+  // live agent conversation hits a code-server multi-client webview limitation; until that's solved
+  // we surface the conversation in the Pulse timeline and keep the workspace pane to the diff.
+  // Flip EDITOR_ENABLED back to true to restore the editor (the EditorPane code below is intact).
+  const EDITOR_ENABLED = true;
+  const [tab, setTab] = useState(EDITOR_ENABLED ? initialTab : 'changes');
   const [full, setFull] = useState(false);
 
   // Reset to the requested tab each time the drawer opens — adjust state during render
@@ -109,7 +114,7 @@ export default function PulseWorkspaceDrawer({
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setTab(initialTab);
+    if (open) setTab(EDITOR_ENABLED ? initialTab : 'changes');
   }
 
   useEffect(() => {
@@ -122,6 +127,7 @@ export default function PulseWorkspaceDrawer({
 
   // Editor opens full-screen by default (a side panel is too cramped for editing).
   const selectTab = (t) => {
+    if (!EDITOR_ENABLED && t === 'editor') return;
     setTab(t);
     if (t === 'editor') setFull(true);
   };
@@ -164,19 +170,21 @@ export default function PulseWorkspaceDrawer({
             >
               <GitCompare className="h-3.5 w-3.5" /> Changes
             </button>
-            <button
-              type="button"
-              onClick={() => selectTab('editor')}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold',
-                tab === 'editor' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
-              )}
-            >
-              <Code2 className="h-3.5 w-3.5" /> Editor
-            </button>
+            {EDITOR_ENABLED ? (
+              <button
+                type="button"
+                onClick={() => selectTab('editor')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold',
+                  tab === 'editor' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'
+                )}
+              >
+                <Code2 className="h-3.5 w-3.5" /> Editor
+              </button>
+            ) : null}
           </div>
           <div className="flex-1" />
-          {newTabHref ? (
+          {EDITOR_ENABLED && newTabHref ? (
             <Button asChild size="sm" variant="outline">
               <a
                 href={newTabHref}
@@ -203,7 +211,7 @@ export default function PulseWorkspaceDrawer({
         <div className="min-h-0 flex-1">
           {/* Render the active pane only while open — so the Changes fetch and the editor iframe
               never mount behind a closed drawer, and the iframe unmounts on any non-editor pane. */}
-          {!open ? null : tab === 'changes' ? (
+          {!open ? null : tab === 'changes' || !EDITOR_ENABLED ? (
             <PulseChangesDiff sessionId={sessionId} />
           ) : (
             <EditorPane

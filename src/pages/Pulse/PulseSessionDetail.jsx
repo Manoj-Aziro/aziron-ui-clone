@@ -718,6 +718,7 @@ export default function PulseSessionDetail() {
           <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
             <Layers className="h-4 w-4 text-muted-foreground" /> Context used
           </h2>
+          <div className="max-h-64 overflow-y-auto">
           {contextBundles.length > 0 ? (
             <div className="space-y-4">
               {contextBundles.map((bundle) => (
@@ -762,12 +763,14 @@ export default function PulseSessionDetail() {
               Retrieved files and snippets appear here once the agent reads code.
             </EmptyState>
           )}
+          </div>
         </section>
 
         <section className="rounded-xl border bg-background p-4 shadow-sm">
           <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
             <ShieldCheck className="h-4 w-4 text-muted-foreground" /> RCA evidence
           </h2>
+          <div className="max-h-64 overflow-y-auto">
           {evidenceItems.length > 0 ? (
             <div className="space-y-3">
               {evidenceItems.map((item) => (
@@ -808,6 +811,7 @@ export default function PulseSessionDetail() {
               Evidence is collected as the agent reproduces and isolates the failure.
             </EmptyState>
           )}
+          </div>
         </section>
       </div>
 
