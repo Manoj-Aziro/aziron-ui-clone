@@ -7,7 +7,7 @@ import { MemberCoverageCard } from './common';
 
 export default function SubmittedEnrollmentView({ submission, policyAgentId = '' }) {
   const [chatOpen, setChatOpen] = useState(false);
-
+  const [isExpanded, setIsExpanded] = useState(false);
   useEffect(() => {
     if (!chatOpen) return undefined;
     const prevBody = document.body.style.overflow;
@@ -178,7 +178,9 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
                                 </div>
 
                                 <div className="rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-border/50">
-                                  <p className="text-[11px] text-muted-foreground">Policy Validity</p>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    Policy Validity
+                                  </p>
                                   <p className="mt-0.5 text-xs font-semibold text-foreground">
                                     {submission.validity}
                                   </p>
@@ -212,7 +214,12 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         {submission.members.map((member) => (
-                          <MemberCoverageCard key={member.id} member={member} />
+                          <MemberCoverageCard
+                            key={member.id}
+                            member={member}
+                            isExpanded={isExpanded}
+                            setIsExpanded={setIsExpanded}
+                          />
                         ))}
                       </div>
                     </section>
