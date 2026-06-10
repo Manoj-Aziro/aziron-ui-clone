@@ -27,12 +27,15 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
           href={item.html_url}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 line-clamp-2 block text-sm font-medium underline-offset-4 hover:underline"
+          className="w-60 mt-2 truncate block text-sm font-medium underline-offset-4 hover:underline"
+          title={item.title}
         >
           {item.title}
         </a>
       ) : (
-        <div className="mt-2 line-clamp-2 text-sm font-medium">{item.title}</div>
+        <div className="w-60 mt-2 truncate text-sm font-medium" title={item.title}>
+          {item.title}
+        </div>
       )}
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
         <ItemOwnerAvatar item={item} size="h-5 w-5" />
@@ -49,7 +52,9 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
           View {session.session_type} session
           <span className="text-muted-foreground">· {session.status}</span>
         </button>
-      ) : null}
+      ) : (
+        <div className="mt-2 h-5" />
+      )}
       <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-2.5">
         {isPR && (
           <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
@@ -125,7 +130,9 @@ export default function PulseRepoBoard({
                 {lane.items.length}
               </Badge>
             </div>
-            <div className={cn('flex flex-col gap-2.5 p-2.5')}>
+            <div
+              className={cn('grid grid-cols-[repeat(auto-fill,minmax(256px,1fr))] gap-2.5 p-2.5')}
+            >
               {lane.items.map((item) => (
                 <PulseItemCard
                   key={item.id}
