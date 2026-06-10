@@ -99,7 +99,7 @@ export default function PremiumMatrixTable({
                     band={ageBandActive && bandDraft ? { ...band, ...bandDraft } : band}
                     editing={ageBandActive}
                     dimmed={rowDimmed}
-                    showEditButton={!anyActive}
+                    showEditButton={globalEditing && !ageBandActive}
                     onStartEdit={() => onAgeBandStartEdit(band)}
                     onSave={onAgeBandSave}
                     onCancel={onAgeBandCancel}
@@ -122,27 +122,29 @@ export default function PremiumMatrixTable({
                   </td>
                 ))}
                 <td className="px-2 py-2.5 text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      disabled={isDeletingBand || ageBandActive}
-                      onClick={() =>
-                        onConfirmDeleteBand({
-                          id: band.id,
-                          label: `${band.ageFrom}–${band.ageTo}`,
-                        })
-                      }
-                      aria-label={`Delete age band ${band.ageFrom}–${band.ageTo}`}
-                      title="Delete row"
-                      className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
-                    >
-                      {isDeletingBand ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <Trash2 size={12} />
-                      )}
-                    </button>
-                  </div>
+                  {globalEditing && !ageBandActive && (
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        disabled={isDeletingBand}
+                        onClick={() =>
+                          onConfirmDeleteBand({
+                            id: band.id,
+                            label: `${band.ageFrom}–${band.ageTo}`,
+                          })
+                        }
+                        aria-label={`Delete age band ${band.ageFrom}–${band.ageTo}`}
+                        title="Delete row"
+                        className="size-8 rounded-lg bg-muted text-muted-foreground flex items-center justify-center hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
+                      >
+                        {isDeletingBand ? (
+                          <Loader2 size={12} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={12} />
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             );
