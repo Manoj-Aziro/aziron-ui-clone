@@ -10,6 +10,7 @@ function formatBatchMonthYear(batchMonth) {
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
+// TODO: custom range dead code maybe remove
 export default function SummaryCard({
   filterMode,
   batch,
