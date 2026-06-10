@@ -109,7 +109,7 @@ function SessionDetail({ session }) {
     return () => {
       cancelled = true;
     };
-  }, [session.id]);
+  }, [session]);
 
   const s = detail || session;
   const latestEvent = events.length ? events[events.length - 1] : null;

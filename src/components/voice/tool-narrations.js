@@ -66,8 +66,8 @@ export const TOOL_NARRATIONS = {
 };
 
 export const EVENT_NARRATIONS = {
-  thinking: "Let me think about this...",
-  agent_thinking: "Let me think about this...",
+  thinking: 'Let me think about this...',
+  agent_thinking: 'Let me think about this...',
   // tool_execution_start is narrated by tool name via TOOL_NARRATIONS
   tool_execution_start: null,
   tool_execution_complete: null, // silent — tool result will follow

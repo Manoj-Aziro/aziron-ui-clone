@@ -34,8 +34,12 @@ describe('oauth/flow/appVersion utils', () => {
     const raw = extractRedirectUriFromSearch('?redirect_uri=vscode%3A%2F%2Fabc%2Fcallback');
     expect(raw).toBe('vscode://abc/callback');
 
-    // malformed/partial encoding should still return a best-effort non-empty value
-    expect(extractRedirectUriFromSearch('?redirect_uri=%E0%A4%A')).toBeTruthy();
+    // Non-vscode:// targets must NOT be returned — they would otherwise become the
+    // post-login navigation target and leak the auth token (open redirect).
+    expect(extractRedirectUriFromSearch('?redirect_uri=https://evil.com')).toBe('');
+    expect(extractRedirectUriFromSearch('?state=https%3A%2F%2Fevil.com')).toBe('');
+    // malformed/partial encoding that is not vscode:// must return empty.
+    expect(extractRedirectUriFromSearch('?redirect_uri=%E0%A4%A')).toBe('');
 
     const built = buildVscodeCallbackUrl('vscode://abc/callback', 'tok');
     expect(built).toContain('token=tok');
@@ -45,7 +49,13 @@ describe('oauth/flow/appVersion utils', () => {
     expect(buildVscodeCallbackUrl('vscode://abc/callback', null)).toContain(
       'vscode://abc/callback'
     );
-    expect(buildVscodeCallbackUrl('://broken', 'tok3')).toContain('token=tok3');
+
+    // A non-vscode:// base must never carry the token to that origin: it falls back
+    // to the safe vscode:// default instead of building an https://evil.com?token=... URL.
+    const evilBuilt = buildVscodeCallbackUrl('https://evil.com', 'tok3');
+    expect(evilBuilt).not.toContain('evil.com');
+    expect(evilBuilt).toMatch(/^vscode:\/\//);
+    expect(buildVscodeCallbackUrl('://broken', 'tok3')).toMatch(/^vscode:\/\//);
 
     expect(isVscodeRedirect('vscode://abc')).toBe(true);
     expect(isVscodeRedirect('https://abc')).toBe(false);

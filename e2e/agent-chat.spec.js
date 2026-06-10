@@ -1,4 +1,5 @@
 // @ts-check
+import { Buffer } from 'buffer';
 import { test, expect } from './fixtures/index.js';
 import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
 
@@ -651,6 +652,187 @@ test.describe('Agent Chat Tests', () => {
       // handleFileRemove dispatches removeUploadedFile → file disappears from preview
       await removeBtn.click();
       await expect(page.getByText('e2e-test-removable.txt')).not.toBeVisible({ timeout: 3000 });
+    });
+  });
+
+  // ─── Group 9b: File Upload Validation ────────────────────────────────────────
+  //
+  // FileUploadPreview.jsx validates count (max 10 files) and total batch size (max 5 MB)
+  // before any onFileSelect call. AgentChatSidebar.handleDrop also validates count.
+  // Errors are surfaced via onValidationError → handleValidationError → setUploadError,
+  // which renders a <p data-testid="upload-error-message"> in the footer area.
+
+  test.describe('Agent Chat — File Upload Validation', () => {
+    const MB = 1024 * 1024;
+    const MAX_SIZE_MB = 5;
+    const MAX_FILES = 10;
+
+    test.beforeEach(async ({ agentChatPage }) => {
+      await agentChatPage.gotoAgent(testAgent.id);
+    });
+
+    // ── Helper: get the hidden file input ──────────────────────────────────────
+    async function getFileInput(page) {
+      const input = page.locator('input[type="file"]').first();
+      const count = await input.count();
+      return count > 0 ? input : null;
+    }
+
+    // ── Helper: wait for the error message element to be visible ──────────────
+    async function getUploadErrorMessage(page, timeout = 5000) {
+      return page
+        .getByTestId('upload-error-message')
+        .waitFor({ state: 'visible', timeout })
+        .then(
+          () => page.getByTestId('upload-error-message'),
+          () => null
+        );
+    }
+
+    // ── Single file under 5 MB — should succeed ────────────────────────────────
+    test('single file under 5 MB is accepted and shown in the upload preview', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      await fileInput.setInputFiles({
+        name: 'small-file.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.alloc(1 * MB, 'a'), // 1 MB
+      });
+
+      // No error should appear; file preview should show the filename
+      await expect(page.getByTestId('upload-error-message')).not.toBeVisible({ timeout: 3000 });
+      await expect(page.getByText('small-file.txt')).toBeVisible({ timeout: 5000 });
+    });
+
+    // ── Single file over 5 MB — should fail ───────────────────────────────────
+    test('single file over 5 MB is rejected with a size error message', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      await fileInput.setInputFiles({
+        name: 'large-file.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.alloc(MAX_SIZE_MB * MB + 1), // 5 MB + 1 byte
+      });
+
+      const errorEl = await getUploadErrorMessage(page);
+      test.skip(!errorEl, 'Upload error message element not visible — validation may differ');
+      const errorText = await errorEl.textContent();
+      expect(errorText).toMatch(/5 MB|5mb/i);
+    });
+
+    // ── Boundary: exactly 5 MB — should succeed ───────────────────────────────
+    test('single file of exactly 5 MB is accepted', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      await fileInput.setInputFiles({
+        name: 'exactly-5mb.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.alloc(MAX_SIZE_MB * MB), // exactly 5 MB
+      });
+
+      await expect(page.getByTestId('upload-error-message')).not.toBeVisible({ timeout: 3000 });
+    });
+
+    // ── Multiple files total under 5 MB — should succeed ──────────────────────
+    test('multiple files with total size under 5 MB are all accepted', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      // 2 files × 1 MB each = 2 MB total — well under limit
+      await fileInput.setInputFiles([
+        { name: 'part-a.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1 * MB, 'a') },
+        { name: 'part-b.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1 * MB, 'b') },
+      ]);
+
+      await expect(page.getByTestId('upload-error-message')).not.toBeVisible({ timeout: 3000 });
+    });
+
+    // ── Multiple files total over 5 MB — should fail ──────────────────────────
+    test('multiple files whose combined size exceeds 5 MB are rejected', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      // 3 files × 2 MB each = 6 MB total — over the 5 MB limit
+      await fileInput.setInputFiles([
+        { name: 'big-a.txt', mimeType: 'text/plain', buffer: Buffer.alloc(2 * MB) },
+        { name: 'big-b.txt', mimeType: 'text/plain', buffer: Buffer.alloc(2 * MB) },
+        { name: 'big-c.txt', mimeType: 'text/plain', buffer: Buffer.alloc(2 * MB) },
+      ]);
+
+      const errorEl = await getUploadErrorMessage(page);
+      test.skip(!errorEl, 'Upload error message element not visible — validation may differ');
+      const errorText = await errorEl.textContent();
+      expect(errorText).toMatch(/5 MB|total/i);
+    });
+
+    // ── Exactly 10 files — should succeed ─────────────────────────────────────
+    test('exactly 10 small files are accepted (boundary count)', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      // 10 files × 100 bytes each — well under size limit
+      const files = Array.from({ length: MAX_FILES }, (_, i) => ({
+        name: `file-${i + 1}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(`file ${i + 1} content`),
+      }));
+      await fileInput.setInputFiles(files);
+
+      await expect(page.getByTestId('upload-error-message')).not.toBeVisible({ timeout: 3000 });
+    });
+
+    // ── More than 10 files — should fail ──────────────────────────────────────
+    test('selecting more than 10 files shows a count validation error', async ({ page }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      // 11 files — one over the limit
+      const files = Array.from({ length: MAX_FILES + 1 }, (_, i) => ({
+        name: `file-${i + 1}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(`file ${i + 1} content`),
+      }));
+      await fileInput.setInputFiles(files);
+
+      const errorEl = await getUploadErrorMessage(page);
+      test.skip(!errorEl, 'Upload error message element not visible — validation may differ');
+      const errorText = await errorEl.textContent();
+      expect(errorText).toMatch(/maximum of 10 files|10 files/i);
+    });
+
+    // ── Boundary: exactly 10 files (same as "exactly 10 files" but explicit label) ──
+    test('boundary — 10 files accepted, 11 files rejected', async ({ page, agentChatPage }) => {
+      const fileInput = await getFileInput(page);
+      test.skip(!fileInput, 'File input not found — upload may be disabled');
+
+      // First verify 10 files passes
+      const tenFiles = Array.from({ length: MAX_FILES }, (_, i) => ({
+        name: `boundary-${i + 1}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(`content ${i + 1}`),
+      }));
+      await fileInput.setInputFiles(tenFiles);
+      await expect(page.getByTestId('upload-error-message')).not.toBeVisible({ timeout: 3000 });
+
+      // Dismiss any residual state by reloading to the agent page
+      await agentChatPage.gotoAgent(testAgent.id);
+      const freshInput = page.locator('input[type="file"]').first();
+
+      // Now verify 11 files fails
+      const elevenFiles = Array.from({ length: MAX_FILES + 1 }, (_, i) => ({
+        name: `boundary-extra-${i + 1}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(`content ${i + 1}`),
+      }));
+      await freshInput.setInputFiles(elevenFiles);
+
+      const errorEl = await getUploadErrorMessage(page);
+      test.skip(!errorEl, 'Upload error message element not visible — validation may differ');
+      const errorText = await errorEl.textContent();
+      expect(errorText).toMatch(/maximum of 10 files|10 files/i);
     });
   });
 

@@ -85,7 +85,7 @@ async function parseErrorPayload(blob) {
           invoiceNumber: clean(cols[1]),
           customer: clean(cols[2]),
           project: clean(cols[3]),
-          status: clean(cols[4]),   // 'failed' | 'skipped'
+          status: clean(cols[4]), // 'failed' | 'skipped'
           errors: clean(cols[5]),
         };
       }
@@ -436,8 +436,14 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                     <div className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                       <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
                       <span>
-                        <span className="font-medium">{skippedRows.length} invoice(s) already exist</span> and were skipped:{' '}
-                        {skippedRows.map((r) => r.invoiceNumber).filter(Boolean).join(', ')}
+                        <span className="font-medium">
+                          {skippedRows.length} invoice(s) already exist
+                        </span>{' '}
+                        and were skipped:{' '}
+                        {skippedRows
+                          .map((r) => r.invoiceNumber)
+                          .filter(Boolean)
+                          .join(', ')}
                       </span>
                     </div>
                   )}
@@ -516,8 +522,14 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                     <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 text-left w-full">
                       <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
                       <span>
-                        <span className="font-medium">{skippedRows.length} invoice(s) already exist</span> and were skipped:{' '}
-                        {skippedRows.map((r) => r.invoiceNumber).filter(Boolean).join(', ')}
+                        <span className="font-medium">
+                          {skippedRows.length} invoice(s) already exist
+                        </span>{' '}
+                        and were skipped:{' '}
+                        {skippedRows
+                          .map((r) => r.invoiceNumber)
+                          .filter(Boolean)
+                          .join(', ')}
                       </span>
                     </div>
                   )}

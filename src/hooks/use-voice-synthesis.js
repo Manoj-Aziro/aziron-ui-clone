@@ -8,6 +8,92 @@ const MIN_SENTENCE_LENGTH = 8;
 // Split on sentence-ending punctuation followed by whitespace (capturing group keeps delimiter)
 const SENTENCE_END_RE = /([.!?。！？])\s+/;
 
+const endMediaSourceSafely = (mediaSource) => {
+  try {
+    mediaSource.endOfStream();
+  } catch {
+    /* ignore */
+  }
+};
+
+const endMediaSourceWhenReady = (mediaSource, sourceBuffer) => {
+  if (sourceBuffer.updating) {
+    sourceBuffer.addEventListener('updateend', () => endMediaSourceSafely(mediaSource), {
+      once: true,
+    });
+    return;
+  }
+
+  endMediaSourceSafely(mediaSource);
+};
+
+const pumpAudioStream = async ({
+  reader,
+  sourceBuffer,
+  mediaSource,
+  audio,
+  stopRequestedRef,
+  playbackState,
+  resolve,
+}) => {
+  if (stopRequestedRef.current) {
+    reader.cancel();
+    endMediaSourceSafely(mediaSource);
+    resolve();
+    return;
+  }
+
+  let chunk;
+  try {
+    chunk = await reader.read();
+  } catch {
+    resolve();
+    return;
+  }
+
+  const { done, value } = chunk;
+  if (done) {
+    endMediaSourceWhenReady(mediaSource, sourceBuffer);
+    return;
+  }
+
+  const appendChunk = () => {
+    try {
+      sourceBuffer.appendBuffer(value);
+    } catch {
+      resolve();
+      return;
+    }
+
+    sourceBuffer.addEventListener(
+      'updateend',
+      () => {
+        if (!playbackState.started) {
+          playbackState.started = true;
+          audio.play().catch(() => {});
+        }
+        pumpAudioStream({
+          reader,
+          sourceBuffer,
+          mediaSource,
+          audio,
+          stopRequestedRef,
+          playbackState,
+          resolve,
+        });
+      },
+      { once: true }
+    );
+  };
+
+  if (sourceBuffer.updating) {
+    sourceBuffer.addEventListener('updateend', appendChunk, { once: true });
+    return;
+  }
+
+  appendChunk();
+};
+
 /**
  * useVoiceSynthesis — text-to-speech hook using OpenAI gpt-4o-mini-tts via the
  * backend /api/v1/voice/synthesize endpoint.
@@ -63,88 +149,24 @@ export function useVoiceSynthesis() {
         ms.addEventListener(
           'sourceopen',
           () => {
-            let sb;
+            let sourceBuffer;
             try {
-              sb = ms.addSourceBuffer('audio/mpeg');
+              sourceBuffer = ms.addSourceBuffer('audio/mpeg');
             } catch {
               reject(new Error('MSE: cannot add audio/mpeg source buffer'));
               return;
             }
 
             const reader = resp.body.getReader();
-            let playbackStarted = false;
-
-            const pump = async () => {
-              if (stopRequestedRef.current) {
-                reader.cancel();
-                try {
-                  ms.endOfStream();
-                } catch {
-                  /* already ended */
-                }
-                resolve();
-                return;
-              }
-
-              let done, value;
-              try {
-                ({ done, value } = await reader.read());
-              } catch {
-                resolve();
-                return;
-              }
-
-              if (done) {
-                if (sb.updating) {
-                  sb.addEventListener(
-                    'updateend',
-                    () => {
-                      try {
-                        ms.endOfStream();
-                      } catch {
-                        /* ignore */
-                      }
-                    },
-                    { once: true }
-                  );
-                } else {
-                  try {
-                    ms.endOfStream();
-                  } catch {
-                    /* ignore */
-                  }
-                }
-                return;
-              }
-
-              const doAppend = () => {
-                try {
-                  sb.appendBuffer(value);
-                } catch {
-                  resolve();
-                  return;
-                }
-                sb.addEventListener(
-                  'updateend',
-                  () => {
-                    if (!playbackStarted) {
-                      playbackStarted = true;
-                      audio.play().catch(() => {});
-                    }
-                    pump();
-                  },
-                  { once: true }
-                );
-              };
-
-              if (sb.updating) {
-                sb.addEventListener('updateend', doAppend, { once: true });
-              } else {
-                doAppend();
-              }
-            };
-
-            pump();
+            pumpAudioStream({
+              reader,
+              sourceBuffer,
+              mediaSource: ms,
+              audio,
+              stopRequestedRef,
+              playbackState: { started: false },
+              resolve,
+            });
           },
           { once: true }
         );

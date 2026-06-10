@@ -40,7 +40,6 @@ export function MessageActionBar({
   isAgentMessage,
   onEdit,
   onRetry,
-  onShare,
   className,
   allMessages = [],
   fileAttachments = [],
@@ -144,31 +143,6 @@ export function MessageActionBar({
       await downloadMsgPair(message, allMessages, agentName || 'Conversation', agentName);
     } finally {
       setIsDownloadingExchange(false);
-    }
-  };
-
-  const handleShare = async () => {
-    const content = getMessageContent();
-
-    // Try native share API first (mobile)
-    if (navigator?.share && content) {
-      try {
-        await navigator.share({
-          text: content,
-          title: 'Share Message',
-        });
-        return;
-      } catch (err) {
-        // User cancelled or share not supported, fall through to custom handler
-        if (err.name !== 'AbortError') {
-          console.error('Share failed:', err);
-        }
-      }
-    }
-
-    // Fallback to custom share handler
-    if (typeof onShare === 'function') {
-      onShare(message);
     }
   };
 
@@ -433,7 +407,6 @@ MessageActionBar.propTypes = {
   isAgentMessage: PropTypes.bool.isRequired,
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,
-  onShare: PropTypes.func,
   className: PropTypes.string,
   allMessages: PropTypes.array,
   fileAttachments: PropTypes.array,

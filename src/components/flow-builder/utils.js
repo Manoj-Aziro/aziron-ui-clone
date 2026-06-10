@@ -12,6 +12,25 @@ import {
   IconSettings,
   IconSatellite,
   IconAtom,
+  IconWebhook,
+  IconCode,
+  IconBell,
+  IconAdjustmentsAlt,
+  IconUserCheck,
+  IconMessageCircle,
+  IconAlertTriangle,
+  IconVariable,
+  IconChartBar,
+  IconArrowsMaximize,
+  IconGitBranch,
+  IconMicrophone,
+  IconFilter,
+  IconSend,
+  IconHelp,
+  IconTerminal,
+  IconSearch,
+  IconHammer,
+  IconDeviceFloppy,
 } from '@tabler/icons-react';
 import { Position } from '@xyflow/react';
 import {
@@ -25,6 +44,112 @@ import {
   WRAP_AFTER_COLUMNS,
   WRAP_ROW_GAP,
 } from './constants';
+
+const NAME_MAPPINGS = [
+  { keywords: ['chat', 'voice'], icon: IconMicrophone },
+  { keywords: ['clarify', 'clarification'], icon: IconHelp },
+  { keywords: ['extract'], icon: IconFilter },
+  { keywords: ['send', 'response', 'upload'], icon: IconSend },
+  { keywords: ['alert', 'spike'], icon: IconAlertTriangle },
+  { keywords: ['investigate', 'rca', 'fetch', 'get'], icon: IconSearch },
+  { keywords: ['analyze', 'recommend'], icon: IconChartBar },
+  { keywords: ['parse', 'nlp', 'input'], icon: IconBrain },
+  { keywords: ['variable', 'set'], icon: IconVariable },
+  { keywords: ['normalize', 'capture'], icon: IconAdjustmentsAlt },
+  { keywords: ['scale', 'scaling', 'parallel', 'concurrent'], icon: IconArrowsMaximize },
+  { keywords: ['fix', 'apply'], icon: IconTool },
+  { keywords: ['build'], icon: IconHammer },
+  { keywords: ['save', 'workspace', 'store', 'download'], icon: IconDeviceFloppy },
+  { keywords: ['console', 'log'], icon: IconTerminal },
+  { keywords: ['approve', 'reject'], icon: IconUserCheck },
+  { keywords: ['webhook or manual', 'applicable'], icon: IconGitBranch },
+  { keywords: ['notify', 'notification'], icon: IconBell },
+];
+
+const TYPE_MAPPINGS = [
+  { keywords: ['chat_trigger'], icon: IconMessageCircle },
+  { keywords: ['webhook'], icon: IconWebhook },
+  { keywords: ['agent_call', 'agent'], icon: IconBrain },
+  { keywords: ['code_block', 'code'], icon: IconCode },
+  { keywords: ['notification'], icon: IconBell },
+  { keywords: ['if_else'], icon: IconAdjustmentsAlt },
+  { keywords: ['human_approval'], icon: IconUserCheck },
+];
+
+export const getRawDynamicIcon = (name, type) => {
+  const lowerName = (name || '').toLowerCase();
+
+  if (lowerName) {
+    const match = NAME_MAPPINGS.find((mapping) =>
+      mapping.keywords.some((keyword) => lowerName.includes(keyword))
+    );
+    if (match) return match.icon;
+  }
+
+  const lowerType = (type || '').toLowerCase();
+
+  if (lowerType) {
+    const match = TYPE_MAPPINGS.find((mapping) =>
+      mapping.keywords.some((keyword) => lowerType.includes(keyword))
+    );
+    if (match) return match.icon;
+  }
+
+  return null;
+};
+
+export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
+  // 1. Determine the "ideal" icon for THIS node
+  let idealIcon = getRawDynamicIcon(name, type);
+
+  if (!idealIcon && type && NODE_LIBRARY_MAP[type]) {
+    idealIcon = NODE_LIBRARY_MAP[type].icon;
+  }
+
+  const usedIcons = new Set();
+
+  if (allNodes && Array.isArray(allNodes)) {
+    for (const node of allNodes) {
+      if (node.id === currentId) continue;
+
+      if (node.data?.icon) {
+        usedIcons.add(node.data.icon);
+        continue;
+      }
+
+      let otherIdeal = getRawDynamicIcon(node.data?.label, node.data?.nodeType);
+      if (!otherIdeal && node.data?.nodeType && NODE_LIBRARY_MAP[node.data.nodeType]) {
+        otherIdeal = NODE_LIBRARY_MAP[node.data.nodeType].icon;
+      }
+      if (otherIdeal) {
+        usedIcons.add(otherIdeal);
+      }
+    }
+  }
+
+  // 2. If we have an ideal icon and it's NOT used, return it!
+  if (idealIcon && !usedIcons.has(idealIcon)) {
+    return idealIcon;
+  }
+
+  // 3. Find a FALLBACK_ICON that isn't used
+  const hash = currentId
+    ? String(currentId)
+        .split('')
+        .reduce((acc, char) => acc + char.charCodeAt(0), 0)
+    : 0;
+  const startIndex = Math.abs(hash) % FALLBACK_ICONS.length;
+
+  for (let i = 0; i < FALLBACK_ICONS.length; i++) {
+    const fallback = FALLBACK_ICONS[(startIndex + i) % FALLBACK_ICONS.length];
+    if (!usedIcons.has(fallback)) {
+      return fallback;
+    }
+  }
+
+  // 4. Ultimate fallback if everything is used
+  return idealIcon || FALLBACK_ICONS[startIndex];
+};
 
 /**
  * Generate a unique ID with a prefix

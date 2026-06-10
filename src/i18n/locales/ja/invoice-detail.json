@@ -17,19 +17,19 @@
       "success": "請求書をロックしました",
       "error": "請求書のロックに失敗しました"
     },
-      "unlock": {
-        "title": "請求書のロックを解除",
-        "description": "請求書番号を確認し、ロックを解除する理由を入力してください。",
-        "button": "請求書のロックを解除",
-        "invoiceNumberLabel": "請求書番号",
-        "reasonLabel": "理由",
-        "reasonPlaceholder": "この請求書のロックを解除する理由を入力してください",
-        "cancel": "キャンセル",
-        "confirm": "請求書のロックを解除",
-        "submitting": "ロック解除中...",
-        "success": "請求書のロックを解除しました",
-        "error": "請求書のロック解除に失敗しました"
-      },
+    "unlock": {
+      "title": "請求書のロックを解除",
+      "description": "請求書番号を確認し、ロックを解除する理由を入力してください。",
+      "button": "請求書のロックを解除",
+      "invoiceNumberLabel": "請求書番号",
+      "reasonLabel": "理由",
+      "reasonPlaceholder": "この請求書のロックを解除する理由を入力してください",
+      "cancel": "キャンセル",
+      "confirm": "請求書のロックを解除",
+      "submitting": "ロック解除中...",
+      "success": "請求書のロックを解除しました",
+      "error": "請求書のロック解除に失敗しました"
+    },
     "invoiceNumber": "請求書番号",
     "status": "ステータス",
     "customer": "顧客",

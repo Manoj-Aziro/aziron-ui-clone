@@ -1,4 +1,6 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TextEncoder } from 'util';
 
 import flowChatReducer, {
   addAgentStreamEvent,
@@ -12,6 +14,7 @@ import flowChatReducer, {
   setFlowExecutionSnapshot,
   setUploadingFiles,
   syncFlowApprovalFromNotification,
+  upsertFlowProgressEvent,
   updateAgentStreamingMessage,
   updateFileUploadProgress,
   findMatchingFlowApprovalAgentId,
@@ -300,6 +303,33 @@ describe('flowChatSlice reducers', () => {
     expect(state.chats['flow-4b'].messages).toHaveLength(1);
   });
 
+  it('uses content fallback for execution conversation assistant messages', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+
+    state = flowChatReducer(
+      state,
+      addExecutionConversationMessage({
+        agentId: 'flow-4c',
+        message: {
+          id: 'assistant-content-1',
+          content: 'Odoo authentication failed.',
+          event_type: 'agent_response_complete',
+          execution_id: 'exec-4c',
+          created_at: '2026-06-03T07:33:23Z',
+          metadata: { final: true },
+        },
+      })
+    );
+
+    expect(state.chats['flow-4c'].messages[0]).toMatchObject({
+      id: 'assistant-content-1',
+      sender: 'agent',
+      role: 'assistant',
+      data: 'Odoo authentication failed.',
+      model: 'flow',
+    });
+  });
+
   it('captures stream and notification message branches', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 
@@ -360,6 +390,277 @@ describe('flowChatSlice reducers', () => {
     expect(state.chats['flow-5'].messages.some((m) => m.model === 'flow-notification')).toBe(true);
     expect(streamMessages[0].data).toBe('Use tool');
     expect(streamMessages[1].metadata.tool_name).toBe('web_search');
+  });
+
+  it('upserts flow progress events into one message per execution', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+
+    state = flowChatReducer(
+      state,
+      upsertFlowProgressEvent({
+        agentId: 'flow-progress-1',
+        executionId: 'exec-progress',
+        flowStatus: 'running',
+        progress: { completed_nodes: 0, total_nodes: 2, percentage: 0 },
+        displayEvent: {
+          id: 'evt-start',
+          eventType: 'node_started',
+          title: 'Started: Parse Input (Agent Call)',
+          content: '',
+          status: 'running',
+          nodeId: 'parse_input',
+          nodeName: 'Parse Input',
+          nodeType: 'agent_call',
+          timestamp: '2026-06-03T09:53:38Z',
+          raw: { executionId: 'exec-progress' },
+        },
+      })
+    );
+
+    state = flowChatReducer(
+      state,
+      upsertFlowProgressEvent({
+        agentId: 'flow-progress-1',
+        executionId: 'exec-progress',
+        flowStatus: 'running',
+        progress: { completed_nodes: 1, total_nodes: 2, percentage: 50 },
+        displayEvent: {
+          id: 'evt-complete',
+          eventType: 'node_completed',
+          title: 'Completed: Parse Input (Agent Call)',
+          content: '{"ok":true}',
+          status: 'completed',
+          nodeId: 'parse_input',
+          nodeName: 'Parse Input',
+          nodeType: 'agent_call',
+          timestamp: '2026-06-03T09:53:39Z',
+          raw: { executionId: 'exec-progress' },
+        },
+      })
+    );
+
+    state = flowChatReducer(
+      state,
+      upsertFlowProgressEvent({
+        agentId: 'flow-progress-1',
+        executionId: 'exec-progress',
+        flowStatus: 'completed',
+        progress: { completed_nodes: 2, total_nodes: 2, percentage: 100 },
+        displayEvent: {
+          id: 'evt-complete',
+          eventType: 'node_completed',
+          title: 'Completed: Parse Input (Agent Call)',
+          content: '{"ok":true,"updated":true}',
+          status: 'completed',
+          nodeType: 'agent_call',
+          timestamp: '2026-06-03T09:53:40Z',
+          raw: { executionId: 'exec-progress' },
+        },
+      })
+    );
+
+    const progressMessages = state.chats['flow-progress-1'].messages.filter(
+      (message) => message.model === 'flow-progress'
+    );
+    expect(progressMessages).toHaveLength(1);
+    expect(progressMessages[0].metadata).toMatchObject({
+      executionId: 'exec-progress',
+      flowStatus: 'completed',
+      progress: { percentage: 100 },
+    });
+    expect(progressMessages[0].metadata.steps).toHaveLength(2);
+    expect(progressMessages[0].metadata.steps[1]).toMatchObject({
+      id: 'evt-complete',
+      content: '{"ok":true,"updated":true}',
+      nodeType: 'agent_call',
+    });
+  });
+
+  it('keeps execution-scoped visible notifications inside the flow progress timeline', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+
+    state = flowChatReducer(
+      state,
+      upsertFlowProgressEvent({
+        agentId: 'flow-progress-notification',
+        executionId: 'exec-progress-notification',
+        flowStatus: 'running',
+        progress: { percentage: 50 },
+        displayEvent: {
+          id: 'evt-status-1',
+          group: 'notification',
+          eventType: 'rca_status_update',
+          title: 'Rca Status Update',
+          content: 'Stage(2/8): Getting Issue Summary...',
+          status: 'running',
+          isNotification: true,
+          timestamp: '2026-06-03T09:53:40Z',
+          raw: { executionId: 'exec-progress-notification' },
+        },
+      })
+    );
+
+    state = flowChatReducer(
+      state,
+      addFlowNotification({
+        agentId: 'flow-progress-notification',
+        notification: {
+          event_id: 'evt-status-1',
+          execution_id: 'exec-progress-notification',
+          flow_id: 'flow-1',
+          type: 'notification',
+          timestamp: '2026-06-03T09:53:40Z',
+          event: {
+            event_type: 'rca_status_update',
+            priority: 'medium',
+          },
+          message: {
+            show_in_conversation: true,
+            content: 'Stage(2/8): Getting Issue Summary...',
+          },
+        },
+      })
+    );
+
+    const messages = state.chats['flow-progress-notification'].messages;
+    expect(messages.filter((message) => message.model === 'flow-progress')).toHaveLength(1);
+    expect(messages.some((message) => message.model === 'flow-notification')).toBe(false);
+    expect(messages[0].metadata.steps[0]).toMatchObject({
+      id: 'evt-status-1',
+      isNotification: true,
+      content: 'Stage(2/8): Getting Issue Summary...',
+    });
+  });
+
+  it('renders resume approval stream notifications in the existing flow progress timeline', async () => {
+    const encoded = new TextEncoder().encode(
+      [
+        'data: {"event":{"event_type":"execution_resumed","node_id":"restart_pod","node_name":"Restart Pod / Deployment","node_type":"agent_call","priority":"low"},"event_id":"msg-resumed","execution_id":"exec-resume","flow_id":"flow-resume","message":{"content":"↩ Resuming: Restart Pod / Deployment","metadata":{"notification_type":"execution_resumed"},"role":"assistant","show_in_conversation":true},"status":{"current_node":"restart_pod","flow_status":"running","progress":{"completed_nodes":8,"total_nodes":13,"percentage":61.538464}},"timestamp":"2026-06-05T18:03:57+05:30","type":"notification"}',
+        'data: {"event":{"event_type":"tool_call_start","node_id":"restart_pod","node_name":"Restart Pod / Deployment","node_type":"","priority":"medium"},"event_id":"msg-tool-start","execution_id":"exec-resume","flow_id":"flow-resume","message":{"content":"🔍 **Calling tool:** `execute_remote_command`","metadata":{"notification_type":"tool_call_start"},"role":"assistant","show_in_conversation":true},"status":{"current_node":"restart_pod","flow_status":"running"},"timestamp":"2026-06-05T18:04:05+05:30","type":"notification"}',
+        'data: [DONE]',
+        '',
+      ].join('\n')
+    );
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ done: false, value: encoded })
+      .mockResolvedValueOnce({ done: true });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read }),
+      },
+    });
+
+    const store = configureStore({
+      reducer: {
+        auth: () => ({ token: 'tok' }),
+        flowChat: flowChatReducer,
+      },
+    });
+
+    await store.dispatch(
+      resumeFlowExecution({
+        agentId: 'flow-resume',
+        executionId: 'exec-resume',
+        nodeId: 'request_approval',
+        inputValue: 'approve',
+      })
+    );
+
+    const messages = store.getState().flowChat.chats['flow-resume'].messages;
+    const progressMessage = messages.find((message) => message.model === 'flow-progress');
+
+    expect(progressMessage).toBeTruthy();
+    expect(progressMessage.metadata.executionId).toBe('exec-resume');
+    expect(progressMessage.metadata.steps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'msg-resumed',
+          eventType: 'execution_resumed',
+          isNotification: true,
+          content: '↩ Resuming: Restart Pod / Deployment',
+        }),
+        expect.objectContaining({
+          id: 'msg-tool-start',
+          eventType: 'tool_call_start',
+          isNotification: true,
+          content: '🔍 **Calling tool:** `execute_remote_command`',
+        }),
+      ])
+    );
+    expect(messages.some((message) => message.model === 'flow-notification')).toBe(false);
+  });
+
+  it('deduplicates progress notification steps by id', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+    const payload = {
+      agentId: 'flow-progress-dedupe',
+      executionId: 'exec-progress-dedupe',
+      flowStatus: 'running',
+      progress: { percentage: 25 },
+      displayEvent: {
+        id: 'evt-status-repeat',
+        group: 'notification',
+        eventType: 'rca_status_update',
+        title: 'Rca Status Update',
+        content: 'Stage(1/8): Processing Ticket Description...',
+        status: 'running',
+        isNotification: true,
+        timestamp: '2026-06-03T09:53:40Z',
+        raw: { executionId: 'exec-progress-dedupe' },
+      },
+    };
+
+    state = flowChatReducer(state, upsertFlowProgressEvent(payload));
+    state = flowChatReducer(
+      state,
+      upsertFlowProgressEvent({
+        ...payload,
+        progress: { percentage: 50 },
+        displayEvent: {
+          ...payload.displayEvent,
+          content: 'Stage(1/8): Processing Ticket Description... updated',
+          timestamp: '2026-06-03T09:53:41Z',
+        },
+      })
+    );
+
+    const progressMessage = state.chats['flow-progress-dedupe'].messages.find(
+      (message) => message.model === 'flow-progress'
+    );
+    expect(progressMessage.metadata.steps).toHaveLength(1);
+    expect(progressMessage.metadata.steps[0].content).toBe(
+      'Stage(1/8): Processing Ticket Description... updated'
+    );
+  });
+
+  it('keeps orphan visible notifications as standalone notification cards', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+
+    state = flowChatReducer(
+      state,
+      addFlowNotification({
+        agentId: 'flow-orphan-notification',
+        notification: {
+          event_id: 'evt-orphan',
+          type: 'notification',
+          event: { event_type: 'rca_status_update', priority: 'medium' },
+          message: {
+            show_in_conversation: true,
+            content: 'Standalone notification',
+          },
+        },
+      })
+    );
+
+    expect(state.chats['flow-orphan-notification'].messages).toEqual([
+      expect.objectContaining({
+        id: 'evt-orphan',
+        model: 'flow-notification',
+        data: 'Standalone notification',
+      }),
+    ]);
   });
 
   it('updates streaming message and upload progress attachment targets', () => {

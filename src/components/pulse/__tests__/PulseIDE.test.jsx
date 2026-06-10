@@ -113,6 +113,8 @@ describe('PulseIDE', () => {
     act(() => {
       mocks.listeners.FILE_CLOSED?.({ filePath: '/workspace/app.jsx' });
     });
+
+    expect(screen.queryByText('/workspace/app.jsx')).not.toBeInTheDocument();
   });
 
   it('updates active file on editor changes and reports messenger errors', async () => {

@@ -149,7 +149,6 @@ export default function PulseRepoManager({ onChanged }) {
       const source = new window.EventSource(streamURL);
       autoIndexSourcesRef.current.set(connectionId, source);
 
-      let timeoutId;
       let closed = false;
       const closeStream = () => {
         if (closed) return;
@@ -160,7 +159,7 @@ export default function PulseRepoManager({ onChanged }) {
         window.setTimeout(load, 700);
       };
 
-      timeoutId = window.setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
         appendIndexLog(connectionId, {
           id: `auto-timeout-${Date.now()}`,
           step: 'stream',

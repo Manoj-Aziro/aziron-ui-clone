@@ -150,51 +150,6 @@ const ORB_THEME = {
   },
 };
 
-/* ─── Voice bars for Speaking mode ────────────────────────────── */
-const BAR_ANIMS = ['vB-1', 'vB-2', 'vB-3', 'vB-4', 'vB-5', 'vB-6', 'vB-7', 'vB-8', 'vB-9'];
-const BAR_DELAYS = [0, 0.15, 0.3, 0.08, 0.22, 0.38, 0.12, 0.28, 0.04];
-
-function VoiceBars({ size }) {
-  const barH = size * 1.1;
-  const barW = Math.max(3, size * 0.045);
-  const gap = Math.max(4, size * 0.055);
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap,
-        height: barH,
-      }}
-    >
-      {BAR_ANIMS.map((anim, i) => (
-        <div
-          key={i}
-          style={{
-            width: barW,
-            height: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <div
-            style={{
-              width: '100%',
-              borderRadius: barW,
-              background: 'linear-gradient(to top, #c4b5fd, #93c5fd, #f9a8d4)',
-              boxShadow: '0 0 6px rgba(196,181,253,.5)',
-              animation: `${anim} ${0.75 + (i % 3) * 0.18}s ease-in-out infinite`,
-              animationDelay: `${BAR_DELAYS[i]}s`,
-            }}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function VoiceOrb({ state = 'idle', size = 40 }) {
   const [isDark, setIsDark] = useState(() => {
     if (typeof document === 'undefined') return false;
@@ -211,17 +166,17 @@ export default function VoiceOrb({ state = 'idle', size = 40 }) {
   const isError = state === 'error';
   const theme = isDark ? ORB_THEME.dark : ORB_THEME.light;
 
-  // useEffect(() => {
-  //   if (typeof document === 'undefined') return undefined;
-  //
-  //   const root = document.documentElement;
-  //   const update = () => setIsDark(root.classList.contains('dark'));
-  //   update();
-  //
-  //   const observer = new MutationObserver(update);
-  //   observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-  //   return () => observer.disconnect();
-  // }, []);
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+
+    const root = document.documentElement;
+    const update = () => setIsDark(root.classList.contains('dark'));
+    update();
+
+    const observer = new MutationObserver(update);
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div

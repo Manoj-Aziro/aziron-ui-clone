@@ -112,11 +112,17 @@ function Vaults() {
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground" data-testid="vault-heading">{t('pageTitle')}</h1>
+          <h1 className="text-3xl font-semibold text-foreground" data-testid="vault-heading">
+            {t('pageTitle')}
+          </h1>
           <p className="text-muted-foreground">{t('pageSubtitle')}</p>
         </div>
         <div className="flex-shrink-0">
-          <Button variant="primary" onClick={() => openCreateVaultDialog()} data-testid="add-secret-button">
+          <Button
+            variant="primary"
+            onClick={() => openCreateVaultDialog()}
+            data-testid="add-secret-button"
+          >
             <Plus className="h-4 w-4" />
             {t('addSecretButton')}
           </Button>

@@ -40,11 +40,12 @@ import {
   SeverityChip,
   StatusPill,
 } from '@/components/pulse/atoms';
-import PulseFilterBar, { emptyFilters } from '@/components/pulse/PulseFilterBar';
+import PulseFilterBar from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import KpiSparkline from '@/components/pulse/KpiSparkline';
+import { emptyFilters } from '@/lib/pulse/filters';
 
 const initialIncidentForm = {
   title: '',

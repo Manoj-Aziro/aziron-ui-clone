@@ -46,7 +46,6 @@ function SessionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(null);
-  const [application, setApplication] = useState(null);
   const [candidate, setCandidate] = useState(null);
   const [requisition, setRequisition] = useState(null);
   const [evaluations, setEvaluations] = useState([]);
@@ -81,7 +80,6 @@ function SessionDetail() {
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
       ]);
-      setApplication(app);
       setCandidate(candidateRes.data);
       setRequisition(requisitionRes.data);
       setEvaluations(normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id));
@@ -386,7 +384,7 @@ function SessionDetail() {
     liveBot?.status === 'joined' ||
     Boolean(
       latestJoin &&
-        (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
     );
   const botEnabled = Boolean(liveBot?.enabled);
   const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);

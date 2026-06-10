@@ -7,7 +7,6 @@ import {
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROVIDER,
   DEFAULT_VECTOR_DB_PROVIDER,
-  K_HUB_ACTIONS_FILES,
   KHUB_RESOURCES,
   MAX_FILE_SIZE_MB,
   STORE_NAME,
@@ -27,7 +26,6 @@ import { toast } from 'sonner';
 import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
 import { checkFileExtensionsAndSize, initDB, storeFile } from './index';
 import { tabsList } from '../comp/tabs-list';
-import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export async function uploadFiles(formData, dbId) {
   await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {
@@ -156,7 +154,7 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
 
     return dbId;
   } catch (error) {
-    let msg = 'An unexpected error occurred.';
+    const msg = 'An unexpected error occurred.';
 
     logIfNotProd(msg, error.message);
   } finally {
@@ -199,7 +197,7 @@ export async function handleInput(e, tableData, dispatch) {
       const id = await storeFile(db, file);
 
       enrichedFiles.push({
-        id: id,
+        id,
         name: file.name,
         size: file.size,
         date: file.lastModified,

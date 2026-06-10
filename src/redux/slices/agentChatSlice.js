@@ -167,7 +167,7 @@ const agentChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = agentState.messages.find(
+      const streamingMessage = agentState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
@@ -487,9 +487,7 @@ const agentChatSlice = createSlice({
         }
 
         const errorMessage =
-          payload?.error ||
-          error?.message ||
-          'Something went wrong. Please try again.';
+          payload?.error || error?.message || 'Something went wrong. Please try again.';
 
         agentState.currentUploadMessageId = null;
         agentState.status = 'failed';
@@ -589,7 +587,7 @@ const agentChatSlice = createSlice({
         agentState.uploadedFiles = agentState.uploadedFiles.map((f) =>
           f.status === 'processing' ? { ...f, status: 'error', error: errorMsg } : f
         );
-      })
+      });
   },
 });
 

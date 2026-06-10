@@ -45,8 +45,7 @@ function getFileIcon(name) {
     return <FileSpreadsheet className="h-4 w-4 text-green-600 shrink-0" />;
   if (['pptx', 'ppt'].includes(ext))
     return <Presentation className="h-4 w-4 text-orange-500 shrink-0" />;
-  if (['docx', 'doc'].includes(ext))
-    return <FileType className="h-4 w-4 text-blue-500 shrink-0" />;
+  if (['docx', 'doc'].includes(ext)) return <FileType className="h-4 w-4 text-blue-500 shrink-0" />;
   return <File className="h-4 w-4 text-muted-foreground shrink-0" />;
 }
 
@@ -121,7 +120,8 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
     for (let i = 0; i < stepsBack; i++) {
       dispatch(navigateCloudFolderBack());
     }
-    const target = index === 0 ? { itemId: '', path: '/', driveId: '' } : cloudFolderHistory[index - 1];
+    const target =
+      index === 0 ? { itemId: '', path: '/', driveId: '' } : cloudFolderHistory[index - 1];
     dispatch(
       fetchCloudFiles({
         connectionId: selectedConnection.id,
@@ -172,7 +172,10 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
         ).unwrap();
         toast.success(`${selectedCloudItems.length} file(s) queued for processing`);
         dispatch(clearCloudItems());
-        if (onSuccess) { onSuccess(); return; }
+        if (onSuccess) {
+          onSuccess();
+          return;
+        }
       } catch (err) {
         toast.error(err || 'Failed to ingest files');
         return;

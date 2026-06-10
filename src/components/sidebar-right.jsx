@@ -215,7 +215,8 @@ export function SidebarRight({
             </div>
 
             {/* Tab content */}
-            <div className="flex-1 overflow-auto">
+            <div className="flex-1 overflow-auto relative">
+              {/* Node / Values panels — conditionally rendered (no persistence needed) */}
               {resolvedActiveTab === 'node' ? (
                 selectedNode ? (
                   <div className="min-h-full">
@@ -238,9 +239,20 @@ export function SidebarRight({
                   onVariablesChange={flowContext?.onUpdateFlowVariables || noop}
                   onSubmitVariables={flowContext?.onSubmitFlowVariables || null}
                 />
-              ) : (
-                children
-              )}
+              ) : null}
+              {/* Chat content — always mounted to preserve scroll/state */}
+              <div
+                className="h-full"
+                style={{
+                  display:
+                    resolvedActiveTab !== 'node' &&
+                    !(resolvedActiveTab === 'values' && hasFlowVariables)
+                      ? 'block'
+                      : 'none',
+                }}
+              >
+                {children}
+              </div>
             </div>
           </Tabs>
           <div className="flex-shrink-0">

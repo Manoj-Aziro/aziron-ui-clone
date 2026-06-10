@@ -86,12 +86,13 @@ test.describe('Pulse Agent Chat', () => {
     await composer.fill('Also add a regression test for duplicate keys');
 
     const steerPosted = page.waitForRequest(
-      (req) =>
-        req.url().includes(`/api/v1/pulse/sessions/${SID}/steer`) && req.method() === 'POST'
+      (req) => req.url().includes(`/api/v1/pulse/sessions/${SID}/steer`) && req.method() === 'POST'
     );
     await page.getByRole('button', { name: /send/i }).click();
     const req = await steerPosted;
-    expect(req.postDataJSON()).toMatchObject({ message: 'Also add a regression test for duplicate keys' });
+    expect(req.postDataJSON()).toMatchObject({
+      message: 'Also add a regression test for duplicate keys',
+    });
 
     // Success feedback (sonner toast)
     await expect(page.getByText(/sent to the agent/i)).toBeVisible({ timeout: 10000 });

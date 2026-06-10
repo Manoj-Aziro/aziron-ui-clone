@@ -719,50 +719,50 @@ export default function PulseSessionDetail() {
             <Layers className="h-4 w-4 text-muted-foreground" /> Context used
           </h2>
           <div className="max-h-64 overflow-y-auto">
-          {contextBundles.length > 0 ? (
-            <div className="space-y-4">
-              {contextBundles.map((bundle) => (
-                <div key={bundle.id} className="rounded-md border p-3">
-                  <div className="text-sm font-medium">
-                    {bundle.bundle_type} · {bundle.token_estimate || 0} tokens
+            {contextBundles.length > 0 ? (
+              <div className="space-y-4">
+                {contextBundles.map((bundle) => (
+                  <div key={bundle.id} className="rounded-md border p-3">
+                    <div className="text-sm font-medium">
+                      {bundle.bundle_type} · {bundle.token_estimate || 0} tokens
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {(bundle.file_paths || []).join(', ') || 'No files recorded'}
+                    </div>
+                    <JsonBlock value={bundle.dependencies} />
                   </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {(bundle.file_paths || []).join(', ') || 'No files recorded'}
-                  </div>
-                  <JsonBlock value={bundle.dependencies} />
-                </div>
-              ))}
-            </div>
-          ) : pipeline.filesRead.length > 0 || pipeline.filesEdited.length > 0 ? (
-            <div>
-              <div className="mb-2 text-xs text-muted-foreground">
-                {pipeline.filesRead.length} file{pipeline.filesRead.length === 1 ? '' : 's'} read ·{' '}
-                {pipeline.filesEdited.length} edited
+                ))}
               </div>
-              <ul className="space-y-1.5">
-                {[...new Set([...pipeline.filesEdited, ...pipeline.filesRead])].map((f) => {
-                  const edited = pipeline.filesEdited.includes(f);
-                  return (
-                    <li key={f} className="flex items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs" title={f}>
-                        {f}
-                      </span>
-                      {edited ? (
-                        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                          edited
+            ) : pipeline.filesRead.length > 0 || pipeline.filesEdited.length > 0 ? (
+              <div>
+                <div className="mb-2 text-xs text-muted-foreground">
+                  {pipeline.filesRead.length} file{pipeline.filesRead.length === 1 ? '' : 's'} read
+                  · {pipeline.filesEdited.length} edited
+                </div>
+                <ul className="space-y-1.5">
+                  {[...new Set([...pipeline.filesEdited, ...pipeline.filesRead])].map((f) => {
+                    const edited = pipeline.filesEdited.includes(f);
+                    return (
+                      <li key={f} className="flex items-center gap-2">
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs" title={f}>
+                          {f}
                         </span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : (
-            <EmptyState icon={PackageOpen} title="No context bundle yet">
-              Retrieved files and snippets appear here once the agent reads code.
-            </EmptyState>
-          )}
+                        {edited ? (
+                          <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                            edited
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : (
+              <EmptyState icon={PackageOpen} title="No context bundle yet">
+                Retrieved files and snippets appear here once the agent reads code.
+              </EmptyState>
+            )}
           </div>
         </section>
 
@@ -771,46 +771,46 @@ export default function PulseSessionDetail() {
             <ShieldCheck className="h-4 w-4 text-muted-foreground" /> RCA evidence
           </h2>
           <div className="max-h-64 overflow-y-auto">
-          {evidenceItems.length > 0 ? (
-            <div className="space-y-3">
-              {evidenceItems.map((item) => (
-                <div key={item.id} className="rounded-md border p-3">
-                  <div className="text-sm font-medium">{item.title}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {item.evidence_type} · {item.source} · {item.confidence}
+            {evidenceItems.length > 0 ? (
+              <div className="space-y-3">
+                {evidenceItems.map((item) => (
+                  <div key={item.id} className="rounded-md border p-3">
+                    <div className="text-sm font-medium">{item.title}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {item.evidence_type} · {item.source} · {item.confidence}
+                    </div>
+                    {item.summary && (
+                      <p className="mt-2 text-sm text-muted-foreground">{item.summary}</p>
+                    )}
                   </div>
-                  {item.summary && (
-                    <p className="mt-2 text-sm text-muted-foreground">{item.summary}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : pipeline.commands.length > 0 ? (
-            <div>
-              <div className="mb-2 text-xs text-muted-foreground">
-                Commands the agent ran to reproduce / verify
-              </div>
-              <ul className="space-y-1.5">
-                {pipeline.commands.map((c, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <Terminal className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <code className="min-w-0 flex-1 break-words rounded bg-muted px-1.5 py-1 font-mono text-xs">
-                      {c.command}
-                    </code>
-                    {c.time ? (
-                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                        {c.time}
-                      </span>
-                    ) : null}
-                  </li>
                 ))}
-              </ul>
-            </div>
-          ) : (
-            <EmptyState icon={SearchX} title="No root cause yet">
-              Evidence is collected as the agent reproduces and isolates the failure.
-            </EmptyState>
-          )}
+              </div>
+            ) : pipeline.commands.length > 0 ? (
+              <div>
+                <div className="mb-2 text-xs text-muted-foreground">
+                  Commands the agent ran to reproduce / verify
+                </div>
+                <ul className="space-y-1.5">
+                  {pipeline.commands.map((c, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <Terminal className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <code className="min-w-0 flex-1 break-words rounded bg-muted px-1.5 py-1 font-mono text-xs">
+                        {c.command}
+                      </code>
+                      {c.time ? (
+                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                          {c.time}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <EmptyState icon={SearchX} title="No root cause yet">
+                Evidence is collected as the agent reproduces and isolates the failure.
+              </EmptyState>
+            )}
           </div>
         </section>
       </div>

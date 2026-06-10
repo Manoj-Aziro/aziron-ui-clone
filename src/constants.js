@@ -12,7 +12,7 @@ import {
 import { Brain, Workflow, Wrench } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
+import { Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -551,6 +551,7 @@ export const VITAL_EVENTS_GROUPS = {
   TOOL_CALL: 'TOOL_CALL',
   AGENT_ANSWER: 'AGENT_ANSWER',
   FLOW_GENERATION: 'FLOW_GENERATION',
+  FLOW_PROGRESS: 'FLOW_PROGRESS',
 };
 
 export const EVENT_CONFIG = {

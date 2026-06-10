@@ -14,4 +14,3 @@ export async function deleteProjectDocument(projectId, documentId) {
     throw new Error(body.error ?? `Delete failed (${res.status})`);
   }
 }
-

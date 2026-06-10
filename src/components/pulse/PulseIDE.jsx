@@ -57,11 +57,6 @@ export function PulseIDE({
     }
   })();
 
-  if (import.meta.env.DEV) {
-    console.log('🔗 PulseIDE iframe URL:', iframeUrl);
-    console.log('🔑 JWT token present:', !!token);
-  }
-
   const resolvedError = error || (!ready ? 'No workspace available' : null);
 
   // Auto-dismiss password info after 10 seconds
@@ -79,7 +74,10 @@ export function PulseIDE({
       return;
     }
 
-    let iframeLoadTimeout;
+    const iframeLoadTimeout = setTimeout(() => {
+      setError('VS Code failed to load (timeout)');
+      setLoading(false);
+    }, 30000);
 
     // Initialize messenger when iframe loads
     const handleIframeLoad = () => {
@@ -99,7 +97,6 @@ export function PulseIDE({
         // File opened event
         unsubscribers.push(
           messenger.on(MESSAGE_TYPES.FILE_OPENED, (payload) => {
-            console.log('[PulseIDE] File opened:', payload);
             setActiveFile(payload.filePath);
 
             if (onFileOpened) {
@@ -115,17 +112,13 @@ export function PulseIDE({
         // File closed event
         unsubscribers.push(
           messenger.on(MESSAGE_TYPES.FILE_CLOSED, (payload) => {
-            console.log('[PulseIDE] File closed:', payload);
-            if (activeFile === payload.filePath) {
-              setActiveFile(null);
-            }
+            setActiveFile((currentFile) => (currentFile === payload.filePath ? null : currentFile));
           })
         );
 
         // Active editor changed
         unsubscribers.push(
           messenger.on(MESSAGE_TYPES.EDITOR_CHANGED, (payload) => {
-            console.log('[PulseIDE] Editor changed:', payload);
             setActiveFile(payload.filePath);
           })
         );
@@ -133,7 +126,6 @@ export function PulseIDE({
         // Diagnostics updated
         unsubscribers.push(
           messenger.on(MESSAGE_TYPES.DIAGNOSTICS_UPDATED, (payload) => {
-            console.log('[PulseIDE] Diagnostics updated:', payload);
             setDiagnosticCount({
               errors: payload.errors || 0,
               warnings: payload.warnings || 0,
@@ -157,22 +149,12 @@ export function PulseIDE({
         unsubscribersRef.current = unsubscribers;
         setLoading(false);
         setError(null);
-
-        if (import.meta.env.DEV) {
-          console.log('[PulseIDE] Messenger initialized successfully');
-        }
       } catch (err) {
         console.error('[PulseIDE] Failed to initialize messenger:', err);
         setError(err.message);
         setLoading(false);
       }
     };
-
-    // Set timeout for iframe loading (30 seconds)
-    iframeLoadTimeout = setTimeout(() => {
-      setError('VS Code failed to load (timeout)');
-      setLoading(false);
-    }, 30000);
 
     // Add load event listener
     const iframe = iframeRef.current;

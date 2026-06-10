@@ -5,7 +5,9 @@ import {
   isExecutionConversationUserPrompt,
   mapFlowNodeStatusFromEventType,
   resolveCurrentFlowNode,
+  resolveFlowEventType,
 } from '@/utils/flow-util';
+import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendFlowMessage } from '../thunks/flowChatThunk';
@@ -97,6 +99,29 @@ const toIsoTimestamp = (value) => {
 const toEpoch = (value) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+};
+
+const resolveExecutionConversationContent = (message = {}) => {
+  const rawContent =
+    message?.message ??
+    message?.content ??
+    message?.metadata?.content ??
+    message?.metadata?.message ??
+    '';
+
+  if (typeof rawContent === 'string') {
+    return rawContent.trim();
+  }
+
+  if (rawContent == null) {
+    return '';
+  }
+
+  try {
+    return JSON.stringify(rawContent);
+  } catch {
+    return String(rawContent);
+  }
 };
 
 const parseNodeOutputPayload = (value) => {
@@ -377,7 +402,7 @@ const flowChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = flowState.messages.find(
+      const streamingMessage = flowState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
@@ -545,8 +570,8 @@ const flowChatSlice = createSlice({
       const flowState = ensureFlowChatState(state, agentId);
       const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
 
-      const eventType = event?.event?.type || event?.type || '';
-      const eventActionType = event?.event?.event_type || '';
+      const eventType = resolveFlowEventType(event);
+      const eventActionType = eventType;
 
       const executionId = event?.execution_id || null;
       const timestamp = event?.timestamp || new Date().toISOString();
@@ -754,9 +779,23 @@ const flowChatSlice = createSlice({
       const flowState = ensureFlowChatState(state, agentId);
 
       const eventType = notification?.event?.type || notification?.type || 'notification';
+      const executionId = String(notification?.execution_id || '').trim();
+      const showInConversation =
+        notification?.message?.show_in_conversation === true ||
+        notification?.event?.show_in_conversation === true;
 
       if (eventType === 'resume_json_preview' || eventType === 'agent_input') {
         return;
+      }
+
+      if (executionId && showInConversation) {
+        const hasProgressMessage = (flowState.messages || []).some(
+          (message) =>
+            message?.model === 'flow-progress' && message?.metadata?.executionId === executionId
+        );
+        if (hasProgressMessage) {
+          return;
+        }
       }
 
       const messageContent =
@@ -783,9 +822,85 @@ const flowChatSlice = createSlice({
           nodeName,
           timestamp: notification?.timestamp || new Date().toISOString(),
           flowId: notification?.flow_id,
-          executionId: notification?.execution_id,
+          executionId: executionId || notification?.execution_id,
         },
       });
+    },
+    upsertFlowProgressEvent(state, action) {
+      const { agentId, displayEvent, executionId, flowStatus, progress } = action.payload ?? {};
+      if (!agentId || !displayEvent || typeof displayEvent !== 'object') {
+        return;
+      }
+
+      const flowState = ensureFlowChatState(state, agentId);
+      const resolvedExecutionId =
+        String(executionId || displayEvent?.raw?.executionId || '').trim() || null;
+      const resolvedFlowStatus =
+        String(flowStatus || '').trim() ||
+        (displayEvent.status === 'completed'
+          ? 'completed'
+          : displayEvent.status === 'failed'
+            ? 'failed'
+            : displayEvent.status === 'pending'
+              ? 'pending'
+              : displayEvent.status === 'running'
+                ? 'running'
+                : flowState.flowExecution?.flowStatus || 'running');
+      const resolvedProgress = progress || displayEvent.progress || null;
+
+      const existingIdx = (flowState.messages || []).findIndex(
+        (message) =>
+          message?.model === 'flow-progress' &&
+          (resolvedExecutionId
+            ? message?.metadata?.executionId === resolvedExecutionId
+            : !message?.metadata?.executionId)
+      );
+
+      const nextStep = {
+        ...displayEvent,
+        id: String(displayEvent.id || generateId()),
+      };
+
+      if (existingIdx === -1) {
+        flowState.messages.push({
+          id: `flow-progress-${resolvedExecutionId || nextStep.id}`,
+          sender: 'agent',
+          role: 'assistant',
+          data: '',
+          model: 'flow-progress',
+          error: false,
+          metadata: {
+            eventType: 'flow_progress',
+            executionId: resolvedExecutionId,
+            flowStatus: resolvedFlowStatus,
+            progress: resolvedProgress,
+            steps: [nextStep],
+            timestamp: nextStep.timestamp || new Date().toISOString(),
+          },
+        });
+        return;
+      }
+
+      const existing = flowState.messages[existingIdx];
+      const existingSteps = Array.isArray(existing?.metadata?.steps) ? existing.metadata.steps : [];
+      const stepIdx = existingSteps.findIndex((step) => step?.id === nextStep.id);
+      const nextSteps =
+        stepIdx === -1
+          ? [...existingSteps, nextStep]
+          : existingSteps.map((step, index) =>
+              index === stepIdx ? { ...step, ...nextStep } : step
+            );
+
+      flowState.messages[existingIdx] = {
+        ...existing,
+        metadata: {
+          ...(existing.metadata || {}),
+          flowStatus: resolvedFlowStatus,
+          progress: resolvedProgress || existing.metadata?.progress || null,
+          steps: nextSteps.slice(-120),
+          timestamp: nextStep.timestamp || existing.metadata?.timestamp || new Date().toISOString(),
+        },
+      };
     },
     addFlowNodeResult(state, action) {
       const { agentId, nodeId, nodeName, nodeType, nodeOutput, executionId } = action.payload;
@@ -800,7 +915,7 @@ const flowChatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
       if (existingIdx !== -1) {
         const existing = flowState.messages[existingIdx];
@@ -809,9 +924,7 @@ const flowChatSlice = createSlice({
         // Live-emitted panels are the truth for ordering and content; the final
         // payload typically carries the same set but may include additional keys.
         const mergedPanels =
-          Array.isArray(livePanels) && livePanels.length
-            ? livePanels
-            : finalPanels;
+          Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
         flowState.messages[existingIdx] = {
           ...existing,
           metadata: {
@@ -859,7 +972,7 @@ const flowChatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
 
       if (idx === -1) {
@@ -914,7 +1027,7 @@ const flowChatSlice = createSlice({
       }
 
       const executionMessageId = String(message?.id || '').trim();
-      const messageContent = String(message?.message || '').trim();
+      const messageContent = resolveExecutionConversationContent(message);
       const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
       const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
       const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
@@ -1551,11 +1664,12 @@ export const {
   setVoiceSummary,
   setAgentConversationId,
   recordFlowExecutionEvent,
+  upsertFlowProgressEvent,
+  appendNodePanel,
+  addFlowNodeResult,
   recordFlowGenerationEvent,
   setFlowExecutionSnapshot,
   addFlowNotification,
-  addFlowNodeResult,
-  appendNodePanel,
   addExecutionConversationMessage,
   setFlowApprovalActionPending,
   clearFlowApprovalActionPending,
@@ -1615,11 +1729,22 @@ export const resumeFlowExecution = createAsyncThunk(
 
             try {
               const parsed = JSON.parse(data);
+              const flowEventType = resolveFlowEventType(parsed);
+              const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
+              if (flowProgressEvent) {
+                dispatch(
+                  upsertFlowProgressEvent({
+                    agentId,
+                    displayEvent: flowProgressEvent,
+                    executionId: parsed.execution_id || null,
+                    flowStatus: parsed.status?.flow_status || null,
+                    progress: parsed.status?.progress || null,
+                  })
+                );
+              }
 
               if (parsed.type === 'event') {
-                const eventType = parsed.event?.type;
-
-                if (eventType === 'input_required') {
+                if (flowEventType === 'input_required') {
                   const inputReq = parsed.event?.input_request;
                   // buildAwaitingApprovalState equivalent inline
                   awaitingApproval = {
@@ -1649,7 +1774,7 @@ export const resumeFlowExecution = createAsyncThunk(
                 }
                 if (parsed.event?.node_id) {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (parsed.event?.event_type === 'flow_completed') {
+                } else if (flowEventType === 'flow_completed') {
                   // flow_completed has no node_id — dispatch explicitly so reducer marks status
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
@@ -1663,9 +1788,37 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(addFlowNotification({ agentId, notification: parsed }));
                 }
 
+                if (flowEventType === 'input_required') {
+                  const inputReq = parsed.event?.input_request;
+                  awaitingApproval = {
+                    executionId: parsed.execution_id || executionId,
+                    nodeId: parsed.event?.node_id || nodeId,
+                    nodeType: parsed.event?.node_type || '',
+                    nodeName: parsed.event?.node_name || '',
+                    inputRequest: inputReq
+                      ? {
+                          prompt: inputReq.prompt,
+                          input_type: inputReq.input_type,
+                          custom_fields: inputReq.custom_fields,
+                          default_value: inputReq.default_value,
+                          options: inputReq.options,
+                        }
+                      : null,
+                    capturedAt: Date.now(),
+                  };
+                  if (inputReq?.prompt) {
+                    dispatch(
+                      addAgentMessage({
+                        agentId,
+                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
+                      })
+                    );
+                  }
+                }
+
                 if (parsed.event?.node_id) {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (parsed.event?.event_type === 'flow_completed') {
+                } else if (flowEventType === 'flow_completed') {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               }
@@ -1707,7 +1860,7 @@ export const watchExecutionConversationStream = createAsyncThunk(
 
     const state = getState();
     const token = state.auth?.token;
-    // eslint-disable-next-line no-undef
+
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 

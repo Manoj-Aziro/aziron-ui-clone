@@ -27,34 +27,22 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
     queryFn: fetchEmployees,
   });
 
-  const {
-    data: batchConfigs,
-    isLoading: isLoadingBatchConfigs,
-  } = useQuery({
+  const { data: batchConfigs, isLoading: isLoadingBatchConfigs } = useQuery({
     queryKey: ['batch-configs'],
     queryFn: fetchBatchConfigs,
   });
 
-  const {
-    data: batchTrend,
-    isLoading: isLoadingTrend,
-  } = useQuery({
+  const { data: batchTrend, isLoading: isLoadingTrend } = useQuery({
     queryKey: ['batch-trend'],
     queryFn: fetchBatchTrend,
   });
 
-  const {
-    data: locationCostData,
-    isLoading: isLoadingLocationCost,
-  } = useQuery({
+  const { data: locationCostData, isLoading: isLoadingLocationCost } = useQuery({
     queryKey: ['location-cost'],
     queryFn: fetchLocationCost,
   });
 
-  const {
-    data: employeeDependents,
-    isLoading: isLoadingDependents,
-  } = useQuery({
+  const { data: employeeDependents, isLoading: isLoadingDependents } = useQuery({
     queryKey: ['employee-dependents'],
     queryFn: fetchEmployeeDependents,
   });
@@ -84,7 +72,7 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
     [filteredEmps, locationCostData]
   );
 
-  const locationRows = locationData.length > 0 ? locationData : locationCostData ?? [];
+  const locationRows = locationData.length > 0 ? locationData : (locationCostData ?? []);
 
   const totalPremium =
     filterMode === 'batch' && selectedBatch
@@ -94,7 +82,8 @@ export default function FinancialTab({ filterMode, activeBatch, fromDate, toDate
   const totalEmployees = locationRows.reduce((s, d) => s + d.employees, 0);
   const totalEnrolled = locationRows.reduce((s, d) => s + d.enrolled, 0);
   const avgCostPerEmp = totalEnrolled > 0 ? Math.round(totalPremium / totalEnrolled) : 0;
-  const utilizationPct = totalEmployees > 0 ? Math.round((totalEnrolled / totalEmployees) * 100) : 0;
+  const utilizationPct =
+    totalEmployees > 0 ? Math.round((totalEnrolled / totalEmployees) * 100) : 0;
 
   const dependentCostDist = useMemo(
     () => buildDependentCostDistribution(filteredEmps, employeeDependents ?? {}),

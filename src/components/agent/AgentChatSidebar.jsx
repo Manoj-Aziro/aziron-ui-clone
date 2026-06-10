@@ -5,7 +5,6 @@ import {
   Eye,
   History,
   Loader2,
-  MessageSquare,
   Paperclip,
   Plus,
   Send,
@@ -18,6 +17,7 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
 import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
@@ -59,10 +59,12 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_UPLOAD,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
@@ -368,6 +370,8 @@ export function AgentChatSidebar({
   const flowBuilderCtx = useFlowBuilderContext();
   const _reduxSelectedNode = useAppSelector(selectSelectedNode);
   const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedFlowContextRef = useRef(resolvedFlowContext);
+  resolvedFlowContextRef.current = resolvedFlowContext;
   const resolvedSelectedNode =
     selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
   const resolvedCurrentExecutingNode =
@@ -421,6 +425,47 @@ export function AgentChatSidebar({
     awaitingApprovalNodeType,
     isApprovalActionPending,
   });
+  const hasInlineHumanApprovalProgressStep = useMemo(() => {
+    if (!shouldRenderHumanApprovalCard) return false;
+
+    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
+    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
+
+    return messages.some((msg) => {
+      if (msg?.model !== 'flow-progress') return false;
+      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
+      return steps.some((step) => {
+        const nodeType = String(step?.nodeType || '')
+          .replace(/[_-]+/g, ' ')
+          .trim()
+          .toLowerCase();
+        if (nodeType !== 'human approval') return false;
+
+        const stepNodeId = String(step?.nodeId || '').trim();
+        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
+        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
+        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }, [
+    awaitingApproval?.executionId,
+    awaitingApproval?.nodeId,
+    messages,
+    shouldRenderHumanApprovalCard,
+  ]);
+  const approvalFollowKey = shouldRenderHumanApprovalCard
+    ? [
+        'approval',
+        awaitingApproval?.executionId || '',
+        awaitingApproval?.nodeId || '',
+        awaitingApproval?.capturedAt || '',
+        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
+      ].join(':')
+    : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const [, setDisableSend] = useState({
@@ -854,6 +899,13 @@ export function AgentChatSidebar({
 
     setUploadError(null);
 
+    if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
+      setUploadError(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${uploadedFiles.length + files.length} files.`
+      );
+      return;
+    }
+
     const result = handleFileDrop(files, uploadedFiles, validateFile, {
       maxSizeMB: MAX_FILE_SIZE_MB,
       allowedMimeTypes: ALLOWED_FILE_TYPES,
@@ -996,7 +1048,7 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
+              files,
               fileAttachments: hasFiles ? fileAttachments : null,
               ...(activeConversationAgent?.isFlow && {
                 selectedNode: resolvedFlowContext?.selectedNode || null,
@@ -1034,6 +1086,15 @@ export function AgentChatSidebar({
       setVoicePanelOpen(true);
     }
   }, [voice]);
+
+  const handleFlowStepOpen = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
+      resolvedFlowContextRef.current?.onChatNodeInspect?.(normalizedNodeId);
+    },
+    [] // stable — reads latest context via ref
+  );
 
   if (!activeConversationAgent) {
     return null;
@@ -1619,13 +1680,16 @@ export function AgentChatSidebar({
                         )}
                         status={status}
                         messages={messages}
+                        followKey={approvalFollowKey}
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <MessageSquare
-                              className="h-10 w-10 text-muted-foreground/60"
-                              aria-hidden="true"
-                            />
+                            <div className="h-36 w-36">
+                              <ChatBotIcon
+                                aria-hidden="true"
+                                className="h-[100%] w-32 text-muted-foreground"
+                              />
+                            </div>
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
                             </p>
@@ -1647,6 +1711,7 @@ export function AgentChatSidebar({
                                         (status === 'loading' || status === 'streaming') &&
                                         index >= groupedMessages.length - 2
                                       }
+                                      onFlowStepOpen={handleFlowStepOpen}
                                     />
                                   </div>
                                 </div>
@@ -1671,6 +1736,17 @@ export function AgentChatSidebar({
                                 onShare={handleShareMessage}
                                 allMessages={messages}
                                 agentName={agentName}
+                                onFlowStepOpen={handleFlowStepOpen}
+                                approvalControls={
+                                  shouldRenderHumanApprovalCard
+                                    ? {
+                                        awaitingApproval,
+                                        disabled: isSending || isApprovalActionPending,
+                                        onApprove: handleApprove,
+                                        onReject: handleReject,
+                                      }
+                                    : null
+                                }
                               />
                             );
                           })
@@ -1688,7 +1764,7 @@ export function AgentChatSidebar({
                           </div>
                         )}
 
-                        {shouldRenderHumanApprovalCard && (
+                        {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
                           <div ref={approvalCardRef} className="w-full">
                             <HumanApprovalCard
                               disabled={isSending || isApprovalActionPending}
@@ -1740,7 +1816,10 @@ export function AgentChatSidebar({
                         >
                           <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
                             <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
-                            <p className="flex-1 text-sm text-destructive">
+                            <p
+                              className="flex-1 text-sm text-destructive"
+                              data-testid="upload-error-message"
+                            >
                               {uploadError || fileUploadError}
                             </p>
                             <Button
@@ -1852,6 +1931,17 @@ export function AgentChatSidebar({
                                       <span className="text-xs font-medium text-muted-foreground">
                                         {uploadedFiles.length} file
                                         {uploadedFiles.length > 1 ? 's' : ''}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground/60">
+                                        {(() => {
+                                          const totalBytes = calculateTotalFileSize(uploadedFiles);
+                                          const totalMB = totalBytes / (1024 * 1024);
+                                          const display =
+                                            totalMB < 0.1
+                                              ? `${(totalBytes / 1024).toFixed(1)} KB`
+                                              : `${totalMB.toFixed(2)} MB`;
+                                          return `(${display})`;
+                                        })()}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1">
@@ -2111,9 +2201,11 @@ export function AgentChatSidebar({
                                     }}
                                   />
                                   <FileUploadPreview
+                                    uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
                                     onFileRemove={handleFileRemove}
                                     onValidationError={handleValidationError}
+                                    maxFiles={MAX_FILES_PER_UPLOAD}
                                     disabled={isSending}
                                     hidePreview={true}
                                   >

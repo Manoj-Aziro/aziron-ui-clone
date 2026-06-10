@@ -7,6 +7,23 @@ const DEFAULT_SEARCH_PAYLOAD = {
   stream_direct_response: true,
 };
 
+const FLOW_STREAM_EVENT_TYPES = new Set([
+  'subscription_started',
+  'flow_event',
+  'flow_execution_started',
+  'flow_started',
+  'flow_completed',
+  'flow_failed',
+  'flow_error',
+  'node_started',
+  'node_completed',
+  'node_failed',
+  'node_error',
+  'node_skipped',
+  'input_required',
+  'approval_requested',
+]);
+
 const parseJsonSafe = (value) => {
   if (typeof value !== 'string') {
     return null;
@@ -34,6 +51,19 @@ const resolveDeltaContent = (event, chunkPayload) => {
     return event.content;
   }
   return '';
+};
+
+const resolveFlowEventPayload = (event, eventType) => {
+  const nestedFlowEvent = event?.metadata?.flow_event;
+  if (nestedFlowEvent && typeof nestedFlowEvent === 'object') {
+    return nestedFlowEvent;
+  }
+
+  if (FLOW_STREAM_EVENT_TYPES.has(eventType)) {
+    return event;
+  }
+
+  return null;
 };
 
 const toErrorMessage = (status, responseText) => {
@@ -107,6 +137,7 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
 
     const chunkPayload = resolveChunkPayload(parsedEvent);
     const eventType = resolveEventType(parsedEvent, chunkPayload);
+    const flowEventPayload = resolveFlowEventPayload(parsedEvent, eventType);
 
     // Route thinking and tool events to onChunk as stream events — do not accumulate their content
     if (
@@ -123,6 +154,23 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
           metadata: parsedEvent.metadata || {},
           timestamp: parsedEvent.timestamp,
           raw: parsedEvent,
+        });
+      }
+      return;
+    }
+
+    // Embedded flow execution events are structured progress metadata. Surface them
+    // separately so callers can render flow progress without creating empty bubbles.
+    if (flowEventPayload) {
+      if (typeof onChunk === 'function') {
+        onChunk({
+          isFlowEvent: true,
+          eventType,
+          id: parsedEvent.id,
+          metadata: parsedEvent.metadata || {},
+          timestamp: parsedEvent.timestamp,
+          raw: parsedEvent,
+          flowEvent: flowEventPayload,
         });
       }
       return;

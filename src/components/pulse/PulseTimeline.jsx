@@ -18,6 +18,7 @@ import {
   Play,
   RotateCcw,
   ScrollText,
+  Send,
   Search,
   Sparkles,
   Terminal,
@@ -27,6 +28,10 @@ import {
 import { cn } from '@/lib/utils';
 import { EmptyState, LiveDot, Segmented } from '@/components/pulse/atoms';
 import { coalesceSteps, eventTimeLabel, summarizeEvent } from '@/lib/pulseTimeline';
+import { pulseApi } from '@/services/pulseApiService';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
 
 // One consolidated session timeline rendered as a readable PIPELINE: each step is a title +
 // optional detail/long-text + timestamp (parsed from the SSE event feed via summarizeEvent),
@@ -197,7 +202,9 @@ function StepCard({ step, newest }) {
               {todos.filter((t) => t.status === 'completed').length}/{todos.length}
             </span>
           ) : null}
-          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{time}</span>
+          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
+            {time}
+          </span>
           {expandable ? (
             <ChevronRight
               className={cn(
@@ -378,13 +385,34 @@ const VIEWS = [
   { value: 'raw', label: 'Raw' },
 ];
 
-export default function PulseTimeline({ events = [], active }) {
+export default function PulseTimeline({ events = [], active, sessionId }) {
   const [view, setView] = useState('activity');
+  const [steerText, setSteerText] = useState('');
+  const [sendingSteer, setSendingSteer] = useState(false);
   const scrollRef = useRef(null);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [events.length, active]);
+
+  const canSteer = active && Boolean(sessionId) && !sendingSteer;
+
+  const sendSteer = async (event) => {
+    event.preventDefault();
+    const message = steerText.trim();
+    if (!canSteer || !message) return;
+
+    setSendingSteer(true);
+    try {
+      await pulseApi.sendSteer(sessionId, message);
+      setSteerText('');
+      toast.success('Instruction sent');
+    } catch (error) {
+      toast.error(error?.message || 'Failed to send instruction');
+    } finally {
+      setSendingSteer(false);
+    }
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -407,6 +435,21 @@ export default function PulseTimeline({ events = [], active }) {
           <Spine events={events} active={active} />
         )}
       </div>
+
+      <form onSubmit={sendSteer} className="mt-3 flex shrink-0 items-end gap-2 border-t pt-3">
+        <Textarea
+          value={steerText}
+          onChange={(event) => setSteerText(event.target.value)}
+          disabled={!active || !sessionId || sendingSteer}
+          placeholder={active ? 'Steer the agent...' : 'Agent is not running'}
+          rows={2}
+          className="min-h-10 resize-none text-sm"
+        />
+        <Button type="submit" disabled={!canSteer || !steerText.trim()} className="h-10 shrink-0">
+          <Send className="h-4 w-4" />
+          {sendingSteer ? 'Sending...' : 'Send'}
+        </Button>
+      </form>
     </div>
   );
 }

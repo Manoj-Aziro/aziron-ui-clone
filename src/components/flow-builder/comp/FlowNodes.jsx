@@ -1,6 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { BaseEdge, Handle, Position, getBezierPath, useUpdateNodeInternals } from '@xyflow/react';
+import {
+  BaseEdge,
+  Handle,
+  Position,
+  getBezierPath,
+  useUpdateNodeInternals,
+  useReactFlow,
+} from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -18,9 +25,12 @@ import {
   getHashedAccentIndex,
   getHashedIconIndex,
   ICON_ACCENTS,
+  getUniqueDynamicIcon,
 } from '../utils';
 
 export function BaseNode({ id, data, selected }) {
+  const { getNodes } = useReactFlow();
+
   // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex
   const fallbackIcon = useMemo(() => {
     if (!id) return IconBook2;
@@ -52,7 +62,14 @@ export function BaseNode({ id, data, selected }) {
     return ICON_ACCENTS[baseIndex];
   }, [id, data.icon, data.nodeType, data.nodeIndex]);
 
-  const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || fallbackIcon;
+  // Get the dynamic icon based on type and title (which now handles library fallbacks and deduplication)
+  const dynamicIcon = useMemo(() => {
+    return getUniqueDynamicIcon(id, data.label, data.nodeType, getNodes());
+    // We intentionally omit getNodes to avoid re-rendering on every flow change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, data.label, data.nodeType]);
+
+  const Icon = data.icon || dynamicIcon;
   const libraryMeta = NODE_LIBRARY_MAP[data.nodeType] || {};
   const updateNodeInternals = useUpdateNodeInternals();
   const connectedSourceHandles = new Set(
@@ -410,7 +427,7 @@ export function AddableEdge({
   const customStyle = {
     ...style,
     stroke: strokeColor,
-    strokeWidth: strokeWidth,
+    strokeWidth,
   };
   if (edgeStatus === 'executing') {
     customStyle.strokeDasharray = '1 8';

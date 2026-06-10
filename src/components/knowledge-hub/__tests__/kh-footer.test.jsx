@@ -15,7 +15,9 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('../comp/tabs-list', () => ({ tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }] }));
+vi.mock('../comp/tabs-list', () => ({
+  tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }],
+}));
 
 vi.mock('../../ui/dialog', () => ({
   DialogClose: ({ children }) => <div>{children}</div>,

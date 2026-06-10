@@ -39,28 +39,54 @@ function CandidateForm({ initial, onSave, onCancel, saving }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1">
           <Label>Full Name *</Label>
-          <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Jane Doe" />
+          <Input
+            value={form.name}
+            onChange={(e) => set('name', e.target.value)}
+            placeholder="Jane Doe"
+          />
         </div>
         <div className="space-y-1">
           <Label>Email *</Label>
-          <Input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="jane@example.com" />
+          <Input
+            type="email"
+            value={form.email}
+            onChange={(e) => set('email', e.target.value)}
+            placeholder="jane@example.com"
+          />
         </div>
         <div className="space-y-1">
           <Label>Phone</Label>
-          <Input value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+91 9876543210" />
+          <Input
+            value={form.phone}
+            onChange={(e) => set('phone', e.target.value)}
+            placeholder="+91 9876543210"
+          />
         </div>
         <div className="space-y-1">
           <Label>Resume URL</Label>
-          <Input value={form.resume_url} onChange={(e) => set('resume_url', e.target.value)} placeholder="https://..." />
+          <Input
+            value={form.resume_url}
+            onChange={(e) => set('resume_url', e.target.value)}
+            placeholder="https://..."
+          />
         </div>
       </div>
       <div className="space-y-1">
         <Label>Skills (comma-separated)</Label>
-        <Input value={form.skills} onChange={(e) => set('skills', e.target.value)} placeholder="Go, React, PostgreSQL" />
+        <Input
+          value={form.skills}
+          onChange={(e) => set('skills', e.target.value)}
+          placeholder="Go, React, PostgreSQL"
+        />
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button onClick={() => onSave(form)} disabled={saving || !form.name.trim() || !form.email.trim()}>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => onSave(form)}
+          disabled={saving || !form.name.trim() || !form.email.trim()}
+        >
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Save
         </Button>
@@ -101,10 +127,18 @@ function Candidates() {
     }
   }, [page, search, sortBy, sortDir]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openCreate = () => { setEditTarget(null); setDialogOpen(true); };
-  const openEdit = (c) => { setEditTarget(c); setDialogOpen(true); };
+  const openCreate = () => {
+    setEditTarget(null);
+    setDialogOpen(true);
+  };
+  const openEdit = (c) => {
+    setEditTarget(c);
+    setDialogOpen(true);
+  };
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -112,7 +146,10 @@ function Candidates() {
       const payload = {
         ...form,
         skills: form.skills
-          ? form.skills.split(',').map((s) => s.trim()).filter(Boolean)
+          ? form.skills
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           : [],
       };
       if (editTarget) {
@@ -171,9 +208,13 @@ function Candidates() {
     formData.append('file', file);
 
     try {
-      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.CANDIDATE_CV_UPLOAD(uploadingId), formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.CANDIDATE_CV_UPLOAD(uploadingId),
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        }
+      );
       toast.success('CV uploaded and parsed');
       load();
     } catch (error) {
@@ -184,7 +225,12 @@ function Candidates() {
   };
 
   const formInitial = editTarget
-    ? { ...editTarget, skills: Array.isArray(editTarget.skills) ? editTarget.skills.join(', ') : editTarget.skills || '' }
+    ? {
+        ...editTarget,
+        skills: Array.isArray(editTarget.skills)
+          ? editTarget.skills.join(', ')
+          : editTarget.skills || '',
+      }
     : null;
 
   return (
@@ -204,11 +250,22 @@ function Candidates() {
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search by name or email..." value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
+          <Input
+            className="pl-9"
+            placeholder="Search by name or email..."
+            value={search}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
+          />
         </div>
         <SortSelect
           value={sortBy}
-          onChange={(value) => { setPage(1); setSortBy(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortBy(value);
+          }}
           options={[
             { value: 'created_at', label: 'Newest' },
             { value: 'name', label: 'Name' },
@@ -218,7 +275,10 @@ function Candidates() {
         />
         <SortSelect
           value={sortDir}
-          onChange={(value) => { setPage(1); setSortDir(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortDir(value);
+          }}
           options={[
             { value: 'desc', label: 'Desc' },
             { value: 'asc', label: 'Asc' },
@@ -249,7 +309,9 @@ function Candidates() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
@@ -262,7 +324,12 @@ function Candidates() {
             ) : (
               candidates.map((c) => (
                 <TableRow key={c.id} className="hover:bg-muted/40">
-                  <TableCell className="font-medium cursor-pointer" onClick={() => navigate(`/interview/candidates/${c.id}`)}>{c.name}</TableCell>
+                  <TableCell
+                    className="font-medium cursor-pointer"
+                    onClick={() => navigate(`/interview/candidates/${c.id}`)}
+                  >
+                    {c.name}
+                  </TableCell>
                   <TableCell>{c.email}</TableCell>
                   <TableCell>{c.phone || '—'}</TableCell>
                   <TableCell>
@@ -272,7 +339,12 @@ function Candidates() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right space-x-2">
-                    <Button size="sm" variant="ghost" onClick={() => handleCVAction(c)} disabled={uploadingId === c.id || downloadingId === c.id}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleCVAction(c)}
+                      disabled={uploadingId === c.id || downloadingId === c.id}
+                    >
                       {uploadingId === c.id || downloadingId === c.id ? (
                         <Loader2 className="mr-1 h-3 w-3 animate-spin" />
                       ) : hasMNHCV(c) ? (
@@ -282,8 +354,17 @@ function Candidates() {
                       )}
                       CV
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>Edit</Button>
-                    <Button size="sm" variant="ghost" className="text-destructive" onClick={() => handleDelete(c.id)}>Delete</Button>
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(c)}>
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => handleDelete(c.id)}
+                    >
+                      Delete
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))

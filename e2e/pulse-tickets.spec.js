@@ -33,8 +33,16 @@ const TICKETS = {
 
 const CONNECTIONS = {
   connections: [
-    { id: 'c1', repo_full_name: 'aziro/payments-svc', repo_url: 'https://github.com/aziro/payments-svc' },
-    { id: 'c2', repo_full_name: 'aziro/platform-ops', repo_url: 'https://github.com/aziro/platform-ops' },
+    {
+      id: 'c1',
+      repo_full_name: 'aziro/payments-svc',
+      repo_url: 'https://github.com/aziro/payments-svc',
+    },
+    {
+      id: 'c2',
+      repo_full_name: 'aziro/platform-ops',
+      repo_url: 'https://github.com/aziro/platform-ops',
+    },
   ],
 };
 
@@ -46,7 +54,11 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/pulse/tickets**', (route) => {
     const method = route.request().method();
     if (method === 'POST') {
-      return json(route, { id: 'new1', source: 'manual', workflow_status: 'todo', title: 'Created' }, 201);
+      return json(
+        route,
+        { id: 'new1', source: 'manual', workflow_status: 'todo', title: 'Created' },
+        201
+      );
     }
     return json(route, TICKETS); // GET list
   });
@@ -86,6 +98,8 @@ test.describe('Pulse Tickets board', () => {
 
   test('Sync GitHub control is present', async ({ page }) => {
     await page.goto('/pulse/tickets');
-    await expect(page.getByRole('button', { name: /sync github/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /sync github/i })).toBeVisible({
+      timeout: 10000,
+    });
   });
 });

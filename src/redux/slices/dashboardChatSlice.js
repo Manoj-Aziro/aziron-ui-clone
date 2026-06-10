@@ -4,6 +4,7 @@ import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
+import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -103,6 +104,7 @@ const dashboardChatSlice = createSlice({
                 id: message.id ?? generateId(),
                 role: message.role ?? 'assistant',
                 content: message.content ?? '',
+                model: message.model,
                 createdAt: message.createdAt ?? new Date().toISOString(),
                 metadata: message.metadata,
                 error: message.error ?? false,
@@ -139,6 +141,7 @@ const dashboardChatSlice = createSlice({
         id: message.id ?? generateId(),
         role: message.role ?? 'assistant',
         content: message.content ?? '',
+        model: message.model,
         createdAt: message.createdAt ?? new Date().toISOString(),
         metadata: message.metadata,
         error: Boolean(message.error),
@@ -170,6 +173,7 @@ const dashboardChatSlice = createSlice({
           id: messageId,
           role: 'assistant',
           content: typeof content === 'string' ? content : '',
+          model: metadata?.model,
           createdAt: new Date().toISOString(),
           metadata: metadata ?? undefined,
           error: false,
@@ -246,6 +250,93 @@ const dashboardChatSlice = createSlice({
         },
         error: false,
       });
+    },
+    upsertDashboardFlowProgressEvent(state, action) {
+      const { conversationId, displayEvent, executionId, flowStatus, progress } =
+        action.payload ?? {};
+      if (!conversationId || !displayEvent || typeof displayEvent !== 'object') {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const resolvedExecutionId =
+        String(executionId || displayEvent?.raw?.executionId || '').trim() || null;
+      const resolvedFlowStatus =
+        String(flowStatus || '').trim() ||
+        (displayEvent.status === 'completed'
+          ? 'completed'
+          : displayEvent.status === 'failed'
+            ? 'failed'
+            : displayEvent.status === 'pending'
+              ? 'pending'
+              : displayEvent.status === 'running'
+                ? 'running'
+                : 'running');
+      const resolvedProgress = progress || displayEvent.progress || null;
+
+      const existingIdx = conversation.messages.findIndex(
+        (message) =>
+          message?.model === 'flow-progress' &&
+          (resolvedExecutionId
+            ? message?.metadata?.executionId === resolvedExecutionId
+            : !message?.metadata?.executionId)
+      );
+
+      const nextStep = {
+        ...displayEvent,
+        id: String(displayEvent.id || generateId()),
+      };
+
+      if (existingIdx === -1) {
+        conversation.messages.push({
+          id: `flow-progress-${resolvedExecutionId || nextStep.id}`,
+          role: 'assistant',
+          content: '',
+          model: 'flow-progress',
+          createdAt: nextStep.timestamp || new Date().toISOString(),
+          metadata: {
+            eventType: 'flow_progress',
+            executionId: resolvedExecutionId,
+            flowStatus: resolvedFlowStatus,
+            progress: resolvedProgress,
+            steps: [nextStep],
+            timestamp: nextStep.timestamp || new Date().toISOString(),
+          },
+          error: false,
+        });
+      } else {
+        const existing = conversation.messages[existingIdx];
+        const existingSteps = Array.isArray(existing?.metadata?.steps)
+          ? existing.metadata.steps
+          : [];
+        const stepIdx = existingSteps.findIndex((step) => step?.id === nextStep.id);
+        const nextSteps =
+          stepIdx === -1
+            ? [...existingSteps, nextStep]
+            : existingSteps.map((step, index) =>
+                index === stepIdx ? { ...step, ...nextStep } : step
+              );
+
+        conversation.messages[existingIdx] = {
+          ...existing,
+          role: 'assistant',
+          content: '',
+          model: 'flow-progress',
+          metadata: {
+            ...(existing.metadata || {}),
+            eventType: 'flow_progress',
+            executionId: resolvedExecutionId,
+            flowStatus: resolvedFlowStatus,
+            progress: resolvedProgress || existing.metadata?.progress || null,
+            steps: nextSteps.slice(-120),
+            timestamp:
+              nextStep.timestamp || existing.metadata?.timestamp || new Date().toISOString(),
+          },
+          error: false,
+        };
+      }
+
+      conversation.updatedAt = nextStep.timestamp || new Date().toISOString();
     },
     setConversationStatus(state, action) {
       const { conversationId, status, error = null } = action.payload;
@@ -519,6 +610,22 @@ export const sendDashboardMessage = createAsyncThunk(
             return;
           }
 
+          if (chunk?.isFlowEvent) {
+            const displayEvent = normalizeFlowStreamDisplayEvent(chunk.flowEvent || chunk.raw);
+            if (displayEvent) {
+              dispatch(
+                upsertDashboardFlowProgressEvent({
+                  conversationId: id,
+                  displayEvent,
+                  executionId: chunk.flowEvent?.execution_id || displayEvent?.raw?.executionId,
+                  flowStatus: chunk.flowEvent?.status?.flow_status || null,
+                  progress: chunk.flowEvent?.status?.progress || null,
+                })
+              );
+            }
+            return;
+          }
+
           // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
           if (chunk?.isStreamEvent) {
             dispatch(
@@ -625,6 +732,7 @@ export const {
   upsertStreamingAssistantMessage,
   setConversationVoiceSummary,
   addDashboardStreamEvent,
+  upsertDashboardFlowProgressEvent,
   setConversationStatus,
   setActiveConversation,
   clearConversation,

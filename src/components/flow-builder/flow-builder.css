@@ -366,6 +366,18 @@
   }
 }
 
+@keyframes flowChatInspectRing {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.025);
+  }
+}
+
 .flow-node[data-status='Completed'] {
   border-color: #067647;
   box-shadow:

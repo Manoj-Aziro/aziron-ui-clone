@@ -321,7 +321,16 @@ export function summarizeEvent(e) {
 
 // Kinds whose consecutive runs collapse into ONE grouped step (count + items) so the timeline shows
 // "Read 31 files" / "Searched the codebase · 40 queries" instead of dozens of fragmented cards.
-const COALESCE_KINDS = new Set(['read', 'search', 'edit', 'command', 'list', 'mcp', 'thought', 'directive']);
+const COALESCE_KINDS = new Set([
+  'read',
+  'search',
+  'edit',
+  'command',
+  'list',
+  'mcp',
+  'thought',
+  'directive',
+]);
 
 function itemsOf(s) {
   if (Array.isArray(s.files) && s.files.length) return s.files.filter(Boolean);
@@ -337,7 +346,11 @@ function groupTitle(kind, count, items) {
     case 'search':
       return count === 1 ? 'Searched the codebase' : `Searched the codebase · ${count} queries`;
     case 'edit':
-      return count === 1 ? (items[0] ? `Edited ${items[0]}` : 'Edited a file') : `Edited ${count} files`;
+      return count === 1
+        ? items[0]
+          ? `Edited ${items[0]}`
+          : 'Edited a file'
+        : `Edited ${count} files`;
     case 'command':
       return count === 1 ? 'Ran a command' : `Ran ${count} commands`;
     case 'list':

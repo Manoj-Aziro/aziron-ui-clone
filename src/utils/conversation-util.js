@@ -38,7 +38,6 @@ function extractReasoning(content) {
   return content;
 }
 
-
 /**
  * Group thinking and tool events by their association with user messages
  * @param {Array} messages - Normalized messages array
@@ -166,7 +165,9 @@ function groupConversationEvents(messages) {
                 if (match) contentToParse = match[1].trim();
               }
               const parsed = JSON.parse(contentToParse);
-              combinedData.push(Object.prototype.hasOwnProperty.call(parsed, 'result') ? parsed.result : parsed);
+              combinedData.push(
+                Object.prototype.hasOwnProperty.call(parsed, 'result') ? parsed.result : parsed
+              );
             } catch {
               hasNonJsonContent = true;
               rawContents.push(step.data);

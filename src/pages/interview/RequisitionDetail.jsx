@@ -37,7 +37,9 @@ function RequisitionDetail() {
     }
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const uploadJD = async (event) => {
     const file = event.target.files?.[0];
@@ -82,17 +84,28 @@ function RequisitionDetail() {
       title={requisition.title || 'Requisition'}
       subtitle={`${requisition.department || 'No department'} · ${requisition.location || 'No location'}`}
       icon={Briefcase}
-      actions={(
+      actions={
         <>
-          <input ref={fileInputRef} type="file" accept=".txt,.md,.pdf,.doc,.docx,.rtf" className="hidden" onChange={uploadJD} />
-          <ActionButton variant="outline" loading={actioning === 'upload'} icon={UploadCloud} onClick={() => fileInputRef.current?.click()}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.pdf,.doc,.docx,.rtf"
+            className="hidden"
+            onChange={uploadJD}
+          />
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'upload'}
+            icon={UploadCloud}
+            onClick={() => fileInputRef.current?.click()}
+          >
             Upload JD
           </ActionButton>
           <ActionButton loading={actioning === 'extract'} icon={RefreshCw} onClick={extract}>
             Extract
           </ActionButton>
         </>
-      )}
+      }
     >
       <InfoGrid
         items={[
@@ -111,7 +124,11 @@ function RequisitionDetail() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <TextBlock title="JD Text" description={requisition.jd_file_name} value={requisition.jd_text || requisition.description} />
+        <TextBlock
+          title="JD Text"
+          description={requisition.jd_file_name}
+          value={requisition.jd_text || requisition.description}
+        />
         <JsonBlock title="Structured JD" value={requisition.structured_jd} />
       </div>
     </DetailShell>

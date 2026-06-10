@@ -19,6 +19,7 @@ import {
   Shield,
   RadioTower,
   LayoutDashboard,
+  Database,
 } from 'lucide-react';
 
 import {
@@ -204,7 +205,7 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Support',
-          url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+          url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
           icon: LifeBuoy,
           external: true,
           featureKey: 'support_team',
@@ -357,34 +358,34 @@ export function SidebarLeft({ data, ...props }) {
       {
         label: t('navigation:sidebar.groups.platform', 'PLATFORM'),
         items: [
-          // {
-          //   title: t('navigation:sidebar.items.workspace.label', 'Workspace'),
-          //   url: '/workspace',
-          //   icon: Code2,
-          //   description: t(
-          //     'navigation:sidebar.items.workspace.description',
-          //     'Launch your development environment with VS Code'
-          //   ),
-          //   featureKey: 'workspace',
-          // },
-          // {
-          //   title: t('navigation:sidebar.items.notebooks.label', 'Notebooks'),
-          //   url: '/notebooks',
-          //   icon: BookText,
-          //   description: t(
-          //     'navigation:sidebar.items.notebooks.description',
-          //     'Author and run ML notebooks with marimo'
-          //   ),
-          // },
-          // {
-          //   title: t('navigation:sidebar.items.models.label', 'Model Registry'),
-          //   url: '/models',
-          //   icon: Database,
-          //   description: t(
-          //     'navigation:sidebar.items.models.description',
-          //     'View and promote registered ML models'
-          //   ),
-          // },
+          {
+            title: t('navigation:sidebar.items.workspace.label', 'Workspace'),
+            url: '/workspace',
+            icon: Code2,
+            description: t(
+              'navigation:sidebar.items.workspace.description',
+              'Launch your development environment with VS Code'
+            ),
+            featureKey: 'workspace',
+          },
+          {
+            title: t('navigation:sidebar.items.notebooks.label', 'Notebooks'),
+            url: '/notebooks',
+            icon: BookText,
+            description: t(
+              'navigation:sidebar.items.notebooks.description',
+              'Author and run ML notebooks with marimo'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.models.label', 'Model Registry'),
+            url: '/models',
+            icon: Database,
+            description: t(
+              'navigation:sidebar.items.models.description',
+              'View and promote registered ML models'
+            ),
+          },
           {
             title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),
             url: '/knowledge-hub',
@@ -541,7 +542,7 @@ export function SidebarLeft({ data, ...props }) {
         items: [
           {
             title: t('navigation:sidebar.items.support.label', 'Support'),
-            url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+            url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
             icon: LifeBuoy,
             external: true,
           },

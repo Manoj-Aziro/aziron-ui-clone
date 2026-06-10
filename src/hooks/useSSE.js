@@ -567,12 +567,12 @@ export function useSSE(url, options = {}) {
         eventSource.addEventListener('open', handleOpen);
         listenerCleanupRef.current.push(() => eventSource.removeEventListener('open', handleOpen));
 
-        [...new Set(DEFAULT_EVENT_TYPES)].forEach((eventType) => {
+        for (const eventType of [...new Set(DEFAULT_EVENT_TYPES)]) {
           eventSource.addEventListener(eventType, handleMessage);
-          listenerCleanupRef.current.push(() =>
-            eventSource.removeEventListener(eventType, handleMessage)
-          );
-        });
+          listenerCleanupRef.current.push(() => {
+            eventSource.removeEventListener(eventType, handleMessage);
+          });
+        }
 
         eventSource.onerror = handleEventSourceError;
         listenerCleanupRef.current.push(() => {

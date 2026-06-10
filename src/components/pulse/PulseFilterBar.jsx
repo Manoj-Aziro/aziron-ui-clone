@@ -18,14 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ITEM_TYPE_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS } from '@/lib/pulse/format';
-
-const emptyFilters = () => ({
-  type: 'all',
-  repos: new Set(),
-  statuses: new Set(),
-  severities: new Set(),
-  q: '',
-});
+import { emptyFilters } from '@/lib/pulse/filters';
 
 function MultiSelect({
   label,
@@ -290,5 +283,3 @@ export default function PulseFilterBar({
     </div>
   );
 }
-
-export { emptyFilters };

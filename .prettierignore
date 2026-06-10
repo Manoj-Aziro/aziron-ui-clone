@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-watch
+coverage
+playwright-report
+test-results
+.agents
+.agent
+.codex
+graphify-out
+package-lock.json
+AGENTS.md
+*.log
