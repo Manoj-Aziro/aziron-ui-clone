@@ -38,24 +38,7 @@ import { ProviderIcon } from '@/components/icons/provider-icon';
 import { toast } from 'sonner';
 import { AGNTS_KEY } from '@/constants/agents-constants';
 import StickToBottom from '@/components/stick-to-bottom';
-
-function formatCreatedDate(value) {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-}
+import { formatCreatedDate } from '@/utils/agent-util';
 
 function AgentCard({ agent, isSelected = false, onSelect }) {
   const { t } = useTranslation('agents');
@@ -173,7 +156,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
           // include a transparent border by default so hover/selected borders don't shift layout
           'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
           onSelect &&
-            'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
         )}
       >

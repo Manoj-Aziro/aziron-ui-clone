@@ -6,6 +6,7 @@ import {
   useEnrollmentPrefill,
   GMI_ENROLLMENT_PREFILL_QUERY_KEY,
   usePendingEnrollmentStatus,
+  GMI_PENDING_ENROLLMENT_QUERY_KEY,
 } from '@/hooks/useInsuranceGmiPolicy';
 import {
   fetchMyEnrollment,
@@ -19,13 +20,11 @@ import {
   EnrollmentHeader,
   FamilySection,
   MobileSummaryButton,
-  normalizeEnrollmentDraft,
   ReviewConfirmModal,
   SelfInsuranceSection,
   StickySummary,
-  SubmittedEnrollmentView,
 } from './insurance-enrollment';
-import { Navigate, redirect } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { FAMILY_MEMBER_TYPES } from './insurance-enrollment/constants';
 
 const normalizeText = (value) => String(value || '').trim();
@@ -211,7 +210,7 @@ const dedupeDraftMembers = (members) => {
   });
 };
 
-const buildPrefillDraft = (prefillData, policyData) => {
+const buildPrefillDraft = (prefillData) => {
   const enrollment = pickDraftEnrollment(prefillData?.enrollments);
 
   const rawDependents = [
@@ -394,6 +393,7 @@ export default function InsuranceEnrollment({
   showSubmittedOnly = false,
   submittedEnrollmentId,
 }) {
+  const navigate = useNavigate();
   // Fetch policy data with API
   const queryClient = useQueryClient();
   const { data: policyData, isLoading } = useActivePolicyDetails();
@@ -417,6 +417,7 @@ export default function InsuranceEnrollment({
   const selfSummaryRows = buildSelfSummaryRows(selfDetails);
   const enrollmentDeadline = selectedEnrollment?.enrollment_deadline || '';
   const batchName = selectedEnrollment?.batch_name || '';
+  const batchMonth = prefillData?.enrollments?.[0]?.batch_month || '';
   const familySectionKey = initialFamilyMembers
     .map((member) => member?.id || `${member?.relation}-${member?.dob}`)
     .join('|');
@@ -551,6 +552,7 @@ export default function InsuranceEnrollment({
     const payload = {
       enrollment_id: enrollmentId,
       sum_insured_id: selectedCoverage,
+      self_sum_insured_id: selectedCoverage,
       dependents: buildDraftDependentsPayload(familyMembersSummary),
     };
 
@@ -573,11 +575,15 @@ export default function InsuranceEnrollment({
         })
       );
       setShowReviewModal(false);
-    } catch {
-      setSubmitError('Unable to submit enrollment right now. Please try again.');
+
+      queryClient.invalidateQueries({ queryKey: GMI_PENDING_ENROLLMENT_QUERY_KEY });
+
+      navigate('/profile/insurance/submitted');
+    } catch (err) {
+      const backendError = err?.response?.data?.error || err?.response?.data?.message;
+      setSubmitError(backendError || 'Unable to submit enrollment right now. Please try again.');
     } finally {
       setIsSubmitting(false);
-      redirect('/profile/insurance/submitted');
     }
   };
 
@@ -596,7 +602,11 @@ export default function InsuranceEnrollment({
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <div className="mx-auto max-w-[1320px] space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
               <EnrollmentHeader userData={userData} mobile={selfDetails?.mobile} />
-              <EnrollmentDeadline enrollmentDeadline={enrollmentDeadline} batchName={batchName} />
+              <EnrollmentDeadline
+                enrollmentDeadline={enrollmentDeadline}
+                batchName={batchName}
+                batchMonth={batchMonth}
+              />
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
                 <div className="min-w-0 space-y-4">
@@ -627,6 +637,7 @@ export default function InsuranceEnrollment({
                     onSubmit={() => setShowReviewModal(true)}
                   />
                 </div>
+
                 <StickySummary
                   selectedCoverage={selectedCoverage}
                   familyMembers={familyMembersSummary}

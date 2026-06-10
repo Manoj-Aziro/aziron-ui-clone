@@ -32,6 +32,7 @@ import {
 } from './constants';
 import { SummaryRows } from './common';
 import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
+import { formatCreatedDate } from '@/utils/agent-util.js';
 
 const formatUserDate = (value) => {
   if (!value) {
@@ -127,7 +128,8 @@ export const getDaysLeftText = (value) => {
   return `${days} day${days === 1 ? '' : 's'} left`;
 };
 
-export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
+export function EnrollmentDeadline({ enrollmentDeadline, batchName, batchMonth }) {
+  const batchMonthReadable = formatCreatedDate(batchMonth)?.slice(3) || '';
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
 
@@ -149,8 +151,8 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName }) {
           <p className="text-xs font-medium text-foreground">
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
             <span className="font-normal text-muted-foreground">
-              {' '}
-              - {formatBatchLabel(batchName)}
+
+              {` - ${batchMonthReadable} ${formatBatchLabel(batchName)}`}
             </span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -855,9 +857,6 @@ export function CoverageSection({
         aria-labelledby="enroll-heading-coverage"
       >
         <div className="mb-4">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Step 1
-          </p>
           <h2 id="enroll-heading-coverage" className="text-sm font-semibold text-foreground">
             Insurance coverage selection
           </h2>
@@ -877,9 +876,6 @@ export function CoverageSection({
       aria-labelledby="enroll-heading-coverage"
     >
       <div className="mb-4">
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Step 1
-        </p>
         <h2 id="enroll-heading-coverage" className="text-sm font-semibold text-foreground">
           Insurance coverage selection
         </h2>
@@ -950,22 +946,7 @@ export function ConsentAndActions({
 
       <div className="space-y-3 pb-4">
         <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex gap-2" aria-hidden="true">
-              {[1, 2, 3].map((step) => (
-                <div
-                  key={step}
-                  className={`h-2.5 w-8 rounded-full transition-colors ${completedSteps >= step
-                    ? 'border border-success bg-success'
-                    : 'border border-foreground/25 bg-transparent'
-                    }`}
-                />
-              ))}
-            </div>
-            <span className="text-xs text-muted-foreground">
-              {completedSteps} of 3 sections complete
-            </span>
-          </div>
+          <div />
 
           <div className="flex gap-3">
             <button
@@ -994,7 +975,6 @@ export function StickySummary({
   selfSummaryRows = SELF_SUMMARY_ROWS,
   totalPremium: apiTotalPremium,
   selectedCoverageAmount,
-  policyName = '-',
 }) {
   const [openSections, setOpenSections] = useState({
     self: false,
@@ -1058,14 +1038,6 @@ export function StickySummary({
   return (
     <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:max-h-[calc(100vh-1.25rem)] lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-gutter:stable]">
       <div className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
-        {/* Title */}
-        <div className="rounded-xl border border-primary/15 bg-primary/5 px-3 py-2">
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-foreground">
-            <Sparkles className="size-[13px] shrink-0 text-primary" aria-hidden="true" />
-            {policyName}
-          </div>
-        </div>
-
         {/* Premium Summary */}
         <div
           className="rounded-xl border border-primary/20 px-4 py-3"
@@ -1085,17 +1057,62 @@ export function StickySummary({
               </span>
             </div>
           </div>
+
           <div className="mt-2.5 border-t border-primary/10 pt-2.5">
-            <div className="flex items-center justify-between pt-1.5">
-              <span className="text-[10px] text-primary/60">Monthly equivalent</span>
-              <span className="text-[11px] font-semibold tabular-nums text-primary/80">
-                Rs {(totalPremium / 12).toLocaleString('en-IN', { maximumFractionDigits: 0 })} / mo
-              </span>
-            </div>
             <p className="mt-1 text-[10px] text-primary/50">
               {rawFamilyMembers?.length || 0} member{rawFamilyMembers?.length !== 1 ? 's' : ''}
             </p>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => toggleSection('coverage')}
+            aria-expanded={openSections.coverage}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+                <Shield className="size-[15px]" aria-hidden="true" />
+              </div>
+              <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
+                Coverage
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
+              <ChevronDown
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
+                  }`}
+                aria-hidden="true"
+              />
+            </div>
+          </button>
+          {openSections.coverage ? (
+            <div className="border-t border-border/60 px-3 pb-3 pt-1">
+              {selectedCoverage ? (
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
+                    <span className="text-muted-foreground">Sum Insured</span>
+                    <span className="font-semibold text-foreground">
+                      {Number.isFinite(Number(selectedCoverageAmount))
+                        ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
+                        : '-'}
+                    </span>
+                  </div>
+                  <div className="hidden flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
+                    <span className="text-muted-foreground">Coverage Type</span>
+                    <span className="font-semibold text-foreground">Floater</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center px-2 py-2 text-[11px] text-muted-foreground">
+                  Select a coverage to view details
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
 
         <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
@@ -1210,56 +1227,6 @@ export function StickySummary({
             ) : null}
           </div>
         )}
-
-        <div className="rounded-xl border border-primary/25 bg-primary/5 shadow-sm transition-all duration-200">
-          <button
-            type="button"
-            onClick={() => toggleSection('coverage')}
-            aria-expanded={openSections.coverage}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                <Shield className="size-[15px]" aria-hidden="true" />
-              </div>
-              <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                Coverage
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
-              <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
-                  }`}
-                aria-hidden="true"
-              />
-            </div>
-          </button>
-          {openSections.coverage ? (
-            <div className="border-t border-border/60 px-3 pb-3 pt-1">
-              {selectedCoverage ? (
-                <div className="space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Sum Insured</span>
-                    <span className="font-semibold text-foreground">
-                      {Number.isFinite(Number(selectedCoverageAmount))
-                        ? `₹${(Number(selectedCoverageAmount) / 100000).toFixed(1)}L`
-                        : '-'}
-                    </span>
-                  </div>
-                  <div className="hidden flex items-center justify-between rounded bg-muted/50 px-2 py-1.5">
-                    <span className="text-muted-foreground">Coverage Type</span>
-                    <span className="font-semibold text-foreground">Floater</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center px-2 py-2 text-[11px] text-muted-foreground">
-                  Select a coverage to view details
-                </div>
-              )}
-            </div>
-          ) : null}
-        </div>
       </div>
     </aside>
   );

@@ -167,7 +167,6 @@ export default function ReviewConfirmModal({
                 </tbody>
               </table>
             </div>
-
           </div>
 
           <div className="flex gap-3">
