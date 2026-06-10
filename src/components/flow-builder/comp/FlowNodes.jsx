@@ -182,7 +182,10 @@ export function BaseNode({ id, data, selected }) {
       ) : null}
       <div className="flow-node__body">
         <div
-          className="flow-node__icon"
+          className={cn(
+            'flow-node__icon',
+            statusLabel === 'Executing' && 'flow-node__icon--executing'
+          )}
           style={
             iconAccentColor
               ? {
