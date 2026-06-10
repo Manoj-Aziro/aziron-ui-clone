@@ -151,7 +151,6 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName, batchMonth }
           <p className="text-xs font-medium text-foreground">
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
             <span className="font-normal text-muted-foreground">
-
               {` - ${batchMonthReadable} ${formatBatchLabel(batchName)}`}
             </span>
           </p>
@@ -1036,7 +1035,7 @@ export function StickySummary({
   };
 
   return (
-    <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:max-h-[calc(100vh-1.25rem)] lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-gutter:stable]">
+    <aside className="hidden lg:sticky lg:top-4 lg:block lg:min-h-0 lg:self-start overflow-y-hidden lg:pr-1 [scrollbar-gutter:stable] max-h-[100cqh]">
       <div className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-gradient-to-b from-card to-muted/50 p-4 shadow-xl shadow-border/25">
         {/* Premium Summary */}
         <div
@@ -1115,118 +1114,120 @@ export function StickySummary({
           ) : null}
         </div>
 
-        <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
-          <button
-            type="button"
-            onClick={() => toggleSection('self')}
-            aria-expanded={openSections.self}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                <Stethoscope className="size-[15px]" aria-hidden="true" />
-              </div>
-              <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                Self insurance
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
-              <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
-                  }`}
-                aria-hidden="true"
-              />
-            </div>
-          </button>
-          {openSections.self ? (
-            <div className="border-t border-border/60 px-3 pb-3 pt-1">
-              <SummaryRows rows={selfSummaryRows} />
-            </div>
-          ) : null}
-        </div>
-
-        {/* Family Members Section */}
-        {rawFamilyMembers && rawFamilyMembers.length > 0 && (
+        <div className="overflow-auto max-h-[70cqh]">
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"
-              onClick={() => toggleSection('family')}
-              aria-expanded={openSections.family}
+              onClick={() => toggleSection('self')}
+              aria-expanded={openSections.self}
               className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                  <Shield className="size-[15px]" aria-hidden="true" />
+                  <Stethoscope className="size-[15px]" aria-hidden="true" />
                 </div>
                 <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
-                  Family Members ({rawFamilyMembers.length})
+                  Self insurance
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
+                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
                     }`}
                   aria-hidden="true"
                 />
               </div>
             </button>
-            {openSections.family ? (
+            {openSections.self ? (
               <div className="border-t border-border/60 px-3 pb-3 pt-1">
-                <div className="space-y-2">
-                  {rawFamilyMembers.map((member, index) => (
-                    <div
-                      key={member.id || `${member.relation}-${index}`}
-                      className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
-                    >
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
-                        {getDisplayRelation(member.relation)}
-                      </p>
-
-                      <div className="mt-2 divide-y divide-border/40 text-[11px]">
-                        <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">Name</span>
-                          <span className="font-semibold text-foreground">
-                            {member.name || '-'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">DOB</span>
-                          <span className="font-semibold text-foreground">
-                            {formatSummaryDob(member.dob)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">Age</span>
-                          <span className="font-semibold text-foreground">
-                            {getSummaryAge(member)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between py-1.5">
-                          <span className="font-semibold text-muted-foreground">Premium</span>
-                          <span className="flex items-center gap-1 font-semibold text-foreground">
-                            {Number.isFinite(member.premium) ? (
-                              <>
-                                <IndianRupee
-                                  className="size-3 text-foreground"
-                                  aria-hidden="true"
-                                />
-                                {member.premium.toLocaleString('en-IN')}
-                              </>
-                            ) : (
-                              '-'
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <SummaryRows rows={selfSummaryRows} />
               </div>
             ) : null}
           </div>
-        )}
+
+          {/* Family Members Section */}
+          {rawFamilyMembers && rawFamilyMembers.length > 0 && (
+            <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
+              <button
+                type="button"
+                onClick={() => toggleSection('family')}
+                aria-expanded={openSections.family}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+                    <Shield className="size-[15px]" aria-hidden="true" />
+                  </div>
+                  <span className="truncate text-xs font-bold uppercase tracking-wide text-foreground/80">
+                    Family Members ({rawFamilyMembers.length})
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
+                  <ChevronDown
+                    className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
+                      }`}
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+              {openSections.family ? (
+                <div className="border-t border-border/60 px-3 pb-3 pt-1">
+                  <div className="space-y-2">
+                    {rawFamilyMembers.map((member, index) => (
+                      <div
+                        key={member.id || `${member.relation}-${index}`}
+                        className="rounded-lg border border-border/70 bg-card/50 px-3 py-2"
+                      >
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-foreground/80">
+                          {getDisplayRelation(member.relation)}
+                        </p>
+
+                        <div className="mt-2 divide-y divide-border/40 text-[11px]">
+                          <div className="flex items-center justify-between py-1.5">
+                            <span className="font-semibold text-muted-foreground">Name</span>
+                            <span className="font-semibold text-foreground">
+                              {member.name || '-'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1.5">
+                            <span className="font-semibold text-muted-foreground">DOB</span>
+                            <span className="font-semibold text-foreground">
+                              {formatSummaryDob(member.dob)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1.5">
+                            <span className="font-semibold text-muted-foreground">Age</span>
+                            <span className="font-semibold text-foreground">
+                              {getSummaryAge(member)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between py-1.5">
+                            <span className="font-semibold text-muted-foreground">Premium</span>
+                            <span className="flex items-center gap-1 font-semibold text-foreground">
+                              {Number.isFinite(member.premium) ? (
+                                <>
+                                  <IndianRupee
+                                    className="size-3 text-foreground"
+                                    aria-hidden="true"
+                                  />
+                                  {member.premium.toLocaleString('en-IN')}
+                                </>
+                              ) : (
+                                '-'
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );

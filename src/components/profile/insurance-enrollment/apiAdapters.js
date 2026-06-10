@@ -1,4 +1,4 @@
-import { SELF_MEMBER, createReferenceId, formatCurrency, formatSubmissionDate } from './constants';
+import { createReferenceId, formatSubmissionDate } from './constants';
 
 export function normalizeEnrollmentDraft(draft) {
   return {
@@ -191,6 +191,7 @@ export function buildSubmittedViewFromMy({
       : '-',
     members,
     provider: policyData?.policy?.name || '-',
+    policyStartDate: formatDateForUi(enrollment?.policy_start_date),
     validity: enrollment?.policy_end_date
       ? `Till ${formatDateForUi(enrollment.policy_end_date)}`
       : '-',
@@ -199,7 +200,6 @@ export function buildSubmittedViewFromMy({
 }
 
 export function toSubmittedEnrollmentViewModel({
-  selectedCoverage,
   familyMembers,
   submittedAt,
   referenceId,

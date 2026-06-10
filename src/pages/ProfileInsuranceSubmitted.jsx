@@ -1,10 +1,7 @@
 import { Navigate } from 'react-router-dom';
 
 import SubmittedEnrollmentFetcher from '@/components/profile/insurance-enrollment/SubmittedEnrollmentFetcher';
-import {
-  useAgentConfig,
-  usePendingEnrollmentStatus,
-} from '@/hooks/useInsuranceGmiPolicy';
+import { useAgentConfig, usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
 
 export default function ProfileInsuranceSubmitted() {
   const {
@@ -17,7 +14,7 @@ export default function ProfileInsuranceSubmitted() {
   // Block rendering while fetching so the user never sees the wrong page
   if (isQueryPending || fetchStatus === 'fetching' || isAgentConfigLoading) {
     return (
-      <div className="flex h-48 w-full items-center justify-center">
+      <div className="flex h-full w-full items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading insurance details...</div>
       </div>
     );
@@ -31,7 +28,7 @@ export default function ProfileInsuranceSubmitted() {
   }
 
   return (
-    <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4">
+    <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4 h-full">
       <SubmittedEnrollmentFetcher policyAgentId={policyAgentId} />
     </div>
   );

@@ -588,7 +588,11 @@ export default function InsuranceEnrollment({
   };
 
   if (isPending) {
-    return <div className="p-4 text-sm text-muted-foreground">Checking enrollment status...</div>;
+    return (
+      <div className="p-4 text-sm h-[80dvh] text-muted-foreground flex items-center justify-center">
+        <p>Checking enrollment status...</p>
+      </div>
+    );
   }
 
   if (!isPendingEnrollment?.pending_enrollment) {
@@ -600,7 +604,7 @@ export default function InsuranceEnrollment({
       <div className="flex min-h-0 flex-1 basis-0 flex-col">
         <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>
           <div className="flex min-h-0 w-full flex-1 flex-col">
-            <div className="mx-auto max-w-[1320px] space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
+            <div className="space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
               <EnrollmentHeader userData={userData} mobile={selfDetails?.mobile} />
               <EnrollmentDeadline
                 enrollmentDeadline={enrollmentDeadline}
@@ -608,7 +612,7 @@ export default function InsuranceEnrollment({
                 batchMonth={batchMonth}
               />
 
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10 [container-type:height]">
                 <div className="min-w-0 space-y-4">
                   <CoverageSection
                     coverageOptions={sumInsuredOptions}

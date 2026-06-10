@@ -35,7 +35,7 @@ export default function ProfileInsuranceOverview() {
   // Block rendering while fetching
   if (isQueryPending || fetchStatus === 'fetching' || isAgentConfigLoading) {
     return (
-      <div className="flex h-48 w-full items-center justify-center">
+      <div className="flex h-full w-full items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading insurance details...</div>
       </div>
     );

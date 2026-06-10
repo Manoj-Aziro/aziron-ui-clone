@@ -96,7 +96,7 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
   ) : null;
 
   return (
-    <div className="relative flex w-full flex-1 flex-col min-h-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--muted)_70%,var(--background))_0%,var(--background)_32%)]">
+    <div className="relative flex w-full flex-1 flex-col min-h-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--muted)_70%,var(--background))_0%,var(--background)_32%)] h-full">
       <div className="w-full px-6 py-5 pb-28 sm:py-6">
         <div className="flex min-h-0 flex-1 basis-0 flex-col">
           <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>
@@ -162,15 +162,23 @@ export default function SubmittedEnrollmentView({ submission, policyAgentId = ''
                                 </div>
                               </div>
 
-                              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                              <div className="mt-5 grid gap-3 sm:grid-cols-4">
                                 <div className="rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-border/50">
                                   <p className="text-[11px] text-muted-foreground">Provider</p>
                                   <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-foreground">
                                     {submission.provider}
                                   </p>
                                 </div>
+
                                 <div className="rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-border/50">
-                                  <p className="text-[11px] text-muted-foreground">Validity</p>
+                                  <p className="text-[11px] text-muted-foreground">Policy Start</p>
+                                  <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-foreground">
+                                    {submission.policyStartDate}
+                                  </p>
+                                </div>
+
+                                <div className="rounded-lg bg-background/60 px-3 py-2.5 ring-1 ring-border/50">
+                                  <p className="text-[11px] text-muted-foreground">Policy Validity</p>
                                   <p className="mt-0.5 text-xs font-semibold text-foreground">
                                     {submission.validity}
                                   </p>

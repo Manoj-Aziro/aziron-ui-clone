@@ -5,6 +5,7 @@ import {
 } from '@/hooks/useInsuranceGmiPolicy';
 import { buildSubmittedViewFromMy, getSelfDetailsFromPrefill } from './apiAdapters';
 import SubmittedEnrollmentView from './SubmittedEnrollmentView';
+import { DEV_ENV } from '@/constants';
 
 export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
   const { data: policyData } = useActivePolicyDetails();
@@ -15,7 +16,7 @@ export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
 
   if (isLoading) {
     return (
-      <div className="flex h-48 w-full items-center justify-center">
+      <div className="flex w-full items-center justify-center h-full">
         <div className="text-sm text-muted-foreground">Loading submitted enrollment...</div>
       </div>
     );
@@ -23,9 +24,9 @@ export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
 
   if (isError) {
     return (
-      <div className="flex h-48 w-full items-center justify-center">
+      <div className="flex h-full w-full items-center justify-center">
         <div className="text-sm text-destructive">
-          {error?.message || 'Unable to load submitted enrollment details right now.'}
+          {DEV_ENV ? error?.message : 'Unable to load details right now.'}
         </div>
       </div>
     );

@@ -273,12 +273,12 @@ export default function OverviewTabContent() {
   const activityItems = activityData ?? [];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_1.8fr]">
+    <div className="px-4 py-6 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[0.37fr_auto]">
         {/* LEFT COLUMN */}
         <div className="space-y-5">
           {/* INFO card */}
-          <Card className="bg-card">
+          <Card hoverable={false} className="bg-card">
             <CardHeader className="pb-3 pt-4">
               <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 Info
@@ -306,7 +306,7 @@ export default function OverviewTabContent() {
           </Card>
 
           {/* REPORTING STRUCTURE card */}
-          <Card className="bg-card">
+          <Card hoverable={false} className="bg-card">
             <CardHeader className="pb-3 pt-4">
               <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 Reporting Structure
@@ -361,7 +361,7 @@ export default function OverviewTabContent() {
         {/* RIGHT COLUMN */}
         <div className="space-y-5">
           {/* WORK INFORMATION card */}
-          <Card className="bg-card">
+          <Card hoverable={false} className="bg-card">
             <CardHeader className="pb-3 pt-4">
               <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 Work Information
@@ -405,7 +405,7 @@ export default function OverviewTabContent() {
           </Card>
 
           {/* RECENT ACTIVITY card */}
-          <Card className="bg-card">
+          <Card hoverable={false} className="bg-card">
             <CardHeader className="pb-3 pt-4">
               <CardTitle className="text-sm font-semibold text-foreground">
                 Recent activity

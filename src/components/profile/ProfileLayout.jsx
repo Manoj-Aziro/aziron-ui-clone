@@ -32,7 +32,7 @@ export default function ProfileLayout() {
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full flex flex-col h-full">
       {/* Header banner with height transition */}
       <div
         className={`transition-all duration-300 ease-in-out overflow-hidden ${isOverview ? 'max-h-56 opacity-100' : 'max-h-0 opacity-0'}`}
