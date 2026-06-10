@@ -58,3 +58,44 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
     return tokenParam ? `${resolvedBase}${separator}${tokenParam}` : resolvedBase;
   }
 };
+
+// --- Cross-app SSO handoff (allowlisted external apps, e.g. Visitor Mgmt) ---
+
+// Origins permitted to receive an Aziron token via /sso/handoff. Comma-separated
+// in VITE_EXTERNAL_REDIRECT_ALLOWLIST; defaults to the local visitor app origin.
+// This allowlist is the security control: a token is ONLY ever handed to an
+// origin listed here, preventing open-redirect / token-leak to arbitrary sites.
+export const getExternalRedirectAllowlist = () => {
+  const raw = import.meta.env?.VITE_EXTERNAL_REDIRECT_ALLOWLIST || 'http://localhost:5173';
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
+export const isAllowedExternalRedirect = (uri) => {
+  if (!uri) return false;
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return getExternalRedirectAllowlist().includes(u.origin);
+  } catch {
+    return false;
+  }
+};
+
+export const buildExternalCallbackUrl = (baseUri, token) => {
+  if (!isAllowedExternalRedirect(baseUri)) {
+    return '';
+  }
+
+  try {
+    const url = new URL(baseUri);
+    if (token) {
+      url.searchParams.set('token', token);
+    }
+    return url.toString();
+  } catch {
+    return '';
+  }
+};

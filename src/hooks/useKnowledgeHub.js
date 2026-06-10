@@ -6,19 +6,11 @@ async function fetchKnowledgeHubData() {
   const response = await getVectorDatabases();
   const payload = response?.data;
 
-  return Array.isArray(payload?.data)
-    ? payload.data
-    : Array.isArray(payload)
-      ? payload
-      : [];
+  return Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
 }
 
 export function useKnowledgeHub() {
-  const {
-    data,
-    isLoading,
-    error,
-  } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: [KHUB_RESOURCES],
     queryFn: fetchKnowledgeHubData,
     staleTime: 0,

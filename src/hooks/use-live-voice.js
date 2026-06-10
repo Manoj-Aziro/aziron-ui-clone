@@ -280,7 +280,16 @@ export function useLiveVoice({
   maxPendingUserTurnsBeforeCutoff = 3,
   onUserTranscript,
   onAbortCurrentTurn,
+  // Optional overrides for the candidate interview room (no-login flow): a
+  // tokenized session/synthesize path and a bare-fetch implementation. Defaults
+  // preserve the authenticated operator behaviour exactly.
+  sessionEndpointOverride = null,
+  synthesizeEndpointOverride = null,
+  fetchImpl = null,
 }) {
+  const sessionEndpoint = sessionEndpointOverride || API_ENDPOINTS.VOICE.SESSION;
+  const synthesizeEndpoint = synthesizeEndpointOverride || API_ENDPOINTS.VOICE.SYNTHESIZE;
+  const doFetch = fetchImpl || authFetch;
   const [isActive, setIsActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -496,20 +505,17 @@ export function useLiveVoice({
       setCurrentSentence(voiceSummarySource);
 
       try {
-        const response = await authFetch(
-          `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              text: voiceSummarySource,
-              voice: LIVE_VOICE_TTS_VOICE,
-            }),
-            signal: controller.signal,
-          }
-        );
+        const response = await doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            text: voiceSummarySource,
+            voice: LIVE_VOICE_TTS_VOICE,
+          }),
+          signal: controller.signal,
+        });
 
         if (!response.ok) {
           throw new Error(`TTS returned ${response.status}`);
@@ -588,12 +594,14 @@ export function useLiveVoice({
     };
   }, [
     conversationKind,
+    doFetch,
     ensurePlaybackAudio,
     isActive,
     setMicInputEnabled,
     setSpeakingState,
     stopPlayback,
     summaryRetryToken,
+    synthesizeEndpoint,
     voiceSummarySource,
   ]);
 
@@ -623,7 +631,7 @@ export function useLiveVoice({
         // by the time voice_summary arrives. Fire-and-forget: abort immediately
         // after the connection is established — we only want the socket warm.
         const warmController = new window.AbortController();
-        const warmupRequest = authFetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
+        const warmupRequest = doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: ' ', voice: LIVE_VOICE_TTS_VOICE }),
@@ -670,7 +678,7 @@ export function useLiveVoice({
         console.warn('[LiveVoice] Realtime error event:', message.error);
       }
     },
-    [maxPendingUserTurnsBeforeCutoff, stopPlayback]
+    [doFetch, maxPendingUserTurnsBeforeCutoff, stopPlayback, synthesizeEndpoint]
   );
 
   const activate = useCallback(async () => {
@@ -692,16 +700,13 @@ export function useLiveVoice({
         }
       }
 
-      const sessionResponse = await authFetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-User-Language': LIVE_VOICE_UI_LOCALE,
-          },
-        }
-      );
+      const sessionResponse = await doFetch(`${getBackendBaseUrl()}${sessionEndpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Language': LIVE_VOICE_UI_LOCALE,
+        },
+      });
       if (!sessionResponse.ok) {
         throw new Error(`Session endpoint returned ${sessionResponse.status}`);
       }
@@ -786,7 +791,14 @@ export function useLiveVoice({
       setIsActive(false);
       setIsListening(false);
     }
-  }, [conversationKind, handleDataChannelMessage, teardown, unlockPlaybackAudio]);
+  }, [
+    conversationKind,
+    doFetch,
+    handleDataChannelMessage,
+    sessionEndpoint,
+    teardown,
+    unlockPlaybackAudio,
+  ]);
 
   const deactivate = useCallback(() => {
     teardown();

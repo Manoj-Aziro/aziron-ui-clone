@@ -391,10 +391,10 @@ const kHubSlice = createSlice({
     builder.addCase(ingestCloudFiles.fulfilled, (state) => {
       state.selectedCloudItems = [];
     });
-    
+
     // Reset all kHub state on logout so user2 never sees user1's data
     builder.addCase(logout, () => initialState);
-    },
+  },
 });
 
 export const {

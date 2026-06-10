@@ -462,7 +462,6 @@ describe('agentWizard', () => {
         },
       });
     });
-
   });
 
   describe('mapApiToWizardState', () => {

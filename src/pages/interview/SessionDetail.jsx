@@ -46,7 +46,6 @@ function SessionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [session, setSession] = useState(null);
-  const [application, setApplication] = useState(null);
   const [candidate, setCandidate] = useState(null);
   const [requisition, setRequisition] = useState(null);
   const [evaluations, setEvaluations] = useState([]);
@@ -56,6 +55,7 @@ function SessionDetail() {
   const [actioning, setActioning] = useState('');
   const [teamsJoinUrl, setTeamsJoinUrl] = useState('');
   const [consentNotes, setConsentNotes] = useState('');
+  const [roomUrl, setRoomUrl] = useState('');
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -80,7 +80,6 @@ function SessionDetail() {
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
       ]);
-      setApplication(app);
       setCandidate(candidateRes.data);
       setRequisition(requisitionRes.data);
       setEvaluations(normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id));
@@ -167,6 +166,9 @@ function SessionDetail() {
         }
       );
       const status = res.data?.teams_status || res.data?.status;
+      if (res.data?.interview_room_url) {
+        setRoomUrl(res.data.interview_room_url);
+      }
       if (
         res.status === 202 ||
         (status && !['graph_created', 'manual_setup_required'].includes(status))
@@ -463,6 +465,94 @@ function SessionDetail() {
         ]}
       />
 
+      <Card hoverable={false} className="rounded-lg border-indigo-200">
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Bot className="h-5 w-5 text-indigo-500" /> AI Prescreening Interview
+              </CardTitle>
+              <CardDescription>
+                The candidate joins a browser room to share their webcam + full screen and be
+                interviewed by the AI. Send them the room link below — it is also included in the
+                calendar invite.
+              </CardDescription>
+            </div>
+            <Badge variant={botQuestions.length ? 'default' : 'outline'}>
+              {botQuestions.length} {botQuestions.length === 1 ? 'question' : 'questions'} ready
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <ActionButton loading={actioning === 'teams'} icon={Video} onClick={scheduleTeams}>
+              {roomUrl
+                ? 'Regenerate link & resend invite'
+                : 'Generate candidate link & send invite'}
+            </ActionButton>
+            {roomUrl && (
+              <Button asChild>
+                <a href={roomUrl} target="_blank" rel="noreferrer">
+                  Open room
+                </a>
+              </Button>
+            )}
+          </div>
+          {roomUrl ? (
+            <div className="rounded-md border border-dashed p-3">
+              <div className="mb-1 text-sm font-medium">Candidate interview room link</div>
+              <div className="mb-2 break-all text-xs text-muted-foreground">{roomUrl}</div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard?.writeText(roomUrl);
+                  toast.success('Candidate room link copied');
+                }}
+              >
+                Copy link
+              </Button>
+              <p className="mt-2 text-xs text-muted-foreground">
+                The candidate must use desktop Chrome or Edge and allow webcam + entire-screen
+                sharing before the interview can start.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              Click <span className="font-medium">Generate candidate link</span> to mint the
+              candidate’s room link and send the calendar invite. Requires Microsoft Graph and{' '}
+              <code>INTERVIEW_ROOM_BASE_URL</code> to be configured.
+            </div>
+          )}
+          {botQuestions.length > 0 && (
+            <div className="rounded-md border p-3">
+              <div className="mb-2 text-sm font-medium">
+                Interview script · {botQuestions.length}{' '}
+                {botQuestions.length === 1 ? 'question' : 'questions'}
+              </div>
+              <div className="grid gap-2">
+                {botQuestions.slice(0, 3).map((question) => (
+                  <div
+                    key={`${question.index}-${question.question}`}
+                    className="rounded-md bg-muted/50 p-2 text-sm"
+                  >
+                    <Badge variant="secondary" className="mr-2 align-middle">
+                      {formatLabel(question.section)}
+                    </Badge>
+                    {question.question}
+                  </div>
+                ))}
+                {botQuestions.length > 3 && (
+                  <div className="text-xs text-muted-foreground">
+                    +{botQuestions.length - 3} more in the interview script.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card hoverable={false} className="rounded-lg">
           <CardHeader>
@@ -517,165 +607,171 @@ function SessionDetail() {
         </Card>
       </div>
 
-      <Card hoverable={false} className="rounded-lg">
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>Live Teams Bot</CardTitle>
-              <CardDescription>
-                Graph communications bot control for live interview attendance.
-              </CardDescription>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Badge variant={botEnabled ? 'default' : 'secondary'}>
-                {botEnabled ? 'Enabled' : 'Disabled'}
-              </Badge>
-              <Badge variant={botJoined ? 'default' : 'outline'}>
-                {formatLabel(liveBot?.status)}
-              </Badge>
-              <Badge variant={botTranscriptSegments > 0 ? 'default' : 'outline'}>
-                {botTranscriptSegments} transcript segments
-              </Badge>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'bot-status'}
-              icon={RefreshCw}
-              onClick={refreshLiveBot}
-            >
-              Refresh
-            </ActionButton>
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'bot-manifest'}
-              icon={ClipboardCheck}
-              onClick={loadBotManifest}
-            >
-              Load Script
-            </ActionButton>
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'bot-validate'}
-              icon={ShieldCheck}
-              onClick={validateLiveBot}
-            >
-              Validate Bot
-            </ActionButton>
-            <ActionButton
-              loading={actioning === 'bot-join'}
-              icon={Bot}
-              onClick={joinLiveBot}
-              disabled={!botEnabled || session.consent_status !== 'granted' || botJoined}
-            >
-              Join Bot
-            </ActionButton>
-            <ActionButton
-              variant="outline"
-              loading={actioning === 'bot-leave'}
-              icon={XCircle}
-              onClick={leaveLiveBot}
-              disabled={!botEnabled || !botJoined}
-            >
-              Leave Bot
-            </ActionButton>
-          </div>
-
-          {botChecks.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {botChecks.map((check) => (
-                <div key={check.capability} className="rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">{formatLabel(check.capability)}</span>
-                    <Badge variant={check.status === 'ok' ? 'default' : 'secondary'}>
-                      {formatLabel(check.status)}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{check.message}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="rounded-md border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+      <details className="rounded-lg border">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground">
+          Legacy Teams calling-bot (advanced — not required for the AI prescreen room above)
+        </summary>
+        <Card hoverable={false} className="rounded-lg border-0">
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-medium">Bot Interview Script</div>
-                <div className="text-xs text-muted-foreground">
-                  {botManifest
-                    ? `${botQuestions.length} questions · ${formatLabel(botManifest.status)}`
-                    : 'Not loaded'}
-                </div>
+                <CardTitle>Live Teams Bot</CardTitle>
+                <CardDescription>
+                  Optional Graph communications calling-bot. The automated prescreen now runs in the
+                  candidate browser room above; this panel is only for the legacy Teams-call path.
+                </CardDescription>
               </div>
-              {botManifest?.manifest_path && (
-                <Badge variant="outline" className="max-w-full break-all">
-                  {botManifest.manifest_path}
+              <div className="flex flex-wrap gap-2">
+                <Badge variant={botEnabled ? 'default' : 'secondary'}>
+                  {botEnabled ? 'Enabled' : 'Disabled'}
                 </Badge>
-              )}
+                <Badge variant={botJoined ? 'default' : 'outline'}>
+                  {formatLabel(liveBot?.status)}
+                </Badge>
+                <Badge variant={botTranscriptSegments > 0 ? 'default' : 'outline'}>
+                  {botTranscriptSegments} transcript segments
+                </Badge>
+              </div>
             </div>
-            {botQuestions.length > 0 ? (
-              <div className="mt-3 grid gap-2">
-                {botQuestions.slice(0, 6).map((question) => (
-                  <div
-                    key={`${question.index}-${question.question}`}
-                    className="rounded-md bg-muted/50 p-3"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{question.index}</Badge>
-                      <Badge variant="secondary">{formatLabel(question.section)}</Badge>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-status'}
+                icon={RefreshCw}
+                onClick={refreshLiveBot}
+              >
+                Refresh
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-manifest'}
+                icon={ClipboardCheck}
+                onClick={loadBotManifest}
+              >
+                Load Script
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-validate'}
+                icon={ShieldCheck}
+                onClick={validateLiveBot}
+              >
+                Validate Bot
+              </ActionButton>
+              <ActionButton
+                loading={actioning === 'bot-join'}
+                icon={Bot}
+                onClick={joinLiveBot}
+                disabled={!botEnabled || session.consent_status !== 'granted' || botJoined}
+              >
+                Join Bot
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-leave'}
+                icon={XCircle}
+                onClick={leaveLiveBot}
+                disabled={!botEnabled || !botJoined}
+              >
+                Leave Bot
+              </ActionButton>
+            </div>
+
+            {botChecks.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {botChecks.map((check) => (
+                  <div key={check.capability} className="rounded-md border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{formatLabel(check.capability)}</span>
+                      <Badge variant={check.status === 'ok' ? 'default' : 'secondary'}>
+                        {formatLabel(check.status)}
+                      </Badge>
                     </div>
-                    <p className="mt-2 break-words text-sm font-medium leading-6">
-                      {question.question}
-                    </p>
-                    {Array.isArray(question.followups) && question.followups.length > 0 && (
-                      <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
-                        Follow-ups: {question.followups.slice(0, 3).join(' · ')}
-                      </p>
-                    )}
+                    <p className="mt-1 text-xs text-muted-foreground">{check.message}</p>
                   </div>
                 ))}
-                {botQuestions.length > 6 && (
-                  <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                    {botQuestions.length - 6} more questions in the manifest.
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="mt-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                No bot script is available for this session yet.
               </div>
             )}
-          </div>
 
-          {botEvents.length > 0 ? (
-            <div className="space-y-2">
-              {botEvents.slice(0, 3).map((event) => (
-                <div
-                  key={event.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"
-                >
-                  <div className="font-medium">{formatLabel(event.action)}</div>
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Badge variant={event.status === 'joined' ? 'default' : 'outline'}>
-                      {formatLabel(event.status)}
-                    </Badge>
-                    <span>
-                      {event.created_at ? new Date(event.created_at).toLocaleString() : ''}
-                    </span>
+            <div className="rounded-md border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium">Bot Interview Script</div>
+                  <div className="text-xs text-muted-foreground">
+                    {botManifest
+                      ? `${botQuestions.length} questions · ${formatLabel(botManifest.status)}`
+                      : 'Not loaded'}
                   </div>
                 </div>
-              ))}
+                {botManifest?.manifest_path && (
+                  <Badge variant="outline" className="max-w-full break-all">
+                    {botManifest.manifest_path}
+                  </Badge>
+                )}
+              </div>
+              {botQuestions.length > 0 ? (
+                <div className="mt-3 grid gap-2">
+                  {botQuestions.slice(0, 6).map((question) => (
+                    <div
+                      key={`${question.index}-${question.question}`}
+                      className="rounded-md bg-muted/50 p-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{question.index}</Badge>
+                        <Badge variant="secondary">{formatLabel(question.section)}</Badge>
+                      </div>
+                      <p className="mt-2 break-words text-sm font-medium leading-6">
+                        {question.question}
+                      </p>
+                      {Array.isArray(question.followups) && question.followups.length > 0 && (
+                        <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
+                          Follow-ups: {question.followups.slice(0, 3).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  {botQuestions.length > 6 && (
+                    <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                      {botQuestions.length - 6} more questions in the manifest.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                  No bot script is available for this session yet.
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-              No live bot events recorded.
-            </div>
-          )}
-        </CardContent>
-      </Card>
+
+            {botEvents.length > 0 ? (
+              <div className="space-y-2">
+                {botEvents.slice(0, 3).map((event) => (
+                  <div
+                    key={event.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"
+                  >
+                    <div className="font-medium">{formatLabel(event.action)}</div>
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Badge variant={event.status === 'joined' ? 'default' : 'outline'}>
+                        {formatLabel(event.status)}
+                      </Badge>
+                      <span>
+                        {event.created_at ? new Date(event.created_at).toLocaleString() : ''}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                No live bot events recorded.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </details>
 
       <Card hoverable={false} className="rounded-lg">
         <CardHeader>
