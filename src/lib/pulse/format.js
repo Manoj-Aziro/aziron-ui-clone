@@ -3,20 +3,29 @@ import { formatDistanceToNow } from 'date-fns';
 // Shared Pulse formatting + filtering helpers (pure, no JSX) used by the dashboard,
 // filter bar, repo board, and drilldowns.
 
+// Tinted status/severity/verdict chips. Each carries a light palette plus a `dark:`
+// variant (translucent tint) so Pulse reads correctly under the global light and dark
+// themes — see the .pulse-root extras in index.css. Structural surfaces use semantic
+// tokens (bg-card/border-border/...) which already adapt across every theme variant.
 export const statusTone = {
-  completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  running: 'bg-blue-50 text-blue-700 border-blue-200',
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  failed: 'bg-red-50 text-red-700 border-red-200',
-  new: 'bg-slate-100 text-slate-700 border-slate-200',
-  queued: 'bg-blue-50 text-blue-700 border-blue-200',
+  completed:
+    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+  running:
+    'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
+  pending:
+    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  failed:
+    'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30',
+  new: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
+  queued:
+    'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
 };
 
 export const severityTone = {
-  P0: 'bg-red-100 text-red-700 border-red-200',
-  P1: 'bg-orange-100 text-orange-700 border-orange-200',
-  P2: 'bg-amber-100 text-amber-700 border-amber-200',
-  P3: 'bg-slate-100 text-slate-700 border-slate-200',
+  P0: 'bg-red-100 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30',
+  P1: 'bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30',
+  P2: 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  P3: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
   Unprioritized: 'border-transparent text-muted-foreground',
 };
 
@@ -87,33 +96,36 @@ export function initials(name) {
 export const inboxOwner = (item) => item?.assignee || item?.author || '';
 
 export const verdictTone = {
-  approve: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  comment: 'bg-blue-50 text-blue-700 border-blue-200',
-  request_changes: 'bg-amber-50 text-amber-700 border-amber-200',
+  approve:
+    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+  comment:
+    'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
+  request_changes:
+    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
 };
 
-export function approvalFindings(approval) {
-  const comments = approval?.proposed_payload?.findings?.comments;
-  return Array.isArray(comments) ? comments : [];
-}
+// Short uppercase labels for review verdicts, used on the compact verdict badges.
+export const verdictLabel = {
+  approve: 'APPROVE',
+  comment: 'COMMENT',
+  request_changes: 'CHANGES',
+};
 
-export function approvalSummaryText(approval) {
-  const payload = approval?.proposed_payload || {};
-  if (approval?.approval_type !== 'pr_review') {
-    return approval?.summary || '';
-  }
-  const inline =
-    payload.inline_comments_count ?? payload.findings?.comment_mapping?.mapped_count ?? 0;
-  const suggestions =
-    payload.suggested_changes_count ??
-    payload.findings?.comment_mapping?.suggested_changes_count ??
-    0;
-  const fixCandidates =
-    payload.fix_session_candidates ??
-    payload.findings?.comment_mapping?.fix_session_candidates ??
-    0;
-  return `${inline} inline comment(s), ${suggestions} suggested change(s), ${fixCandidates} fix candidate(s)`;
-}
+// PR-review findings carry a free-text severity (critical/error/warning/info/note), distinct
+// from the inbox P0–P3 scale. Map it to a tinted chip tone; unknown values fall back to note.
+export const findingSeverityTone = {
+  critical:
+    'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30',
+  error:
+    'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30',
+  warning:
+    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  info: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
+  note: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
+};
+
+export const findingTone = (severity) =>
+  findingSeverityTone[String(severity || '').toLowerCase()] || findingSeverityTone.note;
 
 // Client-side filtering over the loaded inbox. filters = { type, repos:Set, statuses:Set,
 // severities:Set, q }.

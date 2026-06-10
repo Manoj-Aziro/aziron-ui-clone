@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({}));
 
 vi.mock('@/components/ui/card', () => ({
   Card: ({ children, className }) => (
-    <div data-testid="card" className={className}>{children}</div>
+    <div data-testid="card" className={className}>
+      {children}
+    </div>
   ),
 }));
 

@@ -80,9 +80,8 @@ export function CreditNoteCreateDialog({
   const totalWithGst =
     Number(invoice?.total_amount) ||
     Number(invoice?.total_invoice_value) ||
-    (invoiceBase + (Number(invoice?.gst_amount) || 0));
-  const gstMultiplier =
-    invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1.0;
+    invoiceBase + (Number(invoice?.gst_amount) || 0);
+  const gstMultiplier = invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1.0;
 
   // In edit mode, outstanding already excludes the existing credit note.
   // Add back the original base amount (× multiplier to get GST-inclusive) so the
@@ -120,7 +119,8 @@ export function CreditNoteCreateDialog({
   const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
   const hasAmountPreview = Number.isFinite(parsedAmount) && parsedAmount > 0;
   // Outstanding reduces by the GST-inclusive equivalent of the base credit note amount.
-  const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount * gstMultiplier : 0);
+  const remainingOutstanding =
+    effectiveOutstanding - (hasAmountPreview ? parsedAmount * gstMultiplier : 0);
 
   const validateCreditDate = (value) => {
     if (!invoice) return true;
@@ -292,8 +292,7 @@ export function CreditNoteCreateDialog({
                     <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                   </FormControl>
                   <FormDescription>
-                    Maximum:{' '}
-                    <CurrencyDisplay amount={maxBaseAmount} currency={invoice.currency} />
+                    Maximum: <CurrencyDisplay amount={maxBaseAmount} currency={invoice.currency} />
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -374,10 +373,7 @@ export function CreditNoteCreateDialog({
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={isSubmitting || (!isEditMode && maxBaseAmount <= 0)}
-              >
+              <Button type="submit" disabled={isSubmitting || (!isEditMode && maxBaseAmount <= 0)}>
                 {isSubmitting
                   ? isEditMode
                     ? 'Saving...'

@@ -386,19 +386,149 @@ function PonderingDot({ colorClass = 'primary' }) {
 }
 
 /* ── REASONING block ──────────────────────────────────────────────────────── */
+const THINKING_LINE_THRESHOLD = 10;
+const THINKING_CHAR_THRESHOLD = THINKING_LINE_THRESHOLD * 80;
+
+function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
+  const measureRef = useRef(null);
+  const [wouldOverflow, setWouldOverflow] = useState(false);
+
+  const lineCount = row.content ? row.content.split('\n').length : 0;
+  const charCount = row.content ? row.content.length : 0;
+  const mightTruncate = lineCount > THINKING_LINE_THRESHOLD || charCount > THINKING_CHAR_THRESHOLD;
+
+  // Observe the hidden always-clamped div — correctly reflects overflow at any panel width,
+  // regardless of whether the row is currently expanded.
+  useEffect(() => {
+    const el = measureRef.current;
+    if (!el) return;
+    const check = () => setWouldOverflow(el.scrollHeight > el.clientHeight);
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [row.content]);
+
+  const showButton = wouldOverflow;
+
+  return (
+    <div
+      data-testid="chat-status-reasoning-row"
+      className="flex gap-3"
+      style={{ animation: 'tlSlideIn 0.28s ease both' }}
+    >
+      {/* Left: dot + connector */}
+      <div className="relative flex flex-col items-center flex-shrink-0" style={{ width: 20 }}>
+        <div
+          className="flex items-center justify-center mt-3"
+          style={{ height: 20, zIndex: 1, position: 'relative' }}
+        >
+          {row.kind === 'pondering' ? (
+            <PonderingDot />
+          ) : (
+            <div className="size-2 rounded-full bg-border flex-shrink-0" />
+          )}
+        </div>
+        {!isLast && (
+          <div
+            className="absolute bg-border"
+            style={{
+              width: 1,
+              top: 32,
+              bottom: -8,
+              left: '50%',
+              transform: 'translateX(-50%)',
+            }}
+          />
+        )}
+      </div>
+
+      {/* Right: content */}
+      <div className={`relative flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
+        {row.kind === 'pondering' ? (
+          <span className="text-xs text-primary italic font-medium">
+            working<span className="tl-dots">...</span>
+          </span>
+        ) : (
+          <>
+            {/* Hidden always-clamped div used purely for overflow measurement */}
+            {mightTruncate && (
+              <p
+                ref={measureRef}
+                aria-hidden="true"
+                className="text-xs leading-5"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  visibility: 'hidden',
+                  pointerEvents: 'none',
+                  userSelect: 'none',
+                  display: '-webkit-box',
+                  WebkitLineClamp: THINKING_LINE_THRESHOLD,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
+                {row.content}
+              </p>
+            )}
+            {/* Visible content — clamped only when collapsed */}
+            <div
+              style={
+                mightTruncate && !isRowExpanded
+                  ? {
+                      display: '-webkit-box',
+                      WebkitLineClamp: THINKING_LINE_THRESHOLD,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }
+                  : {}
+              }
+            >
+              <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
+            </div>
+            {showButton && (
+              <button
+                onClick={onToggle}
+                className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors mt-1"
+              >
+                {isRowExpanded ? (
+                  <>
+                    Show less <ChevronDown size={12} className="rotate-180" />
+                  </>
+                ) : (
+                  <>
+                    Show more <ChevronDown size={12} />
+                  </>
+                )}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
   const [userExpanded, setUserExpanded] = useState(null);
-  // Default to expanded while streaming, but respect user interaction
   const expanded =
     userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
 
-  // Build rows: thinking steps + pondering sentinel when streaming
+  const [expandedRows, setExpandedRows] = useState(new Set());
+  const toggleRow = (id) =>
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+
   const rows = isStreaming
     ? [...steps.map((s) => ({ ...s, kind: 'comment' })), { id: '__pondering__', kind: 'pondering' }]
     : steps.map((s) => ({ ...s, kind: 'comment' }));
 
-  // Stagger entrance only when actively streaming; otherwise show all rows immediately
   const [visibleCount, setVisibleCount] = useState(() => rows.length);
   useEffect(() => {
     if (visibleCount >= rows.length) return;
@@ -439,52 +569,14 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
           {rows.slice(0, visibleCount).map((row, i) => {
             const isLast = i === Math.min(visibleCount, rows.length) - 1;
             return (
-              <div
+              <ReasoningRow
                 key={row.id}
-                data-testid={`chat-status-reasoning-row-${i}`}
-                className="flex gap-3"
-                style={{ animation: 'tlSlideIn 0.28s ease both' }}
-              >
-                {/* Left: dot + connector */}
-                <div
-                  className="relative flex flex-col items-center flex-shrink-0"
-                  style={{ width: 20 }}
-                >
-                  <div
-                    className="flex items-center justify-center mt-3"
-                    style={{ height: 20, zIndex: 1, position: 'relative' }}
-                  >
-                    {row.kind === 'pondering' ? (
-                      <PonderingDot />
-                    ) : (
-                      <div className="size-2 rounded-full bg-border flex-shrink-0" />
-                    )}
-                  </div>
-                  {!isLast && (
-                    <div
-                      className="absolute bg-border"
-                      style={{
-                        width: 1,
-                        top: 32,
-                        bottom: -8,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                      }}
-                    />
-                  )}
-                </div>
-
-                {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
-                  {row.kind === 'pondering' ? (
-                    <span className="text-xs text-primary italic font-medium">
-                      working<span className="tl-dots">...</span>
-                    </span>
-                  ) : (
-                    <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
-                  )}
-                </div>
-              </div>
+                row={row}
+                isLast={isLast}
+                isStreaming={isStreaming}
+                isRowExpanded={expandedRows.has(row.id)}
+                onToggle={() => toggleRow(row.id)}
+              />
             );
           })}
         </div>

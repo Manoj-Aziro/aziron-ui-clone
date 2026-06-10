@@ -191,9 +191,7 @@ export default function InvoiceCreate() {
       if (cached === null) {
         setConversionRate(null);
         setUsdRevenue(0);
-        setConversionRateError(
-          `No conversion rate found for ${currency} in ${month}`
-        );
+        setConversionRateError(`No conversion rate found for ${currency} in ${month}`);
       } else {
         setConversionRate(cached);
         setConversionRateError('');
@@ -216,15 +214,15 @@ export default function InvoiceCreate() {
           setConversionRate(rate);
         } else {
           setConversionRate(null);
-          setConversionRateError(
-            `No conversion rate found for ${currency} in ${month}`
-          );
+          setConversionRateError(`No conversion rate found for ${currency} in ${month}`);
         }
       })
       .catch((err) => {
         if (!isActive) return;
         setConversionRate(null);
-        setConversionRateError(`Failed to fetch conversion rate: ${err?.message || err?.error || 'Unknown error'}`);
+        setConversionRateError(
+          `Failed to fetch conversion rate: ${err?.message || err?.error || 'Unknown error'}`
+        );
       })
       .finally(() => {
         if (isActive) setIsFetchingConversionRate(false);
@@ -238,10 +236,7 @@ export default function InvoiceCreate() {
   // Effect 2: Recalculate USD revenue whenever gross_revenue or the cached rate changes.
   // Pure math — never hits the network.
   useEffect(() => {
-    const grossRevenue = parseDecimalInputOrZero(
-      watchedValues.gross_revenue,
-      MONEY_INPUT_OPTIONS
-    );
+    const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
     if (!grossRevenue || !conversionRate) {
       setUsdRevenue(0);
       return;
@@ -394,7 +389,9 @@ export default function InvoiceCreate() {
             {t('create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground" data-testid="create-invoice-heading">{t('create.title')}</h1>
+        <h1 className="text-3xl font-semibold text-foreground" data-testid="create-invoice-heading">
+          {t('create.title')}
+        </h1>
         <p className="text-muted-foreground">{t('create.subtitle')}</p>
       </header>
 
@@ -440,7 +437,9 @@ export default function InvoiceCreate() {
               {/* Step 1: Basic Information */}
               {currentStep === 1 && (
                 <div className="space-y-4">
-                  <h2 data-testid="invoice-step-title" className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
+                  <h2 data-testid="invoice-step-title" className="text-xl font-semibold">
+                    {t('create.steps.basicInfo.title')}
+                  </h2>
 
                   <FormField
                     control={form.control}

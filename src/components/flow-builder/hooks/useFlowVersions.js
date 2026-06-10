@@ -7,6 +7,17 @@ import { setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
 import { normalizeFlowVersionOptions } from '../normalizers';
 import { unwrapFlowResponse } from '../utils';
 
+const selectAvailableFlowVersion = (previousVersion, nextVersions) => {
+  if (
+    previousVersion &&
+    nextVersions.some((versionOption) => versionOption.value === String(previousVersion))
+  ) {
+    return previousVersion;
+  }
+
+  return nextVersions[0].value;
+};
+
 /**
  * Manages flow version list fetching and version loading.
  * `selectedVersion` and `setSelectedVersion` are owned by the parent component
@@ -63,16 +74,9 @@ export function useFlowVersions({
 
         // Always default to the latest version from the backend if available,
         // otherwise fall back to the first option (which is already sorted latest-first).
-        setSelectedVersion((previousVersion) => {
-          if (
-            previousVersion &&
-            nextVersions.some((versionOption) => versionOption.value === String(previousVersion))
-          ) {
-            return previousVersion;
-          }
-
-          return nextVersions[0].value;
-        });
+        setSelectedVersion((previousVersion) =>
+          selectAvailableFlowVersion(previousVersion, nextVersions)
+        );
       } catch (error) {
         console.error('Failed to fetch flow versions:', error);
         if (isMounted) {

@@ -39,7 +39,13 @@ const isExecutionRunning = (statusValue) =>
  *   until it becomes true (e.g. dock not yet opened). Once a fetch has been
  *   triggered for the current flowId it stays enabled regardless.
  */
-export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled = true, onExecutionVariablesLoaded }) {
+export function useFlowExecutionHistory({
+  flowId,
+  nodes,
+  flowExecution,
+  enabled = true,
+  onExecutionVariablesLoaded,
+}) {
   const dispatch = useAppDispatch();
 
   const [executionHistory, setExecutionHistoryLocal] = useState([]);
@@ -93,10 +99,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
         detailPayload.flow_status ??
         detailPayload.flowStatus ??
         detailPayload.state;
-      const nextStartedAt =
-        detailPayload.started_at ??
-        detailPayload.startedAt ??
-        null;
+      const nextStartedAt = detailPayload.started_at ?? detailPayload.startedAt ?? null;
       const nextCreatedAt =
         detailPayload.started_at ??
         detailPayload.startedAt ??
@@ -129,7 +132,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
                   nextStatus !== undefined && nextStatus !== null ? String(nextStatus) : 'running',
                 createdAt: nextCreatedAt || new Date().toISOString(),
                 startedAt: nextStartedAt || null,
-                duration: duration,
+                duration,
               },
               ...currentExecutionHistory,
             ]
@@ -329,12 +332,13 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
       return;
     }
 
-    const firstEventTimestamp = Array.isArray(flowExecution.events) && flowExecution.events.length > 0
-      ? flowExecution.events
-          .map((e) => e?.timestamp)
-          .filter(Boolean)
-          .sort()[0]
-      : null;
+    const firstEventTimestamp =
+      Array.isArray(flowExecution.events) && flowExecution.events.length > 0
+        ? flowExecution.events
+            .map((e) => e?.timestamp)
+            .filter(Boolean)
+            .sort()[0]
+        : null;
 
     upsertExecutionHistoryEntry(flowExecution.executionId, {
       status: flowExecution.flowStatus,
@@ -417,12 +421,13 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
                 responsePayload?.flowStatus ??
                 responsePayload?.state
             );
-            
-            const executionVariables = responsePayload?.variables || responsePayload?.output?.final_variables || null;
+
+            const executionVariables =
+              responsePayload?.variables || responsePayload?.output?.final_variables || null;
             if (executionVariables && typeof onExecutionVariablesLoaded === 'function') {
               onExecutionVariablesLoaded(executionVariables);
             }
-            
+
             const executionSnapshot = normalizeExecutionDetailToFlowSnapshot(responsePayload, {
               nodes,
             });
@@ -465,7 +470,14 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution, enabled 
         }
       }
     },
-    [dispatch, flowId, nodes, resetExecutionSnapshot, upsertExecutionHistoryEntry, onExecutionVariablesLoaded]
+    [
+      dispatch,
+      flowId,
+      nodes,
+      resetExecutionSnapshot,
+      upsertExecutionHistoryEntry,
+      onExecutionVariablesLoaded,
+    ]
   );
 
   const handleExecutionSelect = useCallback(

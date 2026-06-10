@@ -4,7 +4,16 @@ import PropTypes from 'prop-types';
 
 import { messagePropType } from './prop-types';
 
-function ChatMessage({ message, isStreaming = false, vaultKeys = [], onEdit, onRetry, onShare, allMessages = [], agentName = '' }) {
+function ChatMessage({
+  message,
+  isStreaming = false,
+  vaultKeys = [],
+  onEdit,
+  onRetry,
+  onShare,
+  allMessages = [],
+  agentName = '',
+}) {
   const handleDocumentDownload = async (documentData) => {
     try {
       const documentType = documentData.metadata?.type || 'resume';

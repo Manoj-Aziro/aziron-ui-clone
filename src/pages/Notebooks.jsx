@@ -30,7 +30,7 @@ export default function Notebooks() {
       const res = await listNotebooks();
       const all = res.data?.notebooks ?? res.data ?? [];
       const filtered = (Array.isArray(all) ? all : []).filter(
-        (nb) => !nb?.name?.includes('_cell_'),
+        (nb) => !nb?.name?.includes('_cell_')
       );
       setNotebooks(filtered);
     } catch {
@@ -66,9 +66,7 @@ export default function Notebooks() {
     if (loadingNotebooks) return;
     if (notebooks.length === 0) return;
 
-    const nb = UUID_RE.test(notebookId)
-      ? byId.get(notebookId)
-      : byName.get(notebookId);
+    const nb = UUID_RE.test(notebookId) ? byId.get(notebookId) : byName.get(notebookId);
 
     if (nb) {
       setJupyterNotebook(nb);
@@ -90,8 +88,7 @@ export default function Notebooks() {
   // navigate back to the empty state if the deleted notebook was open.
   const handleNotebookDeleted = (deletedName) => {
     if (!deletedName) return;
-    const isOpen =
-      jupyterNotebook?.name === deletedName || notebookId === deletedName;
+    const isOpen = jupyterNotebook?.name === deletedName || notebookId === deletedName;
     if (isOpen) {
       setJupyterNotebook(null);
       navigate('/notebooks', { replace: true });

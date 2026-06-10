@@ -12,7 +12,7 @@ import { TileCard } from './TileCard';
 async function getToolsSchema() {
   const { data } = await apiClient.get('api/v1/tools');
 
-  let categories = {};
+  const categories = {};
 
   data.tools.forEach((el) => {
     if (el.category in categories) {

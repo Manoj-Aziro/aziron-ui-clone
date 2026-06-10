@@ -105,7 +105,16 @@ function toSafeDateString(date) {
 
 export function buildReportScope(
   reportId,
-  { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
+  {
+    filterMode,
+    batch,
+    activeBatch,
+    fromDate,
+    toDate,
+    filteredCount,
+    batchConfigs = [],
+    employees = [],
+  }
 ) {
   const fromStr = toSafeDateString(fromDate);
   const toStr = toSafeDateString(toDate);

@@ -1,6 +1,6 @@
 /**
  * EXAMPLE INTEGRATION - Complete Insurance Enrollment Form with GMI API
- * 
+ *
  * This file demonstrates how to integrate the GMI policy API with the insurance enrollment form.
  * Copy patterns from this file into your actual EnrollmentForm component.
  */
@@ -14,7 +14,11 @@ import { calculatePremiumForMembers } from '@/services/insuranceGmiService';
  */
 export function EnrollmentFormExample() {
   // API data
-  const { data: policyData, isLoading: isPolicyLoading, isError: isPolicyError } = useActivePolicyDetails();
+  const {
+    data: policyData,
+    isLoading: isPolicyLoading,
+    isError: isPolicyError,
+  } = useActivePolicyDetails();
 
   // Form state
   const [familyMembers, setFamilyMembers] = useState([]);
@@ -41,7 +45,7 @@ export function EnrollmentFormExample() {
     if (!selectedCoverage || !policyData?.premiumsByOption) return 0;
 
     const premiumsByAgeGroup = policyData.premiumsByOption[selectedCoverage] || {};
-    
+
     // Calculate age
     const birthDate = new Date(selfData.dob);
     const today = new Date();
@@ -158,9 +162,7 @@ export function EnrollmentFormExample() {
             disabled={isPolicyLoading}
             className="w-full rounded border p-2 text-sm disabled:opacity-50"
           >
-            <option value="">
-              {isPolicyLoading ? 'Loading...' : 'Select a coverage amount'}
-            </option>
+            <option value="">{isPolicyLoading ? 'Loading...' : 'Select a coverage amount'}</option>
             {coverageOptions.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.name} - {option.description}
@@ -195,7 +197,9 @@ export function EnrollmentFormExample() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold text-primary">
-                      ₹{premiumCalculation.breakdown.find((b) => b.name === member.name)?.premium || 0}
+                      ₹
+                      {premiumCalculation.breakdown.find((b) => b.name === member.name)?.premium ||
+                        0}
                     </p>
                     <button
                       onClick={() => handleRemoveFamilyMember(member.id)}
@@ -299,9 +303,7 @@ export function EnrollmentFormExample() {
         >
           Submit Enrollment
         </button>
-        <button
-          className="rounded-lg border px-6 py-3 font-semibold hover:bg-muted"
-        >
+        <button className="rounded-lg border px-6 py-3 font-semibold hover:bg-muted">
           Save as Draft
         </button>
       </div>

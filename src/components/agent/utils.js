@@ -104,7 +104,7 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
     fileRanges.push({
       start: cumulativeBytes,
       end: cumulativeBytes + size,
-      size: size,
+      size,
     });
     cumulativeBytes += size;
   });

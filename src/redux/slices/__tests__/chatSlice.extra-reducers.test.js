@@ -70,7 +70,10 @@ describe('chatSlice extra reducers and branch behavior', () => {
         agent: { isFlow: false },
       })
     );
-    state = chatReducer(state, setAgentConversationId({ agentId: 'agent-2', conversationId: 'conv-a' }));
+    state = chatReducer(
+      state,
+      setAgentConversationId({ agentId: 'agent-2', conversationId: 'conv-a' })
+    );
 
     const beforeCount = state.agentChats['agent-2'].messages.length;
 
@@ -222,13 +225,21 @@ describe('chatSlice extra reducers and branch behavior', () => {
 
     state = chatReducer(
       state,
-      completeExecutionConversationStream({ agentId: 'flow-2', executionId: 'exec-2', status: 'failed' })
+      completeExecutionConversationStream({
+        agentId: 'flow-2',
+        executionId: 'exec-2',
+        status: 'failed',
+      })
     );
     expect(state.agentChats['flow-2'].status).toBe('failed');
 
     state = chatReducer(
       state,
-      completeExecutionConversationStream({ agentId: 'flow-2', executionId: 'exec-2', status: 'completed' })
+      completeExecutionConversationStream({
+        agentId: 'flow-2',
+        executionId: 'exec-2',
+        status: 'completed',
+      })
     );
     expect(state.agentChats['flow-2'].status).toBe('succeeded');
   });
@@ -300,7 +311,9 @@ describe('chatSlice extra reducers and branch behavior', () => {
       })
     );
 
-    const streamMessages = state.agentChats['agent-n'].messages.filter((m) => m.model === 'stream-event');
+    const streamMessages = state.agentChats['agent-n'].messages.filter(
+      (m) => m.model === 'stream-event'
+    );
     expect(streamMessages[0].data).toBe('Use the search tool');
     expect(streamMessages[1].metadata.tool_name).toBe('web_search');
   });
@@ -441,11 +454,12 @@ describe('chatSlice extra reducers and branch behavior', () => {
 
     state = chatReducer(
       state,
-      resumeFlowExecution.fulfilled(
-        { agentId: 'agent-r', awaitingApproval: null },
-        'res-1',
-        { agentId: 'agent-r', executionId: 'exec-r', nodeId: 'node-1', inputValue: 'approve' }
-      )
+      resumeFlowExecution.fulfilled({ agentId: 'agent-r', awaitingApproval: null }, 'res-1', {
+        agentId: 'agent-r',
+        executionId: 'exec-r',
+        nodeId: 'node-1',
+        inputValue: 'approve',
+      })
     );
 
     expect(state.agentChats['agent-r'].flowExecution.nodeStatuses['node-1']).toBe('Completed');

@@ -238,8 +238,7 @@ const invoiceSlice = createSlice({
           toPositiveInt(apiPagination.total ?? apiPagination.total_items) ?? state.pagination.total;
 
         const nextTotalPagesRaw =
-          apiPagination.totalPages ?? apiPagination.total_pages ?? apiPagination.page_count ??
-          null;
+          apiPagination.totalPages ?? apiPagination.total_pages ?? apiPagination.page_count ?? null;
         const derivedTotalPages = Math.ceil(nextTotal / nextLimit) || 0;
         const nextTotalPages = toPositiveInt(nextTotalPagesRaw) ?? derivedTotalPages;
 

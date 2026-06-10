@@ -11,7 +11,7 @@ export function ActivityLogsTab({
   activitySortConfig,
   handleActivitySort,
   formatDateTime,
-  apiKeyName,
+  apiKeyName: _apiKeyName,
 }) {
   const activityTableRef = useRef(null);
 

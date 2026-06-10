@@ -430,7 +430,7 @@ export function AddableEdge({
   const customStyle = {
     ...style,
     stroke: strokeColor,
-    strokeWidth: strokeWidth,
+    strokeWidth,
   };
   if (edgeStatus === 'executing') {
     customStyle.strokeDasharray = '1 8';

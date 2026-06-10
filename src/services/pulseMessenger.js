@@ -1,7 +1,7 @@
 /**
  * Pulse Messenger Service
  * Handles bidirectional communication between Aziron UI and VS Code (code-server) via postMessage API
- * 
+ *
  * Architecture:
  * - Host (React) sends commands to VS Code via postMessage
  * - VS Code extension broadcasts events back to host
@@ -9,11 +9,11 @@
  */
 
 const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:8080',      // Aziron Server (dev)
-  'http://localhost:8081',      // Aziron Pulse (dev)
-  'http://localhost:3000',      // Aziron UI (dev)
-  'https://api.aziron.com',     // Production API
-  'https://aziron.com',         // Production UI
+  'http://localhost:8080', // Aziron Server (dev)
+  'http://localhost:8081', // Aziron Pulse (dev)
+  'http://localhost:3000', // Aziron UI (dev)
+  'https://api.aziron.com', // Production API
+  'https://aziron.com', // Production UI
 ];
 
 const normalizeOrigin = (value) => {
@@ -69,7 +69,7 @@ export const MESSAGE_TYPES = {
   FILE_OPEN: 'file.open',
   TERMINAL_RUN: 'terminal.run',
   GET_ACTIVE_FILE: 'get.activeFile',
-  
+
   // Events (VS Code → Host)
   FILE_OPENED: 'file.opened',
   FILE_CLOSED: 'file.closed',
@@ -77,7 +77,7 @@ export const MESSAGE_TYPES = {
   DIAGNOSTICS_UPDATED: 'diagnostics.updated',
   TERMINAL_OUTPUT: 'terminal.output',
   ERROR: 'error',
-  
+
   // Response
   RESPONSE: 'response',
 };
@@ -133,17 +133,17 @@ class PulseMessenger {
    */
   destroy() {
     window.removeEventListener('message', this.messageHandler);
-    
+
     // Reject all pending requests
     this.pendingRequests.forEach(({ reject, timeout }) => {
       clearTimeout(timeout);
       reject(new Error('PulseMessenger destroyed'));
     });
-    
+
     this.pendingRequests.clear();
     this.listeners.clear();
     this.iframeWindow = null;
-    
+
     debugLog('[PulseMessenger] Destroyed');
   }
 
@@ -182,7 +182,7 @@ class PulseMessenger {
       if (pending) {
         clearTimeout(pending.timeout);
         this.pendingRequests.delete(requestId);
-        
+
         if (payload.error) {
           pending.reject(new Error(payload.error));
         } else {
@@ -195,7 +195,7 @@ class PulseMessenger {
     // Emit event to registered listeners
     const eventListeners = this.listeners.get(type);
     if (eventListeners) {
-      eventListeners.forEach(callback => {
+      eventListeners.forEach((callback) => {
         try {
           callback(payload);
         } catch (error) {
@@ -247,7 +247,7 @@ class PulseMessenger {
     if (!this.listeners.has(type)) {
       this.listeners.set(type, new Set());
     }
-    
+
     this.listeners.get(type).add(callback);
 
     // Return unsubscribe function

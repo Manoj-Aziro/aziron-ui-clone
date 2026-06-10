@@ -112,7 +112,10 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
         ) : error ? (
           <p className="text-xs text-destructive p-3 text-center">{error}</p>
         ) : filteredHubs.length === 0 ? (
-          <p data-testid="kb-hub-no-hubs-text" className="text-xs text-muted-foreground p-3 text-center">
+          <p
+            data-testid="kb-hub-no-hubs-text"
+            className="text-xs text-muted-foreground p-3 text-center"
+          >
             {searchQuery ? 'No hubs match your search' : 'No knowledge hubs available'}
           </p>
         ) : (

@@ -20,12 +20,7 @@ const alertVariants = cva(
 
 function Alert({ ref, className, variant, ...props }) {
   return (
-    <div
-      ref={ref}
-      role="alert"
-      className={cn(alertVariants({ variant }), className)}
-      {...props}
-    />
+    <div ref={ref} role="alert" className={cn(alertVariants({ variant }), className)} {...props} />
   );
 }
 Alert.displayName = 'Alert';
@@ -42,13 +37,7 @@ function AlertTitle({ ref, className, ...props }) {
 AlertTitle.displayName = 'AlertTitle';
 
 function AlertDescription({ ref, className, ...props }) {
-  return (
-    <div
-      ref={ref}
-      className={cn('text-sm [&_p]:leading-relaxed', className)}
-      {...props}
-    />
-  );
+  return <div ref={ref} className={cn('text-sm [&_p]:leading-relaxed', className)} {...props} />;
 }
 AlertDescription.displayName = 'AlertDescription';
 

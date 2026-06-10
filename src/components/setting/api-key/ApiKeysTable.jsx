@@ -159,7 +159,7 @@ StatusBadge.propTypes = {
 
 function ApiKeysTable({
   apiKeys = [],
-  loading = false,
+  loading: _loading = false,
   onView,
   onAssignUser,
   onEdit,

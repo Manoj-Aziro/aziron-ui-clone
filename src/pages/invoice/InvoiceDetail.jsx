@@ -2,15 +2,7 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import {
-  ArrowLeft,
-  DollarSign,
-  Edit,
-  FileMinus,
-  Lock,
-  LockOpen,
-  Pencil,
-} from 'lucide-react';
+import { ArrowLeft, DollarSign, Edit, FileMinus, Lock, LockOpen, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';

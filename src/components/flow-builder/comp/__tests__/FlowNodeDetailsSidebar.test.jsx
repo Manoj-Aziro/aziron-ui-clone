@@ -33,7 +33,12 @@ describe('FlowNodeDetailsSidebar', () => {
   it('renders NodeConfigPanel when selectedNode is provided', () => {
     const node = { id: 'n1', data: { label: 'Test' } };
     render(
-      <FlowNodeDetailsSidebar selectedNode={node} currentExecutingNode={null} onUpdateNode={onUpdateNode} onClose={onClose} />
+      <FlowNodeDetailsSidebar
+        selectedNode={node}
+        currentExecutingNode={null}
+        onUpdateNode={onUpdateNode}
+        onClose={onClose}
+      />
     );
     expect(screen.getByTestId('node-config-panel')).toBeInTheDocument();
     expect(screen.getByTestId('node-config-panel').dataset.nodeId).toBe('n1');
@@ -42,7 +47,11 @@ describe('FlowNodeDetailsSidebar', () => {
   it('renders execution details when only currentExecutingNode is provided', () => {
     const executing = { id: 'n2' };
     render(
-      <FlowNodeDetailsSidebar selectedNode={null} currentExecutingNode={executing} onUpdateNode={onUpdateNode} />
+      <FlowNodeDetailsSidebar
+        selectedNode={null}
+        currentExecutingNode={executing}
+        onUpdateNode={onUpdateNode}
+      />
     );
     expect(screen.getByText('Execution in progress')).toBeInTheDocument();
     expect(screen.getByText('Node execution details')).toBeInTheDocument();
@@ -52,7 +61,11 @@ describe('FlowNodeDetailsSidebar', () => {
   it('applies collapsed class when selectedNode is null but currentExecutingNode is present', () => {
     const executing = { id: 'n2' };
     const { container } = render(
-      <FlowNodeDetailsSidebar selectedNode={null} currentExecutingNode={executing} onUpdateNode={onUpdateNode} />
+      <FlowNodeDetailsSidebar
+        selectedNode={null}
+        currentExecutingNode={executing}
+        onUpdateNode={onUpdateNode}
+      />
     );
     const aside = container.querySelector('aside');
     expect(aside.className).toContain('flow-builder__sidebar--collapsed');
@@ -61,7 +74,11 @@ describe('FlowNodeDetailsSidebar', () => {
   it('does not apply collapsed class when selectedNode is provided', () => {
     const node = { id: 'n1' };
     const { container } = render(
-      <FlowNodeDetailsSidebar selectedNode={node} currentExecutingNode={null} onUpdateNode={onUpdateNode} />
+      <FlowNodeDetailsSidebar
+        selectedNode={node}
+        currentExecutingNode={null}
+        onUpdateNode={onUpdateNode}
+      />
     );
     const aside = container.querySelector('aside');
     expect(aside.className).not.toContain('flow-builder__sidebar--collapsed');
@@ -71,7 +88,11 @@ describe('FlowNodeDetailsSidebar', () => {
     const node = { id: 'n1' };
     const executing = { id: 'n2' };
     render(
-      <FlowNodeDetailsSidebar selectedNode={node} currentExecutingNode={executing} onUpdateNode={onUpdateNode} />
+      <FlowNodeDetailsSidebar
+        selectedNode={node}
+        currentExecutingNode={executing}
+        onUpdateNode={onUpdateNode}
+      />
     );
     expect(screen.getByTestId('node-config-panel')).toBeInTheDocument();
     expect(screen.queryByText('Execution in progress')).not.toBeInTheDocument();
@@ -80,7 +101,12 @@ describe('FlowNodeDetailsSidebar', () => {
   it('passes onUpdateNode and onClose to NodeConfigPanel', () => {
     const node = { id: 'n1' };
     render(
-      <FlowNodeDetailsSidebar selectedNode={node} currentExecutingNode={null} onUpdateNode={onUpdateNode} onClose={onClose} />
+      <FlowNodeDetailsSidebar
+        selectedNode={node}
+        currentExecutingNode={null}
+        onUpdateNode={onUpdateNode}
+        onClose={onClose}
+      />
     );
     screen.getByText('Close').click();
     expect(onClose).toHaveBeenCalled();

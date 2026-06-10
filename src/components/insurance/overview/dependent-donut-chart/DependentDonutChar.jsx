@@ -3,7 +3,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import DependentDonutLegend from './DependentDonutLegend';
 import DonutChart from './DonutChat';
 
-export default function DependentDonutChart({ data, filterMode, batch, fromDate, toDate, isLoading }) {
+export default function DependentDonutChart({
+  data,
+  filterMode,
+  batch,
+  fromDate,
+  toDate,
+  isLoading,
+}) {
   const subtitle = useMemo(() => {
     if (filterMode === 'batch' && batch) {
       return `${batch.label} · ${batch.dateRange}`;

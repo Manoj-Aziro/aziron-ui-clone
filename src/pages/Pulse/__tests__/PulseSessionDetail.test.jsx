@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
     sessionContext: vi.fn(),
     sessionEvidence: vi.fn(),
     startFindingFix: vi.fn(),
+    getChanges: vi.fn(),
+    sendSteer: vi.fn(),
   },
   pulseEventsUrl: vi.fn(),
   toastError: vi.fn(),
@@ -53,7 +55,7 @@ describe('PulseSessionDetail', () => {
     });
   });
 
-  it('embeds the proxied vscode.dev workspace for fix sessions', async () => {
+  it('gates the vscode.dev workspace behind the drawer for fix sessions', async () => {
     mocks.pulseApi.session.mockResolvedValue({
       id: 'session-1',
       session_type: 'fix',
@@ -76,6 +78,7 @@ describe('PulseSessionDetail', () => {
     });
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.getChanges.mockResolvedValue({ files: [], diffs: [] });
 
     render(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
@@ -85,14 +88,17 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
+    // The IDE is no longer always-mounted — it lives behind the lifecycle-gated Workspace drawer.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /open editor/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('pulse-ide')).not.toBeInTheDocument();
+
+    // Opening the editor mounts the gated iframe (ready, because the workspace pulse_id exists).
+    fireEvent.click(screen.getByRole('button', { name: /open editor/i }));
     await waitFor(() => {
       expect(screen.getByTestId('pulse-ide')).toHaveTextContent('workspace:pulse-123');
     });
-
-    expect(screen.getByRole('link', { name: /open workspace/i })).toHaveAttribute(
-      'href',
-      'http://localhost:8080/api/v1/pulse/workspaces/pulse-123/ide/?token=jwt-token'
-    );
   });
 
   it('refreshes PR review output when the timeline stream changes', async () => {
@@ -268,10 +274,12 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
+    // The full-panel spinner is gone — the output panel shows a designed "Working…" empty state
+    // while the run is live, and progress is followed in the consolidated timeline.
     await waitFor(() => {
-      expect(screen.getByText(/PR review in progress/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Working/i).length).toBeGreaterThan(0);
     });
-    // the latest event is surfaced as the current activity (timeline + output)
+    // the event is surfaced in the consolidated timeline
     expect(screen.getAllByText(/Provisioning PR review sandbox/).length).toBeGreaterThan(0);
     // the swallowed 404 must not surface as an error toast
     expect(mocks.toastError).not.toHaveBeenCalled();

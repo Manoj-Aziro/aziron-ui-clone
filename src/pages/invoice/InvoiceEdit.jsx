@@ -493,7 +493,9 @@ export default function InvoiceEdit() {
                     </div>
                     {totals.applyGst && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">GST ({totals.gstPercentage}%):</span>
+                        <span className="text-muted-foreground">
+                          GST ({totals.gstPercentage}%):
+                        </span>
                         <CurrencyDisplay
                           amount={totals.gstAmount}
                           currency={watchedValues.currency}

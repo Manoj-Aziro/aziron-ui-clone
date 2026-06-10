@@ -29,9 +29,16 @@ export default function professionalTemplate({ documentData, styleConfig }) {
       {sections
         .filter((section) => section.visible !== false)
         .map((section) => (
-          <div key={section.id} className={styleConfig.section} data-testid={`resume-section-${section.id}`}>
+          <div
+            key={section.id}
+            className={styleConfig.section}
+            data-testid={`resume-section-${section.id}`}
+          >
             {section.title && (
-              <h2 className={styleConfig.sectionTitle} data-testid={`resume-section-heading-${section.id}`}>
+              <h2
+                className={styleConfig.sectionTitle}
+                data-testid={`resume-section-heading-${section.id}`}
+              >
                 {section.title}
               </h2>
             )}
@@ -91,7 +98,11 @@ function renderKeyValue(data, styleConfig) {
  */
 function renderParagraph(data, styleConfig) {
   if (!data || typeof data !== 'string') return null;
-  return <p className={styleConfig.paragraph} data-testid="resume-paragraph">{data}</p>;
+  return (
+    <p className={styleConfig.paragraph} data-testid="resume-paragraph">
+      {data}
+    </p>
+  );
 }
 
 /**
@@ -103,7 +114,11 @@ function renderTimeline(data, styleConfig) {
   return (
     <div className={styleConfig.timelineContainer} data-testid="resume-timeline">
       {data.map((item, index) => (
-        <div key={index} className={styleConfig.timelineItem} data-testid={`resume-timeline-entry-${index}`}>
+        <div
+          key={index}
+          className={styleConfig.timelineItem}
+          data-testid={`resume-timeline-entry-${index}`}
+        >
           {/* Title with organization and date on same line */}
           <div>
             <h3
@@ -170,7 +185,11 @@ function renderTags(data, styleConfig) {
   }
 
   // Fallback: render as simple comma-separated list
-  return <p className={styleConfig.baseText} data-testid="resume-tags-inline">{data.join(', ')}</p>;
+  return (
+    <p className={styleConfig.baseText} data-testid="resume-tags-inline">
+      {data.join(', ')}
+    </p>
+  );
 }
 
 /**
