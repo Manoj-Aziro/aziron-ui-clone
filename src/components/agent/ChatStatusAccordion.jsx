@@ -3,16 +3,33 @@ import PropTypes from 'prop-types';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import {
+  Activity,
   Bell,
+  Boxes,
   Brain,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ChevronRight,
+  Circle,
   Code2,
+  Cpu,
+  FilePlus,
+  FileSearch,
+  Flag,
+  FolderTree,
+  Hourglass,
+  ListChecks,
+  PencilLine,
+  Play,
   PlayCircle,
+  RotateCcw,
+  ScrollText,
+  Search,
   ShieldAlert,
   Sparkles,
+  Terminal,
   Workflow,
   Wrench,
   XCircle,
@@ -289,8 +306,8 @@ const getFlowConnectorColor = (statusKey, isActiveStep) => {
   return null;
 };
 
-function FlowStepMarker({ step, isRunning, isOpen }) {
-  const config = getFlowStepConfig(step);
+function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
+  const config = (getConfig || getFlowStepConfig)(step);
   const Icon = config.icon;
   const shouldAnimate = isRunning && config.animation;
   const showNodeEffect = isRunning && config.effect;
@@ -299,7 +316,7 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
     <span
       data-testid="flow-step-marker"
       data-node-effect={showNodeEffect ? config.effect : undefined}
-      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass} ${config.iconClass}`}
+      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass}${config.iconClass ? ` ${config.iconClass}` : ''}`}
       style={shouldAnimate ? { animation: config.animation } : undefined}
     >
       {showNodeEffect === 'ping' && (
@@ -348,10 +365,11 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
         />
       ) : (
         <Icon
-          className="relative z-10 h-3.5 w-3.5"
-          style={
-            isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined
-          }
+          className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
+          style={{
+            ...(config.iconStyle || {}),
+            ...(isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined),
+          }}
         />
       )}
       {isOpen && !isRunning && (
@@ -365,6 +383,7 @@ FlowStepMarker.propTypes = {
   step: PropTypes.object.isRequired,
   isRunning: PropTypes.bool.isRequired,
   isOpen: PropTypes.bool.isRequired,
+  getConfig: PropTypes.func,
 };
 
 /* ── Pondering dot — spinning ✳ with expanding ring ───────────────────────── */
@@ -1181,6 +1200,514 @@ function FlowProgressBlock({
   );
 }
 
+/* ── Pulse timeline (mirrors FlowProgressBlock layout & behaviour) ─────────── */
+const PULSE_STEP_FALLBACK = {
+  icon: Activity,
+  label: 'step',
+  iconClass: 'text-primary',
+  bgClass: 'bg-primary/10',
+  ringClass: 'ring-primary/15',
+  animation: null,
+};
+
+// Legacy summarizer icon keys → lucide (same map as the pre-accordion PulseTimeline spine).
+const PULSE_ICONS = {
+  fileSearch: FileSearch,
+  edit: PencilLine,
+  filePlus: FilePlus,
+  terminal: Terminal,
+  search: Search,
+  folderTree: FolderTree,
+  listChecks: ListChecks,
+  boxes: Boxes,
+  wrench: Wrench,
+  flag: Flag,
+  hourglass: Hourglass,
+  cpu: Cpu,
+  play: Play,
+  check: Check,
+  scroll: ScrollText,
+  sparkles: Sparkles,
+  warn: RotateCcw,
+  dot: Circle,
+};
+
+const PULSE_TONE_STYLES = {
+  pri: {
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+    iconClassName: 'text-primary',
+  },
+  ok: {
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+    iconClassName: 'text-emerald-600 dark:text-emerald-400',
+  },
+  warn: {
+    bgClass: 'bg-amber-500/10',
+    ringClass: 'ring-amber-500/15',
+    iconClassName: 'text-amber-600 dark:text-amber-400',
+  },
+  muted: {
+    bgClass: 'bg-muted',
+    ringClass: 'ring-border',
+    iconClassName: 'text-muted-foreground',
+  },
+};
+
+const PULSE_STEP_CONFIGS = {
+  read: {
+    icon: FileSearch,
+    label: 'read',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  search: {
+    icon: Search,
+    label: 'search',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  edit: {
+    icon: PencilLine,
+    label: 'edit',
+    iconClass: 'text-primary',
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+  },
+  command: {
+    icon: Terminal,
+    label: 'command',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  list: {
+    icon: FolderTree,
+    label: 'list',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  plan: {
+    icon: ListChecks,
+    label: 'plan',
+    iconClass: 'text-primary',
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+  },
+  thought: {
+    icon: Brain,
+    label: 'reasoning',
+    iconClass: '',
+    iconClassName: '',
+    bgClass: '',
+    ringClass: '',
+    // animation: 'tlSoftGlow 1.7s ease-in-out infinite',
+    // iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
+    effect: 'breathe',
+  },
+  directive: {
+    icon: ScrollText,
+    label: 'directive',
+    iconClass: '',
+    iconClassName: 'text-muted-foreground',
+    bgClass: 'bg-muted',
+    ringClass: 'ring-border',
+  },
+  milestone: {
+    icon: Flag,
+    label: 'milestone',
+    iconClass: '',
+    iconClassName: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  warn: {
+    icon: RotateCcw,
+    label: 'warn',
+    iconClass: '',
+    iconClassName: 'text-amber-600 dark:text-amber-400',
+    bgClass: 'bg-amber-500/10',
+    ringClass: 'ring-amber-500/15',
+  },
+  mcp: {
+    icon: Boxes,
+    label: 'tool',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  tool: {
+    icon: Wrench,
+    label: 'tool',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  completion: {
+    icon: CheckCircle2,
+    label: 'completion',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+};
+
+const getPulseStepConfig = (step) => {
+  const kindKey = String(step?.pulseKind || step?.nodeType || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  const iconKey = String(step?.pulseIcon || '').trim();
+  const toneKey = String(step?.pulseTone || '').trim().toLowerCase();
+
+  const kindConfig = PULSE_STEP_CONFIGS[kindKey] || PULSE_STEP_FALLBACK;
+  const iconFromPipeline = iconKey ? PULSE_ICONS[iconKey] : null;
+  const toneStyle = PULSE_TONE_STYLES[toneKey] || {};
+  const label = normalizeLabel(step?.nodeType || kindConfig.label);
+
+  let baseConfig = {
+    ...kindConfig,
+    ...toneStyle,
+    icon: iconFromPipeline || kindConfig.icon,
+    iconClass: '',
+    iconClassName:
+      toneStyle.iconClassName || kindConfig.iconClassName || kindConfig.iconClass || '',
+    label,
+  };
+
+  // Reasoning: primary-tinted marker, secondary icon (Brain, not sparkles).
+  if (kindKey === 'thought') {
+    baseConfig = {
+      ...baseConfig,
+      icon: Brain,
+      bgClass: '',
+      ringClass: 'ring-primary',
+      iconClassName: 'text-secondary',
+    };
+  }
+
+  if (step?.status === 'failed') {
+    return {
+      ...PULSE_STEP_FALLBACK,
+      icon: XCircle,
+      label: normalizeLabel(step?.nodeType) || 'failed',
+      iconClass: '',
+      iconClassName: 'text-destructive',
+      bgClass: 'bg-destructive/10',
+      ringClass: 'ring-destructive/15',
+      animation: null,
+    };
+  }
+
+  if (step?.status === 'cancelled') {
+    return {
+      ...PULSE_STEP_FALLBACK,
+      icon: XCircle,
+      label: normalizeLabel(step?.nodeType) || 'cancelled',
+      iconClass: '',
+      iconClassName: 'text-amber-600 dark:text-amber-400',
+      bgClass: 'bg-amber-500/10',
+      ringClass: 'ring-amber-500/15',
+      animation: null,
+    };
+  }
+
+  if (step?.status === 'running') {
+    return {
+      ...baseConfig,
+      markerImage: kindConfig.markerImage,
+      animation: baseConfig.animation || 'tlSoftGlow 1.7s ease-in-out infinite',
+      effect: baseConfig.effect || (kindKey === 'thought' ? 'breathe' : undefined),
+    };
+  }
+
+  return {
+    ...baseConfig,
+    animation: null,
+    effect: undefined,
+    markerImage: undefined,
+  };
+};
+
+function PulseTodoList({ todos }) {
+  if (!todos || todos.length === 0) return null;
+  return (
+    <ul className="space-y-1.5">
+      {todos.map((t, i) => {
+        const done = t.status === 'completed';
+        const active = t.status === 'in_progress';
+        return (
+          <li key={i} className="flex items-start gap-2">
+            <span
+              className={`mt-0.5 shrink-0 text-[11px]${done ? ' text-emerald-500' : active ? ' text-primary' : ' text-muted-foreground'}`}
+            >
+              {done ? '✓' : active ? '›' : '○'}
+            </span>
+            <span
+              className={`text-xs leading-relaxed${done ? ' line-through text-muted-foreground' : active ? ' font-semibold' : ' text-foreground'}`}
+            >
+              {t.content}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' }) {
+  const { resolvedTheme } = useTheme();
+  const shikiTheme = resolvedTheme?.includes('dark')
+    ? ['github-dark', 'github-dark']
+    : ['github-light', 'github-light'];
+  const isMobile = useIsMobile();
+  const [userExpanded, setUserExpanded] = useState(null);
+  const expanded =
+    userExpanded !== null
+      ? userExpanded
+      : isStreaming
+        ? true
+        : (defaultOpen ?? false);
+  const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
+  const [openState, setOpenState] = useState(() => ({
+    userOpenIds: new Set(),
+    hasUserInteracted: false,
+  }));
+  const [visibleCount, setVisibleCount] = useState(() => steps.length);
+
+  useEffect(() => {
+    if (visibleCount >= steps.length) return undefined;
+    const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 260);
+    return () => clearTimeout(t);
+  }, [visibleCount, steps.length]);
+
+  const terminalCount = steps.filter((step) =>
+    ['completed', 'failed', 'cancelled'].includes(String(step.status || '').toLowerCase())
+  ).length;
+  const progressLabel = `${terminalCount}/${steps.length}`;
+  const normalizedPulseStatus =
+    String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
+  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
+  const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
+    normalizedPulseStatus.toLowerCase()
+  );
+  const showHeaderStatus = Boolean(statusLabel) && !isStreaming;
+
+  const openIds = (() => {
+    if (openState.hasUserInteracted) return openState.userOpenIds;
+    if (isPulseComplete) return new Set();
+    if (isStreaming && steps.length > 0) {
+      const lastStep = steps[steps.length - 1];
+      return new Set([lastStep.id || steps.length - 1]);
+    }
+    return new Set();
+  })();
+
+  const toggle = (id) => {
+    setOpenState((prev) => {
+      const next = new Set(prev.userOpenIds);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { userOpenIds: next, hasUserInteracted: true };
+    });
+  };
+
+  return (
+    <div className="w-full">
+      <style>{TL_KEYFRAMES}</style>
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex items-center gap-2 py-2 px-2 mb-1 rounded-md w-full text-left
+          cursor-pointer tl-hover transition-colors -ml-2.5"
+      >
+        <Activity
+          size={16}
+          className="text-primary flex-shrink-0"
+          style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
+        />
+        <span className="text-xs font-medium text-foreground">
+          Agent Activity{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
+        </span>
+        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-mono tabular-nums text-primary">
+          {progressLabel}
+        </span>
+        {showHeaderStatus && (
+          <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+            {statusLabel}
+          </span>
+        )}
+      </button>
+
+      {expanded && (
+        <div className="relative flex flex-col -ml-1">
+          {steps.slice(0, visibleCount).map((step, i) => {
+            const stepKey = step.id || i;
+            const isOpen = openIds.has(stepKey);
+            const isLast = i === Math.min(visibleCount, steps.length) - 1;
+            const isRunning = isStreaming && isLast;
+            const title = step.title || `Step ${i + 1}`;
+            const stepContent = typeof step.content === 'string' ? step.content : '';
+            const pulseTime = typeof step.pulseTime === 'string' ? step.pulseTime : '';
+            const pulseTodos = Array.isArray(step.pulseTodos) ? step.pulseTodos : [];
+            const hasTodoContent = pulseTodos.length > 0;
+            const isLatestVisibleConnector = i === Math.min(visibleCount, steps.length) - 2;
+            const connectorAnimated = isLatestVisibleConnector && isStreaming;
+            const statusText = normalizeLabel(step.status);
+            const statusKey = statusText.toLowerCase();
+            const showStatusChip =
+              statusText && !['info', 'completed', 'running'].includes(statusKey);
+            const isActiveStep =
+              isRunning ||
+              (!isPulseComplete &&
+                ['running', 'pending', 'in progress', 'started', 'active'].includes(statusKey));
+            const latestConnectorColor = getFlowConnectorColor(statusKey, isActiveStep);
+            const connectorColor = connectorAnimated
+              ? getFlowConnectorColor('running', true)
+              : latestConnectorColor;
+            const lineCount = stepContent ? stepContent.split('\n').length : 0;
+            const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
+            const hasExpandableContent = Boolean(stepContent) || hasTodoContent;
+            const showConnector = !isLast;
+
+            const triggerRow = (
+              <button
+                type="button"
+                data-testid={`chat-status-pulse-step-trigger-${i}`}
+                onClick={() => toggle(stepKey)}
+                className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
+                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
+                  cursor-pointer tl-hover overflow-hidden"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="text-xs font-medium text-foreground truncate min-w-0">
+                    {title}
+                  </span>
+                  {showStatusChip && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
+                        step.status === 'failed'
+                          ? 'bg-destructive/10 text-destructive'
+                          : step.status === 'pending'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'bg-primary/10 text-primary'
+                      }`}
+                    >
+                      {statusText}
+                    </span>
+                  )}
+                </div>
+                <span className="flex items-center gap-1.5 flex-shrink-0 text-muted-foreground whitespace-nowrap">
+                  {pulseTime ? (
+                    <span
+                      className="font-mono text-[10px] tabular-nums text-muted-foreground"
+                      title={pulseTime}
+                    >
+                      {pulseTime}
+                    </span>
+                  ) : null}
+                  {hasExpandableContent && (
+                    <>
+                      {stepContent && isCollapsible && (
+                        <span className="text-[10px] font-medium">
+                          {isOpen ? 'Show less' : `Show ${lineCount} lines`}
+                        </span>
+                      )}
+                      {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </>
+                  )}
+                </span>
+              </button>
+            );
+
+            return (
+              <div
+                key={stepKey}
+                className="flex gap-3 min-w-0"
+                style={{ animation: 'tlSlideIn 0.28s ease both' }}
+              >
+                <div
+                  className="relative flex flex-col items-center flex-shrink-0"
+                  style={{ width: 20, minWidth: 20 }}
+                >
+                  <div
+                    className="flex items-center justify-center mt-3"
+                    style={{ height: 20, minHeight: 20, position: 'relative', zIndex: 2 }}
+                  >
+                    <FlowStepMarker
+                      step={step}
+                      isRunning={isActiveStep}
+                      isOpen={isOpen}
+                      getConfig={getPulseStepConfig}
+                    />
+                  </div>
+                  {showConnector && (
+                    <div
+                      className={`absolute ${isLatestVisibleConnector ? 'tl-dot-connector' : 'bg-border'}`}
+                      style={{
+                        width: 1.5,
+                        top: 32,
+                        bottom: -8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 0,
+                        ...(connectorAnimated
+                          ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
+                          : {}),
+                        ...(isLatestVisibleConnector && connectorColor
+                          ? { '--tl-connector-color': connectorColor }
+                          : {}),
+                      }}
+                    />
+                  )}
+                </div>
+                <div className={`flex-1 min-w-0 pt-2.5 ${showConnector ? 'pb-5' : 'pb-4'}`}>
+                  {isMobile || title.length > 50 ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
+                      <TooltipContent side="top">{title}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    triggerRow
+                  )}
+
+                  {!isOpen && stepContent && isStreaming && step.pulseKind === 'thought' && (
+                    <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
+                      {stepContent}
+                    </p>
+                  )}
+
+                  {isOpen && hasTodoContent && (
+                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-2">
+                      <PulseTodoList todos={pulseTodos} />
+                    </div>
+                  )}
+
+                  {isOpen && stepContent && (
+                    <div data-testid={`chat-status-pulse-step-content-${i}`}>
+                      <StepContent
+                        content={stepContent}
+                        shikiTheme={shikiTheme}
+                        isCollapsible={isCollapsible}
+                        onCollapse={() => toggle(stepKey)}
+                        isStreaming={isActiveStep}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── Public export ────────────────────────────────────────────────────────── */
 export function ChatStatusAccordion({
   steps,
@@ -1189,6 +1716,7 @@ export function ChatStatusAccordion({
   isStreaming = false,
   progress = null,
   flowStatus = '',
+  pulseStatus = '',
   approvalControls = null,
   onFlowStepOpen = null,
 }) {
@@ -1210,6 +1738,16 @@ export function ChatStatusAccordion({
       />
     );
 
+  if (eventType === VITAL_EVENTS_GROUPS.PULSE_TIMELINE)
+    return (
+      <PulseTimelineBlock
+        steps={steps}
+        isStreaming={isStreaming}
+        defaultOpen={defaultOpen}
+        pulseStatus={pulseStatus}
+      />
+    );
+
   return <ToolCallBlock steps={steps} isStreaming={isStreaming} defaultOpen={defaultOpen} />;
 }
 
@@ -1227,11 +1765,12 @@ ChatStatusAccordion.propTypes = {
       status: PropTypes.string,
     })
   ).isRequired,
-  eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL', 'FLOW_PROGRESS']),
+  eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL', 'FLOW_PROGRESS', 'PULSE_TIMELINE']),
   defaultOpen: PropTypes.bool,
   isStreaming: PropTypes.bool,
   progress: PropTypes.object,
   flowStatus: PropTypes.string,
+  pulseStatus: PropTypes.string,
   approvalControls: PropTypes.shape({
     awaitingApproval: PropTypes.object,
     disabled: PropTypes.bool,
@@ -1266,4 +1805,20 @@ FlowProgressBlock.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+};
+
+PulseTimelineBlock.propTypes = {
+  steps: PropTypes.array.isRequired,
+  isStreaming: PropTypes.bool.isRequired,
+  defaultOpen: PropTypes.bool,
+  pulseStatus: PropTypes.string,
+};
+
+PulseTodoList.propTypes = {
+  todos: PropTypes.arrayOf(
+    PropTypes.shape({
+      content: PropTypes.string,
+      status: PropTypes.string,
+    })
+  ),
 };

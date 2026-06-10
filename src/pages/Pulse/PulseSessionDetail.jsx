@@ -610,7 +610,12 @@ export default function PulseSessionDetail() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Consolidated timeline + docked steer composer */}
         <section className="flex h-[72vh] flex-col rounded-xl border bg-background p-4 shadow-sm">
-          <PulseTimeline events={events} sessionId={sessionId} active={sessionActive} />
+          <PulseTimeline
+            events={events}
+            sessionId={sessionId}
+            active={sessionActive}
+            sessionStatus={session.status}
+          />
         </section>
 
         <div className="flex flex-col gap-4">
