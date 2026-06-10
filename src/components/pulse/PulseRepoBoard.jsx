@@ -105,7 +105,7 @@ export default function PulseRepoBoard({
         return (
           <div
             key={lane.repo}
-            className="flex w-80 shrink-0 flex-col rounded-xl border bg-muted/30"
+            className="flex w-full shrink-0 flex-col rounded-xl border bg-muted/30"
           >
             <div className="sticky top-0 z-10 flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
               <GitBranch className="h-4 w-4 text-muted-foreground" />
