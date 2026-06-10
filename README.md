@@ -12,6 +12,9 @@ npm run dev
 - `npm run dev` – start the Vite dev server with HMR
 - `npm run build` – create an optimized production build
 - `npm run preview` – locally preview the production build
+- `npm run desktop:dev` – run the React app inside Electron for desktop development
+- `npm run desktop:pack` – create an unpacked Electron desktop bundle
+- `npm run desktop:build` – package the Electron desktop app for the current OS
 - `npm run lint` – run ESLint with Prettier integration
 - `npm run format` – format source files using Prettier
 

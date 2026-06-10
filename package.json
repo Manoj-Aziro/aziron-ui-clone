@@ -3,11 +3,16 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "build:profile": "vite build --mode profiling",
     "preview": "vite preview",
+    "desktop:dev": "concurrently -k \"cross-env VITE_DESKTOP_APP=true npm run dev\" \"wait-on tcp:3000 && env -u ELECTRON_RUN_AS_NODE cross-env VITE_DESKTOP_APP=true ELECTRON_RENDERER_URL=http://127.0.0.1:3000 electron .\"",
+    "desktop:pack": "cross-env VITE_DESKTOP_APP=true npm run build && env -u ELECTRON_RUN_AS_NODE electron-builder --dir",
+    "desktop:build": "cross-env VITE_DESKTOP_APP=true npm run build && env -u ELECTRON_RUN_AS_NODE electron-builder",
+    "desktop:build:win": "cross-env VITE_DESKTOP_APP=true electron-builder --win nsis",
     "lint": "eslint \"src/**/*.{js,jsx}\" \"*.config.js\"",
     "lint:fix": "eslint \"src/**/*.{js,jsx}\" \"*.config.js\" --fix",
     "format": "prettier --write \"src/**/*.{js,jsx,json,css,md}\" \"*.{js,json,md}\" \".vscode/*.json\"",
@@ -155,7 +160,10 @@
     "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.20",
     "baseline-browser-mapping": "^2.9.7",
+    "concurrently": "^10.0.3",
     "cross-env": "^7.0.3",
+    "electron": "^42.4.0",
+    "electron-builder": "^26.15.2",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
@@ -177,7 +185,39 @@
     "vite-plugin-istanbul": "^8.0.0",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.16",
+    "wait-on": "^9.0.10",
     "workbox-window": "^7.4.0"
+  },
+  "build": {
+    "appId": "com.aziron.desktop",
+    "productName": "Aziron",
+    "directories": {
+      "output": "release-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "electron/main.cjs"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ]
+    }
   },
   "overrides": {
     "react-simple-maps": {

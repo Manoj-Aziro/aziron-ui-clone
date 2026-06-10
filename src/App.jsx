@@ -17,6 +17,8 @@ import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
 
+const isDesktopApp = import.meta.env.VITE_DESKTOP_APP === 'true';
+
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
 );
@@ -431,7 +433,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
-      <PwaInstallPrompt />
+      {!isDesktopApp ? <PwaInstallPrompt /> : null}
       <Toaster closeButton />
     </ErrorBoundary>
   );

@@ -22,6 +22,8 @@ import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 import { ENV_VALUE } from './constants';
 
+const isDesktopApp = import.meta.env.VITE_DESKTOP_APP === 'true';
+
 setApiClientStore(store);
 setInterviewApiClientStore(store);
 
@@ -31,11 +33,12 @@ console.info(
 );
 if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
+  window.__AZIRON_DESKTOP__ = isDesktopApp;
   stripChunkRecoverySearchParam();
   installChunkLoadRecoveryListeners();
 }
 
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !isDesktopApp) {
   registerSW({ immediate: true });
 }
 
