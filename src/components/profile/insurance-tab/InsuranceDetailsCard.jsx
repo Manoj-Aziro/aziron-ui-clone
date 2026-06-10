@@ -22,7 +22,7 @@ function DeadlineInfo({ showDeadlineInfo, deadlineLabel, batchLabel }) {
   }
 
   return (
-    <div className="mt-3 rounded-2xl border border-primary/30 bg-primary/10 p-4">
+    <div className="mt-2 rounded-2xl border border-primary/30 bg-primary/10 p-4">
       <div className="flex gap-3">
         <div className="mt-1 flex-shrink-0">
           <Info className="size-5 text-foreground/80" />
@@ -98,11 +98,15 @@ function InsuranceStatCards({ deadlineLabel, dependentCount }) {
   ];
 
   return (
-    <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
-          <Card key={card.title} className="rounded-xl border border-border/80 bg-card shadow-sm">
+          <Card
+            hoverable={false}
+            key={card.title}
+            className="rounded-xl border border-border/80 bg-card shadow-sm"
+          >
             <CardContent className="flex flex-col p-4">
               <div
                 className="mb-4 flex size-9 items-center justify-center rounded-xl"
@@ -164,8 +168,8 @@ export default function InsuranceDetailsCard({
   const batchLabel = formatBatchName(batchName);
   return (
     <div className="flex flex-col rounded-2xl border border-border bg-card/95 shadow-lg backdrop-blur-md lg:w-2/3">
-      <div className="flex flex-col px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:px-6 lg:py-5">
-        <div className="mb-4 flex items-center gap-2">
+      <div className="flex flex-col px-4 pb-4 pt-4 sm:px-5 sm:pb-5 sm:pt-5 md:px-5 md:py-5 lg:px-6 lg:py-5 gap-3">
+        <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[1.2px] text-foreground/80">
             <span className="inline-block size-1.5 rounded-full bg-emerald-500" />
             Open Enrollment - Closes {deadlineLabel}
@@ -173,12 +177,10 @@ export default function InsuranceDetailsCard({
           <div className="h-px flex-1 bg-gradient-to-r from-primary/30 to-transparent" />
         </div>
 
-        <h3 className="mb-3 text-lg font-semibold text-foreground sm:text-xl">
-          Welcome, {displayName}
-        </h3>
+        <h3 className="text-lg font-semibold text-foreground sm:text-xl">Welcome, {displayName}</h3>
 
         <div
-          className="mb-4 flex flex-col gap-2 rounded-2xl border border-border bg-background/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-2 rounded-2xl border border-border bg-background/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
           role="region"
           aria-label="Enrollment deadline"
         >
@@ -198,14 +200,14 @@ export default function InsuranceDetailsCard({
           </span>
         </div>
 
-        <p className="mb-3 text-sm leading-relaxed text-foreground/80 sm:text-base sm:leading-6">
+        <p className="text-sm leading-relaxed text-foreground/80 sm:text-base sm:leading-6">
           Aziro has partnered with{' '}
           <strong className="font-bold text-foreground">{policyName}</strong> to provide
           comprehensive corporate health insurance coverage for you and your eligible dependents.
           Review the policy and complete enrollment in about 5 minutes.
         </p>
 
-        <p className="mb-4 text-sm leading-relaxed text-foreground/80">
+        <p className="text-sm leading-relaxed text-foreground/80">
           To add <strong className="font-semibold text-foreground">family members</strong> (spouse,
           parents, children) to your policy, submit before the window closes. If you miss the
           deadline, the company automatically assigns you{' '}
@@ -213,7 +215,7 @@ export default function InsuranceDetailsCard({
           extra cost.
         </p>
 
-        <div className="mb-4">
+        <div className="">
           <button
             type="button"
             onClick={() => setShowDeadlineInfo(!showDeadlineInfo)}
@@ -225,6 +227,7 @@ export default function InsuranceDetailsCard({
                 }`}
             />
           </button>
+
           <DeadlineInfo
             showDeadlineInfo={showDeadlineInfo}
             deadlineLabel={deadlineLabel}
@@ -234,7 +237,7 @@ export default function InsuranceDetailsCard({
 
         <InsuranceStatCards deadlineLabel={deadlineLabel} dependentCount={dependentCount} />
 
-        <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-[280px_minmax(220px,1fr)] md:items-center">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[280px_minmax(220px,1fr)] md:items-center">
           <button
             type="button"
             onClick={onContinueEnrollment}

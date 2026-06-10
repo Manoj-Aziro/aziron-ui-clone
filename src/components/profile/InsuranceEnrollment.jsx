@@ -388,11 +388,7 @@ const buildSubmittedViewFromMy = ({
   };
 };
 
-export default function InsuranceEnrollment({
-  initialDraft,
-  showSubmittedOnly = false,
-  submittedEnrollmentId,
-}) {
+export default function InsuranceEnrollment({ showSubmittedOnly = false, submittedEnrollmentId }) {
   const navigate = useNavigate();
   // Fetch policy data with API
   const queryClient = useQueryClient();
@@ -601,7 +597,7 @@ export default function InsuranceEnrollment({
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 basis-0 flex-col">
+      <div className="flex min-h-0 flex-1 basis-0 flex-col max-h-[stretch] h-[-moz-available] h-[-webkit-fill-available] overflow-auto">
         <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <div className="space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
