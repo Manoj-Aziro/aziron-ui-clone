@@ -675,7 +675,7 @@ export default function PulseDashboard() {
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {/* Inbox / PR board — the hero */}
         <section className="flex flex-col rounded-xl border bg-background">
-          <div className="flex flex-col gap-3 border-b px-4 py-3">
+          <div className="relative flex flex-col gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Pulse Inbox</h2>
               <span className="text-xs text-muted-foreground">
