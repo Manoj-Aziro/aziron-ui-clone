@@ -524,17 +524,15 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
       dependents: buildDraftDependentsPayload(members || familyMembersSummary),
     };
 
-    try {
-      await saveEnrollmentDraft(payload);
-      queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
-    } catch {
-      // Silent fail - draft auto-saves in background
-    }
+    await saveEnrollmentDraft(payload);
+    queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
   };
 
   const handleCoverageChange = (value) => {
     setSelectedCoverage(value);
-    saveDraft(value);
+    saveDraft(value).catch(() => {
+      // Coverage draft is best-effort; UI already updated
+    });
   };
 
   const handleConfirmSubmit = async () => {
