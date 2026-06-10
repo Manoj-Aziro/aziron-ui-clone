@@ -125,7 +125,7 @@ export default function PulseRepoBoard({
                 {lane.items.length}
               </Badge>
             </div>
-            <div className={cn('flex max-h-[64vh] flex-col gap-2.5 overflow-y-auto p-2.5')}>
+            <div className={cn('flex flex-col gap-2.5 p-2.5')}>
               {lane.items.map((item) => (
                 <PulseItemCard
                   key={item.id}

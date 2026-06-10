@@ -674,8 +674,8 @@ export default function PulseDashboard() {
       {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {/* Inbox / PR board — the hero */}
-        <section className="flex flex-col rounded-xl border bg-background">
-          <div className="relative flex flex-col gap-3 border-b px-4 py-3">
+        <section className="flex flex-col h-screen rounded-xl border bg-background">
+          <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Pulse Inbox</h2>
               <span className="text-xs text-muted-foreground">
@@ -692,7 +692,7 @@ export default function PulseDashboard() {
               total={inbox.length}
             />
           </div>
-          <div className="max-h-[calc(100vh-17rem)] overflow-y-auto p-3">
+          <div className="flex-1 overflow-y-auto p-3">
             {filteredInbox.length === 0 ? (
               <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
                 {inbox.length === 0
@@ -724,7 +724,7 @@ export default function PulseDashboard() {
         </section>
 
         {/* Recent activity rail */}
-        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:max-h-[calc(100vh-17rem)]">
+        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:h-screen">
           <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
             <History className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Recent activity</h2>
