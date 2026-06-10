@@ -106,6 +106,24 @@ function RawLog({ events, active }) {
   );
 }
 
+function WorkingState() {
+  return (
+    <div className="flex gap-3 py-1">
+      <span className="relative grid h-6 w-6 shrink-0 place-items-center rounded-full border border-primary/30 bg-primary/10 text-primary">
+        <Loader2 className="h-3 w-3 animate-spin" />
+      </span>
+      <div className="flex items-center gap-2 pt-1 text-sm text-primary">
+        <span className="inline-flex gap-1">
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.2s]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.1s]" />
+          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
+        </span>
+        Working...
+      </div>
+    </div>
+  );
+}
+
 export default function PulseTimeline({ events = [], active, sessionId, sessionStatus = '' }) {
   const [view, setView] = useState('activity');
   const [steerText, setSteerText] = useState('');
@@ -160,10 +178,14 @@ export default function PulseTimeline({ events = [], active, sessionId, sessionS
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pl-2.5 pr-1">
         {view === 'raw' ? (
           <RawLog events={events} active={active} />
-        ) : accordionSteps.length === 0 && !active ? (
-          <EmptyState icon={Activity} title="No activity yet">
-            Pipeline steps stream here as the agent works.
-          </EmptyState>
+        ) : accordionSteps.length === 0 ? (
+          active ? (
+            <WorkingState />
+          ) : (
+            <EmptyState icon={Activity} title="No activity yet">
+              Pipeline steps stream here as the agent works.
+            </EmptyState>
+          )
         ) : (
           <ChatStatusAccordion
             steps={accordionSteps}

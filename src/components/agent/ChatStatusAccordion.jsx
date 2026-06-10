@@ -368,7 +368,9 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
           className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
           style={{
             ...(config.iconStyle || {}),
-            ...(isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined),
+            ...(isRunning && config.iconAnimation
+              ? { animation: config.iconAnimation }
+              : undefined),
           }}
         />
       )}
@@ -1362,7 +1364,9 @@ const getPulseStepConfig = (step) => {
     .toLowerCase()
     .replace(/[\s-]+/g, '_');
   const iconKey = String(step?.pulseIcon || '').trim();
-  const toneKey = String(step?.pulseTone || '').trim().toLowerCase();
+  const toneKey = String(step?.pulseTone || '')
+    .trim()
+    .toLowerCase();
 
   const kindConfig = PULSE_STEP_CONFIGS[kindKey] || PULSE_STEP_FALLBACK;
   const iconFromPipeline = iconKey ? PULSE_ICONS[iconKey] : null;
@@ -1467,11 +1471,7 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
   const isMobile = useIsMobile();
   const [userExpanded, setUserExpanded] = useState(null);
   const expanded =
-    userExpanded !== null
-      ? userExpanded
-      : isStreaming
-        ? true
-        : (defaultOpen ?? false);
+    userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
   const [openState, setOpenState] = useState(() => ({
     userOpenIds: new Set(),
@@ -1489,8 +1489,7 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
     ['completed', 'failed', 'cancelled'].includes(String(step.status || '').toLowerCase())
   ).length;
   const progressLabel = `${terminalCount}/${steps.length}`;
-  const normalizedPulseStatus =
-    String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
+  const normalizedPulseStatus = String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
   const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
   const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
     normalizedPulseStatus.toLowerCase()
