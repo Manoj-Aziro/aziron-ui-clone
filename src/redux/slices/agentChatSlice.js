@@ -478,6 +478,7 @@ const agentChatSlice = createSlice({
           data: response?.content ?? '',
           model: response?.model ?? undefined,
           error: false,
+          metadata: response?.metadata ?? undefined,
         });
         agentState.status = 'succeeded';
         agentState.error = null;

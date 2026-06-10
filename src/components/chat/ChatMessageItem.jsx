@@ -18,6 +18,7 @@ import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
+import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
@@ -119,6 +120,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
+  const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -273,6 +275,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 >
                   {revealedContent}
                 </Streamdown>
+                {generatedImage && <GeneratedImagePreview image={generatedImage} />}
               </div>
             )
           ) : hasFileAttachments ? (
