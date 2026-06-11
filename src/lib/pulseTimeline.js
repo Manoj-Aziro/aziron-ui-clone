@@ -12,6 +12,26 @@ const NOISE_TYPES = new Set([
   'agent.taskAskResponded',
 ]);
 
+// Merge a freshly-fetched/streamed event batch into events already held, keyed by id, re-sorted
+// chronologically. The SSE stream and REST poll each return only a recent WINDOW; replacing state
+// with that window dropped a chatty session's earliest steps (plan + first searches). Union-by-id is
+// monotonic (session_events are append-only with stable ids) so we only ever grow the set. Shared by
+// the session timeline and the flow-run per-stage timeline.
+export function mergeTimelineEvents(prev = [], incoming = []) {
+  if (!incoming.length) return prev;
+  if (!prev.length) return incoming;
+  const byId = new Map();
+  const keyOf = (e, i) =>
+    e?.id || `${e?.occurred_at || e?.created_at || ''}:${e?.event_type || ''}:${i}`;
+  prev.forEach((e, i) => byId.set(keyOf(e, `p${i}`), e));
+  incoming.forEach((e, i) => byId.set(keyOf(e, `i${i}`), e));
+  return [...byId.values()].sort((a, b) => {
+    const ta = new Date(a?.occurred_at || a?.created_at || 0).getTime();
+    const tb = new Date(b?.occurred_at || b?.created_at || 0).getTime();
+    return ta - tb;
+  });
+}
+
 export function eventTimeLabel(e) {
   const raw = e?.occurred_at || e?.created_at;
   if (!raw) return '';
@@ -24,14 +44,30 @@ export function eventTimeLabel(e) {
 
 export function parseToolPayload(message) {
   const t = (message || '').trim();
-  if (!t.startsWith('{') || !t.endsWith('}')) return null;
+  if (!t.startsWith('{')) return null;
   try {
     const o = JSON.parse(t);
     if (o && (o.tool || o.tool_calls || o.toolName)) return o;
     return null;
   } catch {
+    // Oversized/capped payloads arrive truncated and fail JSON.parse — without this they used to
+    // fall through as a "thought" and dump a raw-JSON wall into the reasoning group. Salvage the
+    // tool name so the step still renders as a card (raw-payload body).
+    const m = t.match(/^\{\s*"tool"\s*:\s*"([\w.-]+)"/);
+    if (m) return { tool: m[1], _raw: t, _unparsed: true };
     return null;
   }
+}
+
+// +N −N from a unified diff body (hunk headers excluded) for the edit card's header stats.
+export function diffStats(diff = '') {
+  let adds = 0;
+  let dels = 0;
+  for (const ln of String(diff).split('\n')) {
+    if (ln.startsWith('+') && !ln.startsWith('+++')) adds += 1;
+    else if (ln.startsWith('-') && !ln.startsWith('---')) dels += 1;
+  }
+  return { adds, dels };
 }
 
 // Normalize an update_todo_list payload (array of {content,status} OR a markdown checklist string)
@@ -67,6 +103,18 @@ function parseTodos(raw) {
 // Map a parsed tool payload to a readable step. `icon` is a string key resolved to a lucide icon by
 // the renderer (keeps this module JSX-free).
 function summarizeTool(o) {
+  // Truncated payload — the tool name was salvaged but the body is unparseable. Render as a
+  // raw-payload card (the UI shows a JSON-viewer disclosure), never as prose.
+  if (o._unparsed) {
+    return {
+      icon: 'wrench',
+      tone: 'muted',
+      kind: 'raw',
+      title: `${o.tool} · raw payload`,
+      detail: '',
+      raw: o._raw,
+    };
+  }
   const tool = o.tool || (o.tool_calls ? 'tool_calls' : o.toolName ? 'useMcpTool' : '');
   const norm = String(tool).toLowerCase();
   const files = Array.isArray(o.batchFiles) ? o.batchFiles.map((f) => f.path).filter(Boolean) : [];
@@ -98,8 +146,12 @@ function summarizeTool(o) {
     norm.includes('writetofile') ||
     norm.includes('write_to_file') ||
     norm.includes('search_and_replace') ||
-    norm.includes('insert_content')
+    norm.includes('searchandreplace') || // relay sends camelCase variants too
+    norm.includes('insert_content') ||
+    norm.includes('insertcontent')
   ) {
+    const diff =
+      typeof o.diff === 'string' ? o.diff : typeof o.content === 'string' ? o.content : '';
     return {
       icon: 'edit',
       tone: 'pri',
@@ -107,6 +159,8 @@ function summarizeTool(o) {
       title: `Edited ${o.path || 'a file'}`,
       detail: '',
       files: o.path ? [o.path] : [],
+      // Per-file edit payloads drive the diff card (path + unified diff + ± stats).
+      edits: [{ path: o.path || '', tool: String(tool), diff, ...diffStats(diff) }],
     };
   }
   if (norm.includes('newfilecreated') || norm.includes('new_file')) {
@@ -273,7 +327,7 @@ function summarizeLifecycle(e) {
       tone: 'muted',
       kind: 'directive',
       title: title || 'Task directive',
-      detail: e.message || '',
+      detail: stripFlowPreamble(e.message || ''),
     };
   return {
     icon: 'dot',
@@ -282,6 +336,20 @@ function summarizeLifecycle(e) {
     title: title || ty || 'Event',
     detail: e.message || '',
   };
+}
+
+// Flow stages get a SHARED FLOW MEMORY protocol paragraph prepended to their task by the runner
+// (runner.js buildTaskText). It's identical plumbing on every stage — strip it so the timeline
+// shows only the actual task. A message that was ONLY the preamble strips to ''.
+export function stripFlowPreamble(text) {
+  const s = String(text ?? '');
+  if (!s.trimStart().startsWith('SHARED FLOW MEMORY:')) return s;
+  return s
+    .trim()
+    .split(/\n\s*\n/)
+    .slice(1)
+    .join('\n\n')
+    .trim();
 }
 
 // summarizeEvent → a step object {icon,tone,kind,title,detail,time,files?,command?} or null (noise).
@@ -297,12 +365,48 @@ export function summarizeEvent(e) {
     const tool = parseToolPayload(msg);
     if (tool) return { ...summarizeTool(tool), time, raw: msg };
     // Prose assistant turn. The first one is the long task directive; the rest are reasoning.
-    const text = msg.trim();
+    let text = msg.trim();
     if (!text) return null;
-    // JSON that isn't a tool call is a usage/protocol/result marker (e.g. {"apiProtocol":...},
-    // {"count":0,"results":[]}) — not human-facing prose. Drop it so the timeline stays readable.
-    if (text.startsWith('{') && text.endsWith('}')) return null;
+    // JSON that isn't a tool call: extract the human-facing text field when one exists (task /
+    // ask / result payloads), drop pure usage/protocol markers, and surface anything unparseable
+    // as a raw-payload card — NEVER as a prose wall of JSON.
+    if (text.startsWith('{')) {
+      try {
+        const obj = JSON.parse(text);
+        const field = ['message', 'task', 'question', 'text', 'result', 'content'].find(
+          (k) => typeof obj?.[k] === 'string' && obj[k].trim()
+        );
+        if (field) {
+          const tag = field === 'question' ? 'ASK' : field === 'result' ? 'RESULT' : 'TASK';
+          return {
+            icon: 'sparkles',
+            tone: 'pri',
+            kind: 'thought',
+            title: 'Agent reasoning',
+            detail: `**${tag}** — ${obj[field].trim()}`,
+            time,
+          };
+        }
+        return null; // usage/protocol marker ({"tokensIn":…}, {"apiProtocol":…}, {"count":0,…})
+      } catch {
+        return {
+          icon: 'wrench',
+          tone: 'muted',
+          kind: 'raw',
+          title: 'Raw payload',
+          detail: '',
+          raw: text,
+          time,
+        };
+      }
+    }
     if (text.startsWith('[') && text.endsWith(']')) return null;
+    text = stripFlowPreamble(text);
+    if (!text) return null;
+    // Relay noise that arrives as "reasoning" but isn't: bare commit/blob hashes (tool-result
+    // echoes) and shell-integration markers. Drop them — the Raw view keeps every event.
+    if (/^`?[0-9a-f]{7,64}`?$/i.test(text)) return null;
+    if (/^`?<no shell integration>`?$/i.test(text)) return null;
     const isDirective = /work only in the repository|tool call format|attempt_completion/i.test(
       text
     );
@@ -330,9 +434,15 @@ const COALESCE_KINDS = new Set([
   'mcp',
   'thought',
   'directive',
+  'raw', // dedupes relay re-emits of the same unparseable frame (keyed by full payload text)
 ]);
 
 function itemsOf(s) {
+  if (s.kind === 'raw') return [s.raw || s.title || ''];
+  // Thoughts/directives render as prose paragraphs (quote-bar rows), so keep the WHOLE text —
+  // first-line truncation was a bullet-era artifact.
+  if (s.kind === 'thought' || s.kind === 'directive')
+    return s.detail ? [String(s.detail).trim()] : [];
   if (Array.isArray(s.files) && s.files.length) return s.files.filter(Boolean);
   if (s.command) return [s.command];
   if (s.detail) return [String(s.detail).split('\n')[0]];
@@ -361,6 +471,8 @@ function groupTitle(kind, count, items) {
       return count === 1 ? 'Agent reasoning' : `Agent reasoning · ${count} thoughts`;
     case 'directive':
       return count === 1 ? 'Task directive' : `Task directives · ${count}`;
+    case 'raw':
+      return count === 1 ? null : `Raw payloads · ${count}`;
     default:
       return null;
   }
@@ -369,10 +481,41 @@ function groupTitle(kind, count, items) {
 // Collapse consecutive same-kind tool runs into grouped steps (count + items), and fold all plan
 // updates into a single live Plan node (latest todos) so repetitive tool-calls stop fragmenting the
 // timeline. Narrative / milestone / directive / warn / completion steps pass through and break a run.
+//
+// DEDUPE within a run: the FusionX event relay re-emits the SAME non-partial frame many times (one
+// reasoning line was seen 279× in a single stage), so a coalesced group would otherwise repeat the
+// identical thought/file/command dozens of times. We keep only the first occurrence of each distinct
+// item per group, and the "· N thoughts/files" count reflects DISTINCT items (so a 279-copy spam
+// shows once, not 279 times). The raw view still shows every event.
 export function coalesceSteps(steps) {
   const out = [];
   let cur = null; // current open coalescing group
   let planIdx = -1; // index in `out` of the single Plan node
+  const pushUnique = (group, items, time) => {
+    for (const it of items) {
+      if (group._seen.has(it)) continue;
+      group._seen.add(it);
+      group.items.push(it);
+      // Thought/directive groups keep each fresh item's OWN timestamp so the UI can show the
+      // thinking cadence per row (the group's `time` is only the last event's).
+      if (group.kind === 'thought' || group.kind === 'directive') {
+        group.thoughts = group.thoughts || [];
+        group.thoughts.push({ text: it, time: time || '' });
+      }
+    }
+  };
+  // Carry per-file edit payloads (path + diff + ± stats) into the group, deduping relay re-emits
+  // of the identical edit frame by (path, diff length).
+  const mergeEdits = (group, s) => {
+    if (!Array.isArray(s.edits) || !s.edits.length) return;
+    for (const e of s.edits) {
+      const key = `edit:${e.path}:${(e.diff || '').length}`;
+      if (group._seen.has(key)) continue;
+      group._seen.add(key);
+      group.edits = group.edits || [];
+      group.edits.push(e);
+    }
+  };
   for (const s of steps) {
     if (s.kind === 'plan') {
       if (planIdx >= 0) {
@@ -392,21 +535,29 @@ export function coalesceSteps(steps) {
     }
     if (COALESCE_KINDS.has(s.kind)) {
       if (cur && cur.kind === s.kind) {
-        cur.count += 1;
-        for (const it of itemsOf(s)) cur.items.push(it);
+        pushUnique(cur, itemsOf(s), s.time);
+        mergeEdits(cur, s);
+        cur.count = cur.items.length;
         cur.title = groupTitle(s.kind, cur.count, cur.items) || cur.title;
         cur.time = s.time;
-        cur.detail = cur.items.join('\n'); // expand shows every file/query/command in the run
+        // expand shows each DISTINCT file/query/command/thought (raw bodies render from .raw, and
+        // putting payload text into detail would feed it to the markdown renderer)
+        if (s.kind !== 'raw') cur.detail = cur.items.join('\n');
         continue;
       }
-      cur = { ...s, count: 1, items: itemsOf(s) };
-      cur.title = groupTitle(s.kind, 1, cur.items) || s.title;
+      cur = { ...s, count: 0, items: [], edits: undefined, _seen: new Set() };
+      pushUnique(cur, itemsOf(s), s.time);
+      mergeEdits(cur, s);
+      cur.count = cur.items.length || 1;
+      cur.title = groupTitle(s.kind, cur.count, cur.items) || s.title;
       out.push(cur);
       continue;
     }
     cur = null;
     out.push(s);
   }
+  // Strip the internal dedupe Set so callers see clean step objects.
+  for (const o of out) delete o._seen;
   return out;
 }
 

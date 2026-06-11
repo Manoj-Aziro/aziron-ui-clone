@@ -41,7 +41,8 @@ export default defineConfig({
       testMatch: /global-setup\.js/,
     },
 
-    // Authenticated tests — reuse saved session
+    // Authenticated tests — reuse saved session. The live Pulse pipeline tests self-authenticate
+    // (inject a token via PULSE_E2E_TOKEN), so they run under their own `pulse-live` project, not here.
     {
       name: 'chromium',
       use: {
@@ -49,7 +50,7 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
       dependencies: ['setup'],
-      testIgnore: /auth\.spec\.js/,
+      testIgnore: [/auth\.spec\.js/, /pulse-pipelines\.spec\.js/],
     },
 
     // Unauthenticated tests (login page, redirect guards)
@@ -57,6 +58,15 @@ export default defineConfig({
       name: 'chromium-unauth',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /auth\.spec\.js/,
+    },
+
+    // Live Pulse pipeline tests (real agent runs): fix flow / RCA / PR review. No login dependency —
+    // they seed auth from PULSE_E2E_TOKEN (or saved storageState) and drive real backend pipelines, so
+    // they are opt-in: `npx playwright test --project=pulse-live`. Excluded from the default suite.
+    {
+      name: 'pulse-live',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /pulse-pipelines\.spec\.js/,
     },
   ],
 

@@ -36,7 +36,10 @@ export const pulseApi = {
     request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),
   sessions: (params = {}) => request(`/api/v1/pulse/sessions?${new URLSearchParams(params)}`),
   session: (id) => request(`/api/v1/pulse/sessions/${id}`),
-  sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events`),
+  // Explicit high limit: the backend default (200, latest-N) silently drops the session's
+  // EARLIEST steps once an agent run gets chatty — the timeline then appears to "lose"
+  // the plan/searches that happened first.
+  sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events?limit=2000`),
   prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
   rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
   fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
@@ -149,6 +152,8 @@ export const pulseApi = {
   runFlow: (id, data = {}) =>
     request(`/api/v1/pulse/flows/${id}/run`, { method: 'POST', body: JSON.stringify(data) }),
   flowRuns: (id) => request(`/api/v1/pulse/flows/${id}/runs`),
+  // Newest runs across ALL definitions — dashboard recent activity (one row per flow run).
+  recentFlowRuns: (limit = 20) => request(`/api/v1/pulse/flow-runs?limit=${limit}`),
   // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
   flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
 };

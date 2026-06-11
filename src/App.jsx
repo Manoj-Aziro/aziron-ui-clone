@@ -50,7 +50,6 @@ const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
 const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail'));
 const PulseAgentPage = lazy(() => import('@/pages/Pulse/agent/PulseAgent'));
 const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
-const PulseFlowDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowDetail'));
 const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
@@ -328,7 +327,6 @@ function App() {
                 <Route path="pulse/tickets/:ticketId" element={<PulseTicketDetailPage />} />
                 <Route path="pulse/agent/:sessionId" element={<PulseAgentPage />} />
                 <Route path="pulse/flows" element={<PulseFlowsPage />} />
-                <Route path="pulse/flows/:flowId" element={<PulseFlowDetailPage />} />
                 <Route
                   path="pulse/flows/:flowId/runs/:runId"
                   element={<PulseFlowRunDetailPage />}

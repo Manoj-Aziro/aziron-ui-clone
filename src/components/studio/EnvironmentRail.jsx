@@ -1,0 +1,378 @@
+import { useEffect, useState } from 'react';
+import {
+  Box,
+  Code2,
+  Database,
+  FileDiff,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
+  Globe,
+  Laptop,
+  Loader2,
+  Server,
+  Square,
+  Zap,
+} from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Badge } from '@/components/ui/badge';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { LiveDot } from '@/components/pulse/atoms';
+import PulseChangesDiff from '@/components/pulse/PulseChangesDiff';
+import { pulseApi } from '@/services/pulseApiService';
+import { studioIdeUrl } from '@/services/canvasApiService';
+
+// Codex-style Environment rail for Canvas Studio: env selector (Remote pod live /
+// Local workspace "Soon"), the seeded branch, a compact changes list that opens the
+// full PulseChangesDiff in a sheet, a Sources placeholder, and session actions.
+// Session-usage metrics are intentionally omitted — no cheap data source yet.
+
+function Panel({ icon: Icon, title, count, children, footer }) {
+  return (
+    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
+      <div className="flex items-center gap-2 border-b px-3 py-2.5 text-[13px] font-semibold">
+        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+        {title}
+        {count != null ? (
+          <span className="ml-auto rounded-full bg-muted px-2 py-px text-[11px] font-semibold text-muted-foreground">
+            {count}
+          </span>
+        ) : null}
+      </div>
+      {children}
+      {footer}
+    </div>
+  );
+}
+
+function PodDot({ appStatus }) {
+  if (appStatus?.ready) return <LiveDot size="h-2 w-2" />;
+  if (appStatus?.state === 'paused')
+    return <span className="h-2 w-2 rounded-full bg-amber-500" title="Paused" />;
+  return <span className="h-2 w-2 animate-pulse rounded-full bg-primary" title="Preparing" />;
+}
+
+const STATUS_LETTER = {
+  added: { letter: 'A', cls: 'text-emerald-600 dark:text-emerald-400' },
+  removed: { letter: 'D', cls: 'text-red-600 dark:text-red-400' },
+  deleted: { letter: 'D', cls: 'text-red-600 dark:text-red-400' },
+  renamed: { letter: 'R', cls: 'text-blue-600 dark:text-blue-400' },
+  modified: { letter: 'M', cls: 'text-amber-600 dark:text-amber-400' },
+};
+
+function fileBadge(status) {
+  return STATUS_LETTER[(status || '').toLowerCase()] || STATUS_LETTER.modified;
+}
+
+function ActionButton({ icon: Icon, label, hint, onClick, disabled, disabledTip, danger }) {
+  const btn = (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'flex h-8 w-full items-center gap-2 rounded-lg border bg-card px-2.5 text-left text-xs font-medium shadow-sm transition',
+        disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-muted',
+        danger ? 'text-destructive hover:bg-destructive/10' : 'text-foreground'
+      )}
+    >
+      <Icon className={cn('h-3.5 w-3.5', danger ? 'text-destructive' : 'text-muted-foreground')} />
+      {label}
+      {hint ? (
+        <span className="ml-auto font-mono text-[10px] text-muted-foreground">{hint}</span>
+      ) : null}
+    </button>
+  );
+  if (!disabled || !disabledTip) return btn;
+  // Radix tooltips don't fire on disabled elements — wrap in a span.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="block w-full">{btn}</span>
+      </TooltipTrigger>
+      <TooltipContent side="left" className="max-w-60">
+        {disabledTip}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export default function EnvironmentRail({
+  sessionId,
+  branchName,
+  appStatus,
+  changesRefreshKey,
+  onStop,
+  stopping,
+}) {
+  const [files, setFiles] = useState([]);
+  const [changesError, setChangesError] = useState(null);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+
+  // Reset the compact list when the session changes (render-phase adjustment).
+  const [prevSessionId, setPrevSessionId] = useState(sessionId);
+  if (prevSessionId !== sessionId) {
+    setPrevSessionId(sessionId);
+    setFiles([]);
+    setChangesError(null);
+  }
+
+  // Compact changes list (full diff lives in the sheet via PulseChangesDiff).
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    let cancelled = false;
+    pulseApi
+      .getChanges(sessionId)
+      .then((res) => {
+        if (cancelled) return;
+        setFiles(res?.files || []);
+        setChangesError(null);
+      })
+      .catch((e) => {
+        if (!cancelled) setChangesError(e?.message || 'Failed to load changes');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, changesRefreshKey]);
+
+  // v1: connector rows render only if the host page injected them; otherwise the
+  // static note explains where they come from (/api/data/_manifest).
+  const sources =
+    typeof window !== 'undefined' && Array.isArray(window.__CANVAS_STUDIO_SOURCES__)
+      ? window.__CANVAS_STUDIO_SOURCES__
+      : [];
+
+  const openIde = async () => {
+    if (!sessionId) return;
+    try {
+      const url = await studioIdeUrl(sessionId);
+      if (url) window.open(url, '_blank', 'noopener');
+    } catch {
+      toast.error('Failed to open the IDE');
+    }
+  };
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <aside className="flex w-[300px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l bg-background p-3">
+        {/* Environment */}
+        <Panel
+          icon={Box}
+          title="Environment"
+          footer={
+            <>
+              <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+                <GitBranch className="h-3.5 w-3.5" />
+                <span className="font-mono text-[11px] text-foreground">
+                  {branchName || 'canvas-main'}
+                </span>
+                <span className="ml-auto text-[11px]">seeded from starter</span>
+              </div>
+            </>
+          }
+        >
+          <div className="space-y-1.5 p-2">
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
+            >
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <Server className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold leading-tight">Remote pod</span>
+                <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                  {appStatus?.pod_name || 'warm pool'}
+                </span>
+              </span>
+              <PodDot appStatus={appStatus} />
+            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="block w-full">
+                  <button
+                    type="button"
+                    disabled
+                    className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
+                  >
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                      <Laptop className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold leading-tight">
+                        Local workspace
+                      </span>
+                      <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                        VSCode · FusionX local
+                      </span>
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      Soon
+                    </Badge>
+                  </button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-60">
+                Local workspace lands with the aziron-cli bridge — same event contract, local
+                FusionX.
+              </TooltipContent>
+            </Tooltip>
+          </div>
+        </Panel>
+
+        {/* Changes */}
+        <Panel icon={FileDiff} title="Changes" count={files.length}>
+          <div className="p-2">
+            {files.length === 0 ? (
+              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                {changesError && sessionId
+                  ? changesError
+                  : 'No changes yet — the agent commits a checkpoint after every turn.'}
+              </p>
+            ) : (
+              files.map((f) => {
+                const badge = fileBadge(f.status);
+                return (
+                  <button
+                    key={f.path}
+                    type="button"
+                    onClick={() => setDiffOpen(true)}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+                  >
+                    <span
+                      className={cn('w-3 text-center font-mono text-[11px] font-bold', badge.cls)}
+                    >
+                      {badge.letter}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                      {f.path}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px]">
+                      {f.additions ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          +{f.additions}
+                        </span>
+                      ) : null}{' '}
+                      {f.deletions ? (
+                        <span className="text-red-600 dark:text-red-400">−{f.deletions}</span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </Panel>
+
+        {/* Sources */}
+        <Panel icon={Database} title="Sources" count={sources.length}>
+          <div className="p-2">
+            {sources.length === 0 ? (
+              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                Connectors the generated app declares show up here (
+                <span className="font-mono text-[10.5px]">/api/data/_manifest</span>).
+              </p>
+            ) : (
+              sources.map((s) => (
+                <div key={s.name} className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                    <Globe className="h-3 w-3" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-xs font-medium">{s.name}</span>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {s.kind}
+                    </span>
+                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+
+        {/* Actions */}
+        <Panel icon={Zap} title="Actions">
+          <div className="space-y-1.5 p-2">
+            <ActionButton
+              icon={Code2}
+              label="Open in IDE"
+              hint="/ide"
+              onClick={openIde}
+              disabled={!sessionId}
+              disabledTip="Start a session first."
+            />
+            <ActionButton
+              icon={GitCommitHorizontal}
+              label="Commit & push"
+              hint="attach repo"
+              disabled
+              disabledTip="Attach a repository to enable push — workspace is starter-seeded (no remote)."
+            />
+            <ActionButton
+              icon={GitPullRequest}
+              label="Create pull request"
+              disabled
+              disabledTip="Attach a repository to raise a PR."
+            />
+            <ActionButton
+              icon={stopping ? Loader2 : Square}
+              label={stopping ? 'Stopping…' : 'Stop session'}
+              onClick={() => setConfirmStop(true)}
+              disabled={!sessionId || stopping}
+              disabledTip={!sessionId ? 'No session running.' : undefined}
+              danger
+            />
+          </div>
+        </Panel>
+
+        {/* Full diff drawer. Canvas has no remote repo (starter-seeded, runner-pushed local
+            diff), so hide the Pulse-fix PR action + branch picker and correct the banner. */}
+        <Sheet open={diffOpen} onOpenChange={setDiffOpen}>
+          <SheetContent
+            side="right"
+            className="flex w-[min(62vw,920px)] flex-col gap-0 p-0 sm:max-w-none"
+          >
+            <SheetHeader className="border-b px-4 py-3">
+              <SheetTitle className="flex items-center gap-2 text-sm">
+                <FileDiff className="h-4 w-4 text-primary" /> Changes
+                <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                  {branchName || 'canvas-main'} · vs seed commit
+                </span>
+              </SheetTitle>
+            </SheetHeader>
+            <div className="min-h-0 flex-1">
+              {sessionId ? (
+                <PulseChangesDiff
+                  sessionId={sessionId}
+                  hidePR
+                  hideBranchPicker
+                  sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
+                />
+              ) : null}
+            </div>
+          </SheetContent>
+        </Sheet>
+
+        <ConfirmDialog
+          open={confirmStop}
+          onClose={() => setConfirmStop(false)}
+          onConfirm={async () => {
+            setConfirmStop(false);
+            await onStop?.();
+          }}
+          title="Stop this session?"
+          description="The pod lease is released and the workspace checkpoints to canvas-main. Sending a new message later resumes on a fresh runner."
+          confirmText="Stop session"
+          loading={stopping}
+        />
+      </aside>
+    </TooltipProvider>
+  );
+}

@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Code2,
+  ExternalLink,
+  Eye,
+  Hammer,
+  Loader2,
+  Lock,
+  Monitor,
+  Pause,
+  RefreshCw,
+  Smartphone,
+  Tablet,
+} from 'lucide-react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+import { DEVICE_SIZE, DEVICE_DIMENSIONS } from '@/constants/canvas-constants';
+import { studioAppUrl } from '@/services/canvasApiService';
+
+// Live app preview for Canvas Studio: the generated app served from the warm-pool pod
+// (/api/v1/pulse/sessions/{sid}/app/, JWT appended as ?token= like PulseIDE). Pre-ready
+// states render provisioning/preparing/paused cards instead of a dead iframe.
+
+const DEVICE_ICONS = {
+  [DEVICE_SIZE.DESKTOP]: Monitor,
+  [DEVICE_SIZE.TABLET]: Tablet,
+  [DEVICE_SIZE.MOBILE]: Smartphone,
+};
+
+// Host badge driven by GET /sessions/{sid}/app/status (ready | preparing | paused).
+// Exported so the page header can show the same state next to the layout tabs.
+export function AppStateBadge({ sessionId, appStatus, className }) {
+  let meta;
+  if (!sessionId) {
+    meta = { label: 'No session', cls: 'bg-muted text-muted-foreground border-transparent' };
+  } else if (appStatus?.ready) {
+    meta = { label: 'Live', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  } else if (appStatus?.state === 'paused') {
+    meta = { label: 'Paused', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+  } else if (appStatus?.state === 'preparing') {
+    meta = { label: 'Preparing…', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+  } else {
+    meta = { label: 'Provisioning…', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+  }
+  return (
+    <Badge variant="outline" className={cn(meta.cls, className)}>
+      {meta.label}
+    </Badge>
+  );
+}
+
+function StateCard({ icon: Icon, iconClass, title, children, spin }) {
+  return (
+    <div className="grid h-full place-items-center p-4">
+      <div className="flex max-w-sm flex-col items-center gap-2.5 rounded-xl border bg-card px-8 py-7 text-center shadow-sm">
+        <span
+          className={cn(
+            'grid h-10 w-10 place-items-center rounded-xl',
+            iconClass || 'bg-primary/10 text-primary'
+          )}
+        >
+          <Icon className={cn('h-5 w-5', spin && 'animate-spin')} />
+        </span>
+        <span className="text-sm font-semibold">{title}</span>
+        <div className="text-xs leading-relaxed text-muted-foreground">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export default function StudioPreview({ sessionId, appStatus, refreshKey = 0 }) {
+  const [deviceSize, setDeviceSize] = useState(DEVICE_SIZE.DESKTOP);
+  const [iframeKey, setIframeKey] = useState(0);
+  // Keyed by session so a stale URL from a previous session never feeds the iframe.
+  const [resolved, setResolved] = useState(null); // { sid, url }
+
+  const ready = Boolean(sessionId && appStatus?.ready);
+  const paused = appStatus?.state === 'paused';
+  const dims = DEVICE_DIMENSIONS[deviceSize] || DEVICE_DIMENSIONS.desktop;
+
+  // MINOR-7: reload the preview when the page signals a turn completed (the agent edited
+  // the app), so it tracks live without a manual Refresh. Debounced so a burst of
+  // completions doesn't reload mid-interaction; only reload while the app is ready.
+  useEffect(() => {
+    if (!refreshKey || !ready) return undefined;
+    const t = window.setTimeout(() => setIframeKey((k) => k + 1), 800);
+    return () => window.clearTimeout(t);
+  }, [refreshKey, ready]);
+
+  // Resolve the authed iframe URL once the app reports ready (token is async).
+  useEffect(() => {
+    if (!ready) return undefined;
+    let cancelled = false;
+    studioAppUrl(sessionId).then((url) => {
+      if (!cancelled) setResolved(url ? { sid: sessionId, url } : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, sessionId, iframeKey]);
+
+  const resolvedUrl = resolved?.sid === sessionId ? resolved.url : null;
+
+  const refresh = useCallback(() => setIframeKey((k) => k + 1), []);
+
+  const openInNewTab = async () => {
+    const url = resolvedUrl || (await studioAppUrl(sessionId));
+    if (url) window.open(url, '_blank', 'noopener');
+  };
+
+  const sidShort = sessionId ? String(sessionId).slice(0, 8) : '—';
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-muted/20">
+      {/* Toolbar */}
+      <div className="flex items-center gap-2 border-b bg-background px-3 py-2">
+        <Tabs value="preview">
+          <TabsList className="h-8">
+            <TabsTrigger value="preview" className="h-6 gap-1 px-2 text-xs">
+              <Eye className="h-3.5 w-3.5" /> Preview
+            </TabsTrigger>
+            <TabsTrigger
+              value="code"
+              disabled
+              title="Code view — coming with the studio editor"
+              className="h-6 gap-1 px-2 text-xs"
+            >
+              <Code2 className="h-3.5 w-3.5" /> Code
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <AppStateBadge sessionId={sessionId} appStatus={appStatus} />
+
+        {/* Address chip */}
+        <div className="mx-auto flex h-7 min-w-0 max-w-md flex-1 items-center gap-1.5 rounded-md border bg-background px-2.5 font-mono text-[11px] text-muted-foreground">
+          <Lock className="h-3 w-3 shrink-0" />
+          <span className="truncate">
+            /api/v1/pulse/sessions/<span className="text-primary">{sidShort}</span>/app/
+          </span>
+        </div>
+
+        <div className="flex items-center rounded-md border p-0.5">
+          {Object.values(DEVICE_SIZE).map((size) => {
+            const Icon = DEVICE_ICONS[size];
+            return (
+              <button
+                key={size}
+                type="button"
+                title={DEVICE_DIMENSIONS[size].label}
+                onClick={() => setDeviceSize(size)}
+                className={cn(
+                  'rounded p-1.5',
+                  deviceSize === size
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:bg-muted'
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            );
+          })}
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={refresh}
+          disabled={!ready}
+          title="Refresh"
+        >
+          <RefreshCw className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={openInNewTab}
+          disabled={!ready}
+          title="Open app in new tab"
+        >
+          <ExternalLink className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Viewport */}
+      <div className="min-h-0 flex-1 overflow-auto">
+        {!sessionId ? (
+          <StateCard icon={Eye} title="No live preview yet">
+            Send the first prompt — a warm runner is leased and the generated app attaches here.
+          </StateCard>
+        ) : ready ? (
+          <div className="flex h-full w-full items-start justify-center p-4">
+            <div
+              className="h-full overflow-hidden rounded-xl border bg-card shadow-sm"
+              style={{
+                width: dims.width,
+                height: dims.height === '100%' ? '100%' : dims.height,
+                maxWidth: '100%',
+              }}
+            >
+              {/* CRITICAL-2: allow-same-origin is REQUIRED. Without it the iframe gets an
+                  opaque origin, so the gateway auth cookie (SameSite=Lax) isn't sent for
+                  the app's sub-resources (JS/CSS/api) → blank preview. Matches PulseIDE. */}
+              <iframe
+                key={iframeKey}
+                title="studio-app-preview"
+                src={resolvedUrl || undefined}
+                className="h-full w-full"
+                style={{ border: 'none', minHeight: 480 }}
+                sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
+              />
+            </div>
+          </div>
+        ) : paused ? (
+          <StateCard
+            icon={Pause}
+            iconClass="bg-amber-500/10 text-amber-600 dark:text-amber-300"
+            title="Workspace paused"
+          >
+            Idle timeout released the pod lease. Changes are checkpointed on{' '}
+            <span className="font-mono text-[11px]">canvas-main</span> — send a message to resume on
+            a fresh runner seeded from the latest snapshot.
+          </StateCard>
+        ) : appStatus?.state === 'preparing' ? (
+          <StateCard icon={Hammer} title="Starting dev server">
+            The workspace is seeded from the Canvas starter and the dev server is booting — the
+            preview attaches as soon as the app reports ready.
+            {appStatus?.pod_name ? (
+              <span className="mt-1.5 block font-mono text-[10.5px]">
+                {appStatus.pod_name}
+                {appStatus?.port ? ` · :${appStatus.port}` : ''}
+              </span>
+            ) : null}
+          </StateCard>
+        ) : (
+          <StateCard icon={Loader2} spin title="Provisioning remote environment">
+            Leasing a warm runner from the pool — FusionX boots headless and the workspace is seeded
+            from the Canvas starter.
+          </StateCard>
+        )}
+      </div>
+    </div>
+  );
+}

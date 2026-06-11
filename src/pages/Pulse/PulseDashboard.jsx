@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   DownloadCloud,
+  GitMerge,
   GitPullRequest,
   History,
   Play,
@@ -30,6 +31,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
@@ -340,6 +342,53 @@ function SessionRow({ session }) {
   );
 }
 
+// ONE recent-activity row per FLOW RUN (its ~8 stage sessions are hidden from the rail) with the
+// pipeline miniature: dots fill as stages complete, the current stage pulses while running.
+function FlowRunRow({ run }) {
+  const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
+  const running = run.status === 'running' || run.status === 'queued';
+  return (
+    <Link
+      to={`/pulse/flows/${run.flow_definition_id}/runs/${run.id}`}
+      className="flex items-center gap-3 p-4 hover:bg-muted/40"
+    >
+      <IconChip icon={GitMerge} className="bg-primary/10 text-primary" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-primary">
+            FIX FLOW
+          </span>
+          <span className="truncate text-sm font-medium">
+            {issue ? `issue #${issue}` : 'manual trigger'}
+            {run.repo_full_name ? ` · ${run.repo_full_name}` : ''}
+          </span>
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <PulsePipelineStepper
+            size="mini"
+            runStatus={run.status}
+            currentNodeId={run.current_node_id || ''}
+            cycleCount={run.cycle_count || 0}
+          />
+          <span className="truncate text-xs text-muted-foreground">
+            {running && run.current_node_id
+              ? `${run.current_node_id} running`
+              : run.pr_url
+                ? `PR ${String(run.pr_url).match(/(\d+)\s*$/)?.[1] ? `#${String(run.pr_url).match(/(\d+)\s*$/)[1]} ` : ''}opened`
+                : run.status}
+            {run.created_at ? ` · ${relativeTime(run.created_at)}` : ''}
+          </span>
+        </div>
+        {run.status === 'failed' && run.error_message ? (
+          <div className="mt-1 truncate text-xs text-red-600">{run.error_message}</div>
+        ) : null}
+      </div>
+      <StatusPill value={run.status} />
+      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  );
+}
+
 export default function PulseDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
@@ -348,6 +397,7 @@ export default function PulseDashboard() {
   const [repoIntelligence, setRepoIntelligence] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [flowRuns, setFlowRuns] = useState([]);
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
@@ -369,7 +419,7 @@ export default function PulseDashboard() {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes] =
+      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes, flowRunsRes] =
         await Promise.all([
           pulseApi.dashboard(),
           // Load every inbox item (not just new/queued) so the client-side Status
@@ -379,10 +429,12 @@ export default function PulseDashboard() {
           pulseApi.gitConnections(),
           pulseApi.repoIntelligence(),
           pulseApi.autonomy().catch(() => null),
+          pulseApi.recentFlowRuns(20).catch(() => null),
         ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
+      setFlowRuns(flowRunsRes?.runs || []);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
       if (autonomyRes) setAutonomy(autonomyRes);
@@ -596,8 +648,15 @@ export default function PulseDashboard() {
                 repo_url: item.repo_url,
                 provision_pod: Boolean(item.git_connection_id),
               });
-      toast.success('Pulse session created');
-      navigate(`/pulse/sessions/${session.id}`);
+      // A Fix may return a multi-mode FLOW run (architect→rca→coder→qa→reviewer) instead of a single
+      // session — land on the flow-run view (per-stage conversation), else the session page.
+      if (session?.flow_run_id) {
+        toast.success('Multi-mode fix flow started');
+        navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
+      } else {
+        toast.success('Pulse session created');
+        navigate(`/pulse/sessions/${session.id}`);
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to start session');
     } finally {
@@ -763,15 +822,32 @@ export default function PulseDashboard() {
             )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto divide-y">
-            {sessions.length === 0 ? (
-              <div className="p-6 text-sm text-muted-foreground">
-                No sessions yet — start one from an inbox item.
-              </div>
-            ) : (
-              sessions
-                .slice(0, 20)
-                .map((session) => <SessionRow key={session.id} session={session} />)
-            )}
+            {(() => {
+              // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden — a single
+              // fix flow otherwise floods the rail with ~8 session rows.
+              const rows = [
+                ...flowRuns.map((r) => ({ key: `flow-${r.id}`, at: r.created_at, run: r })),
+                ...sessions
+                  .filter((s) => !s.flow_run_id)
+                  .map((s) => ({ key: s.id, at: s.created_at, session: s })),
+              ]
+                .sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))
+                .slice(0, 20);
+              if (rows.length === 0) {
+                return (
+                  <div className="p-6 text-sm text-muted-foreground">
+                    No sessions yet — start one from an inbox item.
+                  </div>
+                );
+              }
+              return rows.map((row) =>
+                row.run ? (
+                  <FlowRunRow key={row.key} run={row.run} />
+                ) : (
+                  <SessionRow key={row.key} session={row.session} />
+                )
+              );
+            })()}
           </div>
         </section>
       </div>

@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { AppWindow, ArrowLeft, Columns2, MessageSquare, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+import ChatSlice from '@/components/studio/ChatSlice';
+import EnvironmentRail from '@/components/studio/EnvironmentRail';
+import StudioPreview, { AppStateBadge } from '@/components/studio/StudioPreview';
+import { pulseApi } from '@/services/pulseApiService';
+import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
+import { fetchProject, clearCurrentProject } from '@/redux/slices/canvasSlice';
+import {
+  startStudioSession,
+  fetchAppStatus,
+  setStudioSession,
+  setAgentState,
+  setLayoutMode,
+  resetStudio,
+  isTerminalSessionStatus,
+} from '@/redux/slices/canvasStudioSlice';
+
+// Canvas Studio — the agentic app builder (Codex-like + Lovable-like) behind
+// VITE_CANVAS_STUDIO=1. One streaming agent session per project: on load we attach to
+// project.active_session_id; otherwise the FIRST prompt creates the session
+// (POST /canvas/projects/{id}/sessions) and every later turn rides the steer channel.
+
+const LAYOUTS = [
+  { value: STUDIO_LAYOUT.CHAT, label: 'Chat', icon: MessageSquare },
+  { value: STUDIO_LAYOUT.SPLIT, label: 'Split', icon: Columns2 },
+  { value: STUDIO_LAYOUT.PREVIEW, label: 'Preview', icon: AppWindow },
+];
+
+const STOP_SENTINEL = '__pulse_stop__';
+
+export default function CanvasStudio() {
+  const { projectId } = useParams();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
+  const { currentProject } = useSelector((s) => s.canvas);
+  const { sessionId, layoutMode, appStatus, starting } = useSelector((s) => s.canvasStudio);
+
+  const [sessionDetail, setSessionDetail] = useState(null);
+  const [changesRefreshKey, setChangesRefreshKey] = useState(0);
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
+  const [stopping, setStopping] = useState(false);
+
+  // The project for THIS route has finished loading. The first prompt must not fire
+  // before this resolves — otherwise it can't read active_session_id and would spin up
+  // a duplicate session, orphaning the live one (MAJOR-6).
+  const projectReady = currentProject?.id === projectId;
+  // Layout choice rules: a persisted/explicit choice wins; otherwise auto-switch
+  // chat→split the FIRST time the app flips ready.
+  const userChoseLayoutRef = useRef(false);
+  const autoSwitchedRef = useRef(false);
+  // active_session_id we've already detached from as terminal — never re-attach to it,
+  // otherwise the attach effect would loop (attach → detect terminal → clear → re-attach).
+  const dismissedSessionRef = useRef(null);
+
+  // ── Load project + restore persisted layout; reset studio state per project ──
+  useEffect(() => {
+    dispatch(resetStudio());
+    dismissedSessionRef.current = null;
+    dispatch(fetchProject(projectId));
+    try {
+      const saved = window.localStorage.getItem(studioLayoutStorageKey(projectId));
+      if (saved && Object.values(STUDIO_LAYOUT).includes(saved)) {
+        userChoseLayoutRef.current = true;
+        dispatch(setLayoutMode(saved));
+      }
+    } catch {
+      /* localStorage unavailable */
+    }
+    return () => {
+      dispatch(clearCurrentProject());
+      dispatch(resetStudio());
+    };
+  }, [dispatch, projectId]);
+
+  // ── Attach to the project's active session, if any ──
+  // active_session_id may be null OR point to a session that already ended (the backend
+  // clears it on session end, but treat both as candidates). We attach optimistically;
+  // the session-detail fetch below detaches again if the session turns out terminal.
+  useEffect(() => {
+    const candidate = currentProject?.active_session_id;
+    if (!sessionId && projectReady && candidate && candidate !== dismissedSessionRef.current) {
+      dispatch(setStudioSession(candidate));
+    }
+  }, [dispatch, sessionId, projectReady, currentProject?.active_session_id]);
+
+  // ── Session detail (status/branch for the rail) ──
+  // CRITICAL-1: a terminal session (completed/failed/cancelled) has no runner polling its
+  // steer queue, so any prompt routed to /steer is silently swallowed. When we detect a
+  // terminal status we clear sessionId so the next prompt re-creates the session.
+  const loadSessionDetail = useCallback(() => {
+    if (!sessionId) return;
+    pulseApi
+      .session(sessionId)
+      .then((s) => {
+        setSessionDetail(s);
+        if (s && isTerminalSessionStatus(s.status)) {
+          // Remember this id so the attach effect doesn't immediately re-attach it.
+          dismissedSessionRef.current = sessionId;
+          dispatch(setStudioSession(null));
+        }
+      })
+      .catch(() => {});
+  }, [sessionId, dispatch]);
+
+  useEffect(() => {
+    setSessionDetail(null);
+    loadSessionDetail();
+  }, [loadSessionDetail]);
+
+  // ── App readiness: poll continuously while a (non-terminal) session is attached so
+  // idle-timeout / pod-loss is detected and the "Live" badge can't go stale (MAJOR-3).
+  // Fast cadence (4s) until ready, then a slow heartbeat (30s). Re-arms on every
+  // ready/session change and tears down on unmount. ──
+  const appReady = Boolean(appStatus?.ready);
+  const sessionTerminal = Boolean(sessionDetail && isTerminalSessionStatus(sessionDetail.status));
+  useEffect(() => {
+    if (!sessionId || sessionTerminal) return undefined;
+    dispatch(fetchAppStatus(sessionId));
+    const period = appReady ? 30000 : 4000;
+    const timer = window.setInterval(() => dispatch(fetchAppStatus(sessionId)), period);
+    return () => window.clearInterval(timer);
+  }, [dispatch, sessionId, appReady, sessionTerminal]);
+
+  // ── Auto-transition chat→split the first time the app becomes ready ──
+  useEffect(() => {
+    if (!appReady || autoSwitchedRef.current) return;
+    autoSwitchedRef.current = true;
+    if (!userChoseLayoutRef.current && layoutMode === STUDIO_LAYOUT.CHAT) {
+      dispatch(setLayoutMode(STUDIO_LAYOUT.SPLIT));
+    }
+  }, [appReady, layoutMode, dispatch]);
+
+  const handleLayoutChange = (mode) => {
+    if (!mode) return;
+    userChoseLayoutRef.current = true;
+    try {
+      window.localStorage.setItem(studioLayoutStorageKey(projectId), mode);
+    } catch {
+      /* localStorage unavailable */
+    }
+    dispatch(setLayoutMode(mode));
+  };
+
+  // ── Unified send (CRITICAL-1 + MAJOR-6) ──
+  // One handler for every prompt: when there is no LIVE (non-terminal) session it creates
+  // a fresh session (the prompt becomes the task), otherwise it rides the steer channel.
+  // A terminal session was already detached above, so a non-null `sessionId` here always
+  // means a live session. Returns truthy on success (ChatSlice records the user bubble),
+  // falsy on failure/blocked. Guards: `projectReady` (never spin up a duplicate before
+  // active_session_id is known) and the slice `starting` flag (no double-dispatch).
+  const handleSend = useCallback(
+    async (text) => {
+      if (sessionId) {
+        try {
+          await pulseApi.sendSteer(sessionId, text);
+          return true;
+        } catch (err) {
+          toast.error(err?.message || 'Failed to send');
+          return false;
+        }
+      }
+      if (!projectReady || starting) return false;
+      try {
+        await dispatch(startStudioSession({ projectId, task: text })).unwrap();
+        return true;
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : 'Failed to start the build session');
+        return false;
+      }
+    },
+    [dispatch, sessionId, projectId, projectReady, starting]
+  );
+
+  const handleAgentState = useCallback(
+    (state) => {
+      dispatch(setAgentState(state));
+    },
+    [dispatch]
+  );
+
+  // Each completed turn checkpoints the workspace — refresh changes, app status and
+  // session detail so the rail/preview track the new state. MINOR-7: also signal the
+  // preview to reload (the agent edited the app), so the user doesn't have to hit
+  // Refresh. Bump only when the app is ready; StudioPreview debounces the actual reload.
+  const handleTurnCompleted = useCallback(() => {
+    setChangesRefreshKey((k) => k + 1);
+    if (appReady) setPreviewRefreshKey((k) => k + 1);
+    if (sessionId) dispatch(fetchAppStatus(sessionId));
+    loadSessionDetail();
+  }, [dispatch, sessionId, appReady, loadSessionDetail]);
+
+  // Stop = a control steer (renders as an action, never as a chat message).
+  const handleStop = async () => {
+    if (!sessionId) return;
+    setStopping(true);
+    try {
+      await pulseApi.sendSteer(sessionId, STOP_SENTINEL);
+      toast.success('Stop requested — the workspace checkpoints to canvas-main.');
+      dispatch(fetchAppStatus(sessionId));
+      loadSessionDetail();
+    } catch (error) {
+      toast.error(error.message || 'Failed to stop the session');
+    } finally {
+      setStopping(false);
+    }
+  };
+
+  const emptyState = (
+    <div className="max-w-sm text-center">
+      <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+        <Sparkles className="h-5 w-5" />
+      </span>
+      <h2 className="text-base font-semibold text-foreground">What should Canvas build?</h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+        Describe the app — a warm pod spins up, the agent builds it live, and the preview attaches
+        here as soon as the dev server is ready.
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col">
+      {/* Page header: breadcrumb-ish title + layout segmented control + app state */}
+      <div className="flex items-center gap-3 border-b bg-card px-4 py-2">
+        <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => navigate('/canvas')}>
+          <ArrowLeft className="h-4 w-4" /> Canvas
+        </Button>
+        <div className="h-4 w-px bg-border" />
+        <h1 className="min-w-0 truncate text-sm font-semibold">
+          {currentProject?.name || 'Loading…'}
+        </h1>
+        <div className="ml-auto flex items-center gap-2">
+          <Tabs value={layoutMode} onValueChange={handleLayoutChange}>
+            <TabsList className="h-8">
+              {LAYOUTS.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} className="h-6 gap-1 px-2 text-xs">
+                  <Icon className="h-3.5 w-3.5" /> {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <AppStateBadge sessionId={sessionId} appStatus={appStatus} />
+        </div>
+      </div>
+
+      {/* Studio body: chat column + preview stage + environment rail */}
+      <div className="flex min-h-0 flex-1">
+        {/* MAJOR-4: ChatSlice is ALWAYS mounted (hidden via CSS in Preview layout) so the
+            SSE subscription, turn tracking, agentState and marks survive layout changes. */}
+        <div
+          className={cn(
+            'flex min-h-0 flex-col',
+            layoutMode === STUDIO_LAYOUT.PREVIEW && 'hidden',
+            layoutMode === STUDIO_LAYOUT.SPLIT ? 'w-[400px] shrink-0 border-r' : 'min-w-0 flex-1'
+          )}
+        >
+          <ChatSlice
+            sessionId={sessionId}
+            onAgentState={handleAgentState}
+            onTurnCompleted={handleTurnCompleted}
+            sessionStatus={sessionDetail?.status}
+            composerDisabled={!sessionId && (!projectReady || starting)}
+            emptyState={emptyState}
+            onSend={handleSend}
+          />
+        </div>
+
+        {layoutMode !== STUDIO_LAYOUT.CHAT ? (
+          <div className="min-w-0 flex-1 border-r">
+            <StudioPreview
+              sessionId={sessionId}
+              appStatus={appStatus}
+              refreshKey={previewRefreshKey}
+            />
+          </div>
+        ) : null}
+
+        <EnvironmentRail
+          sessionId={sessionId}
+          branchName={sessionDetail?.branch_name || 'canvas-main'}
+          appStatus={appStatus}
+          changesRefreshKey={changesRefreshKey}
+          onStop={handleStop}
+          stopping={stopping}
+        />
+      </div>
+    </div>
+  );
+}

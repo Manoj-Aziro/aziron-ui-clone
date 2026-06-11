@@ -43,6 +43,14 @@ import {
   STREAMDOWN_REHYPE_PLUGINS,
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import {
+  PulseEditCards,
+  PulseFileList,
+  PulsePlanCard,
+  PulsePlanCollapsed,
+  PulseRawJson,
+  PulseThoughtList,
+} from '@/components/pulse/PulseToolCard';
 import gearGif from '@/assets/gif/gear.gif';
 import botGif from '@/assets/gif/bot.gif';
 import clockTimeGif from '@/assets/gif/clock-time.gif';
@@ -654,7 +662,10 @@ function StepContent({
             prose-li:my-1 prose-li:text-sm prose-li:leading-6 prose-li:text-foreground/85 dark:prose-li:text-foreground/80
             prose-ul:my-2 prose-ol:my-2
             prose-strong:font-semibold prose-strong:text-foreground
-            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5"
+            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5
+            [&_code[data-streamdown='inline-code']]:bg-muted/60 [&_code[data-streamdown='inline-code']]:px-1
+            [&_code[data-streamdown='inline-code']]:py-0 [&_code[data-streamdown='inline-code']]:text-xs
+            [&_code[data-streamdown='inline-code']]:font-medium"
         >
           {revealedContent}
         </Streamdown>
@@ -1383,14 +1394,15 @@ const getPulseStepConfig = (step) => {
     label,
   };
 
-  // Reasoning: primary-tinted marker, secondary icon (Brain, not sparkles).
+  // Reasoning: primary-tinted marker + icon (Brain, not sparkles). The icon must use a
+  // foreground-safe token: text-secondary is a BACKGROUND shade (near-invisible on dark).
   if (kindKey === 'thought') {
     baseConfig = {
       ...baseConfig,
       icon: Brain,
       bgClass: '',
       ringClass: 'ring-primary',
-      iconClassName: 'text-secondary',
+      iconClassName: 'text-primary',
     };
   }
 
@@ -1436,32 +1448,6 @@ const getPulseStepConfig = (step) => {
     markerImage: undefined,
   };
 };
-
-function PulseTodoList({ todos }) {
-  if (!todos || todos.length === 0) return null;
-  return (
-    <ul className="space-y-1.5">
-      {todos.map((t, i) => {
-        const done = t.status === 'completed';
-        const active = t.status === 'in_progress';
-        return (
-          <li key={i} className="flex items-start gap-2">
-            <span
-              className={`mt-0.5 shrink-0 text-[11px]${done ? ' text-emerald-500' : active ? ' text-primary' : ' text-muted-foreground'}`}
-            >
-              {done ? '✓' : active ? '›' : '○'}
-            </span>
-            <span
-              className={`text-xs leading-relaxed${done ? ' line-through text-muted-foreground' : active ? ' font-semibold' : ' text-foreground'}`}
-            >
-              {t.content}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' }) {
   const { resolvedTheme } = useTheme();
@@ -1674,17 +1660,44 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                     triggerRow
                   )}
 
-                  {!isOpen && stepContent && isStreaming && step.pulseKind === 'thought' && (
-                    <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
-                      {stepContent}
-                    </p>
-                  )}
+                  {!isOpen &&
+                    isStreaming &&
+                    step.pulseKind === 'thought' &&
+                    (step.pulseThoughts?.length || stepContent) && (
+                      <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
+                        {step.pulseThoughts?.length
+                          ? step.pulseThoughts[step.pulseThoughts.length - 1].text
+                          : stepContent}
+                      </p>
+                    )}
 
+                  {/* Plan: expanded → E1 progress checklist card; collapsed → E2 face (mini bar +
+                      count + current item), which carries enough signal that the old
+                      always-render-inline hack is gone. */}
                   {isOpen && hasTodoContent && (
-                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-2">
-                      <PulseTodoList todos={pulseTodos} />
+                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-1">
+                      <PulsePlanCard todos={pulseTodos} />
                     </div>
                   )}
+                  {!isOpen && step.pulseKind === 'plan' && hasTodoContent && (
+                    <PulsePlanCollapsed todos={pulseTodos} />
+                  )}
+
+                  {/* Structured tool-call bodies (Pulse timeline): file-list card for read/list
+                      groups, diff cards for edits, JSON-viewer disclosure for raw payloads. */}
+                  {isOpen && step.pulseFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseFiles}
+                      tag={step.pulseKind === 'list' ? 'listed' : 'read'}
+                    />
+                  ) : null}
+                  {isOpen && step.pulseEdits?.length ? (
+                    <PulseEditCards edits={step.pulseEdits} />
+                  ) : null}
+                  {isOpen && step.pulseRaw ? <PulseRawJson raw={step.pulseRaw} /> : null}
+                  {isOpen && step.pulseThoughts?.length ? (
+                    <PulseThoughtList thoughts={step.pulseThoughts} />
+                  ) : null}
 
                   {isOpen && stepContent && (
                     <div data-testid={`chat-status-pulse-step-content-${i}`}>
@@ -1811,13 +1824,4 @@ PulseTimelineBlock.propTypes = {
   isStreaming: PropTypes.bool.isRequired,
   defaultOpen: PropTypes.bool,
   pulseStatus: PropTypes.string,
-};
-
-PulseTodoList.propTypes = {
-  todos: PropTypes.arrayOf(
-    PropTypes.shape({
-      content: PropTypes.string,
-      status: PropTypes.string,
-    })
-  ),
 };
