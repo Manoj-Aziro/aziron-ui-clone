@@ -1,4 +1,4 @@
-﻿import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 
 import {
   Briefcase,
@@ -10,6 +10,7 @@ import {
   Phone,
   User,
   Users,
+  Zap,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -18,8 +19,11 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { useAuthUser } from '@/hooks/use-auth';
-import { useKekaEmployee } from '@/hooks/useKekaEmployee';
-import { fetchProfileActivity } from '@/services/userService';
+import {
+  fetchGmiUserDetails,
+  fetchProfileActivity,
+  fetchProfileOverview,
+} from '@/services/userService';
 import { getInitials } from '@/utils/profile.utils';
 
 // No mock data - all values come from API or show '-' when unavailable
@@ -155,6 +159,49 @@ function ActivityItemSkeleton() {
       </div>
     </div>
   );
+}
+
+function nonEmpty(value) {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : undefined;
+  }
+
+  return value;
+}
+
+function formatDateValue(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return nonEmpty(value);
+  }
+
+  return parsed.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function mapGmiUserDetailsToOverview(gmi = {}) {
+  const firstName = nonEmpty(gmi.first_name);
+  const lastName = nonEmpty(gmi.last_name);
+  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+
+  return {
+    full_name: nonEmpty(fullName),
+    mobile: nonEmpty(gmi.phone_number),
+    email: nonEmpty(gmi.email),
+    location: nonEmpty(gmi.location),
+    joining_date: formatDateValue(gmi.joining_date),
+    employee_id: nonEmpty(gmi.user_id),
+    department: nonEmpty(gmi.department),
+    role: nonEmpty(gmi.designation) || nonEmpty(gmi.role),
+  };
 }
 
 // ---------------------------------------------------------------------------
