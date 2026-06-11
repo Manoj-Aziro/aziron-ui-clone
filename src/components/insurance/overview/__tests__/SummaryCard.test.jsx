@@ -22,6 +22,7 @@ vi.mock('@/components/ui/skeleton', () => ({
 const activeBatch = {
   label: 'Batch 4',
   dateRange: 'Apr 1 – May 18, 2026',
+  batchMonth: '2026-04',
   status: 'active',
   totalPremium: 500000,
 };
@@ -66,9 +67,9 @@ describe('SummaryCard', () => {
     expect(screen.getByText('Custom date range')).toBeInTheDocument();
   });
 
-  it('shows batch date range in batch mode', () => {
+  it('shows batch month-year in batch mode', () => {
     render(<SummaryCard {...defaultProps} />);
-    expect(screen.getByText('Apr 1 – May 18, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Apr 2026')).toBeInTheDocument();
   });
 
   it('shows from–to date range in date mode', () => {

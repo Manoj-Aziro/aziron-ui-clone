@@ -30,6 +30,14 @@ export const fetchActivePolicyDetails = () => {
 };
 
 /**
+ * Fetch GMI agent config (returns agent_id for the insurance policy assistant)
+ * @returns {Promise} Response with agent_id
+ */
+export const fetchAgentConfig = () => {
+  return apiClient.get(API_ENDPOINTS.GMI.AGENT_CONFIG);
+};
+
+/**
  * Fetch enrollment prefill data for current employee
  * @returns {Promise} Response with mobile, age_groups, enrollments and optional dependents
  */

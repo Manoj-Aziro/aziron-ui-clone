@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 
 import { getInitials } from './constants';
@@ -38,17 +39,24 @@ export function OverviewTile({ label, value, action }) {
   );
 }
 
-export function MemberCoverageCard({ member }) {
+export function MemberCoverageCard({ member, isExpanded, setIsExpanded }) {
+  const details = [
+    { label: 'Date of Birth', value: member.dob || '-' },
+    { label: 'Gender', value: member.gender || '-' },
+  ].filter((item) => item.value !== '-');
+
   return (
     <button
       type="button"
-      aria-expanded="false"
-      className="rounded-xl border border-border/80 bg-card p-4 text-left shadow-sm transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      onClick={() => setIsExpanded((prev) => !prev)}
+      aria-expanded={isExpanded}
+      className="w-full rounded-xl border border-border/80 bg-card p-4 text-left shadow-sm transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <div className="flex items-start gap-3">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/5 text-sm font-semibold text-primary ring-2 ring-background">
           {getInitials(member.name)}
         </div>
+
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">{member.name}</p>
           <p className="text-xs text-muted-foreground">{member.relation}</p>
@@ -57,11 +65,26 @@ export function MemberCoverageCard({ member }) {
             Covered
           </span>
         </div>
+
         <ChevronRight
-          className="size-4 shrink-0 text-muted-foreground transition-transform"
+          className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${isExpanded ? 'rotate-90' : ''}`}
           aria-hidden="true"
         />
       </div>
+
+      {isExpanded ? (
+        <div className="mt-3 border-t border-border/60 pt-3">
+          <div className="text-[11px]">
+            {details.map((item) => (
+              <div key={item.label} className="flex items-center rounded px-2 py-1">
+                <span className="font-semibold text-foreground">{item.label}</span>
+                <span>&nbsp;:&nbsp;</span>
+                <span className="text-muted-foreground">{item.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </button>
   );
 }

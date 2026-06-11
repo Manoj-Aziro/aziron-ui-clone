@@ -56,9 +56,8 @@ export function MetricCard({
     <Card
       onClick={onClick}
       className={cn(
-        'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl hover:cursor-pointer border-b-4',
+        'relative overflow-hidden cursor-default flex-1 min-w-0 rounded-2xl hover:cursor-pointer',
         active && 'ring-primary ring-2',
-        variantStyles?.bar
       )}
       style={{
         background: active ? bg : undefined,

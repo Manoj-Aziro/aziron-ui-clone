@@ -1,22 +1,25 @@
-import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Settings } from 'lucide-react';
+import { ArrowRight, RefreshCw, Settings } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/invoice/DatePicker';
-import { fetchBatchConfigs } from './api-batches';
+import { fetchBatchConfigs, getMonthConfig, buildBatchConfig } from './api-batches';
 import { fetchEmployees } from '../overview/api-employees';
-import { getBatchTriplet, getFilteredEmployees } from './utils';
+import { getFilteredEmployees } from './utils';
 import { INSURANCE_PAGES } from './constants';
+import { MonthPicker } from '@/components/ui/month-picker';
 
 export default function InsuranceHeader({
   filterMode,
-  setFilterMode,
+  setFilterMode: _setFilterMode,
   activeBatch,
   setActiveBatch,
+  selectedMonth,
+  setSelectedMonth,
   fromDate,
   setFromDate,
   toDate,
@@ -26,6 +29,19 @@ export default function InsuranceHeader({
     queryKey: ['employees'],
     queryFn: fetchEmployees,
   });
+
+  const { data: batchConfigs } = useQuery({
+    queryKey: ['batch-configs'],
+    queryFn: fetchBatchConfigs,
+  });
+
+  const enrollmentYear = useMemo(() => {
+    if (selectedMonth) return selectedMonth.getFullYear();
+    if (batchConfigs?.monthPickerData?.value) {
+      return new Date(batchConfigs.monthPickerData.value).getFullYear();
+    }
+    return new Date().getFullYear();
+  }, [selectedMonth, batchConfigs]);
 
   const filteredEmployeeCount = useMemo(
     () =>
@@ -37,13 +53,14 @@ export default function InsuranceHeader({
 
   return (
     <div className="flex flex-col gap-2">
-      <InsuranceTitle />
+      <InsuranceTitle year={enrollmentYear} />
 
       <EnrollmentFilterBar
         filterMode={filterMode}
-        setFilterMode={setFilterMode}
         activeBatch={activeBatch}
         setActiveBatch={setActiveBatch}
+        selectedMonth={selectedMonth}
+        setSelectedMonth={setSelectedMonth}
         fromDate={fromDate}
         setFromDate={setFromDate}
         toDate={toDate}
@@ -56,7 +73,7 @@ export default function InsuranceHeader({
   );
 }
 
-function InsuranceTitle() {
+function InsuranceTitle({ year }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleRefresh = () => {
@@ -71,7 +88,7 @@ function InsuranceTitle() {
           <div>
             <h1 className="text-xl font-bold text-foreground">Insurance Management</h1>
             <p className="text-sm text-muted-foreground">
-              Open Enrollment 2026 · Track enrollment and premium across batches
+              Open Enrollment {year} · Track enrollment and premium across batches
             </p>
           </div>
 
@@ -103,9 +120,10 @@ function InsuranceTitle() {
 
 function EnrollmentFilterBar({
   filterMode,
-  setFilterMode,
   activeBatch,
   setActiveBatch,
+  selectedMonth,
+  setSelectedMonth,
   fromDate,
   setFromDate,
   toDate,
@@ -114,7 +132,7 @@ function EnrollmentFilterBar({
 }) {
   const {
     data: batchConfigs,
-    isLoading,
+    isPending: isLoading,
     isError,
     refetch,
   } = useQuery({
@@ -122,27 +140,56 @@ function EnrollmentFilterBar({
     queryFn: fetchBatchConfigs,
   });
 
+  const initializedRef = useRef(false);
+
+  // Initialize selectedMonth and activeBatch from monthPickerData on first load
+  useEffect(() => {
+    if (!batchConfigs?.monthPickerData || initializedRef.current) return;
+    initializedRef.current = true;
+
+    const { value, latestBatch } = batchConfigs.monthPickerData;
+    if (value) {
+      setSelectedMonth(new Date(value));
+    }
+    if (latestBatch) {
+      setActiveBatch(latestBatch);
+    }
+  }, [batchConfigs, setSelectedMonth, setActiveBatch]);
+
+  // Ensure activeBatch is valid for the selected month
+  useEffect(() => {
+    if (!batchConfigs || !selectedMonth) return;
+
+    const monthConfig = getMonthConfig(batchConfigs, selectedMonth);
+    if (!monthConfig) return;
+
+    const available = ['batch_1', 'batch_2'].filter((k) => monthConfig[k]);
+    if (available.length > 0 && !available.includes(activeBatch)) {
+      setActiveBatch(available[0]);
+    }
+  }, [batchConfigs, selectedMonth, activeBatch, setActiveBatch]);
+
   return (
     <Card hoverable={false} className="flex flex-wrap items-center gap-3 p-3 shadow-none">
       <div className="flex flex-shrink-0 items-center gap-1 rounded-lg bg-muted p-1">
-        {[
-          { mode: 'batch', label: 'By batch' },
-          { mode: 'range', label: 'By date range' },
-        ].map(({ mode, label }) => (
-          <Button
-            key={mode}
-            type="button"
-            variant={filterMode === mode ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => setFilterMode(mode)}
-            className={cn(
-              'h-7 rounded-md px-3 text-xs font-semibold',
-              filterMode === mode && 'bg-card text-foreground shadow-sm'
-            )}
-          >
-            {label}
-          </Button>
-        ))}
+        {isLoading && <Skeleton className="size-4 rounded-sm bg-secondary" />}
+
+        {!isLoading && (
+          <MonthPicker
+            value={selectedMonth}
+            onChange={setSelectedMonth}
+            minDate={
+              batchConfigs?.monthPickerData?.minDate
+                ? new Date(batchConfigs.monthPickerData.minDate)
+                : undefined
+            }
+            maxDate={
+              batchConfigs?.monthPickerData?.maxDate
+                ? new Date(batchConfigs.monthPickerData.maxDate)
+                : undefined
+            }
+          />
+        )}
       </div>
 
       <div className="hidden sm:block w-px h-6 bg-border flex-shrink-0" />
@@ -151,8 +198,7 @@ function EnrollmentFilterBar({
         isLoading ? (
           <div className="flex items-center gap-2 flex-1">
             <Skeleton className="size-8 rounded-md bg-secondary" />
-            <div className="grid flex-1 min-w-0 grid-cols-3 gap-2">
-              <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
+            <div className="grid flex-1 min-w-0 grid-cols-2 gap-2">
               <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
               <Skeleton className="h-[38px] w-full rounded-lg bg-secondary" />
             </div>
@@ -172,6 +218,7 @@ function EnrollmentFilterBar({
         ) : (
           <BatchFilterSection
             batchConfigs={batchConfigs}
+            selectedMonth={selectedMonth}
             activeBatch={activeBatch}
             setActiveBatch={setActiveBatch}
           />
@@ -194,56 +241,24 @@ function EnrollmentFilterBar({
   );
 }
 
-function BatchFilterSection({ batchConfigs, activeBatch, setActiveBatch }) {
-  const configs = batchConfigs || [];
-  const { index, previous, current, next } = getBatchTriplet(activeBatch, configs);
-  const canGoPrev = index > 0;
-  const canGoNext = index < configs.length - 1;
+function BatchFilterSection({ batchConfigs, selectedMonth, activeBatch, setActiveBatch }) {
+  const monthConfig = selectedMonth ? getMonthConfig(batchConfigs, selectedMonth) : null;
 
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={() => canGoPrev && setActiveBatch(configs[index - 1].id)}
-        disabled={!canGoPrev}
-        aria-label="Previous batch"
-        className="flex-shrink-0"
-      >
-        <ChevronLeft size={15} />
-      </Button>
-
-      <div className="grid flex-1 min-w-0 grid-cols-3 gap-2">
-        <BatchSlotCard
-          batch={previous}
-          isSelected={false}
-          onSelect={() => previous && setActiveBatch(previous.id)}
-        />
-        <BatchSlotCard
-          batch={current}
-          isSelected
-          onSelect={() => current && setActiveBatch(current.id)}
-        />
-        <BatchSlotCard
-          batch={next}
-          isSelected={false}
-          onSelect={() => next && setActiveBatch(next.id)}
-        />
-      </div>
-
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        onClick={() => canGoNext && setActiveBatch(configs[index + 1].id)}
-        disabled={!canGoNext}
-        aria-label="Next batch"
-        className="flex-shrink-0"
-      >
-        <ChevronRight size={15} />
-      </Button>
-    </>
+    <div className="grid flex-1 min-w-0 grid-cols-2 gap-2">
+      {['batch_1', 'batch_2'].map((key) => {
+        const batch = monthConfig ? buildBatchConfig(monthConfig, key) : null;
+        const exists = Boolean(batch);
+        return (
+          <BatchSlotCard
+            key={key}
+            batch={batch}
+            isSelected={activeBatch === key}
+            onSelect={() => exists && setActiveBatch(key)}
+          />
+        );
+      })}
+    </div>
   );
 }
 
@@ -279,12 +294,14 @@ function DateRangeFilter({ fromDate, setFromDate, toDate, setToDate }) {
 function BatchSlotCard({ batch, isSelected, onSelect }) {
   if (!batch) {
     return (
-      <div
-        className="flex flex-1 min-w-0 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-3 py-2 opacity-60 min-h-[38px]"
-        aria-hidden
+      <Button
+        type="button"
+        variant="outline"
+        disabled
+        className="flex h-auto flex-1 min-w-0 flex-col items-start gap-1 rounded-lg px-3 py-2 text-left opacity-60"
       >
-        <span className="text-xs text-muted-foreground">—</span>
-      </div>
+        <span className="text-sm font-semibold truncate text-muted-foreground">—</span>
+      </Button>
     );
   }
 
@@ -314,6 +331,7 @@ function BatchSlotCard({ batch, isSelected, onSelect }) {
           />
         )}
       </div>
+
       <span
         className={cn(
           'text-xs truncate',
@@ -346,7 +364,9 @@ function InsuranceNav() {
             to={`/insurance/${tab.id}`}
             className={cn(
               'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow',
-              isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+              isActive
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
             )}
           >
             {tab.label}

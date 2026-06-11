@@ -148,6 +148,15 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
+        // Force pdfjs-dist to resolve to react-pdf's own bundled version so the
+        // worker URL produced by `new URL('pdfjs-dist/...', import.meta.url)` in
+        // PdfPreview and OriginalDocumentViewer uses the same version as the
+        // react-pdf pdfjs API (otherwise a root-level pdfjs-dist install at a
+        // different semver causes an API/Worker version mismatch error).
+        'pdfjs-dist': path.resolve(
+          __dirname,
+          'node_modules/react-pdf/node_modules/pdfjs-dist'
+        ),
         ...(isProfilingBuild ? { 'react-dom/client': 'react-dom/profiling' } : {}),
       },
     },

@@ -1,39 +1,41 @@
 import { Settings } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
-import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function ProfileTabsBar({
   isInsurance,
   t,
   onSettingsClick,
-  showInsuranceTab = true,
+  insuranceNavLink = '/profile/insurance',
 }) {
+  const baseTriggerClasses =
+    'relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground';
+
+  const activeClasses = 'border-primary text-primary';
+
   return (
     <div className="relative z-10 flex w-full items-center justify-between border-b border-border bg-card">
       <div
-        className={
-          isInsurance
-            ? 'flex w-full items-center justify-between px-4 sm:px-6 lg:px-8'
-            : 'flex w-full items-center justify-between pl-28 pr-6 sm:pl-32 sm:pr-8 lg:pr-10'
-        }
+        className={`flex w-full items-center justify-between transition-all duration-300 ease-in-out ${
+          isInsurance ? 'px-4 sm:px-6 lg:px-8' : 'pl-28 pr-6 sm:pl-32 sm:pr-8 lg:pr-10'
+        }`}
       >
-        <TabsList className="h-auto gap-0 overflow-x-auto rounded-none border-0 bg-transparent p-0">
-          <TabsTrigger
-            value="overview"
-            className="relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
+        <nav className="flex h-auto gap-0 overflow-x-auto rounded-none border-0 bg-transparent p-0">
+          <NavLink
+            to="/profile"
+            end
+            className={({ isActive }) => `${baseTriggerClasses} ${isActive ? activeClasses : ''}`}
           >
             {t('profile:tabs.overview', 'Overview')}
-          </TabsTrigger>
-          {showInsuranceTab ? (
-            <TabsTrigger
-              value="insurance"
-              className="relative rounded-none border-b-2 border-transparent px-5 py-3.5 text-sm font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary"
-            >
-              {t('profile:tabs.insurance', 'Insurance')}
-            </TabsTrigger>
-          ) : null}
-        </TabsList>
+          </NavLink>
+          <NavLink
+            to={insuranceNavLink}
+            className={({ isActive }) => `${baseTriggerClasses} ${isActive ? activeClasses : ''}`}
+          >
+            {t('profile:tabs.insurance', 'Insurance')}
+          </NavLink>
+        </nav>
 
         <Button
           onClick={onSettingsClick}

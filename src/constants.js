@@ -46,6 +46,7 @@ export const API_ENDPOINTS = {
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
     GET_CONTEXTS: (agentId) => `/api/v1/agents/${agentId}/contexts`, // GET attached context files
+    GET_FILE_CONTENT: (fileId) => `/api/v1/files/${fileId}/content`, // GET file content by ID
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
@@ -96,6 +97,17 @@ export const API_ENDPOINTS = {
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ADMIN_BATCHES: '/api/v1/gmi/admin/enrollments/batches',
+    ADMIN_BATCH_SUMMARY: (batchName, batchMonth) =>
+      `/api/v1/gmi/admin/enrollments/batch-summary?batch_name=${encodeURIComponent(batchName)}&batch_month=${encodeURIComponent(batchMonth)}`,
+    ADMIN_BATCH_REPORT: (batchName, batchMonth, status) => {
+      const params = new URLSearchParams();
+      params.set('batch_name', batchName);
+      params.set('batch_month', batchMonth);
+      if (status) params.set('status', status);
+      return `/api/v1/gmi/admin/reports/coverage?${params.toString()}`;
+    },
+    AGENT_CONFIG: '/api/v1/gmi/agent-config',
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
@@ -471,10 +483,14 @@ export const ALLOWED_FILE_TYPES = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
+export const ALLOWED_FILE_EXTENSIONS =
+  '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp';
 
 /**
  * Document file types enumeration
@@ -554,6 +570,7 @@ export const VITAL_EVENTS_GROUPS = {
   AGENT_ANSWER: 'AGENT_ANSWER',
   FLOW_GENERATION: 'FLOW_GENERATION',
   FLOW_PROGRESS: 'FLOW_PROGRESS',
+  PULSE_TIMELINE: 'PULSE_TIMELINE',
 };
 
 export const EVENT_CONFIG = {
