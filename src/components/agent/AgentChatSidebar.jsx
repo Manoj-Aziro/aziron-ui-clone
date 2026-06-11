@@ -62,6 +62,7 @@ import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
   buildGeneratedImagePreview,
+  buildImagePreview,
   calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
@@ -1628,6 +1629,28 @@ export function AgentChatSidebar({
     setLeftSidebarOpen(false);
   };
 
+  const handleImagePreview = async ({ src, alt, mimeType, blob } = {}) => {
+    const result = await buildImagePreview({
+      src,
+      alt,
+      mimeType,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
   const isPreviewEnabled = Boolean(
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
   );
@@ -1838,6 +1861,7 @@ export function AgentChatSidebar({
                                 onDocumentPreview={handleDocumentPreview}
                                 onFileAttachmentClick={handleFileAttachmentClick}
                                 onGeneratedImageClick={handleGeneratedImageClick}
+                                onImagePreview={handleImagePreview}
                                 vaultKeys={allVaults.map((v) => v.key)}
                                 onEdit={handleEditMessage}
                                 onRetry={handleRetryMessage}

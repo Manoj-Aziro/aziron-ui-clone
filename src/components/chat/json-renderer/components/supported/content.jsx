@@ -1,5 +1,6 @@
 import { extractJsonRendererStyle } from '../../utils/getProps';
 import { propsOf, str } from './helpers';
+import { ChatImage } from '../../../generated-image/ChatImage';
 
 export function TextRenderer({ element }) {
   const props = propsOf(element);
@@ -79,12 +80,14 @@ export function LinkRenderer({ element }) {
 export function ImageRenderer({ element }) {
   const props = propsOf(element);
   const src = str(props.src || props.url);
+  const mimeType = str(props.mimeType || props.mime_type || props.contentType) || undefined;
   const style = extractJsonRendererStyle(element);
   if (!src) return null;
   return (
-    <img
+    <ChatImage
       src={src}
       alt={str(props.alt || 'image')}
+      mimeType={mimeType}
       className="max-h-64 w-full rounded-md object-contain"
       style={style}
     />
