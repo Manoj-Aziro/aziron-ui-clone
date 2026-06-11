@@ -111,6 +111,21 @@ function formatMonthYear(value) {
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
+export function buildPremiumTrendFromBatchSummary(response) {
+  const data = response?.data || response || {};
+  const batchMonth = data.batch_month;
+  const batchName = data.batch_name;
+  const totalPremium = data.total_premium || 0;
+
+  if (!batchMonth || !batchName) return [];
+
+  const month = new Date(batchMonth).toLocaleDateString('en-US', { month: 'short' });
+  const batchNum = batchName.replace('batch_', 'B');
+  const label = `${month} ${batchNum}`;
+
+  return [{ label, cost: Math.round(totalPremium / 1000) }];
+}
+
 export function buildReportScope(
   reportId,
   {

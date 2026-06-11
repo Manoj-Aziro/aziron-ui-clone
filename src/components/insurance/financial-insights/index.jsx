@@ -9,10 +9,11 @@ import {
   getFilteredEmployees,
   buildDependentCostDistribution,
   buildLocationCostFromEmployees,
+  buildPremiumTrendFromBatchSummary,
 } from './utils';
 import { fetchEmployees, fetchEmployeeDependents } from '../overview/api-employees';
 import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
-import { fetchBatchTrend, fetchLocationCost } from './api-financials';
+import { fetchLocationCost } from './api-financials';
 import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 
 export default function FinancialTab({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
@@ -57,11 +58,6 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     queryKey: ['employee-dependents'],
     queryFn: fetchEmployeeDependents,
     enabled: filterMode === 'range',
-  });
-
-  const { data: batchTrend, isLoading: isLoadingTrend } = useQuery({
-    queryKey: ['batch-trend'],
-    queryFn: fetchBatchTrend,
   });
 
   const { data: locationCostData } = useQuery({
@@ -110,6 +106,15 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
   );
 
   const locationRows = locationData.length > 0 ? locationData : (locationCostData ?? []);
+
+  // ── Premium trend data ──
+  // Build from the batch-summary API response (month-wise batch data)
+  const trendData = useMemo(() => {
+    if (filterMode === 'batch' && batchSummaryRaw) {
+      return buildPremiumTrendFromBatchSummary(batchSummaryRaw);
+    }
+    return [];
+  }, [filterMode, batchSummaryRaw]);
 
   // ── Financial stats ──
   // In batch mode derive directly from the batch-summary API numbers so they
@@ -185,7 +190,10 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
           totalEmployees={totalEmployees}
         />
 
-        <PremiumTrendChart data={batchTrend ?? []} isLoading={isLoadingTrend} />
+        <PremiumTrendChart
+          data={trendData}
+          isLoading={filterMode === 'batch' ? isBatchSummaryLoading : false}
+        />
 
         <DependentCostTable
           rows={dependentCostDist.rows}
@@ -199,7 +207,7 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
         />
       </div>
 
-      <ReportDownloadsPanel
+      {/* <ReportDownloadsPanel
         layout="horizontal"
         filterMode={filterMode}
         activeBatch={activeBatch}
@@ -209,7 +217,7 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
         employees={employees ?? []}
         batchConfigs={batchConfigs ?? []}
         employeeDependents={employeeDependents ?? {}}
-      />
+      /> */}
     </div>
   );
 }

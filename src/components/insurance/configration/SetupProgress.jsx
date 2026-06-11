@@ -129,6 +129,7 @@ function computeSetupStatus({ insurer, defaultCoverage, slabs, docs }) {
   };
 }
 
+//TODO: the completed mark is supposed to come from api
 export default function SetupProgress() {
   const [insurerData, setInsurerData] = useState(DEFAULT_INSURER);
   const [defaultCoverage, setDefaultCoverage] = useState(DEFAULT_FALLBACK_COVERAGE);
@@ -147,10 +148,10 @@ export default function SetupProgress() {
     { key: 'defaultCoverage', label: 'Default coverage' },
     { key: 'premium', label: 'Premium by age' },
     { key: 'windows', label: 'Enrollment windows' },
-    {
-      key: 'documents',
-      label: status.documents ? 'All documents verified' : 'Review documents',
-    },
+    // {
+    //   key: 'documents',
+    //   label: status.documents ? 'All documents verified' : 'Review documents',
+    // },
   ];
   const done = items.filter((i) => status[i.key]).length;
 
