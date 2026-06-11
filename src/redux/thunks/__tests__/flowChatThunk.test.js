@@ -197,7 +197,8 @@ describe('flowChatThunk', () => {
     })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f6: {} } } }), undefined);
 
     expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(action.payload.response.content).toBe('✅ Flow execution completed');
+    expect(action.payload.response.content).toBe('Flow execution completed');
+    expect(action.payload.response.metadata).toMatchObject({ flowStatus: 'completed' });
     const progressActions = dispatch.mock.calls
       .map(([dispatched]) => dispatched)
       .filter((dispatched) => dispatched.type === 'flowChat/upsertFlowProgressEvent');

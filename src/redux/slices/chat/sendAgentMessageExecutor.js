@@ -1,6 +1,12 @@
 import { authFetch, getValidAccessToken } from '@/lib/apiClient';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import {
+  buildFlowCompletionResponse,
+  extractFlowEventState,
+  FLOW_COMPLETION_MESSAGES,
+} from '@/utils/flow-completion';
+import { resolveFlowEventType } from '@/utils/flow-util';
 
 import {
   buildDocumentPreviewPayload,
@@ -209,13 +215,9 @@ const shouldShowFlowNotification = (parsed) => {
   );
 };
 
-const buildFlowExecutionResult = ({ agentId, content, data, conversationId }) => ({
+const buildFlowExecutionResult = ({ agentId, response, conversationId }) => ({
   agentId,
-  response: {
-    content,
-    model: 'flow',
-    ...(data && { data }),
-  },
+  response,
   conversationId,
 });
 
@@ -236,7 +238,19 @@ const handleParsedFlowStreamEvent = ({
   conversationId,
   notifyFlowNotification,
   parsed,
+  flowStateRef,
 }) => {
+  const flowEventType = resolveFlowEventType(parsed);
+  const flowEventState = extractFlowEventState(parsed, flowEventType);
+  if (flowStateRef) {
+    if (flowEventState.flowStatus) {
+      flowStateRef.flowStatus = flowEventState.flowStatus;
+    }
+    if (flowEventState.errorMessage) {
+      flowStateRef.errorMessage = flowEventState.errorMessage;
+    }
+  }
+
   if (parsed.event?.type === 'resume_json_preview') {
     notifyFlowNotification?.({ agentId, notification: parsed });
     return null;
@@ -247,11 +261,28 @@ const handleParsedFlowStreamEvent = ({
     }
     return null;
   }
+  if (
+    flowEventType === 'flow_failed' ||
+    flowEventType === 'flow_error' ||
+    parsed.status?.flow_status === 'failed'
+  ) {
+    return buildFlowExecutionResult({
+      agentId,
+      response: buildFlowCompletionResponse({
+        flowStatus: 'failed',
+        errorMessage: flowStateRef?.errorMessage,
+        data: parsed,
+      }),
+      conversationId,
+    });
+  }
   if (parsed.type === 'complete' || parsed.status === 'completed') {
     return buildFlowExecutionResult({
       agentId,
-      content: '✅ Flow execution completed',
-      data: parsed,
+      response: buildFlowCompletionResponse({
+        flowStatus: flowStateRef?.flowStatus || 'completed',
+        data: parsed,
+      }),
       conversationId,
     });
   }
@@ -262,7 +293,7 @@ const handleParsedFlowStreamEvent = ({
   return null;
 };
 
-const processFlowStreamLine = ({ agentId, conversationId, line, notifyFlowNotification }) => {
+const processFlowStreamLine = ({ agentId, conversationId, line, notifyFlowNotification, flowStateRef }) => {
   const parsedLine = parseFlowStreamLine(line);
   if (parsedLine.skip || parsedLine.stopChunk) {
     return parsedLine;
@@ -275,6 +306,7 @@ const processFlowStreamLine = ({ agentId, conversationId, line, notifyFlowNotifi
       conversationId,
       notifyFlowNotification,
       parsed,
+      flowStateRef,
     });
     return { hasReceivedData: true, result };
   } catch (parseError) {
@@ -532,6 +564,8 @@ export async function executeSendAgentMessage(
     let buffer = '';
 
     const processStream = async () => {
+      const flowStateRef = { flowStatus: null, errorMessage: null };
+
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -552,6 +586,7 @@ export async function executeSendAgentMessage(
               conversationId: existingConversationId,
               line,
               notifyFlowNotification,
+              flowStateRef,
             });
             hasReceivedData = hasReceivedData || Boolean(lineReceivedData);
             if (result) {
@@ -565,9 +600,11 @@ export async function executeSendAgentMessage(
 
         return buildFlowExecutionResult({
           agentId,
-          content: hasReceivedData
-            ? '✅ Flow execution completed'
-            : '⚠️ Flow execution completed without notifications',
+          response: buildFlowCompletionResponse({
+            flowStatus: flowStateRef.flowStatus,
+            hasReceivedData,
+            errorMessage: flowStateRef.errorMessage,
+          }),
           conversationId: existingConversationId,
         });
       } catch (error) {
@@ -577,7 +614,11 @@ export async function executeSendAgentMessage(
         }
         return buildFlowExecutionResult({
           agentId,
-          content: '⚠️ Flow execution completed with errors',
+          response: {
+            ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+            content: FLOW_COMPLETION_MESSAGES.withErrors,
+            metadata: { flowStatus: 'error' },
+          },
           conversationId: existingConversationId,
         });
       }

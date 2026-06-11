@@ -358,6 +358,41 @@ describe('ChatStatusAccordion', () => {
     expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'breathe');
   });
 
+  it('opens failed flow steps with input and output payload sections', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'flow-step-failed',
+            title: 'Failed: Upload Files (Code Block)',
+            content: '```json\n{\n  "error": "SyntaxError"\n}\n```',
+            status: 'failed',
+            nodeType: 'code_block',
+            nodeInput: {
+              node_config: {
+                code: 'print("hello")',
+                language: 'python',
+              },
+            },
+            nodeOutput: { error: 'SyntaxError' },
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={false}
+        progress={{ percentage: 81.25 }}
+        flowStatus="failed"
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByText('Failed: Upload Files (Code Block)')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-status-flow-step-content-0')).toBeInTheDocument();
+    expect(screen.getByTestId('flow-execution-payload-sections')).toBeInTheDocument();
+    expect(screen.getByText('node config code')).toBeInTheDocument();
+    expect(screen.getByText('Node Input')).toBeInTheDocument();
+    expect(screen.getByText('Node Output')).toBeInTheDocument();
+  });
+
   it('keeps notification rows open and closes other flow details after completion', () => {
     render(
       <ChatStatusAccordion
