@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
@@ -262,7 +262,7 @@ function App() {
       onError={handleGlobalAppError}
       fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
     >
-      <BrowserRouter
+      <HashRouter
         future={{
           v7_startTransition: true,
           v7_relativeSplatPath: true,
@@ -416,7 +416,7 @@ function App() {
             </Route>
           </Routes>
         </Suspense>
-      </BrowserRouter>
+      </HashRouter>
       <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>

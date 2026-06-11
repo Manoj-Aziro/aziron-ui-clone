@@ -18,7 +18,7 @@ const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
-
+const isElectron = process.env.BUILD_TARGET === 'electron';
 const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
 
 const getManualChunkName = (id) => {
@@ -64,6 +64,7 @@ export default defineConfig(({ mode }) => {
   const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
 
   return {
+    base: './',
     plugins: [
       react(),
       VitePWA({
@@ -117,7 +118,7 @@ export default defineConfig(({ mode }) => {
         },
 
         devOptions: {
-          enabled: true,
+          enabled: false,
           navigateFallback: 'index.html',
           suppressWarnings: true,
           type: 'module',
