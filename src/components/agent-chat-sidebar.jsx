@@ -185,7 +185,8 @@ export function AgentChatSidebar({
     isExpanded ? 'lg:px-8' : undefined
   );
   const footerInnerClasses = cn(
-    'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
+    // Responsive fix: allow wrapping and proper layout on small screens
+    'relative flex flex-wrap items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const previewSectionClasses = cn(
@@ -314,8 +315,9 @@ export function AgentChatSidebar({
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
                 className={cn(
-                  'min-h-0 pr-12 border border-gray-500 overflow-auto resize-none',
-                  footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
+                  // Responsive fix: min-w-0 and flex-1 for proper resizing on mobile, remove hardcoded border
+                  'min-h-0 min-w-0 flex-1 pr-12 overflow-auto resize-none',
+                  footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full' : 'h-auto'
                 )}
                 rows={3}
               />
