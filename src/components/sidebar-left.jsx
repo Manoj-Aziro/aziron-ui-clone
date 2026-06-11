@@ -128,6 +128,7 @@ const DEFAULT_DATA = {
           items: [
             { title: 'Overview', url: '/pulse' },
             { title: 'Tickets', url: '/pulse/tickets' },
+            { title: 'Flows', url: '/pulse/flows' },
           ],
         },
         {

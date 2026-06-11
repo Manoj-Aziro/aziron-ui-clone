@@ -7,6 +7,7 @@ import {
   History,
   Play,
   Plus,
+  StopCircle,
   RefreshCcw,
   Search,
   Settings,
@@ -361,6 +362,7 @@ export default function PulseDashboard() {
   const [drilldownRows, setDrilldownRows] = useState([]);
   const [drilldownLoading, setDrilldownLoading] = useState(false);
   const [syncingInbox, setSyncingInbox] = useState(false);
+  const [stoppingAll, setStoppingAll] = useState(false);
   const loadingRef = useRef(false);
 
   const load = async () => {
@@ -448,6 +450,20 @@ export default function PulseDashboard() {
       toast.success(`Inbox synced — ${parts.join(', ')}.`, { id: toastId });
     }
     await load();
+  };
+
+  const stopAllSessions = async () => {
+    if (stoppingAll) return;
+    setStoppingAll(true);
+    try {
+      const res = await pulseApi.cancelAllSessions();
+      toast.success(`Stopped ${res?.stopped ?? 0} session${res?.stopped === 1 ? '' : 's'}.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message || 'Failed to stop sessions.');
+    } finally {
+      setStoppingAll(false);
+    }
   };
 
   useEffect(() => {
@@ -732,6 +748,19 @@ export default function PulseDashboard() {
               <LiveDot size="h-1.5 w-1.5" />
               live
             </span>
+            {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={stopAllSessions}
+                disabled={stoppingAll}
+                title="Stop all running and queued sessions"
+              >
+                <StopCircle className="h-3.5 w-3.5" />
+                {stoppingAll ? 'Stopping…' : 'Stop all'}
+              </Button>
+            )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto divide-y">
             {sessions.length === 0 ? (
