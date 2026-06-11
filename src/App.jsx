@@ -49,16 +49,9 @@ const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDeta
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
 const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail'));
 const PulseAgentPage = lazy(() => import('@/pages/Pulse/agent/PulseAgent'));
-const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
-const PulseFlowDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowDetail'));
-const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
-const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
-
-// Canvas Studio (agentic builder) replaces the polling CanvasBuilder behind a flag.
-const CANVAS_STUDIO_ENABLED = import.meta.env.VITE_CANVAS_STUDIO === '1';
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -327,20 +320,11 @@ function App() {
                 <Route path="pulse/tickets" element={<PulseTicketsPage />} />
                 <Route path="pulse/tickets/:ticketId" element={<PulseTicketDetailPage />} />
                 <Route path="pulse/agent/:sessionId" element={<PulseAgentPage />} />
-                <Route path="pulse/flows" element={<PulseFlowsPage />} />
-                <Route path="pulse/flows/:flowId" element={<PulseFlowDetailPage />} />
-                <Route
-                  path="pulse/flows/:flowId/runs/:runId"
-                  element={<PulseFlowRunDetailPage />}
-                />
                 <Route path="pulse/sessions/:sessionId" element={<PulseSessionDetailPage />} />
                 <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
                 <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="canvas" element={<CanvasProjectsPage />} />
-                <Route
-                  path="canvas/:projectId"
-                  element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
-                />
+                <Route path="canvas/:projectId" element={<CanvasBuilderPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile/*" element={<ProfilePage />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
