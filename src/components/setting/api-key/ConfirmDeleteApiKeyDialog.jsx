@@ -69,7 +69,6 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
                 onClose?.();
               } catch (err) {
                 console.error('Failed to delete provider key:', err);
-                const msg = err?.message || 'Failed to delete API key';
                 toast.error('Failed to delete API key');
               } finally {
                 setIsDeleting(false);

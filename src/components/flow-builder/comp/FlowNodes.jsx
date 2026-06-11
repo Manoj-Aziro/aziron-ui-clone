@@ -1,6 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { BaseEdge, Handle, Position, getBezierPath, useUpdateNodeInternals, useReactFlow } from '@xyflow/react';
+import {
+  BaseEdge,
+  Handle,
+  Position,
+  getBezierPath,
+  useUpdateNodeInternals,
+  useReactFlow,
+} from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -175,7 +182,10 @@ export function BaseNode({ id, data, selected }) {
       ) : null}
       <div className="flow-node__body">
         <div
-          className="flow-node__icon"
+          className={cn(
+            'flow-node__icon',
+            statusLabel === 'Executing' && 'flow-node__icon--executing'
+          )}
           style={
             iconAccentColor
               ? {
@@ -420,7 +430,7 @@ export function AddableEdge({
   const customStyle = {
     ...style,
     stroke: strokeColor,
-    strokeWidth: strokeWidth,
+    strokeWidth,
   };
   if (edgeStatus === 'executing') {
     customStyle.strokeDasharray = '1 8';

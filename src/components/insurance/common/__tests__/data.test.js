@@ -286,13 +286,16 @@ describe('REPORT_DEFS', () => {
     expect(Object.keys(REPORT_DEFS)).toEqual(['batch', 'consolidated']);
   });
 
-  it.each(['batch', 'consolidated'])('%s report has title, description, icon and includes', (key) => {
-    const report = REPORT_DEFS[key];
-    expect(report).toHaveProperty('title');
-    expect(report).toHaveProperty('description');
-    expect(report).toHaveProperty('icon');
-    expect(report).toHaveProperty('includes');
-  });
+  it.each(['batch', 'consolidated'])(
+    '%s report has title, description, icon and includes',
+    (key) => {
+      const report = REPORT_DEFS[key];
+      expect(report).toHaveProperty('title');
+      expect(report).toHaveProperty('description');
+      expect(report).toHaveProperty('icon');
+      expect(report).toHaveProperty('includes');
+    }
+  );
 
   it('batch report title is "Batch report"', () => {
     expect(REPORT_DEFS.batch.title).toBe('Batch report');

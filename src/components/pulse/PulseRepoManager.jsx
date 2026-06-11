@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/input';
 import { fetchAppConnections, fetchGitHubRepositories } from '@/lib/appConnections';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
 const visibleIndexMetadata = (metadata = {}) => {
@@ -57,6 +58,7 @@ export default function PulseRepoManager({ onChanged }) {
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [syncingRepo, setSyncingRepo] = useState('');
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('linked');
   const autoIndexSourcesRef = useRef(new Map());
 
   const appendIndexLog = (connectionId, event) => {
@@ -106,7 +108,11 @@ export default function PulseRepoManager({ onChanged }) {
         return;
       }
       try {
-        setGithubRepos(await fetchGitHubRepositories());
+        // Load repos from ALL active GitHub connections (backend requires connection_id)
+        const results = await Promise.all(
+          githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
+        );
+        setGithubRepos(results.flat());
       } catch (error) {
         setGithubRepos([]);
         setGithubError(error.message || 'Failed to load repositories from GitHub');
@@ -143,7 +149,6 @@ export default function PulseRepoManager({ onChanged }) {
       const source = new window.EventSource(streamURL);
       autoIndexSourcesRef.current.set(connectionId, source);
 
-      let timeoutId;
       let closed = false;
       const closeStream = () => {
         if (closed) return;
@@ -154,7 +159,7 @@ export default function PulseRepoManager({ onChanged }) {
         window.setTimeout(load, 700);
       };
 
-      timeoutId = window.setTimeout(() => {
+      const timeoutId = window.setTimeout(() => {
         appendIndexLog(connectionId, {
           id: `auto-timeout-${Date.now()}`,
           step: 'stream',
@@ -361,164 +366,179 @@ export default function PulseRepoManager({ onChanged }) {
     .slice(0, 50);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Connect GitHub repositories for PR review and fix sessions.
-        </p>
-        <Button variant="outline" onClick={load} disabled={loading}>
-          <RefreshCcw className="h-4 w-4" />
+        <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+          <Github className="h-4 w-4 shrink-0" />
+          {githubAccounts.length === 0 ? (
+            <span>{loading ? 'Loading GitHub account…' : 'No GitHub account connected.'}</span>
+          ) : (
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span>Connected as</span>
+              {githubAccounts.map((account) => (
+                <span
+                  key={account.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground"
+                  title={account.metadata?.login || account.provider_user_id || 'GitHub'}
+                >
+                  {account.status === 'active' ? (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  ) : null}
+                  {account.account_email}
+                </span>
+              ))}
+            </span>
+          )}
+        </div>
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+          <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           Refresh
         </Button>
       </div>
 
-      <section className="rounded-lg border bg-background">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Github className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Connected GitHub Accounts</h2>
-          </div>
-        </div>
-        {githubAccounts.length === 0 ? (
-          <div className="p-5">
-            <div className="text-sm text-muted-foreground">
-              {loading ? 'Loading GitHub accounts...' : 'No active GitHub account is connected.'}
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
-            {githubAccounts.map((account) => (
-              <div key={account.id} className="rounded-md border p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{account.account_email}</div>
-                    <div className="mt-1 truncate text-xs text-muted-foreground">
-                      {account.metadata?.login || account.provider_user_id || 'GitHub'}
-                    </div>
-                  </div>
-                  <Badge variant={account.status === 'active' ? 'secondary' : 'outline'}>
-                    {account.status}
-                  </Badge>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       {pulseError ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {pulseError}
         </div>
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(420px,0.8fr)]">
-        <section className="rounded-lg border bg-background">
-          <div className="border-b p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-muted-foreground" />
-                <h2 className="text-base font-semibold">GitHub Repositories</h2>
-              </div>
-              <Badge variant="outline">{githubRepos.length} available</Badge>
-            </div>
-            <div className="relative mt-3">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                value={repoQuery}
-                onChange={(event) => setRepoQuery(event.target.value)}
-                placeholder="Search repositories"
-                disabled={githubAccounts.length === 0}
-              />
-            </div>
-          </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="linked">
+            Linked
+            <Badge variant="secondary" className="ml-1.5">
+              {connections.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="add">
+            Add repos
+            <Badge variant="secondary" className="ml-1.5">
+              {githubRepos.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="signals">
+            Signals
+            {suggestions.length ? (
+              <Badge variant="secondary" className="ml-1.5">
+                {suggestions.length}
+              </Badge>
+            ) : null}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-          {githubError ? (
-            <div className="p-4">
-              <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                Unable to load repositories from the connected GitHub account. {githubError}
-              </div>
-            </div>
-          ) : (
-            <div className="max-h-[560px] divide-y overflow-auto">
-              {filteredGithubRepos.length === 0 ? (
-                <div className="p-6 text-sm text-muted-foreground">
-                  {loading
-                    ? 'Loading GitHub repositories...'
-                    : githubAccounts.length === 0
-                      ? 'Connect a GitHub account to browse repositories.'
-                      : 'No GitHub repositories found.'}
+      {/* Add repos tab — browse & link GitHub repositories */}
+      {tab === 'add' ? (
+        <div>
+          <section className="rounded-lg border bg-background">
+            <div className="border-b p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="h-4 w-4 text-muted-foreground" />
+                  <h2 className="text-base font-semibold">GitHub Repositories</h2>
                 </div>
-              ) : (
-                filteredGithubRepos.map((repo) => {
-                  const repoKey = repo.full_name?.toLowerCase();
-                  const connected = connectedRepoNames.has(repoKey);
-                  const connection = connectionByRepo.get(repoKey);
-                  const importing = importingRepo === repo.full_name;
-                  const unlinking = connection && unlinkingRepo === connection.id;
-                  return (
-                    <div key={`${repo.app_connection_id}-${repo.full_name}`} className="p-4">
-                      <div className="flex items-start gap-3">
-                        <GitBranch className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <div className="truncate text-sm font-medium">{repo.full_name}</div>
-                            {repo.html_url ? (
-                              <a
-                                href={repo.html_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="shrink-0 text-muted-foreground hover:text-foreground"
-                              >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                              </a>
-                            ) : null}
-                          </div>
-                          <div className="mt-1 text-xs text-muted-foreground">
-                            {repo.default_branch || 'main'} · {repo.private ? 'private' : 'public'}
-                            {repo.language ? ` · ${repo.language}` : ''} · {repo.account_email}
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant={connected ? 'outline' : 'default'}
-                          disabled={importing || unlinking || (connected && !connection)}
-                          className={
-                            connected ? 'text-destructive hover:text-destructive' : undefined
-                          }
-                          onClick={() =>
-                            connected && connection
-                              ? setUnlinkTarget(connection)
-                              : importRepository(repo)
-                          }
-                        >
-                          {importing || unlinking ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : connected ? (
-                            <Unlink2 className="h-4 w-4" />
-                          ) : (
-                            <Plus className="h-4 w-4" />
-                          )}
-                          {connected ? 'Unlink' : 'Add'}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                <Badge variant="outline">{githubRepos.length} available</Badge>
+              </div>
+              <div className="relative mt-3">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  value={repoQuery}
+                  onChange={(event) => setRepoQuery(event.target.value)}
+                  placeholder="Search repositories"
+                  disabled={githubAccounts.length === 0}
+                />
+              </div>
             </div>
-          )}
-        </section>
 
-        <section className="rounded-lg border bg-background">
-          <div className="border-b px-4 py-3">
-            <h2 className="text-base font-semibold">Pulse Repositories</h2>
-          </div>
-          <div className="divide-y">
+            {githubError ? (
+              <div className="p-4">
+                <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                  Unable to load repositories from the connected GitHub account. {githubError}
+                </div>
+              </div>
+            ) : (
+              <div className="max-h-[560px] divide-y overflow-auto">
+                {filteredGithubRepos.length === 0 ? (
+                  <div className="p-6 text-sm text-muted-foreground">
+                    {loading
+                      ? 'Loading GitHub repositories...'
+                      : githubAccounts.length === 0
+                        ? 'Connect a GitHub account to browse repositories.'
+                        : 'No GitHub repositories found.'}
+                  </div>
+                ) : (
+                  filteredGithubRepos.map((repo) => {
+                    const repoKey = repo.full_name?.toLowerCase();
+                    const connected = connectedRepoNames.has(repoKey);
+                    const connection = connectionByRepo.get(repoKey);
+                    const importing = importingRepo === repo.full_name;
+                    const unlinking = connection && unlinkingRepo === connection.id;
+                    return (
+                      <div key={`${repo.app_connection_id}-${repo.full_name}`} className="p-4">
+                        <div className="flex items-start gap-3">
+                          <GitBranch className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <div className="truncate text-sm font-medium">{repo.full_name}</div>
+                              {repo.html_url ? (
+                                <a
+                                  href={repo.html_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              ) : null}
+                            </div>
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {repo.default_branch || 'main'} ·{' '}
+                              {repo.private ? 'private' : 'public'}
+                              {repo.language ? ` · ${repo.language}` : ''} · {repo.account_email}
+                            </div>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={connected ? 'outline' : 'default'}
+                            disabled={importing || unlinking || (connected && !connection)}
+                            className={
+                              connected ? 'text-destructive hover:text-destructive' : undefined
+                            }
+                            onClick={() =>
+                              connected && connection
+                                ? setUnlinkTarget(connection)
+                                : importRepository(repo)
+                            }
+                          >
+                            {importing || unlinking ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : connected ? (
+                              <Unlink2 className="h-4 w-4" />
+                            ) : (
+                              <Plus className="h-4 w-4" />
+                            )}
+                            {connected ? 'Unlink' : 'Add'}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      {/* Linked tab — repositories connected to Pulse */}
+      {tab === 'linked' ? (
+        <section className="overflow-hidden rounded-lg border bg-background">
+          <div className="max-h-[62vh] divide-y overflow-auto">
             {connections.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No repositories selected for Pulse.
+              <div className="p-10 text-center text-sm text-muted-foreground">
+                No repositories linked yet — open{' '}
+                <span className="font-medium text-foreground">Add repos</span> to connect one.
               </div>
             ) : (
               connections.map((connection) => {
@@ -530,74 +550,117 @@ export default function PulseRepoManager({ onChanged }) {
                     <div className="flex flex-col gap-3 md:flex-row md:items-center">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <GitBranch className="h-4 w-4 text-muted-foreground" />
-                          <div className="truncate text-sm font-medium">
+                          <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate text-sm font-medium">
                             {connection.repo_full_name}
-                          </div>
+                          </span>
+                          <a
+                            href={`https://github.com/${connection.repo_full_name}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="shrink-0 text-muted-foreground hover:text-foreground"
+                            title="Open on GitHub"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
                         </div>
                         {(() => {
                           const intel = intelligenceByRepo.get(
                             connection.repo_full_name?.toLowerCase()
                           );
+                          const status = indexing ? 'indexing' : intel?.status || 'pending';
+                          const dot =
+                            status === 'ready'
+                              ? 'bg-emerald-500'
+                              : status === 'indexing'
+                                ? 'bg-blue-500 animate-pulse'
+                                : status === 'failed'
+                                  ? 'bg-red-500'
+                                  : 'bg-muted-foreground/40';
+                          const stats = [
+                            ['files', intel?.file_count || 0],
+                            ['symbols', intel?.symbol_count || 0],
+                            ['links', intel?.link_count || 0],
+                            ['pkgs', intel?.package_dependency_count || 0],
+                          ];
                           return (
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              index {intel?.status || 'pending'} · files {intel?.file_count || 0} ·
-                              symbols {intel?.symbol_count || 0} · links {intel?.link_count || 0} ·
-                              suggestions {intel?.suggestion_count || 0} · packages{' '}
-                              {intel?.package_dependency_count || 0}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                                <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                                {status}
+                              </span>
+                              {stats.map(([label, value]) => (
+                                <span key={label}>
+                                  <span className="font-medium text-foreground">{value}</span>{' '}
+                                  {label}
+                                </span>
+                              ))}
+                              <span className="text-muted-foreground/40">·</span>
+                              <span>{connection.default_branch}</span>
+                              <span
+                                className={
+                                  connection.review_enabled
+                                    ? 'rounded px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400'
+                                    : 'rounded bg-muted px-1.5 py-0.5'
+                                }
+                              >
+                                review {connection.review_enabled ? 'on' : 'off'}
+                              </span>
+                              <span
+                                className={
+                                  connection.fix_enabled
+                                    ? 'rounded px-1.5 py-0.5 text-emerald-600 dark:text-emerald-400'
+                                    : 'rounded bg-muted px-1.5 py-0.5'
+                                }
+                              >
+                                fix {connection.fix_enabled ? 'on' : 'off'}
+                              </span>
                             </div>
                           );
                         })()}
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {connection.default_branch} ·{' '}
-                          {connection.auth_type === 'aziron_app_connection'
-                            ? connection.app_connection_account || 'GitHub connection'
-                            : connection.token_preview}{' '}
-                          · review {connection.review_enabled ? 'on' : 'off'} · fix{' '}
-                          {connection.fix_enabled ? 'on' : 'off'}
-                        </div>
                       </div>
-                      <div className="flex shrink-0 gap-2">
+                      <div className="flex shrink-0 items-center gap-1">
                         <Button
-                          variant="outline"
-                          size="sm"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
                           disabled={syncingRepo === connection.id}
                           onClick={() => syncRepo(connection)}
-                          title="Pull this repo's open PRs & issues into the inbox"
+                          title="Sync — pull this repo's open PRs & issues into the inbox"
                         >
                           {syncingRepo === connection.id ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : (
                             <DownloadCloud className="h-4 w-4" />
                           )}
-                          Sync
                         </Button>
                         <Button
-                          variant="outline"
-                          size="sm"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
                           disabled={indexing}
                           onClick={() => triggerIndex(connection)}
+                          title="Index — rebuild the native code index"
                         >
                           {indexing ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : (
                             <RefreshCcw className="h-4 w-4" />
                           )}
-                          {indexing ? 'Indexing' : 'Index'}
                         </Button>
                         <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
                           disabled={unlinkingRepo === connection.id || indexing}
                           onClick={() => setUnlinkTarget(connection)}
+                          title="Unlink from Pulse"
                         >
                           {unlinkingRepo === connection.id ? (
                             <Loader2 className="h-4 w-4 animate-spin" />
                           ) : (
                             <Unlink2 className="h-4 w-4" />
                           )}
-                          Unlink
                         </Button>
                       </div>
                     </div>
@@ -670,93 +733,98 @@ export default function PulseRepoManager({ onChanged }) {
             )}
           </div>
         </section>
-      </div>
+      ) : null}
 
-      <section className="rounded-lg border bg-background">
-        <div className="flex items-center gap-2 border-b px-4 py-3">
-          <Link2 className="h-4 w-4 text-muted-foreground" />
-          <div>
-            <h2 className="text-base font-semibold">Suggested Internal Repo Links</h2>
-            <p className="text-xs text-muted-foreground">
-              First-party repositories discovered from manifests and awaiting approval.
-            </p>
-          </div>
-        </div>
-        <div className="divide-y">
-          {suggestions.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">
-              No internal repo-link suggestions pending approval.
-            </div>
-          ) : (
-            suggestions.map((suggestion) => (
-              <div
-                key={suggestion.id}
-                className="flex flex-col gap-3 p-4 md:flex-row md:items-center"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">
-                    {suggestion.source_repo_full_name} -&gt;{' '}
-                    {suggestion.target_repo_full_name || suggestion.discovered_ref}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {suggestion.manifest_path} · confidence {suggestion.confidence}
-                  </div>
-                </div>
-                <Button size="sm" onClick={() => decideSuggestion(suggestion, 'approve')}>
-                  <CheckCircle2 className="h-4 w-4" />
-                  Approve
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => decideSuggestion(suggestion, 'reject')}
-                >
-                  <XCircle className="h-4 w-4" />
-                  Reject
-                </Button>
+      {/* Signals tab — repo-link suggestions + dependency review signals */}
+      {tab === 'signals' ? (
+        <>
+          <section className="rounded-lg border bg-background">
+            <div className="flex items-center gap-2 border-b px-4 py-3">
+              <Link2 className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <h2 className="text-base font-semibold">Suggested Internal Repo Links</h2>
+                <p className="text-xs text-muted-foreground">
+                  First-party repositories discovered from manifests and awaiting approval.
+                </p>
               </div>
-            ))
-          )}
-        </div>
-      </section>
+            </div>
+            <div className="divide-y">
+              {suggestions.length === 0 ? (
+                <div className="p-6 text-sm text-muted-foreground">
+                  No internal repo-link suggestions pending approval.
+                </div>
+              ) : (
+                suggestions.map((suggestion) => (
+                  <div
+                    key={suggestion.id}
+                    className="flex flex-col gap-3 p-4 md:flex-row md:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">
+                        {suggestion.source_repo_full_name} -&gt;{' '}
+                        {suggestion.target_repo_full_name || suggestion.discovered_ref}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {suggestion.manifest_path} · confidence {suggestion.confidence}
+                      </div>
+                    </div>
+                    <Button size="sm" onClick={() => decideSuggestion(suggestion, 'approve')}>
+                      <CheckCircle2 className="h-4 w-4" />
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => decideSuggestion(suggestion, 'reject')}
+                    >
+                      <XCircle className="h-4 w-4" />
+                      Reject
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
 
-      <section className="rounded-lg border bg-background">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
-          <div className="flex items-center gap-2">
-            <Package className="h-4 w-4 text-muted-foreground" />
-            <div>
-              <h2 className="text-base font-semibold">External Dependencies</h2>
-              <p className="text-xs text-muted-foreground">
-                Package metadata used as review signals, not multi-repo approval targets.
-              </p>
-            </div>
-          </div>
-          <Badge variant="secondary">{packageDependencies.length}</Badge>
-        </div>
-        <div className="divide-y">
-          {packageDependencies.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">
-              Index a repository to extract manifest dependencies.
-            </div>
-          ) : (
-            packageDependencies.slice(0, 50).map((dependency) => (
-              <div
-                key={`${dependency.repo_snapshot_id}-${dependency.manifest_path}-${dependency.ecosystem}-${dependency.package_name}-${dependency.scope}`}
-                className="flex flex-col gap-2 p-4 md:flex-row md:items-center"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{dependency.package_name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {dependency.manifest_path} · {dependency.ecosystem} · {dependency.scope}
-                    {dependency.version_spec ? ` · ${dependency.version_spec}` : ''}
-                  </div>
+          <section className="rounded-lg border bg-background">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Package className="h-4 w-4 text-muted-foreground" />
+                <div>
+                  <h2 className="text-base font-semibold">External Dependencies</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Package metadata used as review signals, not multi-repo approval targets.
+                  </p>
                 </div>
-                <Badge variant="outline">risk signal</Badge>
               </div>
-            ))
-          )}
-        </div>
-      </section>
+              <Badge variant="secondary">{packageDependencies.length}</Badge>
+            </div>
+            <div className="max-h-[48vh] divide-y overflow-auto">
+              {packageDependencies.length === 0 ? (
+                <div className="p-6 text-sm text-muted-foreground">
+                  Index a repository to extract manifest dependencies.
+                </div>
+              ) : (
+                packageDependencies.slice(0, 50).map((dependency) => (
+                  <div
+                    key={`${dependency.repo_snapshot_id}-${dependency.manifest_path}-${dependency.ecosystem}-${dependency.package_name}-${dependency.scope}`}
+                    className="flex flex-col gap-2 p-4 md:flex-row md:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{dependency.package_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {dependency.manifest_path} · {dependency.ecosystem} · {dependency.scope}
+                        {dependency.version_spec ? ` · ${dependency.version_spec}` : ''}
+                      </div>
+                    </div>
+                    <Badge variant="outline">risk signal</Badge>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        </>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(unlinkTarget)}

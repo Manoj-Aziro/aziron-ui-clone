@@ -78,7 +78,7 @@ export function useDecoratedGraph({
         data: {
           ...edge.data,
           status: edgeStatus,
-          isExecuting: isExecuting,
+          isExecuting,
           onRequestInsert: handleOpenAddNodeModal
             ? () =>
                 handleOpenAddNodeModal({ id: edge.id, source: edge.source, target: edge.target })

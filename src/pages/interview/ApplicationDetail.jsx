@@ -7,13 +7,7 @@ import interviewApiClient from '@/lib/interviewApiClient';
 import { API_ENDPOINTS } from '@/constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -51,9 +45,19 @@ function ApplicationDetail() {
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState('');
-  const [focusForm, setFocusForm] = useState({ title: '', competency: '', expected_evidence: '', priority: 3 });
+  const [focusForm, setFocusForm] = useState({
+    title: '',
+    competency: '',
+    expected_evidence: '',
+    priority: 3,
+  });
   const [selectedPlanId, setSelectedPlanId] = useState('');
-  const [planDraft, setPlanDraft] = useState({ title: '', questions: '[]', rubric: '{}', claim_coverage: '[]' });
+  const [planDraft, setPlanDraft] = useState({
+    title: '',
+    questions: '[]',
+    rubric: '{}',
+    claim_coverage: '[]',
+  });
 
   const selectedPlan = useMemo(
     () => plans.find((plan) => plan.id === selectedPlanId) || plans[0],
@@ -84,7 +88,9 @@ function ApplicationDetail() {
     }
   }, [id]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   useEffect(() => {
     if (!selectedPlan) return;
@@ -128,7 +134,9 @@ function ApplicationDetail() {
   const generatePlan = async () => {
     setActioning('generate-plan');
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.APPLICATION_GENERATE_PLAN(id));
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.APPLICATION_GENERATE_PLAN(id)
+      );
       toast.success('Interview plan generated');
       await load();
       setSelectedPlanId(res.data?.id || '');
@@ -182,7 +190,7 @@ function ApplicationDetail() {
       title={`${candidate?.name || 'Candidate'} → ${requisition?.title || 'Role'}`}
       subtitle={`Application status: ${formatLabel(application.status || application.stage)}`}
       icon={FileText}
-      actions={(
+      actions={
         <>
           <Button asChild variant="outline">
             <Link to={`/interview/candidates/${application.candidate_id}`}>Candidate</Link>
@@ -194,7 +202,7 @@ function ApplicationDetail() {
             Precheck
           </ActionButton>
         </>
-      )}
+      }
     >
       <InfoGrid
         items={[
@@ -212,7 +220,9 @@ function ApplicationDetail() {
           value={[
             ...(application.precheck_summary?.strengths || []).map((item) => `Strength: ${item}`),
             ...(application.precheck_summary?.gaps || []).map((item) => `Gap: ${item}`),
-            ...(application.precheck_summary?.unclear_claims || []).map((item) => `Unclear: ${item}`),
+            ...(application.precheck_summary?.unclear_claims || []).map(
+              (item) => `Unclear: ${item}`
+            ),
           ].join('\n')}
           empty="Run precheck to generate a preparation summary."
         />
@@ -226,14 +236,18 @@ function ApplicationDetail() {
           </CardHeader>
           <CardContent className="space-y-3">
             {focusAreas.length === 0 ? (
-              <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">No focus areas yet.</div>
+              <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+                No focus areas yet.
+              </div>
             ) : (
               focusAreas.map((focus) => (
                 <div key={focus.id} className="rounded-md border p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="font-medium">{focus.title}</div>
-                      <div className="mt-1 text-sm text-muted-foreground">{focus.expected_evidence || 'No evidence expectation provided.'}</div>
+                      <div className="mt-1 text-sm text-muted-foreground">
+                        {focus.expected_evidence || 'No evidence expectation provided.'}
+                      </div>
                     </div>
                     <Badge variant="outline">P{focus.priority}</Badge>
                   </div>
@@ -248,11 +262,41 @@ function ApplicationDetail() {
             <CardTitle>Add Focus Area</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input placeholder="AWS production depth" value={focusForm.title} onChange={(event) => setFocusForm((form) => ({ ...form, title: event.target.value }))} />
-            <Input placeholder="Competency" value={focusForm.competency} onChange={(event) => setFocusForm((form) => ({ ...form, competency: event.target.value }))} />
-            <Textarea placeholder="Expected evidence" value={focusForm.expected_evidence} onChange={(event) => setFocusForm((form) => ({ ...form, expected_evidence: event.target.value }))} />
-            <Input type="number" min="1" max="5" value={focusForm.priority} onChange={(event) => setFocusForm((form) => ({ ...form, priority: Number(event.target.value) }))} />
-            <ActionButton className="w-full" loading={actioning === 'focus'} icon={Plus} onClick={addFocusArea} disabled={!focusForm.title.trim()}>
+            <Input
+              placeholder="AWS production depth"
+              value={focusForm.title}
+              onChange={(event) => setFocusForm((form) => ({ ...form, title: event.target.value }))}
+            />
+            <Input
+              placeholder="Competency"
+              value={focusForm.competency}
+              onChange={(event) =>
+                setFocusForm((form) => ({ ...form, competency: event.target.value }))
+              }
+            />
+            <Textarea
+              placeholder="Expected evidence"
+              value={focusForm.expected_evidence}
+              onChange={(event) =>
+                setFocusForm((form) => ({ ...form, expected_evidence: event.target.value }))
+              }
+            />
+            <Input
+              type="number"
+              min="1"
+              max="5"
+              value={focusForm.priority}
+              onChange={(event) =>
+                setFocusForm((form) => ({ ...form, priority: Number(event.target.value) }))
+              }
+            />
+            <ActionButton
+              className="w-full"
+              loading={actioning === 'focus'}
+              icon={Plus}
+              onClick={addFocusArea}
+              disabled={!focusForm.title.trim()}
+            >
               Add
             </ActionButton>
           </CardContent>
@@ -264,16 +308,34 @@ function ApplicationDetail() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Plan Builder</CardTitle>
-              <CardDescription>Edit generated questions, rubric, and claim coverage before approval</CardDescription>
+              <CardDescription>
+                Edit generated questions, rubric, and claim coverage before approval
+              </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
-              <ActionButton variant="outline" loading={actioning === 'generate-plan'} icon={Sparkles} onClick={generatePlan}>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'generate-plan'}
+                icon={Sparkles}
+                onClick={generatePlan}
+              >
                 Generate
               </ActionButton>
-              <ActionButton variant="outline" loading={actioning === 'save-plan'} icon={Save} onClick={savePlan} disabled={!selectedPlan}>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'save-plan'}
+                icon={Save}
+                onClick={savePlan}
+                disabled={!selectedPlan}
+              >
                 Save
               </ActionButton>
-              <ActionButton loading={actioning === 'approve-plan'} icon={ThumbsUp} onClick={approvePlan} disabled={!selectedPlan || selectedPlan.status === 'approved'}>
+              <ActionButton
+                loading={actioning === 'approve-plan'}
+                icon={ThumbsUp}
+                onClick={approvePlan}
+                disabled={!selectedPlan || selectedPlan.status === 'approved'}
+              >
                 Approve
               </ActionButton>
             </div>
@@ -287,21 +349,48 @@ function ApplicationDetail() {
               onChange={(event) => setSelectedPlanId(event.target.value)}
             >
               {plans.map((plan) => (
-                <option key={plan.id} value={plan.id}>{plan.title} ({plan.status})</option>
+                <option key={plan.id} value={plan.id}>
+                  {plan.title} ({plan.status})
+                </option>
               ))}
             </select>
           )}
           {!selectedPlan ? (
-            <div className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">Generate a plan to start editing.</div>
+            <div className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+              Generate a plan to start editing.
+            </div>
           ) : (
             <div className="grid gap-4 xl:grid-cols-2">
               <div className="space-y-2">
-                <Input value={planDraft.title} onChange={(event) => setPlanDraft((draft) => ({ ...draft, title: event.target.value }))} />
-                <Textarea className="min-h-[360px] font-mono text-xs" value={planDraft.questions} onChange={(event) => setPlanDraft((draft) => ({ ...draft, questions: event.target.value }))} />
+                <Input
+                  value={planDraft.title}
+                  onChange={(event) =>
+                    setPlanDraft((draft) => ({ ...draft, title: event.target.value }))
+                  }
+                />
+                <Textarea
+                  className="min-h-[360px] font-mono text-xs"
+                  value={planDraft.questions}
+                  onChange={(event) =>
+                    setPlanDraft((draft) => ({ ...draft, questions: event.target.value }))
+                  }
+                />
               </div>
               <div className="space-y-2">
-                <Textarea className="min-h-[172px] font-mono text-xs" value={planDraft.rubric} onChange={(event) => setPlanDraft((draft) => ({ ...draft, rubric: event.target.value }))} />
-                <Textarea className="min-h-[172px] font-mono text-xs" value={planDraft.claim_coverage} onChange={(event) => setPlanDraft((draft) => ({ ...draft, claim_coverage: event.target.value }))} />
+                <Textarea
+                  className="min-h-[172px] font-mono text-xs"
+                  value={planDraft.rubric}
+                  onChange={(event) =>
+                    setPlanDraft((draft) => ({ ...draft, rubric: event.target.value }))
+                  }
+                />
+                <Textarea
+                  className="min-h-[172px] font-mono text-xs"
+                  value={planDraft.claim_coverage}
+                  onChange={(event) =>
+                    setPlanDraft((draft) => ({ ...draft, claim_coverage: event.target.value }))
+                  }
+                />
               </div>
             </div>
           )}

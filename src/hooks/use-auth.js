@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { login, logout, logoutSession } from '@/redux/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { queryClient } from '@/lib/queryUtils';
 
 export const selectAuth = (state) => state.auth;
 export const selectAuthUser = (state) => state.auth.user;
@@ -126,6 +127,7 @@ export function useAuthActions() {
 
     dispatch(logout());
     dispatch(logoutSession(sessionSnapshot));
+    queryClient.clear();
   }, [auth, dispatch]);
 
   return { login: loginUser, logout: logoutUser };

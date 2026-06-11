@@ -60,6 +60,219 @@ export const shouldIgnoreLiveVoiceSpeechStarted = ({
   return false;
 };
 
+const playAudioElement = (audio) =>
+  new Promise((resolve, reject) => {
+    audio.onended = resolve;
+    audio.onerror = () => reject(new Error('Audio playback error'));
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch(reject);
+    }
+  });
+
+const playBufferedTtsAudio = async ({
+  blob,
+  isCancelled,
+  controller,
+  ensurePlaybackAudio,
+  activeAudioRef,
+  activeAudioUrlRef,
+}) => {
+  if (isCancelled() || controller.signal.aborted) {
+    return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const audio = ensurePlaybackAudio();
+  if (!audio) {
+    URL.revokeObjectURL(url);
+    throw new Error('Audio playback is not supported in this browser');
+  }
+
+  activeAudioRef.current = audio;
+  activeAudioUrlRef.current = url;
+  audio.src = url;
+
+  await playAudioElement(audio);
+};
+
+const endOpenMediaSource = (mediaSource) => {
+  try {
+    if (mediaSource.readyState === 'open') {
+      mediaSource.endOfStream();
+    }
+  } catch {
+    /* ignore */
+  }
+};
+
+const cancelStreamReader = async (reader) => {
+  try {
+    await reader?.cancel();
+  } catch {
+    /* ignore */
+  }
+};
+
+const endStreamingTts = ({ state, mediaSource, finish }) => {
+  if (state.sourceBuffer?.updating) {
+    state.sourceBuffer.addEventListener('updateend', () => endOpenMediaSource(mediaSource), {
+      once: true,
+    });
+    return;
+  }
+
+  endOpenMediaSource(mediaSource);
+  finish();
+};
+
+const appendStreamingTtsChunk = ({ state, value, audio, fail, pump }) => {
+  if (state.settled || !state.sourceBuffer) return;
+  try {
+    state.sourceBuffer.appendBuffer(value);
+  } catch (err) {
+    fail(err);
+    return;
+  }
+
+  state.sourceBuffer.addEventListener(
+    'updateend',
+    () => {
+      if (!state.playbackStarted) {
+        state.playbackStarted = true;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.catch((err) => fail(err));
+        }
+      }
+      pump();
+    },
+    { once: true }
+  );
+};
+
+const pumpStreamingTts = async ({
+  state,
+  mediaSource,
+  audio,
+  controller,
+  isCancelled,
+  finish,
+  fail,
+}) => {
+  if (!state.reader || state.settled) return;
+
+  if (isCancelled() || controller.signal.aborted) {
+    await cancelStreamReader(state.reader);
+    endOpenMediaSource(mediaSource);
+    finish();
+    return;
+  }
+
+  let packet;
+  try {
+    packet = await state.reader.read();
+  } catch (err) {
+    fail(err);
+    return;
+  }
+
+  const { done, value } = packet;
+  if (done) {
+    endStreamingTts({ state, mediaSource, finish });
+    return;
+  }
+
+  const pump = () =>
+    pumpStreamingTts({ state, mediaSource, audio, controller, isCancelled, finish, fail });
+  const appendChunk = () => appendStreamingTtsChunk({ state, value, audio, fail, pump });
+
+  if (state.sourceBuffer?.updating) {
+    state.sourceBuffer.addEventListener('updateend', appendChunk, { once: true });
+    return;
+  }
+
+  appendChunk();
+};
+
+const playStreamingTtsAudio = ({
+  streamingResponse,
+  controller,
+  isCancelled,
+  ensurePlaybackAudio,
+  activeAudioRef,
+  activeAudioUrlRef,
+}) =>
+  new Promise((resolve, reject) => {
+    const audio = ensurePlaybackAudio();
+    if (!audio) {
+      reject(new Error('Audio playback is not supported in this browser'));
+      return;
+    }
+
+    const mediaSource = new window.MediaSource();
+    const audioUrl = URL.createObjectURL(mediaSource);
+    const state = {
+      reader: null,
+      settled: false,
+      sourceBuffer: null,
+      playbackStarted: false,
+    };
+
+    activeAudioRef.current = audio;
+    activeAudioUrlRef.current = audioUrl;
+    audio.src = audioUrl;
+
+    const cleanup = () => {
+      audio.onended = null;
+      audio.onerror = null;
+    };
+    const finish = () => {
+      if (state.settled) return;
+      state.settled = true;
+      cleanup();
+      resolve();
+    };
+    const fail = (err) => {
+      if (state.settled) return;
+      state.settled = true;
+      cleanup();
+      reject(err);
+    };
+    const pump = () =>
+      pumpStreamingTts({ state, mediaSource, audio, controller, isCancelled, finish, fail });
+
+    mediaSource.addEventListener(
+      'sourceopen',
+      () => {
+        try {
+          state.sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
+        } catch {
+          fail(new Error('MSE: cannot add audio/mpeg source buffer'));
+          return;
+        }
+
+        state.reader = streamingResponse.body.getReader();
+        pump();
+      },
+      { once: true }
+    );
+
+    controller.signal.addEventListener(
+      'abort',
+      () => {
+        if (state.settled) return;
+        cancelStreamReader(state.reader);
+        endOpenMediaSource(mediaSource);
+        finish();
+      },
+      { once: true }
+    );
+
+    audio.onended = finish;
+    audio.onerror = () => fail(new Error('Audio playback error'));
+  });
+
 export function useLiveVoice({
   conversationKind = 'agent',
   voiceSummarySource = null,
@@ -67,7 +280,16 @@ export function useLiveVoice({
   maxPendingUserTurnsBeforeCutoff = 3,
   onUserTranscript,
   onAbortCurrentTurn,
+  // Optional overrides for the candidate interview room (no-login flow): a
+  // tokenized session/synthesize path and a bare-fetch implementation. Defaults
+  // preserve the authenticated operator behaviour exactly.
+  sessionEndpointOverride = null,
+  synthesizeEndpointOverride = null,
+  fetchImpl = null,
 }) {
+  const sessionEndpoint = sessionEndpointOverride || API_ENDPOINTS.VOICE.SESSION;
+  const synthesizeEndpoint = synthesizeEndpointOverride || API_ENDPOINTS.VOICE.SYNTHESIZE;
+  const doFetch = fetchImpl || authFetch;
   const [isActive, setIsActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -283,50 +505,21 @@ export function useLiveVoice({
       setCurrentSentence(voiceSummarySource);
 
       try {
-        const response = await authFetch(
-          `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              text: voiceSummarySource,
-              voice: LIVE_VOICE_TTS_VOICE,
-            }),
-            signal: controller.signal,
-          }
-        );
+        const response = await doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            text: voiceSummarySource,
+            voice: LIVE_VOICE_TTS_VOICE,
+          }),
+          signal: controller.signal,
+        });
 
         if (!response.ok) {
           throw new Error(`TTS returned ${response.status}`);
         }
-
-        const playBufferedAudio = async (blob) => {
-          if (cancelled || controller.signal.aborted) {
-            return;
-          }
-
-          const url = URL.createObjectURL(blob);
-          const audio = ensurePlaybackAudio();
-          if (!audio) {
-            URL.revokeObjectURL(url);
-            throw new Error('Audio playback is not supported in this browser');
-          }
-
-          activeAudioRef.current = audio;
-          activeAudioUrlRef.current = url;
-          audio.src = url;
-
-          await new Promise((resolve, reject) => {
-            audio.onended = resolve;
-            audio.onerror = () => reject(new Error('Audio playback error'));
-            const playPromise = audio.play();
-            if (playPromise && typeof playPromise.then === 'function') {
-              playPromise.catch(reject);
-            }
-          });
-        };
 
         let didStartStreamingPlayback = false;
         const canStreamMse = canUseStreamingTtsPlayback(response);
@@ -336,160 +529,13 @@ export function useLiveVoice({
           // Stream MP3 chunks into MediaSource so playback can start as soon as
           // the first bytes arrive, instead of waiting for full-file download.
           try {
-            await new Promise((resolve, reject) => {
-              const audio = ensurePlaybackAudio();
-              if (!audio) {
-                reject(new Error('Audio playback is not supported in this browser'));
-                return;
-              }
-
-              const mediaSource = new window.MediaSource();
-              const audioUrl = URL.createObjectURL(mediaSource);
-              let reader = null;
-              let settled = false;
-              let sourceBuffer = null;
-              let playbackStarted = false;
-
-              activeAudioRef.current = audio;
-              activeAudioUrlRef.current = audioUrl;
-              audio.src = audioUrl;
-
-              const cleanup = () => {
-                audio.onended = null;
-                audio.onerror = null;
-              };
-
-              const finish = () => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                resolve();
-              };
-
-              const fail = (err) => {
-                if (settled) return;
-                settled = true;
-                cleanup();
-                reject(err);
-              };
-
-              const endStream = () => {
-                try {
-                  if (mediaSource.readyState === 'open') {
-                    mediaSource.endOfStream();
-                  }
-                } catch {
-                  /* ignore */
-                }
-              };
-
-              const pump = async () => {
-                if (!reader || settled) return;
-
-                if (cancelled || controller.signal.aborted) {
-                  try {
-                    await reader.cancel();
-                  } catch {
-                    /* ignore */
-                  }
-                  endStream();
-                  finish();
-                  return;
-                }
-
-                let packet;
-                try {
-                  packet = await reader.read();
-                } catch (err) {
-                  fail(err);
-                  return;
-                }
-
-                const { done, value } = packet;
-                if (done) {
-                  if (sourceBuffer?.updating) {
-                    sourceBuffer.addEventListener(
-                      'updateend',
-                      () => {
-                        endStream();
-                      },
-                      { once: true }
-                    );
-                  } else {
-                    endStream();
-                  }
-                  return;
-                }
-
-                const appendChunk = () => {
-                  if (settled || !sourceBuffer) return;
-                  try {
-                    sourceBuffer.appendBuffer(value);
-                  } catch (err) {
-                    fail(err);
-                    return;
-                  }
-
-                  sourceBuffer.addEventListener(
-                    'updateend',
-                    () => {
-                      if (!playbackStarted) {
-                        playbackStarted = true;
-                        const playPromise = audio.play();
-                        if (playPromise && typeof playPromise.then === 'function') {
-                          playPromise.catch((err) => fail(err));
-                        }
-                      }
-                      pump();
-                    },
-                    { once: true }
-                  );
-                };
-
-                if (sourceBuffer?.updating) {
-                  sourceBuffer.addEventListener('updateend', appendChunk, { once: true });
-                } else {
-                  appendChunk();
-                }
-              };
-
-              mediaSource.addEventListener(
-                'sourceopen',
-                () => {
-                  try {
-                    sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
-                  } catch {
-                    fail(new Error('MSE: cannot add audio/mpeg source buffer'));
-                    return;
-                  }
-
-                  reader = streamingResponse.body.getReader();
-                  pump();
-                },
-                { once: true }
-              );
-
-              controller.signal.addEventListener(
-                'abort',
-                () => {
-                  if (settled) return;
-                  try {
-                    reader?.cancel();
-                  } catch {
-                    /* ignore */
-                  }
-                  endStream();
-                  finish();
-                },
-                { once: true }
-              );
-
-              audio.onended = () => {
-                finish();
-              };
-              audio.onerror = () => {
-                fail(new Error('Audio playback error'));
-              };
+            await playStreamingTtsAudio({
+              streamingResponse,
+              controller,
+              isCancelled: () => cancelled,
+              ensurePlaybackAudio,
+              activeAudioRef,
+              activeAudioUrlRef,
             });
             didStartStreamingPlayback = true;
           } catch (streamErr) {
@@ -502,7 +548,14 @@ export function useLiveVoice({
 
         if (!didStartStreamingPlayback) {
           const blob = await response.blob();
-          await playBufferedAudio(blob);
+          await playBufferedTtsAudio({
+            blob,
+            isCancelled: () => cancelled,
+            controller,
+            ensurePlaybackAudio,
+            activeAudioRef,
+            activeAudioUrlRef,
+          });
         }
 
         if (cancelled || controller.signal.aborted) {
@@ -541,12 +594,14 @@ export function useLiveVoice({
     };
   }, [
     conversationKind,
+    doFetch,
     ensurePlaybackAudio,
     isActive,
     setMicInputEnabled,
     setSpeakingState,
     stopPlayback,
     summaryRetryToken,
+    synthesizeEndpoint,
     voiceSummarySource,
   ]);
 
@@ -576,12 +631,13 @@ export function useLiveVoice({
         // by the time voice_summary arrives. Fire-and-forget: abort immediately
         // after the connection is established — we only want the socket warm.
         const warmController = new window.AbortController();
-        void authFetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
+        const warmupRequest = doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: ' ', voice: LIVE_VOICE_TTS_VOICE }),
           signal: warmController.signal,
-        }).catch(() => {});
+        });
+        warmupRequest.catch(() => {});
         warmController.abort();
 
         // Real barge-in support: allow user speech to interrupt active playback immediately.
@@ -622,7 +678,7 @@ export function useLiveVoice({
         console.warn('[LiveVoice] Realtime error event:', message.error);
       }
     },
-    [maxPendingUserTurnsBeforeCutoff, stopPlayback]
+    [doFetch, maxPendingUserTurnsBeforeCutoff, stopPlayback, synthesizeEndpoint]
   );
 
   const activate = useCallback(async () => {
@@ -644,16 +700,13 @@ export function useLiveVoice({
         }
       }
 
-      const sessionResponse = await authFetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-User-Language': LIVE_VOICE_UI_LOCALE,
-          },
-        }
-      );
+      const sessionResponse = await doFetch(`${getBackendBaseUrl()}${sessionEndpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-User-Language': LIVE_VOICE_UI_LOCALE,
+        },
+      });
       if (!sessionResponse.ok) {
         throw new Error(`Session endpoint returned ${sessionResponse.status}`);
       }
@@ -738,7 +791,14 @@ export function useLiveVoice({
       setIsActive(false);
       setIsListening(false);
     }
-  }, [conversationKind, handleDataChannelMessage, teardown, unlockPlaybackAudio]);
+  }, [
+    conversationKind,
+    doFetch,
+    handleDataChannelMessage,
+    sessionEndpoint,
+    teardown,
+    unlockPlaybackAudio,
+  ]);
 
   const deactivate = useCallback(() => {
     teardown();

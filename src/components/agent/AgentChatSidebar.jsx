@@ -5,7 +5,6 @@ import {
   Eye,
   History,
   Loader2,
-
   Paperclip,
   Plus,
   Send,
@@ -61,10 +60,12 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_UPLOAD,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
@@ -904,6 +905,13 @@ export function AgentChatSidebar({
 
     setUploadError(null);
 
+    if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
+      setUploadError(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${uploadedFiles.length + files.length} files.`
+      );
+      return;
+    }
+
     const result = handleFileDrop(files, uploadedFiles, validateFile, {
       maxSizeMB: MAX_FILE_SIZE_MB,
       allowedMimeTypes: ALLOWED_FILE_TYPES,
@@ -1046,7 +1054,7 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
+              files,
               fileAttachments: hasFiles ? fileAttachments : null,
               ...(activeConversationAgent?.isFlow && {
                 selectedNode: resolvedFlowContext?.selectedNode || null,
@@ -1799,10 +1807,12 @@ export function AgentChatSidebar({
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <ChatBotIcon
-                              aria-hidden="true"
-                              className="h-16 w-16 text-muted-foreground"
-                            />
+                            <div className="h-36 w-36">
+                              <ChatBotIcon
+                                aria-hidden="true"
+                                className="h-[100%] w-32 text-muted-foreground"
+                              />
+                            </div>
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
                             </p>
@@ -1929,7 +1939,10 @@ export function AgentChatSidebar({
                         >
                           <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
                             <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
-                            <p className="flex-1 text-sm text-destructive">
+                            <p
+                              className="flex-1 text-sm text-destructive"
+                              data-testid="upload-error-message"
+                            >
                               {uploadError || fileUploadError}
                             </p>
                             <Button
@@ -2041,6 +2054,17 @@ export function AgentChatSidebar({
                                       <span className="text-xs font-medium text-muted-foreground">
                                         {uploadedFiles.length} file
                                         {uploadedFiles.length > 1 ? 's' : ''}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground/60">
+                                        {(() => {
+                                          const totalBytes = calculateTotalFileSize(uploadedFiles);
+                                          const totalMB = totalBytes / (1024 * 1024);
+                                          const display =
+                                            totalMB < 0.1
+                                              ? `${(totalBytes / 1024).toFixed(1)} KB`
+                                              : `${totalMB.toFixed(2)} MB`;
+                                          return `(${display})`;
+                                        })()}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1">
@@ -2300,9 +2324,11 @@ export function AgentChatSidebar({
                                     }}
                                   />
                                   <FileUploadPreview
+                                    uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
                                     onFileRemove={handleFileRemove}
                                     onValidationError={handleValidationError}
+                                    maxFiles={MAX_FILES_PER_UPLOAD}
                                     disabled={isSending}
                                     hidePreview={true}
                                   >

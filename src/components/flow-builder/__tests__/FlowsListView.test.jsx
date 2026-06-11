@@ -19,7 +19,11 @@ vi.mock('../comp/FlowCard', () => ({
 
 vi.mock('../comp/CreateFlowDropdown', () => ({
   CreateFlowDropdown: ({ onCreateFlow }) => (
-    <button type="button" onClick={() => onCreateFlow('scratch')} data-testid="create-flow-dropdown">
+    <button
+      type="button"
+      onClick={() => onCreateFlow('scratch')}
+      data-testid="create-flow-dropdown"
+    >
       Create Flow
     </button>
   ),

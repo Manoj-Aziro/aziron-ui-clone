@@ -63,7 +63,7 @@ const NAME_MAPPINGS = [
   { keywords: ['console', 'log'], icon: IconTerminal },
   { keywords: ['approve', 'reject'], icon: IconUserCheck },
   { keywords: ['webhook or manual', 'applicable'], icon: IconGitBranch },
-  { keywords: ['notify', 'notification'], icon: IconBell }
+  { keywords: ['notify', 'notification'], icon: IconBell },
 ];
 
 const TYPE_MAPPINGS = [
@@ -73,50 +73,50 @@ const TYPE_MAPPINGS = [
   { keywords: ['code_block', 'code'], icon: IconCode },
   { keywords: ['notification'], icon: IconBell },
   { keywords: ['if_else'], icon: IconAdjustmentsAlt },
-  { keywords: ['human_approval'], icon: IconUserCheck }
+  { keywords: ['human_approval'], icon: IconUserCheck },
 ];
 
 export const getRawDynamicIcon = (name, type) => {
   const lowerName = (name || '').toLowerCase();
-  
+
   if (lowerName) {
-    const match = NAME_MAPPINGS.find(mapping => 
-      mapping.keywords.some(keyword => lowerName.includes(keyword))
+    const match = NAME_MAPPINGS.find((mapping) =>
+      mapping.keywords.some((keyword) => lowerName.includes(keyword))
     );
     if (match) return match.icon;
   }
 
   const lowerType = (type || '').toLowerCase();
-  
+
   if (lowerType) {
-    const match = TYPE_MAPPINGS.find(mapping => 
-      mapping.keywords.some(keyword => lowerType.includes(keyword))
+    const match = TYPE_MAPPINGS.find((mapping) =>
+      mapping.keywords.some((keyword) => lowerType.includes(keyword))
     );
     if (match) return match.icon;
   }
-  
-  return null; 
+
+  return null;
 };
 
 export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
   // 1. Determine the "ideal" icon for THIS node
   let idealIcon = getRawDynamicIcon(name, type);
-  
+
   if (!idealIcon && type && NODE_LIBRARY_MAP[type]) {
     idealIcon = NODE_LIBRARY_MAP[type].icon;
   }
 
   const usedIcons = new Set();
-  
+
   if (allNodes && Array.isArray(allNodes)) {
     for (const node of allNodes) {
       if (node.id === currentId) continue;
-      
+
       if (node.data?.icon) {
         usedIcons.add(node.data.icon);
         continue;
       }
-      
+
       let otherIdeal = getRawDynamicIcon(node.data?.label, node.data?.nodeType);
       if (!otherIdeal && node.data?.nodeType && NODE_LIBRARY_MAP[node.data.nodeType]) {
         otherIdeal = NODE_LIBRARY_MAP[node.data.nodeType].icon;
@@ -133,7 +133,11 @@ export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
   }
 
   // 3. Find a FALLBACK_ICON that isn't used
-  const hash = currentId ? String(currentId).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) : 0;
+  const hash = currentId
+    ? String(currentId)
+        .split('')
+        .reduce((acc, char) => acc + char.charCodeAt(0), 0)
+    : 0;
   const startIndex = Math.abs(hash) % FALLBACK_ICONS.length;
 
   for (let i = 0; i < FALLBACK_ICONS.length; i++) {

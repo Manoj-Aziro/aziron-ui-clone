@@ -234,12 +234,13 @@ export const executeAction = createAsyncThunk(
             notificationId,
           })
         );
-        void dispatch(
+        const streamWatchPromise = dispatch(
           watchExecutionConversationStream({
             agentId: matchedAgentId,
             executionId,
           })
         );
+        streamWatchPromise.catch(() => {});
       }
 
       return { notificationId, actionType, result, executionId, nodeId, matchedAgentId };

@@ -22,6 +22,7 @@ const AppLayout = lazy(() =>
 );
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
+const SsoHandoffPage = lazy(() => import('@/pages/SsoHandoff'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
@@ -45,9 +46,19 @@ const ProfilePage = lazy(() => import('@/pages/Profile'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
+const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
+const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail'));
+const PulseAgentPage = lazy(() => import('@/pages/Pulse/agent/PulseAgent'));
+const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
+const PulseFlowDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowDetail'));
+const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
+const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
+
+// Canvas Studio (agentic builder) replaces the polling CanvasBuilder behind a flag.
+const CANVAS_STUDIO_ENABLED = import.meta.env.VITE_CANVAS_STUDIO === '1';
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -84,6 +95,7 @@ const ApplicationsPage = lazy(() => import('@/pages/interview/Applications'));
 const ApplicationDetailPage = lazy(() => import('@/pages/interview/ApplicationDetail'));
 const SessionsPage = lazy(() => import('@/pages/interview/Sessions'));
 const SessionDetailPage = lazy(() => import('@/pages/interview/SessionDetail'));
+const CandidateRoomPage = lazy(() => import('@/pages/interview/CandidateRoom'));
 const ScorecardsPage = lazy(() => import('@/pages/interview/Scorecards'));
 const ScorecardDetailPage = lazy(() => import('@/pages/interview/ScorecardDetail'));
 const InterviewSettingsPage = lazy(() => import('@/pages/interview/InterviewSettings'));
@@ -278,8 +290,14 @@ function App() {
 
             <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
 
+            {/* Cross-app SSO handoff — returns a token to an allowlisted external app */}
+            <Route path="/sso/handoff" element={<SsoHandoffPage />} />
+
             {/* Public canvas published page — shareable without login */}
             <Route path="/canvas/p/:slug" element={<CanvasPublishedPage />} />
+
+            {/* Public candidate interview room — joined via signed link, no login */}
+            <Route path="/interview/room/:sessionId" element={<CandidateRoomPage />} />
 
             <Route element={<RequireAuth />}>
               <Route path="/" element={<AppLayout />}>
@@ -306,11 +324,23 @@ function App() {
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseDashboardPage />} />
+                <Route path="pulse/tickets" element={<PulseTicketsPage />} />
+                <Route path="pulse/tickets/:ticketId" element={<PulseTicketDetailPage />} />
+                <Route path="pulse/agent/:sessionId" element={<PulseAgentPage />} />
+                <Route path="pulse/flows" element={<PulseFlowsPage />} />
+                <Route path="pulse/flows/:flowId" element={<PulseFlowDetailPage />} />
+                <Route
+                  path="pulse/flows/:flowId/runs/:runId"
+                  element={<PulseFlowRunDetailPage />}
+                />
                 <Route path="pulse/sessions/:sessionId" element={<PulseSessionDetailPage />} />
                 <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
                 <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="canvas" element={<CanvasProjectsPage />} />
-                <Route path="canvas/:projectId" element={<CanvasBuilderPage />} />
+                <Route
+                  path="canvas/:projectId"
+                  element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
+                />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile/*" element={<ProfilePage />} />
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />

@@ -103,8 +103,8 @@ export default function ReviewConfirmModal({
               <div>
                 <h3 className="font-bold text-foreground">{resolvedPolicyName}</h3>
                 <p className="text-sm text-muted-foreground">
-                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong> ·{' '}
-                  Floater · Batch 1
+                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>{' '}
+                  · Floater · Batch 1
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1">
@@ -208,8 +208,8 @@ export default function ReviewConfirmModal({
             />
             <label htmlFor="confirm-checkbox" className="text-sm text-muted-foreground">
               I confirm that all information above is accurate and I consent to enrollment in the{' '}
-              <strong className="text-foreground">{resolvedPolicyName}</strong>{' '}
-              under Aziron&apos;s corporate benefits program.
+              <strong className="text-foreground">{resolvedPolicyName}</strong> under Aziron&apos;s
+              corporate benefits program.
             </label>
           </div>
 

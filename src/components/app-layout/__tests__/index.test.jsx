@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const routeState = vi.hoisted(() => ({ pathname: '/dashboard' }));
 const breadcrumbsState = vi.hoisted(() => ({
@@ -62,7 +63,9 @@ vi.mock('@/components/notification', () => ({
 }));
 
 vi.mock('../LanguageSelect', () => ({
-  default: () => <span className="font-medium text-sm tracking-wide lowercase">LanguageSelect</span>,
+  default: () => (
+    <span className="font-medium text-sm tracking-wide lowercase">LanguageSelect</span>
+  ),
 }));
 
 import { AppLayout, useAgentSidebar, useHeaderActions } from '../index';
@@ -107,6 +110,22 @@ function HeaderActionsSetter() {
       </button>
     </div>
   );
+}
+
+function RouteHeaderRegistration({ label }) {
+  const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
+
+  useEffect(() => {
+    setHeaderRightContent(<div data-testid="route-header-content">{label} Actions</div>);
+    setBreadcrumbOverride({ title: `${label} Breadcrumb` });
+
+    return () => {
+      setHeaderRightContent(null);
+      setBreadcrumbOverride(null);
+    };
+  }, [label, setBreadcrumbOverride, setHeaderRightContent]);
+
+  return null;
 }
 
 function SidebarActionsProbe() {
@@ -187,6 +206,10 @@ function AgentSidebarConsumerOutsideProvider() {
 }
 
 describe('app-layout index module', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     routeState.pathname = '/dashboard';
     breadcrumbsState.items = [
@@ -273,8 +296,8 @@ describe('app-layout index module', () => {
     expect(screen.getByTestId('kh-modal')).toBeInTheDocument();
   });
 
-  it('hides language selector in dev env', () => {
-    vi.stubEnv('VITE_ENV', 'dev');
+  it('hides language selector in prod env', () => {
+    vi.stubEnv('VITE_ENV', 'prod');
 
     render(<AppLayout />);
     expect(screen.queryByText('LanguageSelect')).not.toBeInTheDocument();
@@ -308,6 +331,34 @@ describe('app-layout index module', () => {
     expect(screen.queryByText('IgnoredByNode')).not.toBeInTheDocument();
   });
 
+  it('keeps newly registered route header overrides after navigation cleanup', async () => {
+    vi.useFakeTimers();
+    routeState.pathname = '/flows/old';
+
+    const { rerender } = render(
+      <AppLayout>
+        <RouteHeaderRegistration label="Old Flow" />
+      </AppLayout>
+    );
+
+    await act(async () => {});
+    expect(screen.getByText('Old Flow Actions')).toBeInTheDocument();
+
+    routeState.pathname = '/flows/new';
+    rerender(
+      <AppLayout>
+        <RouteHeaderRegistration label="New Flow" />
+      </AppLayout>
+    );
+
+    await act(async () => {
+      vi.runAllTimers();
+    });
+
+    expect(screen.getByText('New Flow Actions')).toBeInTheDocument();
+    expect(screen.getByText('New Flow Breadcrumb')).toBeInTheDocument();
+  });
+
   it('applies hidden header classes when hideAppHeader is true', async () => {
     render(
       <AppLayout>
@@ -323,13 +374,15 @@ describe('app-layout index module', () => {
     expect(hiddenContainer).toHaveClass('max-h-0');
   });
 
-  it('opens sidebar state from local storage but auto-closes on settings route', () => {
+  it('opens sidebar state from local storage but auto-closes on settings route', async () => {
     routeState.pathname = '/settings/account';
     window.localStorage.setItem('aziron:left-sidebar-open', 'true');
 
     render(<AppLayout />);
 
-    expect(screen.getByTestId('sidebar-provider')).toHaveAttribute('data-open', 'false');
+    await waitFor(() => {
+      expect(screen.getByTestId('sidebar-provider')).toHaveAttribute('data-open', 'false');
+    });
   });
 
   it('handles localStorage write failures gracefully', () => {

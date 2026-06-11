@@ -67,12 +67,21 @@ function stripInlineMarkup(text) {
 // Strips ANSI escape sequences and other non-printable control characters
 // (except \t and \n). Control chars like ESC (0x1B) cause invalid glyph
 // measurements in Helvetica, producing the yoga -8.5e+21 coordinate crash.
+/* eslint-disable no-control-regex */
+const ANSI_CSI_PATTERN = new RegExp('\\u001B\\[[0-9;]*[A-Za-z]', 'g');
+const ANSI_ESC_PATTERN = new RegExp('\\u001B[^\\[\\]]', 'g');
+const CONTROL_CHAR_PATTERN = new RegExp(
+  '[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]',
+  'g'
+);
+/* eslint-enable no-control-regex */
+
 function stripControlChars(text) {
   if (!text || typeof text !== 'string') return text;
   return text
-    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '') // ANSI CSI escape sequences
-    .replace(/\x1b[^[\]]/g, '') // other ESC sequences
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''); // remaining control chars
+    .replace(ANSI_CSI_PATTERN, '') // ANSI CSI escape sequences
+    .replace(ANSI_ESC_PATTERN, '') // other ESC sequences
+    .replace(CONTROL_CHAR_PATTERN, ''); // remaining control chars
 }
 
 // react-pdf measures raw token width before applying word-break rules, so an
@@ -271,7 +280,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   toolLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 4 },
-  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3, wordBreak: 'break-all' },
+  toolText: {
+    fontSize: 8,
+    color: TEXT_DARK,
+    fontFamily: 'Courier',
+    lineHeight: 1.3,
+    wordBreak: 'break-all',
+  },
   // ── Assistant block ──────────────────────────────────
   agentLabel: {
     fontSize: 7,
@@ -314,7 +329,13 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginVertical: 4,
   },
-  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
+  codeText: {
+    fontSize: 8,
+    fontFamily: 'Courier',
+    color: TEXT_DARK,
+    lineHeight: 1.3,
+    wordBreak: 'break-all',
+  },
   // ── Table ────────────────────────────────────────────
   table: {
     marginVertical: 6,
@@ -524,7 +545,10 @@ function ToolBlock({ events }) {
       typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
 
     const cleaned = stripControlChars(
-      raw.replace(/^```[\w-]*\n?/, '').replace(/\n?```$/, '').trim()
+      raw
+        .replace(/^```[\w-]*\n?/, '')
+        .replace(/\n?```$/, '')
+        .trim()
     );
 
     const display =

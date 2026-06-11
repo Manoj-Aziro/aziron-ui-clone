@@ -49,8 +49,10 @@ export async function fetchGitHubRepositories(connectionId) {
     params.set('connection_id', connectionId);
   }
   const query = params.toString();
+  // Served by Pulse (decrypts the app-connection token from the shared DB + calls GitHub),
+  // not aziron-server — which has no such route. Proxied via /api/v1/pulse/*.
   const res = await apiClient.get(
-    `${APP_CONNECTIONS_PATH}/github/repositories${query ? `?${query}` : ''}`
+    `/api/v1/pulse/app-connections/github/repositories${query ? `?${query}` : ''}`
   );
   return Array.isArray(res.data?.repositories) ? res.data.repositories : [];
 }

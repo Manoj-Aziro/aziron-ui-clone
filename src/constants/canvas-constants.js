@@ -35,6 +35,16 @@ export const PREVIEW_MODE = {
   CODE: 'code',
 };
 
+// Canvas Studio layout modes (chat-only, chat+preview split, preview-only).
+export const STUDIO_LAYOUT = {
+  CHAT: 'chat',
+  SPLIT: 'split',
+  PREVIEW: 'preview',
+};
+
+// localStorage key for the per-project Studio layout choice.
+export const studioLayoutStorageKey = (projectId) => `canvas-studio:layout:${projectId}`;
+
 export const DEVICE_SIZE = {
   DESKTOP: 'desktop',
   TABLET: 'tablet',

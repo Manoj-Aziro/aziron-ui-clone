@@ -1,45 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { getVectorDatabases } from '@/services/apiService';
+import { KHUB_RESOURCES } from '@/constants';
+
+async function fetchKnowledgeHubData() {
+  const response = await getVectorDatabases();
+  const payload = response?.data;
+
+  return Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+}
 
 export function useKnowledgeHub() {
-  const [knowledgeHub, setKnowledgeHub] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { data, isLoading, error } = useQuery({
+    queryKey: [KHUB_RESOURCES],
+    queryFn: fetchKnowledgeHubData,
+    staleTime: 0,
+    gcTime: 0,
+  });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchKnowledgeHub() {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const response = await getVectorDatabases();
-        const payload = response?.data;
-        const data = Array.isArray(payload?.data)
-          ? payload.data
-          : Array.isArray(payload)
-            ? payload
-            : [];
-        if (isMounted) {
-          setKnowledgeHub(data);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError(err?.message || 'Unable to load knowledge hub');
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    fetchKnowledgeHub();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  return { knowledgeHub, isLoading, error };
+  return {
+    knowledgeHub: data ?? [],
+    isLoading,
+    error, // Raw Error object
+    errorMessage: error?.message || 'Unable to load knowledge hub',
+  };
 }

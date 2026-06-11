@@ -941,7 +941,7 @@ export const backfillCompletedAncestorEvents = ({
     safeEvents
       .map((event) => event?.timestamp)
       .filter(Boolean)
-      .sort()
+      .sort((a, b) => String(a).localeCompare(String(b)))
       .at(-1) || new Date().toISOString();
   const baseTimestamp = new Date(latestTimestamp).getTime();
   const safeBaseTimestamp = Number.isFinite(baseTimestamp) ? baseTimestamp : Date.now();
@@ -982,7 +982,7 @@ export const markAllNodesCompletedForExecution = ({ events, nodes, executionId, 
     safeEvents
       .map((event) => event?.timestamp)
       .filter(Boolean)
-      .sort()
+      .sort((a, b) => String(a).localeCompare(String(b)))
       .at(-1) || new Date().toISOString();
   const baseTimestamp = new Date(latestTimestamp).getTime();
   const safeBaseTimestamp = Number.isFinite(baseTimestamp) ? baseTimestamp : Date.now();

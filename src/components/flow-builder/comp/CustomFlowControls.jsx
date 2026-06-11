@@ -3,7 +3,7 @@ import { ZoomIn, ZoomOut, Crosshair } from 'lucide-react';
 import { FLOW_INITIAL_FIT_MIN_ZOOM } from '../constants';
 
 export function CustomFlowControls() {
-  const { zoomIn, zoomOut, fitView, setViewport } = useReactFlow();
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
 
   return (
     <div className="absolute bottom-4 left-4 z-10 flex flex-col gap-1 rounded-[8px] border border-border bg-card p-1 shadow-sm">

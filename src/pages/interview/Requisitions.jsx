@@ -39,12 +39,26 @@ const STATUS_COLORS = {
 };
 
 const SEED_DEPARTMENTS = [
-  'Engineering', 'HR', 'Finance', 'Sales', 'Marketing',
-  'Operations', 'Legal', 'Design', 'Product', 'Talent Acquisition',
+  'Engineering',
+  'HR',
+  'Finance',
+  'Sales',
+  'Marketing',
+  'Operations',
+  'Legal',
+  'Design',
+  'Product',
+  'Talent Acquisition',
 ];
 
 // ── Creatable Combobox ────────────────────────────────────────────────────────
-function CreatableCombobox({ value, onChange, options = [], placeholder = 'Select...', disabled = false }) {
+function CreatableCombobox({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select...',
+  disabled = false,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -61,14 +75,22 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
   };
 
   return (
-    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setQuery(''); }}>
+    <Popover
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) setQuery('');
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
           disabled={disabled}
           className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>{value || placeholder}</span>
+          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>
+            {value || placeholder}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -100,12 +122,16 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-muted text-left"
               onClick={() => handleSelect(opt)}
             >
-              <Check className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`} />
+              <Check
+                className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`}
+              />
               {opt}
             </button>
           ))}
           {filtered.length === 0 && !query.trim() && (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">No options. Start typing to create.</p>
+            <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+              No options. Start typing to create.
+            </p>
           )}
         </div>
       </PopoverContent>
@@ -275,16 +301,24 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
         ) : (
           <div className="min-h-[9rem] rounded-md border border-input px-3 py-2 prose prose-sm dark:prose-invert max-w-none overflow-auto">
             {form.description ? (
-              <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(form.description)) }} />
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(marked.parse(form.description)),
+                }}
+              />
             ) : (
-              <p className="text-muted-foreground text-sm italic m-0">No description — switch to Edit to add content.</p>
+              <p className="text-muted-foreground text-sm italic m-0">
+                No description — switch to Edit to add content.
+              </p>
             )}
           </div>
         )}
       </div>
 
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button onClick={() => onSave(form)} disabled={saving || !form.title.trim()}>
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Save
@@ -324,10 +358,18 @@ function Requisitions() {
     }
   }, [page, search, sortBy, sortDir, statusFilter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openCreate = () => { setEditTarget(null); setDialogOpen(true); };
-  const openEdit = (req) => { setEditTarget(req); setDialogOpen(true); };
+  const openCreate = () => {
+    setEditTarget(null);
+    setDialogOpen(true);
+  };
+  const openEdit = (req) => {
+    setEditTarget(req);
+    setDialogOpen(true);
+  };
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -380,22 +422,33 @@ function Requisitions() {
             className="pl-9"
             placeholder="Search by title or department..."
             value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
           />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
           value={statusFilter}
-          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value);
+          }}
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((status) => (
-            <option key={status} value={status}>{status.replace('_', ' ')}</option>
+            <option key={status} value={status}>
+              {status.replace('_', ' ')}
+            </option>
           ))}
         </select>
         <SortSelect
           value={sortBy}
-          onChange={(value) => { setPage(1); setSortBy(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortBy(value);
+          }}
           options={[
             { value: 'created_at', label: 'Newest' },
             { value: 'title', label: 'Title' },
@@ -405,7 +458,10 @@ function Requisitions() {
         />
         <SortSelect
           value={sortDir}
-          onChange={(value) => { setPage(1); setSortDir(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortDir(value);
+          }}
           options={[
             { value: 'desc', label: 'Desc' },
             { value: 'asc', label: 'Asc' },
@@ -429,7 +485,9 @@ function Requisitions() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
@@ -460,7 +518,9 @@ function Requisitions() {
                     <Button asChild size="sm" variant="ghost">
                       <Link to={`/interview/requisitions/${req.id}`}>View</Link>
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>Edit</Button>
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>
+                      Edit
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

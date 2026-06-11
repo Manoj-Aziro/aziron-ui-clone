@@ -615,7 +615,9 @@ export default function Customers() {
                 {t('customers.clearSearch')}
               </Button>
             ) : userIsArAdmin ? (
-              <Button data-testid="customer-add-button" onClick={handleCreate}>{t('customers.addButton')}</Button>
+              <Button data-testid="customer-add-button" onClick={handleCreate}>
+                {t('customers.addButton')}
+              </Button>
             ) : null}
           </EmptyContent>
         </Empty>

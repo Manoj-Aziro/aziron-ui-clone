@@ -71,7 +71,9 @@ describe('ExecutionLogPanel', () => {
   });
 
   it('shows error toast when copy fails', async () => {
-    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('no')) } });
+    Object.assign(navigator, {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('no')) },
+    });
 
     render(<ExecutionLogPanel run={{ id: 'r1', stdout: 'log' }} />);
     fireEvent.click(screen.getByTitle('Copy full log'));
