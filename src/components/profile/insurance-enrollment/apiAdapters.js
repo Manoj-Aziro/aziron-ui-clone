@@ -92,7 +92,7 @@ export function getSelfDetailsFromPrefill(prefillData) {
   };
 }
 
-const pickSubmittedEnrollment = (payload) => {
+export const pickSubmittedEnrollment = (payload) => {
   if (Array.isArray(payload?.enrollments) && payload.enrollments.length > 0) {
     return (
       payload.enrollments.find((item) => normalizeDependentType(item?.status) === 'submitted') ||

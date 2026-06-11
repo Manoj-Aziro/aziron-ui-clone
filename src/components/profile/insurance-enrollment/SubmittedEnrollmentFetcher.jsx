@@ -3,7 +3,11 @@ import {
   useEnrollmentPrefill,
   useMyEnrollment,
 } from '@/hooks/useInsuranceGmiPolicy';
-import { buildSubmittedViewFromMy, getSelfDetailsFromPrefill } from './apiAdapters';
+import {
+  buildSubmittedViewFromMy,
+  getSelfDetailsFromPrefill,
+  pickSubmittedEnrollment,
+} from './apiAdapters';
 import SubmittedEnrollmentView from './SubmittedEnrollmentView';
 import { DEV_ENV } from '@/constants';
 
@@ -28,6 +32,14 @@ export default function SubmittedEnrollmentFetcher({ policyAgentId = '' }) {
         <div className="text-sm text-destructive">
           {DEV_ENV ? error?.message : 'Unable to load details right now.'}
         </div>
+      </div>
+    );
+  }
+
+  if (!pickSubmittedEnrollment(myPayload || {})) {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <div className="text-sm text-muted-foreground">No submitted enrollment found.</div>
       </div>
     );
   }

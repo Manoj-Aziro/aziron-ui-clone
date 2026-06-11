@@ -5,7 +5,7 @@ import { useAgentConfig, usePendingEnrollmentStatus } from '@/hooks/useInsurance
 
 export default function ProfileInsuranceSubmitted() {
   const {
-    data: isPendingEnrollment,
+    data: pendingEnrollmentStatus,
     isPending: isQueryPending,
     fetchStatus,
   } = usePendingEnrollmentStatus();
@@ -23,8 +23,21 @@ export default function ProfileInsuranceSubmitted() {
   const policyAgentId = agentConfig?.agent_id || '';
 
   // If enrollment window is still open, redirect to the overview page
-  if (isPendingEnrollment.pending_enrollment) {
+  if (pendingEnrollmentStatus?.pending_enrollment) {
     return <Navigate to="/profile/insurance" replace />;
+  }
+
+  // If query errored or returned no data, don't land in the submitted page
+  if (!pendingEnrollmentStatus) {
+    return (
+      <div className="m-0 bg-background/70 p-2 md:p-3 lg:p-4 h-full">
+        <div className="flex h-full w-full items-center justify-center">
+          <div className="text-sm text-destructive">
+            Unable to check enrollment status. Please try again later.
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
