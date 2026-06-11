@@ -7,6 +7,7 @@ import {
   History,
   Play,
   Plus,
+  StopCircle,
   RefreshCcw,
   Search,
   Settings,
@@ -361,6 +362,7 @@ export default function PulseDashboard() {
   const [drilldownRows, setDrilldownRows] = useState([]);
   const [drilldownLoading, setDrilldownLoading] = useState(false);
   const [syncingInbox, setSyncingInbox] = useState(false);
+  const [stoppingAll, setStoppingAll] = useState(false);
   const loadingRef = useRef(false);
 
   const load = async () => {
@@ -448,6 +450,20 @@ export default function PulseDashboard() {
       toast.success(`Inbox synced — ${parts.join(', ')}.`, { id: toastId });
     }
     await load();
+  };
+
+  const stopAllSessions = async () => {
+    if (stoppingAll) return;
+    setStoppingAll(true);
+    try {
+      const res = await pulseApi.cancelAllSessions();
+      toast.success(`Stopped ${res?.stopped ?? 0} session${res?.stopped === 1 ? '' : 's'}.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message || 'Failed to stop sessions.');
+    } finally {
+      setStoppingAll(false);
+    }
   };
 
   useEffect(() => {
@@ -674,11 +690,11 @@ export default function PulseDashboard() {
       {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {/* Inbox / PR board — the hero */}
-        <section className="flex flex-col rounded-xl border bg-background">
-          <div className="flex flex-col gap-3 border-b px-4 py-3">
+        <section className="flex flex-col h-screen rounded-xl border bg-background">
+          <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-semibold">Pulse Inbox</h2>
-              <span className="text-xs text-muted-foreground">
+              <span className="hidden text-xs text-muted-foreground sm:inline">
                 PRs, issues &amp; incidents across linked repos
               </span>
             </div>
@@ -692,7 +708,7 @@ export default function PulseDashboard() {
               total={inbox.length}
             />
           </div>
-          <div className="max-h-[calc(100vh-17rem)] overflow-y-auto p-3">
+          <div className="flex-1 overflow-y-auto p-3">
             {filteredInbox.length === 0 ? (
               <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
                 {inbox.length === 0
@@ -724,7 +740,7 @@ export default function PulseDashboard() {
         </section>
 
         {/* Recent activity rail */}
-        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:max-h-[calc(100vh-17rem)]">
+        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:h-screen">
           <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
             <History className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Recent activity</h2>
@@ -732,6 +748,19 @@ export default function PulseDashboard() {
               <LiveDot size="h-1.5 w-1.5" />
               live
             </span>
+            {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={stopAllSessions}
+                disabled={stoppingAll}
+                title="Stop all running and queued sessions"
+              >
+                <StopCircle className="h-3.5 w-3.5" />
+                {stoppingAll ? 'Stopping…' : 'Stop all'}
+              </Button>
+            )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto divide-y">
             {sessions.length === 0 ? (

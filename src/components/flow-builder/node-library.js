@@ -157,7 +157,61 @@ export const NODE_LIBRARY = [
     category: 'Machine Learning',
     description: 'Query the ML Registry and return all models, optionally filtered by stage.',
   },
+  // Pulse multi-mode flow roles — each runs a FusionX role-mode as a warm-pool fix stage on the
+  // shared flow branch, passing findings forward through the flow memory. `pulseMode` is the
+  // FusionX mode slug the backend dispatches; the config panel edits {prompt_template, guards}.
+  {
+    type: 'pulse_architect',
+    label: 'Architect',
+    icon: IconBrain,
+    isStarter: true,
+    category: 'Pulse Flow',
+    pulseMode: 'architect',
+    description:
+      'Investigate and produce a fix plan. Read-only on source; writes its plan to flow memory.',
+  },
+  {
+    type: 'pulse_coder',
+    label: 'Coder',
+    icon: IconFileCode,
+    category: 'Pulse Flow',
+    pulseMode: 'coder',
+    description: 'Implement the plan from flow memory. Edits source, builds, runs tests.',
+  },
+  {
+    type: 'pulse_qa',
+    label: 'QA',
+    icon: IconClipboardCheck,
+    category: 'Pulse Flow',
+    pulseMode: 'qa',
+    description: 'Build and run tests; report PASS/FAIL. A FAIL can loop back to Coder.',
+  },
+  {
+    type: 'pulse_reviewer',
+    label: 'Reviewer',
+    icon: IconBook2,
+    isTerminal: true,
+    category: 'Pulse Flow',
+    pulseMode: 'reviewer',
+    description: 'Review the diff vs the plan and QA results; approve or request changes.',
+  },
+  {
+    type: 'pulse_rca',
+    label: 'RCA',
+    icon: IconMessageDots,
+    isStarter: true,
+    category: 'Pulse Flow',
+    pulseMode: 'rca',
+    description: 'Diagnose the root cause of an issue or incident. Read-only on source.',
+  },
 ];
+
+// Pulse role node types (the multi-mode flow roles), and a quick type→mode lookup.
+export const PULSE_ROLE_NODE_TYPES = NODE_LIBRARY.filter((d) => d.pulseMode).map((d) => d.type);
+export const PULSE_NODE_TYPE_TO_MODE = NODE_LIBRARY.reduce((acc, def) => {
+  if (def.pulseMode) acc[def.type] = def.pulseMode;
+  return acc;
+}, {});
 
 export const NODE_LIBRARY_MAP = NODE_LIBRARY.reduce((acc, def) => {
   acc[def.type] = { isStarter: false, isTerminal: false, ...def };

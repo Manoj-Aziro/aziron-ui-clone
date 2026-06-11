@@ -66,6 +66,19 @@ export const canvasApi = {
   // Published dashboards are served from the public router — use an unauthenticated fetch
   // so the shareable URL works for anyone, including visitors without an Aziron account.
   getPublished: (slug) => publicRequest(`${projects}/by-slug/${encodeURIComponent(slug)}`),
+
+  // ── Canvas Studio (agentic builder) ────────────────────────────────────────
+  // Starts a FusionX agent session in a warm pod seeded from the canvas starter
+  // (branch canvas-main). Returns { data: <pulse session> } — data.id is the studio
+  // sessionId. 503 when the runner pool is disabled.
+  startStudioSession: (projectId, { task, model } = {}) =>
+    request(`${projects}/${projectId}/sessions`, {
+      method: 'POST',
+      body: JSON.stringify(model ? { task, model } : { task }),
+    }),
+  // Live app readiness for the studio preview: { ready, state: ready|preparing|paused,
+  // pod_name, port }. Polled every 4s until ready.
+  getAppStatus: (sessionId) => request(`/api/v1/pulse/sessions/${sessionId}/app/status`),
 };
 
 // Builds an authenticated preview URL for the live pod app iframe / open-in-new.
@@ -85,3 +98,13 @@ export const canvasPreviewUrl = async (previewPath) => {
     return canvasUrl(previewPath);
   }
 };
+
+// Authed iframe / open-in-new URL for the Canvas Studio live app, served from the
+// warm-pool session pod (/api/v1/pulse/sessions/{sid}/app/). Token rides ?token=
+// exactly like canvasPreviewUrl / PulseIDE.
+export const studioAppUrl = (sessionId) =>
+  sessionId ? canvasPreviewUrl(`/api/v1/pulse/sessions/${sessionId}/app/`) : Promise.resolve(null);
+
+// Authed URL for the in-pod code-server IDE of a studio session (opens in a new tab).
+export const studioIdeUrl = (sessionId) =>
+  sessionId ? canvasPreviewUrl(`/api/v1/pulse/sessions/${sessionId}/ide/`) : Promise.resolve(null);

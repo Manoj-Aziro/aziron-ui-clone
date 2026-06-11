@@ -66,6 +66,7 @@ export const pulseApi = {
   retriggerSession: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
   retriggerPRReview: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
   cancelSession: (id) => request(`/api/v1/pulse/sessions/${id}/cancel`, { method: 'POST' }),
+  cancelAllSessions: () => request('/api/v1/pulse/sessions/cancel-all', { method: 'POST' }),
   startRCA: (data) =>
     request('/api/v1/pulse/sessions/rca', { method: 'POST', body: JSON.stringify(data) }),
   startFix: (data) =>
@@ -136,6 +137,20 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify({ message }),
     }),
+
+  // Multi-mode flows: the role-mode catalog + flow definition CRUD + run trigger + run/stage status.
+  // A flow chains FusionX roles (architect→coder→qa→reviewer) on one shared branch.
+  modes: () => request('/api/v1/pulse/modes'),
+  flows: () => request('/api/v1/pulse/flows'),
+  flow: (id) => request(`/api/v1/pulse/flows/${id}`),
+  createFlow: (data) =>
+    request('/api/v1/pulse/flows', { method: 'POST', body: JSON.stringify(data) }),
+  // Trigger a run on an issue/PR url. Body: { trigger_type, trigger_url, repo_full_name, repo_url, git_connection_id }.
+  runFlow: (id, data = {}) =>
+    request(`/api/v1/pulse/flows/${id}/run`, { method: 'POST', body: JSON.stringify(data) }),
+  flowRuns: (id) => request(`/api/v1/pulse/flows/${id}/runs`),
+  // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
+  flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
 };
 
 export const pulseEventsUrl = async (sessionId) => {

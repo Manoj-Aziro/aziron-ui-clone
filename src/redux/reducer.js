@@ -6,6 +6,7 @@ import agentChatReducer from './slices/agentChatSlice';
 import flowChatReducer from './slices/flowChatSlice';
 import dashboardChatReducer from './slices/dashboardChatSlice';
 import canvasReducer from './slices/canvasSlice';
+import canvasStudioReducer from './slices/canvasStudioSlice';
 import documentViewerReducer from './slices/documentViewerSlice';
 import kHubReducer from './slices/kHubSlice';
 
@@ -28,6 +29,7 @@ const rootReducer = combineReducers({
   flowChat: flowChatReducer,
   dashboardChat: dashboardChatReducer,
   canvas: canvasReducer,
+  canvasStudio: canvasStudioReducer,
   documentViewer: documentViewerReducer,
   kHub: kHubReducer,
   // Invoice Management

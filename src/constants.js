@@ -470,10 +470,14 @@ export const ALLOWED_FILE_TYPES = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
+export const ALLOWED_FILE_EXTENSIONS =
+  '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp';
 
 /**
  * Document file types enumeration

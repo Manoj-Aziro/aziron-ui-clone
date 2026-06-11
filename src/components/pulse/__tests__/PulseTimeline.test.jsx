@@ -88,6 +88,12 @@ describe('PulseTimeline', () => {
     expect(screen.getByPlaceholderText(/Agent is not running/i)).toBeDisabled();
   });
 
+  it('shows a working state while active before timeline steps arrive', () => {
+    render(<PulseTimeline events={[]} sessionId="s1" active />);
+    expect(screen.getByText(/Working/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No activity yet/i)).not.toBeInTheDocument();
+  });
+
   it('marks only the last step as running while active', () => {
     render(<PulseTimeline events={EVENTS} sessionId="s1" active sessionStatus="running" />);
     expect(screen.queryByText(/Working/)).not.toBeInTheDocument();
@@ -99,21 +105,16 @@ describe('PulseTimeline', () => {
   });
 
   it('shows distinct icons per step kind (not all flags)', () => {
-    render(<PulseTimeline events={EVENTS} sessionId="s1" active={false} sessionStatus="completed" />);
+    render(
+      <PulseTimeline events={EVENTS} sessionId="s1" active={false} sessionStatus="completed" />
+    );
     expect(document.querySelector('.lucide-flag')).toBeTruthy();
     expect(document.querySelector('.lucide-file-search')).toBeTruthy();
     expect(document.querySelector('.lucide-brain')).toBeTruthy();
   });
 
   it('reflects failed session status when the run stops', () => {
-    render(
-      <PulseTimeline
-        events={EVENTS}
-        sessionId="s1"
-        active={false}
-        sessionStatus="failed"
-      />
-    );
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active={false} sessionStatus="failed" />);
     expect(screen.getAllByText('failed').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('live')).not.toBeInTheDocument();
   });
