@@ -711,6 +711,14 @@ export default function PulseSessionDetail() {
                     {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
                   </Field>
                 ) : null}
+                {workspace.llm_model || workspace.llm_provider ? (
+                  <Field label="Model">
+                    <span className="font-mono text-xs">
+                      {workspace.llm_model || '—'}
+                      {workspace.llm_provider ? ` (${workspace.llm_provider})` : ''}
+                    </span>
+                  </Field>
+                ) : null}
                 <JsonBlock value={output} />
               </div>
             ) : null}
