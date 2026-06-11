@@ -15,7 +15,13 @@ export class VaultsPage {
   }
 
   async goto() {
-    await this.page.goto('/vaults');
+    try {
+      await this.page.goto('/vaults');
+    } catch (err) {
+      if (!/crashed/i.test(err.message ?? '')) throw err;
+      // Tab crashed — likely memory pressure from coverage instrumentation. Retry once.
+      await this.page.goto('/vaults');
+    }
   }
 
   async expectLoaded() {

@@ -123,14 +123,29 @@ describe('invoiceSlice', () => {
 
     state = reducer(
       state,
-      unlockInvoice.fulfilled({ data: { id: 'inv2', status: 'open' } }, 'u', { id: 'inv2', data: {} })
+      unlockInvoice.fulfilled({ data: { id: 'inv2', status: 'open' } }, 'u', {
+        id: 'inv2',
+        data: {},
+      })
     );
     expect(state.currentInvoice.status).toBe('open');
 
-    state = reducer(state, submitInvoice.fulfilled({ data: { id: 'inv2', status: 'submitted' } }, 's', 'inv2'));
-    state = reducer(state, approveInvoice.fulfilled({ data: { id: 'inv2', status: 'approved' } }, 'a', 'inv2'));
-    state = reducer(state, finalizeInvoice.fulfilled({ data: { id: 'inv2', status: 'finalized' } }, 'f', 'inv2'));
-    state = reducer(state, voidInvoice.fulfilled({ data: { id: 'inv2', status: 'voided' } }, 'v', 'inv2'));
+    state = reducer(
+      state,
+      submitInvoice.fulfilled({ data: { id: 'inv2', status: 'submitted' } }, 's', 'inv2')
+    );
+    state = reducer(
+      state,
+      approveInvoice.fulfilled({ data: { id: 'inv2', status: 'approved' } }, 'a', 'inv2')
+    );
+    state = reducer(
+      state,
+      finalizeInvoice.fulfilled({ data: { id: 'inv2', status: 'finalized' } }, 'f', 'inv2')
+    );
+    state = reducer(
+      state,
+      voidInvoice.fulfilled({ data: { id: 'inv2', status: 'voided' } }, 'v', 'inv2')
+    );
 
     expect(state.currentInvoice.status).toBe('voided');
   });

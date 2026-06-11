@@ -6,14 +6,20 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-// Configure PDF.js worker
-pdfjs.GlobalWorkerOptions.workerSrc =
-  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
+// new URL(path, import.meta.url) is intercepted by Vite's transform layer and
+// bundled as a separate worker entry (IIFE-compatible). Using a static ?url
+// import causes Rolldown (Vite 8) to validate react-pdf's package.json exports
+// map, which contains an invalid node_modules target that throws a build error.
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 // WASM URL for JPX (JPEG 2000) image decoding — required for PDFs that use
-// JPX-compressed images. Without this, pdf.worker logs wasmUrl warnings.
+// JPX-compressed images. Derived from pdfjs.version so it stays in sync with
+// the installed package and never drifts when the dependency is updated.
 const PDF_OPTIONS = {
-  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/wasm/',
+  wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/`,
 };
 
 /**
@@ -47,17 +53,24 @@ export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
     // Create blob URL for PDF from File object
     try {
       const blobUrl = URL.createObjectURL(file);
-      setPreview(blobUrl);
-      setLoading(false);
-      setError(false);
+      const loadPreview = setTimeout(() => {
+        setPreview(blobUrl);
+        setLoading(false);
+        setError(false);
+      }, 0);
 
       return () => {
+        clearTimeout(loadPreview);
         URL.revokeObjectURL(blobUrl);
       };
     } catch (err) {
       console.error('Error creating blob URL:', err);
-      setError(true);
-      setLoading(false);
+      const failPreview = setTimeout(() => {
+        setError(true);
+        setLoading(false);
+      }, 0);
+
+      return () => clearTimeout(failPreview);
     }
   }, [file, hasBase64Data]);
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Search, Loader2, Briefcase, Check, ChevronsUpDown, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { marked } from 'marked';
@@ -28,6 +29,8 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { CellEditor } from '@/components/notebooks/cell/CellEditor';
+import { apiErrorMessage } from './interviewErrors';
+import { PaginationFooter, SortSelect, normalizePagedResponse, pageParams } from './listControls';
 
 const STATUS_COLORS = {
   open: 'bg-green-100 text-green-800',
@@ -36,12 +39,26 @@ const STATUS_COLORS = {
 };
 
 const SEED_DEPARTMENTS = [
-  'Engineering', 'HR', 'Finance', 'Sales', 'Marketing',
-  'Operations', 'Legal', 'Design', 'Product', 'Talent Acquisition',
+  'Engineering',
+  'HR',
+  'Finance',
+  'Sales',
+  'Marketing',
+  'Operations',
+  'Legal',
+  'Design',
+  'Product',
+  'Talent Acquisition',
 ];
 
 // ── Creatable Combobox ────────────────────────────────────────────────────────
-function CreatableCombobox({ value, onChange, options = [], placeholder = 'Select...', disabled = false }) {
+function CreatableCombobox({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select...',
+  disabled = false,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -58,14 +75,22 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
   };
 
   return (
-    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setQuery(''); }}>
+    <Popover
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) setQuery('');
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
           disabled={disabled}
           className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>{value || placeholder}</span>
+          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>
+            {value || placeholder}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -97,12 +122,16 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-muted text-left"
               onClick={() => handleSelect(opt)}
             >
-              <Check className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`} />
+              <Check
+                className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`}
+              />
               {opt}
             </button>
           ))}
           {filtered.length === 0 && !query.trim() && (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">No options. Start typing to create.</p>
+            <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+              No options. Start typing to create.
+            </p>
           )}
         </div>
       </PopoverContent>
@@ -142,7 +171,6 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
     const formData = new FormData();
     formData.append('file', file);
 
-    // Primary: Aziron Go service
     try {
       const res = await apiClient.post(API_ENDPOINTS.FILES.EXTRACT_TEXT, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -155,29 +183,7 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
         return;
       }
     } catch {
-      // fall through to docling fallback
-    }
-
-    // Fallback: Docling direct (dev only)
-    try {
-      const fallbackData = new FormData();
-      fallbackData.append('file', file);
-      const res = await fetch('http://localhost:8000/api/v1/extract', {
-        method: 'POST',
-        body: fallbackData,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.text || '';
-        if (text.trim()) {
-          set('description', text);
-          setDescMode('preview');
-          setJdUploading(false);
-          return;
-        }
-      }
-    } catch {
-      // both paths failed
+      // handled below
     }
 
     toast.error('Failed to extract text from the file');
@@ -295,16 +301,24 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
         ) : (
           <div className="min-h-[9rem] rounded-md border border-input px-3 py-2 prose prose-sm dark:prose-invert max-w-none overflow-auto">
             {form.description ? (
-              <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(form.description)) }} />
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(marked.parse(form.description)),
+                }}
+              />
             ) : (
-              <p className="text-muted-foreground text-sm italic m-0">No description — switch to Edit to add content.</p>
+              <p className="text-muted-foreground text-sm italic m-0">
+                No description — switch to Edit to add content.
+              </p>
             )}
           </div>
         )}
       </div>
 
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button onClick={() => onSave(form)} disabled={saving || !form.title.trim()}>
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Save
@@ -317,8 +331,13 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
 // ── Page ──────────────────────────────────────────────────────────────────────
 function Requisitions() {
   const [requisitions, setRequisitions] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [sortBy, setSortBy] = useState('created_at');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -327,20 +346,30 @@ function Requisitions() {
     setLoading(true);
     try {
       const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
-        params: { page: 1, limit: 100 },
+        params: pageParams({ page, search, status: statusFilter, sortBy, sortDir }),
       });
-      setRequisitions(res.data?.data || res.data || []);
-    } catch {
-      toast.error('Failed to load requisitions');
+      const parsed = normalizePagedResponse(res.data);
+      setRequisitions(parsed.rows);
+      setMeta(parsed.meta);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load requisitions'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, search, sortBy, sortDir, statusFilter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openCreate = () => { setEditTarget(null); setDialogOpen(true); };
-  const openEdit = (req) => { setEditTarget(req); setDialogOpen(true); };
+  const openCreate = () => {
+    setEditTarget(null);
+    setDialogOpen(true);
+  };
+  const openEdit = (req) => {
+    setEditTarget(req);
+    setDialogOpen(true);
+  };
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -354,8 +383,8 @@ function Requisitions() {
       }
       setDialogOpen(false);
       load();
-    } catch {
-      toast.error('Failed to save requisition');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to save requisition'));
     } finally {
       setSaving(false);
     }
@@ -367,16 +396,10 @@ function Requisitions() {
       await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.REQUISITION(id));
       toast.success('Deleted');
       load();
-    } catch {
-      toast.error('Failed to delete');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to delete'));
     }
   };
-
-  const filtered = requisitions.filter(
-    (r) =>
-      r.title?.toLowerCase().includes(search.toLowerCase()) ||
-      r.department?.toLowerCase().includes(search.toLowerCase())
-  );
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
@@ -399,9 +422,51 @@ function Requisitions() {
             className="pl-9"
             placeholder="Search by title or department..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
           />
         </div>
+        <select
+          className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+          value={statusFilter}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value);
+          }}
+        >
+          <option value="">All statuses</option>
+          {Object.keys(STATUS_COLORS).map((status) => (
+            <option key={status} value={status}>
+              {status.replace('_', ' ')}
+            </option>
+          ))}
+        </select>
+        <SortSelect
+          value={sortBy}
+          onChange={(value) => {
+            setPage(1);
+            setSortBy(value);
+          }}
+          options={[
+            { value: 'created_at', label: 'Newest' },
+            { value: 'title', label: 'Title' },
+            { value: 'department', label: 'Department' },
+            { value: 'status', label: 'Status' },
+          ]}
+        />
+        <SortSelect
+          value={sortDir}
+          onChange={(value) => {
+            setPage(1);
+            setSortDir(value);
+          }}
+          options={[
+            { value: 'desc', label: 'Desc' },
+            { value: 'asc', label: 'Asc' },
+          ]}
+        />
       </div>
 
       <div className="rounded-lg border bg-card shadow-sm">
@@ -420,20 +485,26 @@ function Requisitions() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
-            ) : filtered.length === 0 ? (
+            ) : requisitions.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                   No requisitions found.
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((req) => (
+              requisitions.map((req) => (
                 <TableRow key={req.id} className="hover:bg-muted/40">
-                  <TableCell className="font-medium">{req.title}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link className="hover:underline" to={`/interview/requisitions/${req.id}`}>
+                      {req.title}
+                    </Link>
+                  </TableCell>
                   <TableCell>{req.department || '—'}</TableCell>
                   <TableCell>{req.location || '—'}</TableCell>
                   <TableCell>
@@ -444,7 +515,12 @@ function Requisitions() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right space-x-2">
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>Edit</Button>
+                    <Button asChild size="sm" variant="ghost">
+                      <Link to={`/interview/requisitions/${req.id}`}>View</Link>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>
+                      Edit
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -459,6 +535,7 @@ function Requisitions() {
             )}
           </TableBody>
         </Table>
+        <PaginationFooter meta={meta} onPageChange={setPage} label="requisitions" />
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

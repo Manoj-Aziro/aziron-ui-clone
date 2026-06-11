@@ -30,16 +30,15 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useTheme } from 'next-themes';
+import { toast } from 'sonner';
 
-import { LoadingScreen } from '@/components/LoadingScreen';
-import { cn } from '@/lib/utils';
 import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import {
   selectPageMode,
   setFlowOverview,
-  setBuilderSidebarTab,
   selectExecutionHistory,
+  setBuilderSidebarTab,
 } from '@/redux/slices/flowBuilderSlice';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
@@ -63,10 +62,21 @@ import { AddNodePicker } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { FlowExecutionSidebar } from './FlowExecutionSidebar';
+import { buildSerializableFlowOverviewSteps } from '../serialization';
 
 import '../flow-builder.css';
 import { InfoIcon, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+
+const getFlowVariableValue = (variable) =>
+  variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+
+const getMissingRequiredFlowVariables = (variables) =>
+  (Array.isArray(variables) ? variables : []).filter((variable) => {
+    if (!variable?.required) return false;
+    const value = getFlowVariableValue(variable);
+    return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+  });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
@@ -109,6 +119,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     selectedVersion,
     setSelectedVersion,
     flowVisibility,
+    flowReadOnly,
     loadedFlowRawRef,
     hasAppliedInitialFitRef,
     hasAppliedWideFlowWrapRef,
@@ -152,6 +163,9 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
   const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
   const [isExecutionHistoryOpen, setIsExecutionHistoryOpen] = useState(false);
   const [executionDockView, setExecutionDockView] = useState('logs');
+  const [chatInspectedNodeId, setChatInspectedNodeId] = useState(null);
+  const chatInspectTimeoutRef = useRef(null);
+  const chatInspectPanFrameRef = useRef(null);
 
   // ── First-node picker (empty canvas state) ───────────────────────────────
   const [isFirstNodePickerOpen, setIsFirstNodePickerOpen] = useState(false);
@@ -216,10 +230,133 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
-    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode, chatInspectedNodeId });
+
+  const handleChatNodeInspect = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
+
+      setChatInspectedNodeId(normalizedNodeId);
+
+      // Explicitly clear all selections and select only the inspected node
+      // so ReactFlow's internal selection state stays in sync
+      setNodes((nds) =>
+        nds.map((node) => ({
+          ...node,
+          selected: String(node.id) === normalizedNodeId,
+        }))
+      );
+
+      const inspectedNode = reactFlowInstance
+        ?.getNodes()
+        .find((node) => String(node.id) === normalizedNodeId);
+      if (inspectedNode) {
+        setSelectedNode(inspectedNode);
+      }
+
+      if (chatInspectTimeoutRef.current) {
+        window.clearTimeout(chatInspectTimeoutRef.current);
+      }
+
+      chatInspectTimeoutRef.current = window.setTimeout(() => {
+        setChatInspectedNodeId(null);
+        chatInspectTimeoutRef.current = null;
+      }, 4500);
+    },
+    [reactFlowInstance, setNodes, setSelectedNode]
+  );
+
+  useEffect(
+    () => () => {
+      if (chatInspectTimeoutRef.current) {
+        window.clearTimeout(chatInspectTimeoutRef.current);
+      }
+      if (chatInspectPanFrameRef.current) {
+        window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!chatInspectedNodeId || !reactFlowInstance) return;
+
+    const inspectedNode = nodes.find((node) => String(node.id) === chatInspectedNodeId);
+    if (!inspectedNode) return;
+
+    const x = Number(inspectedNode.position?.x) || 0;
+    const y = Number(inspectedNode.position?.y) || 0;
+    const width = inspectedNode.measured?.width || inspectedNode.width || 220;
+    const height = inspectedNode.measured?.height || inspectedNode.height || 84;
+    const centerX = x + width / 2;
+    const centerY = y + height / 2;
+    const viewport = reactFlowInstance.getViewport?.();
+    const canvasWidth = canvasViewportRef.current?.clientWidth || 0;
+    const canvasHeight = canvasViewportRef.current?.clientHeight || 0;
+
+    if (
+      !viewport ||
+      !Number.isFinite(viewport.zoom) ||
+      !canvasWidth ||
+      !canvasHeight ||
+      typeof reactFlowInstance.setViewport !== 'function'
+    ) {
+      reactFlowInstance.setCenter?.(centerX, centerY, {
+        duration: 900,
+        zoom: reactFlowInstance.getZoom?.() || FLOW_INITIAL_FIT_MIN_ZOOM,
+      });
+      return;
+    }
+
+    const targetZoom = viewport.zoom;
+    const targetViewport = {
+      x: canvasWidth / 2 - centerX * targetZoom,
+      y: canvasHeight / 2 - centerY * targetZoom,
+      zoom: targetZoom,
+    };
+
+    if (chatInspectPanFrameRef.current) {
+      window.cancelAnimationFrame(chatInspectPanFrameRef.current);
+    }
+
+    const startViewport = viewport;
+    const startAt = window.performance?.now?.() || Date.now();
+    const duration = 980;
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    const step = (timestamp) => {
+      const progress = Math.min((timestamp - startAt) / duration, 1);
+      const eased = ease(progress);
+      reactFlowInstance.setViewport({
+        x: startViewport.x + (targetViewport.x - startViewport.x) * eased,
+        y: startViewport.y + (targetViewport.y - startViewport.y) * eased,
+        zoom: targetZoom,
+      });
+
+      if (progress < 1) {
+        chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+        return;
+      }
+
+      chatInspectPanFrameRef.current = null;
+    };
+
+    chatInspectPanFrameRef.current = window.requestAnimationFrame(step);
+  }, [chatInspectedNodeId, nodes, reactFlowInstance]);
+
+  const handleUpdateFlowVariables = useCallback(
+    (nextVariables) => {
+      setFlowMetadata((current) => ({
+        ...current,
+        variables: Array.isArray(nextVariables) ? nextVariables : [],
+      }));
+    },
+    [setFlowMetadata]
+  );
 
   // ── Save / submit ─────────────────────────────────────────────────────────
-  const { handleUpdate, handleSaveVersion } = useFlowSubmit({
+  const { handleUpdate, handleSaveVersion, submitFlow } = useFlowSubmit({
     nodes,
     edges,
     flowMetadata,
@@ -233,8 +370,44 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     loadedFlowRawRef,
   });
 
+  const handleSubmitFlowVariables = useCallback(
+    async (nextVariables) => {
+      const nextMetadata = {
+        ...flowMetadata,
+        variables: Array.isArray(nextVariables) ? nextVariables : [],
+      };
+
+      setFlowMetadata(nextMetadata);
+      return submitFlow(true, nextMetadata);
+    },
+    [flowMetadata, setFlowMetadata, submitFlow]
+  );
+
+  const handleExecutionVariablesLoaded = useCallback(
+    (executionVariables) => {
+      if (!executionVariables || Object.keys(executionVariables).length === 0) return;
+
+      setFlowMetadata((current) => {
+        const currentVars = Array.isArray(current.variables) ? current.variables : [];
+        let updated = false;
+
+        const nextVars = currentVars.map((v) => {
+          if (executionVariables[v.name] !== undefined) {
+            updated = true;
+            return { ...v, default_value: executionVariables[v.name] };
+          }
+          return v;
+        });
+
+        if (!updated) return current;
+        return { ...current, variables: nextVars };
+      });
+    },
+    [setFlowMetadata]
+  );
+
   // ── Execution controller ──────────────────────────────────────────────────
-  const { handleExecuteFlow } = useFlowExecutionController({
+  const { handleExecuteFlow: handleRawExecuteFlow } = useFlowExecutionController({
     isExecuting,
     onExecute,
     nodes,
@@ -246,6 +419,18 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     setCurrentExecutingNode,
     setSelectedNode,
   });
+
+  const handleExecuteFlow = useCallback(async () => {
+    const missingRequiredVariables = getMissingRequiredFlowVariables(flowMetadata.variables);
+
+    if (missingRequiredVariables.length > 0) {
+      dispatch(setBuilderSidebarTab('values'));
+      toast.error('Enter required flow values before running.');
+      return;
+    }
+
+    await handleRawExecuteFlow();
+  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow, onExecute]);
 
   // ── Execution strip (running node + duration labels) ──────────────────────
   const {
@@ -327,6 +512,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     isFlowHydrationLoading,
     flowId,
     flowVisibility,
+    flowReadOnly,
     flowVersionLabel,
     availableVersions,
     selectedVersion,
@@ -341,9 +527,14 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,
+    onDiscardChanges: useCallback(() => {
+      if (loadedFlowRawRef.current) {
+        hydrateFlowData(loadedFlowRawRef.current);
+      }
+    }, [hydrateFlowData, loadedFlowRawRef]),
   });
 
-  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
+  // ── Flow overview → Redux (includes live nodes/execution; does NOT trigger chat re-renders) ──
   useEffect(() => {
     const flowOverview = {
       id: flowId,
@@ -352,38 +543,48 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
       version: flowMetadata.version || selectedVersion,
       status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
       runs: executionHistory?.length ?? 0,
-      steps: nodes,
+      steps: buildSerializableFlowOverviewSteps(nodes),
       createdAt: loadedFlowRawRef.current?.createdAt,
       lastRun: executionHistory?.[0]?.createdAt,
       visibility: loadedFlowRawRef.current?.visibility,
       success: loadedFlowRawRef.current?.success,
     };
-
-    // Persist serializable overview to Redux so any component can consume it
     dispatch(setFlowOverview(flowOverview));
-
-    if (typeof onFlowContextChange !== 'function') return;
-    onFlowContextChange({
-      currentExecutingNode,
-      onUpdateNode: handleUpdateNode,
-      selectedNode,
-      isFlowHydrationLoading,
-      flow: flowOverview,
-    });
   }, [
-    currentExecutingNode,
     dispatch,
     executionHistory,
     flowId,
     flowMetadata,
-    handleUpdateNode,
     isExecuting,
-    isFlowHydrationLoading,
     nodes,
-    onFlowContextChange,
-    selectedNode,
     selectedVersion,
     loadedFlowRawRef,
+  ]);
+
+  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
+  // Intentionally excludes `nodes` to avoid re-rendering chat on every node status change.
+  useEffect(() => {
+    if (typeof onFlowContextChange !== 'function') return;
+    onFlowContextChange({
+      currentExecutingNode,
+      onUpdateNode: handleUpdateNode,
+      onUpdateFlowVariables: handleUpdateFlowVariables,
+      onSubmitFlowVariables: handleSubmitFlowVariables,
+      onChatNodeInspect: handleChatNodeInspect,
+      selectedNode,
+      isFlowHydrationLoading,
+      flowVariables: Array.isArray(flowMetadata.variables) ? flowMetadata.variables : [],
+    });
+  }, [
+    currentExecutingNode,
+    flowMetadata.variables,
+    handleUpdateFlowVariables,
+    handleSubmitFlowVariables,
+    handleChatNodeInspect,
+    handleUpdateNode,
+    isFlowHydrationLoading,
+    onFlowContextChange,
+    selectedNode,
   ]);
 
   // ── Auto-scroll execution sidebar ─────────────────────────────────────────
@@ -401,23 +602,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     return (
       <div className="flow-builder-shell">
         <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
-          <section className="flow-builder__workspace">
-            {/* execution strip skeleton */}
-            <div className="flow-builder__execution-strip">
-              <Skeleton className="h-3 w-[50%] bg-secondary" />
-            </div>
-
+          <section className="flow-builder__workspace h-[100%]">
             {/* canvas */}
             <div className="flex h-[100%]">
               <Skeleton className="h-full w-full m-0 p-0 bg-secondary rounded-none" />
-            </div>
-            <div className="flex h-8 items-center gap-2 border-t border-border px-4">
-              <Skeleton className="h-3 w-7 bg-secondary" />
-              <Skeleton className="h-3 w-7 bg-secondary" />
-              <Skeleton className="h-3 w-12 bg-secondary" />
-
-              <Skeleton className="h-3 w-14 bg-secondary" />
-              {/* <div className="mt-1 h-[2px] w-14 bg-transparent" /> */}
             </div>
           </section>
         </div>
@@ -499,7 +687,9 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
               <>
                 <div className="flow-builder__execution-strip text-xs text-muted-foreground font-semibold">
                   <InfoIcon size={14} />
-                  You're in view mode — switch to Edit to make changes
+                  {canEnterEditMode
+                    ? 'You\u2019re in view mode \u2014 switch to Edit to make changes'
+                    : 'You\u2019re in view mode'}
                 </div>
               </>
             )
@@ -575,7 +765,10 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onInit={handleInit}
-              onNodeClick={(_, node) => setSelectedNode(node)}
+              onNodeClick={(_, node) => {
+                setSelectedNode(node);
+                dispatch(setBuilderSidebarTab('node'));
+              }}
               onPaneClick={() => clearSelectedNode()}
               snapToGrid
               snapGrid={SNAP_GRID}
@@ -629,6 +822,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
             if (!nextOpen) setExecutionDockView('logs');
           }}
           onViewChange={setExecutionDockView}
+          onExecutionVariablesLoaded={handleExecutionVariablesLoaded}
         />
       )}
 

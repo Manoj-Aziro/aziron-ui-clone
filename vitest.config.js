@@ -11,6 +11,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov', 'json-summary'],
+      reportOnFailure: true,
       exclude: [
         'node_modules/',
         'src/test/',

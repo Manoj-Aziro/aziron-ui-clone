@@ -19,7 +19,11 @@ export const PRECHECK_STATES = {
   RERUN_LOADING: 'rerun_loading',
 };
 
-const VARIABLE_CHECK_CODES = new Set(['missing_variable', 'inaccessible_variable']);
+const VARIABLE_CHECK_CODES = new Set([
+  'missing_variable',
+  'inaccessible_variable',
+  'optional_variable',
+]);
 
 const tracer = trace.getTracer('marketplace-precheck');
 
@@ -94,10 +98,8 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
 
   const variableChecks = useMemo(
     () =>
-      failedChecks.filter((check) =>
-        VARIABLE_CHECK_CODES.has(String(check?.code || '').toLowerCase())
-      ),
-    [failedChecks]
+      checks.filter((check) => VARIABLE_CHECK_CODES.has(String(check?.code || '').toLowerCase())),
+    [checks]
   );
 
   const toolCapabilityChecks = useMemo(
@@ -206,12 +208,13 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
       targetChecks.forEach((check) => {
         const variableKey = String(check?.metadata?.variable_key || '').trim();
         const value = String(variableValues[variableKey] || '').trim();
+        const isOptional = String(check?.code || '').toLowerCase() === 'optional_variable';
 
         if (!variableKey) {
           return;
         }
 
-        if (!value) {
+        if (!value && !isOptional) {
           statusDraft[variableKey] = {
             status: 'error',
             message: 'Value is required.',
@@ -242,8 +245,14 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
         const variableKey = String(check?.metadata?.variable_key || '').trim();
         const description = String(check?.metadata?.description || '').trim();
         const value = String(variableValues[variableKey] || '').trim();
+        const isOptional = String(check?.code || '').toLowerCase() === 'optional_variable';
 
         if (!variableKey) {
+          continue;
+        }
+
+        // Skip optional variables where the user left the value empty
+        if (isOptional && !value) {
           continue;
         }
 

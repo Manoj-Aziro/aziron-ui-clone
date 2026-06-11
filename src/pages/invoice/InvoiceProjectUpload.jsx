@@ -1,6 +1,16 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
-import { ArrowLeft, Upload, FileText, X, Check, Plus, Trash2, Loader2, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  Upload,
+  FileText,
+  X,
+  Check,
+  Plus,
+  Trash2,
+  Loader2,
+  RefreshCw,
+} from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -29,7 +39,12 @@ import {
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { ProjectDocumentPreviewViewer } from '@/components/invoice/ProjectDocumentPreviewViewer';
-import { saveFileToStorage, deleteFileFromStorage, getFilesForProject, updateFileRecord } from '@/lib/projectFileStorage';
+import {
+  saveFileToStorage,
+  deleteFileFromStorage,
+  getFilesForProject,
+  updateFileRecord,
+} from '@/lib/projectFileStorage';
 import { fetchProject } from '@/redux/slices/projectSlice';
 import { cn } from '@/lib/utils';
 
@@ -89,7 +104,10 @@ export default function InvoiceProjectUpload() {
   const canNext = activeIndex < uploads.length - 1;
   // Docs still being extracted (not yet in a terminal state)
   const pendingUploadCount = uploads.filter(
-    (u) => savedDocIds.has(u.id) && !['completed', 'failed'].includes(u.extractionStatus) && !u.uploadError
+    (u) =>
+      savedDocIds.has(u.id) &&
+      !['completed', 'failed'].includes(u.extractionStatus) &&
+      !u.uploadError
   ).length;
   // All uploads have reached a terminal state AND any auto-confirm POST has
   // completed — safe to leave. Gating on confirmedIds prevents navigating away
@@ -169,13 +187,16 @@ export default function InvoiceProjectUpload() {
       // Restore savedDocIds set
       setSavedDocIds((prev) => {
         const next = new Set(prev);
-        records.forEach((r) => { if (r.savedDocId) next.add(r.id); });
+        records.forEach((r) => {
+          if (r.savedDocId) next.add(r.id);
+        });
         return next;
       });
     });
 
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      cancelled = true;
+    };
   }, [projectId]);
 
   // Cleanup IndexedDB on unmount for unsaved uploads
@@ -298,7 +319,6 @@ export default function InvoiceProjectUpload() {
         })();
       }
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploads, confirmedIds, projectId]);
 
   if (isLoadingProject) {
@@ -382,7 +402,12 @@ export default function InvoiceProjectUpload() {
           setUploads((prev) =>
             prev.map((u) =>
               u.id === uploadId
-                ? { ...u, savedDocId: serverDocId, extractionStatus: 'pending', extractedMetadata: {} }
+                ? {
+                    ...u,
+                    savedDocId: serverDocId,
+                    extractionStatus: 'pending',
+                    extractedMetadata: {},
+                  }
                 : u
             )
           );
@@ -392,9 +417,7 @@ export default function InvoiceProjectUpload() {
           toast.success(`${getProjectDocumentTypeLabel(capturedType)} submitted for extraction.`);
         } catch (err) {
           setUploads((prev) =>
-            prev.map((u) =>
-              u.id === uploadId ? { ...u, uploadError: err.message } : u
-            )
+            prev.map((u) => (u.id === uploadId ? { ...u, uploadError: err.message } : u))
           );
           toast.error(`Upload failed: ${err.message}`);
         } finally {
@@ -421,10 +444,15 @@ export default function InvoiceProjectUpload() {
     saveFileToStorage(uploadId, capturedFile, {
       projectId: String(projectId),
       documentType: capturedType,
-    }).then(afterStage).catch(afterStage);
+    })
+      .then(afterStage)
+      .catch(afterStage);
   }
 
-  function removeUploadFromLocalState(upload, index = uploads.findIndex((u) => u.id === upload.id)) {
+  function removeUploadFromLocalState(
+    upload,
+    index = uploads.findIndex((u) => u.id === upload.id)
+  ) {
     deleteFileFromStorage(upload.id).catch(() => {});
 
     const next = uploads.filter((u) => u.id !== upload.id);
@@ -532,12 +560,20 @@ export default function InvoiceProjectUpload() {
       setUploads((prev) =>
         prev.map((u) => (u.id === upload.id ? { ...u, extractedMetadata: metadata } : u))
       );
-      setEditModeIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
+      setEditModeIds((prev) => {
+        const s = new Set(prev);
+        s.delete(upload.id);
+        return s;
+      });
       toast.success('Changes saved.');
     } catch (err) {
       toast.error(err.message ?? 'Failed to save changes');
     } finally {
-      setConfirmingIds((prev) => { const s = new Set(prev); s.delete(upload.id); return s; });
+      setConfirmingIds((prev) => {
+        const s = new Set(prev);
+        s.delete(upload.id);
+        return s;
+      });
     }
   }
 
@@ -555,9 +591,7 @@ export default function InvoiceProjectUpload() {
         throw new Error(body.error ?? `Retry failed (${res.status})`);
       }
       setUploads((prev) =>
-        prev.map((u) =>
-          u.id === upload.id ? { ...u, extractionStatus: 'pending' } : u
-        )
+        prev.map((u) => (u.id === upload.id ? { ...u, extractionStatus: 'pending' } : u))
       );
     } catch (err) {
       toast.error(err.message ?? 'Failed to retry extraction');
@@ -583,7 +617,7 @@ export default function InvoiceProjectUpload() {
   }
 
   return (
-    <section className="flex h-full flex-col gap-4 overflow-hidden px-4 py-6 lg:px-8">
+    <section className="flex flex-col gap-4 overflow-y-auto px-4 py-6 lg:h-full lg:overflow-hidden lg:px-8">
       <div className="shrink-0">
         <Button variant="ghost" onClick={() => navigate(`/invoice-projects/${project.id}`)}>
           <ArrowLeft className="mr-2 h-4 w-4" />
@@ -597,9 +631,9 @@ export default function InvoiceProjectUpload() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
+      <div className="min-h-0 grid grid-cols-1 gap-4 lg:flex-1 lg:grid-cols-2 lg:gap-6">
         {/* Left Panel: Document Preview */}
-        <Card className="flex h-full flex-col overflow-hidden">
+        <Card className="flex min-h-0 flex-col overflow-hidden lg:h-full">
           <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border py-3">
             <CardTitle className="text-sm font-semibold">Document preview</CardTitle>
             {uploads.length > 0 && !showAddSlot && (
@@ -797,7 +831,7 @@ export default function InvoiceProjectUpload() {
         </Card>
 
         {/* Right Panel: Extracted Data */}
-        <Card className="flex h-full flex-col overflow-hidden">
+        <Card className="flex min-h-0 flex-col overflow-hidden lg:h-full">
           <CardHeader className="shrink-0 border-b border-border py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-sm font-semibold">Extracted data</CardTitle>
@@ -849,20 +883,24 @@ export default function InvoiceProjectUpload() {
                             saved={savedDocIds.has(upload.id)}
                             uploading={savingIds.has(upload.id)}
                           />
-                          {upload.extractionStatus === 'completed' && savedDocIds.has(upload.id) && (
-                            <button
-                              type="button"
-                              className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                              disabled={deletingIds.has(upload.id)}
-                              onClick={(e) => { e.stopPropagation(); handleDeleteDocument(upload); }}
-                            >
-                              {deletingIds.has(upload.id) ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
-                              )}
-                            </button>
-                          )}
+                          {upload.extractionStatus === 'completed' &&
+                            savedDocIds.has(upload.id) && (
+                              <button
+                                type="button"
+                                className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                disabled={deletingIds.has(upload.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteDocument(upload);
+                                }}
+                              >
+                                {deletingIds.has(upload.id) ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
                         </div>
                       </div>
                     ))}
@@ -870,204 +908,222 @@ export default function InvoiceProjectUpload() {
                 </div>
 
                 {/* Active upload extraction panel */}
-                {activeUpload && (() => {
-                  const status = activeUpload.extractionStatus;
-                  const isSavedDoc = savedDocIds.has(activeUpload.id);
+                {activeUpload &&
+                  (() => {
+                    const status = activeUpload.extractionStatus;
+                    const isSavedDoc = savedDocIds.has(activeUpload.id);
 
-                  if (!isSavedDoc) {
-                    // Currently uploading to backend
-                    if (savingIds.has(activeUpload.id)) {
-                      return (
-                        <div className="flex items-center gap-3 rounded-lg border border-border p-4 text-sm">
-                          <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                          <span>Uploading document to server…</span>
-                        </div>
-                      );
-                    }
-                    // Upload failed
-                    if (activeUpload.uploadError) {
-                      return (
-                        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-                          <p className="font-medium">Upload failed</p>
-                          <p className="mt-1 text-xs">{activeUpload.uploadError}</p>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }
-
-                  const fileInfo = {
-                    id: activeUpload.savedDocId,
-                    projectId,
-                    documentType: activeUpload.documentType,
-                    fileName: activeUpload.fileName,
-                    fileSize: activeUpload.fileSize,
-                    mimeType: activeUpload.mimeType,
-                    version: activeUpload.docVersion,
-                    azironCollectionId: activeUpload.azironCollectionId,
-                    azironFileMetadataId: activeUpload.azironFileMetadataId,
-                    extractionStatus: status,
-                    createdAt: activeUpload.createdAt,
-                  };
-
-                  if (['pending', 'extracting', 'processing'].includes(status)) {
-                    return (
-                      <DynamicMetadataViewer fileInfo={fileInfo} metadata={{}} loading={true} />
-                    );
-                  }
-
-                  if (status === 'failed') {
-                    return (
-                      <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-                        <p className="text-sm font-medium text-destructive">Extraction failed</p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="self-start"
-                          onClick={() => handleRetryExtraction(activeUpload)}
-                        >
-                          <RefreshCw className="mr-2 h-4 w-4" />
-                          Retry extraction
-                        </Button>
-                      </div>
-                    );
-                  }
-
-                  if (status === 'completed') {
-                    const isConfirming = confirmingIds.has(activeUpload.id);
-                    const inEditMode = editModeIds.has(activeUpload.id);
-                    const currentJsonStr =
-                      editMetadataMap[activeUpload.id] ??
-                      JSON.stringify(activeUpload.extractedMetadata ?? {}, null, 2);
-
-                    // Live metadata: reflects edits from the form, JSON editor, or inline viewer
-                    const liveMetadata = (() => {
-                      if (editMetadataMap[activeUpload.id] !== undefined) {
-                        try { return JSON.parse(editMetadataMap[activeUpload.id]); } catch {}
-                      }
-                      return activeUpload.extractedMetadata ?? {};
-                    })();
-
-                    const editorView = editorViewMap[activeUpload.id] ?? 'form';
-
-                    return (
-                      <div className="flex flex-col gap-3">
-                        <DynamicMetadataViewer
-                          fileInfo={fileInfo}
-                          metadata={liveMetadata}
-                          loading={false}
-                          editable={inEditMode}
-                          onMetadataChange={(newMetadata) =>
-                            setEditMetadataMap((prev) => ({
-                              ...prev,
-                              [activeUpload.id]: JSON.stringify(newMetadata, null, 2),
-                            }))
-                          }
-                        />
-
-                        {/* Editor panel: shown when user clicks "Edit / add details" */}
-                        {inEditMode && (
-                          <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-                            {/* Form / JSON mode toggle */}
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditorViewMap((prev) => ({ ...prev, [activeUpload.id]: 'form' }))
-                                }
-                                className={cn(
-                                  'rounded px-3 py-1 text-xs font-medium transition-colors',
-                                  editorView === 'form'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:bg-muted'
-                                )}
-                              >
-                                Form
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditorViewMap((prev) => ({ ...prev, [activeUpload.id]: 'json' }))
-                                }
-                                className={cn(
-                                  'rounded px-3 py-1 text-xs font-medium transition-colors',
-                                  editorView === 'json'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:bg-muted'
-                                )}
-                              >
-                                JSON
-                              </button>
-                            </div>
-
-                            {editorView === 'form' ? (
-                              <MetadataKeyValueEditor
-                                value={currentJsonStr}
-                                onChange={(newJson) =>
-                                  setEditMetadataMap((prev) => ({
-                                    ...prev,
-                                    [activeUpload.id]: newJson,
-                                  }))
-                                }
-                              />
-                            ) : (
-                              <div className="flex flex-col gap-1.5">
-                                <p className="text-xs text-muted-foreground">
-                                  Edit the extracted JSON directly. Changes apply when you confirm.
-                                </p>
-                                <textarea
-                                  className="min-h-[200px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                                  value={currentJsonStr}
-                                  onChange={(e) =>
-                                    setEditMetadataMap((prev) => ({
-                                      ...prev,
-                                      [activeUpload.id]: e.target.value,
-                                    }))
-                                  }
-                                  spellCheck={false}
-                                />
-                              </div>
-                            )}
+                    if (!isSavedDoc) {
+                      // Currently uploading to backend
+                      if (savingIds.has(activeUpload.id)) {
+                        return (
+                          <div className="flex items-center gap-3 rounded-lg border border-border p-4 text-sm">
+                            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                            <span>Uploading document to server…</span>
                           </div>
-                        )}
+                        );
+                      }
+                      // Upload failed
+                      if (activeUpload.uploadError) {
+                        return (
+                          <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+                            <p className="font-medium">Upload failed</p>
+                            <p className="mt-1 text-xs">{activeUpload.uploadError}</p>
+                          </div>
+                        );
+                      }
+                      return null;
+                    }
 
-                        <div className="flex items-center justify-between border-t border-border pt-2">
+                    const fileInfo = {
+                      id: activeUpload.savedDocId,
+                      projectId,
+                      documentType: activeUpload.documentType,
+                      fileName: activeUpload.fileName,
+                      fileSize: activeUpload.fileSize,
+                      mimeType: activeUpload.mimeType,
+                      version: activeUpload.docVersion,
+                      azironCollectionId: activeUpload.azironCollectionId,
+                      azironFileMetadataId: activeUpload.azironFileMetadataId,
+                      extractionStatus: status,
+                      createdAt: activeUpload.createdAt,
+                    };
+
+                    if (['pending', 'extracting', 'processing'].includes(status)) {
+                      return (
+                        <DynamicMetadataViewer fileInfo={fileInfo} metadata={{}} loading={true} />
+                      );
+                    }
+
+                    if (status === 'failed') {
+                      return (
+                        <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+                          <p className="text-sm font-medium text-destructive">Extraction failed</p>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            onClick={() =>
-                              setEditModeIds((prev) => {
-                                const s = new Set(prev);
-                                inEditMode ? s.delete(activeUpload.id) : s.add(activeUpload.id);
-                                return s;
-                              })
-                            }
+                            className="self-start"
+                            onClick={() => handleRetryExtraction(activeUpload)}
                           >
-                            {inEditMode ? 'Hide editor' : 'Edit / add details'}
+                            <RefreshCw className="mr-2 h-4 w-4" />
+                            Retry extraction
                           </Button>
+                        </div>
+                      );
+                    }
 
-                          {inEditMode && editMetadataMap[activeUpload.id] !== undefined && (
+                    if (status === 'completed') {
+                      const isConfirming = confirmingIds.has(activeUpload.id);
+                      const inEditMode = editModeIds.has(activeUpload.id);
+                      const currentJsonStr =
+                        editMetadataMap[activeUpload.id] ??
+                        JSON.stringify(activeUpload.extractedMetadata ?? {}, null, 2);
+
+                      // Live metadata: reflects edits from the form, JSON editor, or inline viewer
+                      const liveMetadata = (() => {
+                        if (editMetadataMap[activeUpload.id] !== undefined) {
+                          try {
+                            return JSON.parse(editMetadataMap[activeUpload.id]);
+                          } catch {
+                            return activeUpload.extractedMetadata ?? {};
+                          }
+                        }
+                        return activeUpload.extractedMetadata ?? {};
+                      })();
+
+                      const editorView = editorViewMap[activeUpload.id] ?? 'form';
+
+                      return (
+                        <div className="flex flex-col gap-3">
+                          <DynamicMetadataViewer
+                            fileInfo={fileInfo}
+                            metadata={liveMetadata}
+                            loading={false}
+                            editable={inEditMode}
+                            onMetadataChange={(newMetadata) =>
+                              setEditMetadataMap((prev) => ({
+                                ...prev,
+                                [activeUpload.id]: JSON.stringify(newMetadata, null, 2),
+                              }))
+                            }
+                          />
+
+                          {/* Editor panel: shown when user clicks "Edit / add details" */}
+                          {inEditMode && (
+                            <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+                              {/* Form / JSON mode toggle */}
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditorViewMap((prev) => ({
+                                      ...prev,
+                                      [activeUpload.id]: 'form',
+                                    }))
+                                  }
+                                  className={cn(
+                                    'rounded px-3 py-1 text-xs font-medium transition-colors',
+                                    editorView === 'form'
+                                      ? 'bg-primary text-primary-foreground'
+                                      : 'text-muted-foreground hover:bg-muted'
+                                  )}
+                                >
+                                  Form
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditorViewMap((prev) => ({
+                                      ...prev,
+                                      [activeUpload.id]: 'json',
+                                    }))
+                                  }
+                                  className={cn(
+                                    'rounded px-3 py-1 text-xs font-medium transition-colors',
+                                    editorView === 'json'
+                                      ? 'bg-primary text-primary-foreground'
+                                      : 'text-muted-foreground hover:bg-muted'
+                                  )}
+                                >
+                                  JSON
+                                </button>
+                              </div>
+
+                              {editorView === 'form' ? (
+                                <MetadataKeyValueEditor
+                                  value={currentJsonStr}
+                                  onChange={(newJson) =>
+                                    setEditMetadataMap((prev) => ({
+                                      ...prev,
+                                      [activeUpload.id]: newJson,
+                                    }))
+                                  }
+                                />
+                              ) : (
+                                <div className="flex flex-col gap-1.5">
+                                  <p className="text-xs text-muted-foreground">
+                                    Edit the extracted JSON directly. Changes apply when you
+                                    confirm.
+                                  </p>
+                                  <textarea
+                                    className="min-h-[200px] w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                    value={currentJsonStr}
+                                    onChange={(e) =>
+                                      setEditMetadataMap((prev) => ({
+                                        ...prev,
+                                        [activeUpload.id]: e.target.value,
+                                      }))
+                                    }
+                                    spellCheck={false}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between border-t border-border pt-2">
                             <Button
                               type="button"
-                              disabled={isConfirming}
-                              onClick={() => handleSaveEdits(activeUpload)}
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setEditModeIds((prev) => {
+                                  const s = new Set(prev);
+                                  inEditMode ? s.delete(activeUpload.id) : s.add(activeUpload.id);
+                                  return s;
+                                })
+                              }
                             >
-                              {isConfirming ? (
-                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving…</>
-                              ) : (
-                                <><Check className="mr-2 h-4 w-4" />Save changes</>
-                              )}
+                              {inEditMode ? 'Hide editor' : 'Edit / add details'}
                             </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
 
-                  return null;
-                })()}
+                            {inEditMode && editMetadataMap[activeUpload.id] !== undefined && (
+                              <Button
+                                type="button"
+                                disabled={isConfirming}
+                                onClick={() => handleSaveEdits(activeUpload)}
+                              >
+                                {isConfirming ? (
+                                  <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Saving…
+                                  </>
+                                ) : (
+                                  <>
+                                    <Check className="mr-2 h-4 w-4" />
+                                    Save changes
+                                  </>
+                                )}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return null;
+                  })()}
               </div>
             )}
           </CardContent>
@@ -1082,7 +1138,8 @@ export default function InvoiceProjectUpload() {
           <div className="flex flex-wrap items-center gap-2">
             {uploads.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {uploads.filter((u) => u.extractionStatus === 'completed').length} of {uploads.length} extracted
+                {uploads.filter((u) => u.extractionStatus === 'completed').length} of{' '}
+                {uploads.length} extracted
               </span>
             )}
             <Button
@@ -1106,8 +1163,9 @@ export default function InvoiceProjectUpload() {
           <DialogHeader>
             <DialogTitle>Discard unsaved documents?</DialogTitle>
             <DialogDescription>
-              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} still being
-              processed. Your files are saved to the server and extraction will continue in the background.
+              You have {pendingUploadCount} document{pendingUploadCount !== 1 ? 's' : ''} still
+              being processed. Your files are saved to the server and extraction will continue in
+              the background.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1149,7 +1207,7 @@ function UploadProgressBar({ status, isSaving }) {
         <div
           className={cn(
             'absolute inset-y-0 left-0 rounded-full transition-all duration-700',
-            failed ? 'bg-destructive' : stepIdx === steps.length - 1 ? 'bg-green-500' : 'bg-primary',
+            failed ? 'bg-destructive' : stepIdx === steps.length - 1 ? 'bg-green-500' : 'bg-primary'
           )}
           style={{ width: `${pct}%` }}
         />
@@ -1163,10 +1221,10 @@ function UploadProgressBar({ status, isSaving }) {
               failed && i === stepIdx
                 ? 'text-destructive'
                 : i < stepIdx || stepIdx === steps.length - 1
-                ? 'text-primary'
-                : i === stepIdx
-                ? 'text-foreground'
-                : 'text-muted-foreground',
+                  ? 'text-primary'
+                  : i === stepIdx
+                    ? 'text-foreground'
+                    : 'text-muted-foreground'
             )}
           >
             {label}
@@ -1190,15 +1248,29 @@ function ExtractionStatusBadge({ status, saved, uploading }) {
   if (!saved) return null;
 
   const map = {
-    pending:    { label: 'Pending',    className: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400' },
-    processing: { label: 'Extracting', className: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400' },
-    completed:  { label: 'Extracted',  className: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400' },
-    failed:     { label: 'Failed',     className: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400' },
+    pending: {
+      label: 'Pending',
+      className: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400',
+    },
+    processing: {
+      label: 'Extracting',
+      className: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
+    },
+    completed: {
+      label: 'Extracted',
+      className: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
+    },
+    failed: {
+      label: 'Failed',
+      className: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
+    },
   };
 
   const entry = map[status] ?? { label: 'Saved', className: '' };
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${entry.className}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${entry.className}`}
+    >
       {entry.label}
     </span>
   );

@@ -55,4 +55,31 @@ describe('AgentIcon', () => {
       '/fallback.png'
     );
   });
+
+  it('renders fallback text when alt is missing', () => {
+    render(
+      <AgentIcon
+        avatar={{
+          type: 'image',
+          src: '/avatar.png',
+        }}
+      />
+    );
+
+    expect(screen.getByText('AV')).toBeInTheDocument();
+  });
+
+  it('renders fallback text with first letter of alt', () => {
+    render(
+      <AgentIcon
+        avatar={{
+          type: 'image',
+          src: '/avatar.png',
+          alt: 'John Doe',
+        }}
+      />
+    );
+
+    expect(screen.getByText('J')).toBeInTheDocument();
+  });
 });

@@ -292,7 +292,6 @@ export const watchExecutionConversationStream = createAsyncThunk(
       return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: true };
     }
 
-    // eslint-disable-next-line no-undef
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 
@@ -353,12 +352,38 @@ export const watchExecutionConversationStream = createAsyncThunk(
             const parsed = JSON.parse(rawData);
 
             if (currentEventType === 'message') {
-              dispatch(
-                addExecutionConversationMessage({
-                  agentId: normalizedAgentId,
-                  message: parsed,
-                })
-              );
+              const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
+              if (msgEventType === 'agent_input') {
+                // raw LLM prompt — never useful in chat UI
+              } else if (msgEventType === 'notification') {
+                dispatch(
+                  addFlowNotification({
+                    agentId: normalizedAgentId,
+                    notification: {
+                      id: parsed?.id,
+                      event_id: parsed?.id,
+                      type: 'notification',
+                      message: { content: parsed?.message },
+                      event: {
+                        type: 'notification',
+                        node_id: parsed?.node_id,
+                        node_name: parsed?.node_name,
+                        message: parsed?.message,
+                      },
+                      execution_id: parsed?.execution_id,
+                      flow_id: parsed?.flow_id,
+                      timestamp: parsed?.created_at,
+                    },
+                  })
+                );
+              } else {
+                dispatch(
+                  addExecutionConversationMessage({
+                    agentId: normalizedAgentId,
+                    message: parsed,
+                  })
+                );
+              }
             }
 
             if (currentEventType === 'done') {
@@ -956,7 +981,7 @@ export const sendAgentMessage = createAsyncThunk(
       message,
       agent,
       files = null,
-      fileAttachments = null,
+      fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
@@ -964,7 +989,6 @@ export const sendAgentMessage = createAsyncThunk(
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
-      void fileAttachments;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -977,7 +1001,6 @@ export const sendAgentMessage = createAsyncThunk(
       const firstFile = files && files.length > 0 ? files[0] : null;
 
       if (isCreateFlowAgent) {
-        void activeRequestId;
         const genResponse = await authFetch(buildGenerateFlowDynamicUrl(), {
           method: 'POST',
           headers: {
@@ -1926,7 +1949,7 @@ const chatSlice = createSlice({
           (m) =>
             m?.model === 'flow-node-result' &&
             m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId
         );
         if (existingIdx === -1) {
           agentState.messages.push({
@@ -1971,16 +1994,14 @@ const chatSlice = createSlice({
           (m) =>
             m?.model === 'flow-node-result' &&
             m?.metadata?.nodeId === messageNodeId &&
-            String(m?.metadata?.executionId || '').trim() === messageExecutionId,
+            String(m?.metadata?.executionId || '').trim() === messageExecutionId
         );
         if (existingIdx !== -1) {
           const existing = agentState.messages[existingIdx];
           const livePanels = existing?.metadata?.nodeOutput?.panels;
           const finalPanels = effectiveOutput?.panels;
           const mergedPanels =
-            Array.isArray(livePanels) && livePanels.length
-              ? livePanels
-              : finalPanels;
+            Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
           agentState.messages[existingIdx] = {
             ...existing,
             metadata: {
@@ -2309,8 +2330,7 @@ const chatSlice = createSlice({
       // Extract event type
       const eventType = notification?.event?.type || notification?.type || 'notification';
 
-      // Skip adding resume_json_preview to chat messages (handled by document preview responses)
-      if (eventType === 'resume_json_preview') {
+      if (eventType === 'resume_json_preview' || eventType === 'agent_input') {
         return;
       }
 
@@ -2322,8 +2342,13 @@ const chatSlice = createSlice({
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
 
+      const messageId = notification?.event_id || notification?.id;
+      if (messageId && agentState.messages.some((m) => m.id === messageId)) {
+        return;
+      }
+
       agentState.messages.push({
-        id: notification?.event_id || notification?.id || generateId(),
+        id: messageId || generateId(),
         sender: 'agent',
         data: messageContent,
         model: 'flow-notification',
@@ -2346,16 +2371,14 @@ const chatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
       if (existingIdx !== -1) {
         const existing = agentState.messages[existingIdx];
         const livePanels = existing?.metadata?.nodeOutput?.panels;
         const finalPanels = nodeOutput?.panels;
         const mergedPanels =
-          Array.isArray(livePanels) && livePanels.length
-            ? livePanels
-            : finalPanels;
+          Array.isArray(livePanels) && livePanels.length ? livePanels : finalPanels;
         agentState.messages[existingIdx] = {
           ...existing,
           metadata: {
@@ -2398,7 +2421,7 @@ const chatSlice = createSlice({
         (m) =>
           m?.model === 'flow-node-result' &&
           m?.metadata?.nodeId === nodeId &&
-          (executionId == null || m?.metadata?.executionId === executionId),
+          (executionId == null || m?.metadata?.executionId === executionId)
       );
 
       if (idx === -1) {
@@ -2543,7 +2566,7 @@ const chatSlice = createSlice({
       }
 
       // Find existing streaming message or create new one
-      let streamingMessage = agentState.messages.find(
+      const streamingMessage = agentState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 

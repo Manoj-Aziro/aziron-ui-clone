@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAdminUser, isArAdmin, isFinanceUser, isStakeholdersUser } from '../use-auth';
+import {
+  isAdminUser,
+  isArAdmin,
+  isFinanceUser,
+  isInterviewAdminUser,
+  isStakeholdersUser,
+} from '../use-auth';
 
 describe('use-auth access helpers', () => {
   it('still detects admin users separately from finance access', () => {
@@ -28,9 +34,7 @@ describe('use-auth access helpers', () => {
     expect(isFinanceUser({ groups: [{ name: 'AR_USER' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ code: 'ar_admin' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ slug: 'ar_user' }] })).toBe(true);
-    expect(isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(
-      false
-    );
+    expect(isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(false);
   });
 
   it('accepts stakeholder access from stakeholder groups', () => {
@@ -39,17 +43,35 @@ describe('use-auth access helpers', () => {
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital'] })).toBe(true);
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital_gs'] })).toBe(true);
     expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_gb_staffing'] })).toBe(true);
-    expect(
-      isStakeholdersUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })
-    ).toBe(true);
+    expect(isStakeholdersUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(
+      true
+    );
+  });
+
+  it('accepts Talent Assurance access from every Phase 1 TA group', () => {
+    expect(isInterviewAdminUser({ groups: ['az_ta_admin'] })).toBe(true);
+    expect(isInterviewAdminUser({ groups: ['az_ta_recruiter'] })).toBe(true);
+    expect(isInterviewAdminUser({ groups: ['az_ta_panelist'] })).toBe(true);
+    expect(isInterviewAdminUser({ groups: ['az_ta_viewer'] })).toBe(true);
+  });
+
+  it('accepts Talent Assurance access from normalized group objects and admin users', () => {
+    expect(isInterviewAdminUser({ groups: [{ name: ' AZ_TA_RECRUITER ' }] })).toBe(true);
+    expect(isInterviewAdminUser({ groups: [{ code: 'AZ_TA_PANELIST' }] })).toBe(true);
+    expect(isInterviewAdminUser({ groups: [{ slug: 'az_ta_viewer' }] })).toBe(true);
+    expect(isInterviewAdminUser({ role: 'admin', groups: ['engineering'] })).toBe(true);
+    expect(isInterviewAdminUser({ super_user: true, groups: ['engineering'] })).toBe(true);
+  });
+
+  it('rejects users without Talent Assurance groups', () => {
+    expect(isInterviewAdminUser({ groups: ['engineering'] })).toBe(false);
+    expect(isInterviewAdminUser({ groups: ['ar_user'] })).toBe(false);
   });
 
   it('rejects non-finance users', () => {
     expect(isArAdmin({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isFinanceUser({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isArAdmin({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
-    expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(
-      false
-    );
+    expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
   });
 });

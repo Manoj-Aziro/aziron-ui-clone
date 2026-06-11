@@ -11,12 +11,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-/* global atob */
-
-// Configure PDF.js worker to use CDN with matching version
-// Using CDN ensures consistent availability and correct MIME type across all environments
-pdfjs.GlobalWorkerOptions.workerSrc =
-  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
@@ -425,29 +423,30 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={imageContainerRef}
-          className="flex-1 overflow-auto bg-gray-100 p-2 sm:p-4 flex justify-center"
+          className="flex-1 min-h-0 overflow-auto bg-gray-100 p-2 sm:p-4 flex items-center justify-center"
           {...imageHandlers}
           role="img"
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
-          style={{
-            userSelect: isImagePanModeActive ? 'none' : 'auto',
-            alignItems: 'flex-start',
-          }}
+          style={{ userSelect: isImagePanModeActive ? 'none' : 'auto' }}
         >
           <div
             ref={imageContentRef}
             style={{
               pointerEvents: isImagePanning ? 'none' : 'auto',
               transform: `scale(${zoom / 100})`,
-              transformOrigin: isMobile ? 'top left' : 'top center',
-              minWidth: 'min-content',
+              transformOrigin: 'center',
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             <img
               src={file.data}
               alt={`Preview of ${file.name || 'uploaded image'}`}
-              className="max-w-full h-auto shadow-lg"
+              className="max-w-full max-h-full object-contain shadow-lg"
               onLoad={() => setLoading(false)}
             />
           </div>

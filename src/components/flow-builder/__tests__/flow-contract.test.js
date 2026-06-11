@@ -442,4 +442,79 @@ describe('flow contract adapters', () => {
       default_value: 'hello',
     });
   });
+
+  it('uses edited flow metadata variables when building the save payload', () => {
+    const sourceFlow = {
+      id: 'flow-edited-vars',
+      name: 'Flow with edited vars',
+      version: '1',
+      variables: [
+        {
+          name: 'mail_subject',
+          type: 'string',
+          mutable: true,
+          required: false,
+          description: 'Subject template',
+          default_value: 'Old subject',
+        },
+      ],
+      nodes: [
+        {
+          id: 'start',
+          type: 'input',
+          name: 'Start',
+          position: { x: 0, y: 0 },
+          config: {},
+        },
+      ],
+      connections: [],
+    };
+
+    const payload = buildBackendFlowPayload({
+      nodes: [
+        {
+          id: 'start',
+          type: 'base-node',
+          position: { x: 0, y: 0 },
+          data: {
+            nodeType: 'input',
+            label: 'Start',
+            description: '',
+            config: {},
+            inputs: {},
+            outputs: {},
+            isStarter: true,
+            isTerminal: false,
+            showSourceHandle: true,
+            showTargetHandle: false,
+          },
+        },
+      ],
+      edges: [],
+      flowMetadata: {
+        name: 'Flow with edited vars',
+        variables: [
+          {
+            name: 'mail_subject',
+            type: 'string',
+            mutable: true,
+            required: false,
+            description: 'Subject template',
+            default_value: 'Old subject',
+            value: 'New subject',
+          },
+        ],
+      },
+      sourceFlow,
+    });
+
+    expect(payload.variables).toEqual([
+      expect.objectContaining({
+        name: 'mail_subject',
+        description: 'Subject template',
+        default_value: 'Old subject',
+        value: 'New subject',
+      }),
+    ]);
+  });
 });

@@ -45,6 +45,36 @@
     "deleteButton": "Delete selected"
   },
 
+  "integration": {
+    "title": "App Connect",
+    "description": "Manage connected app accounts for automation workflows.",
+    "activeAccounts": "active accounts",
+    "refresh": "Refresh",
+    "account": "account",
+    "accounts": "accounts",
+    "unavailable": "Unavailable",
+    "connectAccount": "Connect account",
+    "addAccount": "Add account",
+    "emptyTitle": "No accounts connected",
+    "emptyDescription": "Connect another account whenever you need a separate identity.",
+    "unavailableTitle": "Provider API unavailable",
+    "unavailableDescription": "This provider is not enabled in the backend yet.",
+    "connectSuccess": "App account connected",
+    "refreshSuccess": "Connection refreshed",
+    "deleteSuccess": "Connection disconnected",
+    "unavailableToast": "This App Connect provider is not available yet",
+    "created": "Created",
+    "updated": "Updated",
+    "expires": "Expires",
+    "unknownAccount": "Unknown account",
+    "refreshConnection": "Refresh connection",
+    "disconnectConnection": "Disconnect connection",
+    "deleteTitle": "Disconnect account",
+    "deleteConfirm": "Disconnect",
+    "deleteCancel": "Cancel",
+    "deleteDescription": "This account will be removed from App Connect."
+  },
+
   "support": {
     "title": "Support",
     "description": "Manage support settings and basic help resources.",

@@ -32,6 +32,8 @@ export function FlowsListView({
   onEditFlow,
   onForkFlow,
   onDeleteFlow,
+  onPublishFlow,
+  onUnpublishFlow,
 }) {
   const { t } = useTranslation('flows');
   return (
@@ -81,7 +83,7 @@ export function FlowsListView({
         )}
       </header>
 
-      {!loading && hasFlows ? (
+      {!loading ? (
         <div
           className="flex flex-wrap items-center gap-3 text-sm h-6"
           role="toolbar"
@@ -188,6 +190,8 @@ export function FlowsListView({
               onEditFlow={onEditFlow}
               onForkFlow={onForkFlow}
               onDeleteFlow={onDeleteFlow}
+              onPublishFlow={onPublishFlow}
+              onUnpublishFlow={onUnpublishFlow}
             />
           ))}
         </div>

@@ -19,7 +19,11 @@ vi.mock('../comp/FlowCard', () => ({
 
 vi.mock('../comp/CreateFlowDropdown', () => ({
   CreateFlowDropdown: ({ onCreateFlow }) => (
-    <button type="button" onClick={() => onCreateFlow('scratch')} data-testid="create-flow-dropdown">
+    <button
+      type="button"
+      onClick={() => onCreateFlow('scratch')}
+      data-testid="create-flow-dropdown"
+    >
       Create Flow
     </button>
   ),
@@ -122,7 +126,7 @@ describe('FlowsListView', () => {
 
   it('shows empty state and create action when filtered list is empty', () => {
     const onCreateFlow = vi.fn();
-    renderComponent({ filteredFlows: [], onCreateFlow });
+    renderComponent({ filteredFlows: [], hasFlows: false, onCreateFlow });
 
     const emptyState = screen.getByTestId('empty-state');
     expect(emptyState).toBeInTheDocument();

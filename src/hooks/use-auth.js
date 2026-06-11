@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { login, logout, logoutSession } from '@/redux/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { queryClient } from '@/lib/queryUtils';
 
 export const selectAuth = (state) => state.auth;
 export const selectAuthUser = (state) => state.auth.user;
@@ -23,6 +24,21 @@ const STAKEHOLDERS_ACCESS_KEYS = new Set([
   'aziron_eng_stakeholders_gb_staffing',
 ]);
 const FINANCE_ACCESS_KEYS = new Set(['ar_admin', 'ar_user']);
+const TALENT_ASSURANCE_ACCESS_KEYS = new Set([
+  'az_ta_admin',
+  'az_ta_recruiter',
+  'az_ta_panelist',
+  'az_ta_viewer',
+]);
+const PULSE_ACCESS_KEYS = new Set([
+  'az_pulse_admin',
+  'az_pulse_user',
+  'az_pulse_viewer',
+  'aziron_pulse_admin',
+  'aziron_pulse_user',
+  'aziron_engineering',
+  'aziron_devops',
+]);
 
 const getUserGroupAccessKeys = (user) => {
   const groups = Array.isArray(user?.groups) ? user.groups : [];
@@ -52,7 +68,9 @@ export function isArAdmin(user) {
 export function isInterviewAdminUser(user) {
   const isAdmin = isAdminUser(user);
   const groupAccessKeys = getUserGroupAccessKeys(user);
-  return isAdmin || groupAccessKeys.has('az_ta_admin');
+  return (
+    isAdmin || [...groupAccessKeys].some((accessKey) => TALENT_ASSURANCE_ACCESS_KEYS.has(accessKey))
+  );
 }
 
 export function isStakeholdersUser(user) {
@@ -63,6 +81,13 @@ export function isStakeholdersUser(user) {
 export function isFinanceUser(user) {
   const groupAccessKeys = getUserGroupAccessKeys(user);
   return [...groupAccessKeys].some((accessKey) => FINANCE_ACCESS_KEYS.has(accessKey));
+}
+
+export function isPulseUser(user) {
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return (
+    isAdminUser(user) || [...groupAccessKeys].some((accessKey) => PULSE_ACCESS_KEYS.has(accessKey))
+  );
 }
 
 export function useAuth() {
@@ -102,6 +127,7 @@ export function useAuthActions() {
 
     dispatch(logout());
     dispatch(logoutSession(sessionSnapshot));
+    queryClient.clear();
   }, [auth, dispatch]);
 
   return { login: loginUser, logout: logoutUser };

@@ -328,7 +328,12 @@ export default function CurrencyRates() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2 flex justify-between items-start">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground" data-testid="currency-rates-heading">{t('page.title')}</h1>
+          <h1
+            className="text-3xl font-semibold text-foreground"
+            data-testid="currency-rates-heading"
+          >
+            {t('page.title')}
+          </h1>
         </div>
         <div className="flex gap-2 items-center">
           <CsvExportButton data={csvData} filename="currency_rates.csv" />

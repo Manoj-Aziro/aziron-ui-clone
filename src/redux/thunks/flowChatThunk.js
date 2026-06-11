@@ -4,10 +4,16 @@ import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import {
+  resolveAgentStreamContent,
+  resolveAgentStreamEventType,
+  resolveAgentStreamPayload,
+} from '@/utils/agent-util';
+import {
   buildAwaitingApprovalState,
   buildFlowExecuteStreamUrl,
   buildGenerateFlowDynamicUrl,
   getFlowGenerationErrorDetails,
+  resolveFlowEventType,
 } from '@/utils/flow-util';
 import {
   addAgentMessage,
@@ -17,10 +23,14 @@ import {
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
   setVoiceSummary,
+  upsertFlowProgressEvent,
 } from '../slices/flowChatSlice';
 import { sanitizeFileName } from '@/utils';
-import { buildDocumentPreviewPayload } from '../slices/chat/preview-utils';
+import { buildDocumentPreviewPayload, normalizePreviewContent } from '../slices/chat/preview-utils';
 import { generateId } from '@/components/flow-builder/utils';
+import mergeStreamText from '@/utils/mergeStreamText';
+import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
+import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
@@ -80,11 +90,26 @@ const safeParseJson = (value) => {
 
   try {
     return JSON.parse(value);
-  }
-  catch {
+  } catch {
     return null;
   }
 };
+
+const buildFlowExecutionVariables = (variables) => {
+  if (!Array.isArray(variables)) return {};
+
+  return variables.reduce((acc, variable) => {
+    const name = String(variable?.name || '').trim();
+    if (!name) return acc;
+    acc[name] = variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+    return acc;
+  }, {});
+};
+
+const stripFinalResponseControlMarkers = (content) =>
+  typeof content === 'string'
+    ? content.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim()
+    : '';
 
 export const sendFlowMessage = createAsyncThunk(
   'flowChat/sendFlowMessage',
@@ -99,6 +124,7 @@ export const sendFlowMessage = createAsyncThunk(
       vaultKeys = null,
       voiceMode = false,
       selectedNode = null,
+      flowVariables = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
@@ -391,6 +417,7 @@ export const sendFlowMessage = createAsyncThunk(
         },
         body: JSON.stringify({
           variables: {
+            ...buildFlowExecutionVariables(flowVariables),
             user_prompt: apiMessage,
             node: selectedNode?.data || null,
           },
@@ -406,6 +433,11 @@ export const sendFlowMessage = createAsyncThunk(
       const decoder = new TextDecoder();
       let hasReceivedData = false;
       let buffer = '';
+      let fullResponse = '';
+      let lastMessageId = null;
+      let lastModel = null;
+      let usageData = null;
+      let newConversationId = existingConversationId;
 
       const processStream = async () => {
         try {
@@ -438,8 +470,98 @@ export const sendFlowMessage = createAsyncThunk(
 
                 try {
                   const parsed = JSON.parse(data);
+                  const chunkPayload = resolveAgentStreamPayload(parsed);
+                  const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
+                  const flowEventType = resolveFlowEventType(parsed);
+                  const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
+                  const streamConversationId =
+                    chunkPayload?.conversation_id ||
+                    parsed?.conversation_id ||
+                    parsed?.metadata?.conversation_id ||
+                    null;
+
                   hasReceivedData = true;
+
+                  if (streamConversationId) {
+                    newConversationId = streamConversationId;
+                  }
+
+                  if (chunkPayload?.id || parsed?.id) {
+                    lastMessageId = chunkPayload?.id || parsed.id;
+                  }
+                  if (chunkPayload?.model || parsed?.model) {
+                    lastModel = chunkPayload?.model || parsed.model;
+                  }
+                  if (chunkPayload?.usage || parsed?.usage) {
+                    usageData = chunkPayload?.usage || parsed.usage;
+                  }
+
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                  const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
+                  if (flowProgressEvent) {
+                    dispatch(
+                      upsertFlowProgressEvent({
+                        agentId,
+                        displayEvent: flowProgressEvent,
+                        executionId: parsed.execution_id || null,
+                        flowStatus: parsed.status?.flow_status || null,
+                        progress: parsed.status?.progress || null,
+                      })
+                    );
+                  }
+
+                  if (eventType === 'stream_complete' || eventType === 'create_conversation') {
+                    continue;
+                  }
+
+                  // Agent-backed flow executions can emit a regular assistant final response
+                  // as a top-level SSE event, e.g. event_type: "agent_response_complete".
+                  if (
+                    eventType === 'agent_response_complete' ||
+                    eventType === 'final_response' ||
+                    (parsed.done === true && chunkContent)
+                  ) {
+                    fullResponse = stripFinalResponseControlMarkers(
+                      mergeStreamText(fullResponse, chunkContent)
+                    );
+                    const { documentData } = normalizePreviewContent(fullResponse);
+                    if (documentData?.metadata?.viewType === 'preview') {
+                      const metadata = documentData?.metadata || {};
+                      const previewPayload = buildDocumentPreviewPayload({
+                        documentData,
+                        metadata,
+                        fileName: metadata?.title,
+                        fileType: metadata?.type,
+                        fileSize: metadata?.size,
+                      });
+
+                      return {
+                        agentId,
+                        response: {
+                          id: lastMessageId ?? generateId(),
+                          content: JSON.stringify(previewPayload),
+                          model: lastModel || 'document-processor',
+                          usage: usageData,
+                        },
+                        conversationId: newConversationId,
+                      };
+                    }
+
+                    return {
+                      agentId,
+                      response: {
+                        id: lastMessageId ?? generateId(),
+                        content: fullResponse || chunkContent || EMPTY_RESPONSE_FALLBACK,
+                        model: lastModel,
+                        usage: usageData,
+                      },
+                      conversationId: newConversationId,
+                    };
+                  }
+
+                  if (chunkContent) {
+                    fullResponse = mergeStreamText(fullResponse, chunkContent);
+                  }
 
                   // ── Detect flow_completed immediately — return without waiting for [DONE]
                   const isFlowCompleted =
@@ -459,7 +581,7 @@ export const sendFlowMessage = createAsyncThunk(
                         model: 'flow',
                         data: parsed,
                       },
-                      conversationId: existingConversationId,
+                      conversationId: newConversationId,
                     };
                   }
 
@@ -469,7 +591,7 @@ export const sendFlowMessage = createAsyncThunk(
                     continue;
                   }
 
-                  if (parsed.event?.type === 'resume_json_preview') {
+                  if (flowEventType === 'resume_json_preview') {
                     dispatch(addFlowNotification({ agentId, notification: parsed }));
                   } else if (parsed.type === 'notification') {
                     const priority = parsed.event?.priority || parsed.priority || '';
@@ -479,7 +601,7 @@ export const sendFlowMessage = createAsyncThunk(
                     if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
-                    if (parsed.event?.type === 'node_started') {
+                    if (flowEventType === 'node_started') {
                       const startedNodeId = parsed.event.node_id;
                       if (startedNodeId && parsed.event.node_input) {
                         pendingNodeInputs[startedNodeId] = parsed.event.node_input;
@@ -491,7 +613,7 @@ export const sendFlowMessage = createAsyncThunk(
                         };
                       }
                     }
-                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                    if (flowEventType === 'node_progress' && parsed.event?.panel) {
                       // Live panel emission from ml_notebook_stream_run.
                       // Append to (or create) the flow-node-result card for this nodeId.
                       dispatch(
@@ -505,7 +627,7 @@ export const sendFlowMessage = createAsyncThunk(
                         })
                       );
                     }
-                    if (parsed.event?.type === 'node_completed') {
+                    if (flowEventType === 'node_completed') {
                       const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
                       // code_block nodes wrap their return value inside .output
                       const effectiveOutput =
@@ -518,8 +640,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(
@@ -555,14 +676,41 @@ export const sendFlowMessage = createAsyncThunk(
                         );
                       }
                     }
+                    if (flowEventType === 'input_required') {
+                      const nodeId = parsed.event.node_id;
+                      const inputReqFromEvent = parsed.event?.input_request;
+                      const nodeConfig =
+                        inputReqFromEvent ||
+                        (pendingInputNodeConfig?.nodeId === nodeId
+                          ? pendingInputNodeConfig.config
+                          : null);
+                      awaitingApprovalState = buildAwaitingApprovalState({
+                        parsedEvent: parsed.event,
+                        executionId: parsed.execution_id,
+                        fallbackNodeId: nodeId,
+                        inputRequest: nodeConfig,
+                      });
+                      if (nodeConfig?.prompt) {
+                        dispatch(
+                          addAgentMessage({
+                            agentId,
+                            response: {
+                              id: generateId(),
+                              content: nodeConfig.prompt,
+                              model: 'flow',
+                            },
+                          })
+                        );
+                      }
+                    }
                   } else if (parsed.type === 'event') {
-                    if (parsed.event?.type === 'node_started') {
+                    if (flowEventType === 'node_started') {
                       const startedNodeId = parsed.event.node_id;
                       if (startedNodeId && parsed.event.node_input) {
                         pendingNodeInputs[startedNodeId] = parsed.event.node_input;
                       }
                     }
-                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                    if (flowEventType === 'node_progress' && parsed.event?.panel) {
                       dispatch(
                         appendNodePanel({
                           agentId,
@@ -574,7 +722,7 @@ export const sendFlowMessage = createAsyncThunk(
                         })
                       );
                     }
-                    if (parsed.event?.type === 'node_completed') {
+                    if (flowEventType === 'node_completed') {
                       const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
                       // code_block nodes wrap their return value inside .output
                       const effectiveOutput =
@@ -587,8 +735,7 @@ export const sendFlowMessage = createAsyncThunk(
                         pendingNodeInputs[parsed.event?.node_id] ||
                         parsed.event?.node_input ||
                         null;
-                      const inputAttachments =
-                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const inputAttachments = resolvedNodeInput?.node_config?.body?.attachments;
                       const adaptiveCard =
                         Array.isArray(inputAttachments) && inputAttachments.length > 0
                           ? (inputAttachments.find(
@@ -624,7 +771,7 @@ export const sendFlowMessage = createAsyncThunk(
                         );
                       }
                     }
-                    if (parsed.event?.type === 'input_required') {
+                    if (flowEventType === 'input_required') {
                       const nodeId = parsed.event.node_id;
                       const inputReqFromEvent = parsed.event?.input_request;
                       const nodeConfig =
@@ -659,7 +806,7 @@ export const sendFlowMessage = createAsyncThunk(
                         model: 'flow',
                         data: parsed,
                       },
-                      conversationId: existingConversationId,
+                      conversationId: newConversationId,
                     };
                   } else if (parsed.type === 'error') {
                     throw new Error(parsed.error || 'Flow execution failed');
@@ -679,18 +826,21 @@ export const sendFlowMessage = createAsyncThunk(
                 awaitingApproval: awaitingApprovalState,
                 model: 'flow-pending',
               },
-              conversationId: existingConversationId,
+              conversationId: newConversationId,
             };
           }
+          const finalContent = stripFinalResponseControlMarkers(fullResponse);
           return {
             agentId,
             response: {
-              content: hasReceivedData
-                ? '✅ Flow execution completed'
-                : '⚠️ Flow execution completed without notifications',
+              content: finalContent
+                ? finalContent
+                : hasReceivedData
+                  ? '✅ Flow execution completed'
+                  : '⚠️ Flow execution completed without notifications',
               model: 'flow',
             },
-            conversationId: existingConversationId,
+            conversationId: newConversationId,
           };
         } catch (error) {
           console.error('Stream processing error:', error);
@@ -700,7 +850,7 @@ export const sendFlowMessage = createAsyncThunk(
           return {
             agentId,
             response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
-            conversationId: existingConversationId,
+            conversationId: newConversationId,
           };
         }
       };

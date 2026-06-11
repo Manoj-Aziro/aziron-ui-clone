@@ -344,7 +344,7 @@ export default function FlowOverview() {
 
   if (isVirgin) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto border border-slate-200">
+      <div className="flex h-full flex-col overflow-y-auto">
         <div className="divide-y divide-border">
           {/* Status */}
           <div className="flex items-center justify-between px-4 py-3">

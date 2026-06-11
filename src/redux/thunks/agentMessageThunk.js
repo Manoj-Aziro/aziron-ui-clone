@@ -22,8 +22,8 @@ export const sendAgentMessage = createAsyncThunk(
       agentId,
       message,
       agent,
-      files = null,
-      fileAttachments = null,
+      files: _files = null,
+      fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
@@ -31,9 +31,6 @@ export const sendAgentMessage = createAsyncThunk(
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
-      void fileAttachments;
-      void agent;
-      void files;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -61,6 +58,8 @@ export const sendAgentMessage = createAsyncThunk(
         ? JSON.stringify({
             message: apiMessage,
             ...(existingConversationId && { conversation_id: existingConversationId }),
+            ...(agent?.collectionId && { collection_id: agent.collectionId }),
+            ...(agent?.fileId && { file_ids: [agent.fileId] }),
           })
         : JSON.stringify({
             message: apiMessage,

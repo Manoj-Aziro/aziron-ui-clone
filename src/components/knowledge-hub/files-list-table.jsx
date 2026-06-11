@@ -45,6 +45,12 @@ const FILE_STATUS = {
 
 const columnHelper = createColumnHelper();
 
+const toggleAllFileRows = (tableData, isAllFilesChecked) =>
+  tableData.map((fileRow) => ({
+    ...fileRow,
+    isChecked: !isAllFilesChecked,
+  }));
+
 export default function FilesListTable() {
   const dispatch = useDispatch();
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'filesList' });
@@ -133,6 +139,13 @@ export default function FilesListTable() {
     });
   };
 
+  const allFilesChecked = tableData.length > 0 && tableData.every((obj) => obj.isChecked);
+  const handleToggleAllFiles = () => {
+    const data = toggleAllFileRows(tableData, isAllFilesChecked.current);
+    isAllFilesChecked.current = !isAllFilesChecked.current;
+    dispatch(toggleCheckbox(data));
+  };
+
   const columns = useMemo(() => {
     return [
       columnHelper.accessor('', {
@@ -145,17 +158,8 @@ export default function FilesListTable() {
               type="checkbox"
               className="mx-auto cursor-pointer"
               id="file-list-header-input"
-              checked={tableData.length > 0 && tableData.every((obj) => obj.isChecked)}
-              onChange={() => {
-                const data = tableData.map((obj) => ({
-                  ...obj,
-                  isChecked: !isAllFilesChecked.current,
-                }));
-
-                isAllFilesChecked.current = !isAllFilesChecked.current;
-
-                dispatch(toggleCheckbox(data));
-              }}
+              checked={allFilesChecked}
+              onChange={handleToggleAllFiles}
             />
           );
         },

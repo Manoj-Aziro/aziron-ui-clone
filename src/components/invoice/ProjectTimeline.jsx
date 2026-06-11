@@ -251,10 +251,6 @@ export function ProjectTimeline({ projectId, entries }) {
       if (userFilter && e.userName !== userFilter) return false;
       if (changeType !== 'all' && e.changeType !== changeType) return false;
       if (docType !== 'all' && e.documentRef?.type !== docType) return false;
-      if (dateFrom) {
-        const from = Date.parse(dateFrom);
-        if (!Number.isNaN(from) && Date.parse(e.timestamp) < from) return false;
-      }
       return true;
     });
   }, [entries, projectId, userFilter, changeType, docType, dateFrom]);
@@ -297,16 +293,6 @@ export function ProjectTimeline({ projectId, entries }) {
                   </SelectGroup>
                 </SelectContent>
               </Select>
-            </div>
-
-            <div className="flex w-auto shrink-0 items-center gap-2">
-              <label className="shrink-0 text-xs text-muted-foreground">From</label>
-              <Input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-[min(10.5rem,26vw)]"
-              />
             </div>
 
             <div className="flex w-auto shrink-0 items-center gap-2">

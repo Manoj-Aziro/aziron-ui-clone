@@ -20,10 +20,22 @@ const DEFAULT_MODELS = [
 // Small label badge for diff operations
 function OpBadge({ action }) {
   const map = {
-    modify_current: { label: '~ Replace cell', cls: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' },
-    insert_after:   { label: '+ Insert after',  cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' },
-    insert_before:  { label: '+ Insert before', cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' },
-    delete_current: { label: '✕ Delete cell',   cls: 'bg-red-500/20 text-red-400 border border-red-500/30' },
+    modify_current: {
+      label: '~ Replace cell',
+      cls: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30',
+    },
+    insert_after: {
+      label: '+ Insert after',
+      cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+    },
+    insert_before: {
+      label: '+ Insert before',
+      cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+    },
+    delete_current: {
+      label: '✕ Delete cell',
+      cls: 'bg-red-500/20 text-red-400 border border-red-500/30',
+    },
   };
   const { label, cls } = map[action] ?? { label: action, cls: 'bg-zinc-700 text-zinc-300' };
   return (
@@ -33,7 +45,16 @@ function OpBadge({ action }) {
   );
 }
 
-export default function CellAIPrompt({ token, cell, cellIndex = 0, allCells = [], models = [], onApply, onCancel, initialPrompt = '' }) {
+export default function CellAIPrompt({
+  token,
+  cell,
+  cellIndex = 0,
+  allCells = [],
+  models = [],
+  onApply,
+  onCancel,
+  initialPrompt = '',
+}) {
   const [prompt, setPrompt] = useState(initialPrompt);
   const [selectedModel, setSelectedModel] = useState(() => {
     const list = models.length ? models : DEFAULT_MODELS;
@@ -149,7 +170,10 @@ export default function CellAIPrompt({ token, cell, cellIndex = 0, allCells = []
               <X className="h-3 w-3" /> Cancel
             </button>
             {result.explanation && (
-              <span className="ml-2 text-[11px] text-zinc-500 truncate max-w-xs" title={result.explanation}>
+              <span
+                className="ml-2 text-[11px] text-zinc-500 truncate max-w-xs"
+                title={result.explanation}
+              >
                 {result.explanation}
               </span>
             )}
@@ -192,7 +216,11 @@ export default function CellAIPrompt({ token, cell, cellIndex = 0, allCells = []
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={handleKeyDown}
             rows={2}
-            placeholder={result ? 'Refine or ask a follow-up…' : 'What would you like me to do with this cell? (⌘↵ to send)'}
+            placeholder={
+              result
+                ? 'Refine or ask a follow-up…'
+                : 'What would you like me to do with this cell? (⌘↵ to send)'
+            }
             className="flex-1 resize-none bg-zinc-900 border border-zinc-700 rounded text-xs text-zinc-100 placeholder-zinc-600 px-2.5 py-2 outline-none focus:border-indigo-500/60 transition-colors font-mono leading-relaxed"
             disabled={loading}
           />
@@ -215,8 +243,10 @@ export default function CellAIPrompt({ token, cell, cellIndex = 0, allCells = []
                   }, {})
                 ).map(([provider, items]) => (
                   <optgroup key={provider} label={provider}>
-                    {items.map(m => (
-                      <option key={m.id} value={m.id}>{m.name ?? m.id}</option>
+                    {items.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name ?? m.id}
+                      </option>
                     ))}
                   </optgroup>
                 ))}
@@ -230,9 +260,11 @@ export default function CellAIPrompt({ token, cell, cellIndex = 0, allCells = []
               title="Send (⌘↵)"
               className="flex items-center justify-center gap-1 px-3 py-1.5 rounded text-[11px] bg-indigo-600 hover:bg-indigo-500 text-white font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              {loading
-                ? <Loader2 className="h-3 w-3 animate-spin" />
-                : <SendHorizonal className="h-3 w-3" />}
+              {loading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <SendHorizonal className="h-3 w-3" />
+              )}
               {loading ? 'Thinking…' : 'Send'}
             </button>
           </div>

@@ -50,6 +50,8 @@ vi.mock('@/redux/slices/authSlice', () => ({
 vi.mock('@/utils/oauth', () => ({
   buildVscodeCallbackUrl: (uri, token) => `${uri}?token=${token}`,
   extractRedirectUriFromSearch: (...args) => mocks.extractRedirectUriFromSearch(...args),
+  getVscodeCallbackUri: () => 'vscode://default/callback',
+  isVscodeRedirect: (candidate) => Boolean(candidate?.startsWith('vscode://')),
 }));
 
 vi.mock('@/components/ui/spinner', () => ({

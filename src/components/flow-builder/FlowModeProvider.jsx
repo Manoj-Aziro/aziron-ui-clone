@@ -158,6 +158,13 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // When a read-only flow is loaded, force view mode regardless of initial route mode.
+  useEffect(() => {
+    if (flowHeaderConfig?.flowReadOnly) {
+      dispatch(setPageMode('view'));
+    }
+  }, [flowHeaderConfig?.flowReadOnly, dispatch]);
+
   useEffect(() => {
     if (!isCreateMode) return;
     let isMounted = true;
@@ -284,9 +291,10 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
         agent: generatedFlowExecuteAgent,
         conversationId: null,
         selectedNode: selectedNodeRef.current || null,
+        flowVariables: Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [],
       })
     );
-  }, [dispatch, generatedFlowExecuteAgent, isCreateMode]);
+  }, [dispatch, flowContext?.flowVariables, generatedFlowExecuteAgent, isCreateMode]);
 
   const handleSelectedVersionChange = useCallback(
     (nextVersion) => {
@@ -313,7 +321,7 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
   const value = useMemo(
     () => ({
       mode,
-      canEnterEditMode: !isExecuteOnlyMode,
+      canEnterEditMode: !isExecuteOnlyMode && !flowHeaderConfig?.flowReadOnly,
       flowBuilderKey: `${mode}:${resolvedFlowId ?? 'draft'}`,
       flowId: resolvedFlowId,
       initialFlowData: resolvedInitialFlowData,

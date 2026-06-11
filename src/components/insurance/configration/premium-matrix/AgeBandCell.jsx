@@ -7,10 +7,10 @@ export default function AgeBandCell({
   editing = false,
   dimmed = false,
   showEditButton = true,
-  onStartEdit = () => { },
-  onSave = () => { },
-  onCancel = () => { },
-  onChange = () => { },
+  onStartEdit = () => {},
+  onSave = () => {},
+  onCancel = () => {},
+  onChange = () => {},
 }) {
   if (editing) {
     return (

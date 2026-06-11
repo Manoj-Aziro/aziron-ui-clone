@@ -8,6 +8,7 @@ export function useFlowHeaderConfig({
   isFlowHydrationLoading,
   flowId,
   flowVisibility = 'private',
+  flowReadOnly = false,
   flowVersionLabel,
   availableVersions,
   selectedVersion,
@@ -22,6 +23,7 @@ export function useFlowHeaderConfig({
   hasUnsavedChanges = false,
   pageMode = 'view',
   canEnterEditMode = true,
+  onDiscardChanges,
 }) {
   const [isEditingFlowName, setIsEditingFlowName] = useState(false);
   const [editingFlowName, setEditingFlowName] = useState(flowMetadata.name);
@@ -62,6 +64,7 @@ export function useFlowHeaderConfig({
       flowId,
       flowName: flowMetadata.name,
       flowVisibility,
+      flowReadOnly,
       isFlowHydrationLoading,
       isEditMode: Boolean(flowId),
       flowVersionLabel,
@@ -86,12 +89,14 @@ export function useFlowHeaderConfig({
       hasUnsavedChanges,
       pageMode,
       canEnterEditMode,
+      onDiscardChanges,
     });
   }, [
     onHeaderConfigChange,
     flowId,
     flowMetadata.name,
     flowVisibility,
+    flowReadOnly,
     isFlowHydrationLoading,
     flowVersionLabel,
     availableVersions,
@@ -113,6 +118,7 @@ export function useFlowHeaderConfig({
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,
+    onDiscardChanges,
   ]);
 
   return {

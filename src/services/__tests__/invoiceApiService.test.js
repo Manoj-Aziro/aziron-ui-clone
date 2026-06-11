@@ -10,7 +10,10 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
   INVOICE: new Proxy(
     {},
     {
-      get: (_, prop) => (...args) => `/invoice/${String(prop)}/${args.join('/')}`,
+      get:
+        (_, prop) =>
+        (...args) =>
+          `/invoice/${String(prop)}/${args.join('/')}`,
     }
   ),
 }));
@@ -161,10 +164,45 @@ describe('invoiceApiService', () => {
     expect(svc.getStatusColor('paid')).toBe('bg-green-600');
     expect(svc.getStatusColor('unknown')).toBe('bg-gray-400');
 
-    expect(svc.calculateInvoiceStatus({ status: 'voided', outstanding_amount: 10, total_invoice_value: 10, overdue_days: 0 })).toBe('voided');
-    expect(svc.calculateInvoiceStatus({ status: 'open', outstanding_amount: 0, total_invoice_value: 10, overdue_days: 0 })).toBe('paid');
-    expect(svc.calculateInvoiceStatus({ status: 'open', outstanding_amount: 5, total_invoice_value: 10, overdue_days: 0 })).toBe('partially_paid');
-    expect(svc.calculateInvoiceStatus({ status: 'finalized', outstanding_amount: 10, total_invoice_value: 10, overdue_days: 2 })).toBe('overdue');
-    expect(svc.calculateInvoiceStatus({ status: 'approved', outstanding_amount: 10, total_invoice_value: 10, overdue_days: 0 })).toBe('approved');
+    expect(
+      svc.calculateInvoiceStatus({
+        status: 'voided',
+        outstanding_amount: 10,
+        total_invoice_value: 10,
+        overdue_days: 0,
+      })
+    ).toBe('voided');
+    expect(
+      svc.calculateInvoiceStatus({
+        status: 'open',
+        outstanding_amount: 0,
+        total_invoice_value: 10,
+        overdue_days: 0,
+      })
+    ).toBe('paid');
+    expect(
+      svc.calculateInvoiceStatus({
+        status: 'open',
+        outstanding_amount: 5,
+        total_invoice_value: 10,
+        overdue_days: 0,
+      })
+    ).toBe('partially_paid');
+    expect(
+      svc.calculateInvoiceStatus({
+        status: 'finalized',
+        outstanding_amount: 10,
+        total_invoice_value: 10,
+        overdue_days: 2,
+      })
+    ).toBe('overdue');
+    expect(
+      svc.calculateInvoiceStatus({
+        status: 'approved',
+        outstanding_amount: 10,
+        total_invoice_value: 10,
+        overdue_days: 0,
+      })
+    ).toBe('approved');
   });
 });

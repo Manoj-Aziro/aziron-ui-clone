@@ -39,13 +39,21 @@ Object.defineProperty(window, 'matchMedia', {
 // Mock IntersectionObserver
 
 window.global.IntersectionObserver = class IntersectionObserver {
-  constructor() {}
+  constructor() {
+    this.observedElements = new Set();
+  }
 
-  disconnect() {}
+  disconnect() {
+    this.observedElements.clear();
+  }
 
-  observe() {}
+  observe(element) {
+    this.observedElements.add(element);
+  }
 
-  unobserve() {}
+  unobserve(element) {
+    this.observedElements.delete(element);
+  }
 
   takeRecords() {
     return [];
@@ -55,13 +63,21 @@ window.global.IntersectionObserver = class IntersectionObserver {
 // Mock ResizeObserver
 
 window.global.ResizeObserver = class ResizeObserver {
-  constructor() {}
+  constructor() {
+    this.observedElements = new Set();
+  }
 
-  disconnect() {}
+  disconnect() {
+    this.observedElements.clear();
+  }
 
-  observe() {}
+  observe(element) {
+    this.observedElements.add(element);
+  }
 
-  unobserve() {}
+  unobserve(element) {
+    this.observedElements.delete(element);
+  }
 };
 
 // Mock FileReader

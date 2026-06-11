@@ -68,7 +68,11 @@ describe('OriginalDocumentViewer extra coverage', () => {
   it('renders unsupported-file state', () => {
     render(
       <OriginalDocumentViewer
-        file={{ name: 'x.bin', type: 'application/octet-stream', data: 'data:application/octet-stream;base64,abc' }}
+        file={{
+          name: 'x.bin',
+          type: 'application/octet-stream',
+          data: 'data:application/octet-stream;base64,abc',
+        }}
       />
     );
 
@@ -97,11 +101,17 @@ describe('OriginalDocumentViewer extra coverage', () => {
 
     rerender(
       <OriginalDocumentViewer
-        file={{ name: 'broken.pdf', type: 'application/pdf', data: 'data:application/pdf;base64,broken' }}
+        file={{
+          name: 'broken.pdf',
+          type: 'application/pdf',
+          data: 'data:application/pdf;base64,broken',
+        }}
       />
     );
 
-    await waitFor(() => expect(screen.getByText(/Failed to load PDF document/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/Failed to load PDF document/)).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /Download file as fallback/i }));
     expect(clickMock).toHaveBeenCalled();
 
@@ -134,7 +144,9 @@ describe('OriginalDocumentViewer extra coverage', () => {
       />
     );
 
-    await waitFor(() => expect(screen.getByText(/Failed to load DOCX document/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/Failed to load DOCX document/)).toBeInTheDocument()
+    );
     expect(errorSpy).toHaveBeenCalled();
 
     errorSpy.mockRestore();

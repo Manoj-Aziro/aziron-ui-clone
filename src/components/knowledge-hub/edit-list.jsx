@@ -11,10 +11,7 @@ import {
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
 import { startMicrosoftConnection } from '@/lib/appConnections';
-import {
-  setSelectedConnection,
-  toggleModal,
-} from '@/redux/slices/kHubSlice';
+import { setSelectedConnection, toggleModal } from '@/redux/slices/kHubSlice';
 import { Cloud, Paperclip } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
@@ -234,7 +231,9 @@ function CloudAddView({ selectedConnection, cloudConnections, dispatch, onSucces
   if (!selectedConnection) {
     return (
       <div className="flex flex-col gap-3 py-2">
-        <p className="text-xs text-muted-foreground">Choose an OneDrive connection to browse files:</p>
+        <p className="text-xs text-muted-foreground">
+          Choose an OneDrive connection to browse files:
+        </p>
         {cloudConnections.length > 0 ? (
           <div className="flex flex-col gap-2">
             {cloudConnections.map((conn) => (
@@ -285,7 +284,9 @@ function CloudAddView({ selectedConnection, cloudConnections, dispatch, onSucces
       {/* Connection bar */}
       <div className="flex items-center gap-2 px-1 pb-1 border-b">
         <img src={oneDriveIcon} alt="OneDrive" className="h-5 w-5 shrink-0" />
-        <span className="text-xs font-medium flex-1 truncate">{selectedConnection.account_email}</span>
+        <span className="text-xs font-medium flex-1 truncate">
+          {selectedConnection.account_email}
+        </span>
         <button
           type="button"
           className="text-xs text-muted-foreground hover:text-foreground underline"

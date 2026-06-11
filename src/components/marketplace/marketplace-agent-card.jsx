@@ -1,4 +1,4 @@
-import { ArrowRight, Bot, GitFork, MoreVertical, Users } from 'lucide-react';
+import { ArrowRight, Bot, GitFork, GlobeLock, MoreVertical, Users } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
@@ -20,9 +20,10 @@ function getBadgeClassName(value) {
   return 'border-border bg-muted/40 text-muted-foreground';
 }
 
-export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
+export function MarketplaceAgentCard({ agent, onFork, onUnpublish, onSelect }) {
   const { t } = useTranslation('marketplace');
   const canFork = agent?.can_fork || false;
+  const isOwned = Boolean(agent?.is_owned_by_me);
 
   const handleCardSelect = () => {
     if (typeof onSelect === 'function') {
@@ -113,6 +114,19 @@ export function MarketplaceAgentCard({ agent, onFork, onSelect }) {
                     <GitFork className="size-3.5" aria-hidden />
                     {t('card.fork')}
                   </button>
+                  {isOwned && (
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onUnpublish?.(agent, 'agent');
+                      }}
+                    >
+                      <GlobeLock className="size-3.5" aria-hidden />
+                      {t('card.unpublish', 'Unpublish')}
+                    </button>
+                  )}
                 </PopoverContent>
               </Popover>
             </div>
@@ -189,5 +203,6 @@ MarketplaceAgentCard.propTypes = {
     model: PropTypes.string,
   }).isRequired,
   onFork: PropTypes.func.isRequired,
+  onUnpublish: PropTypes.func,
   onSelect: PropTypes.func,
 };

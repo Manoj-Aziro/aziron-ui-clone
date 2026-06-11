@@ -199,10 +199,11 @@ export default function ReviewConfirmModal({
             type="button"
             disabled={!confirmChecked || isSubmitting}
             onClick={handleConfirm}
-            className={`flex-1 rounded-2xl px-6 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${confirmChecked && !isSubmitting
+            className={`flex-1 rounded-2xl px-6 py-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+              confirmChecked && !isSubmitting
                 ? 'border border-primary bg-primary text-primary-foreground hover:bg-primary/90'
                 : 'border border-border bg-muted text-muted-foreground/50 cursor-not-allowed'
-              }`}
+            }`}
           >
             <span className="flex items-center justify-center gap-2">
               <CircleCheck className="size-4" aria-hidden="true" />

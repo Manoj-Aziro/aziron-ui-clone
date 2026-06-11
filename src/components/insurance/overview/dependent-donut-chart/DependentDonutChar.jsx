@@ -10,7 +10,14 @@ function formatMonthYear(value) {
   return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
-export default function DependentDonutChart({ data, filterMode, batch, fromDate, toDate, isLoading }) {
+export default function DependentDonutChart({
+  data,
+  filterMode,
+  batch,
+  fromDate,
+  toDate,
+  isLoading,
+}) {
   const subtitle = useMemo(() => {
     if (filterMode === 'batch' && batch) {
       return `${batch.label} · ${formatMonthYear(batch.batchMonth)}`;

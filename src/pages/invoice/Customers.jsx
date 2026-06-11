@@ -540,7 +540,7 @@ export default function Customers() {
         actions={
           <>
             {userIsArAdmin && (
-              <Button variant="outline" onClick={handleCreate}>
+              <Button data-testid="customer-add-button" variant="outline" onClick={handleCreate}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t('customers.addButton')}
               </Button>
@@ -615,7 +615,9 @@ export default function Customers() {
                 {t('customers.clearSearch')}
               </Button>
             ) : userIsArAdmin ? (
-              <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
+              <Button data-testid="customer-add-button" onClick={handleCreate}>
+                {t('customers.addButton')}
+              </Button>
             ) : null}
           </EmptyContent>
         </Empty>
@@ -685,7 +687,11 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>Name *</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Customer name" />
+                        <Input
+                          {...field}
+                          placeholder="Customer name"
+                          data-testid="customer-form-name"
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -745,6 +751,7 @@ export default function Customers() {
                                 type="button"
                                 role="combobox"
                                 aria-expanded={currencyPopoverOpen}
+                                data-testid="customer-currencies-trigger"
                                 className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                               >
                                 <span className="truncate text-left text-muted-foreground">
@@ -756,12 +763,14 @@ export default function Customers() {
                           </PopoverTrigger>
                           <PopoverContent
                             align="start"
+                            data-testid="customer-currencies-popover"
                             className="w-[var(--radix-popover-trigger-width)] p-2"
                           >
                             <div className="space-y-2">
                               {CUSTOMER_CURRENCY_OPTIONS.map((currency) => (
                                 <label
                                   key={currency.value}
+                                  data-testid={`customer-currency-option-${currency.value}`}
                                   className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
                                 >
                                   <Checkbox
@@ -837,7 +846,7 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>MSA Start Date *</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} type="date" data-testid="customer-form-msa-start" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -852,7 +861,7 @@ export default function Customers() {
                     <FormItem>
                       <FormLabel>MSA End Date *</FormLabel>
                       <FormControl>
-                        <Input {...field} type="date" />
+                        <Input {...field} type="date" data-testid="customer-form-msa-end" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -1017,10 +1026,17 @@ export default function Customers() {
               </div>
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsDialogOpen(false)}
+                  data-testid="customer-form-cancel"
+                >
                   Cancel
                 </Button>
-                <Button type="submit">{isEditMode ? 'Update' : 'Create'}</Button>
+                <Button type="submit" data-testid="customer-form-submit">
+                  {isEditMode ? 'Update' : 'Create'}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

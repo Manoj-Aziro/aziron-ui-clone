@@ -17,10 +17,10 @@ export default function professionalTemplate({ documentData, styleConfig }) {
   const contactData = contactSection?.data || {};
 
   return (
-    <div className={styleConfig.content}>
+    <div className={styleConfig.content} data-testid="resume-template-professional">
       {/* Name Header */}
       <div className={styleConfig.nameSection}>
-        <h1 className={styleConfig.name}>
+        <h1 className={styleConfig.name} data-testid="resume-header-name">
           {contactData.Name?.toUpperCase() || metadata?.author?.toUpperCase() || 'JOHN DOE'}
         </h1>
       </div>
@@ -29,8 +29,19 @@ export default function professionalTemplate({ documentData, styleConfig }) {
       {sections
         .filter((section) => section.visible !== false)
         .map((section) => (
-          <div key={section.id} className={styleConfig.section}>
-            {section.title && <h2 className={styleConfig.sectionTitle}>{section.title}</h2>}
+          <div
+            key={section.id}
+            className={styleConfig.section}
+            data-testid={`resume-section-${section.id}`}
+          >
+            {section.title && (
+              <h2
+                className={styleConfig.sectionTitle}
+                data-testid={`resume-section-heading-${section.id}`}
+              >
+                {section.title}
+              </h2>
+            )}
             {renderSectionContent(section, styleConfig)}
           </div>
         ))}
@@ -69,11 +80,11 @@ function renderKeyValue(data, styleConfig) {
   if (!data || typeof data !== 'object') return null;
 
   return (
-    <div className={styleConfig.keyValueContainer}>
+    <div className={styleConfig.keyValueContainer} data-testid="resume-kv-container">
       {Object.entries(data).map(([key, value]) => {
         if (!value) return null;
         return (
-          <p key={key} className={styleConfig.baseText}>
+          <p key={key} className={styleConfig.baseText} data-testid={`resume-kv-row-${key}`}>
             <strong>{key}:</strong> {value}
           </p>
         );
@@ -87,7 +98,11 @@ function renderKeyValue(data, styleConfig) {
  */
 function renderParagraph(data, styleConfig) {
   if (!data || typeof data !== 'string') return null;
-  return <p className={styleConfig.paragraph}>{data}</p>;
+  return (
+    <p className={styleConfig.paragraph} data-testid="resume-paragraph">
+      {data}
+    </p>
+  );
 }
 
 /**
@@ -97,9 +112,13 @@ function renderTimeline(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
   return (
-    <div className={styleConfig.timelineContainer}>
+    <div className={styleConfig.timelineContainer} data-testid="resume-timeline">
       {data.map((item, index) => (
-        <div key={index} className={styleConfig.timelineItem}>
+        <div
+          key={index}
+          className={styleConfig.timelineItem}
+          data-testid={`resume-timeline-entry-${index}`}
+        >
           {/* Title with organization and date on same line */}
           <div>
             <h3
@@ -155,9 +174,9 @@ function renderTags(data, styleConfig) {
 
   if (isGrouped) {
     return (
-      <div className={styleConfig.tagsGroupContainer}>
+      <div className={styleConfig.tagsGroupContainer} data-testid="resume-tags-grouped">
         {data.map((group, index) => (
-          <p key={index} className={styleConfig.baseText}>
+          <p key={index} className={styleConfig.baseText} data-testid={`resume-tag-group-${index}`}>
             <strong>{group.title}:</strong> {group.highlights.join(', ')}
           </p>
         ))}
@@ -166,7 +185,11 @@ function renderTags(data, styleConfig) {
   }
 
   // Fallback: render as simple comma-separated list
-  return <p className={styleConfig.baseText}>{data.join(', ')}</p>;
+  return (
+    <p className={styleConfig.baseText} data-testid="resume-tags-inline">
+      {data.join(', ')}
+    </p>
+  );
 }
 
 /**
@@ -176,9 +199,9 @@ function renderList(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
   return (
-    <ul className={styleConfig.list}>
+    <ul className={styleConfig.list} data-testid="resume-list">
       {data.map((item, index) => (
-        <li key={index} className={styleConfig.listItem}>
+        <li key={index} className={styleConfig.listItem} data-testid={`resume-list-item-${index}`}>
           {typeof item === 'object' ? (
             <>
               <strong>{item.name}</strong>
@@ -201,9 +224,9 @@ function renderCards(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
   return (
-    <div className={styleConfig.cardsContainer}>
+    <div className={styleConfig.cardsContainer} data-testid="resume-cards">
       {data.map((card, index) => (
-        <div key={index} className={styleConfig.card}>
+        <div key={index} className={styleConfig.card} data-testid={`resume-card-${index}`}>
           {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
           {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
           {card.tags && card.tags.length > 0 && (

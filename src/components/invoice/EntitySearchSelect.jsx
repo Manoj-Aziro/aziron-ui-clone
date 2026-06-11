@@ -5,7 +5,10 @@ import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 
-const normalize = (value) => String(value ?? '').trim().toLowerCase();
+const normalize = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase();
 
 export function EntitySearchSelect({
   ref,
@@ -74,12 +77,7 @@ export function EntitySearchSelect({
           )}
           {...triggerProps}
         >
-          <span
-            className={cn(
-              'truncate text-left',
-              !selectedOption && 'text-muted-foreground'
-            )}
-          >
+          <span className={cn('truncate text-left', !selectedOption && 'text-muted-foreground')}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />

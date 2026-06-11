@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,10 +14,12 @@ import {
   Vault,
   Bot,
   BookText,
-  Database,
   User,
   Store,
   Shield,
+  RadioTower,
+  LayoutDashboard,
+  Database,
 } from 'lucide-react';
 
 import {
@@ -54,6 +56,7 @@ import {
   isFinanceUser,
   isStakeholdersUser,
   isInterviewAdminUser,
+  isPulseUser,
   useAuthActions,
   useAuthUser,
 } from '@/hooks/use-auth';
@@ -61,6 +64,7 @@ import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
+import apiClient from '@/lib/apiClient';
 
 const DEFAULT_DATA = {
   teams: [
@@ -114,6 +118,24 @@ const DEFAULT_DATA = {
           icon: Code2,
           description: 'Launch your development environment with VS Code',
           featureKey: 'workspace',
+        },
+        {
+          title: 'Pulse',
+          url: '/pulse',
+          icon: RadioTower,
+          description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+          pulseOnly: true,
+          items: [
+            { title: 'Overview', url: '/pulse' },
+            { title: 'Tickets', url: '/pulse/tickets' },
+          ],
+        },
+        {
+          title: 'Canvas',
+          url: '/canvas',
+          icon: LayoutDashboard,
+          description: 'Build dashboards from a prompt — live preview and publish.',
+          canvasOnly: true,
         },
         {
           title: 'Knowledge Hub',
@@ -183,7 +205,7 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Support',
-          url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+          url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
           icon: LifeBuoy,
           external: true,
           featureKey: 'support_team',
@@ -233,6 +255,7 @@ const DEFAULT_DATA = {
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [registeredApps, setRegisteredApps] = useState([]);
   const authUser = useAuthUser();
   const fallbackUser = data?.user ?? DEFAULT_DATA.user;
   const user = authUser ?? fallbackUser;
@@ -244,6 +267,34 @@ export function SidebarLeft({ data, ...props }) {
   const canAccessInvoiceManagement = isFinance || isStakeholder;
   const canAccessInterviewManagement = isInterviewAdminUser(user);
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
+  const pulseApp = registeredApps.find(
+    (app) =>
+      app?.status === 'active' &&
+      (app?.slug === 'pulse-service' ||
+        app?.slug === 'aziron-pulse' ||
+        app?.route_prefix === '/pulse')
+  );
+  const canAccessPulse =
+    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+
+  useEffect(() => {
+    let mounted = true;
+
+    apiClient
+      .get('/api/v1/apps')
+      .then((response) => {
+        if (!mounted) return;
+        setRegisteredApps(Array.isArray(response.data?.data) ? response.data.data : []);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setRegisteredApps([]);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Disable features only in production; enable all in other modes
   const disabledFeatures = isProd ? DISABLE_FEATURES : [];
@@ -342,23 +393,37 @@ export function SidebarLeft({ data, ...props }) {
             url: '/knowledge-hub',
             icon: StorageIcon,
           },
-          {
-            title: t('navigation:sidebar.items.logs.label', 'Logs'),
-            url: '/logs',
-            icon: TextFileIcon,
-            featureKey: 'logs',
-          },
+          // {
+          //   title: t('navigation:sidebar.items.logs.label', 'Logs'),
+          //   url: '/logs',
+          //   icon: TextFileIcon,
+          //   featureKey: 'logs',
+          // },
           {
             title: t('navigation:sidebar.items.vaults.label', 'Vaults'),
             url: '/vaults',
             icon: Vault,
           },
           {
-            title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
-            url: '/connectors',
-            icon: ConnectorsIcon,
-            featureKey: 'connectors',
+            title: 'Pulse',
+            url: '/pulse',
+            icon: RadioTower,
+            description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
+            pulseOnly: true,
           },
+          {
+            title: 'Canvas',
+            url: '/canvas',
+            icon: LayoutDashboard,
+            description: 'Build dashboards from a prompt — live preview and publish.',
+            canvasOnly: true,
+          },
+          // {
+          //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
+          //   url: '/connectors',
+          //   icon: ConnectorsIcon,
+          //   featureKey: 'connectors',
+          // },
         ],
       },
       {
@@ -429,12 +494,17 @@ export function SidebarLeft({ data, ...props }) {
         interviewAccessOnly: true,
         items: [
           {
-            title: 'Interview Management',
-            url: '/interview/requisitions',
+            title: 'Talent Assurance',
+            url: '/interview/dashboard',
             icon: BookText,
-            description: 'Manage requisitions, candidates, and interview sessions',
+            description: 'Validate CV claims against JDs with interview evidence and scorecards',
             interviewAccessOnly: true,
             items: [
+              {
+                title: 'Dashboard',
+                url: '/interview/dashboard',
+                interviewAccessOnly: true,
+              },
               {
                 title: 'Requisitions',
                 url: '/interview/requisitions',
@@ -455,6 +525,16 @@ export function SidebarLeft({ data, ...props }) {
                 url: '/interview/sessions',
                 interviewAccessOnly: true,
               },
+              {
+                title: 'Scorecards',
+                url: '/interview/scorecards',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Settings',
+                url: '/interview/settings',
+                interviewAccessOnly: true,
+              },
             ],
           },
         ],
@@ -464,7 +544,7 @@ export function SidebarLeft({ data, ...props }) {
         items: [
           {
             title: t('navigation:sidebar.items.support.label', 'Support'),
-            url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+            url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
             icon: LifeBuoy,
             external: true,
           },
@@ -563,6 +643,8 @@ export function SidebarLeft({ data, ...props }) {
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
     if (entry.interviewAccessOnly) return canAccessInterviewManagement;
+    if (entry.pulseOnly) return canAccessPulse;
+    if (entry.canvasOnly) return canAccessPulse;
     return true;
   };
 

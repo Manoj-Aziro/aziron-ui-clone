@@ -40,7 +40,6 @@ export function MessageActionBar({
   isAgentMessage,
   onEdit,
   onRetry,
-  onShare,
   className,
   allMessages = [],
   fileAttachments = [],
@@ -147,31 +146,6 @@ export function MessageActionBar({
     }
   };
 
-  const handleShare = async () => {
-    const content = getMessageContent();
-
-    // Try native share API first (mobile)
-    if (navigator?.share && content) {
-      try {
-        await navigator.share({
-          text: content,
-          title: 'Share Message',
-        });
-        return;
-      } catch (err) {
-        // User cancelled or share not supported, fall through to custom handler
-        if (err.name !== 'AbortError') {
-          console.error('Share failed:', err);
-        }
-      }
-    }
-
-    // Fallback to custom share handler
-    if (typeof onShare === 'function') {
-      onShare(message);
-    }
-  };
-
   const handleSaveAllToKb = useCallback(
     async (hubId, hub) => {
       const resolved = await Promise.all(
@@ -260,6 +234,8 @@ export function MessageActionBar({
                     size="icon"
                     className="h-6 w-6 hover:bg-accent"
                     onClick={handleCopy}
+                    aria-label="Copy message"
+                    data-testid="message-action-copy"
                   >
                     {isCopied ? (
                       <Check className="h-3 w-3 text-green-500" />
@@ -282,6 +258,8 @@ export function MessageActionBar({
                       size="icon"
                       className="h-6 w-6 hover:bg-accent"
                       onClick={handleEdit}
+                      aria-label="Edit message"
+                      data-testid="message-action-edit"
                     >
                       <Edit className="h-3 w-3" />
                     </Button>
@@ -354,6 +332,8 @@ export function MessageActionBar({
                       size="icon"
                       className="h-6 w-6 hover:bg-accent"
                       onClick={handleRetry}
+                      aria-label="Retry message"
+                      data-testid="message-action-retry"
                     >
                       <RefreshCw className="h-3 w-3" />
                     </Button>
@@ -427,7 +407,6 @@ MessageActionBar.propTypes = {
   isAgentMessage: PropTypes.bool.isRequired,
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,
-  onShare: PropTypes.func,
   className: PropTypes.string,
   allMessages: PropTypes.array,
   fileAttachments: PropTypes.array,

@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { THEME_STORAGE_KEY } from '@/constants';
 import {
   installChunkLoadRecoveryListeners,
   stripChunkRecoverySearchParam,
@@ -34,14 +35,11 @@ if (typeof window !== 'undefined') {
   installChunkLoadRecoveryListeners();
 }
 
-
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }
 
-
 if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
-
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);
   });
@@ -52,7 +50,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <ThemeProvider
-          storageKey="aziron-ui-theme"
+          storageKey={THEME_STORAGE_KEY}
           themes={[
             'light',
             'dark',

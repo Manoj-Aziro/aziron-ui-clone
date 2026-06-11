@@ -2,17 +2,13 @@ import { useState } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 export default function AccountSection({ user }) {
   const [avatarPreview, setAvatarPreview] = useState(null);
-  const [selectedFile, setSelectedFile] = useState(null);
   const [uploadError, setUploadError] = useState('');
 
   const firstName = user?.first_name ?? user?.firstName ?? '';
   const lastName = user?.last_name ?? user?.lastName ?? '';
-  const email = user?.email ?? '';
-  const role = user?.role ?? 'user';
   const initials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || 'U';
 
   // Format date helper function
@@ -58,7 +54,6 @@ export default function AccountSection({ user }) {
         return;
       }
 
-      setSelectedFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setAvatarPreview(reader.result);

@@ -1,5 +1,5 @@
-node_modules/*
-dist/*
+node_modules
+dist
 
 # Environment files
 .env*
@@ -11,6 +11,11 @@ package-lock.json
 # IDE and Editor Settings
 # .vscode/*
 .claude/*
+.agent/
+.agents/
+.codex/
+graphfy/
+graphify-out/
 
 .copilot
 
@@ -57,6 +62,8 @@ docs/
 pnpm-lock.yaml
 
 .vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 
 # Test coverage reports
 coverage/
@@ -86,3 +93,8 @@ dev-dist/*
 
 # Playwright MCP output (screenshots, snapshots, console logs from MCP sessions)
 /.playwright-mcp/
+
+# AI Agents and Graphify
+.agents/
+graphify-out/
+.codex/

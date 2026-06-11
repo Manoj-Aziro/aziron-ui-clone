@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Skeleton } from '@/components/ui/skeleton';
 import { FinancialStats } from './FinancialStats';
 import { PremiumTrendChart } from './PremiumTrendChart';
 import { DependentCostTable } from './DependentCostTable';
@@ -18,10 +17,7 @@ import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 
 export default function FinancialTab({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   // Shared batch configs (cached by React Query)
-  const {
-    data: batchConfigs,
-    isLoading: isLoadingBatchConfigs,
-  } = useQuery({
+  const { data: batchConfigs, isLoading: isLoadingBatchConfigs } = useQuery({
     queryKey: ['batch-configs'],
     queryFn: fetchBatchConfigs,
     enabled: filterMode === 'batch',
@@ -57,27 +53,18 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     enabled: filterMode === 'range',
   });
 
-  const {
-    data: mockEmployeeDependents,
-    isLoading: isMockDependentsLoading,
-  } = useQuery({
+  const { data: mockEmployeeDependents, isLoading: isMockDependentsLoading } = useQuery({
     queryKey: ['employee-dependents'],
     queryFn: fetchEmployeeDependents,
     enabled: filterMode === 'range',
   });
 
-  const {
-    data: batchTrend,
-    isLoading: isLoadingTrend,
-  } = useQuery({
+  const { data: batchTrend, isLoading: isLoadingTrend } = useQuery({
     queryKey: ['batch-trend'],
     queryFn: fetchBatchTrend,
   });
 
-  const {
-    data: locationCostData,
-    isLoading: isLoadingLocationCost,
-  } = useQuery({
+  const { data: locationCostData } = useQuery({
     queryKey: ['location-cost'],
     queryFn: fetchLocationCost,
   });
@@ -122,7 +109,7 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     [filteredEmps, locationCostData]
   );
 
-  const locationRows = locationData.length > 0 ? locationData : locationCostData ?? [];
+  const locationRows = locationData.length > 0 ? locationData : (locationCostData ?? []);
 
   // ── Financial stats ──
   // In batch mode derive directly from the batch-summary API numbers so they
@@ -143,7 +130,8 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
       : locationRows.reduce((s, d) => s + d.enrolled, 0);
 
   const avgCostPerEmp = totalEnrolled > 0 ? Math.round(totalPremium / totalEnrolled) : 0;
-  const utilizationPct = totalEmployees > 0 ? Math.round((totalEnrolled / totalEmployees) * 100) : 0;
+  const utilizationPct =
+    totalEmployees > 0 ? Math.round((totalEnrolled / totalEmployees) * 100) : 0;
 
   const dependentCostDist = useMemo(
     () => buildDependentCostDistribution(filteredEmps, employeeDependents ?? {}),

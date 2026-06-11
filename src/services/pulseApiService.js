@@ -1,0 +1,156 @@
+import { authFetch, getValidAccessToken } from '@/lib/apiClient';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
+
+const pulseBaseUrl = () => getBackendBaseUrl().replace(/\/+$/, '');
+
+const pulseUrl = (path) => `${pulseBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+
+async function request(path, options = {}) {
+  const response = await authFetch(pulseUrl(path), {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let payload = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      // Non-JSON body (e.g. plain-text proxy/gateway error like "pulse-service unavailable")
+      payload = { error: text };
+    }
+  }
+  if (!response.ok) {
+    throw new Error(payload?.error || `Pulse request failed (${response.status})`);
+  }
+  return payload;
+}
+
+export const pulseApi = {
+  dashboard: () => request('/api/v1/pulse/dashboard'),
+  inbox: (params = {}) => request(`/api/v1/pulse/inbox?${new URLSearchParams(params)}`),
+  createInboxItem: (data) =>
+    request('/api/v1/pulse/inbox', { method: 'POST', body: JSON.stringify(data) }),
+  sessions: (params = {}) => request(`/api/v1/pulse/sessions?${new URLSearchParams(params)}`),
+  session: (id) => request(`/api/v1/pulse/sessions/${id}`),
+  sessionEvents: (id) => request(`/api/v1/pulse/sessions/${id}/events`),
+  prReview: (id) => request(`/api/v1/pulse/sessions/${id}/pr-review`),
+  rca: (id) => request(`/api/v1/pulse/sessions/${id}/rca`),
+  fix: (id) => request(`/api/v1/pulse/sessions/${id}/fix`),
+  sessionContext: (id) => request(`/api/v1/pulse/sessions/${id}/context`),
+  sessionEvidence: (id) => request(`/api/v1/pulse/sessions/${id}/evidence`),
+  // Read-only diff of the fix branch vs a source/base branch (file list + unified diffs). Works
+  // with the runner/pod down — sourced from GitHub, not the live workspace. Empty 200 before
+  // changes. `base` overrides the source branch (default: the repo's default branch).
+  getChanges: (id, base) =>
+    request(
+      `/api/v1/pulse/sessions/${id}/changes${base ? `?base=${encodeURIComponent(base)}` : ''}`
+    ),
+  // Repo branches for the Changes source-branch picker: { branches: [...] } (default branch first).
+  getBranches: (id) => request(`/api/v1/pulse/sessions/${id}/branches`),
+  // IDE readiness for lifecycle-gating the embedded editor: { ready, state, pod_name?, port? }.
+  getIdeStatus: (id) => request(`/api/v1/pulse/sessions/${id}/ide/status`),
+  // Open a PR for the fix branch from the Changes preview. `base_branch` is the target branch
+  // (defaults server-side to the repo default). Reuses the fix-completion path.
+  raiseFixPR: (id, data = {}) =>
+    request(`/api/v1/pulse/sessions/${id}/fix/complete`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  startPRReview: (data) =>
+    request('/api/v1/pulse/sessions/pr-review', { method: 'POST', body: JSON.stringify(data) }),
+  // Re-run a session. The backend dispatches by session type (PR review / RCA).
+  retriggerSession: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  retriggerPRReview: (id) => request(`/api/v1/pulse/sessions/${id}/retrigger`, { method: 'POST' }),
+  cancelSession: (id) => request(`/api/v1/pulse/sessions/${id}/cancel`, { method: 'POST' }),
+  startRCA: (data) =>
+    request('/api/v1/pulse/sessions/rca', { method: 'POST', body: JSON.stringify(data) }),
+  startFix: (data) =>
+    request('/api/v1/pulse/sessions/fix', { method: 'POST', body: JSON.stringify(data) }),
+  startFindingFix: (sessionId, findingId, data = {}) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/fix`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+  // Global Auto Mode (master + PR review / RCA / fix gates). PATCH-style: send only the
+  // switches you're changing.
+  autonomy: () => request('/api/v1/pulse/autonomy'),
+  updateAutonomy: (patch) =>
+    request('/api/v1/pulse/autonomy', { method: 'PUT', body: JSON.stringify(patch) }),
+  gitConnections: () => request('/api/v1/pulse/git-connections'),
+  createGitConnection: (data) =>
+    request('/api/v1/pulse/git-connections', { method: 'POST', body: JSON.stringify(data) }),
+  createGitConnectionFromAppConnection: (data) =>
+    request('/api/v1/pulse/git-connections/from-app-connection', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  rotateGitToken: (id, token) =>
+    request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  unlinkGitConnection: (id) => request(`/api/v1/pulse/git-connections/${id}`, { method: 'DELETE' }),
+  backfillInbox: (id) =>
+    request(`/api/v1/pulse/git-connections/${id}/backfill-inbox`, { method: 'POST' }),
+  repoIntelligence: () => request('/api/v1/pulse/repo-intelligence'),
+  triggerRepoIndex: (id) =>
+    request(`/api/v1/pulse/repo-intelligence/${id}/index`, { method: 'POST' }),
+  repoLinks: (params = {}) =>
+    request(`/api/v1/pulse/repo-intelligence/links?${new URLSearchParams(params)}`),
+  createRepoLink: (data) =>
+    request('/api/v1/pulse/repo-intelligence/links', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  repoSuggestions: (params = {}) =>
+    request(`/api/v1/pulse/repo-intelligence/suggestions?${new URLSearchParams(params)}`),
+  packageDependencies: (params = {}) =>
+    request(`/api/v1/pulse/repo-intelligence/dependencies?${new URLSearchParams(params)}`),
+  approveRepoSuggestion: (id) =>
+    request(`/api/v1/pulse/repo-intelligence/suggestions/${id}/approve`, { method: 'POST' }),
+  rejectRepoSuggestion: (id) =>
+    request(`/api/v1/pulse/repo-intelligence/suggestions/${id}/reject`, { method: 'POST' }),
+
+  // Tickets (Jira-like work surface) + the autonomous agent it launches.
+  tickets: (params = {}) => request(`/api/v1/pulse/tickets?${new URLSearchParams(params)}`),
+  ticket: (id) => request(`/api/v1/pulse/tickets/${id}`),
+  createTicket: (data) =>
+    request('/api/v1/pulse/tickets', { method: 'POST', body: JSON.stringify(data) }),
+  updateTicket: (id, data) =>
+    request(`/api/v1/pulse/tickets/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  launchTicketFix: (id, data = {}) =>
+    request(`/api/v1/pulse/tickets/${id}/launch-fix`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  syncTickets: (data) =>
+    request('/api/v1/pulse/tickets/sync', { method: 'POST', body: JSON.stringify(data) }),
+  startAgent: (data) =>
+    request('/api/v1/pulse/sessions/agent', { method: 'POST', body: JSON.stringify(data) }),
+  sendSteer: (sessionId, message) =>
+    request(`/api/v1/pulse/sessions/${sessionId}/steer`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    }),
+};
+
+export const pulseEventsUrl = async (sessionId) => {
+  const token = await getValidAccessToken();
+  const params = new URLSearchParams({ token });
+  return pulseUrl(`/api/v1/pulse/sessions/${sessionId}/events/stream?${params.toString()}`);
+};
+
+export const pulseIndexEventsUrl = async (connectionId, options = {}) => {
+  const token = await getValidAccessToken();
+  const params = new URLSearchParams({ token });
+  if (options.history === false) {
+    params.set('history', 'false');
+  }
+  return pulseUrl(
+    `/api/v1/pulse/repo-intelligence/${connectionId}/index/stream?${params.toString()}`
+  );
+};

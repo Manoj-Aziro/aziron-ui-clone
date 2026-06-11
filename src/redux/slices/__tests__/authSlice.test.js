@@ -7,10 +7,14 @@ const jwtDecode = vi.fn();
 vi.mock('axios', () => ({ default: { post: (...args) => axiosPost(...args) } }));
 vi.mock('@/utils/vault-cache', () => ({ clearVaultCache: (...args) => clearVaultCache(...args) }));
 vi.mock('jwt-decode', () => ({ jwtDecode: (...args) => jwtDecode(...args) }));
-vi.mock('@/constants', () => ({ API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } } }));
+vi.mock('@/constants', () => ({
+  API_ENDPOINTS: { AUTH: { LOGIN: '/login', REFRESH: '/refresh', LOGOUT: '/logout' } },
+  THEME_STORAGE_KEY: 'aziron-ui-theme',
+}));
 vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (path) => `https://api.local${path}` }));
 
 import reducer, {
+  clearLocalStoragePreservingTheme,
   initialAuthState,
   login,
   logout,
@@ -30,6 +34,7 @@ describe('authSlice', () => {
   });
 
   it('handles local reducer transitions and cache clearing', () => {
+    window.localStorage.setItem('aziron-ui-theme', 'dark');
     let state = reducer(undefined, { type: '@@INIT' });
 
     state = reducer(
@@ -47,10 +52,12 @@ describe('authSlice', () => {
     state = reducer(state, logout());
     expect(clearVaultCache).toHaveBeenCalledTimes(1);
     expect(state).toMatchObject({ isAuthenticated: false, token: null, status: 'idle' });
+    expect(window.localStorage.getItem('aziron-ui-theme')).toBe('dark');
 
     state = reducer(state, resetAuth());
     expect(clearVaultCache).toHaveBeenCalledTimes(2);
     expect(state).toMatchObject({ isAuthenticated: false, user: null });
+    expect(window.localStorage.getItem('aziron-ui-theme')).toBe('dark');
   });
 
   it('handles login and sso extra reducers', () => {
@@ -60,7 +67,10 @@ describe('authSlice', () => {
 
     state = reducer(
       state,
-      login.fulfilled({ user: { id: 'u1' }, token: 't', refresh_token: 'r', expires_at: 'x' }, 'req')
+      login.fulfilled(
+        { user: { id: 'u1' }, token: 't', refresh_token: 'r', expires_at: 'x' },
+        'req'
+      )
     );
     expect(state.isAuthenticated).toBe(true);
     expect(state.user.id).toBe('u1');
@@ -106,14 +116,18 @@ describe('authSlice', () => {
       1,
       'https://api.local/refresh',
       { refresh_token: 'refresh' },
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer refresh' }) })
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer refresh' }),
+      })
     );
 
     expect(axiosPost).toHaveBeenNthCalledWith(
       2,
       'https://api.local/logout',
       { user_id: 'user-1' },
-      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer new-token' }) })
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer new-token' }),
+      })
     );
   });
 
@@ -132,5 +146,24 @@ describe('authSlice', () => {
 
   it('retains initial state shape export', () => {
     expect(initialAuthState).toMatchObject({ isAuthenticated: false, status: 'idle' });
+  });
+
+  it('clearLocalStoragePreservingTheme preserves theme while removing other keys', () => {
+    window.localStorage.setItem('aziron-ui-theme', 'dark');
+    window.localStorage.setItem('some-other-key', 'some-value');
+
+    clearLocalStoragePreservingTheme();
+
+    expect(window.localStorage.getItem('aziron-ui-theme')).toBe('dark');
+    expect(window.localStorage.getItem('some-other-key')).toBeNull();
+  });
+
+  it('clearLocalStoragePreservingTheme clears everything when no theme is set', () => {
+    window.localStorage.setItem('another-key', 'another-value');
+
+    clearLocalStoragePreservingTheme();
+
+    expect(window.localStorage.getItem('another-key')).toBeNull();
+    expect(window.localStorage.getItem('aziron-ui-theme')).toBeNull();
   });
 });

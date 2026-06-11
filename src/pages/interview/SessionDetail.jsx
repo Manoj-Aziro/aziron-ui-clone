@@ -1,0 +1,867 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Bot,
+  CalendarClock,
+  CheckCircle,
+  ClipboardCheck,
+  DownloadCloud,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  UploadCloud,
+  Video,
+  XCircle,
+} from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+
+import interviewApiClient from '@/lib/interviewApiClient';
+import { API_ENDPOINTS } from '@/constants';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  ActionButton,
+  DetailShell,
+  EmptyDetail,
+  InfoGrid,
+  JsonBlock,
+  LoadingDetail,
+  TextBlock,
+  formatLabel,
+  normalizeList,
+} from './detailHelpers';
+import { apiErrorMessage } from './interviewErrors';
+
+function openTeamsMeeting(joinUrl) {
+  const url = String(joinUrl || '').trim();
+  if (!url) return false;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
+function SessionDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [session, setSession] = useState(null);
+  const [candidate, setCandidate] = useState(null);
+  const [requisition, setRequisition] = useState(null);
+  const [evaluations, setEvaluations] = useState([]);
+  const [liveBot, setLiveBot] = useState(null);
+  const [botManifest, setBotManifest] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [actioning, setActioning] = useState('');
+  const [teamsJoinUrl, setTeamsJoinUrl] = useState('');
+  const [consentNotes, setConsentNotes] = useState('');
+  const [roomUrl, setRoomUrl] = useState('');
+  const fileInputRef = useRef(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const sessionRes = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION(id));
+      const nextSession = sessionRes.data;
+      setSession(nextSession);
+      setTeamsJoinUrl(nextSession.teams_join_url || nextSession.join_url || '');
+      const [appRes, evalRes] = await Promise.all([
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATION(nextSession.application_id)),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS),
+      ]);
+      const liveBotRes = await interviewApiClient
+        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id))
+        .catch(() => null);
+      const manifestRes = await interviewApiClient
+        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id))
+        .catch(() => null);
+      const app = appRes.data;
+      const [candidateRes, requisitionRes] = await Promise.all([
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
+      ]);
+      setCandidate(candidateRes.data);
+      setRequisition(requisitionRes.data);
+      setEvaluations(normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id));
+      setLiveBot(liveBotRes?.data || null);
+      setBotManifest(manifestRes?.data || null);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load session'));
+      setSession(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const startSession = async () => {
+    const meetingOpened = openTeamsMeeting(
+      session?.teams_join_url || session?.join_url || teamsJoinUrl
+    );
+    setActioning('start');
+    try {
+      const res = await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION_START(id));
+      const joinUrl =
+        res.data?.teams_join_url || res.data?.join_url || session?.teams_join_url || teamsJoinUrl;
+      if (!meetingOpened && !openTeamsMeeting(joinUrl)) {
+        toast.info('Session started. No Teams join URL is stored yet.');
+      } else {
+        toast.success('Session started and Teams opened');
+      }
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to start session'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const completeSession = async () => {
+    setActioning('complete');
+    try {
+      await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE(id));
+      toast.success('Session completed');
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to complete session'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const completeInterview = async () => {
+    setActioning('finish');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(id),
+        {}
+      );
+      const status = res.data?.status;
+      if (status === 'scorecard_ready') {
+        toast.success('Interview completed and scorecard generated');
+      } else {
+        toast.info(res.data?.message || formatLabel(status));
+      }
+      await load();
+      if (res.data?.evaluation?.id) {
+        navigate(`/interview/scorecards/${res.data.evaluation.id}`);
+      }
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to complete interview workflow'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const scheduleTeams = async () => {
+    setActioning('teams');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id),
+        {
+          join_url: teamsJoinUrl,
+        }
+      );
+      const status = res.data?.teams_status || res.data?.status;
+      if (res.data?.interview_room_url) {
+        setRoomUrl(res.data.interview_room_url);
+      }
+      if (
+        res.status === 202 ||
+        (status && !['graph_created', 'manual_setup_required'].includes(status))
+      ) {
+        toast.info(
+          apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration')
+        );
+      } else {
+        toast.success(
+          status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams meeting updated'
+        );
+      }
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update Teams meeting'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const refreshLiveBot = async () => {
+    setActioning('bot-status');
+    try {
+      const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id));
+      setLiveBot(res.data);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load live bot status'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const loadBotManifest = async () => {
+    setActioning('bot-manifest');
+    try {
+      const res = await interviewApiClient.get(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id)
+      );
+      setBotManifest(res.data);
+      toast.success('Live bot script loaded');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to load live bot script'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const validateLiveBot = async () => {
+    setActioning('bot-validate');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_VALIDATE(id),
+        {}
+      );
+      setLiveBot((current) => ({
+        ...(current || {}),
+        validation: res.data,
+        status: res.data?.status || current?.status,
+      }));
+      toast.success('Live bot validation passed');
+      await refreshLiveBot();
+    } catch (error) {
+      const validation = error?.response?.data;
+      if (validation?.checks) {
+        setLiveBot((current) => ({
+          ...(current || {}),
+          validation,
+          status: validation.status || current?.status,
+        }));
+      }
+      toast.error(apiErrorMessage(error, 'Live bot validation failed'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const joinLiveBot = async () => {
+    setActioning('bot-join');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_JOIN(id),
+        {}
+      );
+      if (res.data?.status === 'joined') {
+        toast.success('Live bot joined the Teams meeting');
+      } else {
+        toast.info(formatLabel(res.data?.status));
+      }
+      await refreshLiveBot();
+    } catch (error) {
+      const validation = error?.response?.data;
+      if (validation?.checks) {
+        setLiveBot((current) => ({
+          ...(current || {}),
+          validation,
+          status: validation.status || current?.status,
+        }));
+      }
+      toast.error(apiErrorMessage(error, 'Failed to join live bot'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const leaveLiveBot = async () => {
+    setActioning('bot-leave');
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_LEAVE(id), {});
+      toast.success('Live bot left the meeting');
+      await refreshLiveBot();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to leave live bot'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const captureConsent = async () => {
+    setActioning('consent');
+    try {
+      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_CONSENT(id), {
+        consent_status: 'granted',
+        method: 'manual',
+        notes: consentNotes,
+      });
+      toast.success('Consent captured');
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to capture consent'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const uploadTranscript = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    setActioning('upload');
+    try {
+      await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(id),
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        }
+      );
+      toast.success('Transcript uploaded');
+      await load();
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(error, 'Failed to upload transcript. Confirm candidate consent is granted.')
+      );
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const fetchTranscript = async () => {
+    setActioning('fetch');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_FETCH(id),
+        {}
+      );
+      if (res.data?.status && res.data.status !== 'available') {
+        toast.info(formatLabel(res.data.status));
+      } else {
+        toast.success('Transcript fetched');
+      }
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to fetch transcript'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const generateScorecard = async () => {
+    setActioning('scorecard');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_GENERATE_EVALUATION(id)
+      );
+      toast.success('Scorecard generated');
+      await load();
+      if (res.data?.id) {
+        navigate(`/interview/scorecards/${res.data.id}`);
+      }
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(error, 'Failed to generate scorecard. Transcript and consent are required.')
+      );
+    } finally {
+      setActioning('');
+    }
+  };
+
+  if (loading) return <LoadingDetail rows={8} />;
+  if (!session) return <EmptyDetail title="Session not found" />;
+
+  const botChecks = liveBot?.validation?.checks || liveBot?.checks || [];
+  const botEvents = Array.isArray(liveBot?.events) ? liveBot.events : [];
+  const latestJoin = botEvents.find(
+    (event) => event.action === 'join' && event.status === 'joined' && event.graph_call_id
+  );
+  const latestLeave = botEvents.find(
+    (event) => event.action === 'leave' && event.status === 'left'
+  );
+  const botJoined =
+    liveBot?.status === 'joined' ||
+    Boolean(
+      latestJoin &&
+      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+    );
+  const botEnabled = Boolean(liveBot?.enabled);
+  const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);
+  const botQuestions = Array.isArray(botManifest?.questions) ? botManifest.questions : [];
+
+  return (
+    <DetailShell
+      backTo="/interview/sessions"
+      backLabel="Sessions"
+      title={`${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}`}
+      subtitle={requisition?.title}
+      icon={CalendarClock}
+      actions={
+        <>
+          {session.status === 'scheduled' && (
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'start'}
+              icon={Play}
+              onClick={startSession}
+            >
+              Start Session
+            </ActionButton>
+          )}
+          {session.status === 'in_progress' && (
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'complete'}
+              icon={CheckCircle}
+              onClick={completeSession}
+            >
+              Complete Session
+            </ActionButton>
+          )}
+          {session.status !== 'cancelled' && (
+            <ActionButton
+              loading={actioning === 'finish'}
+              icon={ClipboardCheck}
+              onClick={completeInterview}
+            >
+              Finish Interview
+            </ActionButton>
+          )}
+          {session.teams_join_url && (
+            <Button asChild variant="outline">
+              <a href={session.teams_join_url} target="_blank" rel="noreferrer">
+                Open Teams
+              </a>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link to={`/interview/applications/${session.application_id}`}>Application</Link>
+          </Button>
+          {evaluations[0] && (
+            <Button asChild>
+              <Link to={`/interview/scorecards/${evaluations[0].id}`}>Scorecard</Link>
+            </Button>
+          )}
+        </>
+      }
+    >
+      <InfoGrid
+        items={[
+          { label: 'Status', value: formatLabel(session.status) },
+          {
+            label: 'Scheduled',
+            value: session.scheduled_at
+              ? new Date(session.scheduled_at).toLocaleString()
+              : 'Not scheduled',
+          },
+          { label: 'Consent', value: formatLabel(session.consent_status) },
+          { label: 'Transcript', value: formatLabel(session.transcript_status) },
+          { label: 'Teams', value: session.teams_join_url ? 'Ready' : 'Not scheduled' },
+          {
+            label: 'Live bot',
+            value: `${botEnabled ? 'Enabled' : 'Disabled'} · ${formatLabel(liveBot?.status)} · ${botTranscriptSegments} transcript segments`,
+          },
+        ]}
+      />
+
+      <Card hoverable={false} className="rounded-lg border-indigo-200">
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Bot className="h-5 w-5 text-indigo-500" /> AI Prescreening Interview
+              </CardTitle>
+              <CardDescription>
+                The candidate joins a browser room to share their webcam + full screen and be
+                interviewed by the AI. Send them the room link below — it is also included in the
+                calendar invite.
+              </CardDescription>
+            </div>
+            <Badge variant={botQuestions.length ? 'default' : 'outline'}>
+              {botQuestions.length} {botQuestions.length === 1 ? 'question' : 'questions'} ready
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <ActionButton loading={actioning === 'teams'} icon={Video} onClick={scheduleTeams}>
+              {roomUrl
+                ? 'Regenerate link & resend invite'
+                : 'Generate candidate link & send invite'}
+            </ActionButton>
+            {roomUrl && (
+              <Button asChild>
+                <a href={roomUrl} target="_blank" rel="noreferrer">
+                  Open room
+                </a>
+              </Button>
+            )}
+          </div>
+          {roomUrl ? (
+            <div className="rounded-md border border-dashed p-3">
+              <div className="mb-1 text-sm font-medium">Candidate interview room link</div>
+              <div className="mb-2 break-all text-xs text-muted-foreground">{roomUrl}</div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard?.writeText(roomUrl);
+                  toast.success('Candidate room link copied');
+                }}
+              >
+                Copy link
+              </Button>
+              <p className="mt-2 text-xs text-muted-foreground">
+                The candidate must use desktop Chrome or Edge and allow webcam + entire-screen
+                sharing before the interview can start.
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              Click <span className="font-medium">Generate candidate link</span> to mint the
+              candidate’s room link and send the calendar invite. Requires Microsoft Graph and{' '}
+              <code>INTERVIEW_ROOM_BASE_URL</code> to be configured.
+            </div>
+          )}
+          {botQuestions.length > 0 && (
+            <div className="rounded-md border p-3">
+              <div className="mb-2 text-sm font-medium">
+                Interview script · {botQuestions.length}{' '}
+                {botQuestions.length === 1 ? 'question' : 'questions'}
+              </div>
+              <div className="grid gap-2">
+                {botQuestions.slice(0, 3).map((question) => (
+                  <div
+                    key={`${question.index}-${question.question}`}
+                    className="rounded-md bg-muted/50 p-2 text-sm"
+                  >
+                    <Badge variant="secondary" className="mr-2 align-middle">
+                      {formatLabel(question.section)}
+                    </Badge>
+                    {question.question}
+                  </div>
+                ))}
+                {botQuestions.length > 3 && (
+                  <div className="text-xs text-muted-foreground">
+                    +{botQuestions.length - 3} more in the interview script.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <Card hoverable={false} className="rounded-lg">
+          <CardHeader>
+            <CardTitle>Teams Meeting</CardTitle>
+            <CardDescription>
+              Graph scheduling is used when configured; manual join URL remains available.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Input
+              value={teamsJoinUrl}
+              onChange={(event) => setTeamsJoinUrl(event.target.value)}
+              placeholder="https://teams.microsoft.com/l/meetup-join/..."
+            />
+            <div className="flex flex-wrap gap-2">
+              <ActionButton loading={actioning === 'teams'} icon={Video} onClick={scheduleTeams}>
+                Schedule / Update Teams
+              </ActionButton>
+              {session.teams_join_url && (
+                <Button asChild variant="outline">
+                  <a href={session.teams_join_url} target="_blank" rel="noreferrer">
+                    Open Meeting
+                  </a>
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card hoverable={false} className="rounded-lg">
+          <CardHeader>
+            <CardTitle>Consent</CardTitle>
+            <CardDescription>
+              Consent must be granted before transcript or scorecard processing.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Textarea
+              value={consentNotes}
+              onChange={(event) => setConsentNotes(event.target.value)}
+              placeholder="Consent method, timestamp, or reference..."
+            />
+            <ActionButton
+              className="w-full"
+              loading={actioning === 'consent'}
+              icon={ShieldCheck}
+              onClick={captureConsent}
+            >
+              Capture Consent
+            </ActionButton>
+          </CardContent>
+        </Card>
+      </div>
+
+      <details className="rounded-lg border">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-muted-foreground">
+          Legacy Teams calling-bot (advanced — not required for the AI prescreen room above)
+        </summary>
+        <Card hoverable={false} className="rounded-lg border-0">
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <CardTitle>Live Teams Bot</CardTitle>
+                <CardDescription>
+                  Optional Graph communications calling-bot. The automated prescreen now runs in the
+                  candidate browser room above; this panel is only for the legacy Teams-call path.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant={botEnabled ? 'default' : 'secondary'}>
+                  {botEnabled ? 'Enabled' : 'Disabled'}
+                </Badge>
+                <Badge variant={botJoined ? 'default' : 'outline'}>
+                  {formatLabel(liveBot?.status)}
+                </Badge>
+                <Badge variant={botTranscriptSegments > 0 ? 'default' : 'outline'}>
+                  {botTranscriptSegments} transcript segments
+                </Badge>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-status'}
+                icon={RefreshCw}
+                onClick={refreshLiveBot}
+              >
+                Refresh
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-manifest'}
+                icon={ClipboardCheck}
+                onClick={loadBotManifest}
+              >
+                Load Script
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-validate'}
+                icon={ShieldCheck}
+                onClick={validateLiveBot}
+              >
+                Validate Bot
+              </ActionButton>
+              <ActionButton
+                loading={actioning === 'bot-join'}
+                icon={Bot}
+                onClick={joinLiveBot}
+                disabled={!botEnabled || session.consent_status !== 'granted' || botJoined}
+              >
+                Join Bot
+              </ActionButton>
+              <ActionButton
+                variant="outline"
+                loading={actioning === 'bot-leave'}
+                icon={XCircle}
+                onClick={leaveLiveBot}
+                disabled={!botEnabled || !botJoined}
+              >
+                Leave Bot
+              </ActionButton>
+            </div>
+
+            {botChecks.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {botChecks.map((check) => (
+                  <div key={check.capability} className="rounded-md border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{formatLabel(check.capability)}</span>
+                      <Badge variant={check.status === 'ok' ? 'default' : 'secondary'}>
+                        {formatLabel(check.status)}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{check.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="rounded-md border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium">Bot Interview Script</div>
+                  <div className="text-xs text-muted-foreground">
+                    {botManifest
+                      ? `${botQuestions.length} questions · ${formatLabel(botManifest.status)}`
+                      : 'Not loaded'}
+                  </div>
+                </div>
+                {botManifest?.manifest_path && (
+                  <Badge variant="outline" className="max-w-full break-all">
+                    {botManifest.manifest_path}
+                  </Badge>
+                )}
+              </div>
+              {botQuestions.length > 0 ? (
+                <div className="mt-3 grid gap-2">
+                  {botQuestions.slice(0, 6).map((question) => (
+                    <div
+                      key={`${question.index}-${question.question}`}
+                      className="rounded-md bg-muted/50 p-3"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{question.index}</Badge>
+                        <Badge variant="secondary">{formatLabel(question.section)}</Badge>
+                      </div>
+                      <p className="mt-2 break-words text-sm font-medium leading-6">
+                        {question.question}
+                      </p>
+                      {Array.isArray(question.followups) && question.followups.length > 0 && (
+                        <p className="mt-1 break-words text-xs leading-5 text-muted-foreground">
+                          Follow-ups: {question.followups.slice(0, 3).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                  {botQuestions.length > 6 && (
+                    <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                      {botQuestions.length - 6} more questions in the manifest.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                  No bot script is available for this session yet.
+                </div>
+              )}
+            </div>
+
+            {botEvents.length > 0 ? (
+              <div className="space-y-2">
+                {botEvents.slice(0, 3).map((event) => (
+                  <div
+                    key={event.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"
+                  >
+                    <div className="font-medium">{formatLabel(event.action)}</div>
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Badge variant={event.status === 'joined' ? 'default' : 'outline'}>
+                        {formatLabel(event.status)}
+                      </Badge>
+                      <span>
+                        {event.created_at ? new Date(event.created_at).toLocaleString() : ''}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                No live bot events recorded.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </details>
+
+      <Card hoverable={false} className="rounded-lg">
+        <CardHeader>
+          <CardTitle>Transcript And Scorecard</CardTitle>
+          <CardDescription>
+            Only transcript text segments are stored; raw meeting recordings are not stored.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.vtt,.srt"
+            className="hidden"
+            onChange={uploadTranscript}
+          />
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'upload'}
+            icon={UploadCloud}
+            onClick={() => fileInputRef.current?.click()}
+            disabled={session.consent_status !== 'granted'}
+          >
+            Upload Transcript
+          </ActionButton>
+          <ActionButton
+            variant="outline"
+            loading={actioning === 'fetch'}
+            icon={DownloadCloud}
+            onClick={fetchTranscript}
+            disabled={session.consent_status !== 'granted'}
+          >
+            Fetch From Teams
+          </ActionButton>
+          <ActionButton
+            loading={actioning === 'scorecard'}
+            icon={ClipboardCheck}
+            onClick={generateScorecard}
+            disabled={
+              session.consent_status !== 'granted' || session.transcript_status !== 'available'
+            }
+          >
+            Generate Scorecard
+          </ActionButton>
+          <ActionButton
+            loading={actioning === 'finish'}
+            icon={CheckCircle}
+            onClick={completeInterview}
+            disabled={session.status === 'cancelled'}
+          >
+            Complete Interview
+          </ActionButton>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card hoverable={false} className="rounded-lg">
+          <CardHeader>
+            <CardTitle>Participants</CardTitle>
+            <CardDescription>{session.participants?.length || 0} people</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {(session.participants || []).length === 0 ? (
+              <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+                No participants were stored.
+              </div>
+            ) : (
+              session.participants.map((participant) => (
+                <div
+                  key={participant.id || participant.email}
+                  className="flex items-center justify-between rounded-md border p-3"
+                >
+                  <div>
+                    <div className="font-medium">
+                      {participant.display_name || participant.email || participant.user_id}
+                    </div>
+                    <div className="text-sm text-muted-foreground">{participant.email}</div>
+                  </div>
+                  <Badge variant="outline">{formatLabel(participant.participant_role)}</Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+        <JsonBlock title="Session Metadata" value={session} />
+        <TextBlock title="Candidate CV" value={candidate?.cv_text} />
+        <TextBlock title="Job Description" value={requisition?.jd_text} />
+      </div>
+    </DetailShell>
+  );
+}
+
+export default SessionDetail;

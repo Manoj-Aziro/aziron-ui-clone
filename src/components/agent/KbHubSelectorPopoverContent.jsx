@@ -93,6 +93,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
         <div className="relative">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
           <Input
+            data-testid="kb-hub-selector-search"
             placeholder="Search Knowledge Hub..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -103,7 +104,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
       </div>
 
       {/* Hub list */}
-      <div className="max-h-[200px] overflow-y-auto">
+      <div data-testid="kb-hub-selector-list" className="max-h-[200px] overflow-y-auto">
         {isLoading ? (
           <div className="flex justify-center py-4">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
@@ -111,7 +112,10 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
         ) : error ? (
           <p className="text-xs text-destructive p-3 text-center">{error}</p>
         ) : filteredHubs.length === 0 ? (
-          <p className="text-xs text-muted-foreground p-3 text-center">
+          <p
+            data-testid="kb-hub-no-hubs-text"
+            className="text-xs text-muted-foreground p-3 text-center"
+          >
             {searchQuery ? 'No hubs match your search' : 'No knowledge hubs available'}
           </p>
         ) : (
@@ -121,6 +125,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
             return (
               <button
                 key={hub.id}
+                data-testid={`kb-hub-item-${hub.id}`}
                 type="button"
                 onClick={() => handleSelectHub(hub)}
                 disabled={disabled}
@@ -147,6 +152,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
       <div className="p-1 border-t border-border/40">
         {!isCreatingHub ? (
           <Button
+            data-testid="kb-hub-selector-create-btn"
             type="button"
             variant="outline"
             size="sm"
@@ -160,6 +166,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
         ) : (
           <div className="p-2 space-y-2">
             <Input
+              data-testid="kb-hub-name-input"
               placeholder="Hub name..."
               value={newHubName}
               onChange={(e) => setNewHubName(e.target.value)}
@@ -175,6 +182,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
             />
             <div className="grid grid-cols-2 gap-1.5">
               <Button
+                data-testid="kb-hub-create-cancel"
                 variant="outline"
                 size="sm"
                 className="h-7 md:text-xs px-2 whitespace-nowrap"
@@ -187,6 +195,7 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
                 Cancel
               </Button>
               <Button
+                data-testid="kb-hub-create-submit"
                 size="sm"
                 className="h-7 md:text-xs px-2 whitespace-nowrap"
                 onClick={handleCreateHub}

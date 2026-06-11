@@ -18,7 +18,7 @@ const LOCAL_WORKERS = 4;
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true, // all 212 tests run in parallel, not file-by-file
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : LOCAL_WORKERS,
@@ -63,10 +63,12 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
-    // Coverage runs must start a fresh server so VITE_E2E_COVERAGE=true is inherited
-    // from the parent process. Reusing a running uninstrumented server silently
-    // produces zero coverage — window.__coverage__ is undefined in every test.
-    // Stop any running 'npm run dev' before running coverage commands.
-    reuseExistingServer: process.env.VITE_E2E_COVERAGE !== 'true',
+    // Local default: reuse whatever is on port 3000 so tests always run whether or
+    // not a dev server is already up. CI: always start a fresh, self-contained server.
+    // Coverage runs: `scripts/e2e-coverage.js` sets E2E_FRESH_SERVER=true so Playwright
+    // boots a new server with VITE_E2E_COVERAGE=true — required for vite-plugin-istanbul
+    // to instrument the bundle. Reusing an uninstrumented dev server silently produces
+    // no coverage data.
+    reuseExistingServer: !process.env.CI && !process.env.E2E_FRESH_SERVER,
   },
 });

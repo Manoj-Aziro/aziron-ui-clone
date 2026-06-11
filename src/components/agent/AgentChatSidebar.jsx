@@ -5,7 +5,6 @@ import {
   Eye,
   History,
   Loader2,
-  MessageSquare,
   Paperclip,
   Plus,
   Send,
@@ -18,6 +17,7 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
 import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
@@ -59,10 +59,12 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_UPLOAD,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
@@ -96,6 +98,16 @@ function showLeftPanel(isRpan, isMob) {
     return true;
   }
 }
+
+const getFlowVariableValue = (variable) =>
+  variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
+
+const hasMissingRequiredFlowVariables = (variables) =>
+  (Array.isArray(variables) ? variables : []).some((variable) => {
+    if (!variable?.required) return false;
+    const value = getFlowVariableValue(variable);
+    return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+  });
 
 // Helper function to extract reasoning from thinking event content
 export function extractReasoning(content) {
@@ -358,11 +370,18 @@ export function AgentChatSidebar({
   const flowBuilderCtx = useFlowBuilderContext();
   const _reduxSelectedNode = useAppSelector(selectSelectedNode);
   const resolvedFlowContext = flowContext ?? flowBuilderCtx?.flowContext ?? null;
+  const resolvedFlowContextRef = useRef(resolvedFlowContext);
+  resolvedFlowContextRef.current = resolvedFlowContext;
   const resolvedSelectedNode =
     selectedNode !== undefined ? selectedNode : flowBuilderCtx !== null ? _reduxSelectedNode : null;
   const resolvedCurrentExecutingNode =
     currentExecutingNode ?? resolvedFlowContext?.currentExecutingNode ?? null;
   const resolvedHandleUpdateNode = handleUpdateNode ?? resolvedFlowContext?.onUpdateNode ?? null;
+  const resolvedFlowVariables = useMemo(
+    () =>
+      Array.isArray(resolvedFlowContext?.flowVariables) ? resolvedFlowContext.flowVariables : [],
+    [resolvedFlowContext?.flowVariables]
+  );
   const resolvedOnGeneratedFlowExecute =
     onGeneratedFlowExecute ?? flowBuilderCtx?.onGeneratedFlowExecute ?? null;
   const showExecuteTab =
@@ -406,6 +425,47 @@ export function AgentChatSidebar({
     awaitingApprovalNodeType,
     isApprovalActionPending,
   });
+  const hasInlineHumanApprovalProgressStep = useMemo(() => {
+    if (!shouldRenderHumanApprovalCard) return false;
+
+    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
+    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
+
+    return messages.some((msg) => {
+      if (msg?.model !== 'flow-progress') return false;
+      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
+      return steps.some((step) => {
+        const nodeType = String(step?.nodeType || '')
+          .replace(/[_-]+/g, ' ')
+          .trim()
+          .toLowerCase();
+        if (nodeType !== 'human approval') return false;
+
+        const stepNodeId = String(step?.nodeId || '').trim();
+        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
+        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
+        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }, [
+    awaitingApproval?.executionId,
+    awaitingApproval?.nodeId,
+    messages,
+    shouldRenderHumanApprovalCard,
+  ]);
+  const approvalFollowKey = shouldRenderHumanApprovalCard
+    ? [
+        'approval',
+        awaitingApproval?.executionId || '',
+        awaitingApproval?.nodeId || '',
+        awaitingApproval?.capturedAt || '',
+        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
+      ].join(':')
+    : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const [, setDisableSend] = useState({
@@ -438,7 +498,11 @@ export function AgentChatSidebar({
     items: [],
     isLoading: false,
     error: null,
+    page: 1,
+    totalPages: 1,
+    pageSize: 10,
   });
+  const [historyPage, setHistoryPage] = useState(1);
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
@@ -456,7 +520,10 @@ export function AgentChatSidebar({
     [activeConversationAgent?.quick_prompts]
   );
   const shouldShowQuickPrompts =
-    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+    quickPrompts.length > 0 &&
+    messages.length === 0 &&
+    status !== 'loading' &&
+    status !== 'streaming';
   const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
   const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
@@ -544,6 +611,13 @@ export function AgentChatSidebar({
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
+  const isKbSaveAllowed =
+    (activeConversationAgent?.is_owned_by_me == null
+      ? true
+      : Boolean(activeConversationAgent.is_owned_by_me)) &&
+    (activeConversationAgent?.can_save_kb == null
+      ? true
+      : Boolean(activeConversationAgent.can_save_kb));
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
@@ -671,24 +745,37 @@ export function AgentChatSidebar({
     setSelectedKbFileIds(new Set());
     setKbSelectedHubId(null);
     setVoicePanelOpen(false);
+    setHistoryPage(1);
   }, [activeConversationAgent?.id, authenticatedUserId]);
 
-  // Fetch top conversation history for selected agent
+  // Fetch conversation history for selected agent (server-side paged + sorted)
   useEffect(() => {
     let isMounted = true;
 
     const fetchHistory = async () => {
       if (!activeConversationAgent?.id || isFlowContext) {
         if (isMounted) {
-          setConversationHistory({ items: [], isLoading: false, error: null });
+          setConversationHistory({
+            items: [],
+            isLoading: false,
+            error: null,
+            page: 1,
+            totalPages: 1,
+            pageSize: 10,
+          });
         }
         return;
       }
 
-      setConversationHistory({ items: [], isLoading: true, error: null });
+      setConversationHistory((prev) => ({ ...prev, isLoading: true, error: null }));
 
       try {
-        const response = await getConversationHistory();
+        const response = await getConversationHistory(activeConversationAgent.id, {
+          page: historyPage,
+          pageSize: 10,
+          sortBy: 'updated_at',
+          sortDir: 'desc',
+        });
         if (!isMounted) return;
         const payload = response?.data ?? response;
         const conversationsData = Array.isArray(payload?.conversations)
@@ -697,14 +784,20 @@ export function AgentChatSidebar({
             ? payload
             : [];
 
-        const sorted = processConversationHistory(
-          conversationsData,
-          activeConversationAgent.id,
-          authenticatedUserId,
-          3
-        );
+        const items = conversationsData.map((c) => ({
+          id: c.id,
+          agent_id: c.agent_id,
+          text: c.title || 'New Chat',
+        }));
 
-        setConversationHistory({ items: sorted, isLoading: false, error: null });
+        setConversationHistory({
+          items,
+          isLoading: false,
+          error: null,
+          page: payload?.page ?? historyPage,
+          totalPages: payload?.total_pages ?? 1,
+          pageSize: payload?.page_size ?? 10,
+        });
       } catch (error) {
         if (!isMounted) return;
         console.error('Failed to fetch conversation history', error);
@@ -712,6 +805,9 @@ export function AgentChatSidebar({
           items: [],
           isLoading: false,
           error: 'Unable to load conversation history.',
+          page: 1,
+          totalPages: 1,
+          pageSize: 10,
         });
       }
     };
@@ -721,7 +817,7 @@ export function AgentChatSidebar({
     return () => {
       isMounted = false;
     };
-  }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
+  }, [activeConversationAgent?.id, conversationId, isFlowContext, historyPage]);
 
   // When all files are removed, reset the editor to its default 2-line height.
   useEffect(() => {
@@ -802,6 +898,13 @@ export function AgentChatSidebar({
     if (files.length === 0) return;
 
     setUploadError(null);
+
+    if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
+      setUploadError(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${uploadedFiles.length + files.length} files.`
+      );
+      return;
+    }
 
     const result = handleFileDrop(files, uploadedFiles, validateFile, {
       maxSizeMB: MAX_FILE_SIZE_MB,
@@ -945,8 +1048,12 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
+              files,
               fileAttachments: hasFiles ? fileAttachments : null,
+              ...(activeConversationAgent?.isFlow && {
+                selectedNode: resolvedFlowContext?.selectedNode || null,
+                flowVariables: resolvedFlowVariables,
+              }),
             })
           );
           activeRequestRef.current = request;
@@ -955,7 +1062,15 @@ export function AgentChatSidebar({
         }
       }
     },
-    [activeConversationAgent, messages, dispatch, allVaults, conversationId]
+    [
+      activeConversationAgent,
+      messages,
+      dispatch,
+      allVaults,
+      conversationId,
+      resolvedFlowContext?.selectedNode,
+      resolvedFlowVariables,
+    ]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -971,6 +1086,15 @@ export function AgentChatSidebar({
       setVoicePanelOpen(true);
     }
   }, [voice]);
+
+  const handleFlowStepOpen = useCallback(
+    (nodeId) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) return;
+      resolvedFlowContextRef.current?.onChatNodeInspect?.(normalizedNodeId);
+    },
+    [] // stable — reads latest context via ref
+  );
 
   if (!activeConversationAgent) {
     return null;
@@ -1036,6 +1160,12 @@ export function AgentChatSidebar({
       return;
     }
 
+    if (activeConversationAgent?.isFlow && hasMissingRequiredFlowVariables(resolvedFlowVariables)) {
+      toast.error('Enter required flow values before running.');
+      onActiveTabChange?.('values');
+      return;
+    }
+
     // Check file status before sending (verify with API)
     if (hasUploadedFiles) {
       try {
@@ -1086,6 +1216,10 @@ export function AgentChatSidebar({
             fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
             fileMetadataIds, // Still pass IDs for backend
             vaultKeys: allVaults.map((v) => v.key),
+            ...(activeConversationAgent?.isFlow && {
+              selectedNode: resolvedFlowContext?.selectedNode || null,
+              flowVariables: resolvedFlowVariables,
+            }),
           })
         );
         activeRequestRef.current = request;
@@ -1115,6 +1249,7 @@ export function AgentChatSidebar({
           vaultKeys: allVaults.map((v) => v.key),
           ...(activeConversationAgent?.isFlow && {
             selectedNode: resolvedFlowContext?.selectedNode || null,
+            flowVariables: resolvedFlowVariables,
           }),
         })
       );
@@ -1221,9 +1356,11 @@ export function AgentChatSidebar({
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      const isAgentMatch = conversationData?.agent_id === activeConversationAgent.id;
+      // Normalize to string to safely handle API type mismatches (string vs number IDs)
+      const isAgentMatch =
+        String(conversationData?.agent_id) === String(activeConversationAgent.id);
       const isUserMatch = authenticatedUserId
-        ? conversationData?.user_id === authenticatedUserId
+        ? String(conversationData?.user_id) === String(authenticatedUserId)
         : true;
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
@@ -1427,6 +1564,15 @@ export function AgentChatSidebar({
     status === 'streaming'
   );
 
+  const hasActiveEventGroup =
+    groupedMessages.length > 0 &&
+    groupedMessages.some(
+      (item, index) =>
+        item.type?.endsWith('-group') &&
+        (status === 'loading' || status === 'streaming') &&
+        index >= groupedMessages.length - 2
+    );
+
   return (
     <Group orientation="horizontal">
       {previewData && (
@@ -1534,13 +1680,16 @@ export function AgentChatSidebar({
                         )}
                         status={status}
                         messages={messages}
+                        followKey={approvalFollowKey}
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <MessageSquare
-                              className="h-10 w-10 text-muted-foreground/60"
-                              aria-hidden="true"
-                            />
+                            <div className="h-36 w-36">
+                              <ChatBotIcon
+                                aria-hidden="true"
+                                className="h-[100%] w-32 text-muted-foreground"
+                              />
+                            </div>
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
                             </p>
@@ -1562,6 +1711,7 @@ export function AgentChatSidebar({
                                         (status === 'loading' || status === 'streaming') &&
                                         index >= groupedMessages.length - 2
                                       }
+                                      onFlowStepOpen={handleFlowStepOpen}
                                     />
                                   </div>
                                 </div>
@@ -1586,6 +1736,17 @@ export function AgentChatSidebar({
                                 onShare={handleShareMessage}
                                 allMessages={messages}
                                 agentName={agentName}
+                                onFlowStepOpen={handleFlowStepOpen}
+                                approvalControls={
+                                  shouldRenderHumanApprovalCard
+                                    ? {
+                                        awaitingApproval,
+                                        disabled: isSending || isApprovalActionPending,
+                                        onApprove: handleApprove,
+                                        onReject: handleReject,
+                                      }
+                                    : null
+                                }
                               />
                             );
                           })
@@ -1603,7 +1764,7 @@ export function AgentChatSidebar({
                           </div>
                         )}
 
-                        {shouldRenderHumanApprovalCard && (
+                        {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
                           <div ref={approvalCardRef} className="w-full">
                             <HumanApprovalCard
                               disabled={isSending || isApprovalActionPending}
@@ -1614,6 +1775,7 @@ export function AgentChatSidebar({
                         )}
 
                         {status === 'loading' &&
+                          !hasActiveEventGroup &&
                           !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
                             <div
                               className="flex w-full justify-start"
@@ -1654,7 +1816,10 @@ export function AgentChatSidebar({
                         >
                           <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
                             <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
-                            <p className="flex-1 text-sm text-destructive">
+                            <p
+                              className="flex-1 text-sm text-destructive"
+                              data-testid="upload-error-message"
+                            >
                               {uploadError || fileUploadError}
                             </p>
                             <Button
@@ -1767,10 +1932,22 @@ export function AgentChatSidebar({
                                         {uploadedFiles.length} file
                                         {uploadedFiles.length > 1 ? 's' : ''}
                                       </span>
+                                      <span className="text-xs text-muted-foreground/60">
+                                        {(() => {
+                                          const totalBytes = calculateTotalFileSize(uploadedFiles);
+                                          const totalMB = totalBytes / (1024 * 1024);
+                                          const display =
+                                            totalMB < 0.1
+                                              ? `${(totalBytes / 1024).toFixed(1)} KB`
+                                              : `${totalMB.toFixed(2)} MB`;
+                                          return `(${display})`;
+                                        })()}
+                                      </span>
                                     </div>
                                     <div className="flex items-center gap-1">
                                       {kbEnabled && (
                                         <Button
+                                          data-testid="kb-select-all-files"
                                           variant="ghost"
                                           size="sm"
                                           onClick={() => {
@@ -1844,7 +2021,7 @@ export function AgentChatSidebar({
                                           file={file}
                                           fileObj={fileObj}
                                           onRemove={() => handleFileRemove(fileObj.id)}
-                                          showCheckbox={kbEnabled}
+                                          showCheckbox={kbEnabled && isKbSaveAllowed}
                                           isChecked={selectedKbFileIds.has(fileObj.id)}
                                           onCheckedChange={(id, checked) =>
                                             setSelectedKbFileIds((prev) => {
@@ -1869,6 +2046,7 @@ export function AgentChatSidebar({
                                   setDisableSend={setDisableSend}
                                   setSelectedKbFileIds={setSelectedKbFileIds}
                                   onHubChange={(hubId) => setKbSelectedHubId(hubId)}
+                                  disabled={!isKbSaveAllowed}
                                 />
                               </div>
                             </>
@@ -1945,6 +2123,8 @@ export function AgentChatSidebar({
                                       historyError={historyError}
                                       onDownloadHistoryItem={handleDownloadHistoryItem}
                                       downloadingHistoryId={downloadingHistoryId}
+                                      historyPage={historyPage}
+                                      setHistoryPage={setHistoryPage}
                                     />
                                   )}
 
@@ -2021,9 +2201,11 @@ export function AgentChatSidebar({
                                     }}
                                   />
                                   <FileUploadPreview
+                                    uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
                                     onFileRemove={handleFileRemove}
                                     onValidationError={handleValidationError}
+                                    maxFiles={MAX_FILES_PER_UPLOAD}
                                     disabled={isSending}
                                     hidePreview={true}
                                   >
@@ -2153,7 +2335,10 @@ function HistoryPopover({
   historyError,
   onDownloadHistoryItem,
   downloadingHistoryId,
+  historyPage,
+  setHistoryPage,
 }) {
+  const totalPages = conversationHistory.totalPages ?? 1;
   return (
     <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
       <Tooltip>
@@ -2176,12 +2361,14 @@ function HistoryPopover({
       <PopoverContent
         align="start"
         side="top"
-        className="w-64 p-3"
+        className="w-72 p-3"
         aria-label="Recent chat history"
         data-testid="agent-chat-history-panel"
       >
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>
+
+          {/* List */}
           {conversationHistory.isLoading ? (
             <p className="text-sm text-muted-foreground">Loading history...</p>
           ) : conversationHistory.error ? (
@@ -2227,6 +2414,31 @@ function HistoryPopover({
             <p className="text-sm text-muted-foreground">No history yet.</p>
           )}
           {historyError ? <p className="text-xs text-destructive">{historyError}</p> : null}
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-1 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                disabled={historyPage <= 1 || conversationHistory.isLoading}
+                className="text-xs px-2 py-1 rounded hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ← Prev
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {historyPage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
+                disabled={historyPage >= totalPages || conversationHistory.isLoading}
+                className="text-xs px-2 py-1 rounded hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Next →
+              </button>
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -2245,12 +2457,17 @@ HistoryPopover.propTypes = {
     ),
     isLoading: PropTypes.bool,
     error: PropTypes.string,
+    page: PropTypes.number,
+    totalPages: PropTypes.number,
+    pageSize: PropTypes.number,
   }).isRequired,
   handleHistorySelect: PropTypes.func.isRequired,
   historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   historyError: PropTypes.string,
   onDownloadHistoryItem: PropTypes.func,
   downloadingHistoryId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  historyPage: PropTypes.number,
+  setHistoryPage: PropTypes.func,
 };
 
 function ScrollToBottom({ className, status, messages, ...props }) {

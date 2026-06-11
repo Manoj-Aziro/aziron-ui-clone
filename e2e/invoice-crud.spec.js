@@ -301,28 +301,30 @@ test.describe('Customers — Add Customer dialog', () => {
     await invoicePage.expectCustomersLoaded();
 
     // Open Add Customer dialog
-    await page.getByRole('button', { name: /add customer/i }).click();
+    await page.getByTestId('customer-add-button').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible({ timeout: 5000 });
     await expect(dialog.getByText('Create Customer')).toBeVisible({ timeout: 5000 });
 
     // Name
-    await dialog.getByLabel(/^Name \*/i).fill(CUSTOMER_NAME);
+    const nameField = page.getByTestId('customer-form-name');
+    await nameField.fill(CUSTOMER_NAME);
 
     // Billing Book already defaults to "Aziro India" — no interaction needed
     // Team Category already defaults to "Digital" — no interaction needed
     // Status already defaults to "Active" — no interaction needed
 
     // Currencies — custom popover combobox (this field is empty and requires selection)
-    await dialog.locator('[role="combobox"]').filter({ hasText: /select currencies/i }).click();
-    // Radix Checkbox with label wrapping it — click first visible checkbox
-    await page.getByRole('checkbox').first().click();
-    // Close popover
-    await page.keyboard.press('Escape');
+    await page.getByTestId('customer-currencies-trigger').click();
+    // Each option label has a per-currency testid; click the first one rendered in the popover.
+    await page.getByTestId('customer-currencies-popover').locator('[data-testid^="customer-currency-option-"]').first().click();
+    // Close popover by clicking the Name input — pressing Escape inside a Radix popover
+    // that is nested inside a Radix Dialog can propagate up and dismiss the entire dialog.
+    await nameField.click();
 
     // MSA Start Date / End Date (native date inputs)
-    await dialog.getByLabel(/msa start date \*/i).fill('2025-01-01');
-    await dialog.getByLabel(/msa end date \*/i).fill('2027-12-31');
+    await page.getByTestId('customer-form-msa-start').fill('2025-01-01');
+    await page.getByTestId('customer-form-msa-end').fill('2027-12-31');
 
     // Intercept the POST before submitting
     const createReq = page.waitForResponse(
@@ -331,7 +333,7 @@ test.describe('Customers — Add Customer dialog', () => {
       { timeout: 15000 }
     );
 
-    await dialog.getByRole('button', { name: /^Create$/i }).click();
+    await page.getByTestId('customer-form-submit').click();
 
     const createRes = await createReq;
     expect(createRes.status()).toBeLessThan(400);
@@ -347,7 +349,7 @@ test.describe('Customers — Add Customer dialog', () => {
     expect(listRes.status()).toBeLessThan(400);
     const listBody = await listRes.json();
     const customers = listBody.data ?? listBody.items ?? (Array.isArray(listBody) ? listBody : []);
-    const created = customers.find((c) => c.name === CUSTOMER_NAME);
+    const created = customers.find((/** @type {any} */ c) => c.name === CUSTOMER_NAME);
     expect(created).toBeTruthy();
     if (created) createdCustomerId = String(created.id);
   });
@@ -481,17 +483,24 @@ test.describe('Projects — Add Project dialog (adaptive)', () => {
 
     await expect(dialog).not.toBeVisible({ timeout: 10000 });
 
-    // Verify via direct API call
+    // Verify via the POST response body itself — re-querying the list endpoint is
+    // racy under default sort/pagination and shape-dependent (data vs items). The
+    // create response returns the saved project, so it's the deterministic source
+    // of truth for both the assertion and the cleanup id captured in afterAll.
+    const createBody = await createRes.json().catch(() => ({}));
+    const createdProject = createBody.data ?? createBody;
+    expect(createdProject?.name).toBe(PROJECT_NAME);
+    expect(createdProject?.id).toBeTruthy();
+    createdProjectId = String(createdProject.id);
+
+    // Cross-check: the project should also be retrievable by its new id (proves
+    // it was actually persisted, not just echoed back in the POST response).
     const token = readAuthToken();
-    const listRes = await request.get(`${BACKEND_BASE_URL}/api/v1/ar/projects?limit=100`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    expect(listRes.status()).toBeLessThan(400);
-    const listBody = await listRes.json();
-    const projects = listBody.data ?? listBody.items ?? (Array.isArray(listBody) ? listBody : []);
-    const created = projects.find((p) => p.name === PROJECT_NAME);
-    expect(created).toBeTruthy();
-    if (created) createdProjectId = String(created.id);
+    const getRes = await request.get(
+      `${BACKEND_BASE_URL}/api/v1/ar/projects/${createdProjectId}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    expect(getRes.status()).toBeLessThan(400);
   });
 });
 
@@ -534,5 +543,142 @@ test.describe('Projects — Detail page (adaptive)', () => {
     if (!firstProjectId) test.skip(true, 'No projects in this environment');
     await page.goto(`/invoice-projects/${firstProjectId}`);
     await expect(page.getByText('Project Code')).toBeVisible({ timeout: 20000 });
+  });
+
+  test('detail page shows Status and Billing Type field labels', async ({ page }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(page.getByText('Status')).toBeVisible();
+    await expect(page.getByText('Billing Type')).toBeVisible();
+    await expect(page.getByText('GST')).toBeVisible();
+    await expect(page.getByText('Credit Period (Days)')).toBeVisible();
+  });
+
+  test('Back to Projects button navigates to the projects list', async ({ page }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+    await page.getByRole('button', { name: /back to projects/i }).click();
+    await expect(page).toHaveURL(/\/invoice-projects$/, { timeout: 10000 });
+  });
+
+  test('Edit Project button opens the edit dialog pre-filled with project name', async ({
+    page,
+  }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+
+    const editBtn = page.getByRole('button', { name: /edit project/i });
+    const editBtnVisible = await editBtn.isVisible({ timeout: 5000 }).catch(() => false);
+    if (!editBtnVisible) {
+      test.skip(true, 'Edit Project button not visible — user may not have admin role');
+      return;
+    }
+
+    await editBtn.click();
+    await expect(page.getByRole('dialog', { name: /edit project/i })).toBeVisible({
+      timeout: 10000,
+    });
+    // Name field should be pre-filled with the project name from the API
+    const nameInput = page.getByRole('dialog').getByLabel(/project name/i);
+    await expect(nameInput).toHaveValue(String(firstProjectName), { timeout: 5000 });
+  });
+
+  test('edit dialog Cancel button closes the dialog', async ({ page }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+
+    const editBtn = page.getByRole('button', { name: /edit project/i });
+    const editBtnVisible = await editBtn.isVisible({ timeout: 5000 }).catch(() => false);
+    if (!editBtnVisible) {
+      test.skip(true, 'Edit Project button not visible — user may not have admin role');
+      return;
+    }
+
+    await editBtn.click();
+    const dialog = page.getByRole('dialog', { name: /edit project/i });
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+
+    await dialog.getByRole('button', { name: /cancel/i }).click();
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+  });
+
+  test('GST toggle in edit dialog shows and hides the GST Percentage field', async ({ page }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+
+    const editBtn = page.getByRole('button', { name: /edit project/i });
+    const editBtnVisible = await editBtn.isVisible({ timeout: 5000 }).catch(() => false);
+    if (!editBtnVisible) {
+      test.skip(true, 'Edit Project button not visible — user may not have admin role');
+      return;
+    }
+
+    await editBtn.click();
+    const dialog = page.getByRole('dialog', { name: /edit project/i });
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+
+    const gstSwitch = dialog.getByRole('switch', { name: /apply gst/i });
+    const gstPercentageLabel = dialog.getByLabel(/gst percentage/i);
+
+    // Toggle GST ON — percentage field should appear
+    const isChecked = await gstSwitch.isChecked().catch(() => false);
+    if (!isChecked) {
+      await gstSwitch.click();
+      await expect(gstPercentageLabel).toBeVisible({ timeout: 3000 });
+    } else {
+      await expect(gstPercentageLabel).toBeVisible({ timeout: 3000 });
+    }
+
+    // Toggle GST OFF — percentage field should disappear
+    if (await gstSwitch.isChecked()) {
+      await gstSwitch.click();
+      await expect(gstPercentageLabel).not.toBeVisible({ timeout: 3000 });
+    }
+  });
+
+  test('changing billing type to Time & Material shows the Hourly Rate field', async ({
+    page,
+  }) => {
+    if (!firstProjectId) test.skip(true, 'No projects in this environment');
+    await page.goto(`/invoice-projects/${firstProjectId}`);
+    await expect(page.getByRole('heading', { name: String(firstProjectName) })).toBeVisible({
+      timeout: 20000,
+    });
+
+    const editBtn = page.getByRole('button', { name: /edit project/i });
+    const editBtnVisible = await editBtn.isVisible({ timeout: 5000 }).catch(() => false);
+    if (!editBtnVisible) {
+      test.skip(true, 'Edit Project button not visible — user may not have admin role');
+      return;
+    }
+
+    await editBtn.click();
+    const dialog = page.getByRole('dialog', { name: /edit project/i });
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+
+    // Select Time & Material billing type.
+    // Radix Select renders its trigger as role="button", not "combobox".
+    const billingTypeSelect = dialog.getByRole('button', { name: /billing type/i });
+    await billingTypeSelect.click();
+    // Radix Select renders items as buttons in a portal dialog, not as role="option"
+    await page.getByRole('button', { name: /time & material/i }).click();
+
+    // Hourly Rate field is only rendered for time_and_material
+    await expect(dialog.getByLabel(/hourly rate/i)).toBeVisible({ timeout: 3000 });
   });
 });
