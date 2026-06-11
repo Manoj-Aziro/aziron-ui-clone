@@ -1,23 +1,27 @@
-import { Upload, Plus } from 'lucide-react';
-import EditSaveActions from './EditSaveActions';
+import { Upload, Plus, Save, X } from 'lucide-react';
 
 export default function PremiumMatrixActions({
   editing,
-  dirty,
-  savedFlash,
-  addBandMode,
-  _coverageColumns,
-  _ageBands,
-  saveDisabled,
   onEdit,
-  onCancel,
   onSave,
+  onCancel,
+  saveDisabled,
+  addBandMode,
   onImport,
-  onManageCoverages,
   onAddBand,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
+      {!editing && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+        >
+          Edit
+        </button>
+      )}
+
       {editing && (
         <>
           <button
@@ -27,13 +31,7 @@ export default function PremiumMatrixActions({
           >
             <Upload size={13} aria-hidden /> Import spreadsheet
           </button>
-          <button
-            type="button"
-            onClick={onManageCoverages}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
-          >
-            Edit sum insured
-          </button>
+
           <button
             type="button"
             onClick={onAddBand}
@@ -42,21 +40,25 @@ export default function PremiumMatrixActions({
           >
             <Plus size={13} aria-hidden /> Add age band
           </button>
+
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saveDisabled}
+            className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+          >
+            <Save size={13} aria-hidden /> Save
+          </button>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+          >
+            <X size={13} aria-hidden /> Cancel
+          </button>
         </>
       )}
-      {dirty && (
-        <span className="text-[10px] font-medium text-warning px-2 py-0.5 rounded-full bg-warning/10 border border-warning/25">
-          Unsaved changes
-        </span>
-      )}
-      <EditSaveActions
-        editing={editing}
-        saved={savedFlash}
-        onEdit={onEdit}
-        onCancel={onCancel}
-        onSave={onSave}
-        saveDisabled={saveDisabled}
-      />
     </div>
   );
 }

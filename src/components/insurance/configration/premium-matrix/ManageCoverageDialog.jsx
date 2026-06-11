@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { coverageColumnLabel, rupeesToLakh } from './utils';
 
 export default function ManageCoveragesDialog({
@@ -11,6 +11,8 @@ export default function ManageCoveragesDialog({
   onAdd,
   onChangeLakh,
   onRemove,
+  isAdding = false,
+  isDeleting = false,
 }) {
   const [draftRupees, setDraftRupees] = useState({});
   const [localError, setLocalError] = useState('');
@@ -94,7 +96,8 @@ export default function ManageCoveragesDialog({
                       <button
                         type="button"
                         onClick={() => onRemove(col)}
-                        className="size-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive inline-flex items-center justify-center"
+                        disabled={isDeleting}
+                        className="size-8 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive inline-flex items-center justify-center disabled:opacity-50"
                         aria-label={`Remove ${coverageColumnLabel(col.lakh)}`}
                       >
                         <Trash2 size={13} />
@@ -107,13 +110,7 @@ export default function ManageCoveragesDialog({
           </table>
         </div>
         <div className="flex justify-between gap-2 border-t border-border px-6 py-4">
-          <button
-            type="button"
-            onClick={onAdd}
-            className="flex items-center gap-1 h-9 px-3 rounded-xl text-xs font-medium border border-border hover:bg-muted"
-          >
-            <Plus size={13} aria-hidden /> Add sum insured
-          </button>
+          <div></div>
           <button
             type="button"
             onClick={onClose}

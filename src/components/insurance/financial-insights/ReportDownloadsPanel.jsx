@@ -5,11 +5,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { REPORT_DEFS } from '../common/data';
+import { getActiveBatchConfig } from '../common/api-batches';
 import { getFilteredEmployees, buildReportScope } from './utils';
 
 export function ReportDownloadsPanel({
   filterMode,
   activeBatch,
+  selectedMonth,
   fromDate,
   toDate,
   layout = 'sidebar',
@@ -24,8 +26,8 @@ export function ReportDownloadsPanel({
   const [readyId, setReadyId] = useState(null);
 
   const batch = useMemo(
-    () => batchConfigs.find((b) => b.id === activeBatch),
-    [batchConfigs, activeBatch]
+    () => getActiveBatchConfig(batchConfigs, activeBatch, selectedMonth),
+    [batchConfigs, activeBatch, selectedMonth]
   );
 
   const filteredEmps = useMemo(
@@ -49,7 +51,13 @@ export function ReportDownloadsPanel({
   }, [readyId]);
 
   const filterContext = useMemo(() => {
-    if (filterMode === 'batch' && batch) return `${batch.label} · ${batch.dateRange}`;
+    if (filterMode === 'batch' && batch) {
+      const date = new Date(batch.batchMonth);
+      const monthYear = Number.isNaN(date.getTime())
+        ? String(batch.batchMonth)
+        : date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      return `${batch.label} · ${monthYear}`;
+    }
     return `${fromDate} – ${toDate}`;
   }, [filterMode, batch, fromDate, toDate]);
 
@@ -160,6 +168,7 @@ export function ReportDownloadsPanel({
               filteredCount: filteredEmps.length,
               batchConfigs,
               employees,
+              selectedMonth,
             });
             const Icon = def.icon;
             const isBusy = busyId === id;

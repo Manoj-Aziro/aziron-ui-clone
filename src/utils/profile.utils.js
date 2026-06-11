@@ -19,14 +19,14 @@ export function getInitials(displayName) {
 
 export function getProfileMeta(authUser) {
   return {
-    userTitle: authUser?.role || authUser?.title || 'Senior Product Designer',
-    userLocation: authUser?.location || 'Bangalore, India',
-    userDepartment: authUser?.department || 'Digital Experiences',
+    userTitle: authUser?.role || authUser?.title || '-',
+    userLocation: authUser?.location || '-',
+    userDepartment: authUser?.department || '-',
     avatarUrl:
       authUser?.avatar ||
       authUser?.avatar_url ||
       authUser?.profile_picture ||
       authUser?.photo_url ||
-      'https://randomuser.me/api/portraits/women/44.jpg',
+      '-',
   };
 }

@@ -6,7 +6,8 @@ import FinancialInsights from '../FinancialInsights';
 const mocks = vi.hoisted(() => ({
   outletContext: {
     filterMode: 'batch',
-    activeBatch: 4,
+    activeBatch: 'batch_1',
+    selectedMonth: new Date('2026-06-01'),
     fromDate: new Date('2026-04-01'),
     toDate: new Date('2026-05-18'),
   },
@@ -28,7 +29,8 @@ describe('FinancialInsights page', () => {
   beforeEach(() => {
     mocks.outletContext = {
       filterMode: 'batch',
-      activeBatch: 4,
+      activeBatch: 'batch_1',
+      selectedMonth: new Date('2026-06-01'),
       fromDate: new Date('2026-04-01'),
       toDate: new Date('2026-05-18'),
     };
@@ -54,11 +56,20 @@ describe('FinancialInsights page', () => {
   });
 
   it('passes activeBatch from outlet context to FinancialTab', () => {
-    mocks.outletContext.activeBatch = 7;
+    mocks.outletContext.activeBatch = 'batch_2';
 
     render(<FinancialInsights />);
 
-    expect(mocks.financialTabProps.activeBatch).toBe(7);
+    expect(mocks.financialTabProps.activeBatch).toBe('batch_2');
+  });
+
+  it('passes selectedMonth from outlet context to FinancialTab', () => {
+    const date = new Date('2026-02-01');
+    mocks.outletContext.selectedMonth = date;
+
+    render(<FinancialInsights />);
+
+    expect(mocks.financialTabProps.selectedMonth).toBe(date);
   });
 
   it('passes fromDate from outlet context to FinancialTab', () => {
@@ -79,12 +90,13 @@ describe('FinancialInsights page', () => {
     expect(mocks.financialTabProps.toDate).toBe(date);
   });
 
-  it('passes all four context props correctly with default values', () => {
+  it('passes all context props correctly with default values', () => {
     render(<FinancialInsights />);
 
     expect(mocks.financialTabProps).toMatchObject({
       filterMode: 'batch',
-      activeBatch: 4,
+      activeBatch: 'batch_1',
+      selectedMonth: new Date('2026-06-01'),
       fromDate: new Date('2026-04-01'),
       toDate: new Date('2026-05-18'),
     });

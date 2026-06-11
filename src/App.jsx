@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 
 import {
   useAuth,
+  isAdminUser,
   isArAdmin,
   isFinanceUser,
   isStakeholdersUser,
@@ -42,7 +43,12 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
 const ModelsPage = lazy(() => import('@/pages/Models'));
-const ProfilePage = lazy(() => import('@/pages/Profile'));
+const ProfileLayout = lazy(() => import('@/components/profile/ProfileLayout'));
+const ProfileOverviewPage = lazy(() => import('@/pages/ProfileOverview'));
+const ProfileInsurancePage = lazy(() => import('@/pages/ProfileInsurance'));
+const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsuranceOverview'));
+const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
+const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
@@ -169,6 +175,21 @@ function RequireInterviewAdmin() {
   }
 
   if (!isInterviewAdminUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isAdminUser(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -326,7 +347,21 @@ function App() {
                 <Route path="canvas" element={<CanvasProjectsPage />} />
                 <Route path="canvas/:projectId" element={<CanvasBuilderPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
-                <Route path="profile/*" element={<ProfilePage />} />
+                <Route path="profile" element={<ProfileLayout />}>
+                  <Route index element={<ProfileOverviewPage />} />
+                  <Route path="insurance" element={<ProfileInsurancePage />}>
+                    {/* <Route index element={<ProfileInsuranceSubmittedPage />} /> */}
+                    <Route index element={<ProfileInsuranceOverviewPage />} />
+
+                    <Route path="enrollment" element={<ProfileInsuranceEnrollmentPage />} />
+
+                    <Route path="submitted" element={<ProfileInsuranceSubmittedPage />} />
+
+                    <Route path="*" element={<Navigate to="/profile/insurance" replace />} />
+                  </Route>
+
+                  <Route path="*" element={<Navigate to="/profile" replace />} />
+                </Route>
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
                 <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />
@@ -344,8 +379,8 @@ function App() {
               </Route>
             </Route>
 
-            {/* Insurance Routes — admin configuration and read-only overview */}
-            <Route element={<RequireAuth />}>
+            {/* Insurance Routes — admin only */}
+            <Route element={<RequireAdmin />}>
               <Route path={INSURANCE}>
                 <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
                 <Route element={<InsuranceLayout />}>

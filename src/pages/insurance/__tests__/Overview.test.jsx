@@ -6,7 +6,8 @@ import Overview from '../Overview';
 const mocks = vi.hoisted(() => ({
   outletContext: {
     filterMode: 'batch',
-    activeBatch: 4,
+    activeBatch: 'batch_1',
+    selectedMonth: new Date('2026-06-01'),
     fromDate: new Date('2026-04-01'),
     toDate: new Date('2026-05-18'),
   },
@@ -28,7 +29,8 @@ describe('Overview page', () => {
   beforeEach(() => {
     mocks.outletContext = {
       filterMode: 'batch',
-      activeBatch: 4,
+      activeBatch: 'batch_1',
+      selectedMonth: new Date('2026-06-01'),
       fromDate: new Date('2026-04-01'),
       toDate: new Date('2026-05-18'),
     };
@@ -71,11 +73,20 @@ describe('Overview page', () => {
   });
 
   it('passes activeBatch from outlet context to OverviewComp', () => {
-    mocks.outletContext.activeBatch = 2;
+    mocks.outletContext.activeBatch = 'batch_2';
 
     render(<Overview />);
 
-    expect(mocks.overviewProps.activeBatch).toBe(2);
+    expect(mocks.overviewProps.activeBatch).toBe('batch_2');
+  });
+
+  it('passes selectedMonth from outlet context to OverviewComp', () => {
+    const date = new Date('2026-02-01');
+    mocks.outletContext.selectedMonth = date;
+
+    render(<Overview />);
+
+    expect(mocks.overviewProps.selectedMonth).toBe(date);
   });
 
   it('passes fromDate from outlet context to OverviewComp', () => {
@@ -96,12 +107,13 @@ describe('Overview page', () => {
     expect(mocks.overviewProps.toDate).toBe(date);
   });
 
-  it('passes all four context props correctly with default values', () => {
+  it('passes all context props correctly with default values', () => {
     render(<Overview />);
 
     expect(mocks.overviewProps).toMatchObject({
       filterMode: 'batch',
-      activeBatch: 4,
+      activeBatch: 'batch_1',
+      selectedMonth: new Date('2026-06-01'),
       fromDate: new Date('2026-04-01'),
       toDate: new Date('2026-05-18'),
     });
