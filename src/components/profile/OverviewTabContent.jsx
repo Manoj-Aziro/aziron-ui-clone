@@ -25,6 +25,7 @@ import {
   fetchProfileOverview,
 } from '@/services/userService';
 import { getInitials } from '@/utils/profile.utils';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
 
 // No mock data - all values come from API or show '-' when unavailable
 
@@ -216,6 +217,8 @@ export default function OverviewTabContent() {
   const authUser = useAuthUser();
   const userId = authUser?.id || authUser?.user_id;
 
+  const { data: kekaData, isPending: isKekaLoading } = useKekaEmployee(authUser?.email);
+
   const { data: overview, isPending: isOverviewLoading } = useQuery({
     queryKey: [PROFILE_OVERVIEW_QUERY_KEY, userId],
     queryFn: async () => {
@@ -248,28 +251,31 @@ export default function OverviewTabContent() {
     staleTime: FIVE_MINUTES,
   });
 
-  const loading = isOverviewLoading || isActivityLoading;
+  const loading = isOverviewLoading || isActivityLoading || isKekaLoading;
 
-  // Derive display values: prefer API data, fall back to authUser fields, then '-'
+  // Derive display values: prefer Keka data, then API data, then authUser, then '-'
   const info = {
-    full_name: overview?.full_name ?? authUser?.name,
-    mobile: overview?.mobile ?? authUser?.mobile ?? authUser?.phone,
-    email: overview?.email ?? authUser?.email,
-    location: overview?.location ?? authUser?.location,
-    joining_date: overview?.joining_date ?? authUser?.joining_date,
-    employee_id: overview?.employee_id ?? authUser?.employee_id,
+    full_name: kekaData?.full_name ?? overview?.full_name ?? authUser?.name,
+    mobile: kekaData?.mobile ?? overview?.mobile ?? authUser?.mobile ?? authUser?.phone,
+    email: kekaData?.email ?? overview?.email ?? authUser?.email,
+    location: kekaData?.location ?? overview?.location ?? authUser?.location,
+    joining_date: kekaData?.joining_date ?? overview?.joining_date ?? authUser?.joining_date,
+    employee_id: kekaData?.employee_id ?? overview?.employee_id ?? authUser?.employee_id,
   };
 
   const work = {
-    business_unit: overview?.business_unit ?? authUser?.business_unit,
-    department: overview?.department ?? authUser?.department,
-    role: overview?.role ?? authUser?.role ?? authUser?.title,
-    work_mode: overview?.work_mode ?? authUser?.work_mode,
-    employee_type: overview?.employee_type ?? authUser?.employee_type,
-    cost_center: overview?.cost_center ?? authUser?.cost_center,
+    business_unit: kekaData?.business_unit ?? overview?.business_unit ?? authUser?.business_unit,
+    department: kekaData?.department ?? overview?.department ?? authUser?.department,
+    role: kekaData?.role ?? overview?.role ?? authUser?.role ?? authUser?.title,
+    work_mode: kekaData?.work_mode ?? overview?.work_mode ?? authUser?.work_mode,
+    employee_type: kekaData?.employee_type ?? overview?.employee_type ?? authUser?.employee_type,
+    cost_center: kekaData?.cost_center ?? overview?.cost_center ?? authUser?.cost_center,
   };
 
-  const reportingData = { reports_to: null, direct_reports: [] };
+  const reportingData = {
+    reports_to: kekaData?.reports_to ?? null,
+    direct_reports: [],
+  };
   const activityItems = activityData ?? [];
 
   return (

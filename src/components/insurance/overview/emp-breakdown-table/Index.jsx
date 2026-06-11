@@ -3,6 +3,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Download } from 'lucide-react';
+import { toast } from 'sonner';
 import { OVERVIEW_STATUS_META } from '../../common/data';
 import { SearchBar } from './SearchBar';
 import { EmployeeTable } from './EmployeeTable';
@@ -12,6 +13,8 @@ import { getEmptyMessage, getSubtitle } from './utils';
 import { normalizeBatchMonth } from '../api-batch-summary';
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
+
+const backendStatus = 'submitted';
 
 export default function EmpBreakDownTable({
   employees = [],
@@ -55,12 +58,6 @@ export default function EmpBreakDownTable({
   const handleDownload = async () => {
     if (!batch?.batchName || !batch?.batchMonth) return;
 
-    const statusMap = {
-      completed: 'submitted',
-      pending: 'draft',
-    };
-    const backendStatus = statusMap['completed'];
-
     try {
       setIsDownloading(true);
       const normalizedMonth = normalizeBatchMonth(batch.batchMonth);
@@ -93,6 +90,7 @@ export default function EmpBreakDownTable({
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('[EmpBreakDownTable] Download failed:', error);
+      toast.error('Failed to download the report. Please try again.');
     } finally {
       setIsDownloading(false);
     }

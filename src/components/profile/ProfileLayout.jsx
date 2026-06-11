@@ -6,6 +6,7 @@ import ProfileHeader from '@/components/profile/ProfileHeader';
 import ProfileTabsBar from '@/components/profile/ProfileTabsBar';
 import { useAuthUser } from '@/hooks/use-auth';
 import { usePendingEnrollmentStatus } from '@/hooks/useInsuranceGmiPolicy';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
 import { getDisplayName, getInitials, getProfileMeta } from '@/utils/profile.utils';
 
 export default function ProfileLayout() {
@@ -14,6 +15,7 @@ export default function ProfileLayout() {
   const navigate = useNavigate();
   const authUser = useAuthUser();
   const { data: pendingEnrollmentStatus } = usePendingEnrollmentStatus();
+  const { data: kekaData } = useKekaEmployee(authUser?.email);
 
   const isInsurance = location.pathname === '/profile/insurance';
   const isOverview = location.pathname === '/profile';
@@ -23,9 +25,14 @@ export default function ProfileLayout() {
   const insuranceNavLink = isPendingEnrollment
     ? '/profile/insurance'
     : '/profile/insurance/submitted';
-  const displayName = getDisplayName(authUser);
+
+  const fallbackMeta = getProfileMeta(authUser);
+  const displayName = kekaData?.full_name ?? getDisplayName(authUser);
   const initials = getInitials(displayName);
-  const { userTitle, userLocation, userDepartment, avatarUrl } = getProfileMeta(authUser);
+  const userTitle = kekaData?.role ?? fallbackMeta.userTitle;
+  const userLocation = kekaData?.location ?? fallbackMeta.userLocation;
+  const userDepartment = kekaData?.department ?? fallbackMeta.userDepartment;
+  const avatarUrl = kekaData?.image ?? fallbackMeta.avatarUrl;
 
   const handleSettingsClick = () => {
     navigate('/settings');
