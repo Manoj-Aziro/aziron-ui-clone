@@ -10,6 +10,7 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 export function useAuthenticatedImage(streamPath, mimeType) {
   const token = useSelector((state) => state.auth?.token);
   const [blobUrl, setBlobUrl] = useState(null);
+  const [blob, setBlob] = useState(null);
   const [loading, setLoading] = useState(Boolean(streamPath));
   const [error, setError] = useState(null);
 
@@ -34,8 +35,9 @@ export function useAuthenticatedImage(streamPath, mimeType) {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
         if (cancelled) return;
-        const blob = new Blob([buf], mimeType ? { type: mimeType } : undefined);
-        objectUrl = URL.createObjectURL(blob);
+        const fetchedBlob = new Blob([buf], mimeType ? { type: mimeType } : undefined);
+        objectUrl = URL.createObjectURL(fetchedBlob);
+        setBlob(fetchedBlob);
         setBlobUrl(objectUrl);
         setLoading(false);
       })
@@ -51,5 +53,5 @@ export function useAuthenticatedImage(streamPath, mimeType) {
     };
   }, [streamPath, mimeType, token]);
 
-  return { blobUrl, loading, error };
+  return { blobUrl, blob, loading, error };
 }

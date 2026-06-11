@@ -61,6 +61,7 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  buildGeneratedImagePreview,
   calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
@@ -396,6 +397,7 @@ export function AgentChatSidebar({
   const authenticatedUserId = useSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
+  const authToken = useSelector((state) => state.auth?.token);
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -1606,6 +1608,26 @@ export function AgentChatSidebar({
     setLeftSidebarOpen(false);
   };
 
+  const handleGeneratedImageClick = async ({ image, blob } = {}) => {
+    const result = await buildGeneratedImagePreview({
+      image,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
   const isPreviewEnabled = Boolean(
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
   );
@@ -1815,6 +1837,7 @@ export function AgentChatSidebar({
                                 onDocumentDownload={handleDocumentDownload}
                                 onDocumentPreview={handleDocumentPreview}
                                 onFileAttachmentClick={handleFileAttachmentClick}
+                                onGeneratedImageClick={handleGeneratedImageClick}
                                 vaultKeys={allVaults.map((v) => v.key)}
                                 onEdit={handleEditMessage}
                                 onRetry={handleRetryMessage}

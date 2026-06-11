@@ -1,4 +1,5 @@
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { joinBackendUrl } from '@/lib/backendUrl';
 
 /**
  * Utility functions for Agent Chat Sidebar
@@ -292,6 +293,64 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
       showOriginal: true,
     },
   };
+}
+
+/**
+ * Build preview data for an agent-generated image so it opens in the same
+ * DocumentViewer used by uploaded files. Reuses the already-loaded blob when
+ * available, otherwise fetches the authenticated stream_url. Returns the same
+ * { success, data } shape as handleFilePreview.
+ *
+ * @param {Object} params
+ * @param {Object} params.image - metadata.generated_image { file_name, mime_type, stream_url, ... }
+ * @param {Blob}   [params.blob] - already-downloaded image bytes (preferred)
+ * @param {string} [params.token] - auth token for the fallback fetch
+ * @param {boolean} [params.isDev] - dev-mode logging flag
+ */
+export async function buildGeneratedImagePreview({ image, blob, token, isDev = false } = {}) {
+  const failure = {
+    success: false,
+    error: {
+      title: `Unable to preview "${image?.file_name || 'generated image'}".`,
+      description: 'The image could not be loaded. Please try again.',
+    },
+  };
+
+  try {
+    let imageBlob = blob;
+
+    if (!imageBlob) {
+      if (!image?.stream_url) return failure;
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(joinBackendUrl(image.stream_url), { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      imageBlob = await res.blob();
+    }
+
+    const dataUrl = await lazyLoadFileData(imageBlob, {
+      name: image?.file_name,
+      type: image?.mime_type,
+    });
+
+    return {
+      success: true,
+      data: {
+        originalFile: {
+          name: image?.file_name || 'generated-image',
+          type: image?.mime_type || imageBlob.type || 'image/png',
+          data: dataUrl,
+          size: imageBlob.size,
+        },
+        convertedData: null,
+        showOriginal: true,
+      },
+    };
+  } catch (error) {
+    if (isDev) {
+      console.error('Generated image preview failed:', error);
+    }
+    return failure;
+  }
 }
 
 /**

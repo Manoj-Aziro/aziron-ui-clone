@@ -91,6 +91,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  onGeneratedImageClick,
   vaultKeys = [],
   onEdit,
   onRetry,
@@ -275,7 +276,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 >
                   {revealedContent}
                 </Streamdown>
-                {generatedImage && <GeneratedImagePreview image={generatedImage} />}
+                {generatedImage && (
+                  <GeneratedImagePreview image={generatedImage} onPreview={onGeneratedImageClick} />
+                )}
               </div>
             )
           ) : hasFileAttachments ? (
@@ -383,6 +386,7 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  onGeneratedImageClick: PropTypes.func,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,

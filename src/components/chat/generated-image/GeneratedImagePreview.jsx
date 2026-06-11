@@ -9,9 +9,9 @@ import { parseImageSize } from './parseImageSize';
  * the size reported by the backend, falling back to 1024x1024. The image is
  * fetched from its authenticated `stream_url` as a blob.
  */
-export function GeneratedImagePreview({ image, className }) {
+export function GeneratedImagePreview({ image, className, onPreview }) {
   const streamPath = image?.stream_url;
-  const { blobUrl, loading, error } = useAuthenticatedImage(streamPath, image?.mime_type);
+  const { blobUrl, blob, loading, error } = useAuthenticatedImage(streamPath, image?.mime_type);
   const { displayWidth, displayHeight, aspectRatio } = parseImageSize(image?.size);
 
   if (!streamPath) return null;
@@ -22,13 +22,32 @@ export function GeneratedImagePreview({ image, className }) {
     aspectRatio,
   };
 
+  const isClickable = typeof onPreview === 'function' && Boolean(blobUrl) && !loading && !error;
+  const openPreview = () => {
+    if (isClickable) onPreview({ image, blob });
+  };
+
   return (
     <div
       className={cn(
         'relative mt-2 overflow-hidden rounded-lg border border-border bg-muted',
+        isClickable &&
+          'cursor-pointer transition-colors hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
         className
       )}
       style={frameStyle}
+      {...(isClickable && {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `Open preview of ${image?.file_name || 'generated image'}`,
+        onClick: openPreview,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openPreview();
+          }
+        },
+      })}
     >
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center">
@@ -72,6 +91,7 @@ GeneratedImagePreview.propTypes = {
     size: PropTypes.string,
   }),
   className: PropTypes.string,
+  onPreview: PropTypes.func,
 };
 
 export default GeneratedImagePreview;
