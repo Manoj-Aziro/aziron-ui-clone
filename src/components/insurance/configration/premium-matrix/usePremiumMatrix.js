@@ -13,6 +13,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/apiClient';
 import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
+import { toast } from 'sonner';
 
 const showToast = () => console.log('Toast: action successful');
 const PREMIUM_MATRIX_QUERY_KEY = 'premiumMatrix';
@@ -309,7 +310,7 @@ export function usePremiumMatrix() {
     discardEdit();
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const err = premiumMatrixValidationError(draft);
     if (err) {
       setMatrixError(err);
@@ -320,6 +321,7 @@ export function usePremiumMatrix() {
     const originalAgeBands = originalMatrix.ageBands || [];
     const draftAgeBands = draft?.ageBands || [];
 
+    const promises = [];
     for (const draftBand of draftAgeBands) {
       const originalBand = originalAgeBands.find((b) => b.id === draftBand.id);
       if (!originalBand) continue;
@@ -330,19 +332,28 @@ export function usePremiumMatrix() {
           const key = `${draftBand.id}|${col.id}`;
           const meta = originalMatrix.cellRecordMap?.[key];
           if (meta?.recordId) {
-            updatePremiumMutation.mutate({
-              recordId: meta.recordId,
-              payload: {
-                age_group_id: draftBand.id,
-                sum_insured_id: col.id,
-                premium_amount: Number(draftValue) || 0,
-                company_share: meta.companyShare,
-                employee_share: meta.employeeShare,
-              },
-            });
+            promises.push(
+              updatePremiumMutation.mutateAsync({
+                recordId: meta.recordId,
+                payload: {
+                  age_group_id: draftBand.id,
+                  sum_insured_id: col.id,
+                  premium_amount: Number(draftValue) || 0,
+                  company_share: meta.companyShare,
+                  employee_share: meta.employeeShare,
+                },
+              })
+            );
           }
         }
       }
+    }
+
+    try {
+      await Promise.all(promises);
+    } catch (error) {
+      toast.error(error?.message || 'Failed to save premium matrix. Please try again.');
+      return;
     }
 
     if (draft) {
