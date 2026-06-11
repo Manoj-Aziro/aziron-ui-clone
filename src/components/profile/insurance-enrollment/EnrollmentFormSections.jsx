@@ -47,6 +47,29 @@ const formatUserDate = (value) => {
   return parsed.toISOString().slice(0, 10);
 };
 
+export const formatDobDisplay = (value) => {
+  if (!value) {
+    return '-';
+  }
+
+  // If already in yyyy-mm-dd format, convert to dd-mm-yyyy
+  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
+  }
+
+  // Fallback for other formats
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const year = parsed.getFullYear();
+  return `${day}-${month}-${year}`;
+};
+
 const buildWorkProfileItems = (userData = {}, fallbackMobile = '') => {
   const employeeNumber = userData?.employee_number || '-';
   const role = userData?.designation || userData?.role || '-';
@@ -220,7 +243,7 @@ export function SelfInsuranceSection({ selfDetails }) {
   const resolvedName = selfDetails?.name || '-';
   const resolvedMobile = selfDetails?.mobile || '-';
   const resolvedFields = [
-    { label: 'Date of Birth', value: selfDetails?.dob || '-' },
+    { label: 'Date of Birth', value: formatDobDisplay(selfDetails?.dob) },
     {
       label: 'Age',
       value: Number.isFinite(selfDetails?.age) ? `${selfDetails.age} years` : '-',
@@ -261,8 +284,9 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
-              }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${
+              isExpanded ? 'rotate-180' : ''
+            }`}
           />
         </div>
       </button>
@@ -418,7 +442,7 @@ export function FamilySection({
       return;
     }
 
-    let isCancelled = false;
+    const isCancelled = false;
 
     try {
       setIsCalculatingMemberPremium(true);
@@ -546,9 +570,9 @@ export function FamilySection({
     } catch (error) {
       setDraftError(
         error?.response?.data?.error ||
-        error?.response?.data?.message ||
-        error?.message ||
-        'Failed to save draft. Please try again.'
+          error?.response?.data?.message ||
+          error?.message ||
+          'Failed to save draft. Please try again.'
       );
       setIsSavingDraft(false);
       return;
@@ -587,7 +611,7 @@ export function FamilySection({
 
     setFamilyMembers(nextMembers);
     onFamilyMembersChange(nextMembers);
-    onSaveDraft(nextMembers).catch(() => { });
+    onSaveDraft(nextMembers).catch(() => {});
   };
 
   const getMemberDisplayName = (member) => {
@@ -617,10 +641,11 @@ export function FamilySection({
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
-            ? 'border-destructive/70'
-            : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
+            validationAttempted && !familyDraft.fullName.trim()
+              ? 'border-destructive/70'
+              : 'border-border'
+          }`}
         />
       </div>
 
@@ -641,8 +666,9 @@ export function FamilySection({
             }));
           }}
           onBlur={calculateMemberPremium}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
-            }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${
+            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+          }`}
         />
       </div>
 
@@ -663,8 +689,9 @@ export function FamilySection({
           Premium
         </label>
         <div
-          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${memberPremiumError ? 'border-destructive/50' : 'border-border'
-            }`}
+          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${
+            memberPremiumError ? 'border-destructive/50' : 'border-border'
+          }`}
         >
           {isCalculatingMemberPremium ? (
             <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
@@ -691,8 +718,9 @@ export function FamilySection({
         <section
           key={member.id}
           ref={editingMemberId === member.id ? editSectionRef : null}
-          className={`rounded-2xl border bg-card p-5 ${editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
-            }`}
+          className={`rounded-2xl border bg-card p-5 ${
+            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
+          }`}
         >
           {editingMemberId === member.id ? (
             <>
@@ -763,7 +791,9 @@ export function FamilySection({
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Date of Birth
                   </dt>
-                  <dd className="mt-1 text-sm font-medium text-foreground">{member.dob}</dd>
+                  <dd className="mt-1 text-sm font-medium text-foreground">
+                    {formatDobDisplay(member.dob)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -846,8 +876,9 @@ export function FamilySection({
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
-              }`}
+            className={`size-4 text-muted-foreground transition-transform ${
+              showFamilyMenu ? 'rotate-180' : ''
+            }`}
             aria-hidden="true"
           />
         </button>
@@ -1130,8 +1161,9 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
-                  }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${
+                  openSections.coverage ? 'rotate-180' : ''
+                }`}
                 aria-hidden="true"
               />
             </div>
@@ -1181,8 +1213,9 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
-                    }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${
+                    openSections.self ? 'rotate-180' : ''
+                  }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1214,8 +1247,9 @@ export function StickySummary({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                   <ChevronDown
-                    className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
-                      }`}
+                    className={`size-[14px] text-muted-foreground transition-transform ${
+                      openSections.family ? 'rotate-180' : ''
+                    }`}
                     aria-hidden="true"
                   />
                 </div>
