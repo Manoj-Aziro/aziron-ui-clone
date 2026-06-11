@@ -15,7 +15,6 @@ import apiClient from '@/lib/apiClient';
 import { CONFIG_ENDPOINTS } from '../../common/api-contsants';
 import { toast } from 'sonner';
 
-const showToast = () => console.log('Toast: action successful');
 const PREMIUM_MATRIX_QUERY_KEY = 'premiumMatrix';
 const { PREMIUM_GRID, AGE_GROUPS, SUM_INSURED } = CONFIG_ENDPOINTS;
 
@@ -151,14 +150,13 @@ export function usePremiumMatrix() {
 
       return { previousData, previousDraft };
     },
-    onError: (err, _variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
       }
       if (context?.previousDraft) {
         setDraft(context.previousDraft);
       }
-      showToast?.(err?.message || 'Failed to update premium');
     },
     onSettled: () => {
       refetch();
@@ -195,14 +193,13 @@ export function usePremiumMatrix() {
 
       return { previousData, previousDraft };
     },
-    onError: (err, _variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
       }
       if (context?.previousDraft) {
         setDraft(context.previousDraft);
       }
-      showToast?.(err?.message || 'Failed to update age group');
     },
     onSettled: () => {
       refetch();
@@ -241,14 +238,13 @@ export function usePremiumMatrix() {
 
       return { previousData, previousDraft };
     },
-    onError: (err, _variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
       }
       if (context?.previousDraft) {
         setDraft(context.previousDraft);
       }
-      showToast?.(err?.message || 'Failed to update sum insured');
     },
     onSettled: () => {
       refetch();
@@ -274,7 +270,7 @@ export function usePremiumMatrix() {
     setDraft((m) => (typeof updater === 'function' ? updater(m) : updater));
   };
 
-  const applyMatrix = (next, toastMsg) => {
+  const applyMatrix = (next) => {
     const err = premiumMatrixValidationError(next);
     if (err) {
       setMatrixError(err);
@@ -282,7 +278,6 @@ export function usePremiumMatrix() {
     }
     setDraftMatrix(next);
     setMatrixError('');
-    if (toastMsg) showToast?.(toastMsg);
     return true;
   };
 
@@ -365,7 +360,6 @@ export function usePremiumMatrix() {
     setBandDraft(null);
     setMatrixError('');
     setSavedFlash(true);
-    showToast?.('Saved: premium matrix');
     setTimeout(() => setSavedFlash(false), 2500);
   };
 
@@ -398,7 +392,6 @@ export function usePremiumMatrix() {
 
     setDraftMatrix(next);
     setMatrixError('');
-    showToast?.('Sum insured updated');
   };
 
   const addCoverageColumnMutation = useMutation({
@@ -417,8 +410,7 @@ export function usePremiumMatrix() {
       });
 
       const sumInsuredData = sumInsuredResponse?.data ?? sumInsuredResponse;
-      const sumInsuredId =
-        sumInsuredData?.id || sumInsuredData?.sum_insured_id;
+      const sumInsuredId = sumInsuredData?.id || sumInsuredData?.sum_insured_id;
       if (!sumInsuredId) {
         throw new Error('Sum insured created but no ID returned');
       }
@@ -429,9 +421,7 @@ export function usePremiumMatrix() {
       const premiumPromises = ageBands.map((band) => {
         const basePremium = lastCol ? band.premiums?.[lastCol.id] : null;
         const newPremium =
-          basePremium != null && basePremium !== ''
-            ? Math.round(Number(basePremium) * 1.1)
-            : 5000;
+          basePremium != null && basePremium !== '' ? Math.round(Number(basePremium) * 1.1) : 5000;
 
         newPremiums[band.id] = newPremium;
 
@@ -457,10 +447,7 @@ export function usePremiumMatrix() {
         const { sumInsuredId, lakh, newPremiums } = result;
         return {
           ...prev,
-          coverageColumns: [
-            ...prev.coverageColumns,
-            { id: sumInsuredId, lakh },
-          ],
+          coverageColumns: [...prev.coverageColumns, { id: sumInsuredId, lakh }],
           ageBands: prev.ageBands.map((b) => ({
             ...b,
             premiums: {
@@ -470,11 +457,6 @@ export function usePremiumMatrix() {
           })),
         };
       });
-
-      showToast?.('Sum insured column added');
-    },
-    onError: (err) => {
-      showToast?.(err?.message || 'Failed to add sum insured column');
     },
   });
 
@@ -641,14 +623,13 @@ export function usePremiumMatrix() {
 
       return { previousData, previousDraft };
     },
-    onError: (err, _variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
       }
       if (context?.previousDraft) {
         setDraft(context.previousDraft);
       }
-      showToast?.(err?.message || 'Failed to delete sum insured');
     },
     onSettled: () => {
       refetch();
@@ -706,10 +687,6 @@ export function usePremiumMatrix() {
       setNewBand(defaultNewAgeBand(ageBands, coverageColumns));
       setAddBandMode(false);
       setMatrixError('');
-      showToast?.('Age band added');
-    },
-    onError: (err) => {
-      showToast?.(err?.message || 'Failed to add age band');
     },
   });
 
@@ -820,14 +797,13 @@ export function usePremiumMatrix() {
 
       return { previousData, previousDraft };
     },
-    onError: (err, _variables, context) => {
+    onError: (_err, _variables, context) => {
       if (context?.previousData) {
         queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], context.previousData);
       }
       if (context?.previousDraft) {
         setDraft(context.previousDraft);
       }
-      showToast?.(err?.message || 'Failed to delete age band');
     },
     onSettled: () => {
       refetch();
@@ -869,7 +845,6 @@ export function usePremiumMatrix() {
     if (!editing) setEditing(true);
     setMatrixError('');
     setImportOpen(false);
-    showToast?.('Premium matrix imported — save to apply');
   };
 
   return {
