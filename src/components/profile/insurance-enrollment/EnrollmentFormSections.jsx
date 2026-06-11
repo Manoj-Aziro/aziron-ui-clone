@@ -128,7 +128,13 @@ export const getDaysLeftText = (value) => {
   return `${days} day${days === 1 ? '' : 's'} left`;
 };
 
-export function EnrollmentDeadline({ enrollmentDeadline, batchName, batchMonth }) {
+export function EnrollmentDeadline({
+  enrollmentDeadline,
+  batchName,
+  batchMonth,
+  policyStartDate,
+  policyEndDate,
+}) {
   const batchMonthReadable = formatCreatedDate(batchMonth)?.slice(3) || '';
   const deadlineLabel = formatDeadlineDate(enrollmentDeadline);
   const daysLeftLabel = getDaysLeftText(enrollmentDeadline);
@@ -137,6 +143,13 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName, batchMonth }
     if (!raw) return 'Batch 1';
     const cleaned = String(raw).replace(/_/g, ' ').trim();
     return cleaned.replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const formatPolicyDate = (value) => {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
   };
 
   return (
@@ -152,6 +165,9 @@ export function EnrollmentDeadline({ enrollmentDeadline, batchName, batchMonth }
             Enrollment closes <strong className="font-semibold">{deadlineLabel}</strong>
             <span className="font-normal text-muted-foreground">
               {` - ${batchMonthReadable} ${formatBatchLabel(batchName)}`}
+              {policyStartDate && policyEndDate
+                ? ` (Policy tenure ${formatPolicyDate(policyStartDate)} - ${formatPolicyDate(policyEndDate)})`
+                : ''}
             </span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -245,9 +261,8 @@ export function SelfInsuranceSection({ selfDetails }) {
         <div className="flex items-center gap-2">
           {/* <SectionStatus /> */}
           <ChevronDown
-            className={`size-[15px] text-muted-foreground transition-transform ${
-              isExpanded ? 'rotate-180' : ''
-            }`}
+            className={`size-[15px] text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''
+              }`}
           />
         </div>
       </button>
@@ -531,9 +546,9 @@ export function FamilySection({
     } catch (error) {
       setDraftError(
         error?.response?.data?.error ||
-          error?.response?.data?.message ||
-          error?.message ||
-          'Failed to save draft. Please try again.'
+        error?.response?.data?.message ||
+        error?.message ||
+        'Failed to save draft. Please try again.'
       );
       setIsSavingDraft(false);
       return;
@@ -572,7 +587,7 @@ export function FamilySection({
 
     setFamilyMembers(nextMembers);
     onFamilyMembersChange(nextMembers);
-    onSaveDraft(nextMembers).catch(() => {});
+    onSaveDraft(nextMembers).catch(() => { });
   };
 
   const getMemberDisplayName = (member) => {
@@ -602,11 +617,10 @@ export function FamilySection({
             }))
           }
           placeholder="Full name"
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${
-            validationAttempted && !familyDraft.fullName.trim()
-              ? 'border-destructive/70'
-              : 'border-border'
-          }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/10 ${validationAttempted && !familyDraft.fullName.trim()
+            ? 'border-destructive/70'
+            : 'border-border'
+            }`}
         />
       </div>
 
@@ -627,9 +641,8 @@ export function FamilySection({
             }));
           }}
           onBlur={calculateMemberPremium}
-          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${
-            validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
-          }`}
+          className={`h-12 w-full rounded-xl border bg-background px-4 text-sm text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-50 ${validationAttempted && !familyDraft.dob ? 'border-destructive/70' : 'border-border'
+            }`}
         />
       </div>
 
@@ -650,9 +663,8 @@ export function FamilySection({
           Premium
         </label>
         <div
-          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${
-            memberPremiumError ? 'border-destructive/50' : 'border-border'
-          }`}
+          className={`flex h-12 w-full items-center gap-1.5 rounded-xl border bg-muted/50 px-4 text-sm text-muted-foreground outline-none ${memberPremiumError ? 'border-destructive/50' : 'border-border'
+            }`}
         >
           {isCalculatingMemberPremium ? (
             <Loader className="size-4 animate-spin text-primary" aria-hidden="true" />
@@ -679,9 +691,8 @@ export function FamilySection({
         <section
           key={member.id}
           ref={editingMemberId === member.id ? editSectionRef : null}
-          className={`rounded-2xl border bg-card p-5 ${
-            editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
-          }`}
+          className={`rounded-2xl border bg-card p-5 ${editingMemberId === member.id ? 'border-primary/40 border-dashed' : 'border-success/30'
+            }`}
         >
           {editingMemberId === member.id ? (
             <>
@@ -835,9 +846,8 @@ export function FamilySection({
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
-            className={`size-4 text-muted-foreground transition-transform ${
-              showFamilyMenu ? 'rotate-180' : ''
-            }`}
+            className={`size-4 text-muted-foreground transition-transform ${showFamilyMenu ? 'rotate-180' : ''
+              }`}
             aria-hidden="true"
           />
         </button>
@@ -1120,9 +1130,8 @@ export function StickySummary({
             <div className="flex shrink-0 items-center gap-1.5">
               <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
               <ChevronDown
-                className={`size-[14px] text-muted-foreground transition-transform ${
-                  openSections.coverage ? 'rotate-180' : ''
-                }`}
+                className={`size-[14px] text-muted-foreground transition-transform ${openSections.coverage ? 'rotate-180' : ''
+                  }`}
                 aria-hidden="true"
               />
             </div>
@@ -1172,9 +1181,8 @@ export function StickySummary({
               <div className="flex shrink-0 items-center gap-1.5">
                 <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                 <ChevronDown
-                  className={`size-[14px] text-muted-foreground transition-transform ${
-                    openSections.self ? 'rotate-180' : ''
-                  }`}
+                  className={`size-[14px] text-muted-foreground transition-transform ${openSections.self ? 'rotate-180' : ''
+                    }`}
                   aria-hidden="true"
                 />
               </div>
@@ -1206,9 +1214,8 @@ export function StickySummary({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <CircleCheck className="size-[14px] text-success" aria-hidden="true" />
                   <ChevronDown
-                    className={`size-[14px] text-muted-foreground transition-transform ${
-                      openSections.family ? 'rotate-180' : ''
-                    }`}
+                    className={`size-[14px] text-muted-foreground transition-transform ${openSections.family ? 'rotate-180' : ''
+                      }`}
                     aria-hidden="true"
                   />
                 </div>

@@ -414,6 +414,8 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
   const enrollmentDeadline = selectedEnrollment?.enrollment_deadline || '';
   const batchName = selectedEnrollment?.batch_name || '';
   const batchMonth = prefillData?.enrollments?.[0]?.batch_month || '';
+  const policyStartDate = selectedEnrollment?.policy_start_date || '';
+  const policyEndDate = selectedEnrollment?.policy_end_date || '';
   const familySectionKey = initialFamilyMembers
     .map((member) => member?.id || `${member?.relation}-${member?.dob}`)
     .join('|');
@@ -604,6 +606,8 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
                 enrollmentDeadline={enrollmentDeadline}
                 batchName={batchName}
                 batchMonth={batchMonth}
+                policyStartDate={policyStartDate}
+                policyEndDate={policyEndDate}
               />
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10 [container-type:height]">
