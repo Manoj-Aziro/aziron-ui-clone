@@ -38,7 +38,7 @@ function createPromptWindow() {
 <body>
   <h3>Enter Backend Server URL</h3>
   <label for="url">Backend Base URL</label>
-  <input id="url" type="text" value="http://172.30.36.100:8080" />
+  <input id="url" type="text" placeholder="http://192.168.x.x:8080" />
   <button onclick="submit()">Connect</button>
   <script>
     const { ipcRenderer } = require('electron');
@@ -111,6 +111,9 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+app.on("activate", async () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    await createPromptWindow();
+    createWindow();
+  }
 });
