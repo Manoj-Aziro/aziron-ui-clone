@@ -32,13 +32,16 @@ export const resolveBackendBaseUrl = ({
 };
 
 export const getBackendBaseUrl = () => {
+  const electronUrl =
+    typeof window !== 'undefined' ? window.electronAPI?.backendUrl : '';
+
   const browserOrigin =
     typeof window !== 'undefined' && typeof window.location?.origin === 'string'
       ? window.location.origin
       : '';
 
   return resolveBackendBaseUrl({
-    envBaseUrl: import.meta.env?.VITE_BACKEND_BASE_URL,
+    envBaseUrl: electronUrl || import.meta.env?.VITE_BACKEND_BASE_URL,
     browserOrigin,
   });
 };
