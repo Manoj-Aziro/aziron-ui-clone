@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
-import { setUserBackendUrl, BACKEND_URL_STORAGE_KEY } from '@/lib/backendUrl';
+import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
@@ -97,7 +97,7 @@ export default function Login() {
   // -----------------------------
   const initialValues = isElectron
     ? {
-        serverUrl: localStorage.getItem(BACKEND_URL_STORAGE_KEY) ?? '',
+        serverUrl: '',
         username: '',
         password: '',
       }
