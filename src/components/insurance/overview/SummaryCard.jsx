@@ -98,7 +98,7 @@ export default function SummaryCard({
           <p className="mb-1 text-[10px] font-medium text-muted-foreground">Total premium</p>
 
           <p className="text-2xl font-bold text-primary">
-            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium)}
+            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium, { exact: true })}
           </p>
         </div>
 

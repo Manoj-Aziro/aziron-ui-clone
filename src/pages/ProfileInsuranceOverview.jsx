@@ -16,7 +16,7 @@ export default function ProfileInsuranceOverview() {
   const navigate = useNavigate();
   const { setPolicyOpen } = useOutletContext();
   const authUser = useAuthUser();
-  const { data: prefillData } = useEnrollmentPrefill();
+  const { data: prefillData, isPending: isPrefillLoading } = useEnrollmentPrefill();
   const {
     data: pendingEnrollmentStatus,
     isPending: isQueryPending,
@@ -33,7 +33,7 @@ export default function ProfileInsuranceOverview() {
   const policyAgentId = agentConfig?.agent_id || '';
 
   // Block rendering while fetching
-  if (isQueryPending || fetchStatus === 'fetching' || isAgentConfigLoading) {
+  if (isQueryPending || fetchStatus === 'fetching' || isAgentConfigLoading || isPrefillLoading) {
     return (
       <div className="flex h-full w-full items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading insurance details...</div>

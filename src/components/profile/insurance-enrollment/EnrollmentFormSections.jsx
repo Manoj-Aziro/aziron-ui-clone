@@ -354,11 +354,16 @@ export const getDisplayRelation = (relation) => {
   return String(relation || 'Dependent').replace(/^./, (c) => c.toUpperCase());
 };
 
-const getAvailableRelations = (members) => {
+const getAvailableRelations = (members, pendingRelation = '') => {
   // Enforce max 5 members
   if (members.length >= MAX_FAMILY_MEMBERS) return [];
 
   const normalized = members.map((m) => normalizeRelation(m.relation));
+  const pendingNormalized = normalizeRelation(pendingRelation);
+  if (pendingNormalized) {
+    normalized.push(pendingNormalized);
+  }
+
   const hasFather = normalized.includes('father');
   const hasMother = normalized.includes('mother');
   const hasHusband = normalized.includes('husband');
@@ -411,6 +416,7 @@ export function FamilySection({
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const editSectionRef = useRef(null);
+  const familyMenuRef = useRef(null);
 
   const getAgeFromDob = (dobValue) => {
     if (!dobValue) {
@@ -541,6 +547,29 @@ export function FamilySection({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [editingMemberId]);
+
+  useEffect(() => {
+    if (!showFamilyMenu) return;
+
+    const handleClickOutside = (event) => {
+      if (familyMenuRef.current && !familyMenuRef.current.contains(event.target)) {
+        setShowFamilyMenu(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setShowFamilyMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showFamilyMenu]);
 
   const handleSaveFamilyMember = async () => {
     setValidationAttempted(true);
@@ -862,17 +891,17 @@ export function FamilySection({
         </section>
       ) : null}
 
-      <div className="relative">
+      <div className="relative" ref={familyMenuRef}>
         <button
           type="button"
           aria-haspopup="menu"
           aria-expanded={showFamilyMenu}
-          disabled={getAvailableRelations(familyMembers).length === 0}
+          disabled={getAvailableRelations(familyMembers, selectedRelation).length === 0}
           onClick={() => setShowFamilyMenu((prev) => !prev)}
           className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-card py-3.5 text-sm font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="size-[18px]" aria-hidden="true" />
-          {getAvailableRelations(familyMembers).length === 0
+          {getAvailableRelations(familyMembers, selectedRelation).length === 0
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
@@ -889,7 +918,7 @@ export function FamilySection({
             aria-label="Select family member type"
             className="absolute left-0 right-0 z-20 mt-2 rounded-xl border border-border bg-card p-1.5 shadow-lg"
           >
-            {getAvailableRelations(familyMembers).map((option) => (
+            {getAvailableRelations(familyMembers, selectedRelation).map((option) => (
               <button
                 key={option}
                 type="button"
@@ -900,7 +929,7 @@ export function FamilySection({
                 {option}
               </button>
             ))}
-            {getAvailableRelations(familyMembers).length === 0 && (
+            {getAvailableRelations(familyMembers, selectedRelation).length === 0 && (
               <p className="px-3 py-2.5 text-sm text-muted-foreground">
                 All family member slots filled
               </p>
@@ -1194,7 +1223,7 @@ export function StickySummary({
           ) : null}
         </div>
 
-        <div className="overflow-auto max-h-[70cqh]">
+        <div className="overflow-auto max-h-[70cqh] flex flex-col gap-3">
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"
