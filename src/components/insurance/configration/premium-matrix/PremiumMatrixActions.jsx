@@ -1,4 +1,4 @@
-import { Upload, Plus, Save, X } from 'lucide-react';
+import { Upload, Save, X } from 'lucide-react';
 
 export default function PremiumMatrixActions({
   editing,
@@ -7,8 +7,8 @@ export default function PremiumMatrixActions({
   onCancel,
   saveDisabled,
   addBandMode,
+  addCoverageMode,
   onImport,
-  onAddBand,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -16,7 +16,8 @@ export default function PremiumMatrixActions({
         <button
           type="button"
           onClick={onEdit}
-          className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
+          disabled={addBandMode || addCoverageMode}
+          className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors disabled:opacity-40"
         >
           Edit
         </button>
@@ -30,15 +31,6 @@ export default function PremiumMatrixActions({
             className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
           >
             <Upload size={13} aria-hidden /> Import spreadsheet
-          </button>
-
-          <button
-            type="button"
-            onClick={onAddBand}
-            disabled={addBandMode}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold bg-primary/10 text-primary border border-primary/25 hover:bg-primary/20 transition-colors disabled:opacity-40"
-          >
-            <Plus size={13} aria-hidden /> Add age band
           </button>
 
           <button
