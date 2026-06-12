@@ -18,6 +18,8 @@ import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
+import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
+import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
@@ -90,6 +92,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  onGeneratedImageClick,
+  onImagePreview,
   vaultKeys = [],
   onEdit,
   onRetry,
@@ -119,6 +123,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
+  const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -254,26 +259,34 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 </div>
               </div>
             ) : (
-              <div className="min-w-0">
-                <Streamdown
-                  //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
-                  // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
-                  className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
+              <ImagePreviewProvider onImagePreview={onImagePreview}>
+                <div className="min-w-0">
+                  <Streamdown
+                    //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
+                    // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
+                    className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
                     prose-p:text-foreground/90 dark:prose-p:text-foreground/85
                     prose-li:text-foreground/85 dark:prose-li:text-foreground/80
                     prose-strong:text-foreground"
-                  animated={{ animation: 'fadeIn' }}
-                  isAnimating={shouldAnimate}
-                  plugins={{
-                    code,
-                  }}
-                  rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
-                  components={STREAMDOWN_COMPONENTS}
-                  shikiTheme={shikiTheme}
-                >
-                  {revealedContent}
-                </Streamdown>
-              </div>
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={shouldAnimate}
+                    plugins={{
+                      code,
+                    }}
+                    rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+                    components={STREAMDOWN_COMPONENTS}
+                    shikiTheme={shikiTheme}
+                  >
+                    {revealedContent}
+                  </Streamdown>
+                  {generatedImage && (
+                    <GeneratedImagePreview
+                      image={generatedImage}
+                      onPreview={onGeneratedImageClick}
+                    />
+                  )}
+                </div>
+              </ImagePreviewProvider>
             )
           ) : hasFileAttachments ? (
             <div className="flex flex-col gap-2 w-full items-end">
@@ -380,6 +393,8 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  onGeneratedImageClick: PropTypes.func,
+  onImagePreview: PropTypes.func,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,

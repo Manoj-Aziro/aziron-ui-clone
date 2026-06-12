@@ -86,6 +86,7 @@ export const sendAgentMessage = createAsyncThunk(
       let lastMessageId = null;
       let lastModel = null;
       let usageData = null;
+      let generatedImage = null;
       let newConversationId = existingConversationId;
 
       const processAgentStream = async () => {
@@ -142,6 +143,11 @@ export const sendAgentMessage = createAsyncThunk(
                 }
                 if (chunkPayload?.usage || parsed?.usage) {
                   usageData = chunkPayload?.usage || parsed.usage;
+                }
+                const chunkGeneratedImage =
+                  parsed?.metadata?.generated_image || chunkPayload?.metadata?.generated_image;
+                if (chunkGeneratedImage) {
+                  generatedImage = chunkGeneratedImage;
                 }
 
                 const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
@@ -219,6 +225,7 @@ export const sendAgentMessage = createAsyncThunk(
                         EMPTY_RESPONSE_FALLBACK,
                       model: lastModel,
                       usage: usageData,
+                      ...(generatedImage && { metadata: { generated_image: generatedImage } }),
                     },
                     conversationId: newConversationId,
                   };
@@ -266,6 +273,7 @@ export const sendAgentMessage = createAsyncThunk(
               content: fullResponse || EMPTY_RESPONSE_FALLBACK,
               model: lastModel,
               usage: usageData,
+              ...(generatedImage && { metadata: { generated_image: generatedImage } }),
             },
             conversationId: newConversationId,
           };

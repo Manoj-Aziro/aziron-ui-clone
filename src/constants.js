@@ -45,6 +45,8 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    GET_CONTEXTS: (agentId) => `/api/v1/agents/${agentId}/contexts`, // GET attached context files
+    GET_FILE_CONTENT: (fileId) => `/api/v1/files/${fileId}/content`, // GET file content by ID
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
@@ -542,6 +544,7 @@ export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 
 export const KHUB_RESOURCES = 'kHubResources';
+export const AGENT_CONTEXTS = 'agentContexts';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 

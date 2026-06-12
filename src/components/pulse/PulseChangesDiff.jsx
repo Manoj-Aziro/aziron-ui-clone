@@ -165,7 +165,19 @@ function DiffBody({ unified }) {
   );
 }
 
-export default function PulseChangesDiff({ sessionId }) {
+// Additive, backwards-compatible options (all default to the current Pulse-fix behaviour):
+//   hidePR           — hide the "Raise PR" button + compare-summary PR action (canvas has
+//                      no remote, so /fix/complete 400s).
+//   hideBranchPicker — hide the source-branch combobox (canvas always diffs vs the seed,
+//                      and the base sha never matches a canvas-main branch row).
+//   sourceLabel      — override the bottom banner text (the GitHub-read claim is false for
+//                      a runner-pushed local diff). Falsy keeps the default banner.
+export default function PulseChangesDiff({
+  sessionId,
+  hidePR = false,
+  hideBranchPicker = false,
+  sourceLabel,
+}) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [files, setFiles] = useState([]);
@@ -260,7 +272,7 @@ export default function PulseChangesDiff({ sessionId }) {
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3.5 py-2 text-xs">
       <GitCompare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       <span className="text-muted-foreground">Compare</span>
-      {baseOptions.length > 0 ? (
+      {!hideBranchPicker && baseOptions.length > 0 ? (
         <BranchCombobox branches={baseOptions} value={base} onChange={setBase} />
       ) : (
         <span className="font-mono text-foreground">{base || 'default'}</span>
@@ -276,7 +288,7 @@ export default function PulseChangesDiff({ sessionId }) {
             <span className="text-red-600 dark:text-red-400">−{totalDel}</span>
           </span>
         ) : null}
-        {files.length > 0 ? (
+        {files.length > 0 && !hidePR ? (
           <Button
             size="sm"
             variant="outline"
@@ -382,8 +394,9 @@ export default function PulseChangesDiff({ sessionId }) {
       {CompareBar}
       {pane}
       <div className="flex items-center gap-2 border-t bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
-        <ShieldCheck className="h-3.5 w-3.5" /> This diff is read straight from GitHub — it stays
-        available even while the runner is down.
+        <ShieldCheck className="h-3.5 w-3.5" />{' '}
+        {sourceLabel ||
+          'This diff is read straight from GitHub — it stays available even while the runner is down.'}
       </div>
     </div>
   );

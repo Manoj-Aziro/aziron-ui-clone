@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Badge } from '@/components/ui/badge';
@@ -70,12 +70,14 @@ export function FlowVariablesPanel({
 }) {
   const safeVariables = Array.isArray(variables) ? variables : EMPTY_VARIABLES;
   const sortedVariables = useMemo(() => sortVariables(safeVariables), [safeVariables]);
+  const latestVariablesRef = useRef(safeVariables);
   const [draftValues, setDraftValues] = useState({});
   const [errors, setErrors] = useState({});
   const [open, setOpen] = useState(defaultOpen);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    latestVariablesRef.current = safeVariables;
     const nextDrafts = {};
     safeVariables.forEach((variable) => {
       const type = normalizeType(variable?.type);
@@ -88,7 +90,13 @@ export function FlowVariablesPanel({
   }, [safeVariables]);
 
   const handleValueChange = (variable, nextValue) => {
-    onVariablesChange(updateVariableValue(safeVariables, variable.name, nextValue));
+    const nextVariables = updateVariableValue(
+      latestVariablesRef.current.length ? latestVariablesRef.current : safeVariables,
+      variable.name,
+      nextValue
+    );
+    latestVariablesRef.current = nextVariables;
+    onVariablesChange(nextVariables);
   };
 
   const handleNumberChange = (variable, rawValue) => {
@@ -156,7 +164,7 @@ export function FlowVariablesPanel({
 
     setIsSubmitting(true);
     try {
-      await onSubmitVariables(safeVariables);
+      await onSubmitVariables(latestVariablesRef.current);
     } finally {
       setIsSubmitting(false);
     }
