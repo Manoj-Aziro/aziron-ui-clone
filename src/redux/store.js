@@ -14,6 +14,13 @@ const getPreloadedState = () => {
     return undefined;
   }
 
+  // In Electron, always start unauthenticated so the login page (with server URL
+  // field) is shown on every launch instead of skipping straight to dashboard.
+  if (/electron/i.test(navigator?.userAgent ?? '')) {
+    clearAuthState();
+    return undefined;
+  }
+
   const authState = loadAuthState();
 
   if (!authState) {

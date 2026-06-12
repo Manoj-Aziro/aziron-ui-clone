@@ -1,4 +1,5 @@
 export const DEFAULT_BACKEND_BASE_URL = 'http://localhost:8080';
+export const BACKEND_URL_STORAGE_KEY = 'aziron_backend_url';
 
 const normalizeUrl = (value) => {
   if (typeof value !== 'string') {
@@ -31,16 +32,33 @@ export const resolveBackendBaseUrl = ({
   return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
 };
 
+export const setUserBackendUrl = (url) => {
+  if (typeof localStorage !== 'undefined') {
+    const normalized = normalizeUrl(url);
+    if (normalized) {
+      localStorage.setItem(BACKEND_URL_STORAGE_KEY, normalized);
+    }
+  }
+};
+
 export const getBackendBaseUrl = () => {
+  // 1. Build-time env var takes highest priority
+  const envUrl = normalizeUrl(import.meta.env?.VITE_BACKEND_BASE_URL);
+  if (envUrl) return envUrl;
+
+  // 2. User-entered URL stored in localStorage (set via login form)
+  if (typeof localStorage !== 'undefined') {
+    const stored = normalizeUrl(localStorage.getItem(BACKEND_URL_STORAGE_KEY) ?? '');
+    if (stored) return stored;
+  }
+
+  // 3. Browser origin fallback
   const browserOrigin =
     typeof window !== 'undefined' && typeof window.location?.origin === 'string'
       ? window.location.origin
       : '';
 
-  return resolveBackendBaseUrl({
-    envBaseUrl: import.meta.env?.VITE_BACKEND_BASE_URL,
-    browserOrigin,
-  });
+  return resolveBackendBaseUrl({ browserOrigin });
 };
 
 export const joinBackendUrl = (path = '', baseUrl = getBackendBaseUrl()) => {
