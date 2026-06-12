@@ -38,7 +38,9 @@ export function FinancialStats({
 
         <div>
           <p className="text-xs text-muted-foreground font-medium mb-1">Total Premium</p>
-          <p className="text-2xl font-bold text-foreground">{fmtCurrency(totalPremium)}</p>
+          <p className="text-2xl font-bold text-foreground">
+            {fmtCurrency(totalPremium, { exact: true })}
+          </p>
         </div>
       </div>
 
@@ -51,7 +53,9 @@ export function FinancialStats({
           <p className="text-xs text-muted-foreground font-medium mb-1">
             Average premium per enrolled employee
           </p>
-          <p className="text-2xl font-bold text-foreground">{fmtCurrency(avgCostPerEmp)}</p>
+          <p className="text-2xl font-bold text-foreground">
+            {fmtCurrency(avgCostPerEmp, { exact: true })}
+          </p>
           <p className="text-[11px] text-muted-foreground mt-1">
             {totalEnrolled} of {totalEmployees} employees enrolled
           </p>
