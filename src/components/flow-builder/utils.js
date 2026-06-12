@@ -556,6 +556,80 @@ export function unwrapFlowResponse(payload) {
   return root;
 }
 
+const getFlowVariableEffectiveValue = (variables, name) => {
+  const variable = variables.find((item) => item?.name === name);
+  if (!variable) return null;
+  const raw = variable.value ?? variable.default_value ?? variable.defaultValue ?? '';
+  const trimmed = String(raw).trim();
+  return trimmed || null;
+};
+
+const flowHasVariable = (variables, name) => variables.some((item) => item?.name === name);
+
+/**
+ * When hr_cron_expression / hr_cron_timezone flow variables are present, copy their
+ * effective values into schedule triggers and cron nodes so RefreshCronSchedule
+ * registers the updated expression after save.
+ * @param {Object} payload - Backend-ready flow payload
+ * @returns {Object} Payload with synced schedule config
+ */
+export const syncScheduleConfigFromVariables = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  const variables = Array.isArray(payload.variables) ? payload.variables : [];
+  const hasCronExpressionVar = flowHasVariable(variables, 'hr_cron_expression');
+  const hasCronTimezoneVar = flowHasVariable(variables, 'hr_cron_timezone');
+
+  if (!hasCronExpressionVar && !hasCronTimezoneVar) {
+    return payload;
+  }
+
+  const cronExpression = hasCronExpressionVar
+    ? getFlowVariableEffectiveValue(variables, 'hr_cron_expression')
+    : null;
+  const cronTimezone = hasCronTimezoneVar
+    ? getFlowVariableEffectiveValue(variables, 'hr_cron_timezone')
+    : null;
+
+  const next = { ...payload };
+
+  if (Array.isArray(next.triggers)) {
+    next.triggers = next.triggers.map((trigger) => {
+      if (!trigger || trigger.type !== 'schedule') {
+        return trigger;
+      }
+      const config = { ...(trigger.config || {}) };
+      if (cronExpression) {
+        config.cron_expression = cronExpression;
+      }
+      if (cronTimezone) {
+        config.timezone = cronTimezone;
+      }
+      return { ...trigger, config };
+    });
+  }
+
+  if (Array.isArray(next.nodes)) {
+    next.nodes = next.nodes.map((node) => {
+      if (!node || node.type !== 'cron') {
+        return node;
+      }
+      const config = { ...(node.config || {}) };
+      if (cronExpression) {
+        config.cron_expression = cronExpression;
+      }
+      if (cronTimezone) {
+        config.timezone = cronTimezone;
+      }
+      return { ...node, config };
+    });
+  }
+
+  return next;
+};
+
 /**
  * Build a backend-compatible flow payload from React Flow state.
  * @param {Object} params
@@ -741,7 +815,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
   delete payload.executionGraph;
   delete payload.executionResults;
 
-  return payload;
+  return syncScheduleConfigFromVariables(payload);
 }
 
 /**

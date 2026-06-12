@@ -17,7 +17,7 @@ const normalizeType = (type) => {
     .trim()
     .toLowerCase();
   if (normalized === 'bool') return 'boolean';
-  if (['string', 'number', 'boolean', 'object', 'array'].includes(normalized)) {
+  if (['string', 'number', 'boolean', 'object', 'array', 'cron'].includes(normalized)) {
     return normalized;
   }
   return 'string';
@@ -295,6 +295,8 @@ export function FlowVariablesPanel({
                     id={inputId}
                     value={draftValue}
                     disabled={!mutable}
+                    className={type === 'cron' ? 'font-mono text-xs' : undefined}
+                    placeholder={type === 'cron' ? '0 10 * * 1-5' : undefined}
                     onChange={(event) => {
                       const nextValue = event.target.value;
                       setDraftValues((current) => ({ ...current, [variable.name]: nextValue }));
