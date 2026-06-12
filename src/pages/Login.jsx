@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
+import { setUserBackendUrl, BACKEND_URL_STORAGE_KEY } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
@@ -15,6 +16,8 @@ import {
 } from '@/utils/oauth';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
+
+const isElectron = /electron/i.test(navigator?.userAgent ?? '');
 
 const createOAuthStateNonce = () =>
   window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -92,7 +95,13 @@ export default function Login() {
   // -----------------------------
   // Normal username/password form
   // -----------------------------
-  const initialValues = { username: '', password: '' };
+  const initialValues = isElectron
+    ? {
+        serverUrl: localStorage.getItem(BACKEND_URL_STORAGE_KEY) ?? '',
+        username: '',
+        password: '',
+      }
+    : { username: '', password: '' };
   const [values, setValues] = useState(initialValues);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
@@ -100,6 +109,17 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validationRules = {
+    serverUrl: [
+      (value) => (!value?.trim() ? 'Server URL is required' : ''),
+      (value) => {
+        try {
+          new URL(value?.trim() ?? '');
+          return '';
+        } catch {
+          return 'Enter a valid URL (e.g. https://api.example.com)';
+        }
+      },
+    ],
     username: [
       (value) => (!value?.trim() ? 'Username is required' : ''),
       (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
@@ -122,6 +142,7 @@ export default function Login() {
   };
 
   const runValidation = (fieldName, value) => {
+    if (fieldName === 'serverUrl' && !isElectron) return '';
     const rules = validationRules[fieldName] ?? [];
 
     for (const validate of rules) {
@@ -159,6 +180,9 @@ export default function Login() {
 
     setIsSubmitting(true);
     try {
+      if (isElectron) {
+        setUserBackendUrl(values.serverUrl);
+      }
       const result = await dispatch(
         login({ username: values.username.trim(), password: values.password })
       );
@@ -298,6 +322,7 @@ export default function Login() {
       onChange={handleOnChange}
       onBlur={handleOnBlur}
       onSSOLogin={handleSSOLogin}
+      showUrlField={isElectron}
     />
   );
 }
