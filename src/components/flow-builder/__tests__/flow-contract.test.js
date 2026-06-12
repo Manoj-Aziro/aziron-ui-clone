@@ -512,10 +512,10 @@ describe('flow contract adapters', () => {
       expect.objectContaining({
         name: 'mail_subject',
         description: 'Subject template',
-        default_value: 'Old subject',
-        value: 'New subject',
+        default_value: 'New subject',
       }),
     ]);
+    expect(payload.variables[0].value).toBeUndefined();
   });
 
   it('syncs hr_cron_expression and hr_cron_timezone into schedule triggers and cron nodes on save', () => {

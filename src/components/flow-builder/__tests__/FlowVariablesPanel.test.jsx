@@ -117,6 +117,49 @@ describe('FlowVariablesPanel', () => {
     expect(within(lockedRow).getByDisplayValue('readonly')).toBeDisabled();
   });
 
+  it('accepts JSON arrays and comma-separated values for array variables', () => {
+    const onVariablesChange = vi.fn();
+
+    render(
+      <FlowVariablesPanel
+        variables={[
+          {
+            name: 'skip_mail_ids',
+            type: 'array',
+            mutable: true,
+            description: 'Emails to exclude (array or comma-separated string).',
+            default_value: [],
+          },
+        ]}
+        onVariablesChange={onVariablesChange}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('skip_mail_ids'), {
+      target: { value: '["skkanagasababathy@aziro.com"]' },
+    });
+    expect(onVariablesChange).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'skip_mail_ids',
+          value: ['skkanagasababathy@aziro.com'],
+        }),
+      ])
+    );
+
+    fireEvent.change(screen.getByLabelText('skip_mail_ids'), {
+      target: { value: 'a@example.com, b@example.com' },
+    });
+    expect(onVariablesChange).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'skip_mail_ids',
+          value: ['a@example.com', 'b@example.com'],
+        }),
+      ])
+    );
+  });
+
   it('submits current variables through the save callback and collapses as an accordion', async () => {
     const user = userEvent.setup();
     const onSubmitVariables = vi.fn().mockResolvedValue(true);

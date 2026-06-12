@@ -37,6 +37,26 @@ const stringifyJsonValue = (value, type) => {
   }
 };
 
+const parseArrayDraftValue = (rawValue) => {
+  const trimmed = String(rawValue ?? '').trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed);
+    if (!Array.isArray(parsed)) {
+      throw new Error('Expected JSON array.');
+    }
+    return parsed;
+  }
+
+  return trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+};
+
 const getVariableValue = (variable) =>
   variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
 
@@ -122,10 +142,9 @@ export function FlowVariablesPanel({
     setDraftValues((current) => ({ ...current, [variable.name]: rawValue }));
 
     try {
-      const parsed = JSON.parse(rawValue);
-      if (type === 'array' && !Array.isArray(parsed)) {
-        throw new Error('Expected JSON array.');
-      }
+      const parsed =
+        type === 'array' ? parseArrayDraftValue(rawValue) : JSON.parse(rawValue);
+
       if (
         type === 'object' &&
         (Array.isArray(parsed) || parsed === null || typeof parsed !== 'object')
@@ -146,8 +165,13 @@ export function FlowVariablesPanel({
 
   const handleJsonBlur = (variable) => {
     if (errors[variable.name]) return;
+
+    const type = normalizeType(variable?.type);
     try {
-      const parsed = JSON.parse(draftValues[variable.name]);
+      const parsed =
+        type === 'array'
+          ? parseArrayDraftValue(draftValues[variable.name])
+          : JSON.parse(draftValues[variable.name]);
       setDraftValues((current) => ({
         ...current,
         [variable.name]: JSON.stringify(parsed, null, 2),

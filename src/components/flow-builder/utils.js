@@ -428,23 +428,105 @@ const normalizeVariableType = (value) => {
   }
 };
 
+export const normalizeFlowVariableTypeLabel = (type) => {
+  const normalized = String(type || '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'bool') return 'boolean';
+  if (['string', 'number', 'boolean', 'object', 'array', 'cron'].includes(normalized)) {
+    return normalized;
+  }
+  return '';
+};
+
+const variableDescriptionImpliesArray = (description) => {
+  const text = String(description || '').toLowerCase();
+  return (
+    text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text)
+  );
+};
+
+export const reconcileFlowVariableType = (variable) => {
+  const value = variable?.value ?? variable?.default_value ?? variable?.defaultValue;
+  const declaredType = normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
+
+  if (declaredType === 'object') {
+    if (Array.isArray(value)) {
+      return 'array';
+    }
+    if (variableDescriptionImpliesArray(variable?.description)) {
+      return 'array';
+    }
+  }
+
+  return declaredType || 'string';
+};
+
+export const normalizeFlowVariableEntry = (variable) => {
+  if (!variable || typeof variable !== 'object') {
+    return variable;
+  }
+
+  return {
+    ...variable,
+    type: reconcileFlowVariableType(variable),
+  };
+};
+
 export const normalizeFlowVariables = (variables) => {
   if (Array.isArray(variables)) {
-    return variables;
+    return variables.map(normalizeFlowVariableEntry);
   }
 
   if (!variables || typeof variables !== 'object') {
     return [];
   }
 
-  return Object.entries(variables).map(([name, value]) => ({
-    name,
-    type: normalizeVariableType(value),
-    mutable: true,
-    description: '',
-    default_value: value,
-  }));
+  return Object.entries(variables).map(([name, value]) =>
+    normalizeFlowVariableEntry({
+      name,
+      type: normalizeVariableType(value),
+      mutable: true,
+      description: '',
+      default_value: value,
+    })
+  );
 };
+
+export const getFlowVariableEffectiveValueFromEntry = (variable) => {
+  if (!variable || typeof variable !== 'object') {
+    return undefined;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'value') && variable.value !== undefined) {
+    return variable.value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'default_value')) {
+    return variable.default_value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'defaultValue')) {
+    return variable.defaultValue;
+  }
+
+  return undefined;
+};
+
+export const serializeFlowVariablesForBackend = (variables) =>
+  normalizeFlowVariables(variables).map((variable) => {
+    const effectiveValue = getFlowVariableEffectiveValueFromEntry(variable);
+    const next = { ...variable };
+
+    delete next.defaultValue;
+    delete next.value;
+
+    if (effectiveValue !== undefined) {
+      next.default_value = effectiveValue;
+    }
+
+    return next;
+  });
 
 /**
  * Accept both top-level flow payloads and wrapped `{ data: flow }` payloads.
@@ -559,9 +641,15 @@ export function unwrapFlowResponse(payload) {
 const getFlowVariableEffectiveValue = (variables, name) => {
   const variable = variables.find((item) => item?.name === name);
   if (!variable) return null;
-  const raw = variable.value ?? variable.default_value ?? variable.defaultValue ?? '';
-  const trimmed = String(raw).trim();
-  return trimmed || null;
+
+  const raw = getFlowVariableEffectiveValueFromEntry(variable);
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed || null;
+  }
+
+  return raw;
 };
 
 const flowHasVariable = (variables, name) => variables.some((item) => item?.name === name);
@@ -806,7 +894,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
         : sourceFlowClone?.variables,
   };
 
-  payload.variables = normalizeFlowVariables(payload.variables);
+  payload.variables = serializeFlowVariablesForBackend(payload.variables);
 
   delete payload.startNode;
   delete payload.edges;

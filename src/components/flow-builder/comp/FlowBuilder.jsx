@@ -41,7 +41,12 @@ import {
   setBuilderSidebarTab,
 } from '@/redux/slices/flowBuilderSlice';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
+import {
+  buildNode,
+  buildNodeDataFromSelection,
+  defaultEdgeOptions,
+  serializeFlowVariablesForBackend,
+} from '../utils';
 import { FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
 import {
   useDecoratedGraph,
@@ -372,13 +377,16 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
 
   const handleSubmitFlowVariables = useCallback(
     async (nextVariables) => {
+      const serializedVariables = serializeFlowVariablesForBackend(
+        Array.isArray(nextVariables) ? nextVariables : []
+      );
       const nextMetadata = {
         ...flowMetadata,
-        variables: Array.isArray(nextVariables) ? nextVariables : [],
+        variables: serializedVariables,
       };
 
       setFlowMetadata(nextMetadata);
-      return submitFlow(true, nextMetadata);
+      return submitFlow(false, nextMetadata);
     },
     [flowMetadata, setFlowMetadata, submitFlow]
   );
