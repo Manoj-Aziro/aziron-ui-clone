@@ -22,6 +22,13 @@ export const resolveFlowCompletionContent = ({
     };
   }
 
+  if (status === 'error') {
+    return {
+      content: FLOW_COMPLETION_MESSAGES.withErrors,
+      flowStatus: 'error',
+    };
+  }
+
   if (status === 'cancelled') {
     return {
       content: FLOW_COMPLETION_MESSAGES.cancelled,

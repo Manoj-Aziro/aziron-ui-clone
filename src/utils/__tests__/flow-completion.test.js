@@ -30,6 +30,16 @@ describe('flow-completion', () => {
     });
   });
 
+  it('preserves error flow status instead of normalizing it to completed', () => {
+    expect(buildFlowCompletionResponse({ flowStatus: 'error' })).toMatchObject({
+      content: 'Flow execution completed with errors',
+      model: 'flow',
+      metadata: {
+        flowStatus: 'error',
+      },
+    });
+  });
+
   it('parses failed flow status messages from metadata', () => {
     expect(
       parseFlowStatusMessage(

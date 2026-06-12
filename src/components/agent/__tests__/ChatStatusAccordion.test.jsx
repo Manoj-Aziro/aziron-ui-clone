@@ -386,7 +386,7 @@ describe('ChatStatusAccordion', () => {
     advanceTimersForItems(1);
 
     expect(screen.getByText('Failed: Upload Files (Code Block)')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-status-flow-step-content-0')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-status-flow-step-content-0')).not.toBeInTheDocument();
     expect(screen.getByTestId('flow-execution-payload-sections')).toBeInTheDocument();
     expect(screen.getByText('node config code')).toBeInTheDocument();
     expect(screen.getByText('Node Input')).toBeInTheDocument();

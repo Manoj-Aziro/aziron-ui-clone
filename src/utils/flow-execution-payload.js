@@ -1,3 +1,27 @@
+const SENSITIVE_KEY_PATTERN =
+  /(password|token|secret|api[_-]?key|auth|credential|ssh_config|private[_-]?key)/i;
+
+const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
+
+export const redactExecutionPayload = (payload, key = '') => {
+  if (SENSITIVE_KEY_PATTERN.test(key)) {
+    return '[redacted]';
+  }
+
+  if (Array.isArray(payload)) {
+    return payload.map((item) => redactExecutionPayload(item));
+  }
+
+  if (isObject(payload)) {
+    return Object.entries(payload).reduce((acc, [childKey, childValue]) => {
+      acc[childKey] = redactExecutionPayload(childValue, childKey);
+      return acc;
+    }, {});
+  }
+
+  return payload;
+};
+
 const tryFormatJsonString = (value) => {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -8,7 +32,7 @@ const tryFormatJsonString = (value) => {
   if (!isJsonLike) return null;
   try {
     const parsed = JSON.parse(trimmed);
-    return JSON.stringify(parsed, null, 2);
+    return JSON.stringify(redactExecutionPayload(parsed), null, 2);
   } catch {
     return null;
   }
@@ -28,7 +52,7 @@ export const formatExecutionPayload = (payload) => {
   }
 
   try {
-    return JSON.stringify(payload, null, 2);
+    return JSON.stringify(redactExecutionPayload(payload), null, 2);
   } catch {
     return String(payload);
   }
