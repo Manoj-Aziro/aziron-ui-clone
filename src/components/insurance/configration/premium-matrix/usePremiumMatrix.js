@@ -545,15 +545,12 @@ export function usePremiumMatrix() {
         delete migrated['__new__'];
         return { ...prev, premiums: migrated };
       });
-
-      showToast?.('Sum insured column added');
     },
-    onError: (err, variables) => {
+    onError: (_err, variables) => {
       if (variables.handleSaveFlow) {
-        setMatrixError(err?.message || 'Failed to add sum insured column');
+        setMatrixError('Failed to add sum insured column');
         return;
       }
-      showToast?.(err?.message || 'Failed to add sum insured column');
     },
   });
 
