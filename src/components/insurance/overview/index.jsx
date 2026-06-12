@@ -22,7 +22,7 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
   const [statusFilter, setStatusFilter] = useState(null);
 
   // Shared batch configs (cached by React Query)
-  const { data: batchConfigs } = useQuery({
+  const { data: batchConfigs, isLoading: isBatchConfigsLoading } = useQuery({
     queryKey: ['batch-configs'],
     queryFn: fetchBatchConfigs,
     enabled: filterMode === 'batch',
@@ -65,7 +65,10 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
   });
 
   // ── Unified loading / error states ──
-  const isLoading = filterMode === 'batch' ? isBatchSummaryLoading : isMockEmployeesLoading;
+  const isLoading =
+    filterMode === 'batch'
+      ? isBatchConfigsLoading || isBatchSummaryLoading
+      : isMockEmployeesLoading;
   const isError = filterMode === 'batch' ? isBatchSummaryError : isMockEmployeesError;
   const error = filterMode === 'batch' ? batchSummaryError : mockEmployeesError;
   const refetch = filterMode === 'batch' ? refetchBatchSummary : refetchMockEmployees;
