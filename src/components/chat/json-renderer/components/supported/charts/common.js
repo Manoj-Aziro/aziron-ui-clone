@@ -1,4 +1,4 @@
-import { arr, propsOf, str } from '../helpers';
+import { arr, isRecord, propsOf, str } from '../helpers';
 
 export const CHART_COLORS = [
   '#3b82f6',
@@ -26,7 +26,7 @@ export const getCartesianConfig = (element) => {
   const props = propsOf(element);
 
   const dataRows = arr(props.data);
-  if (dataRows.length > 0 && typeof dataRows[0] === 'object' && dataRows[0] !== null) {
+  if (dataRows.length > 0 && isRecord(dataRows[0])) {
     const xKey = str(props.xKey || 'label');
     const firstRow = dataRows[0];
     const allKeys = Object.keys(firstRow);
@@ -85,11 +85,14 @@ export const getPieConfig = (element) => {
   const props = propsOf(element);
   const dataRows = arr(props.data);
 
-  if (dataRows.length > 0 && typeof dataRows[0] === 'object' && dataRows[0] !== null) {
-    return dataRows.map((row, index) => ({
-      name: str(row.name || row.label || row.category || `Slice ${index + 1}`),
-      value: toNumber(row.value, 0),
-    }));
+  if (dataRows.length > 0 && isRecord(dataRows[0])) {
+    return dataRows.map((row, index) => {
+      const r = isRecord(row) ? row : {};
+      return {
+        name: str(r.name || r.label || r.category || `Slice ${index + 1}`),
+        value: toNumber(r.value, 0),
+      };
+    });
   }
 
   const labels = arr(props.labels);
@@ -130,11 +133,14 @@ export const getScatterConfig = (element) => {
   const dataRows = arr(props.data);
   const points = pointRows.length > 0 ? pointRows : dataRows;
 
-  if (points.length > 0 && typeof points[0] === 'object' && points[0] !== null) {
-    return points.map((point, index) => ({
-      x: toNumber(point.x ?? point.xValue ?? index),
-      y: toNumber(point.y ?? point.value ?? 0),
-    }));
+  if (points.length > 0 && isRecord(points[0])) {
+    return points.map((point, index) => {
+      const p = isRecord(point) ? point : {};
+      return {
+        x: toNumber(p.x ?? p.xValue ?? index),
+        y: toNumber(p.y ?? p.value ?? 0),
+      };
+    });
   }
 
   const cartesian = getCartesianConfig(element);

@@ -1,6 +1,11 @@
+import { useState } from 'react';
 import { extractJsonRendererStyle } from '../../utils/getProps';
 import { propsOf, str } from './helpers';
 import { ChatImage } from '../../../generated-image/ChatImage';
+import { HtmlPreview } from './HtmlPreview';
+
+// Languages we can render a live, sandboxed preview for (alongside the source).
+const PREVIEWABLE_LANGUAGES = new Set(['html', 'htm', 'xhtml', 'svg']);
 
 export function TextRenderer({ element }) {
   const props = propsOf(element);
@@ -50,13 +55,85 @@ export function MarkdownRenderer({ element }) {
 export function CodeBlockRenderer({ element }) {
   const props = propsOf(element);
   const style = extractJsonRendererStyle(element);
-  return (
+  const language = str(props.language || props.lang);
+  const rawCode =
+    props.code != null || props.value != null
+      ? str(props.code ?? props.value)
+      : JSON.stringify(props, null, 2);
+
+  const canPreview = PREVIEWABLE_LANGUAGES.has(language.toLowerCase()) && rawCode.trim().length > 0;
+  // Default to the rendered preview for previewable languages; otherwise show source.
+  const [showPreview, setShowPreview] = useState(canPreview);
+
+  const codeView = (
     <pre
       className="overflow-x-auto rounded-md bg-muted/30 p-2 text-xs text-foreground"
-      style={style}
+      style={canPreview ? undefined : style}
     >
-      {JSON.stringify(props.code || props.value || props, null, 2)}
+      {!canPreview && language ? (
+        <div className="mb-1 text-[11px] text-muted-foreground">{language}</div>
+      ) : null}
+      <code>{rawCode}</code>
     </pre>
+  );
+
+  if (!canPreview) {
+    return codeView;
+  }
+
+  return (
+    <div className="overflow-hidden rounded-md border border-border" style={style}>
+      <div className="flex items-center gap-1 border-b border-border bg-muted/30 px-2 py-1">
+        <span className="mr-auto text-[11px] uppercase tracking-wide text-muted-foreground">
+          {language}
+        </span>
+        <button
+          type="button"
+          onClick={() => setShowPreview(true)}
+          className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+            showPreview
+              ? 'bg-background font-medium text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          Preview
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowPreview(false)}
+          className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+            showPreview
+              ? 'text-muted-foreground hover:text-foreground'
+              : 'bg-background font-medium text-foreground'
+          }`}
+        >
+          Code
+        </button>
+      </div>
+      {showPreview ? (
+        <HtmlPreview
+          html={rawCode}
+          title={`${language} preview`}
+          className="block h-80 w-full border-0 bg-white"
+        />
+      ) : (
+        <pre className="overflow-x-auto bg-muted/30 p-2 text-xs text-foreground">
+          <code>{rawCode}</code>
+        </pre>
+      )}
+    </div>
+  );
+}
+
+export function HtmlRenderer({ element }) {
+  const props = propsOf(element);
+  const style = extractJsonRendererStyle(element);
+  const html = str(props.html ?? props.code ?? props.value ?? props.content);
+  if (!html.trim()) return null;
+  return (
+    <div className="overflow-hidden rounded-md border border-border" style={style}>
+      <HtmlPreview html={html} className="block h-80 w-full border-0 bg-white" />
+    </div>
   );
 }
 

@@ -44,17 +44,17 @@ export function SelectRenderer({ element }) {
   return (
     <select
       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-      value={props.value || ''}
+      value={str(props.value)}
       required={!!props.required}
     >
       {props.placeholder && (
         <option value="" disabled hidden>
-          {props.placeholder}
+          {str(props.placeholder)}
         </option>
       )}
-      {(props.options || []).map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
+      {arr(props.options).map((opt, index) => (
+        <option key={opt?.value ?? `opt-${index}`} value={opt?.value}>
+          {str(opt?.label)}
         </option>
       ))}
     </select>
@@ -67,11 +67,11 @@ export function MultiSelectRenderer({ element }) {
     <select
       multiple
       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-      value={props.value || []}
+      value={arr(props.value).map(str)}
     >
-      {(props.options || []).map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
+      {arr(props.options).map((opt, index) => (
+        <option key={opt?.value ?? `opt-${index}`} value={opt?.value}>
+          {str(opt?.label)}
         </option>
       ))}
     </select>
@@ -92,19 +92,17 @@ export function RadioRenderer({ element }) {
   const props = propsOf(element);
   return (
     <div className="flex flex-col gap-1">
-      {Array.isArray(props.options)
-        ? props.options.map((opt) => (
-            <label key={opt.value} className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name={props.name}
-                value={opt.value}
-                checked={props.value === opt.value || props.defaultValue === opt.value}
-              />
-              {opt.label}
-            </label>
-          ))
-        : null}
+      {arr(props.options).map((opt, index) => (
+        <label key={opt?.value ?? `opt-${index}`} className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name={props.name}
+            value={opt?.value}
+            checked={props.value === opt?.value || props.defaultValue === opt?.value}
+          />
+          {str(opt?.label)}
+        </label>
+      ))}
     </div>
   );
 }
@@ -126,7 +124,7 @@ export function DatePickerRenderer({ element }) {
   return (
     <input
       type="date"
-      value={props.value}
+      value={str(props.value)}
       placeholder={str(props.placeholder)}
       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
       required={!!props.required}
@@ -139,7 +137,7 @@ export function TimePickerRenderer({ element }) {
   return (
     <input
       type="time"
-      value={props.value}
+      value={str(props.value)}
       placeholder={str(props.placeholder)}
       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
       required={!!props.required}
