@@ -43,6 +43,8 @@ import {
   STREAMDOWN_REHYPE_PLUGINS,
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import { FlowExecutionPayloadSections } from '@/components/flow/FlowExecutionPayloadSections';
+import { resolveExecutionPayloadSections } from '@/utils/flow-execution-payload';
 import gearGif from '@/assets/gif/gear.gif';
 import botGif from '@/assets/gif/bot.gif';
 import clockTimeGif from '@/assets/gif/clock-time.gif';
@@ -196,8 +198,19 @@ const FLOW_STEP_CONFIGS = {
   },
 };
 
+const isFlowStepFailed = (step) => {
+  const status = String(step?.status || '').toLowerCase();
+  const eventType = String(step?.eventType || '').toLowerCase();
+  return (
+    status === 'failed' ||
+    status === 'error' ||
+    eventType === 'node_failed' ||
+    eventType === 'node_error'
+  );
+};
+
 const getFlowStepConfig = (step) => {
-  if (step?.status === 'completed') {
+  if (String(step?.status || '').toLowerCase() === 'completed') {
     return {
       ...FLOW_STEP_FALLBACK,
       icon: CheckCircle2,
@@ -209,7 +222,7 @@ const getFlowStepConfig = (step) => {
     };
   }
 
-  if (step?.status === 'failed') {
+  if (isFlowStepFailed(step)) {
     return {
       ...FLOW_STEP_FALLBACK,
       icon: XCircle,
@@ -292,6 +305,21 @@ const matchesAwaitingApproval = (step, awaitingApproval) => {
 
   return true;
 };
+
+const getFailedStepIds = (steps) =>
+  steps.reduce((ids, step, index) => {
+    if (isFlowStepFailed(step)) {
+      ids.push(step.id ?? index);
+    }
+    return ids;
+  }, []);
+
+const stepHasExecutionPayload = (step) =>
+  resolveExecutionPayloadSections({
+    nodeInput: step?.nodeInput,
+    nodeOutput: step?.nodeOutput,
+    isFailed: isFlowStepFailed(step),
+  }).hasExecutionPayload;
 
 const getFlowConnectorColor = (statusKey, isActiveStep) => {
   if (statusKey === 'failed' || statusKey === 'error') {
@@ -944,10 +972,19 @@ function FlowProgressBlock({
     return ids;
   }, []);
   const activeApprovalControlId = activeApprovalIds[activeApprovalIds.length - 1] ?? null;
+  const hasFailedStep = steps.some(isFlowStepFailed);
+  const baseFlowStatus = String(flowStatus || '')
+    .trim()
+    .toLowerCase();
+  const effectiveFlowStatus =
+    baseFlowStatus === 'failed' || hasFailedStep
+      ? 'failed'
+      : baseFlowStatus || (isStreaming ? 'running' : '');
+  const isFlowFailed = effectiveFlowStatus === 'failed';
   const expanded =
     userExpanded !== null
       ? userExpanded
-      : isStreaming || hasNotificationSteps || activeApprovalIds.length > 0
+      : isStreaming || hasNotificationSteps || activeApprovalIds.length > 0 || isFlowFailed
         ? true
         : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
@@ -969,12 +1006,9 @@ function FlowProgressBlock({
     progress && Number.isFinite(Number(progress.percentage))
       ? `${Math.round(Number(progress.percentage))}%`
       : `${completedCount}/${steps.length}`;
-  const normalizedFlowStatus = String(flowStatus || '').trim() || (isStreaming ? 'running' : '');
-  const statusLabel = normalizedFlowStatus ? normalizedFlowStatus.replace(/_/g, ' ') : 'active';
-  const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(
-    normalizedFlowStatus.toLowerCase()
-  );
-  const showHeaderStatus = statusLabel && statusLabel.toLowerCase() !== 'running';
+  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replace(/_/g, ' ') : 'active';
+  const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(effectiveFlowStatus);
+  const showHeaderStatus = Boolean(effectiveFlowStatus) && effectiveFlowStatus !== 'running';
 
   const openIds = (() => {
     if (openState.hasUserInteracted) return openState.userOpenIds;
@@ -984,6 +1018,10 @@ function FlowProgressBlock({
     }, []);
     if (notificationIds.length > 0) return new Set(notificationIds);
     if (activeApprovalIds.length > 0) return new Set(activeApprovalIds);
+
+    const failedStepIds = getFailedStepIds(steps);
+    if (failedStepIds.length > 0) return new Set(failedStepIds);
+
     if (isFlowComplete) return new Set();
     if (isStreaming && steps.length > 0) {
       const lastStep = steps[steps.length - 1];
@@ -1029,7 +1067,13 @@ function FlowProgressBlock({
           {progressLabel}
         </span>
         {showHeaderStatus && (
-          <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+          <span
+            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize ${
+              isFlowFailed
+                ? 'bg-destructive/10 text-destructive'
+                : 'bg-muted text-muted-foreground'
+            }`}
+          >
             {statusLabel}
           </span>
         )}
@@ -1052,8 +1096,10 @@ function FlowProgressBlock({
             );
             const statusText = normalizeLabel(step.status);
             const statusKey = statusText.toLowerCase();
+            const isFailedStep = isFlowStepFailed(step);
             const showStatusChip =
-              statusText && !['info', 'completed', 'running'].includes(statusKey);
+              isFailedStep ||
+              (statusText && !['info', 'completed', 'running'].includes(statusKey));
             const isActiveStep =
               isRunning ||
               (!isFlowComplete &&
@@ -1066,8 +1112,11 @@ function FlowProgressBlock({
                   'active',
                 ].includes(statusKey));
             const latestConnectorColor = getFlowConnectorColor(statusKey, isActiveStep);
-            const lineCount = stepContent ? stepContent.split('\n').length : 0;
+            const showStepContent = Boolean(stepContent) && !isFailedStep;
+            const lineCount = showStepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
+            const hasExecutionPayload = stepHasExecutionPayload(step);
+            const hasExpandableContent = showStepContent || hasExecutionPayload;
             const showApprovalControls =
               (step.id || i) === activeApprovalControlId &&
               isFlowApprovalRequestStep(step) &&
@@ -1095,24 +1144,25 @@ function FlowProgressBlock({
                   {showStatusChip && (
                     <span
                       className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
-                        step.status === 'failed'
+                        isFailedStep
                           ? 'bg-destructive/10 text-destructive'
-                          : step.status === 'pending'
+                          : statusKey === 'pending'
                             ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
                             : 'bg-primary/10 text-primary'
                       }`}
                     >
-                      {statusText}
+                      {isFailedStep ? statusText || 'failed' : statusText}
                     </span>
                   )}
                 </div>
                 <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
-                  {stepContent && isCollapsible && (
+                  {hasExpandableContent && showStepContent && isCollapsible && (
                     <span className="text-[10px] font-medium">
                       {isOpen ? 'Show less' : `Show ${lineCount} lines`}
                     </span>
                   )}
-                  {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  {hasExpandableContent &&
+                    (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
                 </span>
               </button>
             );
@@ -1168,7 +1218,7 @@ function FlowProgressBlock({
                     </p>
                   )}
 
-                  {isOpen && stepContent && (
+                  {isOpen && showStepContent && (
                     <div
                       data-testid={`chat-status-flow-step-content-${i}`}
                       className={isNotificationStep ? 'mt-2' : undefined}
@@ -1181,6 +1231,16 @@ function FlowProgressBlock({
                         isStreaming={isActiveStep}
                       />
                     </div>
+                  )}
+
+                  {isOpen && hasExecutionPayload && (
+                    <FlowExecutionPayloadSections
+                      nodeInput={step.nodeInput}
+                      nodeOutput={step.nodeOutput}
+                      isFailed={isFailedStep}
+                      isStreaming={isActiveStep}
+                      className="mt-2 space-y-2"
+                    />
                   )}
 
                   {showApprovalControls && (

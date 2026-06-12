@@ -3,8 +3,11 @@ import PropTypes from 'prop-types';
 import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
-import flowCompleteGif from '@/assets/gif/complete.gif';
+import flowCompleteSvg from '@/assets/svg/complete.svg';
+import flowFailedSvg from '@/assets/svg/failed.svg';
+import flowWarningSvg from '@/assets/svg/warning.svg';
 import { cn } from '@/lib/utils';
+import { parseFlowStatusMessage } from '@/utils/flow-completion';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
@@ -52,39 +55,59 @@ const resolveContent = (message) => {
   return '';
 };
 
-const FLOW_COMPLETE_TEXT = 'Flow execution completed';
+const FLOW_STATUS_VISUALS = {
+  completed: {
+    icon: flowCompleteSvg,
+    testId: 'flow-status-svg-completed',
+    className: 'text-foreground/90',
+  },
+  failed: {
+    icon: flowFailedSvg,
+    testId: 'flow-status-svg-failed',
+    className: 'text-destructive',
+  },
+  cancelled: {
+    icon: flowFailedSvg,
+    testId: 'flow-status-svg-cancelled',
+    className: 'text-destructive',
+  },
+  error: {
+    icon: flowWarningSvg,
+    testId: 'flow-status-svg-error',
+    className: 'text-amber-700 dark:text-amber-300',
+  },
+};
 
-const stripFlowCompletePrefix = (value) =>
-  String(value || '')
-    .replace(/^✅\s*/u, '')
-    .trim();
+function FlowStatusMessage({ status, text }) {
+  const visual = FLOW_STATUS_VISUALS[status] || FLOW_STATUS_VISUALS.completed;
 
-const isFlowCompleteMessage = (message, content) =>
-  message?.model === 'flow' && stripFlowCompletePrefix(content) === FLOW_COMPLETE_TEXT;
-
-function FlowCompleteMessage() {
   return (
     <div
-      className="flex min-w-0 items-center gap-2 text-sm text-foreground/90"
+      className={cn('flex min-w-0 items-center gap-2 text-sm', visual.className)}
       role="status"
-      aria-label={FLOW_COMPLETE_TEXT}
+      aria-label={text}
     >
       <span
         className="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden"
         aria-hidden="true"
       >
         <img
-          src={flowCompleteGif}
+          src={visual.icon}
           alt=""
-          data-testid="flow-complete-gif"
+          data-testid={visual.testId}
           className="h-8 w-8 object-contain"
           draggable={false}
         />
       </span>
-      <span>{FLOW_COMPLETE_TEXT}</span>
+      <span>{text}</span>
     </div>
   );
 }
+
+FlowStatusMessage.propTypes = {
+  status: PropTypes.oneOf(['completed', 'failed', 'cancelled', 'error']).isRequired,
+  text: PropTypes.string.isRequired,
+};
 
 export const ChatMessageItem = memo(function ChatMessageItem({
   message,
@@ -112,10 +135,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
   const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
-  const isFlowComplete = isAgentMessage && isFlowCompleteMessage(message, content);
+  const flowStatusMessage = isAgentMessage ? parseFlowStatusMessage(message, content) : null;
+  const isFlowStatusMessage = Boolean(flowStatusMessage);
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
-  const shouldAnimate = isAgentMessage && isStreaming && !isFlowComplete;
+  const shouldAnimate = isAgentMessage && isStreaming && !isFlowStatusMessage;
   const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
     initialDelayMs: 140,
   });
@@ -230,8 +254,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
                 <span>{content}</span>
               </div>
-            ) : isFlowComplete ? (
-              <FlowCompleteMessage />
+            ) : flowStatusMessage ? (
+              <FlowStatusMessage status={flowStatusMessage.status} text={flowStatusMessage.text} />
             ) : documentData ? (
               <DocumentPreview
                 documentData={documentData}

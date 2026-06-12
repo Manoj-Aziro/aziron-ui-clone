@@ -31,6 +31,11 @@ import { generateId } from '@/components/flow-builder/utils';
 import mergeStreamText from '@/utils/mergeStreamText';
 import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
+import {
+  buildFlowCompletionResponse,
+  extractFlowEventState,
+  FLOW_COMPLETION_MESSAGES,
+} from '@/utils/flow-completion';
 
 const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
@@ -443,6 +448,8 @@ export const sendFlowMessage = createAsyncThunk(
         try {
           let awaitingApprovalState = null;
           let pendingInputNodeConfig = null;
+          let lastFlowStatus = null;
+          let lastFlowError = null;
           // Map nodeId -> node_input captured from node_started events
           const pendingNodeInputs = {};
           while (true) {
@@ -497,6 +504,13 @@ export const sendFlowMessage = createAsyncThunk(
                   }
 
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                  const flowEventState = extractFlowEventState(parsed, flowEventType);
+                  if (flowEventState.flowStatus) {
+                    lastFlowStatus = flowEventState.flowStatus;
+                  }
+                  if (flowEventState.errorMessage) {
+                    lastFlowError = flowEventState.errorMessage;
+                  }
                   const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
                   if (flowProgressEvent) {
                     dispatch(
@@ -563,11 +577,33 @@ export const sendFlowMessage = createAsyncThunk(
                     fullResponse = mergeStreamText(fullResponse, chunkContent);
                   }
 
+                  const isFlowFailed =
+                    flowEventType === 'flow_failed' ||
+                    flowEventType === 'flow_error' ||
+                    parsed.status?.flow_status === 'failed';
+                  if (isFlowFailed) {
+                    try {
+                      await reader.cancel();
+                    } catch {
+                      /* ignore */
+                    }
+                    return {
+                      agentId,
+                      response: buildFlowCompletionResponse({
+                        flowStatus: 'failed',
+                        errorMessage: lastFlowError,
+                        data: parsed,
+                      }),
+                      conversationId: newConversationId,
+                    };
+                  }
+
                   // ── Detect flow_completed immediately — return without waiting for [DONE]
                   const isFlowCompleted =
-                    parsed.event?.event_type === 'flow_completed' ||
-                    parsed.event?.type === 'flow_completed' ||
-                    parsed.status?.flow_status === 'completed';
+                    (parsed.event?.event_type === 'flow_completed' ||
+                      parsed.event?.type === 'flow_completed' ||
+                      parsed.status?.flow_status === 'completed') &&
+                    parsed.status?.flow_status !== 'failed';
                   if (isFlowCompleted) {
                     try {
                       await reader.cancel();
@@ -576,11 +612,10 @@ export const sendFlowMessage = createAsyncThunk(
                     }
                     return {
                       agentId,
-                      response: {
-                        content: '✅ Flow execution completed',
-                        model: 'flow',
+                      response: buildFlowCompletionResponse({
+                        flowStatus: 'completed',
                         data: parsed,
-                      },
+                      }),
                       conversationId: newConversationId,
                     };
                   }
@@ -801,11 +836,10 @@ export const sendFlowMessage = createAsyncThunk(
                   } else if (parsed.type === 'complete' || parsed.status === 'completed') {
                     return {
                       agentId,
-                      response: {
-                        content: '✅ Flow execution completed',
-                        model: 'flow',
+                      response: buildFlowCompletionResponse({
+                        flowStatus: lastFlowStatus || 'completed',
                         data: parsed,
-                      },
+                      }),
                       conversationId: newConversationId,
                     };
                   } else if (parsed.type === 'error') {
@@ -830,16 +864,24 @@ export const sendFlowMessage = createAsyncThunk(
             };
           }
           const finalContent = stripFinalResponseControlMarkers(fullResponse);
+          if (finalContent) {
+            return {
+              agentId,
+              response: {
+                content: finalContent,
+                model: 'flow',
+              },
+              conversationId: newConversationId,
+            };
+          }
+
           return {
             agentId,
-            response: {
-              content: finalContent
-                ? finalContent
-                : hasReceivedData
-                  ? '✅ Flow execution completed'
-                  : '⚠️ Flow execution completed without notifications',
-              model: 'flow',
-            },
+            response: buildFlowCompletionResponse({
+              flowStatus: lastFlowStatus,
+              hasReceivedData,
+              errorMessage: lastFlowError,
+            }),
             conversationId: newConversationId,
           };
         } catch (error) {
@@ -849,7 +891,11 @@ export const sendFlowMessage = createAsyncThunk(
           }
           return {
             agentId,
-            response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+            response: {
+              ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+              content: FLOW_COMPLETION_MESSAGES.withErrors,
+              metadata: { flowStatus: 'error' },
+            },
             conversationId: newConversationId,
           };
         }
