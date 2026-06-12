@@ -36,6 +36,23 @@ export function useChatState(agent) {
       clearUploadedFiles: (payload) => dispatch(slice.clearUploadedFiles(payload)),
       removeUploadedFile: (payload) => dispatch(slice.removeUploadedFile(payload)),
       setFileUploadError: (payload) => dispatch(slice.setFileUploadError(payload)),
+      // Context-file actions exist only on the agent slice; guard for flow agents.
+      setActiveContextSource: (payload) => {
+        const action = slice.setActiveContextSource?.(payload);
+        if (action) dispatch(action);
+      },
+      toggleContextFile: (payload) => {
+        const action = slice.toggleContextFile?.(payload);
+        if (action) dispatch(action);
+      },
+      removeContextFile: (payload) => {
+        const action = slice.removeContextFile?.(payload);
+        if (action) dispatch(action);
+      },
+      clearSelectedContextFiles: (payload) => {
+        const action = slice.clearSelectedContextFiles?.(payload);
+        if (action) dispatch(action);
+      },
       updateFileUploadProgress: (payload) => dispatch(slice.updateFileUploadProgress(payload)),
       setAgentConversationHistory: (payload) =>
         dispatch(slice.setAgentConversationHistory(payload)),
