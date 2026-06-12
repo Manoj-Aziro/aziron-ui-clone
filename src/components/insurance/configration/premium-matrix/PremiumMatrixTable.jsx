@@ -40,39 +40,39 @@ export default function PremiumMatrixTable({
           <col className="w-10" />
         </colgroup>
         <thead className="sticky top-0 z-[3]">
-          <tr className="border-b border-border/60 bg-muted/20">
+          <tr className="border-b border-border/60 bg-card">
             <th
               rowSpan={2}
               scope="col"
-              className="sticky left-0 z-[4] bg-muted/30 px-4 py-2 text-left text-[11px] font-semibold text-muted-foreground align-middle border-r border-border"
+              className="sticky left-0 z-[4] bg-card px-4 py-2 text-left text-[11px] font-semibold text-muted-foreground align-middle border-r border-border"
             >
               Age band
             </th>
             <th
               colSpan={coverageColumns.length}
               scope="colgroup"
-              className="sticky top-0 bg-muted/20 px-3 py-1.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+              className="sticky top-0 bg-card px-3 py-1.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
             >
               Annual premium (₹)
             </th>
             <th
               rowSpan={2}
               scope="col"
-              className="sticky top-0 w-10 border-l border-border/60 bg-muted/20"
+              className="sticky top-0 w-10 border-l border-border/60 bg-card"
               aria-hidden
             />
           </tr>
 
-          <tr className="border-b border-border bg-muted/30">
+          <tr className="border-b border-border bg-card">
             {coverageColumns.map((col, idx) => (
               <th
                 key={col.id}
                 scope="col"
                 className={cn(
-                  'sticky top-[1.625rem] bg-muted/30 px-2 py-2 text-center text-xs font-bold text-foreground tabular-nums',
+                  'sticky top-[1.625rem] bg-card px-2 py-2 text-center text-xs font-bold text-foreground tabular-nums',
                   'text-right px-4',
                   idx > 0 && 'border-l border-border/40',
-                  idx % 2 === 1 && 'bg-muted/50'
+                  idx % 2 === 1 && 'bg-card'
                 )}
               >
                 {`${col.lakh}L`}
@@ -94,7 +94,7 @@ export default function PremiumMatrixTable({
                   rowDimmed && 'opacity-60'
                 )}
               >
-                <td className="sticky left-0 z-[1] bg-card group-hover:bg-muted/15 px-3 py-2.5 border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]">
+                <td className="sticky left-0 z-[1] bg-card group-hover:bg-card px-3 py-2.5 border-r border-border shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                   <AgeBandCell
                     band={ageBandActive && bandDraft ? { ...band, ...bandDraft } : band}
                     editing={ageBandActive}
@@ -152,7 +152,7 @@ export default function PremiumMatrixTable({
 
           {addBandMode && (
             <tr className="border-b border-primary/20 bg-primary/5">
-              <td className="sticky left-0 z-[1] bg-primary/5 px-4 py-2.5 border-r border-border">
+              <td className="sticky left-0 z-[1] bg-card px-4 py-2.5 border-r border-border">
                 <div className="flex items-center gap-1.5">
                   <MatrixNumInput
                     value={newBand.ageFrom}
