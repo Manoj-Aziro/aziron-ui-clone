@@ -77,6 +77,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
+    icon: path.join(__dirname, "Aziron-logo.png"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

@@ -225,14 +225,14 @@
     "package.json"
   ],
   "win": {
+    "icon": "electron/Aziron-logo.png",
     "target": [
       {
         "target": "nsis",
         "arch": ["x64"]
       }
     ],
-    "executableName": "Aziron",
-    "signAndEditExecutable": false
+    "executableName": "Aziron"
   },
   "mac": {
   "target": [
