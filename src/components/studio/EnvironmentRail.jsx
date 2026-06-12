@@ -7,7 +7,9 @@ import {
   GitBranch,
   GitCommitHorizontal,
   GitPullRequest,
+  Github,
   Globe,
+  History,
   Laptop,
   Loader2,
   Server,
@@ -24,7 +26,7 @@ import { cn } from '@/lib/utils';
 import { LiveDot } from '@/components/pulse/atoms';
 import PulseChangesDiff from '@/components/pulse/PulseChangesDiff';
 import { pulseApi } from '@/services/pulseApiService';
-import { studioIdeUrl } from '@/services/canvasApiService';
+import { canvasApi, studioIdeUrl } from '@/services/canvasApiService';
 
 // Codex-style Environment rail for Canvas Studio: env selector (Remote pod live /
 // Local workspace "Soon"), the seeded branch, a compact changes list that opens the
@@ -103,16 +105,22 @@ function ActionButton({ icon: Icon, label, hint, onClick, disabled, disabledTip,
 
 export default function EnvironmentRail({
   sessionId,
+  projectId,
   branchName,
   appStatus,
   changesRefreshKey,
   onStop,
   stopping,
+  onRestore,
+  restoring,
 }) {
   const [files, setFiles] = useState([]);
   const [changesError, setChangesError] = useState(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  // GitHub store state: { bound, repo_full_name, branch, versions: [{name, tag, sha}] }.
+  const [gitStore, setGitStore] = useState(null);
+  const [confirmRestore, setConfirmRestore] = useState(null); // the version pending confirm
 
   // Reset the compact list when the session changes (render-phase adjustment).
   const [prevSessionId, setPrevSessionId] = useState(sessionId);
@@ -140,6 +148,27 @@ export default function EnvironmentRail({
       cancelled = true;
     };
   }, [sessionId, changesRefreshKey]);
+
+  // GitHub-store versions: refetched after every completed turn (the runner pushes a
+  // checkpoint tag per turn, so changesRefreshKey is the right invalidation signal).
+  useEffect(() => {
+    if (!projectId) return undefined;
+    let cancelled = false;
+    canvasApi
+      .getVersions(projectId)
+      .then((res) => {
+        if (!cancelled) setGitStore(res?.data || null);
+      })
+      .catch(() => {
+        // A transient fetch failure must not flip the panel to "Not linked" — keep the
+        // last known store state; the next turn's refetch self-heals.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, changesRefreshKey]);
+
+  const versions = gitStore?.bound ? gitStore.versions || [] : [];
 
   // v1: connector rows render only if the host page injected them; otherwise the
   // static note explains where they come from (/api/data/_manifest).
@@ -169,11 +198,25 @@ export default function EnvironmentRail({
             <>
               <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
                 <GitBranch className="h-3.5 w-3.5" />
-                <span className="font-mono text-[11px] text-foreground">
-                  {branchName || 'canvas-main'}
+                <span className="truncate font-mono text-[11px] text-foreground">
+                  {gitStore?.bound ? gitStore.branch : branchName || 'canvas-main'}
                 </span>
-                <span className="ml-auto text-[11px]">seeded from starter</span>
+                <span className="ml-auto shrink-0 text-[11px]">
+                  {gitStore?.bound ? 'auto-synced' : 'seeded from starter'}
+                </span>
               </div>
+              {gitStore?.bound ? (
+                <div
+                  className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground"
+                  data-testid="github-store-row"
+                >
+                  <Github className="h-3.5 w-3.5" />
+                  <span className="truncate font-mono text-[11px] text-foreground">
+                    {gitStore.repo_full_name}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[11px]">GitHub store</span>
+                </div>
+              ) : null}
             </>
           }
         >
@@ -270,6 +313,61 @@ export default function EnvironmentRail({
           </div>
         </Panel>
 
+        {/* Versions — GitHub-store checkpoint tags, newest first. */}
+        <Panel icon={History} title="Versions" count={gitStore?.bound ? versions.length : null}>
+          <div className="p-2" data-testid="versions-panel">
+            {!gitStore?.bound ? (
+              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                Not linked to the org canvas repo — checkpoints stay on the pod. Connect the canvas
+                repo under Pulse → Repositories to get restorable versions.
+              </p>
+            ) : gitStore?.error ? (
+              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                {gitStore.error}.
+              </p>
+            ) : versions.length === 0 ? (
+              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                No versions yet — every completed turn pushes a checkpoint tag to GitHub.
+              </p>
+            ) : (
+              versions.map((v, i) => (
+                <div
+                  key={v.tag}
+                  className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted"
+                  data-testid={`version-row-${v.name}`}
+                >
+                  <span className="shrink-0 rounded border border-primary/25 bg-primary/10 px-1.5 font-mono text-[10.5px] font-bold text-primary">
+                    {v.name}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                    {(v.sha || '').slice(0, 7)}
+                  </span>
+                  {i === 0 ? (
+                    <Badge variant="secondary" className="text-[10px]">
+                      latest
+                    </Badge>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          disabled={restoring}
+                          onClick={() => setConfirmRestore(v)}
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:opacity-50"
+                          aria-label={`Restore ${v.name}`}
+                        >
+                          <History className="h-3 w-3" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="left">Restore this version</TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+
         {/* Sources */}
         <Panel icon={Database} title="Sources" count={sources.length}>
           <div className="p-2">
@@ -310,10 +408,14 @@ export default function EnvironmentRail({
             />
             <ActionButton
               icon={GitCommitHorizontal}
-              label="Commit & push"
-              hint="attach repo"
+              label={gitStore?.bound ? 'Synced to GitHub' : 'Commit & push'}
+              hint={gitStore?.bound ? 'auto' : 'attach repo'}
               disabled
-              disabledTip="Attach a repository to enable push — workspace is starter-seeded (no remote)."
+              disabledTip={
+                gitStore?.bound
+                  ? `Checkpoints push automatically — every turn lands on ${gitStore.branch} with a version tag.`
+                  : 'Connect the org canvas repo to enable GitHub-backed checkpoints.'
+              }
             />
             <ActionButton
               icon={GitPullRequest}
@@ -359,6 +461,20 @@ export default function EnvironmentRail({
             </div>
           </SheetContent>
         </Sheet>
+
+        <ConfirmDialog
+          open={Boolean(confirmRestore)}
+          onClose={() => setConfirmRestore(null)}
+          onConfirm={async () => {
+            const v = confirmRestore;
+            setConfirmRestore(null);
+            await onRestore?.(v);
+          }}
+          title={`Restore ${confirmRestore?.name || 'version'}?`}
+          description="A new session starts from that checkpoint. Nothing is lost — every newer version stays restorable from its tag."
+          confirmText="Restore version"
+          loading={restoring}
+        />
 
         <ConfirmDialog
           open={confirmStop}

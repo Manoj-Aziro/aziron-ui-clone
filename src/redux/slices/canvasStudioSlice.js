@@ -12,15 +12,16 @@ import { STUDIO_LAYOUT } from '@/constants/canvas-constants';
 // about Go nil slices serializing as { data: null }).
 const unwrap = (res) => (res && typeof res === 'object' && 'data' in res ? res.data : res);
 
-// POST /canvas/projects/{id}/sessions { task, model } → the pulse session whose id is
-// the studio sessionId. Called with the FIRST prompt when the project has no
-// active_session_id; every later user turn rides the steer channel instead.
+// POST /canvas/projects/{id}/sessions { task, model, from_version } → the pulse session
+// whose id is the studio sessionId. Called with the FIRST prompt when the project has no
+// active_session_id; every later user turn rides the steer channel instead. fromVersion
+// (a checkpoint tag) restores the GitHub-backed workspace to that version first.
 export const startStudioSession = createAsyncThunk(
   'canvasStudio/startSession',
-  async ({ projectId, task }, { getState, rejectWithValue }) => {
+  async ({ projectId, task, fromVersion }, { getState, rejectWithValue }) => {
     try {
       const model = getState().canvas?.model;
-      return unwrap(await canvasApi.startStudioSession(projectId, { task, model }));
+      return unwrap(await canvasApi.startStudioSession(projectId, { task, model, fromVersion }));
     } catch (error) {
       return rejectWithValue(error.message);
     }

@@ -50,7 +50,15 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
       dependencies: ['setup'],
-      testIgnore: [/auth\.spec\.js/, /pulse-pipelines\.spec\.js/],
+      testIgnore: [/auth\.spec\.js/, /pulse-pipelines\.spec\.js/, /canvas-studio-.*\.spec\.js/],
+    },
+
+    // Canvas Studio specs: fully API-mocked (page.route) and auth-self-seeded, so they need
+    // neither the login setup nor a live backend.
+    {
+      name: 'canvas-studio',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /canvas-studio-.*\.spec\.js/,
     },
 
     // Unauthenticated tests (login page, redirect guards)

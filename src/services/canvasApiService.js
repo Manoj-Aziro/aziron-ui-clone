@@ -68,14 +68,23 @@ export const canvasApi = {
   getPublished: (slug) => publicRequest(`${projects}/by-slug/${encodeURIComponent(slug)}`),
 
   // ── Canvas Studio (agentic builder) ────────────────────────────────────────
-  // Starts a FusionX agent session in a warm pod seeded from the canvas starter
-  // (branch canvas-main). Returns { data: <pulse session> } — data.id is the studio
-  // sessionId. 503 when the runner pool is disabled.
-  startStudioSession: (projectId, { task, model } = {}) =>
+  // Starts a FusionX agent session in a warm pod. GitHub-backed projects clone their
+  // per-app branch (restoring prior turns); fromVersion restores to a checkpoint tag
+  // first. Returns { data: <pulse session> } — data.id is the studio sessionId. 503
+  // when the runner pool is disabled.
+  startStudioSession: (projectId, { task, model, fromVersion } = {}) =>
     request(`${projects}/${projectId}/sessions`, {
       method: 'POST',
-      body: JSON.stringify(model ? { task, model } : { task }),
+      body: JSON.stringify({
+        task,
+        ...(model ? { model } : {}),
+        ...(fromVersion ? { from_version: fromVersion } : {}),
+      }),
     }),
+  // GitHub-store versions: every completed turn pushes a checkpoint tag. Returns
+  // { data: { bound, repo_full_name, branch, versions: [{ name, tag, sha }] } } —
+  // bound:false when the project has no git binding (local-only workspace).
+  getVersions: (projectId) => request(`${projects}/${projectId}/versions`),
   // Live app readiness for the studio preview: { ready, state: ready|preparing|paused,
   // pod_name, port }. Polled every 4s until ready.
   getAppStatus: (sessionId) => request(`/api/v1/pulse/sessions/${sessionId}/app/status`),

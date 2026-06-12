@@ -198,6 +198,33 @@ export default function CanvasStudio() {
     loadSessionDetail();
   }, [dispatch, sessionId, appReady, loadSessionDetail]);
 
+  // Restore-from-version: starts a NEW session seeded from the checkpoint tag (the backend
+  // supersedes the current session, so the project never holds two runner slots).
+  const [restoring, setRestoring] = useState(false);
+  const handleRestore = useCallback(
+    async (version) => {
+      if (!projectReady || starting || restoring) return;
+      setRestoring(true);
+      try {
+        await dispatch(
+          startStudioSession({
+            projectId,
+            task: `Restore the workspace to ${version.name} and continue from there.`,
+            fromVersion: version.tag,
+          })
+        ).unwrap();
+        toast.success(
+          `Restoring ${version.name} — a new session is starting from that checkpoint.`
+        );
+      } catch (err) {
+        toast.error(typeof err === 'string' ? err : 'Failed to restore the version');
+      } finally {
+        setRestoring(false);
+      }
+    },
+    [dispatch, projectId, projectReady, starting, restoring]
+  );
+
   // Stop = a control steer (renders as an action, never as a chat message).
   const handleStop = async () => {
     if (!sessionId) return;
@@ -286,11 +313,14 @@ export default function CanvasStudio() {
 
         <EnvironmentRail
           sessionId={sessionId}
+          projectId={projectReady ? projectId : null}
           branchName={sessionDetail?.branch_name || 'canvas-main'}
           appStatus={appStatus}
           changesRefreshKey={changesRefreshKey}
           onStop={handleStop}
           stopping={stopping}
+          onRestore={handleRestore}
+          restoring={restoring}
         />
       </div>
     </div>
