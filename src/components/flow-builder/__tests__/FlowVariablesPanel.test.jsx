@@ -133,8 +133,12 @@ describe('FlowVariablesPanel', () => {
     expect(screen.queryByLabelText('title')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /flow variables/i }));
+    await user.clear(screen.getByLabelText('title'));
+    await user.type(screen.getByLabelText('title'), 'Updated');
     await user.click(screen.getByRole('button', { name: /submit values/i }));
 
-    expect(onSubmitVariables).toHaveBeenCalledWith(variables);
+    expect(onSubmitVariables).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ name: 'title', value: 'Updated' })])
+    );
   });
 });
