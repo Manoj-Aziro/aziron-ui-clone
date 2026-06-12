@@ -411,6 +411,7 @@ export function FamilySection({
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const editSectionRef = useRef(null);
+  const familyMenuRef = useRef(null);
 
   const getAgeFromDob = (dobValue) => {
     if (!dobValue) {
@@ -541,6 +542,21 @@ export function FamilySection({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [editingMemberId]);
+
+  useEffect(() => {
+    if (!showFamilyMenu) return;
+
+    const handleClickOutside = (event) => {
+      if (familyMenuRef.current && !familyMenuRef.current.contains(event.target)) {
+        setShowFamilyMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showFamilyMenu]);
 
   const handleSaveFamilyMember = async () => {
     setValidationAttempted(true);
@@ -862,7 +878,7 @@ export function FamilySection({
         </section>
       ) : null}
 
-      <div className="relative">
+      <div className="relative" ref={familyMenuRef}>
         <button
           type="button"
           aria-haspopup="menu"
