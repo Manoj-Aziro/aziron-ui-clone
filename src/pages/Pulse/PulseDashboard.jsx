@@ -404,6 +404,8 @@ export default function PulseDashboard() {
   const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
+  // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
+  const [activityFilter, setActivityFilter] = useState('all');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [filters, setFilters] = useState(() => emptyFilters());
   const [view, setView] = useState('board');
@@ -821,34 +823,85 @@ export default function PulseDashboard() {
               </Button>
             )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto divide-y">
-            {(() => {
-              // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden — a single
-              // fix flow otherwise floods the rail with ~8 session rows.
-              const rows = [
-                ...flowRuns.map((r) => ({ key: `flow-${r.id}`, at: r.created_at, run: r })),
-                ...sessions
-                  .filter((s) => !s.flow_run_id)
-                  .map((s) => ({ key: s.id, at: s.created_at, session: s })),
-              ]
-                .sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0))
-                .slice(0, 20);
-              if (rows.length === 0) {
-                return (
-                  <div className="p-6 text-sm text-muted-foreground">
-                    No sessions yet — start one from an inbox item.
-                  </div>
-                );
-              }
-              return rows.map((row) =>
-                row.run ? (
-                  <FlowRunRow key={row.key} run={row.run} />
-                ) : (
-                  <SessionRow key={row.key} session={row.session} />
-                )
-              );
-            })()}
-          </div>
+          {(() => {
+            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden — a single
+            // fix flow otherwise floods the rail with ~8 session rows.
+            const bucketOf = (status) => {
+              const s = String(status || '').toLowerCase();
+              if (['running', 'queued', 'pending', 'dispatched'].includes(s)) return 'running';
+              if (s === 'cancelled' || s === 'failed') return 'cancelled';
+              return 'completed';
+            };
+            const all = [
+              ...flowRuns.map((r) => ({
+                key: `flow-${r.id}`,
+                at: r.created_at,
+                bucket: bucketOf(r.status),
+                run: r,
+              })),
+              ...sessions
+                .filter((s) => !s.flow_run_id)
+                .map((s) => ({
+                  key: s.id,
+                  at: s.created_at,
+                  bucket: bucketOf(s.status),
+                  session: s,
+                })),
+            ].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+            const counts = all.reduce(
+              (acc, row) => ({ ...acc, [row.bucket]: (acc[row.bucket] || 0) + 1 }),
+              {}
+            );
+            const filterChips = [
+              { id: 'all', label: 'All', count: all.length },
+              { id: 'running', label: 'Running', count: counts.running || 0 },
+              { id: 'completed', label: 'Completed', count: counts.completed || 0 },
+              { id: 'cancelled', label: 'Cancelled', count: counts.cancelled || 0 },
+            ];
+            const rows = all
+              .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
+              .slice(0, 20);
+            return (
+              <>
+                <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-4 py-2">
+                  {filterChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setActivityFilter(chip.id)}
+                      title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors',
+                        activityFilter === chip.id
+                          ? 'border-primary/50 bg-primary/10 text-primary'
+                          : 'border-border text-muted-foreground hover:bg-muted/50'
+                      )}
+                    >
+                      {chip.label}
+                      <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="min-h-0 flex-1 divide-y overflow-y-auto">
+                  {rows.length === 0 ? (
+                    <div className="p-6 text-sm text-muted-foreground">
+                      {all.length === 0
+                        ? 'No sessions yet — start one from an inbox item.'
+                        : `No ${activityFilter} jobs right now.`}
+                    </div>
+                  ) : (
+                    rows.map((row) =>
+                      row.run ? (
+                        <FlowRunRow key={row.key} run={row.run} />
+                      ) : (
+                        <SessionRow key={row.key} session={row.session} />
+                      )
+                    )
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </section>
       </div>
 

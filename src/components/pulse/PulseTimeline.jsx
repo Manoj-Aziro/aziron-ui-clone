@@ -79,6 +79,13 @@ export function buildAccordionSteps(events, sessionActive, sessionStatus) {
       step.thoughts.length
         ? step.thoughts
         : undefined;
+    // Lifecycle events can carry a structured payload from the backend (eventMeta):
+    // a file list ({path, meta} rows) and/or "label: value" detail lines. These render
+    // BELOW the message (which stays as content — it's the human summary line).
+    const pulseMetaFiles =
+      Array.isArray(step.metaFiles) && step.metaFiles.length ? step.metaFiles : undefined;
+    const pulseMetaDetails =
+      Array.isArray(step.metaDetails) && step.metaDetails.length ? step.metaDetails : undefined;
     return {
       id: step.id || step._id || `pulse-step-${i}`,
       title: step.title || 'Step',
@@ -97,6 +104,12 @@ export function buildAccordionSteps(events, sessionActive, sessionStatus) {
       pulseEdits,
       pulseRaw,
       pulseThoughts,
+      pulseMetaFiles,
+      pulseMetaFilesTag: pulseMetaFiles ? step.metaFilesTag || 'file' : undefined,
+      pulseMetaFilesTotal: pulseMetaFiles
+        ? step.metaFilesTotal || pulseMetaFiles.length
+        : undefined,
+      pulseMetaDetails,
     };
   });
 }
@@ -170,6 +183,9 @@ export default function PulseTimeline({
   // Flow-stage sessions are fully autonomous (architect→rca→coder→qa→reviewer) — the page hides
   // the steer composer for them; ordinary fix sessions keep it.
   steerEnabled = true,
+  // Extra page-provided views ({ value, label, render }) slotted between
+  // Pipeline and Raw — e.g. the RCA context-engine audit.
+  extraViews = [],
 }) {
   const [view, setView] = useState('activity');
   const [steerText, setSteerText] = useState('');
@@ -218,12 +234,22 @@ export default function PulseTimeline({
             </span>
           ) : null}
         </div>
-        <Segmented options={VIEWS} value={view} onChange={setView} />
+        <Segmented
+          options={[
+            VIEWS[0],
+            ...extraViews.map((v) => ({ value: v.value, label: v.label })),
+            VIEWS[1],
+          ]}
+          value={view}
+          onChange={setView}
+        />
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pl-2.5 pr-1">
         {view === 'raw' ? (
           <RawLog events={events} active={active} />
+        ) : extraViews.some((v) => v.value === view) ? (
+          extraViews.find((v) => v.value === view).render()
         ) : accordionSteps.length === 0 ? (
           active ? (
             <WorkingState />

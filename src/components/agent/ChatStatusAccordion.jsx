@@ -45,6 +45,7 @@ import {
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import {
   PulseEditCards,
+  PulseDetailList,
   PulseFileList,
   PulsePlanCard,
   PulsePlanCollapsed,
@@ -1664,10 +1665,16 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                     isStreaming &&
                     step.pulseKind === 'thought' &&
                     (step.pulseThoughts?.length || stepContent) && (
-                      <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
-                        {step.pulseThoughts?.length
-                          ? step.pulseThoughts[step.pulseThoughts.length - 1].text
-                          : stepContent}
+                      <p className="mt-1 line-clamp-3 max-w-full whitespace-pre-wrap text-xs leading-5 text-foreground/75 [overflow-wrap:anywhere] dark:text-foreground/70">
+                        {String(
+                          step.pulseThoughts?.length
+                            ? step.pulseThoughts[step.pulseThoughts.length - 1].text
+                            : stepContent
+                        )
+                          // Preview is plain text, not markdown — show link labels and code
+                          // spans bare instead of their raw [label](url) / `…` syntax.
+                          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                          .replace(/`([^`]+)`/g, '$1')}
                       </p>
                     )}
 
@@ -1710,6 +1717,19 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                       />
                     </div>
                   )}
+                  {/* Lifecycle-event structured payloads (backend eventMeta): "label: value"
+                      detail lines as a key/value table and the file payload as file rows,
+                      rendered BELOW the human summary message. */}
+                  {isOpen && step.pulseMetaDetails?.length ? (
+                    <PulseDetailList details={step.pulseMetaDetails} />
+                  ) : null}
+                  {isOpen && step.pulseMetaFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseMetaFiles}
+                      tag={step.pulseMetaFilesTag || 'file'}
+                      total={step.pulseMetaFilesTotal}
+                    />
+                  ) : null}
                 </div>
               </div>
             );

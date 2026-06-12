@@ -80,7 +80,7 @@ export default function PulseFlows() {
     try {
       const flow = await pulseApi.createFlow({
         name: 'Auto-Fix',
-        description: 'architect → coder → qa → reviewer, on a shared branch.',
+        description: 'rca → architect → coder → qa → reviewer, on a shared branch.',
         graph: AUTO_FIX_FLOW,
         git_connection_id: conn?.id || undefined,
         repo_full_name: conn?.repo_full_name || undefined,
@@ -100,8 +100,8 @@ export default function PulseFlows() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Flows</h1>
           <p className="text-sm text-muted-foreground">
-            Multi-mode flows chain FusionX roles (architect → coder → qa → reviewer) on one shared
-            branch, opening a single PR at the end.
+            Multi-mode flows chain FusionX roles (rca → architect → coder → qa → reviewer) on one
+            shared branch, opening a single PR at the end.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

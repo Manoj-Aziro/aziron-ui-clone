@@ -390,20 +390,21 @@ export default function PulseFlowRunDetail() {
     [stages, graphNodes]
   );
 
+  // Stop the whole RUN, not just the in-flight stage session — a session-only cancel
+  // left the orchestrator free to dispatch the next stage (and the run stuck "running").
   const stopFlow = useCallback(async () => {
-    const sid = currentStage?.session_id;
-    if (!sid) return;
+    if (!runId) return;
     setStopping(true);
     try {
-      await pulseApi.cancelSession(sid);
-      toast.success('Stage stopped');
+      await pulseApi.cancelFlowRun(runId);
+      toast.success('Flow run cancelled');
       await loadRun();
     } catch (error) {
       toast.error(error.message || 'Failed to stop');
     } finally {
       setStopping(false);
     }
-  }, [currentStage?.session_id, loadRun]);
+  }, [runId, loadRun]);
 
   if (loading) {
     return <div className="p-10 text-center text-sm text-muted-foreground">Loading flow run…</div>;

@@ -156,6 +156,9 @@ export const pulseApi = {
   recentFlowRuns: (limit = 20) => request(`/api/v1/pulse/flow-runs?limit=${limit}`),
   // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
   flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
+  // Cancel the whole RUN (terminal): stops the in-flight stage session AND prevents the
+  // orchestrator from dispatching the next stage — not just a stage-session cancel.
+  cancelFlowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}/cancel`, { method: 'POST' }),
 };
 
 export const pulseEventsUrl = async (sessionId) => {

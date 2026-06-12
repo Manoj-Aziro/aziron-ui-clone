@@ -116,13 +116,17 @@ export function PulseEditCards({ edits = [] }) {
 }
 
 // Read/list groups: file rows instead of markdown bullets (no chips, no backticks).
-export function PulseFileList({ files = [], tag = 'read' }) {
+// Entries may be path strings, or {path, meta} objects whose meta (e.g. "+12 −3")
+// replaces the group tag on that row. `total` > files.length notes the truncation.
+export function PulseFileList({ files = [], tag = 'read', total }) {
   if (!files.length) return null;
+  const shown = files.map((f) => (typeof f === 'string' ? { path: f } : f)).filter((f) => f?.path);
+  const truncated = Number(total) > shown.length ? Number(total) - shown.length : 0;
   return (
     <div className="mt-1.5 overflow-hidden rounded-lg border bg-card">
-      {files.map((f) => (
+      {shown.map((f, i) => (
         <div
-          key={f}
+          key={`${f.path}-${i}`}
           className="flex items-center gap-2 border-b px-3 py-1.5 text-[12px] last:border-b-0"
         >
           <FileCode2 className="h-3 w-3 flex-none text-emerald-600 dark:text-emerald-400" />
@@ -130,11 +134,45 @@ export function PulseFileList({ files = [], tag = 'read' }) {
             className="min-w-0 truncate font-mono text-[11px] text-foreground/85"
             style={{ direction: 'rtl', textAlign: 'left' }}
           >
-            {f}
+            {f.path}
           </bdi>
-          <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">{tag}</span>
+          <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">
+            {f.meta || tag}
+          </span>
         </div>
       ))}
+      {truncated > 0 ? (
+        <div className="border-t px-3 py-1.5 text-[10.5px] text-muted-foreground">
+          … and {truncated} more
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// Lifecycle-event detail lines ("label: value") as a compact key/value table —
+// the structured body for eventMeta "details" payloads (e.g. PR metadata, symbol counts).
+export function PulseDetailList({ details = [] }) {
+  if (!details.length) return null;
+  return (
+    <div className="mt-1.5 overflow-hidden rounded-lg border bg-card px-3 py-1.5">
+      {details.map((line, i) => {
+        const idx = line.indexOf(': ');
+        const label = idx > 0 ? line.slice(0, idx) : '';
+        const value = idx > 0 ? line.slice(idx + 2) : line;
+        return (
+          <div key={i} className="flex items-baseline gap-3 py-0.5 text-[11.5px]">
+            {label ? (
+              <span className="w-28 flex-none font-mono text-[10.5px] text-muted-foreground">
+                {label}
+              </span>
+            ) : null}
+            <span className="min-w-0 font-mono text-[11px] text-foreground/85 [overflow-wrap:anywhere]">
+              {value}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

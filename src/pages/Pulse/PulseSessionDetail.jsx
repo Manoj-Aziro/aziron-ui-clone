@@ -31,6 +31,8 @@ import { Button } from '@/components/ui/button';
 import { Chip, EmptyState, IconChip, LiveDot } from '@/components/pulse/atoms';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import PulseWorkspaceDrawer from '@/components/pulse/PulseWorkspaceDrawer';
+import PulseRcaRunDetail from '@/pages/Pulse/PulseRcaRunDetail';
+import PulsePrReviewRunDetail from '@/pages/Pulse/PulsePrReviewRunDetail';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
@@ -694,6 +696,34 @@ export default function PulseSessionDetail() {
         </div>
       ) : null}
 
+      {session.session_type === 'rca' ? (
+        /* RCA run page per prototypes/aziron-pulse-rca-run.html: timeline + sticky rail
+           (root-cause summary → RCA progress stepper → Evidence/Context/Tokens/Report). */
+        <PulseRcaRunDetail
+          session={session}
+          sessionId={sessionId}
+          events={events}
+          output={output}
+          contextBundles={contextBundles}
+          evidenceItems={evidenceItems}
+          pipeline={pipeline}
+          sessionActive={sessionActive}
+        />
+      ) : session.session_type === 'pr_review' ? (
+        /* PR-review run page per prototypes/aziron-pulse-pr-review-run.html. */
+        <PulsePrReviewRunDetail
+          session={session}
+          sessionId={sessionId}
+          events={events}
+          output={output}
+          contextBundles={contextBundles}
+          pipeline={pipeline}
+          sessionActive={sessionActive}
+          onGenerateFix={generateFindingFix}
+          fixingFindingID={fixingFindingID}
+        />
+      ) : (
+        <>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Consolidated timeline + docked steer composer (hidden for autonomous flow stages) */}
         <section className="flex h-[72vh] flex-col rounded-xl border bg-background p-4 shadow-sm">
@@ -915,6 +945,8 @@ export default function PulseSessionDetail() {
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {isFix ? (
         <PulseWorkspaceDrawer

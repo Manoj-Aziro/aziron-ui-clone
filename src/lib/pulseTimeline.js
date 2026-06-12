@@ -283,13 +283,25 @@ function summarizeLifecycle(e) {
       title: 'Session created',
       detail: e.message || '',
     };
-  if (ty === 'session.queued' || lo.includes('queue'))
+  // "Queued for a runner" ONLY for actual warm-pool queueing (fix/flow stages).
+  // In-process work also emits queue-ish events (e.g. RCA's "Queued native RCA
+  // evidence gathering") — relabeling those as runner-queueing made healthy runs
+  // look like the runner pool was stuck.
+  if (ty === 'session.queued' || (lo.includes('queue') && lo.includes('runner')))
     return {
       icon: 'hourglass',
       tone: 'muted',
       kind: 'milestone',
       title: 'Queued for a runner',
       detail: '',
+    };
+  if (lo.includes('queue'))
+    return {
+      icon: 'hourglass',
+      tone: 'muted',
+      kind: 'milestone',
+      title: title || 'Queued',
+      detail: e.message || '',
     };
   if (ty.includes('claimed') || lo.includes('claim'))
     return {
@@ -420,7 +432,34 @@ export function summarizeEvent(e) {
     };
   }
 
-  return { ...summarizeLifecycle(e), time };
+  return { ...summarizeLifecycle(e), ...lifecycleExtras(e), time };
+}
+
+// Structured payload the backend attaches to lifecycle events (eventMeta in
+// session_runner.go): "files" ([]string or [{path, meta}]) renders as a file-row
+// list, "details" ([]string "label: value" lines) as a small key/value table —
+// instead of the bare count message. Unknown/absent metadata is a no-op.
+function lifecycleExtras(e) {
+  const md = e?.metadata;
+  if (!md || typeof md !== 'object') return {};
+  const extras = {};
+  if (Array.isArray(md.files) && md.files.length) {
+    extras.metaFiles = md.files
+      .map((f) =>
+        typeof f === 'string'
+          ? { path: f }
+          : f && typeof f.path === 'string'
+            ? { path: f.path, meta: typeof f.meta === 'string' ? f.meta : undefined }
+            : null
+      )
+      .filter(Boolean);
+    extras.metaFilesTotal = Number(md.files_total) || extras.metaFiles.length;
+    if (typeof md.files_tag === 'string') extras.metaFilesTag = md.files_tag;
+  }
+  if (Array.isArray(md.details) && md.details.length) {
+    extras.metaDetails = md.details.filter((d) => typeof d === 'string' && d.trim());
+  }
+  return extras;
 }
 
 // Kinds whose consecutive runs collapse into ONE grouped step (count + items) so the timeline shows

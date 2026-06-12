@@ -2,23 +2,25 @@
 // the backend flow graph ({entry, nodes:[{id,mode,...}], edges:[{from,to,condition}]}) into the
 // @xyflow nodes/edges the shared FlowNodes canvas renders.
 
-// The flagship architect → rca → coder → qa → reviewer graph with a qa→coder loopback on FAIL.
-// Mirrors the backend BuiltinFixFlowGraph (flow_orchestrator.go) the Fix action dispatches.
+// The flagship rca → architect → coder → qa → reviewer graph with qa→coder and
+// reviewer→coder loopbacks. Mirrors the backend BuiltinFixFlowGraph
+// (flow_orchestrator.go) the Fix action dispatches.
 export const AUTO_FIX_FLOW = {
-  entry: 'architect',
+  entry: 'rca',
   nodes: [
-    { id: 'architect', mode: 'architect', label: 'Architect' },
     { id: 'rca', mode: 'rca', label: 'RCA' },
+    { id: 'architect', mode: 'architect', label: 'Architect' },
     { id: 'coder', mode: 'coder', label: 'Coder' },
     { id: 'qa', mode: 'qa', label: 'QA', on_fail: 'coder' },
-    { id: 'reviewer', mode: 'reviewer', label: 'Reviewer' },
+    { id: 'reviewer', mode: 'reviewer', label: 'Reviewer', on_fail: 'coder' },
   ],
   edges: [
-    { from: 'architect', to: 'rca', condition: 'always' },
-    { from: 'rca', to: 'coder', condition: 'always' },
+    { from: 'rca', to: 'architect', condition: 'always' },
+    { from: 'architect', to: 'coder', condition: 'always' },
     { from: 'coder', to: 'qa', condition: 'always' },
     { from: 'qa', to: 'reviewer', condition: 'qa_pass' },
     { from: 'qa', to: 'coder', condition: 'qa_fail' },
+    { from: 'reviewer', to: 'coder', condition: 'review_changes' },
   ],
 };
 

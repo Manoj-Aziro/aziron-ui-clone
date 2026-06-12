@@ -11,8 +11,8 @@ import { cn } from '@/lib/utils';
 //                a single ↺N badge carries the loop count.
 // Canonical pipeline order + per-mode glyph (was PIPELINE in PulseFlowRunDetail).
 export const FLOW_PIPELINE = [
-  { mode: 'architect', label: 'Architect', sub: 'plan', Icon: Compass, tone: 'text-indigo-500' },
   { mode: 'rca', label: 'RCA', sub: 'root cause', Icon: Microscope, tone: 'text-amber-500' },
+  { mode: 'architect', label: 'Architect', sub: 'plan', Icon: Compass, tone: 'text-indigo-500' },
   { mode: 'coder', label: 'Coder', sub: 'implement', Icon: Code2, tone: 'text-sky-500' },
   { mode: 'qa', label: 'QA', sub: 'test', Icon: FlaskConical, tone: 'text-emerald-500' },
   {
