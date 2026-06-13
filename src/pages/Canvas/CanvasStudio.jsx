@@ -11,6 +11,7 @@ import ChatSlice from '@/components/studio/ChatSlice';
 import EnvironmentRail from '@/components/studio/EnvironmentRail';
 import StudioPreview, { AppStateBadge } from '@/components/studio/StudioPreview';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import ModelSelector from '@/components/canvas/ModelSelector';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
 import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
@@ -304,6 +305,21 @@ export default function CanvasStudio() {
   const commitRef = useRef(commitAndRelease);
   commitRef.current = commitAndRelease;
 
+  // Inline rename of the project name in the header.
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const saveName = useCallback(async () => {
+    const next = nameDraft.trim();
+    setEditingName(false);
+    if (!next || next === currentProject?.name) return;
+    try {
+      await canvasApi.renameProject(projectId, next);
+      dispatch(fetchProject(projectId));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to rename');
+    }
+  }, [nameDraft, currentProject?.name, projectId, dispatch]);
+
   const [confirmLeave, setConfirmLeave] = useState(null); // { to } — a pending in-app navigation
   const guardedNavigate = useCallback(
     (to) => {
@@ -360,9 +376,32 @@ export default function CanvasStudio() {
           <ArrowLeft className="h-4 w-4" /> Canvas
         </Button>
         <div className="h-4 w-px bg-border" />
-        <h1 className="min-w-0 truncate text-sm font-semibold">
-          {currentProject?.name || 'Loading…'}
-        </h1>
+        {editingName ? (
+          <input
+            autoFocus
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveName();
+              if (e.key === 'Escape') setEditingName(false);
+            }}
+            className="min-w-0 max-w-xs flex-1 rounded border bg-background px-1.5 py-0.5 text-sm font-semibold focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setNameDraft(currentProject?.name || '');
+              setEditingName(true);
+            }}
+            disabled={!projectReady}
+            title="Rename canvas"
+            className="min-w-0 truncate rounded px-1 text-sm font-semibold hover:bg-muted disabled:hover:bg-transparent"
+          >
+            {currentProject?.name || 'Loading…'}
+          </button>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <Tabs value={layoutMode} onValueChange={handleLayoutChange}>
             <TabsList className="h-8">
@@ -397,6 +436,7 @@ export default function CanvasStudio() {
             emptyState={emptyState}
             onSend={handleSend}
             suggestions={suggestions}
+            composerExtras={!sessionId ? <ModelSelector /> : null}
           />
         </div>
 

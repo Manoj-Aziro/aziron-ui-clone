@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Code2,
@@ -132,6 +132,45 @@ export default function EnvironmentRail({
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
 
+  // Drag-resizable width (persisted). Clamp keeps the rail usable on small screens.
+  const RAIL_MIN = 240;
+  const RAIL_MAX = 560;
+  const [railWidth, setRailWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('canvas:railWidth'));
+    return saved >= RAIL_MIN && saved <= RAIL_MAX ? saved : 300;
+  });
+  const dragState = useRef(null);
+  const onResizeStart = useCallback(
+    (e) => {
+      e.preventDefault();
+      dragState.current = { startX: e.clientX, startW: railWidth };
+      const onMove = (ev) => {
+        if (!dragState.current) return;
+        // Rail sits on the right, so dragging the handle left (negative delta) widens it.
+        const next = Math.min(
+          RAIL_MAX,
+          Math.max(RAIL_MIN, dragState.current.startW - (ev.clientX - dragState.current.startX))
+        );
+        setRailWidth(next);
+      };
+      const onUp = () => {
+        if (dragState.current) localStorage.setItem('canvas:railWidth', String(railWidth));
+        dragState.current = null;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        document.body.style.userSelect = '';
+      };
+      document.body.style.userSelect = 'none';
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    [railWidth]
+  );
+  // Persist the final width whenever it settles (covers keyboard / programmatic changes too).
+  useEffect(() => {
+    localStorage.setItem('canvas:railWidth', String(railWidth));
+  }, [railWidth]);
+
   // Reset the compact list when the session changes (render-phase adjustment).
   const [prevSessionId, setPrevSessionId] = useState(sessionId);
   if (prevSessionId !== sessionId) {
@@ -240,7 +279,20 @@ export default function EnvironmentRail({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <aside className="flex w-[300px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l bg-background p-3">
+      {/* Drag handle: a thin grab strip on the rail's left edge. */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        title="Drag to resize"
+        onMouseDown={onResizeStart}
+        className="group relative w-1 shrink-0 cursor-col-resize"
+      >
+        <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors group-hover:bg-primary/50" />
+      </div>
+      <aside
+        style={{ width: railWidth }}
+        className="flex shrink-0 flex-col gap-2.5 overflow-y-auto border-l bg-background p-3"
+      >
         {/* Environment */}
         <Panel
           icon={Box}

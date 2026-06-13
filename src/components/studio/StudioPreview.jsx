@@ -30,6 +30,14 @@ const DEVICE_ICONS = {
   [DEVICE_SIZE.MOBILE]: Smartphone,
 };
 
+// Size each icon to its device so tablet vs. phone read as different sizes, not just
+// near-identical rounded rectangles at the same scale.
+const DEVICE_ICON_CLS = {
+  [DEVICE_SIZE.DESKTOP]: 'h-4 w-4',
+  [DEVICE_SIZE.TABLET]: 'h-4 w-3',
+  [DEVICE_SIZE.MOBILE]: 'h-3 w-2',
+};
+
 // Host badge driven by GET /sessions/{sid}/app/status (ready | preparing | paused).
 // Exported so the page header can show the same state next to the layout tabs.
 export function AppStateBadge({ sessionId, appStatus, className }) {
@@ -167,7 +175,7 @@ export default function StudioPreview({
                     : 'text-muted-foreground hover:bg-muted'
                 )}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className={DEVICE_ICON_CLS[size]} />
               </button>
             );
           })}

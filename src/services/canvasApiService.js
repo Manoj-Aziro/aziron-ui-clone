@@ -50,6 +50,8 @@ export const canvasApi = {
   createProject: (prompt, model) =>
     request(projects, { method: 'POST', body: JSON.stringify({ prompt, model }) }),
   getProject: (id) => request(`${projects}/${id}`),
+  renameProject: (id, name) =>
+    request(`${projects}/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   getMessages: (id) => request(`${projects}/${id}/messages`),
   sendMessage: (id, prompt, model) =>
     request(`${projects}/${id}/messages`, {
