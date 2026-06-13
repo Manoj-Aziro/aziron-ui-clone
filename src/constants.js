@@ -88,10 +88,24 @@ export const API_ENDPOINTS = {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
+    CONTEXT: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice`,
     // Public, room-token-authenticated proxies used by the candidate interview room (no login).
     ROOM_SESSION: '/api/v1/voice/room/session',
     ROOM_SYNTHESIZE: '/api/v1/voice/room/synthesize',
     ROOM_PROCTOR: '/api/v1/voice/room/proctor',
+    REALTIME_TOOL_CALL: '/api/v1/voice/realtime/tool-call',
+    CONTEXT_TOOL_CALL: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`,
+    REALTIME_TURN: '/api/v1/voice/realtime/turn',
+    CONTEXT_TURN: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/turn`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/turn`,
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',

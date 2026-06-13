@@ -65,7 +65,7 @@ describe('apiClient token refresh', () => {
 
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
 
-    const { setApiClientStore } = await import('./apiClient');
+    const { setApiClientStore } = await import('../apiClient');
     const { setAuthSession } = await import('@/redux/slices/authSlice');
 
     setApiClientStore(store);
@@ -110,7 +110,7 @@ describe('apiClient token refresh', () => {
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
     apiClientInstance.mockResolvedValue({ data: { ok: true } });
 
-    const { setApiClientStore } = await import('./apiClient');
+    const { setApiClientStore } = await import('../apiClient');
     const { setAuthSession } = await import('@/redux/slices/authSlice');
 
     setApiClientStore(store);
@@ -161,7 +161,7 @@ describe('apiClient token refresh', () => {
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
     fetchMock.mockResolvedValue({ ok: true });
 
-    const { authFetch, setApiClientStore } = await import('./apiClient');
+    const { authFetch, setApiClientStore } = await import('../apiClient');
     const { setAuthSession } = await import('@/redux/slices/authSlice');
 
     setApiClientStore(store);
@@ -189,7 +189,7 @@ describe('apiClient token refresh', () => {
   });
 
   it('preserves skipAuth on the request config for response interceptors', async () => {
-    const { setApiClientStore } = await import('./apiClient');
+    const { setApiClientStore } = await import('../apiClient');
 
     setApiClientStore({
       getState: vi.fn(() => ({ auth: {} })),

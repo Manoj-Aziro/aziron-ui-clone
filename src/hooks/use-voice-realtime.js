@@ -2,28 +2,79 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import {
+  addAgentMessage,
   setVoiceSummary as setAgentVoiceSummary,
   stopMessage as stopAgentMessage,
 } from '@/redux/slices/agentChatSlice';
 import {
+  addAgentMessage as addFlowAgentMessage,
   setVoiceSummary as setFlowVoiceSummary,
   stopMessage as stopFlowMessage,
+  setAgentConversationId as setFlowConversationId,
 } from '@/redux/slices/flowChatSlice';
 
-import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { useLiveVoice } from './use-live-voice';
+import { useVoicePreferences } from './use-voice-preferences';
 
-// Minimum word count for a transcript to be dispatched as a message.
-// Single words / short noise bursts ("Mmm", "You know", "Okay") are ignored.
+// Minimum word count for buffered transcripts in the legacy combined flow.
+// Voice-agent Realtime turns are submitted more eagerly below.
 const MIN_WORD_COUNT = 3;
 
 // Debounce window: if another transcript arrives within this ms, combine them
 // into a single message instead of firing separate API calls.
 const COMBINE_WINDOW_MS = 1800;
 
-export function useVoiceRealtime(agentId, agent) {
+const IGNORABLE_VOICE_PHRASES = new Set([
+  'hmm',
+  'mm',
+  'mmm',
+  'uh',
+  'uhh',
+  'um',
+  'umm',
+  'okay',
+  'ok',
+  'hello',
+  'hey',
+]);
+
+const createVoiceConversationId = () =>
+  typeof globalThis !== 'undefined' &&
+  globalThis.crypto &&
+  typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : `voice-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const shouldIgnoreTranscript = (text, { eager = false } = {}) => {
+  const normalized = String(text || '')
+    .trim()
+    .toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+
+  if (IGNORABLE_VOICE_PHRASES.has(normalized)) {
+    return true;
+  }
+
+  const wordCount = normalized.split(/\s+/).filter(Boolean).length;
+  if (eager) {
+    return wordCount < 2 && normalized.length < 8;
+  }
+
+  return wordCount < MIN_WORD_COUNT;
+};
+
+export function useVoiceRealtime(agentId, agent, options = {}) {
+  const {
+    webSearchEnabled = undefined,
+    databaseIds = undefined,
+    vectordbCollections = undefined,
+  } = options;
   const dispatch = useDispatch();
+  const { voicePreferences, setVoicePreferences } = useVoicePreferences();
   const agentRef = useRef(agent);
   const activeThunkRef = useRef(null);
   useEffect(() => {
@@ -37,11 +88,37 @@ export function useVoiceRealtime(agentId, agent) {
   // Determine if this is a flow agent to read from correct state slice
   const isFlowAgent = agent?.isFlow === true;
 
+  const uploadedFiles = useSelector((state) => {
+    if (!agentId) {
+      return [];
+    }
+
+    if (isFlowAgent) {
+      return state.flowChat?.chats?.[agentId]?.uploadedFiles ?? [];
+    }
+
+    return state.agentChat?.chats?.[agentId]?.uploadedFiles ?? [];
+  });
+
   const voiceSummary = useSelector((state) => {
     if (isFlowAgent) {
       return state.flowChat?.chats?.[agentId]?.voiceSummary ?? null;
     }
     return state.agentChat?.chats?.[agentId]?.voiceSummary ?? null;
+  });
+
+  const conversationId = useSelector((state) => {
+    if (isFlowAgent) {
+      return state.flowChat?.chats?.[agentId]?.conversationId ?? null;
+    }
+    return state.agentChat?.chats?.[agentId]?.conversationId ?? null;
+  });
+
+  const conversationHistory = useSelector((state) => {
+    const chatState = isFlowAgent
+      ? (state.flowChat?.chats?.[agentId] ?? null)
+      : (state.agentChat?.chats?.[agentId] ?? null);
+    return Array.isArray(chatState?.messages) ? chatState.messages : [];
   });
 
   const responseAcknowledgementKey = useSelector((state) => {
@@ -83,21 +160,41 @@ export function useVoiceRealtime(agentId, agent) {
 
     if (!combined || !agentId) return;
 
-    const wordCount = combined.split(/\s+/).filter(Boolean).length;
-    if (wordCount < MIN_WORD_COUNT) {
-      console.log(`[VoiceRealtime] dropped short transcript (${wordCount} words): "${combined}"`);
+    if (shouldIgnoreTranscript(combined)) {
+      const wordCount = combined.split(/\s+/).filter(Boolean).length;
+      console.warn(`[VoiceRealtime] dropped short transcript (${wordCount} words): "${combined}"`);
       return;
     }
 
-    const voiceThunk = agentRef.current?.isFlow ? sendFlowMessage : sendAgentMessage;
-    activeThunkRef.current = dispatch(
-      voiceThunk({
-        agentId,
-        message: combined,
-        agent: agentRef.current,
-        voiceMode: true,
-      })
-    );
+    const fileMetadataIds = uploadedFiles
+      .map((file) => file?.fileMetadataId)
+      .filter((fileMetadataId) => Boolean(fileMetadataId));
+
+    if (agentRef.current?.isFlow) {
+      activeThunkRef.current = dispatch(
+        sendFlowMessage({
+          agentId,
+          message: combined,
+          agent: agentRef.current,
+          voiceMode: true,
+          ...(fileMetadataIds.length > 0 ? { fileMetadataIds } : {}),
+        })
+      );
+    } else {
+      dispatch(setAgentVoiceSummary({ agentId, summary: null }));
+      activeThunkRef.current = dispatch(
+        sendAgentMessage({
+          agentId,
+          message: combined,
+          agent: agentRef.current,
+          voiceMode: true,
+          ...(fileMetadataIds.length > 0 ? { fileMetadataIds } : {}),
+          ...(typeof webSearchEnabled === 'boolean' ? { webSearchEnabled } : {}),
+          ...(Array.isArray(databaseIds) ? { databaseIds } : {}),
+          ...(Array.isArray(vectordbCollections) ? { vectordbCollections } : {}),
+        })
+      );
+    }
 
     // For flow agents, close the voice panel after sending since they don't support talkback.
     // Use a small delay so the user sees the message was sent before the panel closes.
@@ -108,15 +205,25 @@ export function useVoiceRealtime(agentId, agent) {
       }
 
       autoCloseTimerRef.current = setTimeout(() => {
-        deactivateLiveVoiceRef.current?.();
+        deactivateLiveVoiceRef.current?.deactivate?.();
         autoCloseTimerRef.current = null;
       }, 300);
     }
-  }, [dispatch, agentId]);
+  }, [databaseIds, dispatch, agentId, uploadedFiles, vectordbCollections, webSearchEnabled]);
 
   const handleUserTranscript = useCallback(
     (text) => {
       if (!agentId || !text?.trim()) return;
+
+      if (!agentRef.current?.isFlow) {
+        if (shouldIgnoreTranscript(text, { eager: true })) {
+          return;
+        }
+
+        pendingTextRef.current = text.trim();
+        flushPending();
+        return;
+      }
 
       // Append to buffer
       pendingTextRef.current = pendingTextRef.current
@@ -136,11 +243,16 @@ export function useVoiceRealtime(agentId, agent) {
     combineTimerRef.current = null;
     pendingTextRef.current = '';
 
-    activeThunkRef.current?.abort();
-    activeThunkRef.current = null;
+    if (agentRef.current?.isFlow) {
+      activeThunkRef.current?.abort();
+      activeThunkRef.current = null;
+    } else {
+      activeThunkRef.current?.abort?.();
+      activeThunkRef.current = null;
+      deactivateLiveVoiceRef.current?.cancelRealtimeResponse?.();
+    }
 
     if (agentId) {
-      // Dispatch to correct slice based on agent type
       const stopMessageAction = agentRef.current?.isFlow ? stopFlowMessage : stopAgentMessage;
       dispatch(stopMessageAction({ agentId }));
     }
@@ -153,13 +265,39 @@ export function useVoiceRealtime(agentId, agent) {
   }, [flushPending]);
 
   const liveVoice = useLiveVoice({
+    agentId,
+    conversationId,
+    conversationHistory,
     conversationKind: 'agent',
+    voicePreferences,
+    webSearchEnabled,
+    databaseIds,
+    vectordbCollections,
     voiceSummarySource: voiceSummary,
     responseAcknowledgementKey,
     onUserTranscript: handleUserTranscript,
+    onResolveConversationId: () => {
+      if (conversationId) {
+        return conversationId;
+      }
+
+      if (!agent?.isFlow) {
+        return null;
+      }
+
+      const nextConversationId = createVoiceConversationId();
+      dispatch(setFlowConversationId({ agentId, conversationId: nextConversationId }));
+      return nextConversationId;
+    },
+    onAssistantResponse: undefined,
     onAbortCurrentTurn: handleAbortCurrentTurn,
   });
-  const { deactivate: deactivateLiveVoice, ...liveVoiceState } = liveVoice;
+  const {
+    deactivate: deactivateLiveVoice,
+    submitTextTurn,
+    cancelRealtimeResponse,
+    ...liveVoiceState
+  } = liveVoice;
 
   const deactivate = useCallback(() => {
     // Clear any pending auto-close timer
@@ -179,6 +317,19 @@ export function useVoiceRealtime(agentId, agent) {
     deactivateLiveVoice();
 
     if (agentId) {
+      const addMessageAction = agentRef.current?.isFlow ? addFlowAgentMessage : addAgentMessage;
+      dispatch(
+        addMessageAction({
+          agentId,
+          response: {
+            content: 'Voice chat ended.',
+            model: 'voice-session',
+            metadata: {
+              voice_session_event: 'ended',
+            },
+          },
+        })
+      );
       // Dispatch to correct slice based on agent type
       const setVoiceSummaryAction = agentRef.current?.isFlow
         ? setFlowVoiceSummary
@@ -188,11 +339,17 @@ export function useVoiceRealtime(agentId, agent) {
   }, [agentId, deactivateLiveVoice, dispatch]);
 
   useEffect(() => {
-    deactivateLiveVoiceRef.current = deactivateLiveVoice;
-  }, [deactivateLiveVoice]);
+    deactivateLiveVoiceRef.current = {
+      deactivate: deactivateLiveVoice,
+      submitTextTurn,
+      cancelRealtimeResponse,
+    };
+  }, [cancelRealtimeResponse, deactivateLiveVoice, submitTextTurn]);
 
   return {
     ...liveVoiceState,
     deactivate,
+    voicePreferences,
+    setVoicePreferences,
   };
 }

@@ -108,6 +108,7 @@
     "jwt-decode": "^4.0.0",
     "lexical": "^0.40.0",
     "lexical-beautiful-mentions": "^0.1.48",
+    "livekit-client": "^2.19.2",
     "lottie-react": "^2.4.1",
     "lucide-react": "^0.544.0",
     "mammoth": "^1.12.0",

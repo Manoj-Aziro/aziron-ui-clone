@@ -28,6 +28,7 @@ import {
 import { sanitizeFileName } from '@/utils';
 import { buildDocumentPreviewPayload, normalizePreviewContent } from '../slices/chat/preview-utils';
 import { generateId } from '@/components/flow-builder/utils';
+import { joinBackendUrl } from '@/lib/backendUrl';
 import mergeStreamText from '@/utils/mergeStreamText';
 import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
@@ -106,6 +107,43 @@ const buildFlowExecutionVariables = (variables) => {
   }, {});
 };
 
+const resolveVectorDbCollections = async ({ token, databaseIds, vectordbCollections, signal }) => {
+  if (Array.isArray(vectordbCollections) && vectordbCollections.length > 0) {
+    return vectordbCollections;
+  }
+  if (!Array.isArray(databaseIds) || databaseIds.length === 0) {
+    return vectordbCollections;
+  }
+
+  const collectionIds = new Set();
+
+  await Promise.all(
+    databaseIds.map(async (databaseId) => {
+      const response = await fetch(joinBackendUrl(`/api/v1/vectordb/${databaseId}/collections`), {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to load collections for vector DB ${databaseId}`);
+      }
+
+      const payload = await response.json();
+      const collections = Array.isArray(payload?.data?.collections) ? payload.data.collections : [];
+      collections.forEach((collection) => {
+        if (collection?.id) {
+          collectionIds.add(collection.id);
+        }
+      });
+    })
+  );
+
+  return Array.from(collectionIds);
+};
+
 const stripFinalResponseControlMarkers = (content) =>
   typeof content === 'string'
     ? content.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim()
@@ -125,12 +163,14 @@ export const sendFlowMessage = createAsyncThunk(
       voiceMode = false,
       selectedNode = null,
       flowVariables = null,
+      webSearchEnabled,
+      databaseIds,
+      vectordbCollections,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
       void fileAttachments;
-      void fileMetadataIds;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -409,6 +449,16 @@ export const sendFlowMessage = createAsyncThunk(
       }
 
       // ── Branch 3: Regular flow SSE execution ─────────────────────────────────
+      const normalizedFileMetadataIds = Array.isArray(fileMetadataIds)
+        ? fileMetadataIds.filter(Boolean)
+        : [];
+      const resolvedVectorDbCollections = await resolveVectorDbCollections({
+        token,
+        databaseIds,
+        vectordbCollections,
+        signal,
+      });
+
       const response = await fetch(flowExecuteStreamUrl, {
         method: 'POST',
         headers: {
@@ -420,6 +470,24 @@ export const sendFlowMessage = createAsyncThunk(
             ...buildFlowExecutionVariables(flowVariables),
             user_prompt: apiMessage,
             node: selectedNode?.data || null,
+            ...(typeof webSearchEnabled === 'boolean' && {
+              web_search_enabled: webSearchEnabled,
+            }),
+            ...(Array.isArray(databaseIds) &&
+              databaseIds.length > 0 && {
+                database_ids: databaseIds,
+              }),
+            ...(Array.isArray(resolvedVectorDbCollections) &&
+              resolvedVectorDbCollections.length > 0 && {
+                vectordb_collections: resolvedVectorDbCollections,
+              }),
+            ...(normalizedFileMetadataIds.length > 0 && {
+              uploaded_file_ids: normalizedFileMetadataIds,
+              file_metadata_ids: normalizedFileMetadataIds,
+              file_count: normalizedFileMetadataIds.length,
+              has_attachments: true,
+              attachment_count: normalizedFileMetadataIds.length,
+            }),
           },
         }),
         signal,
