@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
+  Check,
   Cloud,
   Database,
   Github,
   Globe,
   Loader2,
   Plug,
+  Settings,
   SquareKanban,
 } from 'lucide-react';
 
@@ -15,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { canvasApi } from '@/services/canvasApiService';
+import { fetchAppConnections } from '@/lib/appConnections';
 
 // Maps the backend connector icon keys (canvas.go ListConnectors) to lucide icons.
 const ICONS = {
@@ -26,8 +30,15 @@ const ICONS = {
   github: Github,
 };
 
-// Pre-fills a sensible SQL driver from the connector name (the catalog kind is just "sql").
 const SQL_DRIVER = { PostgreSQL: 'postgres', MySQL: 'mysql', Oracle: 'oracle' };
+
+// Which App Connect providers can back each canvas source kind. The user SELECTS a connected
+// account; pulse resolves its credentials server-side (the canvas never holds the secret).
+const KIND_PROVIDERS = {
+  sql: ['postgresql', 'mysql', 'oracledb'],
+  rest: ['rest_api', 'github', 'jira', 'confluence', 'servicenow'],
+  kb: ['knowledge_hub'],
+};
 
 const slug = (s) =>
   String(s)
@@ -48,31 +59,35 @@ function Field({ label, hint, children }) {
   );
 }
 
-// Builds the initial config form for a connector kind (sensible defaults; the user fills the rest).
+// The agent-shaping fields the connected account can't supply (name + the query/path the agent
+// needs to wire the route). No connection/credential inputs — those come from the selected account.
 function initialForm(connector) {
   const name = slug(connector.name) || 'source';
-  const env = `${name.toUpperCase()}_URL`;
-  const base = { name, connEnv: env, authEnv: '', authScheme: '' };
   if (connector.kind === 'sql')
-    return { ...base, driver: SQL_DRIVER[connector.name] || 'postgres', query: '' };
-  if (connector.kind === 'kb') return { ...base, query: '' };
-  return { ...base, path: '', rowsPath: '', method: '', format: '' }; // rest
+    return { name, driver: SQL_DRIVER[connector.name] || 'postgres', query: '' };
+  if (connector.kind === 'kb') return { name, query: '' };
+  return { name, path: '', rowsPath: '' }; // rest
 }
 
-// SourceCatalogSheet — "Add source": pick a connector, fill its connection config, and SAVE it to
-// the project's data-source memory. This does NOT run the agent — it just registers the source so a
-// later build prompt designs + codes against it. Secrets are referenced by env-var NAME only.
+// SourceCatalogSheet — "Add source": pick a connector, SELECT a connected App Connect account, and
+// save the binding to the project's data-source memory. No secrets are entered or stored here — the
+// source carries the account id (connRef); pulse resolves the credentials at build/serve time.
 export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
+  const navigate = useNavigate();
   const [connectors, setConnectors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState(null); // the connector being configured
   const [form, setForm] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [account, setAccount] = useState(null); // the chosen App Connect account
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setSelected(null);
       setForm(null);
+      setAccount(null);
       return undefined;
     }
     let cancelled = false;
@@ -93,6 +108,34 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
     };
   }, [open]);
 
+  // When a connector is picked, load the user's connected accounts for its provider family.
+  useEffect(() => {
+    if (!selected) return undefined;
+    let cancelled = false;
+    setAccountsLoading(true);
+    setAccount(null);
+    const allowed = KIND_PROVIDERS[selected.kind] || [];
+    fetchAppConnections()
+      .then((rows) => {
+        if (cancelled) return;
+        const list = (Array.isArray(rows) ? rows : []).filter(
+          (c) =>
+            allowed.includes(String(c.provider || '').toLowerCase()) &&
+            ['active', 'connected', ''].includes(String(c.status || '').toLowerCase())
+        );
+        setAccounts(list);
+      })
+      .catch(() => {
+        if (!cancelled) setAccounts([]);
+      })
+      .finally(() => {
+        if (!cancelled) setAccountsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected]);
+
   const pick = (c) => {
     setSelected(c);
     setForm(initialForm(c));
@@ -100,11 +143,10 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
-    if (!form?.name?.trim() || !form?.connEnv?.trim()) return;
+    if (!form?.name?.trim() || !account?.id) return;
     setSaving(true);
     try {
-      // Strip empties so the stored config stays clean.
-      const cfg = { kind: selected.kind };
+      const cfg = { kind: selected.kind, connRef: account.id, provider: account.provider };
       Object.entries(form).forEach(([k, v]) => {
         if (String(v ?? '').trim() !== '') cfg[k] = v;
       });
@@ -131,16 +173,15 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
             ) : (
               <Plug className="h-4 w-4 text-muted-foreground" />
             )}
-            {selected ? `Configure ${selected.name}` : 'Add a data source'}
+            {selected ? `Connect ${selected.name}` : 'Add a data source'}
           </SheetTitle>
         </SheetHeader>
 
         {!selected ? (
           <>
             <p className="px-4 py-2 text-xs leading-relaxed text-muted-foreground">
-              Pick a source and enter its connection. It&apos;s saved to the project — the agent
-              uses it on your next build. Credentials are referenced by environment variable, never
-              stored.
+              Pick a source, then select one of your connected accounts. The canvas only stores the
+              account reference — credentials stay in App Connect and are resolved server-side.
             </p>
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-6">
               {loading ? (
@@ -171,7 +212,7 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                           onClick={() => pick(c)}
                           className="shrink-0 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-primary/10"
                         >
-                          Connect
+                          Select
                         </button>
                       ) : (
                         <Badge
@@ -190,11 +231,57 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-              {selected.hint ? (
-                <p className="rounded-md bg-muted/60 px-2.5 py-2 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                  {selected.hint}
-                </p>
-              ) : null}
+              {/* Connected accounts to choose from */}
+              <div>
+                <span className="text-[11px] font-medium text-foreground">Connected account</span>
+                {accountsLoading ? (
+                  <div className="mt-1 grid place-items-center rounded-md border py-6 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  </div>
+                ) : accounts.length === 0 ? (
+                  <div className="mt-1 rounded-md border border-dashed px-3 py-4 text-center">
+                    <p className="text-xs text-muted-foreground">
+                      No connected {selected.name} account.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2 gap-1.5"
+                      onClick={() => navigate('/settings/integration')}
+                    >
+                      <Settings className="h-3.5 w-3.5" /> Connect in App Connect
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mt-1 space-y-1.5">
+                    {accounts.map((a) => {
+                      const active = account?.id === a.id;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => setAccount(a)}
+                          className={
+                            'flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left transition ' +
+                            (active ? 'border-primary/50 bg-primary/5' : 'hover:bg-muted/50')
+                          }
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium">
+                              {a.account_email || a.provider}
+                            </span>
+                            <span className="block truncate text-[10px] text-muted-foreground">
+                              {a.provider}
+                            </span>
+                          </span>
+                          {active ? <Check className="h-4 w-4 shrink-0 text-primary" /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <Field label="Source name" hint="(used in canvas.routes.json)">
                 <input
                   className={inputCls}
@@ -202,36 +289,16 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                   onChange={(e) => set('name', e.target.value)}
                 />
               </Field>
-              <Field label="Connection env var" hint="(name only — holds the DSN/URL)">
-                <input
-                  className={inputCls}
-                  value={form.connEnv}
-                  onChange={(e) => set('connEnv', e.target.value)}
-                />
-              </Field>
               {selected.kind === 'sql' ? (
-                <>
-                  <Field label="Driver">
-                    <select
-                      className={inputCls}
-                      value={form.driver}
-                      onChange={(e) => set('driver', e.target.value)}
-                    >
-                      <option value="postgres">postgres</option>
-                      <option value="mysql">mysql</option>
-                      <option value="oracle">oracle</option>
-                    </select>
-                  </Field>
-                  <Field label="Query">
-                    <textarea
-                      rows={3}
-                      className={inputCls}
-                      placeholder="SELECT ... FROM ..."
-                      value={form.query}
-                      onChange={(e) => set('query', e.target.value)}
-                    />
-                  </Field>
-                </>
+                <Field label="Query">
+                  <textarea
+                    rows={3}
+                    className={inputCls}
+                    placeholder="SELECT ... FROM ..."
+                    value={form.query}
+                    onChange={(e) => set('query', e.target.value)}
+                  />
+                </Field>
               ) : selected.kind === 'kb' ? (
                 <Field label="Search query">
                   <input
@@ -242,7 +309,7 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                 </Field>
               ) : (
                 <>
-                  <Field label="Path" hint="(appended to the base URL)">
+                  <Field label="Path" hint="(appended to the account's base URL)">
                     <input
                       className={inputCls}
                       value={form.path}
@@ -258,22 +325,6 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                   </Field>
                 </>
               )}
-              <Field label="Auth env var" hint="(optional — name only)">
-                <input
-                  className={inputCls}
-                  value={form.authEnv}
-                  onChange={(e) => set('authEnv', e.target.value)}
-                />
-              </Field>
-              {selected.kind !== 'sql' ? (
-                <Field label="Auth scheme" hint="(bearer | basic | header:Name)">
-                  <input
-                    className={inputCls}
-                    value={form.authScheme}
-                    onChange={(e) => set('authScheme', e.target.value)}
-                  />
-                </Field>
-              ) : null}
             </div>
             <div className="flex items-center justify-end gap-2 border-t px-4 py-3">
               <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>
@@ -282,10 +333,10 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
               <Button
                 size="sm"
                 onClick={save}
-                disabled={saving || !form.name?.trim() || !form.connEnv?.trim()}
+                disabled={saving || !form.name?.trim() || !account?.id}
               >
                 {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                Save source
+                Add source
               </Button>
             </div>
           </div>
