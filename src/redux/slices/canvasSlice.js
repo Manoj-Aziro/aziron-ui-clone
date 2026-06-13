@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 
 import { canvasApi } from '@/services/canvasApiService';
+import { getDiscoveryModels } from '@/services/apiService';
 import {
   GENERATION_STATUS,
   PREVIEW_MODE,
@@ -15,15 +16,68 @@ const unwrap = (res) => (res && typeof res === 'object' && 'data' in res ? res.d
 
 const asArray = (v) => (Array.isArray(v) ? v : []);
 
-// Loads the selectable model catalog from the backend (once). Returns the raw
-// { data: [...], default } envelope so we can seed the default selection.
+// Discovery provider key -> { llm: provider string pulse/FusionX expects, label: group heading }.
+// The model "key" sent to pulse is `${llm}/${modelId}` so the backend can resolve the real model
+// without a hardcoded map (pulse canvas_models.lookupModel parses the provider/model key).
+const PROVIDER_META = {
+  anthropic: { llm: 'anthropic', label: 'Anthropic' },
+  openai: { llm: 'openai', label: 'OpenAI' },
+  grok: { llm: 'xai', label: 'xAI' },
+};
+// Stable render order so the default (first entry) is a Claude model and the groups don't
+// reshuffle between loads (Go encodes maps in randomized key order).
+const PROVIDER_ORDER = ['anthropic', 'openai', 'grok'];
+
+const prettyModelLabel = (id) =>
+  String(id || '')
+    .replace(/[-_]/g, ' ')
+    .replace(/\bgpt\b/gi, 'GPT')
+    .replace(/\bclaude\b/gi, 'Claude')
+    .replace(/\bgrok\b/gi, 'Grok')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Build the picker catalog from the user's REAL accessible models
+// (GET /api/v1/search/discovery/models — per-user filtered; body.data keyed by provider,
+// each value `[{ provider, models: [...] }]`).
+const catalogFromDiscovery = (body) => {
+  const groups = body?.data || {};
+  const order = Object.keys(groups).sort((a, b) => {
+    const ia = PROVIDER_ORDER.indexOf(a);
+    const ib = PROVIDER_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  const out = [];
+  for (const prov of order) {
+    const meta = PROVIDER_META[prov] || { llm: prov, label: prov };
+    const models = groups[prov]?.[0]?.models || [];
+    for (const m of models) {
+      out.push({ key: `${meta.llm}/${m}`, label: prettyModelLabel(m), group: meta.label });
+    }
+  }
+  return out;
+};
+
+// Loads the selectable model catalog (once). Primary source is the user's REAL accessible
+// models from the Aziron discovery API; if that is empty/unavailable we fall back to the
+// pulse-baked /canvas/models catalog so the picker is never empty. Returns the
+// { data: [...], default } envelope fetchModels.fulfilled expects.
 export const fetchModels = createAsyncThunk(
   'canvas/fetchModels',
   async (_, { rejectWithValue }) => {
     try {
-      return await canvasApi.listModels();
+      const res = await getDiscoveryModels(); // axios response; res.data is the JSON body
+      const list = catalogFromDiscovery(res?.data);
+      if (list.length > 0) {
+        return { data: list, default: list[0].key };
+      }
+      return await canvasApi.listModels(); // discovery returned nothing -> baked fallback
     } catch (error) {
-      return rejectWithValue(error.message);
+      try {
+        return await canvasApi.listModels(); // discovery unreachable -> baked fallback
+      } catch {
+        return rejectWithValue(error.message);
+      }
     }
   },
   {
