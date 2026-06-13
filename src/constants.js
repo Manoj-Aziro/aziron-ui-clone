@@ -246,7 +246,14 @@ export const API_ENDPOINTS = {
     SESSION_ROOM_TURN: (id) => `/api/v1/ta/sessions/${id}/live-bot/turn`,
     SESSION_ROOM_TRANSCRIPT_APPEND: (id) => `/api/v1/ta/sessions/${id}/live-bot/transcript-append`,
     SESSION_ROOM_PROCTOR_FRAME: (id) => `/api/v1/ta/sessions/${id}/live-bot/proctor-frame`,
+    SESSION_ROOM_INTEGRITY_EVENT: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-integrity-event`,
     SESSION_ROOM_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/live-bot/complete`,
+    // Recruiter live monitor (authenticated)
+    SESSION_LIVE_MONITOR: (id) => `/api/v1/ta/sessions/${id}/live-monitor`,
+    // Candidate room link lifecycle (POST mint/rotate, DELETE revoke)
+    SESSION_ROOM_LINK: (id) => `/api/v1/ta/sessions/${id}/room-link`,
+    // Mint/reuse the room link and email it to the candidate (dev: redirected to override inbox)
+    SESSION_SEND_INVITE: (id) => `/api/v1/ta/sessions/${id}/send-invite`,
     // Evaluations
     EVALUATIONS: '/api/v1/ta/evaluations',
     EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,

@@ -50,7 +50,12 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
       dependencies: ['setup'],
-      testIgnore: [/auth\.spec\.js/, /pulse-pipelines\.spec\.js/, /canvas-studio-.*\.spec\.js/],
+      testIgnore: [
+        /auth\.spec\.js/,
+        /pulse-pipelines\.spec\.js/,
+        /canvas-studio-.*\.spec\.js/,
+        /ta-.*\.spec\.js/,
+      ],
     },
 
     // Canvas Studio specs: fully API-mocked (page.route) and auth-self-seeded, so they need
@@ -59,6 +64,25 @@ export default defineConfig({
       name: 'canvas-studio',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /canvas-studio-.*\.spec\.js/,
+    },
+
+    // Talent Assurance specs: fully API-mocked + auth-self-seeded (az_ta_* groups in
+    // localStorage), like canvas-studio. The candidate-room spec needs fake media
+    // devices for the camera/screen enforcement flow.
+    {
+      name: 'ta-mock',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            '--auto-accept-this-tab-capture',
+          ],
+        },
+        permissions: ['camera', 'microphone'],
+      },
+      testMatch: /ta-.*\.spec\.js/,
     },
 
     // Unauthenticated tests (login page, redirect guards)
