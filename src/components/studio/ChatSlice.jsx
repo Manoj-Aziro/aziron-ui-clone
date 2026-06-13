@@ -100,7 +100,9 @@ function TurnCard({ events, running, defaultOpen }) {
       </button>
       {open ? (
         <div className="border-t px-4 py-3">
-          <PulseTimeline events={events} active={running} />
+          {/* steerEnabled=false: the single composer is the one docked at the bottom of
+              ChatSlice — PulseTimeline's own "Steer the agent…" box would be a duplicate. */}
+          <PulseTimeline events={events} active={running} steerEnabled={false} />
         </div>
       ) : null}
     </div>

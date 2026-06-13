@@ -1,17 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { Sparkles, LayoutDashboard, Loader2, ArrowRight, Trash2 } from 'lucide-react';
+import { LayoutDashboard, ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { fetchProjects, createProject, deleteProject } from '@/redux/slices/canvasSlice';
+import { fetchProjects, deleteProject } from '@/redux/slices/canvasSlice';
 import { CANVAS_APP_NAME } from '@/constants/canvas-constants';
-import ModelSelector from '@/components/canvas/ModelSelector';
 
 const STATUS_TONE = {
   ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -19,107 +17,6 @@ const STATUS_TONE = {
   error: 'bg-red-50 text-red-700 border-red-200',
   draft: 'bg-slate-100 text-slate-700 border-slate-200',
 };
-
-// One-click starters that fill the prompt — the fastest path from blank page to a dashboard.
-const EXAMPLES = [
-  {
-    label: 'Sales overview',
-    prompt:
-      'A sales dashboard with monthly revenue, orders trend, revenue by region, and a top-products table.',
-  },
-  {
-    label: 'Support tickets',
-    prompt:
-      'A support overview with open tickets by status, CSAT trend over time, an agents leaderboard, and SLA breaches.',
-  },
-  {
-    label: 'Marketing funnel',
-    prompt:
-      'A marketing funnel dashboard: sessions, signups, conversion rate over time, and a channel breakdown.',
-  },
-  {
-    label: 'Sprint health',
-    prompt:
-      'A Jira sprint health board: issues by status, team velocity, assignee workload, and aging bugs.',
-  },
-];
-
-function HeroPrompt({ onCreate, creating }) {
-  const [prompt, setPrompt] = useState('');
-  const taRef = useRef(null);
-
-  const submit = () => {
-    const text = prompt.trim();
-    if (!text || creating) return;
-    onCreate(text);
-  };
-  const useExample = (p) => {
-    setPrompt(p);
-    requestAnimationFrame(() => taRef.current?.focus());
-  };
-
-  return (
-    <div className="relative overflow-hidden rounded-3xl border bg-card shadow-sm transition focus-within:border-primary/40 focus-within:shadow-lg focus-within:shadow-primary/10">
-      {/* soft brand glow */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
-      />
-      <div className="relative p-6">
-        <div className="mb-3 flex items-center gap-2 text-sm font-medium text-primary">
-          <Sparkles className="h-4 w-4" /> Describe the dashboard you want
-        </div>
-
-        <Textarea
-          ref={taRef}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
-          }}
-          placeholder="e.g. A sales dashboard with monthly revenue, orders trend, revenue by region, and a top-products table."
-          rows={4}
-          className="resize-none border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0"
-        />
-
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Try a starter:</span>
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.label}
-              type="button"
-              onClick={() => useExample(ex.prompt)}
-              className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-primary"
-            >
-              {ex.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <div className="flex items-center gap-3">
-            <ModelSelector />
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              ⌘/Ctrl + Enter to generate
-            </span>
-          </div>
-          <Button
-            onClick={submit}
-            disabled={creating || !prompt.trim()}
-            className="gap-1.5 bg-gradient-to-r from-primary to-indigo-500 text-white shadow-lg shadow-primary/25 transition hover:opacity-95"
-          >
-            {creating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-4 w-4" />
-            )}
-            Generate dashboard
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ProjectCard({ project, onOpen, onDelete }) {
   return (
@@ -163,23 +60,10 @@ export default function CanvasProjects() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { projects, projectsLoading } = useSelector((s) => s.canvas);
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     dispatch(fetchProjects());
   }, [dispatch]);
-
-  const handleCreate = async (prompt) => {
-    setCreating(true);
-    try {
-      const project = await dispatch(createProject(prompt)).unwrap();
-      navigate(`/canvas/${project.id}`);
-    } catch (err) {
-      toast.error(typeof err === 'string' ? err : 'Failed to create dashboard');
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -205,20 +89,23 @@ export default function CanvasProjects() {
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-indigo-400 text-white shadow-lg shadow-primary/25">
             <LayoutDashboard className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">{CANVAS_APP_NAME}</h1>
             <p className="text-sm text-muted-foreground">
-              Generate a dashboard from a prompt, refine it in chat, host it in a sandbox, and
-              publish.
+              Build an app from a prompt, refine it in chat, connect your data, and publish.
             </p>
           </div>
+          <Button
+            onClick={() => navigate('/canvas/new')}
+            className="ml-auto gap-1.5 bg-gradient-to-r from-primary to-indigo-500 text-white shadow-lg shadow-primary/25 transition hover:opacity-95"
+          >
+            <Plus className="h-4 w-4" /> Create canvas
+          </Button>
         </header>
 
-        <HeroPrompt onCreate={handleCreate} creating={creating} />
-
-        <div className="mt-10">
+        <div className="mt-2">
           <div className="mb-3 flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-muted-foreground">Your dashboards</h2>
+            <h2 className="text-sm font-semibold text-muted-foreground">Your canvases</h2>
             {projects.length > 0 ? (
               <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 {projects.length}
@@ -235,13 +122,15 @@ export default function CanvasProjects() {
           ) : projects.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card/40 py-16 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 text-primary">
-                <Sparkles className="h-7 w-7" />
+                <LayoutDashboard className="h-7 w-7" />
               </div>
-              <p className="mt-4 text-sm font-medium">No dashboards yet</p>
+              <p className="mt-4 text-sm font-medium">No canvases yet</p>
               <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                Describe what you want above — or pick a starter — and Canvas will build it in
-                seconds.
+                Create your first canvas — describe the app you want and Canvas builds it live.
               </p>
+              <Button onClick={() => navigate('/canvas/new')} className="mt-4 gap-1.5">
+                <Plus className="h-4 w-4" /> Create canvas
+              </Button>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

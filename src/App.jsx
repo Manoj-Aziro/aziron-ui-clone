@@ -53,6 +53,7 @@ const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
 const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
+const CanvasCreatePage = lazy(() => import('@/pages/Canvas/CanvasCreate'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
 
@@ -98,6 +99,8 @@ const CandidateRoomPage = lazy(() => import('@/pages/interview/CandidateRoom'));
 const ScorecardsPage = lazy(() => import('@/pages/interview/Scorecards'));
 const ScorecardDetailPage = lazy(() => import('@/pages/interview/ScorecardDetail'));
 const InterviewSettingsPage = lazy(() => import('@/pages/interview/InterviewSettings'));
+const SessionLiveMonitorPage = lazy(() => import('@/pages/interview/SessionLiveMonitor'));
+const InterviewAuditPage = lazy(() => import('@/pages/interview/InterviewAudit'));
 
 //Insurance Pages
 const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
@@ -335,6 +338,7 @@ function App() {
                 <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
                 <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="canvas" element={<CanvasProjectsPage />} />
+                <Route path="canvas/new" element={<CanvasCreatePage />} />
                 <Route
                   path="canvas/:projectId"
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
@@ -436,8 +440,10 @@ function App() {
                   <Route path="applications/:id" element={<ApplicationDetailPage />} />
                   <Route path="sessions" element={<SessionsPage />} />
                   <Route path="sessions/:id" element={<SessionDetailPage />} />
+                  <Route path="sessions/:id/monitor" element={<SessionLiveMonitorPage />} />
                   <Route path="scorecards" element={<ScorecardsPage />} />
                   <Route path="scorecards/:id" element={<ScorecardDetailPage />} />
+                  <Route path="audit" element={<InterviewAuditPage />} />
                   <Route path="settings" element={<InterviewSettingsPage />} />
                 </Route>
               </Route>
