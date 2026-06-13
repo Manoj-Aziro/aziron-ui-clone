@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { LayoutDashboard, ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { LayoutDashboard, ArrowRight, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { fetchProjects, deleteProject } from '@/redux/slices/canvasSlice';
+import { fetchProjects, createProject, deleteProject } from '@/redux/slices/canvasSlice';
 import { CANVAS_APP_NAME } from '@/constants/canvas-constants';
 
 const STATUS_TONE = {
@@ -65,6 +65,21 @@ export default function CanvasProjects() {
     dispatch(fetchProjects());
   }, [dispatch]);
 
+  // "Create canvas" makes a draft project and drops straight into the studio editor — the
+  // first prompt there starts the agent (the runner connects). No intermediate prompt page.
+  const [creating, setCreating] = useState(false);
+  const createCanvas = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const project = await dispatch(createProject('')).unwrap();
+      navigate(`/canvas/${project.id}`);
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'Failed to create canvas');
+      setCreating(false);
+    }
+  };
+
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -96,10 +111,12 @@ export default function CanvasProjects() {
             </p>
           </div>
           <Button
-            onClick={() => navigate('/canvas/new')}
+            onClick={createCanvas}
+            disabled={creating}
             className="ml-auto gap-1.5 bg-gradient-to-r from-primary to-indigo-500 text-white shadow-lg shadow-primary/25 transition hover:opacity-95"
           >
-            <Plus className="h-4 w-4" /> Create canvas
+            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Create canvas
           </Button>
         </header>
 
@@ -128,8 +145,13 @@ export default function CanvasProjects() {
               <p className="mt-1 max-w-xs text-xs text-muted-foreground">
                 Create your first canvas — describe the app you want and Canvas builds it live.
               </p>
-              <Button onClick={() => navigate('/canvas/new')} className="mt-4 gap-1.5">
-                <Plus className="h-4 w-4" /> Create canvas
+              <Button onClick={createCanvas} disabled={creating} className="mt-4 gap-1.5">
+                {creating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                Create canvas
               </Button>
             </div>
           ) : (

@@ -10,7 +10,9 @@ import { cn } from '@/lib/utils';
 import ChatSlice from '@/components/studio/ChatSlice';
 import EnvironmentRail from '@/components/studio/EnvironmentRail';
 import StudioPreview, { AppStateBadge } from '@/components/studio/StudioPreview';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { pulseApi } from '@/services/pulseApiService';
+import { canvasApi } from '@/services/canvasApiService';
 import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
 import { fetchProject, clearCurrentProject } from '@/redux/slices/canvasSlice';
 import {
@@ -48,6 +50,8 @@ export default function CanvasStudio() {
   const [changesRefreshKey, setChangesRefreshKey] = useState(0);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [stopping, setStopping] = useState(false);
+  // P4 Try-Next: short steer recommendations, refreshed after each completed turn.
+  const [suggestions, setSuggestions] = useState([]);
 
   // The project for THIS route has finished loading. The first prompt must not fire
   // before this resolves — otherwise it can't read active_session_id and would spin up
@@ -86,11 +90,19 @@ export default function CanvasStudio() {
   // clears it on session end, but treat both as candidates). We attach optimistically;
   // the session-detail fetch below detaches again if the session turns out terminal.
   useEffect(() => {
-    const candidate = currentProject?.active_session_id;
+    // Prefer the LIVE session; fall back to the project's last (possibly ended) session so the
+    // prior conversation is restored on reopen even after the pod was released.
+    const candidate = currentProject?.active_session_id || currentProject?.last_session_id;
     if (!sessionId && projectReady && candidate && candidate !== dismissedSessionRef.current) {
       dispatch(setStudioSession(candidate));
     }
-  }, [dispatch, sessionId, projectReady, currentProject?.active_session_id]);
+  }, [
+    dispatch,
+    sessionId,
+    projectReady,
+    currentProject?.active_session_id,
+    currentProject?.last_session_id,
+  ]);
 
   // ── Session detail (status/branch for the rail) ──
   // CRITICAL-1: a terminal session (completed/failed/cancelled) has no runner polling its
@@ -101,20 +113,28 @@ export default function CanvasStudio() {
     pulseApi
       .session(sessionId)
       .then((s) => {
+        // Keep an ENDED session attached so its conversation stays visible as read-only history —
+        // handleSend routes the next prompt to a fresh session (resume from the latest version),
+        // and never steers a terminal session (its runner is gone). sessionTerminal gates both.
         setSessionDetail(s);
-        if (s && isTerminalSessionStatus(s.status)) {
-          // Remember this id so the attach effect doesn't immediately re-attach it.
-          dismissedSessionRef.current = sessionId;
-          dispatch(setStudioSession(null));
-        }
       })
       .catch(() => {});
-  }, [sessionId, dispatch]);
+  }, [sessionId]);
 
   useEffect(() => {
     setSessionDetail(null);
     loadSessionDetail();
   }, [loadSessionDetail]);
+
+  // P4: when attaching to a project that already has a live session (e.g. reopening a built app),
+  // fetch the "try next" chips right away — handleTurnCompleted covers the after-a-turn refresh.
+  useEffect(() => {
+    if (!projectReady || !sessionId) return;
+    canvasApi
+      .getNextSuggestions(projectId)
+      .then((r) => setSuggestions(Array.isArray(r?.data) ? r.data : []))
+      .catch(() => {});
+  }, [projectReady, sessionId, projectId]);
 
   // ── App readiness: poll continuously while a (non-terminal) session is attached so
   // idle-timeout / pod-loss is detected and the "Live" badge can't go stale (MAJOR-3).
@@ -159,7 +179,10 @@ export default function CanvasStudio() {
   // active_session_id is known) and the slice `starting` flag (no double-dispatch).
   const handleSend = useCallback(
     async (text) => {
-      if (sessionId) {
+      setSuggestions([]); // a new turn begins — drop stale "try next" chips
+      // Steer only a LIVE session. A terminal session (restored history) has no runner, so route
+      // its prompts to a fresh session — StartCanvas seeds from the latest version, resuming the work.
+      if (sessionId && !sessionTerminal) {
         try {
           await pulseApi.sendSteer(sessionId, text);
           return true;
@@ -177,7 +200,7 @@ export default function CanvasStudio() {
         return false;
       }
     },
-    [dispatch, sessionId, projectId, projectReady, starting]
+    [dispatch, sessionId, sessionTerminal, projectId, projectReady, starting]
   );
 
   const handleAgentState = useCallback(
@@ -196,7 +219,27 @@ export default function CanvasStudio() {
     if (appReady) setPreviewRefreshKey((k) => k + 1);
     if (sessionId) dispatch(fetchAppStatus(sessionId));
     loadSessionDetail();
-  }, [dispatch, sessionId, appReady, loadSessionDetail]);
+    // P4: surface "try next" steers once the build settles (best-effort, never blocks the turn).
+    if (projectReady) {
+      canvasApi
+        .getNextSuggestions(projectId)
+        .then((r) => setSuggestions(Array.isArray(r?.data) ? r.data : []))
+        .catch(() => {});
+    }
+  }, [dispatch, sessionId, appReady, loadSessionDetail, projectReady, projectId]);
+
+  // Resume / reconnect: the pod was released (idle timeout or leave). Allocate a fresh runner
+  // seeded from the latest snapshot and bring the live preview back — WITHOUT running the build
+  // flow (resume:true). The agent idles until the user's next message.
+  const handleResume = useCallback(async () => {
+    if (!projectReady || starting) return;
+    try {
+      await dispatch(startStudioSession({ projectId, resume: true })).unwrap();
+      toast.success('Reconnecting — allocating a fresh runner from the pool…');
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'Failed to reconnect the workspace');
+    }
+  }, [dispatch, projectId, projectReady, starting]);
 
   // Restore-from-version: starts a NEW session seeded from the checkpoint tag (the backend
   // supersedes the current session, so the project never holds two runner slots).
@@ -241,6 +284,56 @@ export default function CanvasStudio() {
     }
   };
 
+  // ── Leave guard: commit the workspace before the runner is released ──────────
+  // Leaving the studio (refresh, tab close, back button, sidebar) checkpoints the workspace to the
+  // GitHub store and releases the pod so the agent's in-progress edits are never lost. The commit
+  // is the canvas stop sentinel — the runner checkpoints + pushes, THEN the go service frees the
+  // lease (async). Idempotent so the dialog / unload / unmount paths can't double-fire it.
+  const committedRef = useRef(false);
+  useEffect(() => {
+    committedRef.current = false; // a new session can be committed on its own leave
+  }, [sessionId]);
+  const hasLiveSession = Boolean(sessionId) && !sessionTerminal;
+  const commitAndRelease = useCallback(() => {
+    // Only a LIVE session needs committing on leave; a restored (terminal) history session has no
+    // runner and is already checkpointed.
+    if (committedRef.current || !sessionId || sessionTerminal) return;
+    committedRef.current = true;
+    pulseApi.leaveCheckpoint(sessionId);
+  }, [sessionId, sessionTerminal]);
+  const commitRef = useRef(commitAndRelease);
+  commitRef.current = commitAndRelease;
+
+  const [confirmLeave, setConfirmLeave] = useState(null); // { to } — a pending in-app navigation
+  const guardedNavigate = useCallback(
+    (to) => {
+      if (hasLiveSession) setConfirmLeave({ to });
+      else navigate(to);
+    },
+    [hasLiveSession, navigate]
+  );
+
+  // Refresh / tab-close / external nav: warn (native dialog) + commit on the real unload (pagehide
+  // only fires when the page actually goes away, i.e. the user confirmed leaving — not on cancel).
+  useEffect(() => {
+    if (!hasLiveSession) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const flush = () => commitRef.current();
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, [hasLiveSession]);
+
+  // Safety net for in-app navigation we can't intercept with a confirm (sidebar links, browser
+  // back) under BrowserRouter: commit on unmount so the workspace is saved even with no dialog.
+  useEffect(() => () => commitRef.current(), []);
+
   const emptyState = (
     <div className="max-w-sm text-center">
       <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
@@ -258,7 +351,12 @@ export default function CanvasStudio() {
     <div className="flex h-[calc(100vh-3.5rem)] flex-col">
       {/* Page header: breadcrumb-ish title + layout segmented control + app state */}
       <div className="flex items-center gap-3 border-b bg-card px-4 py-2">
-        <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => navigate('/canvas')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5"
+          onClick={() => guardedNavigate('/canvas')}
+        >
           <ArrowLeft className="h-4 w-4" /> Canvas
         </Button>
         <div className="h-4 w-px bg-border" />
@@ -298,6 +396,7 @@ export default function CanvasStudio() {
             composerDisabled={!sessionId && (!projectReady || starting)}
             emptyState={emptyState}
             onSend={handleSend}
+            suggestions={suggestions}
           />
         </div>
 
@@ -307,6 +406,9 @@ export default function CanvasStudio() {
               sessionId={sessionId}
               appStatus={appStatus}
               refreshKey={previewRefreshKey}
+              sessionEnded={sessionTerminal}
+              onResume={handleResume}
+              resuming={starting}
             />
           </div>
         ) : null}
@@ -321,8 +423,25 @@ export default function CanvasStudio() {
           stopping={stopping}
           onRestore={handleRestore}
           restoring={restoring}
+          onResume={handleResume}
+          resuming={starting}
+          sessionEnded={sessionTerminal}
         />
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmLeave)}
+        onClose={() => setConfirmLeave(null)}
+        onConfirm={() => {
+          const to = confirmLeave?.to;
+          setConfirmLeave(null);
+          commitAndRelease();
+          if (to) navigate(to);
+        }}
+        title="Leave this build?"
+        description="Your changes are committed to the GitHub store and the runner is released. Reopen the project anytime to continue from the latest version."
+        confirmText="Save & leave"
+      />
     </div>
   );
 }

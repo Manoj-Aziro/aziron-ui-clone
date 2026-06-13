@@ -72,13 +72,14 @@ export const canvasApi = {
   // per-app branch (restoring prior turns); fromVersion restores to a checkpoint tag
   // first. Returns { data: <pulse session> } — data.id is the studio sessionId. 503
   // when the runner pool is disabled.
-  startStudioSession: (projectId, { task, model, fromVersion } = {}) =>
+  startStudioSession: (projectId, { task, model, fromVersion, resume } = {}) =>
     request(`${projects}/${projectId}/sessions`, {
       method: 'POST',
       body: JSON.stringify({
-        task,
+        ...(task ? { task } : {}),
         ...(model ? { model } : {}),
         ...(fromVersion ? { from_version: fromVersion } : {}),
+        ...(resume ? { resume: true } : {}),
       }),
     }),
   // GitHub-store versions: every completed turn pushes a checkpoint tag. Returns
@@ -88,6 +89,26 @@ export const canvasApi = {
   // Live app readiness for the studio preview: { ready, state: ready|preparing|paused,
   // pod_name, port }. Polled every 4s until ready.
   getAppStatus: (sessionId) => request(`/api/v1/pulse/sessions/${sessionId}/app/status`),
+
+  // ── Try-Next (P4) + Data-sources (P5) ──────────────────────────────────────
+  // Short "try next" steers for a built project ({ data: ["Add a region filter", …] }).
+  // Generated lazily from the project's manifest; returns [] when nothing is built yet.
+  getNextSuggestions: (projectId) => request(`${projects}/${projectId}/next-suggestions`),
+  // Static data-source connector catalog ({ data: [{ name, sub, icon, kind, state, hint }] }).
+  listConnectors: () => request(`${CANVAS_API_BASE}/connectors`),
+  // Configured data sources stored in the project's memory (.fusionx/sources.json) — captured by
+  // "Add source" WITHOUT running the agent; the next build reads + wires them.
+  getSources: (projectId) => request(`${projects}/${projectId}/sources`),
+  addSource: (projectId, source) =>
+    request(`${projects}/${projectId}/sources`, { method: 'POST', body: JSON.stringify(source) }),
+  deleteSource: (projectId, name) =>
+    request(`${projects}/${projectId}/sources/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  // Reads the built app's declarative manifest so the Sources panel can show the REAL
+  // declared sources (single source of truth = canvas.routes.json, authored by the agent).
+  getManifest: (projectId) =>
+    request(
+      `${projects}/${projectId}/files/content?path=${encodeURIComponent('canvas.routes.json')}`
+    ),
 };
 
 // Builds an authenticated preview URL for the live pod app iframe / open-in-new.

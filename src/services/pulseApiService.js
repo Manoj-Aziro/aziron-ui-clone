@@ -141,6 +141,28 @@ export const pulseApi = {
       body: JSON.stringify({ message }),
     }),
 
+  // leaveCheckpoint enqueues the canvas stop sentinel so the runner checkpoints + pushes the
+  // workspace and releases the pod (async, server-side) when the user leaves the studio. Uses a
+  // keepalive fetch and reads the token synchronously from storage so it still fires during
+  // page unload (beforeunload/pagehide), where authFetch's async token refresh would be cut off.
+  leaveCheckpoint: (sessionId) => {
+    try {
+      const auth = JSON.parse(window.localStorage.getItem('aziron-auth') || '{}');
+      const token = auth?.token;
+      return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ message: '__pulse_stop__' }),
+      }).catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
+  },
+
   // Multi-mode flows: the role-mode catalog + flow definition CRUD + run trigger + run/stage status.
   // A flow chains FusionX roles (architect→coder→qa→reviewer) on one shared branch.
   modes: () => request('/api/v1/pulse/modes'),

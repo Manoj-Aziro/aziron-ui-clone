@@ -18,10 +18,12 @@ const unwrap = (res) => (res && typeof res === 'object' && 'data' in res ? res.d
 // (a checkpoint tag) restores the GitHub-backed workspace to that version first.
 export const startStudioSession = createAsyncThunk(
   'canvasStudio/startSession',
-  async ({ projectId, task, fromVersion }, { getState, rejectWithValue }) => {
+  async ({ projectId, task, fromVersion, resume }, { getState, rejectWithValue }) => {
     try {
       const model = getState().canvas?.model;
-      return unwrap(await canvasApi.startStudioSession(projectId, { task, model, fromVersion }));
+      return unwrap(
+        await canvasApi.startStudioSession(projectId, { task, model, fromVersion, resume })
+      );
     } catch (error) {
       return rejectWithValue(error.message);
     }

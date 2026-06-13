@@ -71,14 +71,23 @@ function StateCard({ icon: Icon, iconClass, title, children, spin }) {
   );
 }
 
-export default function StudioPreview({ sessionId, appStatus, refreshKey = 0 }) {
+export default function StudioPreview({
+  sessionId,
+  appStatus,
+  refreshKey = 0,
+  sessionEnded = false,
+  onResume,
+  resuming = false,
+}) {
   const [deviceSize, setDeviceSize] = useState(DEVICE_SIZE.DESKTOP);
   const [iframeKey, setIframeKey] = useState(0);
   // Keyed by session so a stale URL from a previous session never feeds the iframe.
   const [resolved, setResolved] = useState(null); // { sid, url }
 
   const ready = Boolean(sessionId && appStatus?.ready);
-  const paused = appStatus?.state === 'paused';
+  // A restored ended session (history) has no live app — show the same "send a message to resume"
+  // card as an idle-timeout pause rather than an endless provisioning spinner.
+  const paused = appStatus?.state === 'paused' || (sessionEnded && !ready);
   const dims = DEVICE_DIMENSIONS[deviceSize] || DEVICE_DIMENSIONS.desktop;
 
   // MINOR-7: reload the preview when the page signals a turn completed (the agent edited
@@ -220,9 +229,18 @@ export default function StudioPreview({ sessionId, appStatus, refreshKey = 0 }) 
             iconClass="bg-amber-500/10 text-amber-600 dark:text-amber-300"
             title="Workspace paused"
           >
-            Idle timeout released the pod lease. Changes are checkpointed on{' '}
-            <span className="font-mono text-[11px]">canvas-main</span> — send a message to resume on
-            a fresh runner seeded from the latest snapshot.
+            The pod lease was released. Your work is committed to the GitHub store — reconnect to a
+            fresh runner seeded from the latest snapshot.
+            {onResume ? (
+              <Button size="sm" className="mt-3 gap-1.5" onClick={onResume} disabled={resuming}>
+                {resuming ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                {resuming ? 'Reconnecting…' : 'Reconnect'}
+              </Button>
+            ) : null}
           </StateCard>
         ) : appStatus?.state === 'preparing' ? (
           <StateCard icon={Hammer} title="Starting dev server">

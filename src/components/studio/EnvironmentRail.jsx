@@ -12,8 +12,10 @@ import {
   History,
   Laptop,
   Loader2,
+  Plus,
   Server,
   Square,
+  Trash2,
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/utils';
 import { LiveDot } from '@/components/pulse/atoms';
 import PulseChangesDiff from '@/components/pulse/PulseChangesDiff';
+import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi, studioIdeUrl } from '@/services/canvasApiService';
 
@@ -113,6 +116,9 @@ export default function EnvironmentRail({
   stopping,
   onRestore,
   restoring,
+  onResume,
+  resuming,
+  sessionEnded,
 }) {
   const [files, setFiles] = useState([]);
   const [changesError, setChangesError] = useState(null);
@@ -121,6 +127,10 @@ export default function EnvironmentRail({
   // GitHub store state: { bound, repo_full_name, branch, versions: [{name, tag, sha}] }.
   const [gitStore, setGitStore] = useState(null);
   const [confirmRestore, setConfirmRestore] = useState(null); // the version pending confirm
+  // P5 data-sources: real declared sources (parsed from the manifest) + the connector catalog sheet.
+  const [sources, setSources] = useState([]);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
 
   // Reset the compact list when the session changes (render-phase adjustment).
   const [prevSessionId, setPrevSessionId] = useState(sessionId);
@@ -170,12 +180,53 @@ export default function EnvironmentRail({
 
   const versions = gitStore?.bound ? gitStore.versions || [] : [];
 
-  // v1: connector rows render only if the host page injected them; otherwise the
-  // static note explains where they come from (/api/data/_manifest).
-  const sources =
-    typeof window !== 'undefined' && Array.isArray(window.__CANVAS_STUDIO_SOURCES__)
-      ? window.__CANVAS_STUDIO_SOURCES__
-      : [];
+  // P5: the project's CONFIGURED data sources (added via the catalog WITHOUT running the agent;
+  // stored in .fusionx/sources.json). The next build wires them in. Re-reads on mount/turn.
+  useEffect(() => {
+    if (!projectId) {
+      setSources([]);
+      return undefined;
+    }
+    let cancelled = false;
+    canvasApi
+      .getSources(projectId)
+      .then((res) => {
+        if (!cancelled) setSources(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSources([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, changesRefreshKey]);
+
+  // Save a configured source — stores it in project memory; NO agent run. The endpoint returns the
+  // updated list so the panel updates without a re-fetch.
+  const saveSource = async (cfg) => {
+    if (!projectId) return;
+    setConnecting(true);
+    try {
+      const res = await canvasApi.addSource(projectId, cfg);
+      setSources(Array.isArray(res?.data) ? res.data : []);
+      setCatalogOpen(false);
+      toast.success(`Added "${cfg.name}" — the agent uses it on your next build.`);
+    } catch (e) {
+      toast.error(e?.message || 'Failed to add the source');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const removeSource = async (name) => {
+    if (!projectId) return;
+    try {
+      const res = await canvasApi.deleteSource(projectId, name);
+      setSources(Array.isArray(res?.data) ? res.data : []);
+    } catch (e) {
+      toast.error(e?.message || 'Failed to remove the source');
+    }
+  };
 
   const openIde = async () => {
     if (!sessionId) return;
@@ -236,6 +287,21 @@ export default function EnvironmentRail({
               </span>
               <PodDot appStatus={appStatus} />
             </button>
+            {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
+              <button
+                type="button"
+                onClick={onResume}
+                disabled={resuming}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed p-2 text-xs font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {resuming ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Server className="h-3.5 w-3.5" />
+                )}
+                {resuming ? 'Reconnecting…' : 'Reconnect runner'}
+              </button>
+            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="block w-full">
@@ -368,17 +434,20 @@ export default function EnvironmentRail({
           </div>
         </Panel>
 
-        {/* Sources */}
+        {/* Sources (P5): real declared sources from the manifest + connector catalog */}
         <Panel icon={Database} title="Sources" count={sources.length}>
-          <div className="p-2">
+          <div className="space-y-1 p-2">
             {sources.length === 0 ? (
               <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                Connectors the generated app declares show up here (
-                <span className="font-mono text-[10.5px]">/api/data/_manifest</span>).
+                No data sources yet. Connect one and the agent wires it into{' '}
+                <span className="font-mono text-[10.5px]">canvas.routes.json</span>.
               </p>
             ) : (
               sources.map((s) => (
-                <div key={s.name} className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
+                <div
+                  key={s.name}
+                  className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/60"
+                >
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
                     <Globe className="h-3 w-3" />
                   </span>
@@ -386,12 +455,34 @@ export default function EnvironmentRail({
                     <span className="block truncate font-mono text-xs font-medium">{s.name}</span>
                     <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                       {s.kind}
+                      {s.connEnv ? ` · ${s.connEnv}` : ''}
                     </span>
                   </span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <button
+                    type="button"
+                    onClick={() => removeSource(s.name)}
+                    title="Remove source"
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
                 </div>
               ))
             )}
+            <button
+              type="button"
+              onClick={() => setCatalogOpen(true)}
+              disabled={!projectId || connecting}
+              title="Add a data source"
+              className="mt-1 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {connecting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              Add source
+            </button>
           </div>
         </Panel>
 
@@ -461,6 +552,8 @@ export default function EnvironmentRail({
             </div>
           </SheetContent>
         </Sheet>
+
+        <SourceCatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} onSave={saveSource} />
 
         <ConfirmDialog
           open={Boolean(confirmRestore)}

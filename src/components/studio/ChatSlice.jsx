@@ -118,6 +118,7 @@ export default function ChatSlice({
   composerDisabled,
   emptyState,
   onSend,
+  suggestions = [],
 }) {
   const [session, setSession] = useState(null);
   const [events, setEvents] = useState([]);
@@ -283,8 +284,9 @@ export default function ChatSlice({
     }
   }, [events, marks]);
 
-  const send = async () => {
-    const text = input.trim();
+  const send = async (override) => {
+    // override (a Try-Next chip's text) bypasses the composer input; otherwise send what's typed.
+    const text = (typeof override === 'string' ? override : input).trim();
     if (!text || sending || composerDisabled) return;
     setSending(true);
     try {
@@ -343,6 +345,30 @@ export default function ChatSlice({
           )}
         </div>
       </div>
+
+      {/* Try-next (P4): recommendation chips surfaced after a turn settles. Clicking one sends
+          its text straight through the steer channel — the chip IS the apply action. Hidden while
+          the agent is mid-turn or before a session exists. */}
+      {suggestions.length > 0 && sessionId && !agentRunning ? (
+        <div className="px-4 pt-1">
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <Sparkles className="h-3 w-3" /> Try next
+            </span>
+            {suggestions.map((s) => (
+              <button
+                key={`sugg-${s}`}
+                type="button"
+                onClick={() => send(s)}
+                disabled={sending || composerDisabled}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/50 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* Composer */}
       <div className="px-4 pb-4 pt-2">
