@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   AppWindow,
@@ -55,6 +55,7 @@ const STOP_SENTINEL = '__pulse_stop__';
 
 export default function CanvasStudio() {
   const { projectId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -217,6 +218,17 @@ export default function CanvasStudio() {
     },
     [dispatch, sessionId, sessionTerminal, projectId, projectReady, starting]
   );
+
+  // Auto-start from a landing-page prompt (/canvas/:id?prompt=…): fire the first build once the
+  // project is ready, then consume the param so a refresh doesn't resend it.
+  const autoPromptRef = useRef(false);
+  useEffect(() => {
+    const initial = searchParams.get('prompt');
+    if (!initial || autoPromptRef.current || !projectReady || sessionId) return;
+    autoPromptRef.current = true;
+    setSearchParams({}, { replace: true });
+    handleSend(initial);
+  }, [searchParams, setSearchParams, projectReady, sessionId, handleSend]);
 
   const handleAgentState = useCallback(
     (state) => {

@@ -47,6 +47,8 @@ const projects = `${CANVAS_API_BASE}/projects`;
 export const canvasApi = {
   listModels: () => request(`${CANVAS_API_BASE}/models`),
   listProjects: () => request(projects),
+  // Published apps the user can access but does not own (deployed apps are org-wide).
+  listAccessible: () => request(`${CANVAS_API_BASE}/accessible`),
   createProject: (prompt, model) =>
     request(projects, { method: 'POST', body: JSON.stringify({ prompt, model }) }),
   getProject: (id) => request(`${projects}/${id}`),

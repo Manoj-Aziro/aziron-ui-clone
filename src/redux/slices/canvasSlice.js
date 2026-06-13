@@ -96,6 +96,18 @@ export const fetchProjects = createAsyncThunk(
   }
 );
 
+// Published apps shared to the user (org-wide / targeted) but not owned by them.
+export const fetchAccessible = createAsyncThunk(
+  'canvas/fetchAccessible',
+  async (_, { rejectWithValue }) => {
+    try {
+      return unwrap(await canvasApi.listAccessible());
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 // createProject now returns immediately (status=generating); UI polls via fetchProject.
 export const createProject = createAsyncThunk(
   'canvas/createProject',
@@ -233,6 +245,8 @@ const initialState = {
   projects: [],
   projectsLoading: false,
   projectsError: null,
+  accessible: [],
+  accessibleLoading: false,
 
   currentProject: null,
   projectLoading: false,
@@ -332,6 +346,19 @@ const canvasSlice = createSlice({
       .addCase(fetchProjects.rejected, (state, action) => {
         state.projectsLoading = false;
         state.projectsError = action.payload;
+      })
+
+      // ── accessible (shared/published) apps ───────────────────────────────
+      .addCase(fetchAccessible.pending, (state) => {
+        state.accessibleLoading = true;
+      })
+      .addCase(fetchAccessible.fulfilled, (state, action) => {
+        state.accessibleLoading = false;
+        state.accessible = asArray(action.payload);
+      })
+      .addCase(fetchAccessible.rejected, (state) => {
+        state.accessibleLoading = false;
+        state.accessible = [];
       })
 
       // ── create (returns immediately; status=generating; UI polls) ────────
