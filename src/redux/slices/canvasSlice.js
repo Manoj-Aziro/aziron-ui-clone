@@ -193,6 +193,17 @@ export const publishProject = createAsyncThunk(
   }
 );
 
+export const unpublishProject = createAsyncThunk(
+  'canvas/unpublishProject',
+  async (id, { rejectWithValue }) => {
+    try {
+      return unwrap(await canvasApi.unpublish(id));
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 export const deleteProject = createAsyncThunk(
   'canvas/deleteProject',
   async (id, { rejectWithValue }) => {
@@ -249,6 +260,7 @@ const initialState = {
   hosting: false,
   publishing: false,
   publishedUrl: null,
+  isPublished: false,
 
   error: null,
 };
@@ -290,6 +302,7 @@ const canvasSlice = createSlice({
       state.fileContentError = null;
       state.generationStatus = GENERATION_STATUS.IDLE;
       state.publishedUrl = null;
+      state.isPublished = false;
       state.previewMode = PREVIEW_MODE.PREVIEW;
       state.error = null;
     },
@@ -344,9 +357,10 @@ const canvasSlice = createSlice({
         state.currentProject = action.payload;
         const newStatus = statusFromProject(action.payload);
         state.generationStatus = newStatus;
+        state.isPublished = Boolean(action.payload?.published_slug);
         state.publishedUrl = action.payload?.published_slug
           ? `/canvas/p/${action.payload.published_slug}`
-          : state.publishedUrl;
+          : null;
       })
       .addCase(fetchProject.rejected, (state, action) => {
         state.projectLoading = false;
@@ -433,10 +447,27 @@ const canvasSlice = createSlice({
       })
       .addCase(publishProject.fulfilled, (state, action) => {
         state.publishing = false;
+        state.isPublished = true;
         state.publishedUrl = action.payload?.published_url || state.publishedUrl;
         if (action.payload?.project) state.currentProject = action.payload.project;
       })
       .addCase(publishProject.rejected, (state, action) => {
+        state.publishing = false;
+        state.error = action.payload;
+      })
+
+      // ── unpublish ─────────────────────────────────────────────────────────
+      .addCase(unpublishProject.pending, (state) => {
+        state.publishing = true;
+        state.error = null;
+      })
+      .addCase(unpublishProject.fulfilled, (state) => {
+        state.publishing = false;
+        state.isPublished = false;
+        state.publishedUrl = null;
+        if (state.currentProject) state.currentProject.published_slug = null;
+      })
+      .addCase(unpublishProject.rejected, (state, action) => {
         state.publishing = false;
         state.error = action.payload;
       })

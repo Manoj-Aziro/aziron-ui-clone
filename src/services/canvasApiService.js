@@ -64,6 +64,7 @@ export const canvasApi = {
   host: (id) => request(`${projects}/${id}/host`, { method: 'POST' }),
   getHost: (id) => request(`${projects}/${id}/host`),
   publish: (id) => request(`${projects}/${id}/publish`, { method: 'POST' }),
+  unpublish: (id) => request(`${projects}/${id}/unpublish`, { method: 'POST' }),
   deleteProject: (id) => request(`${projects}/${id}`, { method: 'DELETE' }),
   // Published dashboards are served from the public router — use an unauthenticated fetch
   // so the shareable URL works for anyone, including visitors without an Aziron account.

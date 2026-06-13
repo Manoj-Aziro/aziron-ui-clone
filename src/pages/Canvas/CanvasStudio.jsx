@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { AppWindow, ArrowLeft, Columns2, MessageSquare, Sparkles } from 'lucide-react';
+import {
+  AppWindow,
+  ArrowLeft,
+  Check,
+  Columns2,
+  Globe,
+  Loader2,
+  MessageSquare,
+  Sparkles,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -15,7 +24,12 @@ import ModelSelector from '@/components/canvas/ModelSelector';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
 import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
-import { fetchProject, clearCurrentProject } from '@/redux/slices/canvasSlice';
+import {
+  fetchProject,
+  clearCurrentProject,
+  publishProject,
+  unpublishProject,
+} from '@/redux/slices/canvasSlice';
 import {
   startStudioSession,
   fetchAppStatus,
@@ -44,7 +58,7 @@ export default function CanvasStudio() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { currentProject } = useSelector((s) => s.canvas);
+  const { currentProject, isPublished, publishing, publishedUrl } = useSelector((s) => s.canvas);
   const { sessionId, layoutMode, appStatus, starting } = useSelector((s) => s.canvasStudio);
 
   const [sessionDetail, setSessionDetail] = useState(null);
@@ -320,6 +334,45 @@ export default function CanvasStudio() {
     }
   }, [nameDraft, currentProject?.name, projectId, dispatch]);
 
+  // Publish / unpublish: publishing freezes a credential-free snapshot served at /canvas/p/<slug>
+  // and makes the app's runtime routes permanent (no draft-TTL). Unpublish reverts it to a draft.
+  const canPublish = projectReady && currentProject?.status === 'ready';
+  const shareUrl = publishedUrl ? `${window.location.origin}${publishedUrl}` : '';
+  const handlePublish = useCallback(async () => {
+    try {
+      const res = await dispatch(publishProject(projectId)).unwrap();
+      const path = res?.published_url || publishedUrl;
+      const link = path ? `${window.location.origin}${path}` : '';
+      if (link && navigator.clipboard) {
+        try {
+          await navigator.clipboard.writeText(link);
+        } catch {
+          /* clipboard may be blocked; the URL is still shown via the Published chip */
+        }
+      }
+      toast.success(link ? 'Published — public link copied to clipboard' : 'Published');
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'Failed to publish');
+    }
+  }, [dispatch, projectId, publishedUrl]);
+  const handleUnpublish = useCallback(async () => {
+    try {
+      await dispatch(unpublishProject(projectId)).unwrap();
+      toast.success('Unpublished — the public link is no longer live');
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'Failed to unpublish');
+    }
+  }, [dispatch, projectId]);
+  const handleCopyShare = useCallback(async () => {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Public link copied');
+    } catch {
+      window.open(shareUrl, '_blank', 'noopener');
+    }
+  }, [shareUrl]);
+
   const [confirmLeave, setConfirmLeave] = useState(null); // { to } — a pending in-app navigation
   const guardedNavigate = useCallback(
     (to) => {
@@ -412,6 +465,47 @@ export default function CanvasStudio() {
               ))}
             </TabsList>
           </Tabs>
+          {projectReady ? (
+            isPublished ? (
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 gap-1.5"
+                  onClick={handleCopyShare}
+                  title={shareUrl || 'Copy public link'}
+                >
+                  <Check className="h-3.5 w-3.5 text-emerald-500" /> Published
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-8"
+                  onClick={handleUnpublish}
+                  disabled={publishing}
+                >
+                  Unpublish
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm"
+                className="h-8 gap-1.5"
+                onClick={handlePublish}
+                disabled={publishing || !canPublish}
+                title={
+                  canPublish ? 'Publish a public, credential-free version' : 'Build the app first'
+                }
+              >
+                {publishing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Globe className="h-3.5 w-3.5" />
+                )}
+                Publish
+              </Button>
+            )
+          ) : null}
           <AppStateBadge sessionId={sessionId} appStatus={appStatus} />
         </div>
       </div>
