@@ -219,6 +219,34 @@ export default function CanvasStudio() {
     [dispatch, sessionId, sessionTerminal, projectId, projectReady, starting]
   );
 
+  // When a data source is connected to a LIVE session, steer the agent to integrate it now —
+  // declare it in canvas.routes.json and add UI that reads it. With no live session this is a
+  // no-op: the next build's sources preamble wires it. Returns true when a steer was sent so the
+  // rail can tell the user the agent is acting on it.
+  const handleSourceConnected = useCallback(
+    (cfg) => {
+      if (!sessionId || sessionTerminal) return false;
+      const lines = [
+        'I just connected a new data source — integrate it into the app now:',
+        `• name: ${cfg?.name}`,
+        `• provider: ${cfg?.provider}`,
+        `• kind: ${cfg?.kind}`,
+        cfg?.connRef ? `• connRef: ${cfg.connRef}` : null,
+        cfg?.path ? `• path: ${cfg.path}` : null,
+        cfg?.rowsPath ? `• rowsPath: ${cfg.rowsPath}` : null,
+        '',
+        'Explore what it exposes, then declare it under "sources" in canvas.routes.json (copy the ' +
+          'connRef verbatim — the runtime resolves credentials server-side, never invent a token), ' +
+          'add the route(s) it needs, and add a UI section that displays its data via useCanvasRoute.',
+      ].filter(Boolean);
+      pulseApi.sendSteer(sessionId, lines.join('\n')).catch((err) => {
+        toast.error(err?.message || 'Failed to steer the agent');
+      });
+      return true;
+    },
+    [sessionId, sessionTerminal]
+  );
+
   // Auto-start from a landing-page prompt (/canvas/:id?prompt=…): fire the first build once the
   // project is ready, then consume the param so a refresh doesn't resend it.
   const autoPromptRef = useRef(false);
@@ -572,6 +600,7 @@ export default function CanvasStudio() {
           onResume={handleResume}
           resuming={starting}
           sessionEnded={sessionTerminal}
+          onSourceConnected={handleSourceConnected}
         />
       </div>
 

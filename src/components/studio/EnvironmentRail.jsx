@@ -119,6 +119,7 @@ export default function EnvironmentRail({
   onResume,
   resuming,
   sessionEnded,
+  onSourceConnected,
 }) {
   const [files, setFiles] = useState([]);
   const [changesError, setChangesError] = useState(null);
@@ -249,7 +250,15 @@ export default function EnvironmentRail({
       const res = await canvasApi.addSource(projectId, cfg);
       setSources(Array.isArray(res?.data) ? res.data : []);
       setCatalogOpen(false);
-      toast.success(`Added "${cfg.name}" — the agent uses it on your next build.`);
+      // Steer a live agent to integrate the source right now; with no live session it lands on
+      // the next build (the StartCanvas sources preamble wires it). onSourceConnected returns
+      // true when it actually steered.
+      const steered = onSourceConnected?.(cfg);
+      toast.success(
+        steered
+          ? `Added "${cfg.name}" — asking the agent to integrate it now.`
+          : `Added "${cfg.name}" — the agent uses it on your next build.`
+      );
     } catch (e) {
       toast.error(e?.message || 'Failed to add the source');
     } finally {
