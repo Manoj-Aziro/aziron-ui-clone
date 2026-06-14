@@ -3,8 +3,12 @@
 //
 // Pure UI-contract test (every backend call stubbed via page.route): verifies the studio renders
 // the "Try next" chips from GET /next-suggestions and steers when one is clicked, and that the
-// Sources panel's "Add source" opens the connector catalog and steers the agent on Connect.
-// Auth is self-seeded (fake JWT in localStorage); no live backend is involved.
+// Sources panel's "Add source" opens the connector catalog, lets the user select a connected App
+// Connect account, and saves the source config (connRef only — no raw credentials) WITHOUT running
+// the agent. Auth is self-seeded (fake JWT in localStorage); no live backend is involved.
+//
+// NB: the live-session "steer the agent to integrate it" path is covered in canvas-sources.spec.js
+// (re-authored against the connected-account flow), so it is not duplicated here.
 import { test, expect } from './fixtures/index.js';
 
 const PROJECT_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -132,6 +136,21 @@ test.describe('Canvas Studio — Try-Next + Data-sources', () => {
     const added = [];
     await seedAuth(page);
     await mockStudioApis(page);
+    // A connected App Connect account the user can back the SQL source with. The sheet only stores
+    // the account REFERENCE (connRef) — credentials stay in App Connect, resolved server-side. Must
+    // be registered AFTER mockStudioApis so it wins over the `**/api/**` catch-all.
+    await page.route('**/api/v1/app-connections', (route) =>
+      json(route, {
+        connections: [
+          {
+            id: 'conn-pg-1',
+            provider: 'postgresql',
+            status: 'active',
+            account_email: 'warehouse@aziro.com',
+          },
+        ],
+      })
+    );
     // Configured-sources endpoint: GET returns the current list, POST captures the new config.
     await page.route(`**/api/v1/pulse/canvas/projects/${PROJECT_ID}/sources`, (route) => {
       if (route.request().method() === 'POST') {
@@ -148,18 +167,22 @@ test.describe('Canvas Studio — Try-Next + Data-sources', () => {
     await page.getByRole('button', { name: 'Add source' }).click();
     const sheet = page.getByRole('dialog');
     await expect(sheet.getByText('PostgreSQL')).toBeVisible();
-    await expect(sheet.getByText('Soon')).toBeVisible(); // the "soon" connector still shows a badge
+    await expect(sheet.getByText('Soon')).toBeVisible(); // the "soon" connector (Jira) shows a badge, no Select
 
-    // Connect → a config form (not an agent steer) → Save.
-    await sheet.getByRole('button', { name: 'Connect' }).first().click();
-    await expect(sheet.getByText('Configure PostgreSQL')).toBeVisible();
-    await sheet.getByRole('button', { name: 'Save source' }).click();
+    // Select the ready connector → its config form (no agent steer); pick the connected account → Add.
+    await sheet.getByRole('button', { name: 'Select' }).first().click();
+    await expect(sheet.getByText('Connect PostgreSQL')).toBeVisible();
+    // Choosing a connected account is required before the source can be saved.
+    await sheet.getByRole('button', { name: /warehouse@aziro\.com/ }).click();
+    await sheet.getByRole('button', { name: 'Add source' }).click();
 
     await expect.poll(() => added.length).toBeGreaterThan(0);
     expect(added[0]?.kind).toBe('sql');
     expect(added[0]?.driver).toBe('postgres');
-    expect(added[0]?.connEnv).toBeTruthy();
-    // No agent session was started (the create-or-steer endpoints were never hit).
+    // The canvas stores the account reference (connRef) + provider, never a raw credential.
+    expect(added[0]?.connRef).toBe('conn-pg-1');
+    expect(added[0]?.provider).toBe('postgresql');
+    // No NEW agent session was started (the create endpoint was never hit).
   });
 
   test('leaving the studio confirms, then commits (stop sentinel) before navigating', async ({
@@ -169,13 +192,15 @@ test.describe('Canvas Studio — Try-Next + Data-sources', () => {
     await seedAuth(page);
     await mockStudioApis(page, { steers });
     await page.goto(`/canvas/${PROJECT_ID}`);
-    await expect(page.getByRole('heading', { name: 'Revenue Ops' })).toBeVisible();
+    // The project name shows in the header (it's a rename button, not a heading).
+    await expect(page.getByRole('button', { name: 'Revenue Ops' })).toBeVisible();
 
     // The studio back button (the only arrow-left) prompts before leaving a live session.
     await page.locator('button:has(.lucide-arrow-left)').first().click();
     await expect(page.getByText('Leave this build?')).toBeVisible();
 
-    // Confirm → a stop-sentinel steer commits + releases the pod, then we navigate to the gallery.
+    // Confirm → leaveCheckpoint posts the stop-sentinel steer (commit + release the pod), then we
+    // navigate to the gallery.
     await page.getByRole('button', { name: 'Save & leave' }).click();
     await expect.poll(() => steers.some((s) => s?.message === '__pulse_stop__')).toBe(true);
     await expect(page).toHaveURL(/\/canvas$/);

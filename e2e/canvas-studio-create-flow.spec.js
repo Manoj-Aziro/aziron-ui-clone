@@ -1,10 +1,12 @@
 // @ts-check
-// Canvas — the create flow + gallery landing (runs in the `canvas-studio` project).
+// Canvas — the create flow + prompt-first landing (runs in the `canvas-studio` project).
 //
-// Verifies the create UX (mocked backend): the /canvas landing is a gallery with a "Create
-// canvas" button (no inline generate prompt and no intermediate page); clicking it creates a
-// DRAFT project and navigates straight into the studio editor (where the first prompt starts
-// the agent). Auth is self-seeded.
+// Verifies the create UX (mocked backend): the /canvas landing is a PROMPT-FIRST page — a hero
+// composer ("What should we build?") + starter idea cards + a "Your apps" gallery (no intermediate
+// /canvas/new page). "Start building" creates a DRAFT project (empty prompt — the studio composer
+// / ?prompt= carries the real description) and navigates straight into the studio, passing the
+// typed prompt along as ?prompt= so the studio auto-starts the build. A starter card only PREFILLS
+// the composer (it must not navigate). Auth is self-seeded; no live backend is involved.
 import { test, expect } from './fixtures/index.js';
 
 const NEW_PROJECT_ID = '9c1e6679-7425-40de-944b-e07fc1f90a01';
@@ -44,6 +46,8 @@ const PROJECTS = [
 async function mockApis(page, { projects = PROJECTS, onCreate } = {}) {
   await page.route('**/api/**', (route) => json(route, { data: {} }));
   await page.route('**/api/v1/pulse/canvas/models', (route) => json(route, { data: [] }));
+  // Accessible (shared/org) apps — empty here; the create flow only cares about "Your apps".
+  await page.route('**/api/v1/pulse/canvas/accessible', (route) => json(route, { data: [] }));
   await page.route('**/api/v1/pulse/canvas/projects', (route) => {
     if (route.request().method() === 'POST') {
       onCreate?.(route.request().postDataJSON());
@@ -55,27 +59,51 @@ async function mockApis(page, { projects = PROJECTS, onCreate } = {}) {
   await page.route('**/api/v1/pulse/sessions/*/events/stream**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/event-stream', body: ': connected\n\n' })
   );
+  // Studio boot stubs (we land here after create) — keep the page from bouncing on a stray 401.
+  await page.route('**/api/v1/pulse/sessions/*/events**', (route) => json(route, { events: [] }));
+  await page.route('**/api/v1/pulse/sessions/*/app/status', (route) =>
+    json(route, { data: { ready: false, state: 'preparing' } })
+  );
+  await page.route('**/api/v1/pulse/sessions/*/changes**', (route) => json(route, { files: [] }));
   await page.route(`**/api/v1/pulse/canvas/projects/${NEW_PROJECT_ID}`, (route) =>
     json(route, { data: { id: NEW_PROJECT_ID, name: 'Untitled canvas', status: 'draft' } })
   );
   await page.route(`**/api/v1/pulse/canvas/projects/${NEW_PROJECT_ID}/versions`, (route) =>
     json(route, { data: { bound: false, versions: [] } })
   );
+  await page.route(`**/api/v1/pulse/canvas/projects/${NEW_PROJECT_ID}/sources`, (route) =>
+    json(route, { data: [] })
+  );
+  await page.route(`**/api/v1/pulse/canvas/projects/${NEW_PROJECT_ID}/next-suggestions`, (route) =>
+    json(route, { data: [] })
+  );
 }
 
 test.describe('Canvas — create flow', () => {
-  test('landing is a gallery with Create button; no inline generate prompt', async ({ page }) => {
+  test('landing is the prompt-first hero with a gallery; starter cards only prefill', async ({
+    page,
+  }) => {
     await seedAuth(page);
     await mockApis(page);
     await page.goto('/canvas');
 
-    await expect(page.getByText('Describe the dashboard you want')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Generate dashboard' })).toHaveCount(0);
+    // Prompt-first hero (not an intermediate generate page): the composer + Start building CTA.
+    await expect(page.getByRole('heading', { name: 'What should we build?' })).toBeVisible();
+    const composer = page.getByPlaceholder(/dashboard of revenue by region/i);
+    await expect(composer).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start building' })).toBeVisible();
+
+    // "Your apps" gallery lists the user's projects.
+    await expect(page.getByText('Your apps')).toBeVisible();
     await expect(page.getByText('Revenue Ops')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Create canvas' }).first()).toBeVisible();
+
+    // A starter idea card only PREFILLS the composer — it must not navigate away.
+    await page.getByText('Revenue dashboard').click();
+    await expect(composer).toHaveValue(/revenue dashboard/i);
+    await expect(page).toHaveURL(/\/canvas$/);
   });
 
-  test('Create canvas creates a draft and goes straight to the studio (no intermediate page)', async ({
+  test('Start building creates a draft and goes straight to the studio, carrying the prompt', async ({
     page,
   }) => {
     await seedAuth(page);
@@ -83,19 +111,44 @@ test.describe('Canvas — create flow', () => {
     await mockApis(page, { onCreate: (b) => (createdBody = b) });
     await page.goto('/canvas');
 
-    await page.getByRole('button', { name: 'Create canvas' }).first().click();
+    const composer = page.getByPlaceholder(/dashboard of revenue by region/i);
+    await composer.fill('A leaderboard of top contributors.');
+    await page.getByRole('button', { name: 'Start building' }).click();
 
-    // No intermediate /canvas/new page — lands directly in the studio editor.
-    await expect(page).toHaveURL(new RegExp(`/canvas/${NEW_PROJECT_ID}$`));
-    // The draft create sends an empty prompt (the studio composer takes the real description).
+    // No intermediate /canvas/new page — lands directly in the studio editor with the prompt in the
+    // query so the studio auto-starts the build from it.
+    await expect(page).toHaveURL(
+      new RegExp(`/canvas/${NEW_PROJECT_ID}\\?prompt=A%20leaderboard`)
+    );
+    // The draft create itself sends an EMPTY prompt (the ?prompt= / studio composer is the real one).
     await expect.poll(() => createdBody && createdBody.prompt).toBe('');
   });
 
-  test('empty gallery shows a Create CTA', async ({ page }) => {
+  test('Start building with no prompt still creates a draft and opens the studio (no ?prompt=)', async ({
+    page,
+  }) => {
+    await seedAuth(page);
+    let createdBody = null;
+    await mockApis(page, { onCreate: (b) => (createdBody = b) });
+    await page.goto('/canvas');
+
+    // Click Start building with the composer left empty.
+    await page.getByRole('button', { name: 'Start building' }).click();
+
+    // Lands in the studio with NO prompt query param (nothing to auto-start).
+    await expect(page).toHaveURL(new RegExp(`/canvas/${NEW_PROJECT_ID}$`));
+    await expect.poll(() => createdBody && createdBody.prompt).toBe('');
+  });
+
+  test('empty gallery keeps the prompt hero but omits the "Your apps" section', async ({ page }) => {
     await seedAuth(page);
     await mockApis(page, { projects: [] });
     await page.goto('/canvas');
-    await expect(page.getByText('No canvases yet')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Create canvas' })).toHaveCount(2);
+
+    // The hero + composer are always present, even with zero apps.
+    await expect(page.getByRole('heading', { name: 'What should we build?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start building' })).toBeVisible();
+    // With no projects there is no "Your apps" gallery section at all.
+    await expect(page.getByText('Your apps')).toHaveCount(0);
   });
 });

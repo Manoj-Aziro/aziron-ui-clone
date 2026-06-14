@@ -53,17 +53,17 @@ export default defineConfig({
       testIgnore: [
         /auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
-        /canvas-studio-.*\.spec\.js/,
+        /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
       ],
     },
 
-    // Canvas Studio specs: fully API-mocked (page.route) and auth-self-seeded, so they need
-    // neither the login setup nor a live backend.
+    // Canvas Studio + Projects specs: fully API-mocked (page.route) and auth-self-seeded, so
+    // they need neither the login setup nor a live backend.
     {
       name: 'canvas-studio',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /canvas-studio-.*\.spec\.js/,
+      testMatch: /canvas-(studio-.*|projects)\.spec\.js/,
     },
 
     // Talent Assurance specs: fully API-mocked + auth-self-seeded (az_ta_* groups in
