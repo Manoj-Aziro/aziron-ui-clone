@@ -27,6 +27,7 @@ import { AgentContextCard } from '@/components/agent/AgentContextCard';
 import { useAgentContexts } from '@/hooks/useAgentContexts';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
@@ -53,6 +54,7 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import { composeEnhancePayload, modelPart } from '@/lib/promptEnhancement';
 import { downloadPdf } from '@/utils/download-util';
 import {
   downloadConversation,
@@ -2462,6 +2464,32 @@ export function AgentChatSidebar({
                                 </div>
                               ) : (
                                 <div className="flex gap-2">
+                                  <PromptEnhanceButton
+                                    getValue={() => message}
+                                    onEnhanced={(text) =>
+                                      actions.setCurrentQuery({
+                                        agentId: activeConversationAgent.id,
+                                        query: text,
+                                      })
+                                    }
+                                    getMetadata={() =>
+                                      composeEnhancePayload(
+                                        modelPart({
+                                          provider: activeConversationAgent?.provider,
+                                          model: activeConversationAgent?.model,
+                                        })
+                                      )
+                                    }
+                                    disabled={
+                                      isSending ||
+                                      isUploading ||
+                                      Boolean(awaitingApproval) ||
+                                      isHumanApprovalPending ||
+                                      !message.trim()
+                                    }
+                                    label={t('enhancePrompt')}
+                                    className="h-8 w-8"
+                                  />
                                   <VoiceMicButton
                                     isActive={voice.isActive}
                                     isListening={voice.isListening}
