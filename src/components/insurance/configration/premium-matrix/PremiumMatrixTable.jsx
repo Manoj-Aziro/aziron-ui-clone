@@ -118,18 +118,8 @@ export default function PremiumMatrixTable({
                       onChange={(v) => handleHeaderChange(col.id, v)}
                       onBlur={() => handleHeaderBlur(col)}
                       ariaLabel={`Edit sum insured ${col.lakh}L`}
-                      className="w-20"
                       align="left"
                     />
-                    <button
-                      type="button"
-                      onClick={() => handleHeaderReset(col)}
-                      className="size-6 rounded bg-muted text-muted-foreground flex items-center justify-center hover:bg-border"
-                      aria-label="Reset"
-                      title="Reset"
-                    >
-                      <X size={10} />
-                    </button>
                     {coverageColumns.length > 1 && (
                       <button
                         type="button"
