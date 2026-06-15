@@ -5,18 +5,23 @@ import {
   ArrowRight,
   BarChart3,
   Boxes,
+  Database,
   Globe,
   Loader2,
+  Plus,
   Sparkles,
   SquareKanban,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
+import { canvasApi } from '@/services/canvasApiService';
 import {
   fetchProjects,
   fetchAccessible,
@@ -98,6 +103,10 @@ export default function CanvasProjects() {
   const [starting, setStarting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  // Data sources chosen on this landing page BEFORE a project exists. Buffered locally and attached
+  // to the draft project on Start building, so the agent's very first build already knows them.
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [pickedSources, setPickedSources] = useState([]);
   const taRef = useRef(null);
 
   useEffect(() => {
@@ -105,14 +114,39 @@ export default function CanvasProjects() {
     dispatch(fetchAccessible());
   }, [dispatch]);
 
-  // Start building: create a DRAFT project, then drop into the studio with the prompt — the studio
-  // starts the agentic flow (architect → coder → reviewer) from it.
+  // SourceCatalogSheet emits a source cfg ({ kind, connRef, provider, name, ... }). Dedup by name,
+  // mirroring the backend AddSource (idempotent replace-by-name).
+  const addPickedSource = (cfg) => {
+    setPickedSources((prev) => [...prev.filter((s) => s.name !== cfg.name), cfg]);
+    setCatalogOpen(false);
+  };
+  const removePickedSource = (name) =>
+    setPickedSources((prev) => prev.filter((s) => s.name !== name));
+
+  // Start building: create a DRAFT project, attach any picked data sources, then drop into the
+  // studio with the prompt. Sources are persisted BEFORE we navigate so the studio's first build
+  // (architect → coder → reviewer) already has them in its preamble — no mid-build steering.
   const startBuilding = async (text) => {
     const p = (text ?? prompt).trim();
     if (starting) return;
     setStarting(true);
     try {
       const project = await dispatch(createProject('')).unwrap();
+      // Sequential on purpose: AddSource is a read-modify-write of one .fusionx/sources.json row,
+      // so parallel writes would clobber each other (last writer wins).
+      const failed = [];
+      for (const src of pickedSources) {
+        try {
+          await canvasApi.addSource(project.id, src);
+        } catch {
+          failed.push(src.name);
+        }
+      }
+      if (failed.length) {
+        toast.warning(
+          `Couldn't attach ${failed.join(', ')} — you can add it from the studio once inside.`
+        );
+      }
       navigate(`/canvas/${project.id}${p ? `?prompt=${encodeURIComponent(p)}` : ''}`);
     } catch (err) {
       toast.error(typeof err === 'string' ? err : 'Failed to create canvas');
@@ -168,11 +202,43 @@ export default function CanvasProjects() {
             placeholder="e.g. A dashboard of revenue by region, with our top open deals from the warehouse…"
             className="w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
           />
-          <div className="flex items-center justify-end px-1 pt-1">
+          <div className="flex items-center justify-between gap-2 px-1 pt-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCatalogOpen(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
+              >
+                {pickedSources.length ? (
+                  <Plus className="h-3.5 w-3.5" />
+                ) : (
+                  <Database className="h-3.5 w-3.5" />
+                )}
+                {pickedSources.length ? 'Add source' : 'Add data source'}
+              </button>
+              {pickedSources.map((src) => (
+                <span
+                  key={src.name}
+                  className="inline-flex items-center gap-1 rounded-lg border bg-muted/60 py-1 pl-2 pr-1 text-xs"
+                  title={`${src.provider || src.kind} · ${src.name}`}
+                >
+                  <Database className="h-3 w-3 shrink-0 text-primary" />
+                  <span className="max-w-[10rem] truncate font-medium">{src.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removePickedSource(src.name)}
+                    aria-label={`Remove ${src.name}`}
+                    className="rounded p-0.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
             <Button
               onClick={() => startBuilding()}
               disabled={starting}
-              className="gap-1.5 bg-gradient-to-r from-primary to-indigo-500 text-white shadow-md shadow-primary/25 transition hover:opacity-95"
+              className="shrink-0 gap-1.5 bg-gradient-to-r from-primary to-indigo-500 text-white shadow-md shadow-primary/25 transition hover:opacity-95"
             >
               {starting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -282,6 +348,12 @@ export default function CanvasProjects() {
           runtime — every data call is checked against your permissions, never a shared account.
         </p>
       </div>
+
+      <SourceCatalogSheet
+        open={catalogOpen}
+        onOpenChange={setCatalogOpen}
+        onSave={addPickedSource}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

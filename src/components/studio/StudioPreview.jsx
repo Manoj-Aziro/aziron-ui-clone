@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Code2,
   ExternalLink,
@@ -92,20 +92,80 @@ export default function StudioPreview({
   // Keyed by session so a stale URL from a previous session never feeds the iframe.
   const [resolved, setResolved] = useState(null); // { sid, url }
 
-  const ready = Boolean(sessionId && appStatus?.ready);
+  // A terminal session (failed/cancelled/completed) has no live pod even if app/status still
+  // reports a stale endpoint — treat it as not-ready so the "Workspace paused → Reconnect" card
+  // surfaces (otherwise a lease-expired build looks live but is dead, with no way to re-provision).
+  const ready = Boolean(sessionId && appStatus?.ready && !sessionEnded);
   // A restored ended session (history) has no live app — show the same "send a message to resume"
   // card as an idle-timeout pause rather than an endless provisioning spinner.
   const paused = appStatus?.state === 'paused' || (sessionEnded && !ready);
   const dims = DEVICE_DIMENSIONS[deviceSize] || DEVICE_DIMENSIONS.desktop;
 
-  // MINOR-7: reload the preview when the page signals a turn completed (the agent edited
-  // the app), so it tracks live without a manual Refresh. Debounced so a burst of
-  // completions doesn't reload mid-interaction; only reload while the app is ready.
+  // Signature of the build currently shown in the iframe, so a post-turn reload can wait until the
+  // pod is serving the NEW build before swapping (see the reload effect below).
+  const loadedSigRef = useRef(null);
+
+  // Fingerprint the served app by fetching its index.html: Vite embeds content-hashed asset names
+  // that change on every build, so any rebuild changes the document. Returns null when the probe is
+  // unavailable (cross-origin fetch blocked / offline) — the caller then falls back to a timed reload.
+  const fetchBuildSig = useCallback(async () => {
+    if (!sessionId) return null;
+    try {
+      const url = await studioAppUrl(sessionId);
+      if (!url) return null;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const html = await res.text();
+      let h = 0;
+      for (let i = 0; i < html.length; i += 1) h = (h * 31 + html.charCodeAt(i)) | 0;
+      return `${html.length}:${h}`;
+    } catch {
+      return null;
+    }
+  }, [sessionId]);
+
+  // The pod serves a STATIC `vite build` (no HMR); after the agent edits files, `vite build --watch`
+  // rebuilds dist, which LAGS the turn-complete signal. Reloading on a fixed timer (the old 800ms)
+  // shows the stale build until the user hits Refresh — the bug. Instead, poll the build signature
+  // and reload exactly when the NEW build is live, with a staggered fallback if the probe is blocked.
   useEffect(() => {
     if (!refreshKey || !ready) return undefined;
-    const t = window.setTimeout(() => setIframeKey((k) => k + 1), 800);
-    return () => window.clearTimeout(t);
-  }, [refreshKey, ready]);
+    let cancelled = false;
+    let settled = false;
+    const timers = [];
+    const at = (ms, fn) => timers.push(window.setTimeout(fn, ms));
+    const reloadOnce = () => {
+      if (cancelled || settled) return;
+      settled = true;
+      setIframeKey((k) => k + 1); // remount → fresh navigation; the iframe onLoad re-baselines the sig
+    };
+    const reloadNow = () => {
+      if (!cancelled) setIframeKey((k) => k + 1);
+    };
+    const baseline = loadedSigRef.current;
+    const poll = async (attempt) => {
+      if (cancelled || settled) return;
+      const sig = await fetchBuildSig();
+      if (sig === null) {
+        // Probe unavailable — staggered reloads cover a fast rebuild and a slow one (new deps →
+        // npm install + full build) so the new build still surfaces without a manual Refresh.
+        at(2200, reloadNow);
+        at(6500, reloadNow);
+        return;
+      }
+      if (baseline && sig !== baseline) {
+        reloadOnce(); // new build is being served — reload precisely once
+        return;
+      }
+      if (attempt < 20) at(1000, () => poll(attempt + 1));
+      else reloadOnce(); // ~20s budget exhausted — reload anyway
+    };
+    at(700, () => poll(0));
+    return () => {
+      cancelled = true;
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [refreshKey, ready, fetchBuildSig]);
 
   // Resolve the authed iframe URL once the app reports ready (token is async).
   useEffect(() => {
@@ -228,6 +288,13 @@ export default function StudioPreview({
                 className="h-full w-full"
                 style={{ border: 'none', minHeight: 480 }}
                 sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
+                onLoad={() => {
+                  // Baseline the build now showing, so the next turn's reload waits for a DIFFERENT
+                  // build before swapping (avoids reloading to the same stale dist).
+                  fetchBuildSig().then((s) => {
+                    if (s) loadedSigRef.current = s;
+                  });
+                }}
               />
             </div>
           </div>

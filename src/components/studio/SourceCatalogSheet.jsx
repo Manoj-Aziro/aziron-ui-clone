@@ -34,9 +34,12 @@ const SQL_DRIVER = { PostgreSQL: 'postgres', MySQL: 'mysql', Oracle: 'oracle' };
 
 // Which App Connect providers can back each canvas source kind. The user SELECTS a connected
 // account; pulse resolves its credentials server-side (the canvas never holds the secret).
+// Values MUST match the backend provider IDs (internal/appconnect/providers.go): the DB
+// connectors register as 'postgres'/'oracle' (NOT 'postgresql'/'oracledb'), so a mismatch here
+// silently hides a connected account from the picker.
 const KIND_PROVIDERS = {
-  sql: ['postgresql', 'mysql', 'oracledb'],
-  rest: ['rest_api', 'github', 'jira', 'confluence', 'servicenow'],
+  sql: ['postgres', 'mysql', 'oracle'],
+  rest: ['rest_api', 'github', 'jira', 'confluence', 'servicenow', 'mongodb'],
   kb: ['knowledge_hub'],
 };
 
@@ -45,6 +48,20 @@ const slug = (s) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+
+// Default the source name from a connected DB account's metadata: "<database>_<last two ip octets>"
+// (e.g. aziron-invoice @ 172.30.36.100 -> "aziron_invoice_36_100"). Falls back to the connector slug
+// for non-DB accounts (no host/database in metadata).
+const defaultSourceName = (connector, acct) => {
+  const md = acct?.metadata || {};
+  const tail = String(md.host || '')
+    .split('.')
+    .filter(Boolean)
+    .slice(-2)
+    .join('_');
+  const fromDb = [md.database, tail].filter(Boolean).join('_');
+  return slug(fromDb) || slug(connector?.name) || 'source';
+};
 
 const inputCls =
   'mt-1 w-full rounded-md border bg-background px-2.5 py-1.5 text-xs shadow-sm focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30';
@@ -63,8 +80,9 @@ function Field({ label, hint, children }) {
 // needs to wire the route). No connection/credential inputs — those come from the selected account.
 function initialForm(connector) {
   const name = slug(connector.name) || 'source';
-  if (connector.kind === 'sql')
-    return { name, driver: SQL_DRIVER[connector.name] || 'postgres', query: '' };
+  // SQL sources carry only the name (+ driver) — the agent writes the actual queries into
+  // canvas.routes.json during the build, so no query is entered here.
+  if (connector.kind === 'sql') return { name, driver: SQL_DRIVER[connector.name] || 'postgres' };
   if (connector.kind === 'kb') return { name, query: '' };
   return { name, path: '', rowsPath: '' }; // rest
 }
@@ -260,7 +278,10 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                         <button
                           key={a.id}
                           type="button"
-                          onClick={() => setAccount(a)}
+                          onClick={() => {
+                            setAccount(a);
+                            setForm((f) => ({ ...f, name: defaultSourceName(selected, a) }));
+                          }}
                           className={
                             'flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left transition ' +
                             (active ? 'border-primary/50 bg-primary/5' : 'hover:bg-muted/50')
@@ -290,15 +311,10 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                 />
               </Field>
               {selected.kind === 'sql' ? (
-                <Field label="Query">
-                  <textarea
-                    rows={3}
-                    className={inputCls}
-                    placeholder="SELECT ... FROM ..."
-                    value={form.query}
-                    onChange={(e) => set('query', e.target.value)}
-                  />
-                </Field>
+                <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+                  The agent writes the SQL into your app from your prompt — just name the connection
+                  here.
+                </p>
               ) : selected.kind === 'kb' ? (
                 <Field label="Search query">
                   <input

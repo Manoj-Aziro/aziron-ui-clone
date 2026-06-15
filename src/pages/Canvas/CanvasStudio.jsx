@@ -268,7 +268,8 @@ export default function CanvasStudio() {
   // Each completed turn checkpoints the workspace — refresh changes, app status and
   // session detail so the rail/preview track the new state. MINOR-7: also signal the
   // preview to reload (the agent edited the app), so the user doesn't have to hit
-  // Refresh. Bump only when the app is ready; StudioPreview debounces the actual reload.
+  // Refresh. Bump only when the app is ready; StudioPreview waits for the pod to serve
+  // the REBUILT app before swapping (the `vite build --watch` lags the turn-complete edge).
   const handleTurnCompleted = useCallback(() => {
     setChangesRefreshKey((k) => k + 1);
     if (appReady) setPreviewRefreshKey((k) => k + 1);
