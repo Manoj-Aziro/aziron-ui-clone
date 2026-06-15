@@ -474,10 +474,15 @@ function AtMentionPlugin() {
   const handleLoadMore = useCallback(() => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
-    searchUsers(currentQueryRef.current, USER_MENTION_LIMIT, offset)
+    const query = currentQueryRef.current;
+    searchUsers(query, USER_MENTION_LIMIT, offset)
       .then((data) => {
         const normalized = normalizeUsersResponse(data);
-        setUsers((prev) => [...prev, ...normalized]);
+        if (query.length >= 3) {
+          setUsers((prev) => [...prev, ...normalized]);
+        } else {
+          setBaseUsers((prev) => [...prev, ...normalized]);
+        }
         setHasMore(normalized.length === USER_MENTION_LIMIT);
         setOffset((prev) => prev + USER_MENTION_LIMIT);
       })
