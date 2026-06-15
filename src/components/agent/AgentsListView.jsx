@@ -182,9 +182,9 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('active')}
             aria-pressed={statFilter === 'active'}
             title={t('showActive', 'Show active agents')}
-            dotClass="bg-emerald-500"
+            dotClass="bg-primary"
             count={activeN}
-            countClass="text-emerald-600 dark:text-emerald-400"
+            countClass="text-primary"
             label={t('filterActive', 'active')}
           />
           {separator}
@@ -193,7 +193,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('disabled')}
             aria-pressed={statFilter === 'disabled'}
             title={t('showDisabled', 'Show disabled agents')}
-            dotClass="bg-muted-foreground/60"
+            dotClass="bg-muted-foreground"
             count={disabledN}
             countClass="text-muted-foreground"
             label={t('filterDisabled', 'disabled')}
@@ -215,7 +215,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('private')}
             aria-pressed={statFilter === 'private'}
             title={t('showPrivate', 'Show private agents')}
-            dotClass="bg-muted-foreground/60"
+            dotClass="bg-muted-foreground"
             count={privateN}
             countClass="text-muted-foreground"
             label={t('filterPrivate', 'private')}
@@ -250,7 +250,7 @@ export function AgentsListView({
       )}
 
       {hasAgents && filteredAgents.length > 0 && view === 'grid' && (
-        <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredAgents.map((agent) => (
             <AgentCard
               key={agent.id}

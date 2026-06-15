@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { AgentActions } from '@/components/agent/AgentActions';
-import { AgentStatusDot, AgentVisibilityBadge } from '@/components/agent/AgentVisibilityBadge';
+import { AgentVisibilityBadge } from '@/components/agent/AgentVisibilityBadge';
 import { ProviderIcon } from '@/components/icons/provider-icon';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -14,7 +14,8 @@ import { formatCreatedDate } from '@/utils/agent-util';
 function AgentListRowComponent({ agent, isSelected = false, onSelect }) {
   const { t } = useTranslation('agents');
   const agentName = agent.name || t('untitledAgent');
-  const hasDescription = Boolean(agent.description);
+  const hasDescription = Boolean(agent.description?.trim());
+  const isActive = String(agent.status || '').toLowerCase() === 'active';
   const providerLabel = agent.provider;
   const modelLabel = agent.model?.replace(/-\d{8}$/, '');
   const avatar = getAgentAvatar(agent);
@@ -46,11 +47,20 @@ function AgentListRowComponent({ agent, isSelected = false, onSelect }) {
         isSelected && 'border-ring/40 bg-sidebar ring-1 ring-ring'
       )}
     >
-      <AgentIcon avatar={avatar} />
+      <div className="relative shrink-0">
+        <AgentIcon avatar={avatar} />
+        <span
+          aria-hidden
+          title={isActive ? 'Active' : 'Disabled'}
+          className={cn(
+            'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card',
+            isActive ? 'bg-emerald-500' : 'bg-muted-foreground'
+          )}
+        />
+      </div>
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <AgentStatusDot status={agent.status} />
           <span className="truncate text-sm font-semibold tracking-tight text-foreground">
             {agentName}
           </span>

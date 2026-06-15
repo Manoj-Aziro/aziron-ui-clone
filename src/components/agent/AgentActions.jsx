@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { IconDotsVertical } from '@tabler/icons-react';
-import { Edit, Globe, GlobeLock, Trash2 } from 'lucide-react';
+import { Globe, Lock, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -115,7 +114,7 @@ export function AgentActions({ agent, isSelected = false, triggerClassName }) {
             )}
             onClick={(e) => e.stopPropagation()}
           >
-            <IconDotsVertical className="h-4 w-4" />
+            <MoreVertical className="size-3.5" />
           </button>
         </PopoverTrigger>
 
@@ -138,7 +137,7 @@ export function AgentActions({ agent, isSelected = false, triggerClassName }) {
               });
             }}
           >
-            <Edit className="size-3.5 text-muted-foreground" />
+            <Pencil className="size-3.5 text-muted-foreground" />
             {t('edit')}
           </button>
 
@@ -158,7 +157,7 @@ export function AgentActions({ agent, isSelected = false, triggerClassName }) {
             }}
           >
             {isPublic ? (
-              <GlobeLock className="size-3.5 text-muted-foreground" />
+              <Lock className="size-3.5 text-muted-foreground" />
             ) : (
               <Globe className="size-3.5 text-muted-foreground" />
             )}

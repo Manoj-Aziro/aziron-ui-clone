@@ -25,11 +25,11 @@ export function AgentStatsSkeleton() {
 
 export function AgentsGridSkeleton({ count = 8 }) {
   return (
-    <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+    <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {Array.from({ length: count }).map((_, index) => (
         <Card
           key={index}
-          className="group relative w-full overflow-hidden rounded-lg border border-border/70 bg-card p-4"
+          className="group relative min-h-[10.25rem] w-full overflow-hidden rounded-xl border-border bg-card p-4 shadow-sm"
         >
           <CardHeader className="flex flex-col gap-2 p-0">
             <div className="flex items-start gap-3">

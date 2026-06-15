@@ -5,11 +5,10 @@ import PropTypes from 'prop-types';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { AgentActions } from '@/components/agent/AgentActions';
-import { AgentStatusDot, AgentVisibilityBadge } from '@/components/agent/AgentVisibilityBadge';
+import { AgentVisibilityBadge } from '@/components/agent/AgentVisibilityBadge';
 import { ProviderIcon } from '@/components/icons/provider-icon';
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { formatCreatedDate } from '@/utils/agent-util';
@@ -17,7 +16,8 @@ import { formatCreatedDate } from '@/utils/agent-util';
 function AgentCardComponent({ agent, isSelected = false, onSelect }) {
   const { t } = useTranslation('agents');
   const agentName = agent.name || t('untitledAgent');
-  const hasDescription = Boolean(agent.description);
+  const hasDescription = Boolean(agent.description?.trim());
+  const isActive = String(agent.status || '').toLowerCase() === 'active';
   const providerLabel = agent.provider;
   const modelLabel = agent.model?.replace(/-\d{8}$/, '');
   const avatar = getAgentAvatar(agent);
@@ -36,6 +36,7 @@ function AgentCardComponent({ agent, isSelected = false, onSelect }) {
 
   return (
     <Card
+      hoverable={false}
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
       aria-pressed={onSelect ? isSelected : undefined}
@@ -43,69 +44,76 @@ function AgentCardComponent({ agent, isSelected = false, onSelect }) {
       onKeyDown={onSelect ? handleKeyDown : undefined}
       data-testid={`agent-card-${agent.id}`}
       className={cn(
-        'group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border/70 bg-card p-4 shadow-sm transition-all',
+        'group relative flex h-full min-h-[10.25rem] flex-col gap-2 overflow-hidden rounded-xl border-border bg-card p-4 shadow-sm transition-all duration-200',
         onSelect &&
-          'cursor-pointer hover:border-border hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        isSelected && 'border-ring/40 bg-sidebar shadow-md ring-1 ring-ring'
+          'cursor-pointer hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+        isSelected && 'shadow-md ring-2 ring-primary/20',
+        isSelected && onSelect && 'hover:scale-[1.02]'
       )}
     >
-      <div
-        aria-hidden
-        className={cn(
-          'absolute inset-x-0 top-0 h-[3px] rounded-t-lg bg-primary/70 transition-opacity duration-200',
-          isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-        )}
-      />
+      {!isSelected && (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-x-0 top-0 h-[2.5px] rounded-t-xl opacity-0 transition-opacity duration-200 group-hover:opacity-100',
+            isActive
+              ? 'bg-gradient-to-r from-emerald-500 to-emerald-500/50'
+              : 'bg-gradient-to-r from-muted-foreground to-muted-foreground/50'
+          )}
+        />
+      )}
 
-      <CardHeader className="flex flex-1 flex-col gap-2 p-0">
-        <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2">
+        <div className="relative shrink-0">
           <AgentIcon avatar={avatar} />
-
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex items-center gap-2">
-              <AgentStatusDot status={agent.status} />
-              <CardTitle className="truncate text-base font-semibold tracking-tight">
-                {agentName}
-              </CardTitle>
-            </div>
-            <AgentVisibilityBadge visibility={agent.visibility} />
-          </div>
-
-          <AgentActions
-            agent={agent}
-            isSelected={isSelected}
-            triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
+          <span
+            aria-hidden
+            title={isActive ? 'Active' : 'Disabled'}
+            className={cn(
+              'absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card',
+              isActive ? 'bg-emerald-500' : 'bg-muted-foreground'
+            )}
           />
         </div>
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <CardDescription
-              tabIndex={0}
-              className={cn(
-                'line-clamp-2 break-words text-sm leading-5',
-                !hasDescription && 'italic text-muted-foreground/70'
-              )}
-            >
-              {hasDescription ? agent.description : t('noDescription')}
-            </CardDescription>
-          </TooltipTrigger>
-        </Tooltip>
-      </CardHeader>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <p className="flex-1 truncate text-sm font-semibold leading-5 text-foreground">
+              {agentName}
+            </p>
+            <AgentActions
+              agent={agent}
+              isSelected={isSelected}
+              triggerClassName="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100"
+            />
+          </div>
 
-      <Separator className="my-3" />
+          <AgentVisibilityBadge visibility={agent.visibility} />
 
-      <CardFooter className="flex min-w-0 items-center justify-between gap-2 p-0 text-xs text-muted-foreground">
-        <span className="truncate">{createdDate || ''}</span>
-        {(providerLabel || modelLabel) && (
-          <span className="flex shrink-0 items-center gap-1.5">
-            {providerLabel && (
-              <ProviderIcon className="h-4 w-4" provider={providerLabel.toLowerCase()} />
+          <p
+            className={cn(
+              'line-clamp-3 text-xs leading-4 text-muted-foreground',
+              !hasDescription && 'italic'
             )}
-            {modelLabel && <span className="truncate">{modelLabel}</span>}
-          </span>
+          >
+            {hasDescription ? agent.description : t('noDescription')}
+          </p>
+        </div>
+      </div>
+
+      <Separator className="mt-auto" />
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span className="whitespace-nowrap font-medium">{createdDate || ''}</span>
+        {(providerLabel || modelLabel) && (
+          <div className="flex items-center gap-1">
+            {providerLabel && (
+              <ProviderIcon className="size-3" provider={providerLabel.toLowerCase()} />
+            )}
+            {modelLabel && <span className="whitespace-nowrap font-medium">{modelLabel}</span>}
+          </div>
         )}
-      </CardFooter>
+      </div>
     </Card>
   );
 }
