@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Box,
   Code2,
   Database,
   FileDiff,
@@ -12,6 +11,8 @@ import {
   History,
   Laptop,
   Loader2,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Server,
   Square,
@@ -31,28 +32,11 @@ import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi, studioIdeUrl } from '@/services/canvasApiService';
 
-// Codex-style Environment rail for Canvas Studio: env selector (Remote pod live /
-// Local workspace "Soon"), the seeded branch, a compact changes list that opens the
-// full PulseChangesDiff in a sheet, a Sources placeholder, and session actions.
-// Session-usage metrics are intentionally omitted — no cheap data source yet.
-
-function Panel({ icon: Icon, title, count, children, footer }) {
-  return (
-    <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
-      <div className="flex items-center gap-2 border-b px-3 py-2.5 text-[13px] font-semibold">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-        {title}
-        {count != null ? (
-          <span className="ml-auto rounded-full bg-muted px-2 py-px text-[11px] font-semibold text-muted-foreground">
-            {count}
-          </span>
-        ) : null}
-      </div>
-      {children}
-      {footer}
-    </div>
-  );
-}
+// Activity-bar Environment rail for Canvas Studio: a thin labeled icon strip on the right
+// edge swaps a single full-height flyout (Environment · Changes · Versions · Sources · Actions).
+// Sections are flat tabs — adding one costs an icon, not vertical space — and the flyout
+// collapses to the strip to give the canvas its width back. Session-usage metrics are
+// intentionally omitted — no cheap data source yet.
 
 function PodDot({ appStatus }) {
   if (appStatus?.ready) return <LiveDot size="h-2 w-2" />;
@@ -106,6 +90,52 @@ function ActionButton({ icon: Icon, label, hint, onClick, disabled, disabledTip,
   );
 }
 
+const SECTIONS = [
+  { id: 'env', label: 'Env', icon: Server },
+  { id: 'changes', label: 'Changes', icon: FileDiff },
+  { id: 'versions', label: 'Versions', icon: History },
+  { id: 'sources', label: 'Sources', icon: Database },
+  { id: 'actions', label: 'Actions', icon: Zap },
+];
+
+// Strip button: vertical icon + always-on label + optional count badge / status dot. Keeping the
+// label visible is the fix for the icon-only discoverability tax; the badge surfaces activity from
+// the collapsed strip without opening the flyout.
+function StripButton({ section, active, onClick, badge, badgeHot, dot }) {
+  const { icon: Icon, label } = section;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-pressed={active}
+      className={cn(
+        'relative flex w-full flex-col items-center justify-center gap-1 py-2.5 transition',
+        active ? 'text-primary' : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+      )}
+    >
+      {active ? (
+        <span className="absolute inset-y-2 right-0 w-[2.5px] rounded-l bg-primary" />
+      ) : null}
+      <Icon className="h-[18px] w-[18px]" />
+      <span className="text-[9px] font-semibold">{label}</span>
+      {dot ? <span className="absolute right-3 top-2">{dot}</span> : null}
+      {badge != null ? (
+        <span
+          className={cn(
+            'absolute right-2.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 font-mono text-[9px] font-bold',
+            badgeHot
+              ? 'animate-pulse bg-primary text-primary-foreground'
+              : 'bg-primary/15 text-primary'
+          )}
+        >
+          {badge}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 export default function EnvironmentRail({
   sessionId,
   projectId,
@@ -133,7 +163,33 @@ export default function EnvironmentRail({
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
 
-  // Drag-resizable width (persisted). Clamp keeps the rail usable on small screens.
+  // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
+  // bare icon strip. Both persist so the rail reopens the way the user left it.
+  const [section, setSection] = useState(
+    () => localStorage.getItem('canvas:railSection') || 'changes'
+  );
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem('canvas:railCollapsed') === '1'
+  );
+  useEffect(() => {
+    localStorage.setItem('canvas:railSection', section);
+  }, [section]);
+  useEffect(() => {
+    localStorage.setItem('canvas:railCollapsed', collapsed ? '1' : '0');
+  }, [collapsed]);
+  // Click a section icon: open it; clicking the already-open section collapses the flyout (VS Code).
+  const pickSection = useCallback(
+    (id) => {
+      setCollapsed((wasCollapsed) => {
+        if (!wasCollapsed && id === section) return true;
+        return false;
+      });
+      setSection(id);
+    },
+    [section]
+  );
+
+  // Drag-resizable flyout width (persisted). Clamp keeps the rail usable on small screens.
   const RAIL_MIN = 240;
   const RAIL_MAX = 560;
   const [railWidth, setRailWidth] = useState(() => {
@@ -147,7 +203,7 @@ export default function EnvironmentRail({
       dragState.current = { startX: e.clientX, startW: railWidth };
       const onMove = (ev) => {
         if (!dragState.current) return;
-        // Rail sits on the right, so dragging the handle left (negative delta) widens it.
+        // Flyout sits on the right, so dragging the handle left (negative delta) widens it.
         const next = Math.min(
           RAIL_MAX,
           Math.max(RAIL_MIN, dragState.current.startW - (ev.clientX - dragState.current.startX))
@@ -286,363 +342,440 @@ export default function EnvironmentRail({
     }
   };
 
-  return (
-    <TooltipProvider delayDuration={200}>
-      {/* Drag handle: a thin grab strip on the rail's left edge. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        title="Drag to resize"
-        onMouseDown={onResizeStart}
-        className="group relative w-1 shrink-0 cursor-col-resize"
-      >
-        <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors group-hover:bg-primary/50" />
-      </div>
-      <aside
-        style={{ width: railWidth }}
-        className="flex shrink-0 flex-col gap-2.5 overflow-y-auto border-l bg-background p-3"
-      >
-        {/* Environment */}
-        <Panel
-          icon={Box}
-          title="Environment"
-          footer={
-            <>
-              <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-                <GitBranch className="h-3.5 w-3.5" />
-                <span className="truncate font-mono text-[11px] text-foreground">
-                  {gitStore?.bound ? gitStore.branch : branchName || 'canvas-main'}
-                </span>
-                <span className="ml-auto shrink-0 text-[11px]">
-                  {gitStore?.bound ? 'auto-synced' : 'seeded from starter'}
-                </span>
-              </div>
-              {gitStore?.bound ? (
-                <div
-                  className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground"
-                  data-testid="github-store-row"
-                >
-                  <Github className="h-3.5 w-3.5" />
-                  <span className="truncate font-mono text-[11px] text-foreground">
-                    {gitStore.repo_full_name}
-                  </span>
-                  <span className="ml-auto shrink-0 text-[11px]">GitHub store</span>
-                </div>
-              ) : null}
-            </>
-          }
+  // ---- flyout section bodies (real data only) -------------------------------
+
+  const envBody = (
+    <>
+      <div className="space-y-1.5 p-2">
+        <button
+          type="button"
+          className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
         >
-          <div className="space-y-1.5 p-2">
-            <button
-              type="button"
-              className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
-            >
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                <Server className="h-3.5 w-3.5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-semibold leading-tight">Remote pod</span>
-                <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-                  {appStatus?.pod_name || 'warm pool'}
-                </span>
-              </span>
-              <PodDot appStatus={appStatus} />
-            </button>
-            {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+            <Server className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold leading-tight">Remote pod</span>
+            <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+              {appStatus?.pod_name || 'warm pool'}
+            </span>
+          </span>
+          <PodDot appStatus={appStatus} />
+        </button>
+        {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
+          <button
+            type="button"
+            onClick={onResume}
+            disabled={resuming}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed p-2 text-xs font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {resuming ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Server className="h-3.5 w-3.5" />
+            )}
+            {resuming ? 'Reconnecting…' : 'Reconnect runner'}
+          </button>
+        ) : null}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="block w-full">
               <button
                 type="button"
-                onClick={onResume}
-                disabled={resuming}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed p-2 text-xs font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                disabled
+                className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
               >
-                {resuming ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Server className="h-3.5 w-3.5" />
-                )}
-                {resuming ? 'Reconnecting…' : 'Reconnect runner'}
-              </button>
-            ) : null}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="block w-full">
-                  <button
-                    type="button"
-                    disabled
-                    className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
-                  >
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                      <Laptop className="h-3.5 w-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-semibold leading-tight">
-                        Local workspace
-                      </span>
-                      <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-                        VSCode · FusionX local
-                      </span>
-                    </span>
-                    <Badge variant="secondary" className="text-[10px]">
-                      Soon
-                    </Badge>
-                  </button>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Laptop className="h-3.5 w-3.5" />
                 </span>
-              </TooltipTrigger>
-              <TooltipContent side="left" className="max-w-60">
-                Local workspace lands with the aziron-cli bridge — same event contract, local
-                FusionX.
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        </Panel>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold leading-tight">Local workspace</span>
+                  <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                    VSCode · FusionX local
+                  </span>
+                </span>
+                <Badge variant="secondary" className="text-[10px]">
+                  Soon
+                </Badge>
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="max-w-60">
+            Local workspace lands with the aziron-cli bridge — same event contract, local FusionX.
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
+        <GitBranch className="h-3.5 w-3.5" />
+        <span className="truncate font-mono text-[11px] text-foreground">
+          {gitStore?.bound ? gitStore.branch : branchName || 'canvas-main'}
+        </span>
+        <span className="ml-auto shrink-0 text-[11px]">
+          {gitStore?.bound ? 'auto-synced' : 'seeded from starter'}
+        </span>
+      </div>
+      {gitStore?.bound ? (
+        <div
+          className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground"
+          data-testid="github-store-row"
+        >
+          <Github className="h-3.5 w-3.5" />
+          <span className="truncate font-mono text-[11px] text-foreground">
+            {gitStore.repo_full_name}
+          </span>
+          <span className="ml-auto shrink-0 text-[11px]">GitHub store</span>
+        </div>
+      ) : null}
+    </>
+  );
 
-        {/* Changes */}
-        <Panel icon={FileDiff} title="Changes" count={files.length}>
-          <div className="p-2">
-            {files.length === 0 ? (
-              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                {changesError && sessionId
-                  ? changesError
-                  : 'No changes yet — the agent commits a checkpoint after every turn.'}
-              </p>
-            ) : (
-              files.map((f) => {
-                const badge = fileBadge(f.status);
-                return (
-                  <button
-                    key={f.path}
-                    type="button"
-                    onClick={() => setDiffOpen(true)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
-                  >
-                    <span
-                      className={cn('w-3 text-center font-mono text-[11px] font-bold', badge.cls)}
-                    >
-                      {badge.letter}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-                      {f.path}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px]">
-                      {f.additions ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">
-                          +{f.additions}
-                        </span>
-                      ) : null}{' '}
-                      {f.deletions ? (
-                        <span className="text-red-600 dark:text-red-400">−{f.deletions}</span>
-                      ) : null}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </Panel>
+  const changesBody = (
+    <div className="p-2">
+      {files.length === 0 ? (
+        <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          {changesError && sessionId
+            ? changesError
+            : 'No changes yet — the agent commits a checkpoint after every turn.'}
+        </p>
+      ) : (
+        files.map((f) => {
+          const badge = fileBadge(f.status);
+          return (
+            <button
+              key={f.path}
+              type="button"
+              onClick={() => setDiffOpen(true)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted"
+            >
+              <span className={cn('w-3 text-center font-mono text-[11px] font-bold', badge.cls)}>
+                {badge.letter}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                {f.path}
+              </span>
+              <span className="shrink-0 font-mono text-[10px]">
+                {f.additions ? (
+                  <span className="text-emerald-600 dark:text-emerald-400">+{f.additions}</span>
+                ) : null}{' '}
+                {f.deletions ? (
+                  <span className="text-red-600 dark:text-red-400">−{f.deletions}</span>
+                ) : null}
+              </span>
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
 
-        {/* Versions — GitHub-store checkpoint tags, newest first. */}
-        <Panel icon={History} title="Versions" count={gitStore?.bound ? versions.length : null}>
-          <div className="p-2" data-testid="versions-panel">
-            {!gitStore?.bound ? (
-              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                Not linked to the org canvas repo — checkpoints stay on the pod. Connect the canvas
-                repo under Pulse → Repositories to get restorable versions.
-              </p>
-            ) : gitStore?.error ? (
-              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                {gitStore.error}.
-              </p>
-            ) : versions.length === 0 ? (
-              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                No versions yet — every completed turn pushes a checkpoint tag to GitHub.
-              </p>
+  const versionsBody = (
+    <div className="p-2" data-testid="versions-panel">
+      {!gitStore?.bound ? (
+        <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          Not linked to the org canvas repo — checkpoints stay on the pod. Connect the canvas repo
+          under Pulse → Repositories to get restorable versions.
+        </p>
+      ) : gitStore?.error ? (
+        <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          {gitStore.error}.
+        </p>
+      ) : versions.length === 0 ? (
+        <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          No versions yet — every completed turn pushes a checkpoint tag to GitHub.
+        </p>
+      ) : (
+        versions.map((v, i) => (
+          <div
+            key={v.tag}
+            className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted"
+            data-testid={`version-row-${v.name}`}
+          >
+            <span className="shrink-0 rounded border border-primary/25 bg-primary/10 px-1.5 font-mono text-[10.5px] font-bold text-primary">
+              {v.name}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+              {(v.sha || '').slice(0, 7)}
+            </span>
+            {i === 0 ? (
+              <Badge variant="secondary" className="text-[10px]">
+                latest
+              </Badge>
             ) : (
-              versions.map((v, i) => (
-                <div
-                  key={v.tag}
-                  className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted"
-                  data-testid={`version-row-${v.name}`}
-                >
-                  <span className="shrink-0 rounded border border-primary/25 bg-primary/10 px-1.5 font-mono text-[10.5px] font-bold text-primary">
-                    {v.name}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-                    {(v.sha || '').slice(0, 7)}
-                  </span>
-                  {i === 0 ? (
-                    <Badge variant="secondary" className="text-[10px]">
-                      latest
-                    </Badge>
-                  ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          disabled={restoring}
-                          onClick={() => setConfirmRestore(v)}
-                          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:opacity-50"
-                          aria-label={`Restore ${v.name}`}
-                        >
-                          <History className="h-3 w-3" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="left">Restore this version</TooltipContent>
-                    </Tooltip>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </Panel>
-
-        {/* Sources (P5): real declared sources from the manifest + connector catalog */}
-        <Panel icon={Database} title="Sources" count={sources.length}>
-          <div className="space-y-1 p-2">
-            {sources.length === 0 ? (
-              <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-                No data sources yet. Connect one and the agent wires it into{' '}
-                <span className="font-mono text-[10.5px]">canvas.routes.json</span>.
-              </p>
-            ) : (
-              sources.map((s) => (
-                <div
-                  key={s.name}
-                  className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/60"
-                >
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-                    <Globe className="h-3 w-3" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-xs font-medium">{s.name}</span>
-                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {s.kind}
-                      {s.connEnv ? ` · ${s.connEnv}` : ''}
-                    </span>
-                  </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
                   <button
                     type="button"
-                    onClick={() => removeSource(s.name)}
-                    title="Remove source"
-                    className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
+                    disabled={restoring}
+                    onClick={() => setConfirmRestore(v)}
+                    className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-primary/10 hover:text-primary disabled:opacity-50"
+                    aria-label={`Restore ${v.name}`}
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <History className="h-3 w-3" />
                   </button>
-                </div>
-              ))
+                </TooltipTrigger>
+                <TooltipContent side="left">Restore this version</TooltipContent>
+              </Tooltip>
             )}
+          </div>
+        ))
+      )}
+    </div>
+  );
+
+  const sourcesBody = (
+    <div className="space-y-1 p-2">
+      {sources.length === 0 ? (
+        <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          No data sources yet. Connect one and the agent wires it into{' '}
+          <span className="font-mono text-[10.5px]">canvas.routes.json</span>.
+        </p>
+      ) : (
+        sources.map((s) => (
+          <div
+            key={s.name}
+            className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-muted/60"
+          >
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+              <Globe className="h-3 w-3" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-xs font-medium">{s.name}</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {s.kind}
+                {s.connEnv ? ` · ${s.connEnv}` : ''}
+              </span>
+            </span>
             <button
               type="button"
-              onClick={() => setCatalogOpen(true)}
-              disabled={!projectId || connecting}
-              title="Add a data source"
-              className="mt-1 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => removeSource(s.name)}
+              title="Remove source"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition hover:text-destructive group-hover:opacity-100"
             >
-              {connecting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
-              Add source
+              <Trash2 className="h-3 w-3" />
             </button>
           </div>
-        </Panel>
+        ))
+      )}
+      <button
+        type="button"
+        onClick={() => setCatalogOpen(true)}
+        disabled={!projectId || connecting}
+        title="Add a data source"
+        className="mt-1 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {connecting ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Plus className="h-3.5 w-3.5" />
+        )}
+        Add source
+      </button>
+    </div>
+  );
 
-        {/* Actions */}
-        <Panel icon={Zap} title="Actions">
-          <div className="space-y-1.5 p-2">
-            <ActionButton
-              icon={Code2}
-              label="Open in IDE"
-              hint="/ide"
-              onClick={openIde}
-              disabled={!sessionId}
-              disabledTip="Start a session first."
-            />
-            <ActionButton
-              icon={GitCommitHorizontal}
-              label={gitStore?.bound ? 'Synced to GitHub' : 'Commit & push'}
-              hint={gitStore?.bound ? 'auto' : 'attach repo'}
-              disabled
-              disabledTip={
-                gitStore?.bound
-                  ? `Checkpoints push automatically — every turn lands on ${gitStore.branch} with a version tag.`
-                  : 'Connect the org canvas repo to enable GitHub-backed checkpoints.'
-              }
-            />
-            <ActionButton
-              icon={GitPullRequest}
-              label="Create pull request"
-              disabled
-              disabledTip="Attach a repository to raise a PR."
-            />
-            <ActionButton
-              icon={stopping ? Loader2 : Square}
-              label={stopping ? 'Stopping…' : 'Stop session'}
-              onClick={() => setConfirmStop(true)}
-              disabled={!sessionId || stopping}
-              disabledTip={!sessionId ? 'No session running.' : undefined}
-              danger
-            />
-          </div>
-        </Panel>
+  const actionsBody = (
+    <div className="space-y-1.5 p-2">
+      <ActionButton
+        icon={Code2}
+        label="Open in IDE"
+        hint="/ide"
+        onClick={openIde}
+        disabled={!sessionId}
+        disabledTip="Start a session first."
+      />
+      <ActionButton
+        icon={GitCommitHorizontal}
+        label={gitStore?.bound ? 'Synced to GitHub' : 'Commit & push'}
+        hint={gitStore?.bound ? 'auto' : 'attach repo'}
+        disabled
+        disabledTip={
+          gitStore?.bound
+            ? `Checkpoints push automatically — every turn lands on ${gitStore.branch} with a version tag.`
+            : 'Connect the org canvas repo to enable GitHub-backed checkpoints.'
+        }
+      />
+      <ActionButton
+        icon={GitPullRequest}
+        label="Create pull request"
+        disabled
+        disabledTip="Attach a repository to raise a PR."
+      />
+      <ActionButton
+        icon={stopping ? Loader2 : Square}
+        label={stopping ? 'Stopping…' : 'Stop session'}
+        onClick={() => setConfirmStop(true)}
+        disabled={!sessionId || stopping}
+        disabledTip={!sessionId ? 'No session running.' : undefined}
+        danger
+      />
+    </div>
+  );
 
-        {/* Full diff drawer. Canvas has no remote repo (starter-seeded, runner-pushed local
-            diff), so hide the Pulse-fix PR action + branch picker and correct the banner. */}
-        <Sheet open={diffOpen} onOpenChange={setDiffOpen}>
-          <SheetContent
-            side="right"
-            className="flex w-[min(62vw,920px)] flex-col gap-0 p-0 sm:max-w-none"
-          >
-            <SheetHeader className="border-b px-4 py-3">
-              <SheetTitle className="flex items-center gap-2 text-sm">
-                <FileDiff className="h-4 w-4 text-primary" /> Changes
-                <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                  {branchName || 'canvas-main'} · vs seed commit
-                </span>
-              </SheetTitle>
-            </SheetHeader>
-            <div className="min-h-0 flex-1">
-              {sessionId ? (
-                <PulseChangesDiff
-                  sessionId={sessionId}
-                  hidePR
-                  hideBranchPicker
-                  sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
-                />
-              ) : null}
+  const PANE = {
+    env: { icon: Server, title: 'Environment', body: envBody },
+    changes: { icon: FileDiff, title: 'Changes', body: changesBody },
+    versions: { icon: History, title: 'Versions', body: versionsBody },
+    sources: { icon: Database, title: 'Sources', body: sourcesBody },
+    actions: { icon: Zap, title: 'Actions', body: actionsBody },
+  };
+  const SUBTITLE = {
+    env: appStatus?.ready
+      ? 'remote pod · running'
+      : appStatus?.state === 'paused'
+        ? 'remote pod · paused'
+        : 'remote pod · preparing',
+    changes: `${files.length} file${files.length === 1 ? '' : 's'} · this turn`,
+    versions: gitStore?.bound
+      ? `${versions.length} restore point${versions.length === 1 ? '' : 's'}`
+      : 'not linked',
+    sources: `${sources.length} connected`,
+    actions: 'workspace',
+  };
+  const active = PANE[section] || PANE.changes;
+  const ActiveIcon = active.icon;
+
+  // Strip badge counts (shown only when non-zero so an empty session stays calm).
+  const COUNT = {
+    changes: files.length,
+    versions: gitStore?.bound ? versions.length : 0,
+    sources: sources.length,
+  };
+  // A turn is preparing/building the pod → flag the Changes tab as "something is happening".
+  const changesHot = Boolean(
+    sessionId && appStatus && !appStatus.ready && appStatus.state !== 'paused'
+  );
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      {/* Drag handle: a thin grab strip on the flyout's left edge (hidden when collapsed). */}
+      {!collapsed ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title="Drag to resize"
+          onMouseDown={onResizeStart}
+          className="group relative w-1 shrink-0 cursor-col-resize"
+        >
+          <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors group-hover:bg-primary/50" />
+        </div>
+      ) : null}
+
+      {/* Flyout: one full-height section at a time. */}
+      {!collapsed ? (
+        <aside
+          style={{ width: railWidth }}
+          className="flex shrink-0 flex-col overflow-hidden border-l bg-background"
+        >
+          <div className="flex items-center gap-2 border-b px-3 py-2.5">
+            <ActiveIcon className="h-4 w-4 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold leading-tight">{active.title}</div>
+              <div className="truncate text-[11px] text-muted-foreground">{SUBTITLE[section]}</div>
             </div>
-          </SheetContent>
-        </Sheet>
+            <button
+              type="button"
+              onClick={() => setCollapsed(true)}
+              title="Hide panel"
+              aria-label="Hide panel"
+              className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <PanelRightClose className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">{active.body}</div>
+        </aside>
+      ) : null}
 
-        <SourceCatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} onSave={saveSource} />
+      {/* Activity bar: the icon strip on the far right edge. */}
+      <nav
+        aria-label="Canvas workspace sections"
+        className="flex w-16 shrink-0 flex-col border-l bg-card py-1.5"
+      >
+        {SECTIONS.map((s) => (
+          <StripButton
+            key={s.id}
+            section={s}
+            active={!collapsed && section === s.id}
+            onClick={() => pickSection(s.id)}
+            badge={COUNT[s.id] ? COUNT[s.id] : null}
+            badgeHot={s.id === 'changes' && changesHot}
+            dot={s.id === 'env' ? <PodDot appStatus={appStatus} /> : null}
+          />
+        ))}
+        <div className="flex-1" />
+        <div className="mx-3 my-1 h-px bg-border" />
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          title={collapsed ? 'Expand panel' : 'Hide panel'}
+          aria-label={collapsed ? 'Expand panel' : 'Hide panel'}
+          className="relative flex w-full flex-col items-center justify-center gap-1 py-2.5 text-muted-foreground transition hover:bg-muted/70 hover:text-foreground"
+        >
+          {collapsed ? (
+            <PanelRightOpen className="h-[18px] w-[18px]" />
+          ) : (
+            <PanelRightClose className="h-[18px] w-[18px]" />
+          )}
+          <span className="text-[9px] font-semibold">{collapsed ? 'Show' : 'Hide'}</span>
+        </button>
+      </nav>
 
-        <ConfirmDialog
-          open={Boolean(confirmRestore)}
-          onClose={() => setConfirmRestore(null)}
-          onConfirm={async () => {
-            const v = confirmRestore;
-            setConfirmRestore(null);
-            await onRestore?.(v);
-          }}
-          title={`Restore ${confirmRestore?.name || 'version'}?`}
-          description="A new session starts from that checkpoint. Nothing is lost — every newer version stays restorable from its tag."
-          confirmText="Restore version"
-          loading={restoring}
-        />
+      {/* Full diff drawer. Canvas has no remote repo (starter-seeded, runner-pushed local
+          diff), so hide the Pulse-fix PR action + branch picker and correct the banner. */}
+      <Sheet open={diffOpen} onOpenChange={setDiffOpen}>
+        <SheetContent
+          side="right"
+          className="flex w-[min(62vw,920px)] flex-col gap-0 p-0 sm:max-w-none"
+        >
+          <SheetHeader className="border-b px-4 py-3">
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <FileDiff className="h-4 w-4 text-primary" /> Changes
+              <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                {branchName || 'canvas-main'} · vs seed commit
+              </span>
+            </SheetTitle>
+          </SheetHeader>
+          <div className="min-h-0 flex-1">
+            {sessionId ? (
+              <PulseChangesDiff
+                sessionId={sessionId}
+                hidePR
+                hideBranchPicker
+                sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
+              />
+            ) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
 
-        <ConfirmDialog
-          open={confirmStop}
-          onClose={() => setConfirmStop(false)}
-          onConfirm={async () => {
-            setConfirmStop(false);
-            await onStop?.();
-          }}
-          title="Stop this session?"
-          description="The pod lease is released and the workspace checkpoints to canvas-main. Sending a new message later resumes on a fresh runner."
-          confirmText="Stop session"
-          loading={stopping}
-        />
-      </aside>
+      <SourceCatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} onSave={saveSource} />
+
+      <ConfirmDialog
+        open={Boolean(confirmRestore)}
+        onClose={() => setConfirmRestore(null)}
+        onConfirm={async () => {
+          const v = confirmRestore;
+          setConfirmRestore(null);
+          await onRestore?.(v);
+        }}
+        title={`Restore ${confirmRestore?.name || 'version'}?`}
+        description="A new session starts from that checkpoint. Nothing is lost — every newer version stays restorable from its tag."
+        confirmText="Restore version"
+        loading={restoring}
+      />
+
+      <ConfirmDialog
+        open={confirmStop}
+        onClose={() => setConfirmStop(false)}
+        onConfirm={async () => {
+          setConfirmStop(false);
+          await onStop?.();
+        }}
+        title="Stop this session?"
+        description="The pod lease is released and the workspace checkpoints to canvas-main. Sending a new message later resumes on a fresh runner."
+        confirmText="Stop session"
+        loading={stopping}
+      />
     </TooltipProvider>
   );
 }
