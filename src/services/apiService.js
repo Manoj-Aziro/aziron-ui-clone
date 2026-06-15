@@ -16,6 +16,14 @@ export const getAgent = (agentId) => {
   return apiClient.get(API_ENDPOINTS.AGENTS.GET_ONE(agentId));
 };
 
+export const getAgentContexts = (agentId, conversationId = null, signal) => {
+  const base = API_ENDPOINTS.AGENTS.GET_CONTEXTS(agentId);
+  const url = conversationId
+    ? `${base}?conversation_id=${encodeURIComponent(conversationId)}`
+    : base;
+  return apiClient.get(url, { signal });
+};
+
 export const createAgent = (data) => {
   return apiClient.post(API_ENDPOINTS.AGENTS.CREATE, data);
 };

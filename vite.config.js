@@ -18,7 +18,7 @@ const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
-
+const isElectron = process.env.BUILD_TARGET === 'electron';
 const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
 
 const getManualChunkName = (id) => {
@@ -64,6 +64,7 @@ export default defineConfig(({ mode }) => {
   const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
 
   return {
+    base: isElectron ? './' : '/',
     plugins: [
       react(),
       VitePWA({
@@ -117,7 +118,7 @@ export default defineConfig(({ mode }) => {
         },
 
         devOptions: {
-          enabled: true,
+          enabled: false,
           navigateFallback: 'index.html',
           suppressWarnings: true,
           type: 'module',
@@ -148,6 +149,15 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
+        // Force pdfjs-dist to resolve to react-pdf's own bundled version so the
+        // worker URL produced by `new URL('pdfjs-dist/...', import.meta.url)` in
+        // PdfPreview and OriginalDocumentViewer uses the same version as the
+        // react-pdf pdfjs API (otherwise a root-level pdfjs-dist install at a
+        // different semver causes an API/Worker version mismatch error).
+        'pdfjs-dist': path.resolve(
+          __dirname,
+          'node_modules/react-pdf/node_modules/pdfjs-dist'
+        ),
         ...(isProfilingBuild ? { 'react-dom/client': 'react-dom/profiling' } : {}),
       },
     },

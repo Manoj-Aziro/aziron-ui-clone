@@ -47,7 +47,8 @@ describe('InsuranceLayout', () => {
   it('provides default filter state to outlet context', () => {
     render(<InsuranceLayout />);
     expect(mocks.outletContext.filterMode).toBe('batch');
-    expect(mocks.outletContext.activeBatch).toBe(4);
+    expect(mocks.outletContext.activeBatch).toBe('batch_1');
+    expect(mocks.outletContext.selectedMonth).toBeNull();
     expect(mocks.outletContext.fromDate).toBeInstanceOf(Date);
     expect(mocks.outletContext.toDate).toBeInstanceOf(Date);
   });
@@ -55,9 +56,10 @@ describe('InsuranceLayout', () => {
   it('passes filter state and setter functions to InsuranceHeader', () => {
     render(<InsuranceLayout />);
     expect(mocks.headerProps.filterMode).toBe('batch');
-    expect(mocks.headerProps.activeBatch).toBe(4);
+    expect(mocks.headerProps.activeBatch).toBe('batch_1');
     expect(typeof mocks.headerProps.setFilterMode).toBe('function');
     expect(typeof mocks.headerProps.setActiveBatch).toBe('function');
+    expect(typeof mocks.headerProps.setSelectedMonth).toBe('function');
     expect(typeof mocks.headerProps.setFromDate).toBe('function');
     expect(typeof mocks.headerProps.setToDate).toBe('function');
   });
@@ -73,9 +75,18 @@ describe('InsuranceLayout', () => {
   it('updates outlet context activeBatch when setter is called', () => {
     render(<InsuranceLayout />);
     act(() => {
-      mocks.headerProps.setActiveBatch(2);
+      mocks.headerProps.setActiveBatch('batch_2');
     });
-    expect(mocks.outletContext.activeBatch).toBe(2);
+    expect(mocks.outletContext.activeBatch).toBe('batch_2');
+  });
+
+  it('updates outlet context selectedMonth when setter is called', () => {
+    render(<InsuranceLayout />);
+    const newDate = new Date('2026-03-01');
+    act(() => {
+      mocks.headerProps.setSelectedMonth(newDate);
+    });
+    expect(mocks.outletContext.selectedMonth).toEqual(newDate);
   });
 
   it('updates outlet context fromDate when setter is called', () => {

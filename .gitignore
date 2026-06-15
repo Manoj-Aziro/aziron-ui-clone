@@ -1,5 +1,6 @@
 node_modules
 dist
+release/
 
 # Environment files
 .env*
@@ -16,8 +17,6 @@ package-lock.json
 .codex/
 graphfy/
 graphify-out/
-
-.copilot
 
 .github/instructions
 .github/prompts

@@ -1,9 +1,33 @@
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { POLICY, POLICY_SUMMARY_METRICS } from '@/constants/profile.constants';
+import { useEnrollmentPrefill } from '@/hooks/useInsuranceGmiPolicy';
+import { POLICY } from '@/constants/profile.constants';
 
 export default function PolicyPreviewSheet({ policyOpen, setPolicyOpen, handleProceed }) {
+  const { data: prefillData } = useEnrollmentPrefill();
+
+  const policyName =
+    prefillData?.enrollments?.[0]?.policy?.name || prefillData?.policy?.name || POLICY.name;
+
+  const sumInsuredAmount = prefillData?.self_coverage?.sum_insured_amount;
+  const sumInsured = sumInsuredAmount
+    ? `₹${Number(sumInsuredAmount).toLocaleString('en-IN')}`
+    : POLICY.sumInsured;
+
+  const premiumAmount = prefillData?.self_coverage?.premium_amount;
+  const premium = Number.isFinite(premiumAmount)
+    ? `₹${Math.round(premiumAmount).toLocaleString('en-IN')}/yr`
+    : POLICY.premiumRange;
+
+  const networkHospitals = prefillData?.policy?.network_hospitals || POLICY.networkHospitals;
+
+  const policySummaryMetrics = [
+    { label: 'Sum Insured', value: sumInsured },
+    { label: 'Premium', value: premium },
+    { label: 'Hospitals', value: networkHospitals },
+  ];
+
   return (
     <Sheet open={policyOpen} onOpenChange={setPolicyOpen}>
       <SheetContent side="right" className="w-full sm:max-w-[520px] overflow-y-auto p-0 gap-0">
@@ -11,11 +35,11 @@ export default function PolicyPreviewSheet({ policyOpen, setPolicyOpen, handlePr
           <SheetTitle className="text-base font-semibold text-foreground">
             Policy Preview
           </SheetTitle>
-          <p className="text-sm text-muted-foreground mt-0.5">{POLICY.name}</p>
+          <p className="text-sm text-muted-foreground mt-0.5">{policyName}</p>
         </SheetHeader>
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {POLICY_SUMMARY_METRICS.map(({ label, value }) => (
+            {policySummaryMetrics.map(({ label, value }) => (
               <div
                 key={label}
                 className="flex flex-col gap-1 rounded-2xl border border-border bg-muted px-4 py-3"

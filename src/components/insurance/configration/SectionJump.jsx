@@ -2,8 +2,6 @@ const SECTION_NAV = [
   { id: 'section-insurer', label: 'Insurer & contacts' },
   { id: 'section-default-coverage', label: 'Default coverage' },
   { id: 'section-premium', label: 'Premium by age' },
-  { id: 'section-windows', label: 'Enrollment windows' },
-  { id: 'section-documents', label: 'Supporting documents' },
 ];
 
 function scrollToSection(id) {

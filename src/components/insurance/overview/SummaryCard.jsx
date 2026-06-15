@@ -3,6 +3,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { fmtCurrency } from '../common/utils.js';
 
+function formatBatchMonthYear(batchMonth) {
+  if (!batchMonth) return '';
+  const date = new Date(batchMonth);
+  if (Number.isNaN(date.getTime())) return String(batchMonth);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+// TODO: custom range dead code maybe remove
 export default function SummaryCard({
   filterMode,
   batch,
@@ -55,16 +63,16 @@ export default function SummaryCard({
           <span
             className={cn(
               'h-auto shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase',
-              batch.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
-              batch.status === 'completed' && 'border-border bg-muted text-muted-foreground',
-              batch.status !== 'active' &&
-                batch.status !== 'completed' &&
+              batch?.status === 'active' && 'border-primary/30 bg-primary/10 text-primary',
+              batch?.status === 'completed' && 'border-border bg-muted text-muted-foreground',
+              batch?.status !== 'active' &&
+                batch?.status !== 'completed' &&
                 'border-border bg-muted text-muted-foreground'
             )}
           >
-            {batch.status === 'active'
+            {batch?.status === 'active'
               ? 'Active'
-              : batch.status === 'completed'
+              : batch?.status === 'completed'
                 ? 'Completed'
                 : 'Upcoming'}
           </span>
@@ -76,18 +84,21 @@ export default function SummaryCard({
       </div>
 
       <h3 className="mt-1 mb-0.5 text-base font-bold text-foreground">
-        {filterMode === 'batch' ? batch.label : 'Custom date range'}
+        {filterMode === 'batch' ? batch?.label || 'Batch' : 'Custom date range'}
       </h3>
 
       <p className="mb-5 text-xs text-muted-foreground">
-        {filterMode === 'batch' ? batch.dateRange : `${fromDate} – ${toDate}`}
+        {filterMode === 'batch'
+          ? formatBatchMonthYear(batch?.batchMonth) || '-'
+          : `${fromDate} – ${toDate}`}
       </p>
 
       <div className="space-y-3">
         <div className="rounded-xl bg-muted/50 p-4">
           <p className="mb-1 text-[10px] font-medium text-muted-foreground">Total premium</p>
+
           <p className="text-2xl font-bold text-primary">
-            {fmtCurrency(filterMode === 'batch' ? batch.totalPremium : rangePremium)}
+            {fmtCurrency(filterMode === 'batch' ? batch?.totalPremium || 0 : rangePremium, { exact: true })}
           </p>
         </div>
 

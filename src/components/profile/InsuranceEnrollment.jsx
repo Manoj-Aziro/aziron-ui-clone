@@ -5,9 +5,10 @@ import {
   useActivePolicyDetails,
   useEnrollmentPrefill,
   GMI_ENROLLMENT_PREFILL_QUERY_KEY,
+  usePendingEnrollmentStatus,
+  GMI_PENDING_ENROLLMENT_QUERY_KEY,
 } from '@/hooks/useInsuranceGmiPolicy';
 import {
-  calculatePremiumFromApi,
   fetchMyEnrollment,
   saveEnrollmentDraft,
   submitEnrollment,
@@ -15,17 +16,16 @@ import {
 import {
   ConsentAndActions,
   CoverageSection,
-  DeadlineAlert,
   EnrollmentDeadline,
   EnrollmentHeader,
   FamilySection,
   MobileSummaryButton,
-  normalizeEnrollmentDraft,
   ReviewConfirmModal,
   SelfInsuranceSection,
   StickySummary,
-  SubmittedEnrollmentView,
 } from './insurance-enrollment';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { FAMILY_MEMBER_TYPES } from './insurance-enrollment/constants';
 
 const normalizeText = (value) => String(value || '').trim();
 const normalizeDependentType = (value) => normalizeText(value).toLowerCase();
@@ -120,6 +120,9 @@ const toDraftMember = (member = {}, index = 0) => {
   const parsedAge = parseAge(member.age);
   const age = Number.isFinite(parsedAge) ? parsedAge : getAgeFromDate(dobValue);
 
+  const premiumAmount = member.premium_amount ?? member.premium ?? null;
+  const premium = Number.isFinite(Number(premiumAmount)) ? Math.round(Number(premiumAmount)) : null;
+
   return {
     id: member.id || `${relation || 'dependent'}-${index}`,
     relation: toTitleCase(relation) || 'Dependent',
@@ -127,7 +130,8 @@ const toDraftMember = (member = {}, index = 0) => {
     name: fullName || 'Dependent',
     dob: toIsoDate(dobValue),
     age,
-    gender: normalizeText(member.gender) || 'Not specified',
+    gender: normalizeText(member.gender) || '-',
+    premium,
   };
 };
 
@@ -141,7 +145,7 @@ const pickDraftEnrollment = (enrollments = []) => {
   );
 };
 
-const resolveCoverageIdFromEnrollment = (enrollment, policyData) => {
+const resolveCoverageIdFromEnrollment = (enrollment) => {
   if (!enrollment) {
     return '';
   }
@@ -156,21 +160,17 @@ const resolveCoverageIdFromEnrollment = (enrollment, policyData) => {
     return directCoverageId;
   }
 
-  const rawAmount =
-    enrollment.sum_insured_amount ||
-    enrollment.self_sum_insured_amount ||
-    enrollment.coverage_amount ||
-    enrollment.amount;
-  const amount = Number(rawAmount);
+  return '';
+};
 
-  if (!Number.isFinite(amount) || !Array.isArray(policyData?.coverageOptions)) {
-    return '';
+const getDefaultCoverageFromPrefill = (prefillData) => {
+  const selfCoverageId = prefillData?.self_coverage?.sum_insured_id;
+  if (selfCoverageId) {
+    return selfCoverageId;
   }
 
-  const matchedCoverage = policyData.coverageOptions.find(
-    (option) => Number(option?.amount) === amount
-  );
-  return matchedCoverage?.id || '';
+  const defaultOption = prefillData?.sum_insured_options?.find((opt) => opt.is_default);
+  return defaultOption?.id || '';
 };
 
 const getEnrollmentDependents = (enrollment) => {
@@ -178,7 +178,15 @@ const getEnrollmentDependents = (enrollment) => {
     return [];
   }
 
-  return enrollment.enrollment_dependents.map((item) => item?.dependent || item).filter(Boolean);
+  return enrollment.enrollment_dependents
+    .map((item) => {
+      const dependent = item?.dependent || item;
+      if (dependent && item?.premium_amount != null) {
+        dependent.premium_amount = item.premium_amount;
+      }
+      return dependent;
+    })
+    .filter(Boolean);
 };
 
 const dedupeDraftMembers = (members) => {
@@ -202,23 +210,27 @@ const dedupeDraftMembers = (members) => {
   });
 };
 
-const buildPrefillDraft = (prefillData, policyData) => {
+const buildPrefillDraft = (prefillData) => {
   const enrollment = pickDraftEnrollment(prefillData?.enrollments);
 
   const rawDependents = [
+    // Enrollment-specific dependents (pro-rated premiums) take priority
+    ...getEnrollmentDependents(enrollment),
     ...(Array.isArray(prefillData?.existing_dependents) ? prefillData.existing_dependents : []),
     ...(Array.isArray(prefillData?.dependents) ? prefillData.dependents : []),
     ...(Array.isArray(enrollment?.dependents) ? enrollment.dependents : []),
     ...(Array.isArray(enrollment?.family_members) ? enrollment.family_members : []),
-    ...getEnrollmentDependents(enrollment),
   ];
 
   const familyMembers = dedupeDraftMembers(
     rawDependents.map((member, index) => toDraftMember(member, index))
   );
 
+  const enrollmentCoverage = resolveCoverageIdFromEnrollment(enrollment);
+  const defaultCoverage = enrollmentCoverage || getDefaultCoverageFromPrefill(prefillData);
+
   return {
-    selectedCoverage: resolveCoverageIdFromEnrollment(enrollment, policyData),
+    selectedCoverage: defaultCoverage,
     familyMembers,
   };
 };
@@ -230,13 +242,15 @@ const getSelfDetailsFromPrefill = (prefillData) => {
   const fullName = normalizeText([firstName, lastName].filter(Boolean).join(' '));
   const dobRaw = userData?.date_of_birth;
   const age = getAgeFromDate(dobRaw);
+  const selfPremium = Number(prefillData?.self_coverage?.premium_amount);
 
   return {
     name: fullName,
     mobile: normalizeText(prefillData?.mobile || userData?.mobile),
     dob: formatDateForUi(dobRaw),
     age,
-    gender: normalizeText(userData?.gender) || 'Not specified',
+    gender: normalizeText(userData?.gender) || '-',
+    premium: Number.isFinite(selfPremium) ? Math.round(selfPremium) : null,
   };
 };
 
@@ -246,22 +260,13 @@ const buildSelfSummaryRows = (selfDetails) => {
     ['DOB', selfDetails?.dob || '-'],
     ['Age', Number.isFinite(selfDetails?.age) ? String(selfDetails.age) : '-'],
     ['Mobile', selfDetails?.mobile || '-'],
-    ['Gender', selfDetails?.gender || '-'],
+    [
+      'Premium',
+      Number.isFinite(selfDetails?.premium)
+        ? `₹${selfDetails.premium.toLocaleString('en-IN')}`
+        : '-',
+    ],
   ];
-};
-
-const buildRelationshipForDraft = (member = {}, childPosition = 0) => {
-  const raw = normalizeDependentType(member?.dependentType ?? member?.relation);
-
-  if (!raw) {
-    return '';
-  }
-
-  if (raw.startsWith('child')) {
-    return childPosition > 0 ? `child${childPosition}` : 'child1';
-  }
-
-  return raw;
 };
 
 const buildDraftDependentsPayload = (familyMembers = []) => {
@@ -269,56 +274,30 @@ const buildDraftDependentsPayload = (familyMembers = []) => {
     return [];
   }
 
-  let childCount = 0;
-
   return familyMembers
     .map((member) => {
-      const relation = normalizeDependentType(member?.dependentType ?? member?.relation);
-      if (relation.startsWith('child')) {
-        childCount += 1;
+      const memberType = FAMILY_MEMBER_TYPES.find(
+        (t) => t.label.toLowerCase() === normalizeDependentType(member?.relation)
+      );
+
+      const dependent = {
+        name: normalizeText(member?.name),
+        relationship: memberType?.relationship || normalizeDependentType(member?.relation),
+        date_of_birth: toIsoDate(member?.dob),
+        gender: (memberType?.gender || '').trim().toLowerCase(),
+      };
+
+      if (Number.isFinite(member?.premium)) {
+        dependent.premium = member.premium;
       }
 
-      return {
-        name: normalizeText(member?.name),
-        relationship: buildRelationshipForDraft(member, childCount),
-        date_of_birth: toIsoDate(member?.dob),
-      };
+      return dependent;
     })
     .filter((member) => member.name && member.relationship && member.date_of_birth);
 };
 
-const buildPremiumCalculationPayload = ({ enrollmentId, selectedCoverage, familyMembers }) => {
-  return {
-    enrollment_id: enrollmentId,
-    sum_insured_id: selectedCoverage,
-    dependents: buildDraftDependentsPayload(familyMembers),
-  };
-};
-
 const formatCurrencyValue = (value) =>
   `₹${new Intl.NumberFormat('en-IN').format(Number(value || 0))}`;
-
-const COVERAGE_DRAFT_KEY = 'gmi_coverage_draft';
-
-const getLocalCoverageDraft = () => {
-  try {
-    return localStorage.getItem(COVERAGE_DRAFT_KEY) || '';
-  } catch {
-    return '';
-  }
-};
-
-const setLocalCoverageDraft = (value) => {
-  try {
-    if (value) {
-      localStorage.setItem(COVERAGE_DRAFT_KEY, value);
-    } else {
-      localStorage.removeItem(COVERAGE_DRAFT_KEY);
-    }
-  } catch {
-    // ignore
-  }
-};
 
 const pickSubmittedEnrollment = (payload) => {
   if (Array.isArray(payload?.enrollments) && payload.enrollments.length > 0) {
@@ -345,7 +324,7 @@ const toSubmittedMember = (member = {}, index = 0) => {
     id: member?.id || `${relation}-${index}`,
     name: normalizeText(member?.name) || 'Dependent',
     dob: formatDateForUi(member?.date_of_birth || member?.dob),
-    gender: normalizeText(member?.gender) || 'Not specified',
+    gender: normalizeText(member?.gender) || '-',
     relation: toTitleCase(relation) || 'Dependent',
   };
 };
@@ -381,7 +360,7 @@ const buildSubmittedViewFromMy = ({
       id: 'self-member',
       name: selfDetails?.name || 'Employee',
       dob: selfDetails?.dob || '-',
-      gender: selfDetails?.gender || 'Not specified',
+      gender: selfDetails?.gender || '-',
       relation: 'Employee (Self)',
     },
     ...dependentSource.map((member, index) => toSubmittedMember(member, index)),
@@ -409,32 +388,22 @@ const buildSubmittedViewFromMy = ({
   };
 };
 
-export default function InsuranceEnrollment({
-  initialDraft,
-  showSubmittedOnly = false,
-  submittedEnrollmentId,
-}) {
+export default function InsuranceEnrollment({ showSubmittedOnly = false, submittedEnrollmentId }) {
+  const navigate = useNavigate();
   // Fetch policy data with API
   const queryClient = useQueryClient();
   const { data: policyData, isLoading } = useActivePolicyDetails();
-  const { data: prefillData } = useEnrollmentPrefill();
-  const draft = normalizeEnrollmentDraft(initialDraft);
-  const hasHydratedPrefill = useRef(false);
+  const { data: prefillData, isPending: isLoadingPrefill } = useEnrollmentPrefill();
 
-  const [initialFamilyMembers, setInitialFamilyMembers] = useState(draft.familyMembers);
-  const [familyMembersSummary, setFamilyMembersSummary] = useState(draft.familyMembers);
-  const [selectedCoverage, setSelectedCoverage] = useState(
-    getLocalCoverageDraft() || draft.selectedCoverage
-  );
+  const [initialFamilyMembers, setInitialFamilyMembers] = useState([]);
+  const [familyMembersSummary, setFamilyMembersSummary] = useState([]);
+  const lastPrefillVersion = useRef(null);
+
+  const [selectedCoverage, setSelectedCoverage] = useState('');
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [submittedEnrollment, setSubmittedEnrollment] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [saveDraftError, setSaveDraftError] = useState('');
-  const [saveDraftSuccess, setSaveDraftSuccess] = useState('');
-  const [premiumCalculation, setPremiumCalculation] = useState(null);
-  const [isCalculatingPremium, setIsCalculatingPremium] = useState(false);
   const [premiumCalculationError, setPremiumCalculationError] = useState('');
   const [isLoadingSubmittedView, setIsLoadingSubmittedView] = useState(false);
   const [submittedViewError, setSubmittedViewError] = useState('');
@@ -444,12 +413,21 @@ export default function InsuranceEnrollment({
   const selfSummaryRows = buildSelfSummaryRows(selfDetails);
   const enrollmentDeadline = selectedEnrollment?.enrollment_deadline || '';
   const batchName = selectedEnrollment?.batch_name || '';
+  const batchMonth = prefillData?.enrollments?.[0]?.batch_month || '';
+  const policyStartDate = selectedEnrollment?.policy_start_date || '';
+  const policyEndDate = selectedEnrollment?.policy_end_date || '';
   const familySectionKey = initialFamilyMembers
     .map((member) => member?.id || `${member?.relation}-${member?.dob}`)
     .join('|');
 
   useEffect(() => {
-    if (!prefillData || hasHydratedPrefill.current) {
+    if (!prefillData) {
+      return;
+    }
+
+    const prefillVersion =
+      prefillData?.enrollments?.[0]?.updated_at || prefillData?.enrollments?.[0]?.created_at;
+    if (prefillVersion === lastPrefillVersion.current) {
       return;
     }
 
@@ -460,24 +438,24 @@ export default function InsuranceEnrollment({
       setFamilyMembersSummary(prefillDraft.familyMembers);
     }
 
-    const localCoverage = getLocalCoverageDraft();
-    if (localCoverage) {
-      setSelectedCoverage(localCoverage);
-    } else if (prefillDraft.selectedCoverage) {
+    if (prefillDraft.selectedCoverage) {
       setSelectedCoverage(prefillDraft.selectedCoverage);
     }
 
-    hasHydratedPrefill.current = true;
+    lastPrefillVersion.current = prefillVersion;
   }, [policyData, prefillData]);
 
   const hasFamilyMember = familyMembersSummary.length > 0;
   const hasCoverage = selectedCoverage !== '';
   const enrollmentId = selectedEnrollment?.id;
-  const selectedCoverageOption = policyData?.coverageOptions?.find(
-    (item) => item.id === selectedCoverage
-  );
+
+  const sumInsuredOptions = prefillData?.sum_insured_options || [];
+  const policyName = prefillData?.enrollments?.[0]?.policy?.name || '-';
+  const policyYear = policyData?.policy?.expiryDate
+    ? new Date(policyData.policy.expiryDate).getFullYear()
+    : new Date().getFullYear();
+  const selectedCoverageOption = sumInsuredOptions.find((item) => item.id === selectedCoverage);
   const selectedCoverageAmount = selectedCoverageOption?.amount;
-  const policyName = policyData?.policy?.name;
 
   useEffect(() => {
     if (!showSubmittedOnly || submittedEnrollment || !submittedEnrollmentId) {
@@ -534,80 +512,29 @@ export default function InsuranceEnrollment({
     submittedEnrollmentId,
   ]);
 
-  useEffect(() => {
-    if (!selectedCoverage || !enrollmentId) {
-      setPremiumCalculation(null);
-      setPremiumCalculationError('');
-      return;
-    }
+  const { data: isPendingEnrollment, isPending } = usePendingEnrollmentStatus();
 
-    let isCancelled = false;
-
-    const calculatePremium = async () => {
-      try {
-        setIsCalculatingPremium(true);
-        setPremiumCalculationError('');
-
-        const payload = buildPremiumCalculationPayload({
-          enrollmentId,
-          selectedCoverage,
-          familyMembers: familyMembersSummary,
-        });
-
-        const response = await calculatePremiumFromApi(payload);
-        if (!isCancelled) {
-          setPremiumCalculation(response?.data || response || null);
-        }
-      } catch {
-        if (!isCancelled) {
-          setPremiumCalculation(null);
-          setPremiumCalculationError('Unable to calculate premium right now.');
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsCalculatingPremium(false);
-        }
-      }
-    };
-
-    calculatePremium();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [selectedCoverage, familyMembersSummary, enrollmentId]);
-
-  const handleCoverageChange = (value) => {
-    setSelectedCoverage(value);
-    setLocalCoverageDraft(value);
-  };
-
-  const handleSaveDraft = async () => {
+  const saveDraft = async (coverageId, members) => {
     if (!enrollmentId) {
-      setSaveDraftSuccess('');
-      setSaveDraftError('Unable to save draft: enrollment id is missing.');
       return;
     }
 
     const payload = {
       enrollment_id: enrollmentId,
-      sum_insured_id: selectedCoverage,
-      self_sum_insured_id: selectedCoverage,
-      dependents: buildDraftDependentsPayload(familyMembersSummary),
+      sum_insured_id: coverageId,
+      self_sum_insured_id: coverageId,
+      dependents: buildDraftDependentsPayload(members || familyMembersSummary),
     };
 
-    try {
-      setIsSavingDraft(true);
-      setSaveDraftError('');
-      setSaveDraftSuccess('');
-      await saveEnrollmentDraft(payload);
-      setSaveDraftSuccess('Draft saved successfully.');
-      queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
-    } catch {
-      setSaveDraftError('Unable to save draft right now. Please try again.');
-    } finally {
-      setIsSavingDraft(false);
-    }
+    await saveEnrollmentDraft(payload);
+    queryClient.invalidateQueries({ queryKey: GMI_ENROLLMENT_PREFILL_QUERY_KEY });
+  };
+
+  const handleCoverageChange = (value) => {
+    setSelectedCoverage(value);
+    saveDraft(value).catch(() => {
+      // Coverage draft is best-effort; UI already updated
+    });
   };
 
   const handleConfirmSubmit = async () => {
@@ -621,6 +548,7 @@ export default function InsuranceEnrollment({
     const payload = {
       enrollment_id: enrollmentId,
       sum_insured_id: selectedCoverage,
+      self_sum_insured_id: selectedCoverage,
       dependents: buildDraftDependentsPayload(familyMembersSummary),
     };
 
@@ -642,73 +570,83 @@ export default function InsuranceEnrollment({
           policyData,
         })
       );
-      setLocalCoverageDraft('');
       setShowReviewModal(false);
-    } catch {
-      setSubmitError('Unable to submit enrollment right now. Please try again.');
+
+      queryClient.invalidateQueries({ queryKey: GMI_PENDING_ENROLLMENT_QUERY_KEY });
+
+      navigate('/profile/insurance/submitted');
+    } catch (err) {
+      const backendError = err?.response?.data?.error || err?.response?.data?.message;
+      setSubmitError(backendError || 'Unable to submit enrollment right now. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (submittedEnrollment) {
-    return <SubmittedEnrollmentView submission={submittedEnrollment} />;
+  if (isPending) {
+    return (
+      <div className="p-4 text-sm h-[80dvh] text-muted-foreground flex items-center justify-center">
+        <p>Checking enrollment status...</p>
+      </div>
+    );
   }
 
-  if (showSubmittedOnly) {
-    if (isLoadingSubmittedView) {
-      return (
-        <div className="p-4 text-sm text-muted-foreground">Loading submitted enrollment...</div>
-      );
-    }
-
-    if (submittedViewError) {
-      return <div className="p-4 text-sm text-destructive">{submittedViewError}</div>;
-    }
+  if (!isPendingEnrollment?.pending_enrollment) {
+    return <Navigate to="/profile/insurance/submitted" replace />;
   }
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 basis-0 flex-col">
+      <div className="flex min-h-0 flex-1 basis-0 flex-col max-h-[stretch] h-[-moz-available] h-[-webkit-fill-available] overflow-auto">
         <div className="flex min-h-0 w-full flex-1 flex-col" style={{ opacity: 1 }}>
           <div className="flex min-h-0 w-full flex-1 flex-col">
-            <div className="mx-auto max-w-[1320px] space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
+            <div className="space-y-4 px-3 pb-24 pt-4 sm:px-4 sm:pb-20 sm:pt-6 md:px-6">
               <EnrollmentHeader userData={userData} mobile={selfDetails?.mobile} />
-              <EnrollmentDeadline enrollmentDeadline={enrollmentDeadline} batchName={batchName} />
-              {/* <DeadlineAlert /> */}
+              <EnrollmentDeadline
+                enrollmentDeadline={enrollmentDeadline}
+                batchName={batchName}
+                batchMonth={batchMonth}
+                policyStartDate={policyStartDate}
+                policyEndDate={policyEndDate}
+              />
 
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_min(32%,380px)] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-10 [container-type:height]">
                 <div className="min-w-0 space-y-4">
+                  <CoverageSection
+                    coverageOptions={sumInsuredOptions}
+                    isLoading={isLoadingPrefill}
+                    selectedCoverage={selectedCoverage}
+                    onCoverageChange={handleCoverageChange}
+                    policyName={policyName}
+                  />
+
                   <SelfInsuranceSection selfDetails={selfDetails} />
+
                   <FamilySection
                     key={familySectionKey}
                     initialFamilyMembers={initialFamilyMembers}
                     onFamilyMembersChange={setFamilyMembersSummary}
-                  />
-                  <CoverageSection
-                    policyData={policyData}
-                    isLoadingPolicy={isLoading}
+                    onSaveDraft={(members) => saveDraft(selectedCoverage, members)}
                     selectedCoverage={selectedCoverage}
-                    onCoverageChange={handleCoverageChange}
+                    enrollmentId={enrollmentId}
                   />
+
                   <ConsentAndActions
                     hasFamilyMember={hasFamilyMember}
                     hasCoverage={hasCoverage}
-                    onSaveDraft={handleSaveDraft}
-                    isSavingDraft={isSavingDraft}
-                    saveDraftError={saveDraftError}
-                    saveDraftSuccess={saveDraftSuccess}
+                    policyName={policyName}
+                    policyYear={policyYear}
                     onSubmit={() => setShowReviewModal(true)}
                   />
                 </div>
+
                 <StickySummary
-                  policyData={policyData}
-                  isLoadingPolicy={isLoading}
                   selectedCoverage={selectedCoverage}
                   familyMembers={familyMembersSummary}
                   selfSummaryRows={selfSummaryRows}
-                  premiumCalculation={premiumCalculation}
-                  isCalculatingPremium={isCalculatingPremium}
+                  totalPremium={selectedEnrollment?.total_premium}
+                  selectedCoverageAmount={selectedCoverageAmount}
+                  policyName={policyName}
                 />
               </div>
 
@@ -728,8 +666,9 @@ export default function InsuranceEnrollment({
         familyMembers={familyMembersSummary}
         selectedCoverageAmount={selectedCoverageAmount}
         policyName={policyName}
+        policyStartDate={policyStartDate}
+        policyEndDate={policyEndDate}
         selfDetails={selfDetails}
-        premiumCalculation={premiumCalculation}
         isSubmitting={isSubmitting}
         submitError={submitError}
         onConfirm={handleConfirmSubmit}

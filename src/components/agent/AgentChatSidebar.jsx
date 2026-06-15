@@ -24,6 +24,8 @@ import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
+import { AgentContextCard } from '@/components/agent/AgentContextCard';
+import { useAgentContexts } from '@/hooks/useAgentContexts';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -50,6 +52,7 @@ import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
 import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
@@ -61,6 +64,8 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  buildGeneratedImagePreview,
+  buildImagePreview,
   calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
@@ -75,6 +80,10 @@ import {
   normalizeConversationMessages,
   processConversationHistory,
 } from '@/utils/conversation-util';
+import {
+  buildDocumentPreviewPayload,
+  normalizePreviewContent,
+} from '@/redux/slices/chat/preview-utils';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
@@ -115,7 +124,7 @@ const hasMissingRequiredFlowVariables = (variables) =>
   });
 
 // Helper function to extract reasoning from thinking event content
-function extractReasoning(content) {
+export function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
     return content;
   }
@@ -148,7 +157,7 @@ function extractReasoning(content) {
 
 // Helper function to group important streaming events by user message and event type
 // Group events by their association with a user message and event type
-function groupImportantEvents(messages) {
+export function groupImportantEvents(messages) {
   const result = [];
   let currentUserMessageIndex = -1;
   const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
@@ -399,6 +408,7 @@ export function AgentChatSidebar({
   const authenticatedUserId = useSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
+  const authToken = useSelector((state) => state.auth?.token);
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -473,6 +483,51 @@ export function AgentChatSidebar({
     : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
+
+  // Context files attached to the agent (uploaded files + vector DBs). Agent-only feature.
+  const isContextEnabled = !activeConversationAgent?.isFlow;
+  const {
+    sources: contextSources,
+    isLoading: contextsLoading,
+    refetch: refetchContexts,
+  } = useAgentContexts(isContextEnabled ? activeConversationAgent?.id : undefined, conversationId);
+  const activeContextSourceId = chatState?.activeContextSourceId ?? null;
+  const selectedContextFiles = useMemo(
+    () => chatState?.selectedContextFiles ?? [],
+    [chatState?.selectedContextFiles]
+  );
+  const selectedContextFileIds = useMemo(
+    () => selectedContextFiles.map((f) => f.id),
+    [selectedContextFiles]
+  );
+
+  // Default to the first non-empty source once contexts load (if none selected yet).
+  useEffect(() => {
+    if (!isContextEnabled || !activeConversationAgent?.id) return;
+    if (activeContextSourceId || contextSources.length === 0) return;
+    actions.setActiveContextSource({
+      agentId: activeConversationAgent.id,
+      sourceId: contextSources[0].id,
+    });
+  }, [
+    isContextEnabled,
+    activeConversationAgent?.id,
+    activeContextSourceId,
+    contextSources,
+    actions,
+  ]);
+
+  // Refresh contexts whenever the conversation gains/changes messages (a turn may
+  // attach new files). Skip mid-stream churn — refetch only once the turn settles.
+  const prevContextMsgCountRef = useRef(messages.length);
+  useEffect(() => {
+    if (!isContextEnabled || !activeConversationAgent?.id) return;
+    if (status === 'loading') return;
+    if (messages.length === prevContextMsgCountRef.current) return;
+    prevContextMsgCountRef.current = messages.length;
+    refetchContexts?.();
+  }, [messages.length, status, isContextEnabled, activeConversationAgent?.id, refetchContexts]);
+
   const [, setDisableSend] = useState({
     isSaveToKhEnabled: false,
     isSelectedHub: false,
@@ -604,6 +659,7 @@ export function AgentChatSidebar({
 
   const activeRequestRef = useRef(null);
   const kbSectionRef = useRef(null);
+  const historyLoadAbortRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
   const [kbSelectedHubId, setKbSelectedHubId] = useState(null);
@@ -1256,6 +1312,20 @@ export function AgentChatSidebar({
     const anyFileError = uploadedFiles.some((f) => f.status === 'error');
     const anyFileUploading = uploadedFiles.some((f) => f.status === 'uploading');
 
+    // Selected agent context files (already server-side — sent via file_metadata_ids).
+    const contextMetadataIds = selectedContextFiles.map((f) => f.id).filter(Boolean);
+    const hasContextFiles = contextMetadataIds.length > 0;
+    const contextAttachments = selectedContextFiles.map((f) => ({
+      name: f.name,
+      type: f.type,
+      fileMetadataId: f.id,
+      uploadStatus: 'completed',
+      uploadProgress: 100,
+      isContext: true,
+    }));
+    const clearContextSelection = () =>
+      actions.clearSelectedContextFiles({ agentId: activeConversationAgent.id });
+
     // Validate: cannot send if files are still uploading
     if (hasUploadedFiles && anyFileUploading) {
       toast.error('Please wait for all files to finish uploading');
@@ -1271,7 +1341,7 @@ export function AgentChatSidebar({
     }
 
     // Must have either message or files (or awaiting approval response)
-    if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
+    if (!trimmed && !hasUploadedFiles && !hasContextFiles && !awaitingApproval) return;
 
     // Handle flow execution approval response
     if (awaitingApproval) {
@@ -1335,8 +1405,10 @@ export function AgentChatSidebar({
             message: trimmed,
             agent: activeConversationAgent,
             conversationId,
-            fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
-            fileMetadataIds, // Still pass IDs for backend
+            // Converted uploads (with base64) + display-only context chips
+            fileAttachments: [...convertedFileAttachments, ...contextAttachments],
+            // Uploaded-file IDs + selected context-file IDs for the backend
+            fileMetadataIds: [...fileMetadataIds, ...contextMetadataIds],
             vaultKeys: allVaults.map((v) => v.key),
             webSearchEnabled: chatWebSearchEnabled,
             databaseIds: selectedChatDatabaseIds,
@@ -1354,6 +1426,7 @@ export function AgentChatSidebar({
           agentId: activeConversationAgent.id,
           preserveRegistry: true,
         });
+        clearContextSelection();
 
         // Clear any upload errors after successful send
         setUploadError(null);
@@ -1361,6 +1434,27 @@ export function AgentChatSidebar({
         toast.error('Failed to verify file status. Please try again.');
         return;
       }
+    } else if (hasContextFiles) {
+      // Context-only send — files already live server-side, no status check / base64 needed.
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
+      const request = dispatch(
+        sendMessageThunk({
+          agentId: activeConversationAgent.id,
+          message: trimmed,
+          agent: activeConversationAgent,
+          conversationId,
+          fileAttachments: contextAttachments,
+          fileMetadataIds: contextMetadataIds,
+          vaultKeys: allVaults.map((v) => v.key),
+          ...(activeConversationAgent?.isFlow && {
+            selectedNode: resolvedFlowContext?.selectedNode || null,
+            flowVariables: resolvedFlowVariables,
+          }),
+        })
+      );
+      activeRequestRef.current = request;
+      clearContextSelection();
     } else {
       // No files - simple text message
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
@@ -1478,6 +1572,12 @@ export function AgentChatSidebar({
     if (!activeConversationAgent || !historyItem?.id) {
       return;
     }
+
+    // Cancel any in-flight history load (including file content fetches)
+    historyLoadAbortRef.current?.abort();
+    const controller = new window.AbortController();
+    historyLoadAbortRef.current = controller;
+
     setHistoryError(null);
     setHistoryLoadingId(historyItem.id);
 
@@ -1493,7 +1593,117 @@ export function AgentChatSidebar({
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
       }
+
       const normalizedMessages = normalizeConversationMessages(conversationData);
+
+      // Build a map of userMsgId → fileIds and collect embedded base64 from old format
+      const messageFileMap = new Map();
+      // Old format: agent metadata contains native_file_inputs with embedded base64
+      const nativeFileMap = new Map();
+      let lastUserMsgId = null;
+      for (const msg of normalizedMessages) {
+        if (msg.sender === 'user') {
+          lastUserMsgId = msg.id;
+        } else if (msg.sender === 'agent') {
+          // Old format: native_file_inputs contains {base64_data, file_id, file_name, mime_type}
+          const nativeInputs = msg.metadata?.native_file_inputs;
+          if (Array.isArray(nativeInputs)) {
+            for (const nf of nativeInputs) {
+              if (nf.file_id && nf.base64_data && ALLOWED_FILE_TYPES.includes(nf.mime_type)) {
+                nativeFileMap.set(nf.file_id, {
+                  id: nf.file_id,
+                  name: nf.file_name,
+                  size: Math.round(nf.base64_data.length * 0.75),
+                  type: nf.mime_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${nf.mime_type};base64,${nf.base64_data}`,
+                  fileRefId: null,
+                  fileMetadataId: nf.file_id,
+                });
+              }
+            }
+          }
+          if (
+            msg.metadata?.uploaded_file_ids?.length &&
+            lastUserMsgId &&
+            !messageFileMap.has(lastUserMsgId)
+          ) {
+            messageFileMap.set(lastUserMsgId, msg.metadata.uploaded_file_ids);
+          }
+        }
+      }
+
+      const allFileIds = [...new Set([...messageFileMap.values()].flat())];
+      // Skip API fetch for IDs already covered by embedded native_file_inputs
+      const idsToFetch = allFileIds.filter((id) => !nativeFileMap.has(id));
+
+      if (allFileIds.length > 0) {
+        const fileDataMap = new Map(nativeFileMap);
+
+        if (idsToFetch.length > 0) {
+          // Fetch remaining file contents concurrently; individual failures do not block others
+          const results = await Promise.allSettled(
+            idsToFetch.map((fileId) =>
+              fileUploadService
+                .getFileContent(fileId, controller.signal)
+                .then((res) => ({ fileId, ...res }))
+            )
+          );
+
+          results
+            .filter((r) => r.status === 'fulfilled')
+            .forEach(({ value: { fileId, base64_content, content_type, filename, size } }) => {
+              if (ALLOWED_FILE_TYPES.includes(content_type)) {
+                fileDataMap.set(fileId, {
+                  id: fileId,
+                  name: filename,
+                  size,
+                  type: content_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${content_type};base64,${base64_content}`,
+                  fileRefId: null,
+                  fileMetadataId: fileId,
+                });
+              }
+            });
+        }
+
+        // Attach file attachments to the correct user messages
+        for (const msg of normalizedMessages) {
+          if (msg.sender !== 'user') continue;
+          const fileIds = messageFileMap.get(msg.id);
+          if (!fileIds?.length) continue;
+          const attachments = fileIds.map((id) => fileDataMap.get(id)).filter(Boolean);
+          if (attachments.length > 0) {
+            msg.fileAttachments = attachments;
+          }
+        }
+      }
+
+      // Process document/CV preview messages to match the active-chat data shape.
+      // agentMessageThunk builds a previewPayload via buildDocumentPreviewPayload so that
+      // documentData.data is set — required by handleDocumentDownload/handleDocumentPreview.
+      // History messages arrive as raw JSON strings and must go through the same pipeline.
+      for (const msg of normalizedMessages) {
+        if (msg.sender !== 'agent' || typeof msg.data !== 'string') continue;
+        const { documentData } = normalizePreviewContent(msg.data);
+        if (documentData?.metadata?.viewType === 'preview') {
+          const metadata = documentData.metadata;
+          const previewPayload = buildDocumentPreviewPayload({
+            documentData,
+            metadata,
+            fileName: metadata?.title,
+            fileType: metadata?.type,
+            fileSize: metadata?.size,
+          });
+          msg.data = JSON.stringify(previewPayload);
+        }
+      }
+
       actions.setAgentConversationHistory({
         agentId: activeConversationAgent.id,
         messages: normalizedMessages,
@@ -1502,6 +1712,7 @@ export function AgentChatSidebar({
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
+      if (error.name === 'AbortError' || error.name === 'CanceledError') return;
       console.error('Failed to load conversation history', error);
       setHistoryError('Unable to load conversation. Please try again.');
     } finally {
@@ -1636,6 +1847,48 @@ export function AgentChatSidebar({
 
   const handleFileAttachmentClick = async (fileAttachment) => {
     const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
+  const handleGeneratedImageClick = async ({ image, blob } = {}) => {
+    const result = await buildGeneratedImagePreview({
+      image,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
+  const handleImagePreview = async ({ src, alt, mimeType, blob } = {}) => {
+    const result = await buildImagePreview({
+      src,
+      alt,
+      mimeType,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
 
     if (!result.success) {
       toast.error(result.error.title, {
@@ -1858,6 +2111,8 @@ export function AgentChatSidebar({
                                 onDocumentDownload={handleDocumentDownload}
                                 onDocumentPreview={handleDocumentPreview}
                                 onFileAttachmentClick={handleFileAttachmentClick}
+                                onGeneratedImageClick={handleGeneratedImageClick}
+                                onImagePreview={handleImagePreview}
                                 vaultKeys={allVaults.map((v) => v.key)}
                                 onEdit={handleEditMessage}
                                 onRetry={handleRetryMessage}
@@ -2050,6 +2305,27 @@ export function AgentChatSidebar({
                             previewData ? 'lg:mx-0' : undefined
                           )}
                         >
+                          {isContextEnabled && (
+                            <AgentContextCard
+                              sources={contextSources}
+                              activeSourceId={activeContextSourceId}
+                              selectedFileIds={selectedContextFileIds}
+                              loading={contextsLoading}
+                              onSourceChange={(sourceId) =>
+                                actions.setActiveContextSource({
+                                  agentId: activeConversationAgent.id,
+                                  sourceId,
+                                })
+                              }
+                              onToggleFile={(file) =>
+                                actions.toggleContextFile({
+                                  agentId: activeConversationAgent.id,
+                                  file,
+                                })
+                              }
+                            />
+                          )}
+
                           {uploadedFiles.length > 0 && (
                             <>
                               <div className="w-full flex-shrink-0 px-2 pt-2 pb-1 border-b border-border/40 max-h-[200px] overflow-y-auto">
@@ -2552,7 +2828,9 @@ export function AgentChatSidebar({
                                           : (kbEnabled &&
                                               selectedKbFileIds.size > 0 &&
                                               !kbSelectedHubId) ||
-                                            (!message.trim() && uploadedFiles.length === 0))
+                                            (!message.trim() &&
+                                              uploadedFiles.length === 0 &&
+                                              selectedContextFiles.length === 0))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"

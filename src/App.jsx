@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
 import {
   useAuth,
+  isAdminUser,
   isArAdmin,
   isFinanceUser,
   isStakeholdersUser,
@@ -42,7 +43,12 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
 const ModelsPage = lazy(() => import('@/pages/Models'));
-const ProfilePage = lazy(() => import('@/pages/Profile'));
+const ProfileLayout = lazy(() => import('@/components/profile/ProfileLayout'));
+const ProfileOverviewPage = lazy(() => import('@/pages/ProfileOverview'));
+const ProfileInsurancePage = lazy(() => import('@/pages/ProfileInsurance'));
+const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsuranceOverview'));
+const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
+const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
@@ -57,7 +63,6 @@ const CanvasCreatePage = lazy(() => import('@/pages/Canvas/CanvasCreate'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
 
-// Canvas Studio (agentic builder) replaces the polling CanvasBuilder behind a flag.
 const CANVAS_STUDIO_ENABLED = import.meta.env.VITE_CANVAS_STUDIO === '1';
 
 // Invoice Management Pages (Admin Only)
@@ -184,6 +189,21 @@ function RequireInterviewAdmin() {
   return <Outlet />;
 }
 
+function RequireAdmin() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isAdminUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -276,7 +296,7 @@ function App() {
       onError={handleGlobalAppError}
       fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
     >
-      <BrowserRouter
+      <HashRouter
         future={{
           v7_startTransition: true,
           v7_relativeSplatPath: true,
@@ -344,7 +364,21 @@ function App() {
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
                 />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
-                <Route path="profile/*" element={<ProfilePage />} />
+                <Route path="profile" element={<ProfileLayout />}>
+                  <Route index element={<ProfileOverviewPage />} />
+                  <Route path="insurance" element={<ProfileInsurancePage />}>
+                    {/* <Route index element={<ProfileInsuranceSubmittedPage />} /> */}
+                    <Route index element={<ProfileInsuranceOverviewPage />} />
+
+                    <Route path="enrollment" element={<ProfileInsuranceEnrollmentPage />} />
+
+                    <Route path="submitted" element={<ProfileInsuranceSubmittedPage />} />
+
+                    <Route path="*" element={<Navigate to="/profile/insurance" replace />} />
+                  </Route>
+
+                  <Route path="*" element={<Navigate to="/profile" replace />} />
+                </Route>
                 <Route path="settings" element={<Navigate to="/settings/account" replace />} />
                 <Route path="settings/:tabName" element={<SettingsPage />} />
                 <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />
@@ -362,8 +396,8 @@ function App() {
               </Route>
             </Route>
 
-            {/* Insurance Routes — admin configuration and read-only overview */}
-            <Route element={<RequireAuth />}>
+            {/* Insurance Routes — admin only */}
+            <Route element={<RequireAdmin />}>
               <Route path={INSURANCE}>
                 <Route index element={<Navigate to={`/${INSURANCE}/${OVERVIEW}`} replace />} />
                 <Route element={<InsuranceLayout />}>
@@ -450,7 +484,7 @@ function App() {
             </Route>
           </Routes>
         </Suspense>
-      </BrowserRouter>
+      </HashRouter>
       <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>

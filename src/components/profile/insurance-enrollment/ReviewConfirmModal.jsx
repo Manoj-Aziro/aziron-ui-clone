@@ -2,14 +2,15 @@ import { useState } from 'react';
 
 import { CircleCheck, Shield, X } from 'lucide-react';
 
-import {
-  BASE_MEMBER_PREMIUM,
-  DEPENDENT_PREMIUM,
-  POLICY_NAME,
-  formatCurrency,
-  getAnnualPremium,
-} from './constants';
-import { getDisplayRelation } from './EnrollmentFormSections';
+import { formatCurrency } from './constants';
+import { getDisplayRelation, formatDobDisplay } from './EnrollmentFormSections';
+
+const formatPolicyDate = (value) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+};
 
 export default function ReviewConfirmModal({
   isOpen,
@@ -17,8 +18,9 @@ export default function ReviewConfirmModal({
   familyMembers,
   selectedCoverageAmount,
   policyName,
+  policyStartDate,
+  policyEndDate,
   selfDetails,
-  premiumCalculation,
   isSubmitting = false,
   submitError = '',
   onConfirm,
@@ -27,36 +29,26 @@ export default function ReviewConfirmModal({
 
   if (!isOpen) return null;
 
-  const apiSelfPremium = Number(premiumCalculation?.self?.premium);
-  const apiDependents = Array.isArray(premiumCalculation?.dependents)
-    ? premiumCalculation.dependents
-    : [];
-  const hasApiDependentPremiums = apiDependents.length > 0;
+  const apiSelfPremium = Number(selfDetails?.premium);
 
-  const dependentRows = hasApiDependentPremiums
-    ? apiDependents.map((dependent, index) => ({
-        id: `api-dependent-${index}`,
-        name: dependent?.dependent_name || 'Dependent',
-        meta: dependent?.age_group || '-',
-        relation: dependent?.relationship || 'Dependent',
-        premium: Number(dependent?.premium || 0),
-      }))
-    : familyMembers.map((member) => ({
-        id: member.id,
-        name: member.name,
-        meta: `${member.dob || '-'}`, // · ${member.gender || '-'}`,
-        relation: member.relation,
-        premium: DEPENDENT_PREMIUM,
-      }));
+  const dependentRows = familyMembers.map((member) => ({
+    id: member.id,
+    name: member.name || '-',
+    meta: formatDobDisplay(member.dob),
+    relation: member.relation || '-',
+    age: member.age,
+    premium: Number.isFinite(member?.premium) ? member.premium : 0,
+  }));
 
   const totalMembers = dependentRows.length + 1;
-  const totalPremium = Number.isFinite(Number(premiumCalculation?.total_premium))
-    ? Number(premiumCalculation?.total_premium)
-    : getAnnualPremium(totalMembers);
-  const resolvedPolicyName = policyName || POLICY_NAME;
+  const calculatedTotalPremium =
+    (Number.isFinite(apiSelfPremium) ? apiSelfPremium : 0) +
+    dependentRows.reduce((sum, member) => sum + Number(member.premium || 0), 0);
+  const totalPremium = calculatedTotalPremium;
+  const resolvedPolicyName = policyName || '-';
   const resolvedCoverageAmount = Number.isFinite(Number(selectedCoverageAmount))
     ? formatCurrency(Number(selectedCoverageAmount))
-    : '₹3,00,000';
+    : '-';
 
   const handleClose = () => {
     setConfirmChecked(false);
@@ -102,15 +94,18 @@ export default function ReviewConfirmModal({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-bold text-foreground">{resolvedPolicyName}</h3>
+                {policyStartDate && policyEndDate ? (
+                  <p className="text-sm text-muted-foreground">
+                    Policy tenure:{' '}
+                    <strong className="text-foreground">
+                      {formatPolicyDate(policyStartDate)} - {formatPolicyDate(policyEndDate)}
+                    </strong>
+                  </p>
+                ) : null}
                 <p className="text-sm text-muted-foreground">
-                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>{' '}
-                  · Floater · Batch 1
+                  Sum insured: <strong className="text-foreground">{resolvedCoverageAmount}</strong>
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1">
-                <CircleCheck className="size-3 text-success" aria-hidden="true" />
-                <span className="text-xs font-semibold text-success">Active Jun 1</span>
-              </span>
             </div>
           </div>
 
@@ -128,8 +123,11 @@ export default function ReviewConfirmModal({
                     <th className="px-4 py-2 text-left text-xs font-semibold text-muted-foreground">
                       Relation
                     </th>
+                    <th className="px-4 py-2 text-left text-xs font-semibold text-muted-foreground">
+                      Age
+                    </th>
                     <th className="px-4 py-2 text-right text-xs font-semibold text-muted-foreground">
-                      Annual
+                      Premium
                     </th>
                   </tr>
                 </thead>
@@ -141,7 +139,8 @@ export default function ReviewConfirmModal({
                           {selfDetails?.name || 'Employee'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {selfDetails?.dob || '-'} {/* · {selfDetails?.gender || '-'} */}
+                          {formatDobDisplay(selfDetails?.dob)} {'·'}{' '}
+                          {/* {selfDetails?.gender || '-'} */}
                         </p>
                       </div>
                     </td>
@@ -153,10 +152,11 @@ export default function ReviewConfirmModal({
                         </span>
                       </span>
                     </td>
+                    <td className="px-4 py-3 text-sm font-semibold text-foreground">
+                      {Number.isFinite(selfDetails?.age) ? `${selfDetails.age} years` : '-'}
+                    </td>
                     <td className="px-4 py-3 text-right text-sm font-semibold text-foreground">
-                      {formatCurrency(
-                        Number.isFinite(apiSelfPremium) ? apiSelfPremium : BASE_MEMBER_PREMIUM
-                      )}
+                      {formatCurrency(Number.isFinite(apiSelfPremium) ? apiSelfPremium : 0)}
                     </td>
                   </tr>
                   {dependentRows.map((member) => (
@@ -172,30 +172,29 @@ export default function ReviewConfirmModal({
                           {getDisplayRelation(member.relation)}
                         </span>
                       </td>
+                      <td className="px-4 py-3 text-sm font-semibold text-foreground">
+                        {Number.isFinite(member?.age) ? `${member.age} years` : '-'}
+                      </td>
                       <td className="px-4 py-3 text-right text-sm font-semibold text-foreground">
-                        +{formatCurrency(Number(member.premium || 0))}
+                        {formatCurrency(Number(member.premium || 0))}
                       </td>
                     </tr>
                   ))}
                   <tr className="bg-muted/30">
-                    <td colSpan={2} className="px-4 py-3">
+                    <td colSpan={3} className="px-4 py-3">
                       <p className="text-sm font-bold text-foreground">
-                        Total Annual Premium ({totalMembers} members)
+                        Total Premium ({totalMembers} members)
                       </p>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <p className="text-lg font-bold text-foreground">
-                        {formatCurrency(totalPremium)}{' '}
-                        <span className="text-xs font-normal text-muted-foreground">/yr</span>
+                        {formatCurrency(totalPremium)}
                       </p>
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Final deduction follows HR band - no extra step needed.
-            </p>
           </div>
 
           <div className="flex gap-3">

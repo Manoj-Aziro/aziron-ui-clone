@@ -1,4 +1,5 @@
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { joinBackendUrl } from '@/lib/backendUrl';
 
 /**
  * Utility functions for Agent Chat Sidebar
@@ -292,6 +293,141 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
       showOriginal: true,
     },
   };
+}
+
+/**
+ * Build preview data for an agent-generated image so it opens in the same
+ * DocumentViewer used by uploaded files. Reuses the already-loaded blob when
+ * available, otherwise fetches the authenticated stream_url. Returns the same
+ * { success, data } shape as handleFilePreview.
+ *
+ * @param {Object} params
+ * @param {Object} params.image - metadata.generated_image { file_name, mime_type, stream_url, ... }
+ * @param {Blob}   [params.blob] - already-downloaded image bytes (preferred)
+ * @param {string} [params.token] - auth token for the fallback fetch
+ * @param {boolean} [params.isDev] - dev-mode logging flag
+ */
+export async function buildGeneratedImagePreview({ image, blob, token, isDev = false } = {}) {
+  const failure = {
+    success: false,
+    error: {
+      title: `Unable to preview "${image?.file_name || 'generated image'}".`,
+      description: 'The image could not be loaded. Please try again.',
+    },
+  };
+
+  try {
+    let imageBlob = blob;
+
+    if (!imageBlob) {
+      if (!image?.stream_url) return failure;
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(joinBackendUrl(image.stream_url), { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      imageBlob = await res.blob();
+    }
+
+    const dataUrl = await lazyLoadFileData(imageBlob, {
+      name: image?.file_name,
+      type: image?.mime_type,
+    });
+
+    return {
+      success: true,
+      data: {
+        originalFile: {
+          name: image?.file_name || 'generated-image',
+          type: image?.mime_type || imageBlob.type || 'image/png',
+          data: dataUrl,
+          size: imageBlob.size,
+        },
+        convertedData: null,
+        showOriginal: true,
+      },
+    };
+  } catch (error) {
+    if (isDev) {
+      console.error('Generated image preview failed:', error);
+    }
+    return failure;
+  }
+}
+
+const isDirectImageUrl = (src) => /^(https?:)?\/\//i.test(src) || /^(data|blob):/i.test(src);
+
+const deriveImageName = (src) => {
+  if (typeof src !== 'string') return '';
+  try {
+    const path = src.split(/[?#]/)[0];
+    const last = path.split('/').filter(Boolean).pop() || '';
+    return /\.[a-z0-9]+$/i.test(last) ? last : '';
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * Build preview data for an arbitrary chat image (markdown `![](url)` or a JSON
+ * UI `image` element) so it opens in the same DocumentViewer used by uploaded
+ * files. Reuses an already-downloaded blob when available; otherwise fetches the
+ * source, resolving backend-relative paths against the API base URL and sending
+ * the auth token only for those internal paths. Returns the same
+ * { success, data } shape as handleFilePreview.
+ *
+ * @param {Object} params
+ * @param {string} [params.src] - image URL (relative backend path or absolute)
+ * @param {string} [params.alt] - alt text, used for the preview file name
+ * @param {string} [params.mimeType] - mime type hint for the blob
+ * @param {Blob}   [params.blob] - already-downloaded image bytes (preferred)
+ * @param {string} [params.token] - auth token for backend-relative fetches
+ * @param {boolean} [params.isDev] - dev-mode logging flag
+ */
+export async function buildImagePreview({ src, alt, mimeType, blob, token, isDev = false } = {}) {
+  const failure = {
+    success: false,
+    error: {
+      title: `Unable to preview "${alt || 'image'}".`,
+      description: 'The image could not be loaded. Please try again.',
+    },
+  };
+
+  try {
+    let imageBlob = blob;
+
+    if (!imageBlob) {
+      if (!src) return failure;
+      const isDirect = isDirectImageUrl(src);
+      const fetchUrl = isDirect ? src : joinBackendUrl(src);
+      // Only attach the auth header to internal (backend-relative) paths so we
+      // never leak the token to an external/data/blob source.
+      const headers = !isDirect && token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(fetchUrl, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      imageBlob = await res.blob();
+    }
+
+    const dataUrl = await lazyLoadFileData(imageBlob, { name: alt, type: mimeType });
+    const fileName = alt || deriveImageName(src) || 'image';
+
+    return {
+      success: true,
+      data: {
+        originalFile: {
+          name: fileName,
+          type: mimeType || imageBlob.type || 'image/png',
+          data: dataUrl,
+          size: imageBlob.size,
+        },
+        convertedData: null,
+        showOriginal: true,
+      },
+    };
+  } catch (error) {
+    if (isDev) {
+      console.error('Image preview failed:', error);
+    }
+    return failure;
+  }
 }
 
 /**

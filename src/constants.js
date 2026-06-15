@@ -45,6 +45,8 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    GET_CONTEXTS: (agentId) => `/api/v1/agents/${agentId}/contexts`, // GET attached context files
+    GET_FILE_CONTENT: (fileId) => `/api/v1/files/${fileId}/content`, // GET file content by ID
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
@@ -109,6 +111,17 @@ export const API_ENDPOINTS = {
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ADMIN_BATCHES: '/api/v1/gmi/admin/enrollments/batches',
+    ADMIN_BATCH_SUMMARY: (batchName, batchMonth) =>
+      `/api/v1/gmi/admin/enrollments/batch-summary?batch_name=${encodeURIComponent(batchName)}&batch_month=${encodeURIComponent(batchMonth)}`,
+    ADMIN_BATCH_REPORT: (batchName, batchMonth, status) => {
+      const params = new URLSearchParams();
+      params.set('batch_name', batchName);
+      params.set('batch_month', batchMonth);
+      if (status) params.set('status', status);
+      return `/api/v1/gmi/admin/reports/coverage?${params.toString()}`;
+    },
+    AGENT_CONFIG: '/api/v1/gmi/agent-config',
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
@@ -552,6 +565,7 @@ export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 
 export const KHUB_RESOURCES = 'kHubResources';
+export const AGENT_CONTEXTS = 'agentContexts';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 

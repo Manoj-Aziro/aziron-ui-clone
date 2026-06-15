@@ -7,66 +7,51 @@ import { Loader2 } from 'lucide-react';
  * Displays an image file preview
  */
 function ImagePreviewInternal({ file, fileObj, alt = 'Preview' }) {
-  // Stable boolean — only true once base64 data has been set; never reverts to false.
-  // Using a primitive prevents the effect from re-running on every fileObj reference
-  // change caused by Redux state spreads (e.g. status: 'processing' → 'completed').
-  const hasBase64Data = Boolean(fileObj?.data);
+  // Check both data fields: sent messages store base64 in `data`, upload previews store it in `preview`
+  const externalData = fileObj?.data ?? fileObj?.preview ?? null;
 
-  // If we have base64 data immediately available, start with it and no loading
-  const [preview, setPreview] = useState(fileObj?.data || null);
-  const [loading, setLoading] = useState(() => {
-    // Only show loading if we have a file to process (not base64 data)
-    return !fileObj?.data && Boolean(file);
-  });
+  const [localPreview, setLocalPreview] = useState(null);
+  const [readFailed, setReadFailed] = useState(false);
 
   useEffect(() => {
-    // If we already have base64 data, nothing to do
-    if (hasBase64Data) {
-      return;
-    }
+    // External data already available — no FileReader needed
+    if (externalData) return;
+    if (!file) return;
 
-    if (!file) {
-      return;
-    }
+    let isActive = true;
 
-    let isActive = true; // Flag to ignore updates after unmount/file change
-
-    // Otherwise read from file
     const reader = new FileReader();
 
     reader.onload = (e) => {
-      if (!isActive) return; // Ignore if component unmounted or file changed
-
-      setPreview(e.target.result);
-      setLoading(false);
+      if (!isActive) return;
+      setLocalPreview(e.target.result);
     };
 
     reader.onerror = () => {
-      if (!isActive) return; // Ignore if component unmounted or file changed
-
-      setLoading(false);
+      if (!isActive) return;
+      setReadFailed(true);
     };
 
     reader.readAsDataURL(file);
 
-    // Cleanup: mark as inactive to ignore pending read operations
     return () => {
       isActive = false;
     };
-  }, [file, hasBase64Data]);
+  }, [file, externalData]);
 
-  if (loading) {
+  const preview = externalData || localPreview;
+
+  if (!preview) {
+    if (readFailed || (!file && !externalData)) {
+      return (
+        <div className="flex items-center justify-center w-full h-full bg-muted p-2">
+          <p className="text-xs text-destructive text-center">Failed to load image</p>
+        </div>
+      );
+    }
     return (
       <div className="flex items-center justify-center w-full h-full bg-muted">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (!preview) {
-    return (
-      <div className="flex items-center justify-center w-full h-full bg-muted p-2">
-        <p className="text-xs text-destructive text-center">Failed to load image</p>
       </div>
     );
   }
@@ -78,6 +63,7 @@ ImagePreviewInternal.propTypes = {
   file: PropTypes.instanceOf(File),
   fileObj: PropTypes.shape({
     data: PropTypes.string,
+    preview: PropTypes.string,
     name: PropTypes.string,
     type: PropTypes.string,
   }),
