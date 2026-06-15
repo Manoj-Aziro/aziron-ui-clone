@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
 
@@ -183,6 +184,8 @@ function ChatView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
   onEditMessage,
@@ -373,6 +376,16 @@ function ChatView({
                     <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
+                  {typeof onEnhancePrompt === 'function' && (
+                    <PromptEnhanceButton
+                      getValue={() => inputValue}
+                      onEnhanced={onEnhancePrompt}
+                      getMetadata={getEnhanceMetadata}
+                      disabled={isSubmitting || !inputValue.trim()}
+                      label={t('chatEnhancePrompt')}
+                    />
+                  )}
+
                   <VoiceMicButton
                     isActive={isVoiceActive}
                     isListening={isVoiceListening}
@@ -470,6 +483,8 @@ ChatView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
   vaultVariables: PropTypes.arrayOf(
     PropTypes.shape({
       key: PropTypes.string.isRequired,

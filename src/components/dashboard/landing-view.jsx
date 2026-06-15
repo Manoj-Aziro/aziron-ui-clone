@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 
@@ -53,6 +54,8 @@ function LandingView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
   isVoiceActive,
@@ -168,6 +171,16 @@ function LandingView({
                     ) : (
                       /* ── Normal mic + send controls ── */
                       <>
+                        {typeof onEnhancePrompt === 'function' && (
+                          <PromptEnhanceButton
+                            getValue={() => inputValue}
+                            onEnhanced={onEnhancePrompt}
+                            getMetadata={getEnhanceMetadata}
+                            disabled={isSubmitting || !inputValue.trim()}
+                            label={t('chatEnhancePrompt')}
+                            className="h-10 w-10 sm:h-8 sm:w-8"
+                          />
+                        )}
                         <VoiceMicButton
                           isActive={isVoiceActive}
                           isListening={isVoiceListening}
@@ -261,6 +274,8 @@ LandingView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
   fullName: PropTypes.string,
   vaultVariables: PropTypes.arrayOf(
     PropTypes.shape({
