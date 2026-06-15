@@ -101,6 +101,7 @@ export function usePremiumMatrix() {
   const [manageCoveragesOpen, setManageCoveragesOpen] = useState(false);
   const [addCoverageMode, setAddCoverageMode] = useState(false);
   const [newCoverage, setNewCoverage] = useState({ lakh: '', premiums: {} });
+  const [saving, setSaving] = useState(false);
   const nextBandId = useRef(1);
   const nextColId = useRef(1);
 
@@ -311,114 +312,132 @@ export function usePremiumMatrix() {
   };
 
   const handleSave = async () => {
-    if (addCoverageMode) {
-      const rawAmount = newCoverage.lakh;
-      const amount = Number(rawAmount);
-      if (!rawAmount || isNaN(amount) || amount <= 0) {
-        setMatrixError('Please enter a valid sum insured amount.');
-        return;
-      }
-
-      // Validate all premium cells for the new column are positive numbers
-      for (const band of ageBands) {
-        const premium = newCoverage.premiums?.[band.id];
-        const premiumNum = Number(premium);
-        if (premium == null || premium === '' || isNaN(premiumNum) || premiumNum <= 0) {
-          setMatrixError(
-            `Please enter a valid premium for age band ${band.ageFrom}–${band.ageTo}.`
-          );
+    setSaving(true);
+    try {
+      if (addCoverageMode) {
+        const rawAmount = newCoverage.lakh;
+        const amount = Number(rawAmount);
+        if (!rawAmount || isNaN(amount) || amount <= 0) {
+          setMatrixError('Please enter a valid sum insured amount.');
           return;
         }
+
+        // Validate all premium cells for the new column are positive numbers
+        for (const band of ageBands) {
+          const premium = newCoverage.premiums?.[band.id];
+          const premiumNum = Number(premium);
+          if (premium == null || premium === '' || isNaN(premiumNum) || premiumNum <= 0) {
+            setMatrixError(
+              `Please enter a valid premium for age band ${band.ageFrom}–${band.ageTo}.`
+            );
+            return;
+          }
+        }
+
+        const lakh = amount / 100000;
+        const existingLakh = coverageColumns.find((c) => Number(c.lakh) === lakh);
+        if (existingLakh) {
+          setMatrixError(`Duplicate coverage column: ${coverageColumnLabel(lakh)}.`);
+          return;
+        }
+
+        await addCoverageColumnMutation.mutateAsync({
+          amount,
+          premiums: newCoverage.premiums,
+          handleSaveFlow: true,
+        });
       }
 
-      const lakh = amount / 100000;
-      const existingLakh = coverageColumns.find((c) => Number(c.lakh) === lakh);
-      if (existingLakh) {
-        setMatrixError(`Duplicate coverage column: ${coverageColumnLabel(lakh)}.`);
+      const err = premiumMatrixValidationError(draft);
+      if (err) {
+        setMatrixError(err);
         return;
       }
 
-      await addCoverageColumnMutation.mutateAsync({
-        amount,
-        premiums: newCoverage.premiums,
-        handleSaveFlow: true,
-      });
-    }
+      const originalMatrix = data || { coverageColumns: [], ageBands: [], cellRecordMap: {} };
+      const originalAgeBands = originalMatrix.ageBands || [];
+      const draftAgeBands = draft?.ageBands || [];
+      const originalCoverageColumns = originalMatrix.coverageColumns || [];
+      const draftCoverageColumns = draft?.coverageColumns || [];
 
-    const err = premiumMatrixValidationError(draft);
-    if (err) {
-      setMatrixError(err);
-      return;
-    }
-
-    const originalMatrix = data || { coverageColumns: [], ageBands: [], cellRecordMap: {} };
-    const originalAgeBands = originalMatrix.ageBands || [];
-    const draftAgeBands = draft?.ageBands || [];
-    const originalCoverageColumns = originalMatrix.coverageColumns || [];
-    const draftCoverageColumns = draft?.coverageColumns || [];
-
-    // Save coverage column changes
-    for (const draftCol of draftCoverageColumns) {
-      const originalCol = originalCoverageColumns.find((c) => c.id === draftCol.id);
-      if (!originalCol) continue;
-      if (draftCol.lakh !== originalCol.lakh) {
-        const amount = Number(draftCol.lakh) * 100000;
-        updateSumInsuredMutation.mutate({
-          sumInsuredId: draftCol.id,
-          payload: {
-            amount,
-            name: `${draftCol.lakh} Lakhs`,
-            description: originalCol.description || `Coverage of ${draftCol.lakh} lakh rupees`,
-            is_default: originalCol.isDefault ?? false,
-          },
-        });
-      }
-    }
-
-    const promises = [];
-    for (const draftBand of draftAgeBands) {
-      const originalBand = originalAgeBands.find((b) => b.id === draftBand.id);
-      if (!originalBand) continue;
-      for (const col of draftCoverageColumns) {
-        const originalValue = originalBand.premiums?.[col.id];
-        const draftValue = draftBand.premiums?.[col.id];
-        if (draftValue !== undefined && draftValue !== originalValue) {
-          const key = `${draftBand.id}|${col.id}`;
-          const meta = originalMatrix.cellRecordMap?.[key];
-          if (meta?.recordId) {
-            promises.push(
-              updatePremiumMutation.mutateAsync({
-                recordId: meta.recordId,
-                payload: {
-                  age_group_id: draftBand.id,
-                  sum_insured_id: col.id,
-                  premium_amount: Number(draftValue) || 0,
-                  company_share: meta.companyShare,
-                  employee_share: meta.employeeShare,
-                },
-              })
-            );
+      // Delete coverage columns that were removed in draft
+      for (const originalCol of originalCoverageColumns) {
+        const draftCol = draftCoverageColumns.find((c) => c.id === originalCol.id);
+        if (!draftCol) {
+          try {
+            await deleteSumInsuredMutation.mutateAsync({ sumInsuredId: originalCol.id });
+          } catch (error) {
+            toast.error(error?.message || 'Failed to delete coverage column. Please try again.');
+            return;
           }
         }
       }
-    }
 
-    try {
-      await Promise.all(promises);
-    } catch (error) {
-      toast.error(error?.message || 'Failed to save premium matrix. Please try again.');
-      return;
-    }
+      // Save coverage column changes
+      for (const draftCol of draftCoverageColumns) {
+        const originalCol = originalCoverageColumns.find((c) => c.id === draftCol.id);
+        if (!originalCol) continue;
+        if (draftCol.lakh !== originalCol.lakh) {
+          const amount = Number(draftCol.lakh) * 100000;
+          updateSumInsuredMutation.mutate({
+            sumInsuredId: draftCol.id,
+            payload: {
+              amount,
+              name: `${draftCol.lakh} Lakhs`,
+              description: originalCol.description || `Coverage of ${draftCol.lakh} lakh rupees`,
+              is_default: originalCol.isDefault ?? false,
+            },
+          });
+        }
+      }
 
-    if (draft) {
-      queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], draft);
+      const promises = [];
+      for (const draftBand of draftAgeBands) {
+        const originalBand = originalAgeBands.find((b) => b.id === draftBand.id);
+        if (!originalBand) continue;
+        for (const col of draftCoverageColumns) {
+          const originalValue = originalBand.premiums?.[col.id];
+          const draftValue = draftBand.premiums?.[col.id];
+          if (draftValue !== undefined && draftValue !== originalValue) {
+            const key = `${draftBand.id}|${col.id}`;
+            const meta = originalMatrix.cellRecordMap?.[key];
+            if (meta?.recordId) {
+              promises.push(
+                updatePremiumMutation.mutateAsync({
+                  recordId: meta.recordId,
+                  payload: {
+                    age_group_id: draftBand.id,
+                    sum_insured_id: col.id,
+                    premium_amount: Number(draftValue) || 0,
+                    company_share: meta.companyShare,
+                    employee_share: meta.employeeShare,
+                  },
+                })
+              );
+            }
+          }
+        }
+      }
+
+      try {
+        await Promise.all(promises);
+      } catch (error) {
+        toast.error(error?.message || 'Failed to save premium matrix. Please try again.');
+        return;
+      }
+
+      if (draft) {
+        queryClient.setQueryData([PREMIUM_MATRIX_QUERY_KEY], draft);
+      }
+      setEditing(false);
+      setEditingBandId(null);
+      setBandDraft(null);
+      setMatrixError('');
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 2500);
+    } finally {
+      setSaving(false);
     }
-    setEditing(false);
-    setEditingBandId(null);
-    setBandDraft(null);
-    setMatrixError('');
-    setSavedFlash(true);
-    setTimeout(() => setSavedFlash(false), 2500);
   };
 
   const changeColumnLakh = (colId, lakh) => {
@@ -816,7 +835,29 @@ export function usePremiumMatrix() {
 
   const removeCoverageColumn = (colId) => {
     if (coverageColumns.length <= 1) return;
-    deleteSumInsuredMutation.mutate({ sumInsuredId: colId });
+    if (editing && draft) {
+      setDraft((prev) => {
+        if (!prev) return prev;
+        const nextCellRecordMap = { ...prev.cellRecordMap };
+        for (const key of Object.keys(nextCellRecordMap)) {
+          if (key.endsWith(`|${colId}`)) {
+            delete nextCellRecordMap[key];
+          }
+        }
+        return {
+          ...prev,
+          coverageColumns: prev.coverageColumns.filter((c) => c.id !== colId),
+          ageBands: prev.ageBands.map((b) => {
+            const premiums = { ...b.premiums };
+            delete premiums[colId];
+            return { ...b, premiums };
+          }),
+          cellRecordMap: nextCellRecordMap,
+        };
+      });
+    } else {
+      deleteSumInsuredMutation.mutate({ sumInsuredId: colId });
+    }
     setConfirmDeleteColumn(null);
   };
 
@@ -1056,6 +1097,7 @@ export function usePremiumMatrix() {
     addCoverageMode,
     newCoverage,
     dirty,
+    saving,
 
     // Setters
     setEditing,
