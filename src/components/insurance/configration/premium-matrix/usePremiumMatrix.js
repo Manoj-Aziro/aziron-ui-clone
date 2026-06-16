@@ -373,25 +373,28 @@ export function usePremiumMatrix() {
         }
       }
 
+      const promises = [];
+
       // Save coverage column changes
       for (const draftCol of draftCoverageColumns) {
         const originalCol = originalCoverageColumns.find((c) => c.id === draftCol.id);
         if (!originalCol) continue;
         if (draftCol.lakh !== originalCol.lakh) {
           const amount = Number(draftCol.lakh) * 100000;
-          updateSumInsuredMutation.mutate({
-            sumInsuredId: draftCol.id,
-            payload: {
-              amount,
-              name: `${draftCol.lakh} Lakhs`,
-              description: originalCol.description || `Coverage of ${draftCol.lakh} lakh rupees`,
-              is_default: originalCol.isDefault ?? false,
-            },
-          });
+          promises.push(
+            updateSumInsuredMutation.mutateAsync({
+              sumInsuredId: draftCol.id,
+              payload: {
+                amount,
+                name: `${draftCol.lakh} Lakhs`,
+                description: originalCol.description || `Coverage of ${draftCol.lakh} lakh rupees`,
+                is_default: originalCol.isDefault ?? false,
+              },
+            })
+          );
         }
       }
 
-      const promises = [];
       for (const draftBand of draftAgeBands) {
         const originalBand = originalAgeBands.find((b) => b.id === draftBand.id);
         if (!originalBand) continue;

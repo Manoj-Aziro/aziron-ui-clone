@@ -52,14 +52,6 @@ export default function PremiumMatrixTable({
     }
   };
 
-  const handleHeaderReset = (col) => {
-    setHeaderValues((prev) => {
-      const next = { ...prev };
-      delete next[col.id];
-      return next;
-    });
-  };
-
   return (
     <div
       className="overflow-x-auto rounded-xl border border-border max-h-[min(28rem,55vh)] overflow-y-auto"
