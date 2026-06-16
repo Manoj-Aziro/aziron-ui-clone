@@ -21,6 +21,8 @@ import {
   FolderTree,
   Hourglass,
   ListChecks,
+  Loader2,
+  OctagonX,
   PencilLine,
   Play,
   PlayCircle,
@@ -926,6 +928,8 @@ function FlowProgressBlock({
   flowStatus,
   approvalControls,
   onFlowStepOpen,
+  onStopFlowExecution,
+  isStoppingFlowExecution = false,
 }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark')
@@ -975,6 +979,11 @@ function FlowProgressBlock({
     normalizedFlowStatus.toLowerCase()
   );
   const showHeaderStatus = statusLabel && statusLabel.toLowerCase() !== 'running';
+  const canStopFlow =
+    typeof onStopFlowExecution === 'function' &&
+    isStreaming &&
+    !isFlowComplete &&
+    !['cancelled', 'canceled'].includes(normalizedFlowStatus.toLowerCase());
 
   const openIds = (() => {
     if (openState.hasUserInteracted) return openState.userOpenIds;
@@ -1012,28 +1021,48 @@ function FlowProgressBlock({
   return (
     <div className="w-full">
       <style>{TL_KEYFRAMES}</style>
-      <button
-        onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
+      <div className="mb-1 flex items-center gap-1">
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 -ml-2.5 text-left
           cursor-pointer tl-hover transition-colors"
-      >
-        <Workflow
-          size={16}
-          className="text-primary flex-shrink-0"
-          style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
-        />
-        <span className="text-xs font-medium text-foreground">
-          Flow Progress{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
-        </span>
-        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-mono tabular-nums text-primary">
-          {progressLabel}
-        </span>
-        {showHeaderStatus && (
-          <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
-            {statusLabel}
+        >
+          <Workflow
+            size={16}
+            className="text-primary flex-shrink-0"
+            style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
+          />
+          <span className="text-xs font-medium text-foreground">
+            Flow Progress{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
           </span>
+          <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-mono tabular-nums text-primary">
+            {progressLabel}
+          </span>
+          {showHeaderStatus && (
+            <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+              {statusLabel}
+            </span>
+          )}
+        </button>
+        {canStopFlow && (
+          <button
+            type="button"
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+            onClick={(event) => {
+              event.stopPropagation();
+              onStopFlowExecution();
+            }}
+            disabled={isStoppingFlowExecution}
+            aria-label="Stop flow execution"
+          >
+            {isStoppingFlowExecution ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <OctagonX className="h-4 w-4" />
+            )}
+          </button>
         )}
-      </button>
+      </div>
 
       {expanded && (
         <div className="relative flex flex-col -ml-0.5">
@@ -1718,6 +1747,8 @@ export function ChatStatusAccordion({
   pulseStatus = '',
   approvalControls = null,
   onFlowStepOpen = null,
+  onStopFlowExecution = null,
+  isStoppingFlowExecution = false,
 }) {
   if (!steps || steps.length === 0) return null;
 
@@ -1734,6 +1765,8 @@ export function ChatStatusAccordion({
         flowStatus={flowStatus}
         approvalControls={approvalControls}
         onFlowStepOpen={onFlowStepOpen}
+        onStopFlowExecution={onStopFlowExecution}
+        isStoppingFlowExecution={isStoppingFlowExecution}
       />
     );
 
@@ -1777,6 +1810,8 @@ ChatStatusAccordion.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+  onStopFlowExecution: PropTypes.func,
+  isStoppingFlowExecution: PropTypes.bool,
 };
 
 ReasoningBlock.propTypes = {
@@ -1804,6 +1839,8 @@ FlowProgressBlock.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+  onStopFlowExecution: PropTypes.func,
+  isStoppingFlowExecution: PropTypes.bool,
 };
 
 PulseTimelineBlock.propTypes = {

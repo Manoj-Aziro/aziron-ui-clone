@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Download, Loader2, Send, Square } from 'lucide-react';
+import { Download, Loader2, OctagonX, Send, Square } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,6 +11,7 @@ import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
+import { resolveDashboardFlowStopTarget } from '@/utils/dashboard-flow-execution';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -169,6 +170,9 @@ function ChatView({
   onSubmit,
   isSubmitting,
   onStopMessage,
+  stoppableFlowExecution = null,
+  onStopFlowExecution,
+  isStoppingFlowExecution = false,
   selectedModel,
   onSelectModel,
   modelSections,
@@ -216,6 +220,21 @@ function ChatView({
     (message) => message.role === 'user'
   ).length;
   const isVoiceFocusMode = isVoiceActive;
+  const resolvedStoppableFlowExecution =
+    stoppableFlowExecution || resolveDashboardFlowStopTarget(conversation, isSubmitting);
+  const showFlowStop = Boolean(resolvedStoppableFlowExecution?.executionId);
+  const showAgentStop = isSubmitting && !showFlowStop;
+  const showStopControl = showFlowStop || showAgentStop;
+
+  const handleStopControlClick = () => {
+    if (showFlowStop) {
+      onStopFlowExecution?.();
+      return;
+    }
+    if (showAgentStop) {
+      onStopMessage();
+    }
+  };
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -274,7 +293,9 @@ function ChatView({
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           {renderMessages.map((item, index, arr) => {
             const isLastItem = index === arr.length - 1;
-            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
+            const isActivelyStreaming =
+              conversation.status === 'loading' &&
+              (item.model === 'flow-progress' || isLastItem);
             if (item.type && item.type.endsWith('-group')) {
               return (
                 <div
@@ -291,6 +312,7 @@ function ChatView({
                 </div>
               );
             }
+            const isFlowProgressMessage = item.model === 'flow-progress';
             return (
               <ChatMessage
                 key={item.id}
@@ -302,10 +324,16 @@ function ChatView({
                 onShare={onShareMessage}
                 allMessages={conversation.messages}
                 agentName="Assistant"
+                onStopFlowExecution={
+                  isFlowProgressMessage && showFlowStop ? onStopFlowExecution : undefined
+                }
+                isStoppingFlowExecution={isFlowProgressMessage ? isStoppingFlowExecution : false}
               />
             );
           })}
-          {conversation.status === 'loading' && !hasActiveEventGroup && (
+          {conversation.status === 'loading' &&
+            !hasActiveEventGroup &&
+            !conversation.messages.some((message) => message?.model === 'flow-progress') && (
             <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
@@ -408,15 +436,29 @@ function ChatView({
                   )}
 
                   <Button
-                    type={isSubmitting ? 'button' : 'submit'}
-                    onClick={isSubmitting ? onStopMessage : undefined}
+                    type={showStopControl ? 'button' : 'submit'}
+                    onClick={showStopControl ? handleStopControlClick : undefined}
                     variant="primary"
                     className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                    disabled={!isSubmitting && !inputValue.trim()}
-                    aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                    disabled={
+                      isStoppingFlowExecution || (!showStopControl && !inputValue.trim())
+                    }
+                    aria-label={
+                      showFlowStop
+                        ? t('chatStopFlow')
+                        : showAgentStop
+                          ? t('chatStopMessage')
+                          : t('chatSendMessage')
+                    }
                     data-testid="send-button"
                   >
-                    {isSubmitting ? (
+                    {showFlowStop ? (
+                      isStoppingFlowExecution ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <OctagonX className="h-4 w-4" />
+                      )
+                    ) : showAgentStop ? (
                       <Square className="h-4 w-4" fill="currentColor" />
                     ) : (
                       <Send className="h-4 w-4" />
@@ -450,6 +492,13 @@ ChatView.propTypes = {
   onSubmit: PropTypes.func.isRequired,
   isSubmitting: PropTypes.bool.isRequired,
   onStopMessage: PropTypes.func.isRequired,
+  stoppableFlowExecution: PropTypes.shape({
+    executionId: PropTypes.string,
+    flowStatus: PropTypes.string,
+    messageId: PropTypes.string,
+  }),
+  onStopFlowExecution: PropTypes.func,
+  isStoppingFlowExecution: PropTypes.bool,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(

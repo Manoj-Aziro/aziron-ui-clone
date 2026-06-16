@@ -3,6 +3,7 @@ const SENSITIVE_KEY_PATTERN =
 
 const FLOW_LIFECYCLE_EVENTS = new Set([
   'subscription_started',
+  'flow_execution_started',
   'flow_started',
   'flow_completed',
   'flow_failed',

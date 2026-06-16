@@ -13,6 +13,8 @@ function ChatMessage({
   onShare,
   allMessages = [],
   agentName = '',
+  onStopFlowExecution,
+  isStoppingFlowExecution = false,
 }) {
   const handleDocumentDownload = async (documentData) => {
     try {
@@ -41,6 +43,8 @@ function ChatMessage({
       onShare={onShare}
       allMessages={allMessages}
       agentName={agentName}
+      onStopFlowExecution={onStopFlowExecution}
+      isStoppingFlowExecution={isStoppingFlowExecution}
     />
   );
 }
@@ -54,6 +58,8 @@ ChatMessage.propTypes = {
   onShare: PropTypes.func,
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
+  onStopFlowExecution: PropTypes.func,
+  isStoppingFlowExecution: PropTypes.bool,
 };
 
 export default ChatMessage;

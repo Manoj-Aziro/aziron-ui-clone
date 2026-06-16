@@ -103,6 +103,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   agentName = '',
   approvalControls = null,
   onFlowStepOpen = null,
+  onStopFlowExecution = null,
+  isStoppingFlowExecution = false,
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -155,6 +157,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             flowStatus={message?.metadata?.flowStatus || ''}
             approvalControls={approvalControls}
             onFlowStepOpen={onFlowStepOpen}
+            onStopFlowExecution={onStopFlowExecution}
+            isStoppingFlowExecution={isStoppingFlowExecution}
           />
         </div>
       </div>
@@ -409,6 +413,8 @@ ChatMessageItem.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+  onStopFlowExecution: PropTypes.func,
+  isStoppingFlowExecution: PropTypes.bool,
 };
 
 export default ChatMessageItem;

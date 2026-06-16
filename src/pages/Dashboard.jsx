@@ -9,6 +9,7 @@ import LandingView from '@/components/dashboard/landing-view';
 import {
   DASHBOARD_CHAT_STORAGE_KEY,
   hydrateFromStorage,
+  markDashboardFlowExecutionStopped,
   sendDashboardMessage,
   setActiveConversation,
 } from '@/redux/slices/dashboardChatSlice';
@@ -17,6 +18,7 @@ import {
   getDiscoveryTools,
   getVectorDatabases,
   getVectorDatabaseCollections,
+  stopExecution,
 } from '@/services/apiService';
 import {
   createConversationId,
@@ -28,6 +30,7 @@ import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
 import { downloadConversation } from '@/utils/conversation-download-util';
+import { resolveDashboardFlowStopTarget, isNonStoppableExecutionError } from '@/utils/dashboard-flow-execution';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -54,6 +57,8 @@ export default function Dashboard() {
   const [isToolLoading, setIsToolLoading] = useState(true);
   const [databaseOptions, setDatabaseOptions] = useState([]);
   const [isDatabaseLoading, setIsDatabaseLoading] = useState(true);
+  const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
+  const [isStoppingFlow, setIsStoppingFlow] = useState(false);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -71,6 +76,13 @@ export default function Dashboard() {
   const conversation = useMemo(
     () => (routeConversationId ? conversations[routeConversationId] : null),
     [conversations, routeConversationId]
+  );
+
+  const isSubmitting = isSending || conversation?.status === 'loading';
+
+  const stoppableFlowExecution = useMemo(
+    () => resolveDashboardFlowStopTarget(conversation, isSubmitting),
+    [conversation, isSubmitting]
   );
 
   const fullName = useMemo(() => {
@@ -140,7 +152,6 @@ export default function Dashboard() {
     [refetchVaults]
   );
 
-  const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
 
   const clearPendingPersist = useCallback(() => {
@@ -435,6 +446,46 @@ export default function Dashboard() {
     setIsSending(false);
   }, []);
 
+  const handleStopFlowExecution = useCallback(async () => {
+    if (isStoppingFlow) {
+      return;
+    }
+
+    const executionId =
+      stoppableFlowExecution?.executionId ||
+      resolveDashboardFlowStopTarget(conversation, isSubmitting)?.executionId;
+    const conversationId = routeConversationId;
+    if (!executionId || !conversationId) {
+      handleStopMessage();
+      return;
+    }
+
+    setIsStoppingFlow(true);
+    try {
+      await stopExecution(executionId);
+      dispatch(markDashboardFlowExecutionStopped({ conversationId, executionId }));
+      toast.success('Execution stopped successfully.');
+    } catch (error) {
+      if (isNonStoppableExecutionError(error)) {
+        handleStopMessage();
+        toast.success('Response stopped.');
+        return;
+      }
+      console.error('Failed to stop dashboard flow execution:', error);
+      toast.error('Failed to stop execution. Please try again.');
+    } finally {
+      setIsStoppingFlow(false);
+    }
+  }, [
+    conversation,
+    dispatch,
+    handleStopMessage,
+    isStoppingFlow,
+    isSubmitting,
+    routeConversationId,
+    stoppableFlowExecution,
+  ]);
+
   const submitDashboardMessage = useCallback(
     async ({ message, voiceMode = false }) => {
       const trimmed = message?.trim();
@@ -637,8 +688,6 @@ export default function Dashboard() {
     toast.success(t('shareFunctionalityComingSoon'));
   }, [t]);
 
-  const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
-
   const handleDownloadConversation = useCallback(async () => {
     if (isDownloadingConversation) return;
     const conv = conversations[activeConversationId];
@@ -696,6 +745,9 @@ export default function Dashboard() {
       onSubmit={handleSend}
       isSubmitting={isSubmitting}
       onStopMessage={handleStopMessage}
+      stoppableFlowExecution={stoppableFlowExecution}
+      onStopFlowExecution={handleStopFlowExecution}
+      isStoppingFlowExecution={isStoppingFlow}
       selectedModel={selectedModel}
       onSelectModel={setSelectedModel}
       modelSections={modelSections}

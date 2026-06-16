@@ -8,6 +8,7 @@
   "chatPlaceholder": "Type your next message...",
   "chatSendMessage": "Send message",
   "chatStopMessage": "Stop message",
+  "chatStopFlow": "Stop flow execution",
   "chatVaultVariables": "Vault Variables",
   "retryingMessage": "Retrying message with original settings...",
   "shareFunctionalityComingSoon": "Share functionality coming soon!",

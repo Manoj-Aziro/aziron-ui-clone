@@ -5,6 +5,14 @@ import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
+import {
+  isActiveDashboardFlowStatus,
+  isNonStoppableExecutionError,
+  isTerminalDashboardFlowStatus,
+  normalizeDashboardFlowStatus,
+  parseFlowStatusFromToolResult,
+  resolveDashboardFlowExecutionFromChunk,
+} from '@/utils/dashboard-flow-execution';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -26,6 +34,8 @@ const createEmptyConversation = (conversationId) => ({
   status: 'idle',
   error: null,
   voiceSummary: null,
+  activeFlowExecution: null,
+  stoppableFlowExecution: null,
 });
 
 const getConversation = (state, conversationId) => {
@@ -77,6 +87,12 @@ const createRequestId = () => {
   return cryptoInstance?.randomUUID ? cryptoInstance.randomUUID() : generateId();
 };
 
+const parseExecutionIdFromToolResult = (value) => {
+  const text = String(value || '');
+  const match = text.match(/Execution ID:\s*([0-9a-f-]{8,})/i);
+  return match?.[1] ? String(match[1]).trim() : null;
+};
+
 const dashboardChatSlice = createSlice({
   name: 'dashboardChat',
   initialState,
@@ -112,6 +128,8 @@ const dashboardChatSlice = createSlice({
             : [],
           status: conversations[key]?.status ?? 'idle',
           error: conversations[key]?.error ?? null,
+          activeFlowExecution: conversations[key]?.activeFlowExecution ?? null,
+          stoppableFlowExecution: conversations[key]?.stoppableFlowExecution ?? null,
         };
         return acc;
       }, {});
@@ -195,8 +213,8 @@ const dashboardChatSlice = createSlice({
       }
 
       const conversation = getConversation(state, conversationId);
-      const eventType = event.eventType;
-      let content = event.content || '';
+      const eventType = event.eventType || event.metadata?.eventType;
+      let content = event.content || event.metadata?.result || '';
 
       if (!content) {
         return;
@@ -247,6 +265,8 @@ const dashboardChatSlice = createSlice({
         metadata: {
           eventType,
           tool_name,
+          action: event.metadata?.action,
+          result: event.metadata?.result,
         },
         error: false,
       });
@@ -262,16 +282,9 @@ const dashboardChatSlice = createSlice({
       const resolvedExecutionId =
         String(executionId || displayEvent?.raw?.executionId || '').trim() || null;
       const resolvedFlowStatus =
-        String(flowStatus || '').trim() ||
-        (displayEvent.status === 'completed'
-          ? 'completed'
-          : displayEvent.status === 'failed'
-            ? 'failed'
-            : displayEvent.status === 'pending'
-              ? 'pending'
-              : displayEvent.status === 'running'
-                ? 'running'
-                : 'running');
+        normalizeDashboardFlowStatus(flowStatus) ||
+        normalizeDashboardFlowStatus(displayEvent.status) ||
+        'running';
       const resolvedProgress = progress || displayEvent.progress || null;
 
       const existingIdx = conversation.messages.findIndex(
@@ -281,6 +294,16 @@ const dashboardChatSlice = createSlice({
             ? message?.metadata?.executionId === resolvedExecutionId
             : !message?.metadata?.executionId)
       );
+
+      const existingMessage = existingIdx === -1 ? null : conversation.messages[existingIdx];
+      const existingFlowStatus = existingMessage?.metadata?.flowStatus;
+      if (
+        existingFlowStatus &&
+        isTerminalDashboardFlowStatus(existingFlowStatus) &&
+        !isTerminalDashboardFlowStatus(resolvedFlowStatus)
+      ) {
+        return;
+      }
 
       const nextStep = {
         ...displayEvent,
@@ -336,7 +359,147 @@ const dashboardChatSlice = createSlice({
         };
       }
 
+      if (resolvedExecutionId) {
+        if (isActiveDashboardFlowStatus(resolvedFlowStatus)) {
+          conversation.activeFlowExecution = {
+            executionId: resolvedExecutionId,
+            flowStatus: resolvedFlowStatus,
+            messageId: `flow-progress-${resolvedExecutionId}`,
+          };
+        } else if (isTerminalDashboardFlowStatus(resolvedFlowStatus)) {
+          if (conversation.activeFlowExecution?.executionId === resolvedExecutionId) {
+            conversation.activeFlowExecution = null;
+          }
+        }
+
+        if (conversation.status === 'loading') {
+          if (isActiveDashboardFlowStatus(resolvedFlowStatus)) {
+            conversation.stoppableFlowExecution = {
+              executionId: resolvedExecutionId,
+              flowStatus: resolvedFlowStatus,
+              messageId: `flow-progress-${resolvedExecutionId}`,
+            };
+          } else if (
+            isTerminalDashboardFlowStatus(resolvedFlowStatus) &&
+            conversation.stoppableFlowExecution?.executionId === resolvedExecutionId
+          ) {
+            conversation.stoppableFlowExecution = null;
+          }
+        }
+      }
+
       conversation.updatedAt = nextStep.timestamp || new Date().toISOString();
+    },
+    setDashboardActiveFlowExecution(state, action) {
+      const { conversationId, executionId, flowStatus } = action.payload ?? {};
+      const normalizedExecutionId = String(executionId || '').trim();
+      const normalizedFlowStatus = normalizeDashboardFlowStatus(flowStatus);
+      if (!conversationId || !normalizedExecutionId || !isActiveDashboardFlowStatus(normalizedFlowStatus)) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      conversation.activeFlowExecution = {
+        executionId: normalizedExecutionId,
+        flowStatus: normalizedFlowStatus,
+        messageId: `flow-progress-${normalizedExecutionId}`,
+      };
+    },
+    setDashboardStoppableFlowExecution(state, action) {
+      const { conversationId, executionId, flowStatus } = action.payload ?? {};
+      const normalizedExecutionId = String(executionId || '').trim();
+      const normalizedFlowStatus = normalizeDashboardFlowStatus(flowStatus) || 'running';
+      if (!conversationId || !normalizedExecutionId) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      if (!isActiveDashboardFlowStatus(normalizedFlowStatus)) {
+        if (conversation.stoppableFlowExecution?.executionId === normalizedExecutionId) {
+          conversation.stoppableFlowExecution = null;
+        }
+        return;
+      }
+
+      conversation.stoppableFlowExecution = {
+        executionId: normalizedExecutionId,
+        flowStatus: normalizedFlowStatus,
+        messageId: `flow-progress-${normalizedExecutionId}`,
+      };
+    },
+    clearDashboardActiveFlowExecution(state, action) {
+      const { conversationId, executionId = null } = action.payload ?? {};
+      if (!conversationId) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (
+        !normalizedExecutionId ||
+        conversation.activeFlowExecution?.executionId === normalizedExecutionId
+      ) {
+        conversation.activeFlowExecution = null;
+      }
+    },
+    clearDashboardStoppableFlowExecution(state, action) {
+      const { conversationId, executionId = null } = action.payload ?? {};
+      if (!conversationId) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (
+        !normalizedExecutionId ||
+        conversation.stoppableFlowExecution?.executionId === normalizedExecutionId
+      ) {
+        conversation.stoppableFlowExecution = null;
+      }
+    },
+    markDashboardFlowExecutionStopped(state, action) {
+      const { conversationId, executionId } = action.payload ?? {};
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (!conversationId || !normalizedExecutionId) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const existingIdx = conversation.messages.findIndex(
+        (message) =>
+          message?.model === 'flow-progress' &&
+          message?.metadata?.executionId === normalizedExecutionId
+      );
+
+      if (existingIdx === -1) {
+        return;
+      }
+
+      const existing = conversation.messages[existingIdx];
+      const existingSteps = Array.isArray(existing?.metadata?.steps) ? existing.metadata.steps : [];
+      const stoppedStep = {
+        id: `flow-stopped-${normalizedExecutionId}`,
+        eventType: 'flow_cancelled',
+        title: 'Flow stopped',
+        content: 'Execution was stopped by user.',
+        status: 'cancelled',
+        timestamp: new Date().toISOString(),
+        raw: { executionId: normalizedExecutionId },
+      };
+      const hasStoppedStep = existingSteps.some((step) => step?.eventType === 'flow_cancelled');
+
+      conversation.messages[existingIdx] = {
+        ...existing,
+        metadata: {
+          ...(existing.metadata || {}),
+          flowStatus: 'cancelled',
+          steps: hasStoppedStep ? existingSteps : [...existingSteps, stoppedStep].slice(-120),
+          timestamp: stoppedStep.timestamp,
+        },
+      };
+      conversation.activeFlowExecution = null;
+      conversation.stoppableFlowExecution = null;
+      conversation.updatedAt = stoppedStep.timestamp;
     },
     setConversationStatus(state, action) {
       const { conversationId, status, error = null } = action.payload;
@@ -397,6 +560,8 @@ const dashboardChatSlice = createSlice({
         conversation.updatedAt = agentMessage.createdAt ?? new Date().toISOString();
         conversation.status = 'succeeded';
         conversation.error = null;
+        conversation.activeFlowExecution = null;
+        conversation.stoppableFlowExecution = null;
       })
       .addCase('dashboardChat/sendMessage/rejected', (state, action) => {
         const { payload, meta } = action;
@@ -419,6 +584,8 @@ const dashboardChatSlice = createSlice({
           conversation.status = 'idle';
           conversation.error = null;
           conversation.voiceSummary = null;
+          conversation.activeFlowExecution = null;
+          conversation.stoppableFlowExecution = null;
 
           if (streamingMessageId != null) {
             conversation.messages = conversation.messages.filter(
@@ -471,6 +638,8 @@ const dashboardChatSlice = createSlice({
         conversation.updatedAt = new Date().toISOString();
         conversation.status = 'failed';
         conversation.error = errorMessage;
+        conversation.activeFlowExecution = null;
+        conversation.stoppableFlowExecution = null;
       });
   },
 });
@@ -526,6 +695,8 @@ export const sendDashboardMessage = createAsyncThunk(
     );
     dispatch(setActiveConversation(id));
     dispatch(setConversationVoiceSummary({ conversationId: id, summary: null }));
+    dispatch(clearDashboardActiveFlowExecution({ conversationId: id }));
+    dispatch(clearDashboardStoppableFlowExecution({ conversationId: id }));
     dispatch(
       setConversationStatus({
         conversationId: id,
@@ -611,14 +782,54 @@ export const sendDashboardMessage = createAsyncThunk(
           }
 
           if (chunk?.isFlowEvent) {
-            const displayEvent = normalizeFlowStreamDisplayEvent(chunk.flowEvent || chunk.raw);
+            const flowEventPayload = chunk.flowEvent || chunk.raw;
+            const displayEvent = normalizeFlowStreamDisplayEvent(flowEventPayload);
+            const { executionId: resolvedExecutionId, flowStatus: resolvedFlowStatus } =
+              resolveDashboardFlowExecutionFromChunk(chunk);
+
+            if (resolvedExecutionId) {
+              if (isActiveDashboardFlowStatus(resolvedFlowStatus)) {
+                dispatch(
+                  setDashboardStoppableFlowExecution({
+                    conversationId: id,
+                    executionId: resolvedExecutionId,
+                    flowStatus: resolvedFlowStatus || 'running',
+                  })
+                );
+              } else if (isTerminalDashboardFlowStatus(resolvedFlowStatus)) {
+                dispatch(
+                  clearDashboardStoppableFlowExecution({
+                    conversationId: id,
+                    executionId: resolvedExecutionId,
+                  })
+                );
+              }
+
+              if (isActiveDashboardFlowStatus(resolvedFlowStatus)) {
+                dispatch(
+                  setDashboardActiveFlowExecution({
+                    conversationId: id,
+                    executionId: resolvedExecutionId,
+                    flowStatus: resolvedFlowStatus,
+                  })
+                );
+              } else if (isTerminalDashboardFlowStatus(resolvedFlowStatus)) {
+                dispatch(
+                  clearDashboardActiveFlowExecution({
+                    conversationId: id,
+                    executionId: resolvedExecutionId,
+                  })
+                );
+              }
+            }
+
             if (displayEvent) {
               dispatch(
                 upsertDashboardFlowProgressEvent({
                   conversationId: id,
                   displayEvent,
-                  executionId: chunk.flowEvent?.execution_id || displayEvent?.raw?.executionId,
-                  flowStatus: chunk.flowEvent?.status?.flow_status || null,
+                  executionId: resolvedExecutionId || displayEvent?.raw?.executionId,
+                  flowStatus: resolvedFlowStatus || chunk.flowEvent?.status?.flow_status || null,
                   progress: chunk.flowEvent?.status?.progress || null,
                 })
               );
@@ -628,12 +839,52 @@ export const sendDashboardMessage = createAsyncThunk(
 
           // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
           if (chunk?.isStreamEvent) {
-            dispatch(
-              addDashboardStreamEvent({
-                conversationId: id,
-                event: chunk,
-              })
-            );
+            const streamMetadata = {
+              ...(chunk.metadata || {}),
+              eventType: chunkEventType,
+            };
+            const streamContent =
+              chunk.content ||
+              streamMetadata.result ||
+              (streamMetadata.action === 'call_flow' ? 'Flow execution started.' : '');
+
+            if (streamContent) {
+              dispatch(
+                addDashboardStreamEvent({
+                  conversationId: id,
+                  event: {
+                    ...chunk,
+                    content: streamContent,
+                    metadata: streamMetadata,
+                  },
+                })
+              );
+            }
+
+            if (
+              chunkEventType === 'tool_execution_complete' &&
+              streamMetadata.action === 'call_flow'
+            ) {
+              const toolResult = streamMetadata.result || streamContent;
+              const executionId = parseExecutionIdFromToolResult(toolResult);
+              const toolFlowStatus = parseFlowStatusFromToolResult(toolResult);
+              if (executionId && toolFlowStatus && isActiveDashboardFlowStatus(toolFlowStatus)) {
+                dispatch(
+                  setDashboardStoppableFlowExecution({
+                    conversationId: id,
+                    executionId,
+                    flowStatus: toolFlowStatus,
+                  })
+                );
+              } else if (executionId) {
+                dispatch(
+                  clearDashboardStoppableFlowExecution({
+                    conversationId: id,
+                    executionId,
+                  })
+                );
+              }
+            }
             return;
           }
 
@@ -733,6 +984,11 @@ export const {
   setConversationVoiceSummary,
   addDashboardStreamEvent,
   upsertDashboardFlowProgressEvent,
+  setDashboardActiveFlowExecution,
+  setDashboardStoppableFlowExecution,
+  clearDashboardActiveFlowExecution,
+  clearDashboardStoppableFlowExecution,
+  markDashboardFlowExecutionStopped,
   setConversationStatus,
   setActiveConversation,
   clearConversation,

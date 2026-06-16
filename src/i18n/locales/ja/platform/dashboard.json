@@ -8,6 +8,7 @@
   "chatPlaceholder": "次のメッセージを入力してください...",
   "chatSendMessage": "メッセージを送信",
   "chatStopMessage": "メッセージを停止",
+  "chatStopFlow": "フロー実行を停止",
   "chatVaultVariables": "ボールト変数",
   "retryingMessage": "元の設定でメッセージを再試行しています...",
   "shareFunctionalityComingSoon": "共有機能は近日公開予定です！",
