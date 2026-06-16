@@ -36,4 +36,13 @@ describe('counterSlice', () => {
     expect(state.status).toBe('failed');
     expect(state.error).toBe('boom');
   });
+
+  it('rejected without a payload falls back to "Unknown error"', () => {
+    const state = reducer(
+      { value: 1, status: 'loading', error: null },
+      fetchCounterValue.rejected(new Error('x'), '', undefined, undefined)
+    );
+    expect(state.status).toBe('failed');
+    expect(state.error).toBe('Unknown error');
+  });
 });

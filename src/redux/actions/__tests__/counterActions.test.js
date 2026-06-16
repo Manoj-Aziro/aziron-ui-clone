@@ -26,4 +26,31 @@ describe('counterActions', () => {
     vi.useRealTimers();
     randomSpy.mockRestore();
   });
+
+  it('rejects with the error message when the async work throws', async () => {
+    const setTimeoutSpy = vi.spyOn(global, 'setTimeout').mockImplementation(() => {
+      throw new Error('timer exploded');
+    });
+
+    const action = await fetchCounterValue()(vi.fn(), vi.fn(), undefined);
+
+    expect(action.type).toBe('counter/fetchCounterValue/rejected');
+    expect(action.payload).toBe('timer exploded');
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it('rejects with the default message when the thrown error has no message', async () => {
+    const setTimeoutSpy = vi.spyOn(global, 'setTimeout').mockImplementation(() => {
+      // eslint-disable-next-line no-throw-literal
+      throw { code: 'NO_MESSAGE' };
+    });
+
+    const action = await fetchCounterValue()(vi.fn(), vi.fn(), undefined);
+
+    expect(action.type).toBe('counter/fetchCounterValue/rejected');
+    expect(action.payload).toBe('Failed to load counter value');
+
+    setTimeoutSpy.mockRestore();
+  });
 });
