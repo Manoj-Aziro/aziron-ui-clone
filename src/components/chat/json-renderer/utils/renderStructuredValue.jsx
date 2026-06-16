@@ -1,4 +1,4 @@
-export const isRenderablePrimitive = (value) =>
+const isRenderablePrimitive = (value) =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 
 export const safeObjectEntries = (value) =>

@@ -11,7 +11,6 @@ import {
   buildLocationCostFromEmployees,
   buildPremiumTrendFromBatchSummary,
 } from './utils';
-import { fetchEmployees, fetchEmployeeDependents } from '../overview/api-employees';
 import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
 import { fetchLocationCost } from './api-financials';
 import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
@@ -42,37 +41,16 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     enabled: filterMode === 'batch' && !!activeBatchConfig,
   });
 
-  const {
-    data: mockEmployees,
-    isLoading: isMockEmployeesLoading,
-    isError: isMockEmployeesError,
-    error: mockEmployeesError,
-    refetch: refetchMockEmployees,
-  } = useQuery({
-    queryKey: ['employees'],
-    queryFn: fetchEmployees,
-    enabled: filterMode === 'range',
-  });
-
-  const { data: mockEmployeeDependents, isLoading: isMockDependentsLoading } = useQuery({
-    queryKey: ['employee-dependents'],
-    queryFn: fetchEmployeeDependents,
-    enabled: filterMode === 'range',
-  });
-
   const { data: locationCostData } = useQuery({
     queryKey: ['location-cost'],
     queryFn: fetchLocationCost,
   });
 
   // ── Unified loading / error states ──
-  const isLoading =
-    filterMode === 'batch'
-      ? isBatchSummaryLoading || isLoadingBatchConfigs
-      : isMockEmployeesLoading || isMockDependentsLoading;
-  const isError = filterMode === 'batch' ? isBatchSummaryError : isMockEmployeesError;
-  const error = filterMode === 'batch' ? batchSummaryError : mockEmployeesError;
-  const refetch = filterMode === 'batch' ? refetchBatchSummary : refetchMockEmployees;
+  const isLoading = (filterMode === 'batch' && isBatchSummaryLoading) || isLoadingBatchConfigs;
+  const isError = filterMode === 'batch' && isBatchSummaryError;
+  const error = filterMode === 'batch' && batchSummaryError;
+  const refetch = filterMode === 'batch' && refetchBatchSummary;
 
   // ── Transform batch-summary when in batch mode ──
   const batchSummary = useMemo(() => {
@@ -80,9 +58,8 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     return transformBatchSummary(batchSummaryRaw, activeBatchConfig);
   }, [filterMode, batchSummaryRaw, activeBatchConfig]);
 
-  const employees = filterMode === 'batch' ? batchSummary?.employees : mockEmployees;
-  const employeeDependents =
-    filterMode === 'batch' ? batchSummary?.employeeDependents : mockEmployeeDependents;
+  const employees = filterMode === 'batch' && batchSummary?.employees;
+  const employeeDependents = filterMode === 'batch' && batchSummary?.employeeDependents;
 
   const filteredEmps = useMemo(
     () =>
