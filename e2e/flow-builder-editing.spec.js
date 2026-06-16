@@ -76,14 +76,15 @@ test.describe('Flow Builder — Editing', () => {
     await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 10000 });
   });
 
-  // ── Select a node → config panel ────────────────────────────────────────────
-  test('selecting a node opens the node config panel', async ({ page }) => {
+  // ── Select a node → node toolbar ────────────────────────────────────────────
+  test('selecting a node reveals its toolbar actions', async ({ page }) => {
     await gotoCreateFlow(page);
     await addFirstNode(page, 'Code Block');
 
     await page.locator('.react-flow__node').first().click();
-    // onNodeClick → setSelectedNode → NodeConfigPanel (close button).
-    await expect(page.getByRole('button', { name: 'Close node details' })).toBeVisible({
+    // onNodeClick → setSelectedNode → the node toolbar (delete/duplicate/run/add-branch)
+    // renders. (The full NodeConfigPanel is not used on the create-flow canvas.)
+    await expect(page.getByRole('button', { name: 'Delete node' })).toBeVisible({
       timeout: 10000,
     });
   });
@@ -108,7 +109,8 @@ test.describe('Flow Builder — Editing', () => {
       )
       .catch(() => null);
 
-    await page.getByRole('button', { name: 'Save' }).click();
+    // `exact: true` avoids the adjacent "Save options" split-button (strict-mode match).
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     const createResponse = await createResponsePromise;
     test.skip(!createResponse, 'Flow save did not POST /flows in this environment');
