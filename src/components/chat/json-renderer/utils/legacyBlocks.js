@@ -10,7 +10,7 @@ const blockTypeToElementType = {
   column: 'column',
 };
 
-export const legacyBlockToElement = (block) => {
+const legacyBlockToElement = (block) => {
   if (!block || typeof block !== 'object') {
     return null;
   }

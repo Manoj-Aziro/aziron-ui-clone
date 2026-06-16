@@ -10,7 +10,6 @@ import mammoth from 'mammoth';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ReactMarkdown from 'react-markdown';
@@ -24,15 +23,6 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 const PDF_OPTIONS = { wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/` };
 
 const STORAGE_KEY = 'khub_highlights';
-
-function loadHighlights(fileId) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return all[fileId] || [];
-  } catch {
-    return [];
-  }
-}
 
 function saveHighlight(fileId, text) {
   try {
@@ -241,36 +231,6 @@ function UnsupportedView({ fileName, onDownload }) {
   );
 }
 
-// ── ToC sidebar ──────────────────────────────────────────────────────────────
-function TocPanel({ toc }) {
-  return (
-    <div className="w-[200px] shrink-0 border-r overflow-y-auto p-3 flex flex-col gap-1">
-      <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wide px-1 mb-2">
-        Contents
-      </p>
-      {toc.length === 0 ? (
-        <p className="text-xs text-muted-foreground px-1">No table of contents.</p>
-      ) : (
-        toc.map((item, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`block text-left w-full text-xs py-1 px-2 rounded hover:bg-muted transition-colors leading-snug ${
-              item.level === 1
-                ? 'font-medium'
-                : item.level === 2
-                  ? 'pl-4 text-muted-foreground'
-                  : 'pl-6 text-muted-foreground'
-            }`}
-          >
-            {item.title}
-          </button>
-        ))
-      )}
-    </div>
-  );
-}
-
 // ── Main viewer ───────────────────────────────────────────────────────────────
 export default function KHubDocViewer() {
   const dispatch = useDispatch();
@@ -285,14 +245,12 @@ export default function KHubDocViewer() {
 
   const [selectedText, setSelectedText] = useState('');
   const [selectionPos, setSelectionPos] = useState(null);
-  const [highlights] = useState(() => (viewerFile ? loadHighlights(viewerFile.id) : []));
 
   const fileName = viewerFile?.file_name || 'Document';
   const vectorDbId = viewerFile?.vector_db_id;
   const fileId = viewerFile?.id;
   const ext = getExt(fileName);
   const isSupported = SUPPORTED_EXTS.includes(ext);
-  const toc = viewerFile?.metadata?.toc || [];
 
   const kbAgent = vectorDbId
     ? {

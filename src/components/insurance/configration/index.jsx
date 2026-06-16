@@ -1,18 +1,13 @@
 import { ArrowLeft } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { InsurerSection } from './InsurerSection';
-import { PremiumSlabsSection } from './PremiumSlabsSection';
-import { DocumentsSection } from './DocumentsSection';
-import { BatchDurationSection } from './BatchDurationSection';
 import { DefaultCoverageSection } from './DefaultCoverageSection';
 import { useNavigate } from 'react-router-dom';
 import Container from '../common/Container';
 import { Title } from '@/components/ui/title';
 import Text from '@/components/ui/text';
-import SetupProgress from './SetupProgress';
 import SectionJumpNav from './SectionJump';
 import PremiumMatrixSection from './premium-matrix/PremiumMatrix';
-import { DEFAULT_PREMIUM_MATRIX } from './premium-matrix/utils';
 import { fetchBatchConfigs, getBatchList } from '../common/api-batches';
 
 function usePlanYear() {
@@ -68,8 +63,6 @@ export default function InsuranceConfigPage() {
 
         <SectionJumpNav />
 
-        <SetupProgress />
-
         <div className="space-y-5">
           <InsurerSection />
 
@@ -78,10 +71,6 @@ export default function InsuranceConfigPage() {
           </div>
 
           <PremiumMatrixSection />
-
-          {/* <BatchDurationSection /> */}
-
-          {/* <DocumentsSection /> */}
         </div>
       </div>
     </Container>

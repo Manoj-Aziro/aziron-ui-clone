@@ -1,4 +1,4 @@
-export const DEFAULT_GENERATED_IMAGE_SIZE = '1024x1024';
+const DEFAULT_GENERATED_IMAGE_SIZE = '1024x1024';
 
 // Largest width (px) we render a generated image at inside the chat bubble.
 // The intrinsic size still drives the aspect ratio so the image never distorts.

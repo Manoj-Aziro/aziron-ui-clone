@@ -45,7 +45,7 @@ const resolveRowCells = (row, headerDefs) => {
   return [row];
 };
 
-export function TableBodyRenderer({ rows, headerDefs }) {
+function TableBodyRenderer({ rows, headerDefs }) {
   const effectiveHeaderDefs = headerDefs.length > 0 ? headerDefs : inferHeaderDefs(rows);
 
   return (

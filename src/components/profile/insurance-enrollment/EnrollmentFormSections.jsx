@@ -10,10 +10,8 @@ import {
   Pencil,
   Plus,
   Shield,
-  Sparkles,
   Stethoscope,
   Trash2,
-  TriangleAlert,
   Loader,
 } from 'lucide-react';
 import {
@@ -202,39 +200,6 @@ export function EnrollmentDeadline({
         {daysLeftLabel}
       </span>
     </div>
-  );
-}
-
-export function DeadlineAlert() {
-  return (
-    <details className="group rounded-2xl border border-warning/30 bg-warning/5">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 select-none">
-        <TriangleAlert className="size-[13px] shrink-0 text-warning" aria-hidden="true" />
-        <span className="flex-1 text-xs font-medium text-foreground">
-          If you miss the deadline - individual-only coverage applies automatically
-        </span>
-        <ChevronDown
-          className="size-[13px] shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-          aria-hidden="true"
-        />
-      </summary>
-      <div className="space-y-1 border-t border-warning/30 px-4 pb-3 pt-0 text-xs leading-relaxed text-muted-foreground">
-        <p className="mt-2">
-          After <strong className="text-foreground">May 15, 2026</strong>, if you haven&apos;t
-          submitted, the company assigns you individual-only coverage and notifies you by email.
-        </p>
-        <ul className="mt-1.5 ml-3 list-outside list-disc space-y-0.5">
-          <li>
-            Family members are <strong className="text-foreground">not included</strong> in the
-            automatic plan
-          </li>
-          <li>
-            Your cost is <strong className="text-foreground">Rs 0</strong> for individual coverage
-          </li>
-          <li>You can update your coverage during the next enrollment batch</li>
-        </ul>
-      </div>
-    </details>
   );
 }
 
@@ -654,7 +619,7 @@ export function FamilySection({
     return getDisplayRelation(member.relation);
   };
 
-  const renderFamilyForm = (isEdit, relationLabel) => (
+  const renderFamilyForm = () => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-1.5">
         <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1029,15 +994,7 @@ export function CoverageSection({
   );
 }
 
-export function ConsentAndActions({
-  hasFamilyMember,
-  hasCoverage,
-  policyName,
-  policyYear,
-  onSubmit,
-}) {
-  const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
-
+export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   return (
     <>
       <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/10 p-3.5">

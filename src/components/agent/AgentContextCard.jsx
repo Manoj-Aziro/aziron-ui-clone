@@ -237,5 +237,3 @@ AgentContextCard.propTypes = {
   loading: PropTypes.bool,
   className: PropTypes.string,
 };
-
-export default AgentContextCard;
