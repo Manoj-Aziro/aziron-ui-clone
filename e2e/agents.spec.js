@@ -18,7 +18,7 @@ test.describe('Agents', () => {
   test('page subtitle is visible', async ({ agentsPage, page }) => {
     await agentsPage.goto();
     await agentsPage.expectLoaded();
-    await expect(page.getByText('Manage your AI agents')).toBeVisible();
+    await expect(page.getByText('Build and manage your team of digital workers.')).toBeVisible();
   });
 
   test('Create Agent button navigates to /create-agent', async ({ agentsPage }) => {
