@@ -1,5 +1,15 @@
 import { IconDotsVertical } from '@tabler/icons-react';
-import { Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
+import {
+  ArrowRight,
+  Clock,
+  Globe,
+  ListOrdered,
+  Lock,
+  Pencil,
+  Trash2,
+  Workflow,
+  Zap,
+} from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,9 +24,12 @@ import { useAuthUser } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { getTimeAgo } from '../utils';
 import { FlowAccessBadge } from './FlowBadges';
+import { isFlowFailed } from './flowStatus';
+import { flowTileGradient } from './flowTile';
 
 export function FlowCard({
   flow,
+  index = 0,
   onOpenFlow,
   onEditFlow,
   onDeleteFlow,
@@ -55,14 +68,27 @@ export function FlowCard({
 
   const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : 'Never';
 
-  const lastExecStatus = flow?.last_execution?.status || '';
+  const isFailed = isFlowFailed(flow);
+
+  const gradient = flowTileGradient(flow?.name);
 
   return (
     <Card
       key={flow.id}
       role="button"
       tabIndex={0}
-      className="group relative w-full cursor-pointer overflow-hidden rounded-lg bg-card p-4 text-card-foreground shadow-md transition-all hover:bg-card hover:shadow-none"
+      hoverable={false}
+      style={{ animationDelay: `${Math.min(index, 12) * 40}ms`, animationDuration: '500ms' }}
+      className={cn(
+        'group/card relative flex w-full cursor-pointer flex-col overflow-hidden rounded-xl bg-card p-4 text-card-foreground shadow-sm',
+        'transition-[transform,box-shadow,border-color] duration-200 ease-out',
+        'hover:-translate-y-[3px] hover:shadow-lg',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-3 motion-safe:fill-mode-backwards motion-safe:ease-out',
+        isFailed
+          ? 'border-destructive/30 hover:border-destructive/50'
+          : 'border-border hover:border-primary/40'
+      )}
       onMouseLeave={() => setOpen(false)}
       onClick={() => onOpenFlow(flow)}
       onKeyDown={(event) => {
@@ -76,21 +102,43 @@ export function FlowCard({
         }
       }}
     >
-      <div
-        aria-hidden
-        className={cn(
-          'absolute inset-x-0 top-0 h-[3px] rounded-t-lg transition-opacity duration-200',
-          open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
-          lastExecStatus === 'failed' ? 'bg-destructive' : 'bg-border'
-        )}
-      />
+      {isFailed && (
+        <span
+          aria-hidden
+          className="absolute inset-y-3.5 left-0 w-[3px] rounded-r-sm bg-destructive/85"
+        />
+      )}
 
       <div className="flex h-full flex-col justify-between">
         <CardHeader className="flex h-full flex-col gap-2 p-0">
-          <div className="flex items-start justify-between gap-2">
-            <CardTitle className="flex-1 truncate text-base font-semibold tracking-tight">
-              {flow.name || t('untitled')}
-            </CardTitle>
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden
+              className="flex size-10 shrink-0 items-center justify-center rounded-[11px] text-white transition-transform duration-200 ease-out group-hover/card:scale-105 group-hover/card:-rotate-3"
+              style={{
+                backgroundImage: `linear-gradient(135deg, ${gradient.from}, ${gradient.to})`,
+                boxShadow: `0 2px 8px -1px ${gradient.to}`,
+              }}
+            >
+              <Workflow className="size-[19px]" />
+            </span>
+
+            <div className="min-w-0 flex-1">
+              <CardTitle className="truncate text-[15px] font-semibold leading-tight tracking-tight transition-colors group-hover/card:text-primary">
+                {flow.name || t('untitled')}
+              </CardTitle>
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <Badge
+                  variant="outline"
+                  className="h-5 shrink-0 rounded-md border-border bg-muted px-1.5 py-0 font-mono text-[10px] font-medium text-muted-foreground"
+                >
+                  {versionLabel}
+                </Badge>
+
+                <FlowAccessBadge flow={flow} />
+              </div>
+            </div>
 
             {hasActions && (
               <Popover open={open} onOpenChange={setOpen}>
@@ -103,12 +151,13 @@ export function FlowCard({
                       setOpen((prev) => !prev);
                     }}
                     className={cn(
-                      'inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150',
+                      'inline-flex size-[26px] shrink-0 items-center justify-center rounded-md transition-all duration-150',
                       'hover:bg-accent hover:text-foreground',
                       'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                       'text-muted-foreground',
-                      open || 'group-hover:opacity-100 group-hover:pointer-events-auto',
-                      open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                      open
+                        ? 'pointer-events-auto translate-y-0 opacity-100'
+                        : 'pointer-events-none -translate-y-0.5 opacity-0 group-hover/card:pointer-events-auto group-hover/card:translate-y-0 group-hover/card:opacity-100'
                     )}
                   >
                     <IconDotsVertical className="h-4 w-4" />
@@ -192,44 +241,41 @@ export function FlowCard({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant="secondary"
-              className="h-5 shrink-0 rounded-md px-1.5 py-0 text-[10px] font-medium"
-            >
-              {versionLabel}
-            </Badge>
-
-            <FlowAccessBadge flow={flow} />
-          </div>
-
-          <CardDescription className="line-clamp-2 w-full break-words text-sm leading-5 text-muted-foreground">
+          <CardDescription
+            className={cn(
+              'mt-1 line-clamp-2 min-h-[40px] w-full flex-1 break-words text-sm leading-5 text-muted-foreground',
+              !flow.description && 'italic opacity-70'
+            )}
+          >
             {flow.description || t('noDescription')}
           </CardDescription>
         </CardHeader>
 
-        <Separator className="my-3" />
-
-        <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-0">
-          <div className="flex flex-1 items-center justify-between text-sm text-muted-foreground">
-            <div className="flex items-center gap-1">
+        <CardFooter className="mt-3.5 flex min-w-0 items-center justify-between gap-2 border-t border-border/70 p-0 pt-3 text-xs text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Clock className="size-3 shrink-0" aria-hidden />
-              <span>{lastRunLabel}</span>
-            </div>
+              {lastRunLabel}
+            </span>
 
-            <div className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
               <Zap className="size-3 shrink-0" aria-hidden />
-              <span>{runs.toLocaleString()} runs</span>
-            </div>
+              {runs.toLocaleString()} runs
+            </span>
 
-            <div className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">
               <ListOrdered className="size-3 shrink-0" aria-hidden />
-
-              <span className="tabular-nums">
-                {stepCount} {stepCount === 1 ? 'step' : 'steps'}
-              </span>
-            </div>
+              {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+            </span>
           </div>
+
+          <span
+            aria-hidden
+            className="inline-flex shrink-0 -translate-x-1.5 items-center gap-1 font-semibold text-primary opacity-0 transition-all duration-200 ease-out group-hover/card:translate-x-0 group-hover/card:opacity-100"
+          >
+            {t('card.open', 'Open')}
+            <ArrowRight className="size-3 transition-transform duration-200 group-hover/card:translate-x-0.5" />
+          </span>
         </CardFooter>
       </div>
     </Card>

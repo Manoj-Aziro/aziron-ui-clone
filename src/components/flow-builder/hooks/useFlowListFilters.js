@@ -1,12 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-
-const isFlowFailed = (flow) => {
-  const status = String(flow?.status || '').toLowerCase();
-  const lastExecutionStatus = String(flow?.last_execution?.status || '').toLowerCase();
-
-  return status === 'error' || lastExecutionStatus === 'failed';
-};
+import { isFlowFailed } from '../comp/flowStatus';
 
 export function useFlowListFilters(flows, metadata = null) {
   const [searchQuery, setSearchQuery] = useState('');

@@ -79,6 +79,7 @@
   },
   "card": {
     "execute": "実行する",
+    "open": "開く",
     "delete": "消去",
     "updated": "更新",
     "stepsCount": "{{count}} ステップ",

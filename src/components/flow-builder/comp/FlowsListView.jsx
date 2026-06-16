@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, Search, X } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
@@ -8,9 +9,16 @@ import noDataFound from '@/assets/svg/noDataFound.svg';
 import { cn } from '@/lib/utils';
 import { AnimCount } from './AnimCount';
 import { CreateFlowDropdown } from './CreateFlowDropdown';
-import { FlowCard } from './FlowCard';
+import { MemoFlowCard } from './FlowCard';
 import { FlowsSkeleton } from './FlowsSkeleton';
 import { FlowStatsSkeleton } from './FlowStatsSkeleton';
+
+const STAT_FILTERS = [
+  { key: null, label: 'flows', title: 'Show all flows', dot: null },
+  { key: 'public', label: 'public', title: 'Show public flows', dot: 'bg-primary' },
+  { key: 'private', label: 'private', title: 'Show private flows', dot: 'bg-muted-foreground' },
+  { key: 'error', label: 'error', title: 'Show flows with errors', dot: 'bg-destructive' },
+];
 
 export function FlowsListView({
   loading,
@@ -20,7 +28,6 @@ export function FlowsListView({
   setSearchQuery,
   statFilter,
   setStatFilter,
-  statChipClass,
   toggleStatFilter,
   total,
   publicN,
@@ -36,6 +43,30 @@ export function FlowsListView({
   onUnpublishFlow,
 }) {
   const { t } = useTranslation('flows');
+  const searchInputRef = useRef(null);
+
+  // "/" focuses the search box (unless the user is already typing somewhere).
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== '/' || event.defaultPrevented) {
+        return;
+      }
+      const active = document.activeElement;
+      const tag = active?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || active?.isContentEditable) {
+        return;
+      }
+      if (searchInputRef.current) {
+        event.preventDefault();
+        searchInputRef.current.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const countFor = { public: publicN, private: privateN, error: errorN };
+
   return (
     <section className="space-y-4 px-4 py-6 lg:px-8">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -52,20 +83,21 @@ export function FlowsListView({
         </div>
 
         {hasFlows && (
-          <div className="flex gap-2">
-            <div className="relative w-[220px]">
+          <div className="flex items-center gap-2.5">
+            <div className="group/search relative w-[230px] transition-[width] duration-300 ease-out focus-within:w-[310px]">
               <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/search:text-primary"
                 aria-hidden
               />
               <Input
+                ref={searchInputRef}
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Search flows…"
                 aria-label="Search flows"
-                className="h-9 pl-8 pr-8"
+                className="h-9 pl-8 pr-9"
               />
-              {searchQuery && (
+              {searchQuery ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -76,6 +108,13 @@ export function FlowsListView({
                 >
                   <X className="size-3.5" />
                 </Button>
+              ) : (
+                <kbd
+                  aria-hidden
+                  className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground opacity-100 transition-opacity group-focus-within/search:opacity-0"
+                >
+                  /
+                </kbd>
               )}
             </div>
             <CreateFlowDropdown onCreateFlow={onCreateFlow} variant="toolbar" />
@@ -85,63 +124,44 @@ export function FlowsListView({
 
       {!loading ? (
         <div
-          className="flex flex-wrap items-center gap-3 text-sm h-6"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/60 p-1"
           role="toolbar"
           aria-label="Filter flows by visibility and error state"
         >
-          <button
-            type="button"
-            className={statChipClass(null)}
-            onClick={() => setStatFilter(null)}
-            aria-pressed={statFilter === null}
-            title="Show all flows"
-          >
-            <span className="text-muted-foreground">
-              <AnimCount to={total} className="font-semibold text-foreground" /> flows
-            </span>
-          </button>
-          <span className="text-border select-none" aria-hidden>
-            ·
-          </span>
-          <button
-            type="button"
-            className={cn(statChipClass('public'), 'items-center')}
-            onClick={() => toggleStatFilter('public')}
-            aria-pressed={statFilter === 'public'}
-            title="Show public flows"
-          >
-            <span className="size-2 shrink-0 rounded-full bg-primary" />
-            <AnimCount to={publicN} className="font-semibold text-primary" />
-            <span className="text-muted-foreground">public</span>
-          </button>
-          <span className="text-border select-none" aria-hidden>
-            ·
-          </span>
-          <button
-            type="button"
-            className={cn(statChipClass('private'), 'items-center')}
-            onClick={() => toggleStatFilter('private')}
-            aria-pressed={statFilter === 'private'}
-            title="Show private flows"
-          >
-            <span className="size-2 shrink-0 rounded-full bg-muted-foreground" />
-            <AnimCount to={privateN} className="font-semibold text-muted-foreground" />
-            <span className="text-muted-foreground">private</span>
-          </button>
-          <span className="text-border select-none" aria-hidden>
-            ·
-          </span>
-          <button
-            type="button"
-            className={cn(statChipClass('error'), 'items-center')}
-            onClick={() => toggleStatFilter('error')}
-            aria-pressed={statFilter === 'error'}
-            title="Show flows with errors"
-          >
-            <span className="size-2 shrink-0 rounded-full bg-destructive" />
-            <AnimCount to={errorN} className="font-semibold text-destructive" />
-            <span className="text-muted-foreground">error</span>
-          </button>
+          {STAT_FILTERS.map((filter) => {
+            const isActive = statFilter === filter.key;
+            const count = filter.key === null ? total : countFor[filter.key];
+            return (
+              <button
+                key={filter.key ?? 'all'}
+                type="button"
+                onClick={() =>
+                  filter.key === null ? setStatFilter(null) : toggleStatFilter(filter.key)
+                }
+                aria-pressed={isActive}
+                title={filter.title}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-muted-foreground transition-all duration-150',
+                  'hover:text-foreground hover:bg-card/70 active:scale-[0.97]',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  isActive &&
+                    'bg-card font-medium text-foreground shadow-sm ring-1 ring-inset ring-ring/25'
+                )}
+              >
+                {filter.dot && (
+                  <span
+                    className={cn(
+                      'size-1.5 shrink-0 rounded-full',
+                      filter.dot,
+                      filter.key === 'error' && isActive && 'motion-safe:animate-flow-pulse-ring'
+                    )}
+                  />
+                )}
+                <AnimCount to={count} className="font-semibold tabular-nums text-foreground" />
+                <span>{filter.label}</span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <FlowStatsSkeleton />
@@ -181,11 +201,15 @@ export function FlowsListView({
       )}
 
       {!loading && hasFlows && (
-        <div className="grid items-stretch gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {filteredFlows.map((flow) => (
-            <FlowCard
+        <div
+          key={statFilter ?? 'all'}
+          className="grid items-stretch gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        >
+          {filteredFlows.map((flow, index) => (
+            <MemoFlowCard
               key={flow.id}
               flow={flow}
+              index={index}
               onOpenFlow={onOpenFlow}
               onEditFlow={onEditFlow}
               onForkFlow={onForkFlow}

@@ -35,6 +35,20 @@ export default {
         // Pulse steer-composer / active-surface focus glow (mission-control).
         'pulse-glow': 'var(--pulse-glow)',
       },
+      keyframes: {
+        // Soft expanding ring used by the Flows error indicator dot.
+        'flow-pulse-ring': {
+          '0%, 100%': {
+            boxShadow: '0 0 0 0 color-mix(in oklch, var(--destructive) 45%, transparent)',
+          },
+          '50%': {
+            boxShadow: '0 0 0 4px color-mix(in oklch, var(--destructive) 0%, transparent)',
+          },
+        },
+      },
+      animation: {
+        'flow-pulse-ring': 'flow-pulse-ring 1.8s ease-in-out infinite',
+      },
       colors: {
         'az-primary': 'var(--az-primary, #4468AE)',
         'az-secondary': 'var(--az-secondary, #222B36)',
