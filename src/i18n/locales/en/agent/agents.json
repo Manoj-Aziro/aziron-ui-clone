@@ -47,6 +47,8 @@
   "actionDeploy": "Deploy Agent",
   "actionViewDetails": "View Details",
   "actionChat": "Chat with Agent",
+  "visibilityPublic": "Public",
+  "visibilityPrivate": "Private",
   "untitledAgent": "Untitled agent",
   "noDescription": "No description added yet.",
   "moreOptions": "More options",

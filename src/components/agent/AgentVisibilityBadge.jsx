@@ -1,10 +1,12 @@
 import { Globe, Lock } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 export function AgentVisibilityBadge({ visibility }) {
+  const { t } = useTranslation('agents');
   const isPublic = visibility === 'public';
   const Icon = isPublic ? Globe : Lock;
 
@@ -19,7 +21,7 @@ export function AgentVisibilityBadge({ visibility }) {
       )}
     >
       <Icon className="size-3 shrink-0" aria-hidden />
-      {isPublic ? 'Public' : 'Private'}
+      {isPublic ? t('visibilityPublic') : t('visibilityPrivate')}
     </Badge>
   );
 }

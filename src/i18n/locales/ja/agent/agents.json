@@ -47,6 +47,8 @@
   "actionDeploy": "エージェントデプロイ",
   "actionViewDetails": "詳細を表示",
   "actionChat": "エージェントとチャット",
+  "visibilityPublic": "公開",
+  "visibilityPrivate": "非公開",
   "untitledAgent": "無題のエージェント",
   "noDescription": "説明はまだ追加されていません。",
   "moreOptions": "その他のオプション",

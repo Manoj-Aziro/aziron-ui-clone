@@ -107,7 +107,7 @@ export function AgentsListView({
   );
 
   return (
-    <section className="space-y-4 px-4 py-6 lg:px-8">
+    <section className="@container space-y-4 px-4 py-6 lg:px-8">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="space-y-2">
           <h1
@@ -250,7 +250,7 @@ export function AgentsListView({
       )}
 
       {hasAgents && filteredAgents.length > 0 && view === 'grid' && (
-        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid auto-rows-fr grid-cols-1 gap-4 @sm:grid-cols-2 @lg:grid-cols-3 @xl:grid-cols-4">
           {filteredAgents.map((agent) => (
             <AgentCard
               key={agent.id}
