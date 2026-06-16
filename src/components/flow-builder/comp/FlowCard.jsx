@@ -1,15 +1,5 @@
 import { IconDotsVertical } from '@tabler/icons-react';
-import {
-  ArrowRight,
-  Clock,
-  Globe,
-  ListOrdered,
-  Lock,
-  Pencil,
-  Trash2,
-  Workflow,
-  Zap,
-} from 'lucide-react';
+import { ArrowRight, Clock, Globe, ListOrdered, Lock, Pencil, Trash2, Zap } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 import { Separator } from '@/components/ui/separator';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { useAuthUser } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { getTimeAgo } from '../utils';
@@ -120,7 +111,7 @@ export function FlowCard({
                 boxShadow: `0 2px 8px -1px ${gradient.to}`,
               }}
             >
-              <Workflow className="size-[19px]" />
+              <FlowTileIcon className="size-[19px]" />
             </span>
 
             <div className="min-w-0 flex-1">
