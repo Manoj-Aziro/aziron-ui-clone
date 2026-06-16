@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { HashRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter,
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
@@ -116,6 +124,9 @@ const handleGlobalAppError = (error) => {
     // Error recovery is best-effort and should not throw from the boundary callback.
   });
 };
+
+const isElectronRuntime = () =>
+  typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent ?? '');
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -290,12 +301,14 @@ function AuthCallbackRedirect() {
 }
 
 function App() {
+  const Router = isElectronRuntime() ? HashRouter : BrowserRouter;
+
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
       fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
     >
-      <HashRouter
+      <Router
         future={{
           v7_startTransition: true,
           v7_relativeSplatPath: true,
@@ -483,7 +496,7 @@ function App() {
             </Route>
           </Routes>
         </Suspense>
-      </HashRouter>
+      </Router>
       <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>
