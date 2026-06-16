@@ -33,6 +33,7 @@ export function LoginForm({
   onBlur,
   onSSOLogin,
   onSubmit,
+  showUrlField = false,
   ...props
 }) {
   const { t } = useTranslation('auth');
@@ -74,7 +75,9 @@ export function LoginForm({
             <>
               <CardHeader className="text-center space-y-2">
                 <div className="space-y-2">
-                  <CardTitle className="text-2xl" data-testid="login-heading">{t('login.title')}</CardTitle>
+                  <CardTitle className="text-2xl" data-testid="login-heading">
+                    {t('login.title')}
+                  </CardTitle>
                   <CardDescription className="text-[#64748B] text-sm">
                     {t('login.subtitle')}
                   </CardDescription>
@@ -84,11 +87,51 @@ export function LoginForm({
               <CardContent>
                 <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
                   {formError ? (
-                    <div data-testid="login-form-error" className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive capitalize">
+                    <div
+                      data-testid="login-form-error"
+                      className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive capitalize"
+                    >
                       {formError}
                     </div>
                   ) : null}
                   <div className="grid gap-2">
+                    {/* Server URL — shown only in Electron mode */}
+                    {showUrlField && (
+                      <div className="grid gap-2">
+                        <label htmlFor="serverUrl" className="text-sm">
+                          {t('login.serverUrlLabel')}
+                        </label>
+                        <Input
+                          id="serverUrl"
+                          name="serverUrl"
+                          type="url"
+                          value={values.serverUrl ?? ''}
+                          onChange={onChange}
+                          onBlur={onBlur}
+                          autoComplete="url"
+                          placeholder={t('login.serverUrlPlaceholder')}
+                          aria-invalid={Boolean(touched.serverUrl && errors.serverUrl)}
+                          aria-describedby="serverUrl-error"
+                          className={cn(
+                            'border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#CBD5E1]',
+                            touched.serverUrl &&
+                              errors.serverUrl &&
+                              'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive'
+                          )}
+                          isError={touched.serverUrl && errors.serverUrl}
+                        />
+                        {touched.serverUrl && errors.serverUrl && (
+                          <p
+                            id="serverUrl-error"
+                            data-testid="serverUrl-error"
+                            className="text-xs text-destructive"
+                          >
+                            {errors.serverUrl}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {/* Email */}
                     <div className="grid gap-2">
                       <label htmlFor="username" className="text-sm">
@@ -115,7 +158,11 @@ export function LoginForm({
                       />
 
                       {touched.username && errors.username && (
-                        <p id="username-error" data-testid="username-error" className="text-xs text-destructive">
+                        <p
+                          id="username-error"
+                          data-testid="username-error"
+                          className="text-xs text-destructive"
+                        >
                           {errors.username}
                         </p>
                       )}
@@ -167,7 +214,11 @@ export function LoginForm({
                       </div>
 
                       {touched.password && errors.password && (
-                        <p id="password-error" data-testid="password-error" className="text-xs text-destructive">
+                        <p
+                          id="password-error"
+                          data-testid="password-error"
+                          className="text-xs text-destructive"
+                        >
                           {errors.password}
                         </p>
                       )}

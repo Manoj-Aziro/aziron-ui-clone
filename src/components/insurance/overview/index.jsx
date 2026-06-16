@@ -9,32 +9,79 @@ import {
   getFilteredEmployees,
   getOverviewStatus,
   isEnrollmentClosed,
-  isPastEnrollmentDeadline,
 } from '../common/utils.js';
+import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 import { fetchEmployees, fetchEmployeeDependents } from './api-employees';
+import { fetchBatchSummary, transformBatchSummary } from './api-batch-summary';
 import EmpBreakDownTable from './emp-breakdown-table/Index';
 import SummaryCard from './SummaryCard';
 import LocationOverviewPanel from './LocationOverviewPanel';
 import DependentDonutChart from './dependent-donut-chart/DependentDonutChar';
 
-export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate }) {
+export default function OverviewComp({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   const [statusFilter, setStatusFilter] = useState(null);
 
+  // Shared batch configs (cached by React Query)
+  const { data: batchConfigs, isLoading: isBatchConfigsLoading } = useQuery({
+    queryKey: ['batch-configs'],
+    queryFn: fetchBatchConfigs,
+    enabled: filterMode === 'batch',
+  });
+
+  const activeBatchConfig = useMemo(
+    () => getActiveBatchConfig(batchConfigs, activeBatch, selectedMonth),
+    [batchConfigs, activeBatch, selectedMonth]
+  );
+
+  // ── Data fetching ──
   const {
-    data: employees,
-    isLoading,
-    isError,
-    error,
-    refetch,
+    data: batchSummaryRaw,
+    isLoading: isBatchSummaryLoading,
+    isError: isBatchSummaryError,
+    error: batchSummaryError,
+    refetch: refetchBatchSummary,
+  } = useQuery({
+    queryKey: ['batch-summary', activeBatch, activeBatchConfig?.batchMonth],
+    queryFn: () => fetchBatchSummary(activeBatch, activeBatchConfig?.batchMonth),
+    enabled: filterMode === 'batch' && !!activeBatchConfig,
+  });
+
+  const {
+    data: mockEmployees,
+    isLoading: isMockEmployeesLoading,
+    isError: isMockEmployeesError,
+    error: mockEmployeesError,
+    refetch: refetchMockEmployees,
   } = useQuery({
     queryKey: ['employees'],
     queryFn: fetchEmployees,
+    enabled: filterMode === 'range',
   });
 
-  const { data: employeeDependents } = useQuery({
+  const { data: mockEmployeeDependents } = useQuery({
     queryKey: ['employee-dependents'],
     queryFn: fetchEmployeeDependents,
+    enabled: filterMode === 'range',
   });
+
+  // ── Unified loading / error states ──
+  const isLoading =
+    filterMode === 'batch'
+      ? isBatchConfigsLoading || isBatchSummaryLoading
+      : isMockEmployeesLoading;
+  const isError = filterMode === 'batch' ? isBatchSummaryError : isMockEmployeesError;
+  const error = filterMode === 'batch' ? batchSummaryError : mockEmployeesError;
+  const refetch = filterMode === 'batch' ? refetchBatchSummary : refetchMockEmployees;
+
+  // ── Transform batch-summary when in batch mode ──
+  const batchSummary = useMemo(() => {
+    if (filterMode !== 'batch' || !batchSummaryRaw) return null;
+    return transformBatchSummary(batchSummaryRaw, activeBatchConfig);
+  }, [filterMode, batchSummaryRaw, activeBatchConfig]);
+
+  const employees = filterMode === 'batch' ? batchSummary?.employees : mockEmployees;
+  const employeeDependents =
+    filterMode === 'batch' ? batchSummary?.employeeDependents : mockEmployeeDependents;
 
   const toggleStatusFilter = useCallback((key) => {
     setStatusFilter((prev) => (prev === key ? null : key));
@@ -48,13 +95,12 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
     [employees, filterMode, activeBatch, fromDate, toDate]
   );
 
-  const batch = useMemo(() => {
-    if (!employees || filterMode !== 'batch') return null;
-    return employees.find((b) => b.id === activeBatch);
-  }, [employees, filterMode, activeBatch]);
+  const batchInfo = useMemo(() => {
+    if (filterMode !== 'batch') return null;
+    return batchSummary?.batchInfo || null;
+  }, [filterMode, batchSummary]);
 
-  const batchEnrollmentClosed =
-    batch && (batch.status === 'completed' || isPastEnrollmentDeadline(batch.endDate));
+  const batchEnrollmentClosed = batchInfo && batchInfo.status === 'completed';
 
   const metrics = useMemo(() => {
     const total = filteredEmps.length;
@@ -88,13 +134,15 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
 
   const locationOverview = useMemo(
     () =>
-      filteredEmps.length > 0 ? buildLocationOverviewData(filteredEmps, { batch, filterMode }) : [],
-    [filteredEmps, batch, filterMode]
+      filteredEmps.length > 0
+        ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
+        : [],
+    [filteredEmps, batchInfo, filterMode]
   );
 
   const locationSubtitle =
     filterMode === 'batch'
-      ? `Enrollment status and premium by location · ${batch?.label ?? 'Batch'}`
+      ? `Enrollment status and premium by location · ${batchInfo?.label ?? 'Batch'}`
       : `Enrollment status and premium by location · ${fromDate} – ${toDate}`;
 
   const perfPct = metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0;
@@ -102,7 +150,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
   const showPendingMetric =
     filterMode === 'range'
       ? metrics.pending > 0
-      : batch?.status === 'active' || metrics.pending > 0;
+      : batchInfo?.status === 'active' || metrics.pending > 0;
 
   const showMissedMetric =
     filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
@@ -168,9 +216,10 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
         <p className="text-sm text-destructive">
           {error?.message || 'Failed to load overview data.'}
         </p>
+
         <button
           type="button"
-          onClick={() => refetch()}
+          onClick={refetch}
           className="h-8 px-3 rounded-xl text-xs font-medium text-muted-foreground border border-border hover:bg-muted transition-colors"
         >
           Retry
@@ -238,7 +287,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
             filterMode={filterMode}
             batchEnrollmentClosed={batchEnrollmentClosed}
             statusFilter={statusFilter}
-            batch={batch}
+            batch={batchInfo}
             fromDate={fromDate?.toLocaleDateString?.() || fromDate}
             toDate={toDate?.toLocaleDateString?.() || toDate}
             onClearStatusFilter={() => setStatusFilter(null)}
@@ -249,7 +298,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
           <DependentDonutChart
             data={depChartData}
             filterMode={filterMode}
-            batch={batch}
+            batch={batchInfo}
             fromDate={fromDate?.toLocaleDateString?.() || fromDate}
             toDate={toDate?.toLocaleDateString?.() || toDate}
           />
@@ -260,7 +309,7 @@ export default function OverviewComp({ filterMode, activeBatch, fromDate, toDate
           {/* Insights panel — adapts to batch vs range mode */}
           <SummaryCard
             filterMode={filterMode}
-            batch={batch}
+            batch={batchInfo}
             fromDate={fromDate}
             toDate={toDate}
             rangePremium={rangePremium}

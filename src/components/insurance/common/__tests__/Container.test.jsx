@@ -9,7 +9,11 @@ vi.mock('@/lib/utils', () => ({
 
 describe('Container', () => {
   it('renders children inside the wrapper', () => {
-    render(<Container><span data-testid="child">Hello</span></Container>);
+    render(
+      <Container>
+        <span data-testid="child">Hello</span>
+      </Container>
+    );
     expect(screen.getByTestId('child')).toBeInTheDocument();
   });
 

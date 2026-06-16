@@ -12,7 +12,7 @@ import {
 import { Brain, Workflow, Wrench } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
+import { Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -45,6 +45,8 @@ export const API_ENDPOINTS = {
     UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
     FILE_STATUS: (agentId, fileMetadataId) =>
       `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
+    GET_CONTEXTS: (agentId) => `/api/v1/agents/${agentId}/contexts`, // GET attached context files
+    GET_FILE_CONTENT: (fileId) => `/api/v1/files/${fileId}/content`, // GET file content by ID
     PUBLISH: (agentId) => `/api/v1/agents/${agentId}/publish`, // PUT publish / DELETE unpublish
   },
   FLOWS: {
@@ -88,9 +90,38 @@ export const API_ENDPOINTS = {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
+    CONTEXT: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice`,
+    // Public, room-token-authenticated proxies used by the candidate interview room (no login).
+    ROOM_SESSION: '/api/v1/voice/room/session',
+    ROOM_SYNTHESIZE: '/api/v1/voice/room/synthesize',
+    ROOM_PROCTOR: '/api/v1/voice/room/proctor',
+    REALTIME_TOOL_CALL: '/api/v1/voice/realtime/tool-call',
+    CONTEXT_TOOL_CALL: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`,
+    REALTIME_TURN: '/api/v1/voice/realtime/turn',
+    CONTEXT_TURN: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/turn`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/turn`,
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
+    ADMIN_BATCHES: '/api/v1/gmi/admin/enrollments/batches',
+    ADMIN_BATCH_SUMMARY: (batchName, batchMonth) =>
+      `/api/v1/gmi/admin/enrollments/batch-summary?batch_name=${encodeURIComponent(batchName)}&batch_month=${encodeURIComponent(batchMonth)}`,
+    ADMIN_BATCH_REPORT: (batchName, batchMonth, status) => {
+      const params = new URLSearchParams();
+      params.set('batch_name', batchName);
+      params.set('batch_month', batchMonth);
+      if (status) params.set('status', status);
+      return `/api/v1/gmi/admin/reports/coverage?${params.toString()}`;
+    },
+    AGENT_CONFIG: '/api/v1/gmi/agent-config',
     ENROLLMENT_DRAFT: '/api/v1/gmi/enrollment/draft',
     ENROLLMENT_MY: '/api/v1/gmi/enrollment/my',
     ENROLLMENT_PREFILL: '/api/v1/gmi/enrollment/prefill',
@@ -236,6 +267,20 @@ export const API_ENDPOINTS = {
     SESSION_LIVE_BOT_VALIDATE: (id) => `/api/v1/ta/sessions/${id}/live-bot/validate`,
     SESSION_LIVE_BOT_JOIN: (id) => `/api/v1/ta/sessions/${id}/live-bot/join`,
     SESSION_LIVE_BOT_LEAVE: (id) => `/api/v1/ta/sessions/${id}/live-bot/leave`,
+    // Candidate interview room (public, room-token-authenticated)
+    SESSION_ROOM_BOOTSTRAP: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-bootstrap`,
+    SESSION_ROOM_CONSENT: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-consent`,
+    SESSION_ROOM_TURN: (id) => `/api/v1/ta/sessions/${id}/live-bot/turn`,
+    SESSION_ROOM_TRANSCRIPT_APPEND: (id) => `/api/v1/ta/sessions/${id}/live-bot/transcript-append`,
+    SESSION_ROOM_PROCTOR_FRAME: (id) => `/api/v1/ta/sessions/${id}/live-bot/proctor-frame`,
+    SESSION_ROOM_INTEGRITY_EVENT: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-integrity-event`,
+    SESSION_ROOM_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/live-bot/complete`,
+    // Recruiter live monitor (authenticated)
+    SESSION_LIVE_MONITOR: (id) => `/api/v1/ta/sessions/${id}/live-monitor`,
+    // Candidate room link lifecycle (POST mint/rotate, DELETE revoke)
+    SESSION_ROOM_LINK: (id) => `/api/v1/ta/sessions/${id}/room-link`,
+    // Mint/reuse the room link and email it to the candidate (dev: redirected to override inbox)
+    SESSION_SEND_INVITE: (id) => `/api/v1/ta/sessions/${id}/send-invite`,
     // Evaluations
     EVALUATIONS: '/api/v1/ta/evaluations',
     EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,
@@ -459,10 +504,14 @@ export const ALLOWED_FILE_TYPES = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
 ];
 
 // Allowed file extensions for upload (for input accept attribute)
-export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png';
+export const ALLOWED_FILE_EXTENSIONS =
+  '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp';
 
 /**
  * Document file types enumeration
@@ -516,6 +565,7 @@ export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 
 export const KHUB_RESOURCES = 'kHubResources';
+export const AGENT_CONTEXTS = 'agentContexts';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 
@@ -541,6 +591,7 @@ export const VITAL_EVENTS_GROUPS = {
   AGENT_ANSWER: 'AGENT_ANSWER',
   FLOW_GENERATION: 'FLOW_GENERATION',
   FLOW_PROGRESS: 'FLOW_PROGRESS',
+  PULSE_TIMELINE: 'PULSE_TIMELINE',
 };
 
 export const EVENT_CONFIG = {

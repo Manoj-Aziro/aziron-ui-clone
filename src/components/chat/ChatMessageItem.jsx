@@ -3,8 +3,11 @@ import PropTypes from 'prop-types';
 import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
-import flowCompleteGif from '@/assets/gif/complete.gif';
+import flowCompleteSvg from '@/assets/svg/complete.svg';
+import flowFailedSvg from '@/assets/svg/failed.svg';
+import flowWarningSvg from '@/assets/svg/warning.svg';
 import { cn } from '@/lib/utils';
+import { parseFlowStatusMessage } from '@/utils/flow-completion';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
@@ -18,6 +21,8 @@ import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
+import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
+import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
 import { useSmoothReveal } from '@/hooks/useSmoothReveal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
@@ -50,39 +55,59 @@ const resolveContent = (message) => {
   return '';
 };
 
-const FLOW_COMPLETE_TEXT = 'Flow execution completed';
+const FLOW_STATUS_VISUALS = {
+  completed: {
+    icon: flowCompleteSvg,
+    testId: 'flow-status-svg-completed',
+    className: 'text-foreground/90',
+  },
+  failed: {
+    icon: flowFailedSvg,
+    testId: 'flow-status-svg-failed',
+    className: 'text-destructive',
+  },
+  cancelled: {
+    icon: flowFailedSvg,
+    testId: 'flow-status-svg-cancelled',
+    className: 'text-destructive',
+  },
+  error: {
+    icon: flowWarningSvg,
+    testId: 'flow-status-svg-error',
+    className: 'text-amber-700 dark:text-amber-300',
+  },
+};
 
-const stripFlowCompletePrefix = (value) =>
-  String(value || '')
-    .replace(/^✅\s*/u, '')
-    .trim();
+function FlowStatusMessage({ status, text }) {
+  const visual = FLOW_STATUS_VISUALS[status] || FLOW_STATUS_VISUALS.completed;
 
-const isFlowCompleteMessage = (message, content) =>
-  message?.model === 'flow' && stripFlowCompletePrefix(content) === FLOW_COMPLETE_TEXT;
-
-function FlowCompleteMessage() {
   return (
     <div
-      className="flex min-w-0 items-center gap-2 text-sm text-foreground/90"
+      className={cn('flex min-w-0 items-center gap-2 text-sm', visual.className)}
       role="status"
-      aria-label={FLOW_COMPLETE_TEXT}
+      aria-label={text}
     >
       <span
         className="flex h-7 w-7 flex-shrink-0 items-center justify-center overflow-hidden"
         aria-hidden="true"
       >
         <img
-          src={flowCompleteGif}
+          src={visual.icon}
           alt=""
-          data-testid="flow-complete-gif"
+          data-testid={visual.testId}
           className="h-8 w-8 object-contain"
           draggable={false}
         />
       </span>
-      <span>{FLOW_COMPLETE_TEXT}</span>
+      <span>{text}</span>
     </div>
   );
 }
+
+FlowStatusMessage.propTypes = {
+  status: PropTypes.oneOf(['completed', 'failed', 'cancelled', 'error']).isRequired,
+  text: PropTypes.string.isRequired,
+};
 
 export const ChatMessageItem = memo(function ChatMessageItem({
   message,
@@ -90,6 +115,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  onGeneratedImageClick,
+  onImagePreview,
   vaultKeys = [],
   onEdit,
   onRetry,
@@ -108,10 +135,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
   const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
-  const isFlowComplete = isAgentMessage && isFlowCompleteMessage(message, content);
+  const flowStatusMessage = isAgentMessage ? parseFlowStatusMessage(message, content) : null;
+  const isFlowStatusMessage = Boolean(flowStatusMessage);
 
   // Only smooth-reveal active streaming text. Completed responses should render immediately.
-  const shouldAnimate = isAgentMessage && isStreaming && !isFlowComplete;
+  const shouldAnimate = isAgentMessage && isStreaming && !isFlowStatusMessage;
   const revealedContent = useSmoothReveal(formattedContent, shouldAnimate, {
     initialDelayMs: 140,
   });
@@ -119,6 +147,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
+  const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -225,8 +254,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
                 <span>{content}</span>
               </div>
-            ) : isFlowComplete ? (
-              <FlowCompleteMessage />
+            ) : flowStatusMessage ? (
+              <FlowStatusMessage status={flowStatusMessage.status} text={flowStatusMessage.text} />
             ) : documentData ? (
               <DocumentPreview
                 documentData={documentData}
@@ -254,26 +283,34 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 </div>
               </div>
             ) : (
-              <div className="min-w-0">
-                <Streamdown
-                  //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
-                  // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
-                  className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
+              <ImagePreviewProvider onImagePreview={onImagePreview}>
+                <div className="min-w-0">
+                  <Streamdown
+                    //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
+                    // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
+                    className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
                     prose-p:text-foreground/90 dark:prose-p:text-foreground/85
                     prose-li:text-foreground/85 dark:prose-li:text-foreground/80
                     prose-strong:text-foreground"
-                  animated={{ animation: 'fadeIn' }}
-                  isAnimating={shouldAnimate}
-                  plugins={{
-                    code,
-                  }}
-                  rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
-                  components={STREAMDOWN_COMPONENTS}
-                  shikiTheme={shikiTheme}
-                >
-                  {revealedContent}
-                </Streamdown>
-              </div>
+                    animated={{ animation: 'fadeIn' }}
+                    isAnimating={shouldAnimate}
+                    plugins={{
+                      code,
+                    }}
+                    rehypePlugins={STREAMDOWN_REHYPE_PLUGINS}
+                    components={STREAMDOWN_COMPONENTS}
+                    shikiTheme={shikiTheme}
+                  >
+                    {revealedContent}
+                  </Streamdown>
+                  {generatedImage && (
+                    <GeneratedImagePreview
+                      image={generatedImage}
+                      onPreview={onGeneratedImageClick}
+                    />
+                  )}
+                </div>
+              </ImagePreviewProvider>
             )
           ) : hasFileAttachments ? (
             <div className="flex flex-col gap-2 w-full items-end">
@@ -380,6 +417,8 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  onGeneratedImageClick: PropTypes.func,
+  onImagePreview: PropTypes.func,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,

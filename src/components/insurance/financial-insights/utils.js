@@ -1,4 +1,5 @@
 // Utility functions for Financial Insights
+import { getBatchList } from '../common/api-batches';
 import { LOCATION_SHORT, DEPENDENT_COST_TYPES } from '../common/data';
 
 export function fmtCurrencyFull(n) {
@@ -103,17 +104,53 @@ function toSafeDateString(date) {
   return `${year}-${month}-${day}`;
 }
 
+function formatMonthYear(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+export function buildPremiumTrendFromBatchSummary(response) {
+  const data = response?.data || response || {};
+  const batchMonth = data.batch_month;
+  const batchName = data.batch_name;
+  const totalPremium = data.total_premium || 0;
+
+  if (!batchMonth || !batchName) return [];
+
+  const month = new Date(batchMonth).toLocaleDateString('en-US', { month: 'short' });
+  const batchNum = batchName.replace('batch_', 'B');
+  const label = `${month} ${batchNum}`;
+
+  return [{ label, cost: Math.round(totalPremium / 1000) }];
+}
+
 export function buildReportScope(
   reportId,
-  { filterMode, batch, activeBatch, fromDate, toDate, filteredCount, batchConfigs = [], employees = [] }
+  {
+    filterMode,
+    batch,
+    activeBatch,
+    fromDate,
+    toDate,
+    filteredCount,
+    batchConfigs = [],
+    employees = [],
+    selectedMonth,
+  }
 ) {
   const fromStr = toSafeDateString(fromDate);
   const toStr = toSafeDateString(toDate);
+  const list = getBatchList(batchConfigs);
 
   if (reportId === 'batch') {
     if (filterMode === 'batch' && batch) {
+      const dateLabel = batch.batchMonth
+        ? formatMonthYear(batch.batchMonth)
+        : batch.dateRange || '';
       return {
-        subtitle: `${batch.label} · ${batch.dateRange}`,
+        subtitle: `${batch.label} · ${dateLabel}`,
         employees: filteredCount,
         filename: `insurance-${batch.label.toLowerCase().replace(/\s+/g, '-')}`,
       };
@@ -126,8 +163,14 @@ export function buildReportScope(
   }
   const batchCount =
     filterMode === 'batch'
-      ? batchConfigs.filter((b) => b.id <= activeBatch).length
-      : batchConfigs.length;
+      ? selectedMonth
+        ? list.filter((b) => {
+            const batchTime = new Date(b.batchMonth).getTime();
+            const selectedTime = new Date(selectedMonth).getTime();
+            return batchTime < selectedTime || (batchTime === selectedTime && b.id <= activeBatch);
+          }).length
+        : list.filter((b) => b.id <= activeBatch).length
+      : list.length;
   return {
     subtitle:
       filterMode === 'batch'

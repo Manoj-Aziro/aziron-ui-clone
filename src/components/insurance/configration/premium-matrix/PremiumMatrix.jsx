@@ -5,7 +5,7 @@ import CoverageColumnsBar from './CoverageColumnsBar';
 import PremiumMatrixActions from './PremiumMatrixActions';
 import PremiumMatrixTable from './PremiumMatrixTable';
 import PremiumMatrixDialogs from './PremiumMatrixDialogs';
-import { defaultNewAgeBand, premiumMatrixValidationError } from './utils';
+import { defaultNewAgeBand } from './utils';
 
 export default function PremiumMatrixSection() {
   const pm = usePremiumMatrix();
@@ -49,24 +49,37 @@ export default function PremiumMatrixSection() {
     );
   }
 
-  const handleBandStartEdit = (band) => {
-    pm.setEditingBandId(band.id);
+  const handleBandChange = (patch) => {
+    pm.setBandDraft((d) => {
+      if (!d) return d;
+      const next = { ...d, ...patch };
+      if (patch.premiums && d.premiums) {
+        next.premiums = { ...d.premiums, ...patch.premiums };
+      }
+      return next;
+    });
+  };
+
+  const handleAgeBandStartEdit = (band) => {
+    pm.setEditingAgeBandId(band.id);
     pm.setBandDraft({ ageFrom: band.ageFrom, ageTo: band.ageTo });
   };
 
-  const handleBandDoubleClick = (band) => {
-    if (!pm.editing) return;
-    pm.setEditingBandId(band.id);
-    pm.setBandDraft({ ageFrom: band.ageFrom, ageTo: band.ageTo });
-  };
-
-  const handleBandCancel = () => {
-    pm.setEditingBandId(null);
+  const handleAgeBandCancel = () => {
+    pm.setEditingAgeBandId(null);
     pm.setBandDraft(null);
   };
 
-  const handleBandChange = (patch) => {
-    pm.setBandDraft((d) => ({ ...d, ...patch }));
+  const handleGlobalPremiumChange = (bandId, colId, value) => {
+    pm.setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        ageBands: prev.ageBands.map((b) =>
+          b.id === bandId ? { ...b, premiums: { ...b.premiums, [colId]: value } } : b
+        ),
+      };
+    });
   };
 
   const handleConfirmAddBand = () => {
@@ -83,12 +96,6 @@ export default function PremiumMatrixSection() {
     pm.setNewBand((d) => ({ ...d, ...patch }));
   };
 
-  const handleAddBandClick = () => {
-    pm.setNewBand(defaultNewAgeBand(pm.ageBands, pm.coverageColumns));
-    pm.setMatrixError('');
-    pm.setAddBandMode(true);
-  };
-
   return (
     <>
       <SectionCard
@@ -99,20 +106,17 @@ export default function PremiumMatrixSection() {
         action={
           <PremiumMatrixActions
             editing={pm.editing}
-            dirty={pm.dirty}
-            savedFlash={pm.savedFlash}
-            addBandMode={pm.addBandMode}
-            saveDisabled={!!premiumMatrixValidationError(pm.draft)}
             onEdit={pm.startEdit}
-            onCancel={pm.requestCancel}
             onSave={pm.handleSave}
+            onCancel={pm.requestCancel}
+            saveDisabled={!pm.dirty || pm.addBandMode || pm.addCoverageMode}
+            addBandMode={pm.addBandMode}
+            addCoverageMode={pm.addCoverageMode}
             onImport={pm.openImport}
-            onManageCoverages={() => pm.setManageCoveragesOpen(true)}
-            onAddBand={handleAddBandClick}
           />
         }
       >
-        {pm.matrixError && pm.editing && (
+        {pm.matrixError && (
           <p className="mb-3 text-xs text-destructive flex items-center gap-1.5" role="alert">
             <AlertCircle size={14} aria-hidden /> {pm.matrixError}
           </p>
@@ -126,8 +130,14 @@ export default function PremiumMatrixSection() {
           onManageOpenChange={pm.setManageCoveragesOpen}
           onChangeLakh={pm.changeColumnLakh}
           onAdd={pm.addCoverageColumn}
+          onAddInline={pm.startAddCoverageMode}
+          onAddBand={pm.startAddBandMode}
           onRemove={(col) => pm.setConfirmDeleteColumn({ id: col.id, label: `${col.lakh}L` })}
           canRemove={pm.coverageColumns.length > 1}
+          isAddingColumn={pm.addCoverageColumnMutation.isPending}
+          isDeletingColumn={pm.deleteSumInsuredMutation.isPending}
+          addBandMode={pm.addBandMode}
+          addCoverageMode={pm.addCoverageMode}
         />
 
         <p className="text-[11px] font-medium text-muted-foreground mb-2">
@@ -137,23 +147,31 @@ export default function PremiumMatrixSection() {
         <PremiumMatrixTable
           coverageColumns={pm.coverageColumns}
           ageBands={pm.ageBands}
-          editing={pm.editing}
-          editingBandId={pm.editingBandId}
+          globalEditing={pm.editing}
+          editingAgeBandId={pm.editingAgeBandId}
           bandDraft={pm.bandDraft}
           addBandMode={pm.addBandMode}
           newBand={pm.newBand}
           isAddingBand={pm.addAgeBandMutation.isPending}
           isDeletingBand={pm.deleteAgeBandMutation.isPending}
-          onBandStartEdit={handleBandStartEdit}
-          onBandDoubleClick={handleBandDoubleClick}
-          onBandCancel={handleBandCancel}
-          onBandSave={pm.saveBandEdit}
+          onGlobalPremiumChange={handleGlobalPremiumChange}
           onBandChange={handleBandChange}
-          onPremiumSave={pm.updatePremium}
+          onAgeBandStartEdit={handleAgeBandStartEdit}
+          onAgeBandSave={pm.saveAgeBandEdit}
+          onAgeBandCancel={handleAgeBandCancel}
           onConfirmDeleteBand={pm.setConfirmDeleteBand}
           onAddBand={handleConfirmAddBand}
           onCancelAddBand={handleCancelAddBand}
           onNewBandChange={handleNewBandChange}
+          addCoverageMode={pm.addCoverageMode}
+          newCoverage={pm.newCoverage}
+          isAddingCoverage={pm.addCoverageColumnMutation.isPending}
+          isDeletingCoverage={pm.deleteSumInsuredMutation.isPending}
+          onConfirmDeleteCoverage={pm.setConfirmDeleteColumn}
+          onAddCoverage={pm.saveNewCoverageColumn}
+          onCancelAddCoverage={pm.cancelAddCoverageMode}
+          onNewCoverageChange={pm.changeNewCoverage}
+          onCoverageDraftChange={pm.onCoverageDraftChange}
         />
 
         <p className="mt-3 text-[11px] text-muted-foreground">
@@ -173,6 +191,7 @@ export default function PremiumMatrixSection() {
         confirmDeleteColumn={pm.confirmDeleteColumn}
         onConfirmDeleteColumn={pm.removeCoverageColumn}
         onDismissDeleteColumn={() => pm.setConfirmDeleteColumn(null)}
+        isDeletingColumn={pm.deleteSumInsuredMutation.isPending}
         importOpen={pm.importOpen}
         importText={pm.importText}
         importError={pm.importError}

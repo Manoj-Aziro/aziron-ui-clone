@@ -3,13 +3,19 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:3000 && electron .\"",
+    "electron:start": "electron .",
+    "dist": "cross-env BUILD_TARGET=electron vite build && electron-builder",
     "build:profile": "vite build --mode profiling",
     "preview": "vite preview",
-    "lint": "eslint \"src/**/*.{js,jsx}\"",
-    "format": "prettier --write \"src/**/*.{js,jsx,json,css}\"",
+    "lint": "eslint \"src/**/*.{js,jsx}\" \"*.config.js\"",
+    "lint:fix": "eslint \"src/**/*.{js,jsx}\" \"*.config.js\" --fix",
+    "format": "prettier --write \"src/**/*.{js,jsx,json,css,md}\" \"*.{js,json,md}\" \".vscode/*.json\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx,json,css,md}\" \"*.{js,json,md}\" \".vscode/*.json\"",
     "test:unit": "vitest",
     "test:unit:ui": "vitest --ui",
     "test:unit:coverage": "vitest run --coverage",
@@ -37,6 +43,7 @@
     "@jupyter-kit/react": "^3.0.0",
     "@jupyter-kit/theme-default": "^3.0.0",
     "@lexical/react": "^0.40.0",
+    "@lexical/utils": "^0.40.0",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/api-logs": "^0.210.0",
     "@opentelemetry/context-zone": "^2.4.0",
@@ -105,6 +112,7 @@
     "jwt-decode": "^4.0.0",
     "lexical": "^0.40.0",
     "lexical-beautiful-mentions": "^0.1.48",
+    "livekit-client": "^2.19.2",
     "lottie-react": "^2.4.1",
     "lucide-react": "^0.544.0",
     "mammoth": "^1.12.0",
@@ -141,17 +149,20 @@
     "@playwright/test": "^1.59.1",
     "@tailwindcss/container-queries": "^0.1.1",
     "@tanstack/eslint-plugin-query": "^5.91.2",
+    "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.1",
     "@testing-library/user-event": "^14.6.1",
     "@types/node": "^25.6.0",
     "@vite-pwa/assets-generator": "^1.0.2",
-    "@vitejs/plugin-react": "^5.1.2",
-    "@vitejs/plugin-react-swc": "^4.2.2",
+    "@vitejs/plugin-react-swc": "^4.3.1",
     "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.20",
     "baseline-browser-mapping": "^2.9.7",
+    "concurrently": "^10.0.3",
     "cross-env": "^7.0.3",
+    "electron": "^42.4.0",
+    "electron-builder": "^26.15.2",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",
@@ -173,6 +184,7 @@
     "vite-plugin-istanbul": "^8.0.0",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.16",
+    "wait-on": "^9.0.10",
     "workbox-window": "^7.4.0"
   },
   "overrides": {
@@ -200,5 +212,41 @@
     ],
     "report-dir": "coverage/e2e",
     "temp-dir": ".nyc_output"
+  },
+  "build": {
+    "appId": "com.aziron.desktop",
+    "productName": "Aziron",
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "electron/Aziron-logo.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "executableName": "Aziron"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

@@ -1,6 +1,12 @@
 import { authFetch, getValidAccessToken } from '@/lib/apiClient';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import {
+  buildFlowCompletionResponse,
+  extractFlowEventState,
+  FLOW_COMPLETION_MESSAGES,
+} from '@/utils/flow-completion';
+import { resolveFlowEventType } from '@/utils/flow-util';
 
 import {
   buildDocumentPreviewPayload,
@@ -10,6 +16,305 @@ import {
 } from './preview-utils';
 import { createMessageId, EMPTY_RESPONSE_FALLBACK } from './shared';
 
+const AGENT_STREAM_EVENT_TYPES = new Set([
+  'thinking',
+  'agent_thinking',
+  'tool_execution_start',
+  'tool_start',
+  'tool_complete',
+  'tool_execution_complete',
+  'vector_search_start',
+  'vector_search_progress',
+  'vector_search_complete',
+]);
+
+const parseAgentStreamLine = (line) => {
+  if (!line.trim() || line.startsWith(':')) {
+    return { skip: true };
+  }
+
+  let data = line.trim();
+  if (line.startsWith('data:')) {
+    data = line.substring(5).trim();
+  } else if (data === '[DONE]') {
+    return { stopChunk: true };
+  } else if (!data.startsWith('{')) {
+    console.warn('Skipping non-JSON line in agent stream:', data);
+    return { skip: true };
+  }
+
+  return { data };
+};
+
+const applyAgentStreamMetadata = ({ parsed, streamState }) => {
+  const eventType = parsed.event_type;
+  if (eventType === 'create_conversation' && parsed.conversation_id) {
+    streamState.newConversationId = parsed.conversation_id;
+    return true;
+  }
+  if (eventType === 'stream_complete' && parsed.conversation_id) {
+    streamState.newConversationId = streamState.newConversationId || parsed.conversation_id;
+    return true;
+  }
+
+  if (parsed.id) streamState.lastMessageId = parsed.id;
+  if (parsed.model) streamState.lastModel = parsed.model;
+  if (parsed.usage) streamState.usageData = parsed.usage;
+  return false;
+};
+
+const getAgentStreamContent = (parsed) => {
+  if (typeof parsed.content === 'string') {
+    return parsed.content;
+  }
+  return typeof parsed.message === 'string' ? parsed.message : '';
+};
+
+const buildAgentStreamResult = ({ agentId, content, fallbackContent, streamState }) => {
+  const { documentData } = normalizePreviewContent(content);
+  if (documentData?.metadata?.viewType === 'preview') {
+    const metadata = documentData?.metadata || {};
+    const previewPayload = buildDocumentPreviewPayload({
+      documentData,
+      metadata,
+      fileName: metadata?.title,
+      fileType: metadata?.type,
+      fileSize: metadata?.size,
+    });
+
+    return {
+      agentId,
+      response: {
+        id: streamState.lastMessageId ?? createMessageId(),
+        content: JSON.stringify(previewPayload),
+        model: streamState.lastModel || 'document-processor',
+        usage: streamState.usageData,
+      },
+      conversationId: streamState.newConversationId,
+    };
+  }
+
+  return {
+    agentId,
+    response: {
+      id: streamState.lastMessageId ?? createMessageId(),
+      content: fallbackContent,
+      model: streamState.lastModel,
+      usage: streamState.usageData,
+    },
+    conversationId: streamState.newConversationId,
+  };
+};
+
+const notifyAgentStreamMetadataEvent = ({
+  activeRequestId,
+  agentId,
+  eventType,
+  notifyAgentStreamEvent,
+  parsed,
+}) => {
+  notifyAgentStreamEvent?.({
+    agentId,
+    requestId: activeRequestId,
+    event: {
+      ...parsed,
+      eventType,
+    },
+  });
+};
+
+const handleParsedAgentStreamEvent = ({
+  activeRequestId,
+  agentId,
+  notifyAgentStreamEvent,
+  parsed,
+  streamState,
+}) => {
+  const eventType = parsed.event_type;
+  if (applyAgentStreamMetadata({ parsed, streamState })) {
+    return null;
+  }
+
+  if (AGENT_STREAM_EVENT_TYPES.has(eventType)) {
+    notifyAgentStreamMetadataEvent({
+      activeRequestId,
+      agentId,
+      eventType,
+      notifyAgentStreamEvent,
+      parsed,
+    });
+    return null;
+  }
+
+  const chunkContent = getAgentStreamContent(parsed);
+  if (chunkContent) {
+    streamState.fullResponse += chunkContent;
+  }
+
+  if (
+    eventType === 'agent_response_complete' ||
+    eventType === 'final_response' ||
+    parsed.done === true
+  ) {
+    return buildAgentStreamResult({
+      agentId,
+      content: streamState.fullResponse,
+      fallbackContent:
+        streamState.fullResponse ||
+        chunkContent ||
+        parsed.content ||
+        parsed.message ||
+        EMPTY_RESPONSE_FALLBACK,
+      streamState,
+    });
+  }
+
+  if (eventType === 'error' || parsed.error) {
+    throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
+  }
+
+  return null;
+};
+
+const processAgentStreamLine = ({
+  activeRequestId,
+  agentId,
+  line,
+  notifyAgentStreamEvent,
+  streamState,
+}) => {
+  const parsedLine = parseAgentStreamLine(line);
+  if (parsedLine.skip || parsedLine.stopChunk) {
+    return parsedLine;
+  }
+
+  try {
+    const parsed = JSON.parse(parsedLine.data);
+    return {
+      result: handleParsedAgentStreamEvent({
+        activeRequestId,
+        agentId,
+        notifyAgentStreamEvent,
+        parsed,
+        streamState,
+      }),
+    };
+  } catch (parseError) {
+    console.error('Failed to parse agent stream data:', parseError, parsedLine.data);
+    return {};
+  }
+};
+
+const shouldShowFlowNotification = (parsed) => {
+  const priority = parsed.event?.priority || parsed.priority || '';
+  return (
+    priority === 'high' ||
+    priority === 'medium' ||
+    parsed.message?.show_in_conversation === true ||
+    parsed.event?.show_in_conversation === true
+  );
+};
+
+const buildFlowExecutionResult = ({ agentId, response, conversationId }) => ({
+  agentId,
+  response,
+  conversationId,
+});
+
+const parseFlowStreamLine = (line) => {
+  if (!line.trim() || line.startsWith(':') || line.startsWith('event:')) {
+    return { skip: true };
+  }
+  if (!line.startsWith('data:')) {
+    return { skip: true };
+  }
+
+  const data = line.substring(5).trim();
+  return data === '[DONE]' ? { stopChunk: true } : { data };
+};
+
+const handleParsedFlowStreamEvent = ({
+  agentId,
+  conversationId,
+  notifyFlowNotification,
+  parsed,
+  flowStateRef,
+}) => {
+  const flowEventType = resolveFlowEventType(parsed);
+  const flowEventState = extractFlowEventState(parsed, flowEventType);
+  if (flowStateRef) {
+    if (flowEventState.flowStatus) {
+      flowStateRef.flowStatus = flowEventState.flowStatus;
+    }
+    if (flowEventState.errorMessage) {
+      flowStateRef.errorMessage = flowEventState.errorMessage;
+    }
+  }
+
+  if (parsed.event?.type === 'resume_json_preview') {
+    notifyFlowNotification?.({ agentId, notification: parsed });
+    return null;
+  }
+  if (parsed.type === 'notification') {
+    if (shouldShowFlowNotification(parsed)) {
+      notifyFlowNotification?.({ agentId, notification: parsed });
+    }
+    return null;
+  }
+  if (
+    flowEventType === 'flow_failed' ||
+    flowEventType === 'flow_error' ||
+    parsed.status?.flow_status === 'failed'
+  ) {
+    return buildFlowExecutionResult({
+      agentId,
+      response: buildFlowCompletionResponse({
+        flowStatus: 'failed',
+        errorMessage: flowStateRef?.errorMessage,
+        data: parsed,
+      }),
+      conversationId,
+    });
+  }
+  if (parsed.type === 'complete' || parsed.status === 'completed') {
+    return buildFlowExecutionResult({
+      agentId,
+      response: buildFlowCompletionResponse({
+        flowStatus: flowStateRef?.flowStatus || 'completed',
+        data: parsed,
+      }),
+      conversationId,
+    });
+  }
+  if (parsed.type === 'error') {
+    throw new Error(parsed.error || 'Flow execution failed');
+  }
+
+  return null;
+};
+
+const processFlowStreamLine = ({ agentId, conversationId, line, notifyFlowNotification, flowStateRef }) => {
+  const parsedLine = parseFlowStreamLine(line);
+  if (parsedLine.skip || parsedLine.stopChunk) {
+    return parsedLine;
+  }
+
+  try {
+    const parsed = JSON.parse(parsedLine.data);
+    const result = handleParsedFlowStreamEvent({
+      agentId,
+      conversationId,
+      notifyFlowNotification,
+      parsed,
+      flowStateRef,
+    });
+    return { hasReceivedData: true, result };
+  } catch (parseError) {
+    console.error('Failed to parse SSE data:', parseError, parsedLine.data);
+    return {};
+  }
+};
+
 export async function executeSendAgentMessage(
   {
     agentId,
@@ -17,15 +322,13 @@ export async function executeSendAgentMessage(
     orchestration_mode = 'buffer',
     agent,
     files = null,
-    fileAttachments = null,
+    fileAttachments: _fileAttachments = null,
     onUploadProgress = null,
     vaultKeys = null,
   },
   { getState, signal },
   { notifyFlowNotification, notifyAgentStreamEvent } = {}
 ) {
-  void fileAttachments;
-
   // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
   // Only converts valid vault mentions, not URLs or file paths
   const apiMessage = convertVaultMentions(message, vaultKeys);
@@ -261,6 +564,8 @@ export async function executeSendAgentMessage(
     let buffer = '';
 
     const processStream = async () => {
+      const flowStateRef = { flowStatus: null, errorMessage: null };
+
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -272,80 +577,50 @@ export async function executeSendAgentMessage(
           buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
           for (const line of lines) {
-            if (!line.trim() || line.startsWith(':')) continue;
-
-            if (line.startsWith('event:')) {
-              continue;
+            const {
+              hasReceivedData: lineReceivedData,
+              result,
+              stopChunk,
+            } = processFlowStreamLine({
+              agentId,
+              conversationId: existingConversationId,
+              line,
+              notifyFlowNotification,
+              flowStateRef,
+            });
+            hasReceivedData = hasReceivedData || Boolean(lineReceivedData);
+            if (result) {
+              return result;
             }
-
-            if (line.startsWith('data:')) {
-              const data = line.substring(5).trim();
-
-              if (data === '[DONE]') {
-                // Stream completed
-                break;
-              }
-
-              try {
-                const parsed = JSON.parse(data);
-                hasReceivedData = true;
-
-                // Handle resume_json_preview event specifically
-                if (parsed.event?.type === 'resume_json_preview') {
-                  notifyFlowNotification?.({ agentId, notification: parsed });
-                }
-                // Only show notifications with type === 'notification' and priority 'high' or 'medium'
-                else if (parsed.type === 'notification') {
-                  const priority = parsed.event?.priority || parsed.priority || '';
-                  const showInConversation =
-                    parsed.message?.show_in_conversation === true ||
-                    parsed.event?.show_in_conversation === true;
-                  if (priority === 'high' || priority === 'medium' || showInConversation) {
-                    notifyFlowNotification?.({ agentId, notification: parsed });
-                  }
-                } else if (parsed.type === 'complete' || parsed.status === 'completed') {
-                  // Flow completed
-                  return {
-                    agentId,
-                    response: {
-                      content: '✅ Flow execution completed',
-                      model: 'flow',
-                      data: parsed,
-                    },
-                    conversationId: existingConversationId,
-                  };
-                } else if (parsed.type === 'error') {
-                  throw new Error(parsed.error || 'Flow execution failed');
-                }
-                // Silently ignore other event types (progress, status updates, low priority notifications, etc.)
-              } catch (parseError) {
-                console.error('Failed to parse SSE data:', parseError, data);
-              }
+            if (stopChunk) {
+              break;
             }
           }
         }
 
-        // Stream ended
-        return {
+        return buildFlowExecutionResult({
           agentId,
-          response: {
-            content: hasReceivedData
-              ? '✅ Flow execution completed'
-              : '⚠️ Flow execution completed without notifications',
-            model: 'flow',
-          },
+          response: buildFlowCompletionResponse({
+            flowStatus: flowStateRef.flowStatus,
+            hasReceivedData,
+            errorMessage: flowStateRef.errorMessage,
+          }),
           conversationId: existingConversationId,
-        };
+        });
       } catch (error) {
         console.error('Stream processing error:', error);
         if (!hasReceivedData) {
           throw error;
         }
-        return {
+        return buildFlowExecutionResult({
           agentId,
-          response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+          response: {
+            ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+            content: FLOW_COMPLETION_MESSAGES.withErrors,
+            metadata: { flowStatus: 'error' },
+          },
           conversationId: existingConversationId,
-        };
+        });
       }
     };
 
@@ -401,11 +676,13 @@ export async function executeSendAgentMessage(
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let fullResponse = '';
-    let lastMessageId = null;
-    let lastModel = null;
-    let usageData = null;
-    let newConversationId = existingConversationId;
+    const streamState = {
+      fullResponse: '',
+      lastMessageId: null,
+      lastModel: null,
+      newConversationId: existingConversationId,
+      usageData: null,
+    };
 
     const processAgentStream = async () => {
       try {
@@ -419,162 +696,28 @@ export async function executeSendAgentMessage(
           buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
           for (const line of lines) {
-            if (!line.trim() || line.startsWith(':')) continue;
-
-            // Handle both SSE format (data: {...}) and raw JSON format ({...})
-            let data = line.trim();
-            if (line.startsWith('data:')) {
-              data = line.substring(5).trim();
-            } else if (data === '[DONE]') {
-              break;
-            } else if (!data.startsWith('{')) {
-              // Not a JSON line - skip (could be a comment or malformed line)
-              console.warn('Skipping non-JSON line in agent stream:', data);
-              continue;
+            const { result, stopChunk } = processAgentStreamLine({
+              activeRequestId,
+              agentId,
+              line,
+              notifyAgentStreamEvent,
+              streamState,
+            });
+            if (result) {
+              return result;
             }
-
-            try {
-              const parsed = JSON.parse(data);
-
-              const eventType = parsed.event_type;
-
-              // Capture conversation_id from metadata events (create_conversation, stream_complete)
-              if (eventType === 'create_conversation' && parsed.conversation_id) {
-                newConversationId = parsed.conversation_id;
-                continue; // Skip displaying metadata events
-              }
-              if (eventType === 'stream_complete' && parsed.conversation_id) {
-                if (!newConversationId) newConversationId = parsed.conversation_id;
-                continue; // Skip displaying metadata events
-              }
-
-              if (parsed.id) lastMessageId = parsed.id;
-              if (parsed.model) lastModel = parsed.model;
-              if (parsed.usage) usageData = parsed.usage;
-
-              // Handle thinking and tool events by dispatching to reducer
-              if (
-                eventType === 'thinking' ||
-                eventType === 'agent_thinking' ||
-                eventType === 'tool_execution_start' ||
-                eventType === 'tool_start' ||
-                eventType === 'tool_complete' ||
-                eventType === 'tool_execution_complete' ||
-                eventType === 'vector_search_start' ||
-                eventType === 'vector_search_progress' ||
-                eventType === 'vector_search_complete'
-              ) {
-                notifyAgentStreamEvent?.({
-                  agentId,
-                  requestId: activeRequestId,
-                  event: {
-                    ...parsed,
-                    eventType,
-                  },
-                });
-                // Don't add these events to fullResponse - they're handled by the reducer
-                continue;
-              }
-
-              const chunkContent =
-                typeof parsed.content === 'string'
-                  ? parsed.content
-                  : typeof parsed.message === 'string'
-                    ? parsed.message
-                    : '';
-
-              if (chunkContent) {
-                fullResponse += chunkContent;
-              }
-
-              if (
-                eventType === 'agent_response_complete' ||
-                eventType === 'final_response' ||
-                parsed.done === true
-              ) {
-                const { documentData } = normalizePreviewContent(fullResponse);
-                if (documentData?.metadata?.viewType === 'preview') {
-                  const metadata = documentData?.metadata || {};
-                  const previewPayload = buildDocumentPreviewPayload({
-                    documentData,
-                    metadata,
-                    fileName: metadata?.title,
-                    fileType: metadata?.type,
-                    fileSize: metadata?.size,
-                  });
-
-                  return {
-                    agentId,
-                    response: {
-                      id: lastMessageId ?? createMessageId(),
-                      content: JSON.stringify(previewPayload),
-                      model: lastModel || 'document-processor',
-                      usage: usageData,
-                    },
-                    conversationId: newConversationId,
-                  };
-                }
-
-                return {
-                  agentId,
-                  response: {
-                    id: lastMessageId ?? createMessageId(),
-                    content:
-                      fullResponse ||
-                      chunkContent ||
-                      parsed.content ||
-                      parsed.message ||
-                      EMPTY_RESPONSE_FALLBACK,
-                    model: lastModel,
-                    usage: usageData,
-                  },
-                  conversationId: newConversationId,
-                };
-              }
-
-              if (eventType === 'error' || parsed.error) {
-                throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
-              }
-            } catch (parseError) {
-              console.error('Failed to parse agent stream data:', parseError, data);
+            if (stopChunk) {
+              break;
             }
           }
         }
 
-        // Stream ended normally
-        const { documentData } = normalizePreviewContent(fullResponse);
-        if (documentData?.metadata?.viewType === 'preview') {
-          const metadata = documentData?.metadata || {};
-          const previewPayload = buildDocumentPreviewPayload({
-            documentData,
-            metadata,
-            fileName: metadata?.title,
-            fileType: metadata?.type,
-            fileSize: metadata?.size,
-          });
-
-          return {
-            agentId,
-            response: {
-              id: lastMessageId ?? createMessageId(),
-              content: JSON.stringify(previewPayload),
-              model: lastModel || 'document-processor',
-              usage: usageData,
-            },
-            conversationId: newConversationId,
-          };
-        }
-
-        return {
+        return buildAgentStreamResult({
           agentId,
-          response: {
-            id: lastMessageId ?? createMessageId(),
-            content: fullResponse || EMPTY_RESPONSE_FALLBACK,
-            model: lastModel,
-            usage: usageData,
-          },
-          conversationId: newConversationId,
-        };
+          content: streamState.fullResponse,
+          fallbackContent: streamState.fullResponse || EMPTY_RESPONSE_FALLBACK,
+          streamState,
+        });
       } catch (error) {
         console.error('Agent stream processing error:', error);
         throw error;

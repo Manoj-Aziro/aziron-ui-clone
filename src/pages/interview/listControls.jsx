@@ -36,13 +36,27 @@ export function PaginationFooter({ meta, onPageChange, label = 'records' }) {
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm text-muted-foreground">
-      <span>{start}-{end} of {total} {label}</span>
+      <span>
+        {start}-{end} of {total} {label}
+      </span>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page <= 1}
+        >
           Previous
         </Button>
-        <span>Page {page} of {totalPages}</span>
-        <Button size="sm" variant="outline" onClick={() => onPageChange(page + 1)} disabled={page >= totalPages}>
+        <span>
+          Page {page} of {totalPages}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page >= totalPages}
+        >
           Next
         </Button>
       </div>
@@ -58,7 +72,9 @@ export function SortSelect({ value, onChange, options }) {
       onChange={(event) => onChange(event.target.value)}
     >
       {options.map((option) => (
-        <option key={option.value} value={option.value}>{option.label}</option>
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
       ))}
     </select>
   );

@@ -15,6 +15,43 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 import mergeStreamText from '@/utils/mergeStreamText';
 import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
 
+const resolveVectorDbCollections = async ({ token, databaseIds, vectordbCollections, signal }) => {
+  if (Array.isArray(vectordbCollections) && vectordbCollections.length > 0) {
+    return vectordbCollections;
+  }
+  if (!Array.isArray(databaseIds) || databaseIds.length === 0) {
+    return vectordbCollections;
+  }
+
+  const collectionIds = new Set();
+
+  await Promise.all(
+    databaseIds.map(async (databaseId) => {
+      const response = await fetch(joinBackendUrl(`/api/v1/vectordb/${databaseId}/collections`), {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to load collections for vector DB ${databaseId}`);
+      }
+
+      const payload = await response.json();
+      const collections = Array.isArray(payload?.data?.collections) ? payload.data.collections : [];
+      collections.forEach((collection) => {
+        if (collection?.id) {
+          collectionIds.add(collection.id);
+        }
+      });
+    })
+  );
+
+  return Array.from(collectionIds);
+};
+
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -22,18 +59,18 @@ export const sendAgentMessage = createAsyncThunk(
       agentId,
       message,
       agent,
-      files = null,
-      fileAttachments = null,
+      files: _files = null,
+      fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
+      webSearchEnabled,
+      databaseIds,
+      vectordbCollections,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
-      void fileAttachments;
-      void agent;
-      void files;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -56,6 +93,14 @@ export const sendAgentMessage = createAsyncThunk(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       };
+      const resolvedVectorDbCollections = isKHub
+        ? vectordbCollections
+        : await resolveVectorDbCollections({
+            token,
+            databaseIds,
+            vectordbCollections,
+            signal,
+          });
 
       const requestBody = isKHub
         ? JSON.stringify({
@@ -69,6 +114,15 @@ export const sendAgentMessage = createAsyncThunk(
             ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
             stream: true,
             ...(voiceMode && { voice_mode: true }),
+            ...(typeof webSearchEnabled === 'boolean' && {
+              web_search_enabled: webSearchEnabled,
+            }),
+            ...(Array.isArray(databaseIds) &&
+              databaseIds.length > 0 && { database_ids: databaseIds }),
+            ...(Array.isArray(resolvedVectorDbCollections) &&
+              resolvedVectorDbCollections.length > 0 && {
+                vectordb_collections: resolvedVectorDbCollections,
+              }),
           });
 
       const response = await fetch(streamEndpoint, {
@@ -89,6 +143,7 @@ export const sendAgentMessage = createAsyncThunk(
       let lastMessageId = null;
       let lastModel = null;
       let usageData = null;
+      let generatedImage = null;
       let newConversationId = existingConversationId;
 
       const processAgentStream = async () => {
@@ -145,6 +200,11 @@ export const sendAgentMessage = createAsyncThunk(
                 }
                 if (chunkPayload?.usage || parsed?.usage) {
                   usageData = chunkPayload?.usage || parsed.usage;
+                }
+                const chunkGeneratedImage =
+                  parsed?.metadata?.generated_image || chunkPayload?.metadata?.generated_image;
+                if (chunkGeneratedImage) {
+                  generatedImage = chunkGeneratedImage;
                 }
 
                 const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
@@ -222,6 +282,7 @@ export const sendAgentMessage = createAsyncThunk(
                         EMPTY_RESPONSE_FALLBACK,
                       model: lastModel,
                       usage: usageData,
+                      ...(generatedImage && { metadata: { generated_image: generatedImage } }),
                     },
                     conversationId: newConversationId,
                   };
@@ -269,6 +330,7 @@ export const sendAgentMessage = createAsyncThunk(
               content: fullResponse || EMPTY_RESPONSE_FALLBACK,
               model: lastModel,
               usage: usageData,
+              ...(generatedImage && { metadata: { generated_image: generatedImage } }),
             },
             conversationId: newConversationId,
           };

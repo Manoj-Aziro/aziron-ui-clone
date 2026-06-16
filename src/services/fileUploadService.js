@@ -57,8 +57,20 @@ export async function checkMultipleFileStatus(agentId, fileMetadataIds) {
   return Promise.all(statusChecks);
 }
 
+/**
+ * Fetch the content of an uploaded file by its metadata ID
+ * @param {string} fileId - The file metadata ID
+ * @param {AbortSignal} [signal] - Optional abort signal for cancellation
+ * @returns {Promise} Response containing base64_content, content_type, file_id, filename, size
+ */
+export async function getFileContent(fileId, signal) {
+  const response = await apiClient.get(API_ENDPOINTS.AGENTS.GET_FILE_CONTENT(fileId), { signal });
+  return response?.data ?? response;
+}
+
 export default {
   uploadFiles,
   checkFileStatus,
   checkMultipleFileStatus,
+  getFileContent,
 };

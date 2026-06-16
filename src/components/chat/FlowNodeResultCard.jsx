@@ -261,9 +261,8 @@ function PanelBlock({ panel, token }) {
   }
 
   if (type === 'metric_group') {
-    const entries = panel.metrics && typeof panel.metrics === 'object'
-      ? Object.entries(panel.metrics)
-      : [];
+    const entries =
+      panel.metrics && typeof panel.metrics === 'object' ? Object.entries(panel.metrics) : [];
     if (entries.length === 0) return null;
     return (
       <div className="border-t border-border/40 dark:border-zinc-800">
@@ -340,16 +339,15 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
   const declaredMediaType = (nodeOutput?.media_type || '').toLowerCase();
   const showVideo =
     artifactUrl &&
-    (isVideoPath(artifactPath) ||
-      (isDataUri(artifactPath) && declaredMediaType === 'video'));
+    (isVideoPath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'video'));
   const showImage =
     artifactUrl &&
-    (isImagePath(artifactPath) ||
-      (isDataUri(artifactPath) && declaredMediaType === 'image'));
+    (isImagePath(artifactPath) || (isDataUri(artifactPath) && declaredMediaType === 'image'));
   const hasMedia = showVideo || showImage;
 
   const hasMetrics = Object.keys(metrics).length > 0;
-  const hasAdaptiveCard = !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
+  const hasAdaptiveCard =
+    !!adaptiveCard && Array.isArray(adaptiveCard.body) && adaptiveCard.body.length > 0;
   const panels = Array.isArray(nodeOutput?.panels) ? nodeOutput.panels : [];
   const hasPanels = panels.length > 0;
 
@@ -394,7 +392,9 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
           {isSuccess ? <CheckCircle2 className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-foreground truncate">{nodeName || 'Node Result'}</p>
+          <p className="text-sm font-semibold text-foreground truncate">
+            {nodeName || 'Node Result'}
+          </p>
           {nodeType && (
             <p className="text-xs text-muted-foreground capitalize">
               {nodeType.replace(/_/g, ' ')}
@@ -441,18 +441,10 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
               />
             )}
             {metrics.fps !== undefined && (
-              <StatCard
-                label="FPS"
-                value={fmt(metrics.fps, 0)}
-                icon={Gauge}
-              />
+              <StatCard label="FPS" value={fmt(metrics.fps, 0)} icon={Gauge} />
             )}
             {metrics.total_frames !== undefined && (
-              <StatCard
-                label="Total Frames"
-                value={fmt(metrics.total_frames)}
-                icon={Layers}
-              />
+              <StatCard label="Total Frames" value={fmt(metrics.total_frames)} icon={Layers} />
             )}
             {metrics.violation_frames !== undefined && (
               <StatCard
@@ -462,11 +454,7 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
               />
             )}
             {metrics.resolution !== undefined && (
-              <StatCard
-                label="Resolution"
-                value={String(metrics.resolution)}
-                icon={Film}
-              />
+              <StatCard label="Resolution" value={String(metrics.resolution)} icon={Film} />
             )}
           </div>
 
@@ -490,16 +478,18 @@ export function FlowNodeResultCard({ nodeOutput, nodeName, nodeType, executionId
 
       {/* ── execution details ── */}
       {hasMetadataRows && (
-        <div className={cn('px-4 py-3', hasMetrics ? 'border-t border-border/40 dark:border-zinc-800' : '')}>
+        <div
+          className={cn(
+            'px-4 py-3',
+            hasMetrics ? 'border-t border-border/40 dark:border-zinc-800' : ''
+          )}
+        >
           <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Execution Details
           </p>
           <div className="space-y-1.5">
             {metadataRows.map((row) => (
-              <div
-                key={row.label}
-                className="grid grid-cols-[auto_1fr] gap-x-3 items-start"
-              >
+              <div key={row.label} className="grid grid-cols-[auto_1fr] gap-x-3 items-start">
                 <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">
                   {row.label}
                 </span>

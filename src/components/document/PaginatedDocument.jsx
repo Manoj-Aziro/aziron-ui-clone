@@ -7,6 +7,50 @@ import { PDF_STYLE_CONFIG, PAGE_PADDING } from '@/templates/resume/styles-config
 import { sanitizeHTML } from '@/utils';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
+const isListElement = (tagName) => tagName === 'ul' || tagName === 'ol';
+
+const appendListItems = (child, tagName, allElements) => {
+  const listItems = Array.from(child.children).filter(
+    (item) => item.tagName?.toLowerCase() === 'li'
+  );
+
+  if (listItems.length === 0) {
+    return;
+  }
+
+  const listContext = {
+    tag: tagName,
+    className: child.className,
+    style: child.getAttribute('style'),
+  };
+
+  for (const listItem of listItems) {
+    allElements.push({
+      element: listItem,
+      listContext,
+    });
+  }
+};
+
+const applyFlexContainerStyles = (flexContainers) => {
+  for (const element of flexContainers) {
+    element.style.cssText += 'flex-wrap: wrap; gap: 0.5rem;';
+  }
+};
+
+const applyTagContainerStyles = (allDivs) => {
+  for (const div of allDivs) {
+    const children = Array.from(div.children);
+    if (children.length > 3 && children.every((child) => child.tagName === 'SPAN')) {
+      // This looks like a tags container
+      div.style.cssText += 'display: flex; flex-wrap: wrap; gap: 0.5rem;';
+      for (const child of children) {
+        child.style.cssText += 'white-space: nowrap; display: inline-block;';
+      }
+    }
+  }
+};
+
 /**
  * Generic Paginated Document Component
  * Handles pagination for any document template
@@ -70,13 +114,13 @@ export default function PaginatedDocument({
     function extractElements(node) {
       if (!node || !node.children) return;
 
-      Array.from(node.children).forEach((child) => {
+      for (const child of Array.from(node.children)) {
         const tagName = child.tagName?.toLowerCase();
         const hasChildren = child.children && child.children.length > 0;
 
         // Skip empty elements
         if (!child.textContent?.trim() && !child.querySelector('img')) {
-          return;
+          continue;
         }
 
         // For section containers, extract their direct children
@@ -84,27 +128,8 @@ export default function PaginatedDocument({
           extractElements(child);
         }
         // For lists (ul/ol), extract individual list items with wrapper context
-        else if (tagName === 'ul' || tagName === 'ol') {
-          const listItems = Array.from(child.children).filter(
-            (li) => li.tagName?.toLowerCase() === 'li'
-          );
-
-          if (listItems.length > 0) {
-            // Store list wrapper info to maintain styling
-            const listContext = {
-              tag: tagName,
-              className: child.className,
-              style: child.getAttribute('style'),
-            };
-
-            // Add each list item individually with its list context
-            listItems.forEach((li) => {
-              allElements.push({
-                element: li,
-                listContext: listContext,
-              });
-            });
-          }
+        else if (isListElement(tagName)) {
+          appendListItems(child, tagName, allElements);
         }
         // For div containers, check if they have meaningful structure
         else if (tagName === 'div' && hasChildren) {
@@ -127,7 +152,7 @@ export default function PaginatedDocument({
         else {
           allElements.push({ element: child, listContext: null });
         }
-      });
+      }
     }
 
     extractElements(containerRef.current);
@@ -268,21 +293,10 @@ export default function PaginatedDocument({
       const allDivs = tempDiv.querySelectorAll('div');
 
       // Apply flex wrapping styles in batch
-      flexContainers.forEach((el) => {
-        el.style.cssText += 'flex-wrap: wrap; gap: 0.5rem;';
-      });
+      applyFlexContainerStyles(flexContainers);
 
       // Process tag containers efficiently
-      allDivs.forEach((div) => {
-        const children = Array.from(div.children);
-        if (children.length > 3 && children.every((child) => child.tagName === 'SPAN')) {
-          // This looks like a tags container
-          div.style.cssText += 'display: flex; flex-wrap: wrap; gap: 0.5rem;';
-          children.forEach((child) => {
-            child.style.cssText += 'white-space: nowrap; display: inline-block;';
-          });
-        }
-      });
+      applyTagContainerStyles(allDivs);
 
       // Sanitize HTML to prevent XSS attacks when real backend data is used
       // Currently using mock data (safe), but this protects against future user-uploaded content

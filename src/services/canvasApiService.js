@@ -47,9 +47,13 @@ const projects = `${CANVAS_API_BASE}/projects`;
 export const canvasApi = {
   listModels: () => request(`${CANVAS_API_BASE}/models`),
   listProjects: () => request(projects),
+  // Published apps the user can access but does not own (deployed apps are org-wide).
+  listAccessible: () => request(`${CANVAS_API_BASE}/accessible`),
   createProject: (prompt, model) =>
     request(projects, { method: 'POST', body: JSON.stringify({ prompt, model }) }),
   getProject: (id) => request(`${projects}/${id}`),
+  renameProject: (id, name) =>
+    request(`${projects}/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   getMessages: (id) => request(`${projects}/${id}/messages`),
   sendMessage: (id, prompt, model) =>
     request(`${projects}/${id}/messages`, {
@@ -62,10 +66,54 @@ export const canvasApi = {
   host: (id) => request(`${projects}/${id}/host`, { method: 'POST' }),
   getHost: (id) => request(`${projects}/${id}/host`),
   publish: (id) => request(`${projects}/${id}/publish`, { method: 'POST' }),
+  unpublish: (id) => request(`${projects}/${id}/unpublish`, { method: 'POST' }),
   deleteProject: (id) => request(`${projects}/${id}`, { method: 'DELETE' }),
   // Published dashboards are served from the public router — use an unauthenticated fetch
   // so the shareable URL works for anyone, including visitors without an Aziron account.
   getPublished: (slug) => publicRequest(`${projects}/by-slug/${encodeURIComponent(slug)}`),
+
+  // ── Canvas Studio (agentic builder) ────────────────────────────────────────
+  // Starts a FusionX agent session in a warm pod. GitHub-backed projects clone their
+  // per-app branch (restoring prior turns); fromVersion restores to a checkpoint tag
+  // first. Returns { data: <pulse session> } — data.id is the studio sessionId. 503
+  // when the runner pool is disabled.
+  startStudioSession: (projectId, { task, model, fromVersion, resume } = {}) =>
+    request(`${projects}/${projectId}/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(task ? { task } : {}),
+        ...(model ? { model } : {}),
+        ...(fromVersion ? { from_version: fromVersion } : {}),
+        ...(resume ? { resume: true } : {}),
+      }),
+    }),
+  // GitHub-store versions: every completed turn pushes a checkpoint tag. Returns
+  // { data: { bound, repo_full_name, branch, versions: [{ name, tag, sha }] } } —
+  // bound:false when the project has no git binding (local-only workspace).
+  getVersions: (projectId) => request(`${projects}/${projectId}/versions`),
+  // Live app readiness for the studio preview: { ready, state: ready|preparing|paused,
+  // pod_name, port }. Polled every 4s until ready.
+  getAppStatus: (sessionId) => request(`/api/v1/pulse/sessions/${sessionId}/app/status`),
+
+  // ── Try-Next (P4) + Data-sources (P5) ──────────────────────────────────────
+  // Short "try next" steers for a built project ({ data: ["Add a region filter", …] }).
+  // Generated lazily from the project's manifest; returns [] when nothing is built yet.
+  getNextSuggestions: (projectId) => request(`${projects}/${projectId}/next-suggestions`),
+  // Static data-source connector catalog ({ data: [{ name, sub, icon, kind, state, hint }] }).
+  listConnectors: () => request(`${CANVAS_API_BASE}/connectors`),
+  // Configured data sources stored in the project's memory (.fusionx/sources.json) — captured by
+  // "Add source" WITHOUT running the agent; the next build reads + wires them.
+  getSources: (projectId) => request(`${projects}/${projectId}/sources`),
+  addSource: (projectId, source) =>
+    request(`${projects}/${projectId}/sources`, { method: 'POST', body: JSON.stringify(source) }),
+  deleteSource: (projectId, name) =>
+    request(`${projects}/${projectId}/sources/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  // Reads the built app's declarative manifest so the Sources panel can show the REAL
+  // declared sources (single source of truth = canvas.routes.json, authored by the agent).
+  getManifest: (projectId) =>
+    request(
+      `${projects}/${projectId}/files/content?path=${encodeURIComponent('canvas.routes.json')}`
+    ),
 };
 
 // Builds an authenticated preview URL for the live pod app iframe / open-in-new.
@@ -85,3 +133,13 @@ export const canvasPreviewUrl = async (previewPath) => {
     return canvasUrl(previewPath);
   }
 };
+
+// Authed iframe / open-in-new URL for the Canvas Studio live app, served from the
+// warm-pool session pod (/api/v1/pulse/sessions/{sid}/app/). Token rides ?token=
+// exactly like canvasPreviewUrl / PulseIDE.
+export const studioAppUrl = (sessionId) =>
+  sessionId ? canvasPreviewUrl(`/api/v1/pulse/sessions/${sessionId}/app/`) : Promise.resolve(null);
+
+// Authed URL for the in-pod code-server IDE of a studio session (opens in a new tab).
+export const studioIdeUrl = (sessionId) =>
+  sessionId ? canvasPreviewUrl(`/api/v1/pulse/sessions/${sessionId}/ide/`) : Promise.resolve(null);

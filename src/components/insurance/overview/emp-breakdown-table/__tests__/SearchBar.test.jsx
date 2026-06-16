@@ -38,9 +38,7 @@ describe('SearchBar', () => {
   });
 
   it('shows "Clear filter" button when showClearButton is true and onClear is provided', () => {
-    render(
-      <SearchBar value="test" onChange={vi.fn()} showClearButton onClear={vi.fn()} />
-    );
+    render(<SearchBar value="test" onChange={vi.fn()} showClearButton onClear={vi.fn()} />);
     expect(screen.getByText(/clear filter/i)).toBeInTheDocument();
   });
 

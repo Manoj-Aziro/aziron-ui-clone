@@ -47,7 +47,8 @@ export function DeleteNotebookDialog({ open, onOpenChange, notebookName, onDelet
         <DialogHeader>
           <DialogTitle>Delete Notebook</DialogTitle>
           <DialogDescription>
-            This will permanently delete <strong>{notebookName}</strong>. This action cannot be undone.
+            This will permanently delete <strong>{notebookName}</strong>. This action cannot be
+            undone.
           </DialogDescription>
         </DialogHeader>
 
@@ -59,7 +60,9 @@ export function DeleteNotebookDialog({ open, onOpenChange, notebookName, onDelet
             value={confirmText}
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder="delete"
-            onKeyDown={(e) => { if (e.key === 'Enter') handleDelete(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleDelete();
+            }}
           />
         </div>
 

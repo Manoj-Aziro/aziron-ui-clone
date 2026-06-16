@@ -23,6 +23,8 @@ const createInitialAgentChatState = () => ({
   fileUploadError: null,
   lastUploadedFilesSnapshot: [],
   voiceSummary: null,
+  activeContextSourceId: null,
+  selectedContextFiles: [],
 });
 
 export const ensureAgentChatState = (state, agentId) => {
@@ -34,6 +36,9 @@ export const ensureAgentChatState = (state, agentId) => {
   }
   if (!state.chats[agentId].lastUploadedFilesSnapshot) {
     state.chats[agentId].lastUploadedFilesSnapshot = [];
+  }
+  if (!state.chats[agentId].selectedContextFiles) {
+    state.chats[agentId].selectedContextFiles = [];
   }
   return state.chats[agentId];
 };
@@ -167,7 +172,7 @@ const agentChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = agentState.messages.find(
+      const streamingMessage = agentState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
@@ -283,6 +288,42 @@ const agentChatSlice = createSlice({
       const agentState = ensureAgentChatState(state, agentId);
       agentState.fileUploadError = error;
     },
+    setActiveContextSource(state, action) {
+      const { agentId, sourceId } = action.payload;
+      const agentState = ensureAgentChatState(state, agentId);
+      agentState.activeContextSourceId = sourceId ?? null;
+    },
+    toggleContextFile(state, action) {
+      const { agentId, file } = action.payload;
+      if (!file?.id) return;
+      const agentState = ensureAgentChatState(state, agentId);
+      const exists = agentState.selectedContextFiles.some((f) => f.id === file.id);
+      if (exists) {
+        agentState.selectedContextFiles = agentState.selectedContextFiles.filter(
+          (f) => f.id !== file.id
+        );
+      } else {
+        agentState.selectedContextFiles.push({
+          id: file.id,
+          name: file.name,
+          type: file.type,
+          extension: file.extension,
+          sourceId: file.sourceId,
+        });
+      }
+    },
+    removeContextFile(state, action) {
+      const { agentId, fileId } = action.payload;
+      const agentState = ensureAgentChatState(state, agentId);
+      agentState.selectedContextFiles = agentState.selectedContextFiles.filter(
+        (f) => f.id !== fileId
+      );
+    },
+    clearSelectedContextFiles(state, action) {
+      const { agentId } = action.payload;
+      const agentState = ensureAgentChatState(state, agentId);
+      agentState.selectedContextFiles = [];
+    },
     /**
      * Restore persisted file entries from IndexedDB after a page refresh.
      * Blobs cannot be serialised into Redux state so we omit them here —
@@ -323,6 +364,7 @@ const agentChatSlice = createSlice({
       agentState.status = 'idle';
       agentState.error = null;
       agentState.conversationId = conversationId;
+      agentState.selectedContextFiles = [];
     },
     resetChat(state, action) {
       const { agentId } = action.payload;
@@ -436,6 +478,7 @@ const agentChatSlice = createSlice({
           data: response?.content ?? '',
           model: response?.model ?? undefined,
           error: false,
+          metadata: response?.metadata ?? undefined,
         });
         agentState.status = 'succeeded';
         agentState.error = null;
@@ -487,9 +530,7 @@ const agentChatSlice = createSlice({
         }
 
         const errorMessage =
-          payload?.error ||
-          error?.message ||
-          'Something went wrong. Please try again.';
+          payload?.error || error?.message || 'Something went wrong. Please try again.';
 
         agentState.currentUploadMessageId = null;
         agentState.status = 'failed';
@@ -589,7 +630,7 @@ const agentChatSlice = createSlice({
         agentState.uploadedFiles = agentState.uploadedFiles.map((f) =>
           f.status === 'processing' ? { ...f, status: 'error', error: errorMsg } : f
         );
-      })
+      });
   },
 });
 
@@ -606,6 +647,10 @@ export const {
   clearUploadedFiles,
   removeUploadedFile,
   setFileUploadError,
+  setActiveContextSource,
+  toggleContextFile,
+  removeContextFile,
+  clearSelectedContextFiles,
   rehydrateAgentUploads,
   setAgentConversationHistory,
   resetChat,

@@ -197,7 +197,6 @@ export default function InvoiceProjectUpload() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
   // Cleanup IndexedDB on unmount for unsaved uploads
@@ -320,7 +319,6 @@ export default function InvoiceProjectUpload() {
         })();
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploads, confirmedIds, projectId]);
 
   if (isLoadingProject) {

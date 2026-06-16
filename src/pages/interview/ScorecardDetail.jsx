@@ -22,6 +22,51 @@ import {
 } from './detailHelpers';
 import { apiErrorMessage } from './interviewErrors';
 
+const hasScore = (value) =>
+  value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+
+// Weighted 0-100 score computed from dimensions, used when overall_score is missing.
+function scoreFromDimensions(dimensions) {
+  const scored = dimensions.filter(
+    (dimension) => hasScore(dimension.score) && hasScore(dimension.weight)
+  );
+  const totalWeight = scored.reduce((sum, dimension) => sum + Number(dimension.weight), 0);
+  if (totalWeight <= 0) return null;
+  const totalScore = scored.reduce((sum, dimension) => sum + Number(dimension.score), 0);
+  return Math.round((totalScore / totalWeight) * 100);
+}
+
+const evidenceKey = (item) => String(item?.dimension || item?.term || '').toLowerCase();
+const evidenceQuote = (item) =>
+  item?.quote || item?.text || item?.snippet || item?.summary || item?.evidence || '';
+
+const SENTIMENT_BADGE = {
+  positive: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  negative: 'border-red-200 bg-red-50 text-red-700',
+  neutral: 'border-slate-200 bg-slate-50 text-slate-700',
+};
+
+function EvidenceQuote({ item }) {
+  const quote = evidenceQuote(item);
+  if (!quote) return null;
+  return (
+    <blockquote className="rounded-r-md border-l-4 border-primary/40 bg-muted/60 px-3 py-2 text-sm italic leading-6 text-muted-foreground">
+      “{quote}”
+      <span className="mt-1 flex flex-wrap items-center gap-2 not-italic">
+        {item.sentiment && (
+          <Badge
+            variant="outline"
+            className={`text-[10px] ${SENTIMENT_BADGE[item.sentiment] || SENTIMENT_BADGE.neutral}`}
+          >
+            {formatLabel(item.sentiment)}
+          </Badge>
+        )}
+        {item.speaker && <span className="text-xs">{item.speaker}</span>}
+      </span>
+    </blockquote>
+  );
+}
+
 function ScorecardDetail() {
   const { id } = useParams();
   const [evaluation, setEvaluation] = useState(null);
@@ -40,10 +85,38 @@ function ScorecardDetail() {
     () => (Array.isArray(scorecard.dimensions) ? scorecard.dimensions : []),
     [scorecard.dimensions]
   );
-  const evidence = Array.isArray(evaluation?.evidence) ? evaluation.evidence : [];
+  const evidence = useMemo(
+    () => (Array.isArray(evaluation?.evidence) ? evaluation.evidence : []),
+    [evaluation?.evidence]
+  );
   const riskFlags = Array.isArray(evaluation?.risk_flags) ? evaluation.risk_flags : [];
   const hasExternalApplication = Boolean(application?.external_source && application?.external_id);
   const canPushToATS = evaluation?.reviewer_status === 'finalized' && hasExternalApplication;
+
+  // Evidence quotes grouped under their scoring dimension; the rest stays in the Evidence card.
+  const { evidenceByDimension, ungroupedEvidence } = useMemo(() => {
+    const dimensionNames = new Set(
+      dimensions.map((dimension) => String(dimension.name || '').toLowerCase())
+    );
+    const grouped = {};
+    const ungrouped = [];
+    evidence.forEach((item) => {
+      const key = evidenceKey(item);
+      if (key && dimensionNames.has(key)) {
+        (grouped[key] ||= []).push(item);
+      } else {
+        ungrouped.push(item);
+      }
+    });
+    return { evidenceByDimension: grouped, ungroupedEvidence: ungrouped };
+  }, [dimensions, evidence]);
+
+  const derivedOverall = useMemo(() => scoreFromDimensions(dimensions), [dimensions]);
+  const overallScoreDisplay = hasScore(evaluation?.overall_score)
+    ? `${evaluation.overall_score}/100`
+    : derivedOverall !== null
+      ? `— (≈ ${derivedOverall}/100 from dimensions)`
+      : '—';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -155,7 +228,7 @@ function ScorecardDetail() {
     >
       <InfoGrid
         items={[
-          { label: 'Overall score', value: `${evaluation.overall_score}/100` },
+          { label: 'Overall score', value: overallScoreDisplay },
           { label: 'Confidence', value: `${Math.round((evaluation.confidence || 0) * 100)}%` },
           { label: 'Review state', value: formatLabel(evaluation.reviewer_status) },
           { label: 'Prompt', value: evaluation.prompt_version },
@@ -178,18 +251,24 @@ function ScorecardDetail() {
                 const percent = dimension.weight
                   ? Math.round((dimension.score / dimension.weight) * 100)
                   : 0;
+                const quotes =
+                  evidenceByDimension[String(dimension.name || '').toLowerCase()] || [];
                 return (
-                  <div key={dimension.name} className="space-y-1">
+                  <div key={dimension.name} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3 text-sm">
                       <span>{formatLabel(dimension.name)}</span>
                       <span className="font-medium">
-                        {dimension.score}/{dimension.weight}
+                        {hasScore(dimension.score) ? dimension.score : '—'}/
+                        {hasScore(dimension.weight) ? dimension.weight : '—'}
                       </span>
                     </div>
                     <Progress value={percent} />
                     {dimension.rationale && (
                       <p className="text-xs text-muted-foreground">{dimension.rationale}</p>
                     )}
+                    {quotes.map((item, index) => (
+                      <EvidenceQuote key={`${dimension.name}-quote-${index}`} item={item} />
+                    ))}
                   </div>
                 );
               })
@@ -312,7 +391,8 @@ function ScorecardDetail() {
         <CardHeader>
           <CardTitle>Evidence</CardTitle>
           <CardDescription>
-            Transcript evidence snippets used by the scoring workflow
+            Transcript evidence snippets used by the scoring workflow — dimension-linked quotes
+            appear inline under their dimension above
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 xl:grid-cols-2">
@@ -320,15 +400,21 @@ function ScorecardDetail() {
             <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
               No evidence captured.
             </div>
+          ) : ungroupedEvidence.length === 0 ? (
+            <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
+              All {evidence.length} evidence quote{evidence.length > 1 ? 's are' : ' is'} linked to
+              a scoring dimension and shown inline above.
+            </div>
           ) : (
-            evidence.map((item, index) => (
-              <div key={`${item.term || 'evidence'}-${index}`} className="rounded-md border p-3">
+            ungroupedEvidence.map((item, index) => (
+              <div
+                key={`${item.dimension || item.term || 'evidence'}-${index}`}
+                className="rounded-md border p-3"
+              >
                 <div className="text-xs font-medium uppercase text-muted-foreground">
-                  {formatLabel(item.term || 'Evidence')}
+                  {formatLabel(item.dimension || item.term || 'Evidence')}
                 </div>
-                <p className="mt-2 text-sm leading-6">
-                  {item.text || item.snippet || item.summary || item.evidence}
-                </p>
+                <p className="mt-2 text-sm leading-6">{evidenceQuote(item)}</p>
                 {item.speaker && (
                   <div className="mt-2 text-xs text-muted-foreground">{item.speaker}</div>
                 )}

@@ -6,7 +6,8 @@ import Layout from '@/components/layout';
 
 export default function InsuranceLayout() {
   const [filterMode, setFilterMode] = useState('batch');
-  const [activeBatch, setActiveBatch] = useState(4);
+  const [activeBatch, setActiveBatch] = useState('batch_1');
+  const [selectedMonth, setSelectedMonth] = useState(null);
   const [fromDate, setFromDate] = useState(new Date('2026-04-01'));
   const [toDate, setToDate] = useState(new Date('2026-05-18'));
 
@@ -19,6 +20,8 @@ export default function InsuranceLayout() {
             setFilterMode={setFilterMode}
             activeBatch={activeBatch}
             setActiveBatch={setActiveBatch}
+            selectedMonth={selectedMonth}
+            setSelectedMonth={setSelectedMonth}
             fromDate={fromDate}
             setFromDate={setFromDate}
             toDate={toDate}
@@ -27,7 +30,7 @@ export default function InsuranceLayout() {
         </header>
 
         <main className="mt-4">
-          <Outlet context={{ filterMode, activeBatch, fromDate, toDate }} />
+          <Outlet context={{ filterMode, activeBatch, selectedMonth, fromDate, toDate }} />
         </main>
       </Container>
     </Layout>

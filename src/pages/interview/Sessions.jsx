@@ -1,6 +1,19 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, CalendarClock, Play, CheckCircle, XCircle, UploadCloud, ClipboardCheck, Video, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Plus,
+  Search,
+  Loader2,
+  CalendarClock,
+  Play,
+  CheckCircle,
+  XCircle,
+  UploadCloud,
+  ClipboardCheck,
+  Video,
+  ShieldCheck,
+  MonitorPlay,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 
@@ -108,7 +121,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
             onChange={(e) => set('interview_type', e.target.value)}
           >
             {INTERVIEW_TYPES.map((t) => (
-              <option key={t} value={t}>{t.replace('_', ' ')}</option>
+              <option key={t} value={t}>
+                {t.replace('_', ' ')}
+              </option>
             ))}
           </select>
         </div>
@@ -121,7 +136,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
           >
             <option value="">None</option>
             {plans.map((p) => (
-              <option key={p.id} value={p.id}>{p.title}</option>
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
             ))}
           </select>
         </div>
@@ -149,15 +166,27 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
         </div>
         <div className="space-y-1 col-span-2">
           <Label>Organizer Email</Label>
-          <Input value={form.organizer_email} onChange={(e) => set('organizer_email', e.target.value)} placeholder="recruiter@example.com" />
+          <Input
+            value={form.organizer_email}
+            onChange={(e) => set('organizer_email', e.target.value)}
+            placeholder="recruiter@example.com"
+          />
         </div>
         <div className="space-y-1 col-span-2">
           <Label>Panelist Emails</Label>
-          <Input value={form.panelist_emails} onChange={(e) => set('panelist_emails', e.target.value)} placeholder="panelist1@example.com, panelist2@example.com" />
+          <Input
+            value={form.panelist_emails}
+            onChange={(e) => set('panelist_emails', e.target.value)}
+            placeholder="panelist1@example.com, panelist2@example.com"
+          />
         </div>
         <div className="space-y-1 col-span-2">
           <Label>Observer Emails</Label>
-          <Input value={form.observer_emails} onChange={(e) => set('observer_emails', e.target.value)} placeholder="observer@example.com" />
+          <Input
+            value={form.observer_emails}
+            onChange={(e) => set('observer_emails', e.target.value)}
+            placeholder="observer@example.com"
+          />
         </div>
       </div>
       <div className="space-y-1">
@@ -170,7 +199,9 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
         />
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           onClick={() => onSave(form)}
           disabled={saving || !form.application_id || !form.scheduled_at}
@@ -184,6 +215,7 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
 }
 
 function Sessions() {
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState([]);
   const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [applications, setApplications] = useState([]);
@@ -209,9 +241,15 @@ function Sessions() {
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, {
           params: pageParams({ page, search, status: statusFilter, sortBy, sortDir }),
         }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, { params: { page: 1, limit: 200 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, { params: { page: 1, limit: 200 } }),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, { params: { page: 1, limit: 200 } }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+          params: { page: 1, limit: 200 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, {
+          params: { page: 1, limit: 200 },
+        }),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, {
+          params: { page: 1, limit: 200 },
+        }),
         interviewApiClient.get(API_ENDPOINTS.INTERVIEW.PLANS, { params: { page: 1, limit: 200 } }),
       ]);
       const parsed = normalizePagedResponse(sessRes.data);
@@ -228,11 +266,14 @@ function Sessions() {
     }
   }, [page, search, sortBy, sortDir, statusFilter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const appMap = Object.fromEntries(applications.map((a) => [a.id, a]));
   const candidateMap = Object.fromEntries(candidates.map((c) => [c.id, c]));
   const reqMap = Object.fromEntries(requisitions.map((r) => [r.id, r]));
+  const liveSessions = sessions.filter((s) => s.status === 'in_progress');
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -274,7 +315,11 @@ function Sessions() {
     setActioning(session.id);
     try {
       const res = await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION_START(session.id));
-      const joinUrl = res.data?.teams_join_url || res.data?.join_url || session.teams_join_url || session.join_url;
+      const joinUrl =
+        res.data?.teams_join_url ||
+        res.data?.join_url ||
+        session.teams_join_url ||
+        session.join_url;
       if (!meetingOpened && !openTeamsMeeting(joinUrl)) {
         toast.info('Session started. No Teams join URL is stored yet.');
       } else {
@@ -289,15 +334,27 @@ function Sessions() {
   };
 
   const scheduleTeams = async (id) => {
-    const joinUrl = window.prompt('Paste an existing Teams join URL, or leave blank to let Microsoft Graph create and send the invite when configured.');
+    const joinUrl = window.prompt(
+      'Paste an existing Teams join URL, or leave blank to let Microsoft Graph create and send the invite when configured.'
+    );
     setActioning(id);
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id), { join_url: joinUrl || '' });
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_SCHEDULE_TEAMS(id),
+        { join_url: joinUrl || '' }
+      );
       const status = res.data?.teams_status || res.data?.status;
-      if (res.status === 202 || (status && !['graph_created', 'manual_setup_required'].includes(status))) {
-        toast.info(apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration'));
+      if (
+        res.status === 202 ||
+        (status && !['graph_created', 'manual_setup_required'].includes(status))
+      ) {
+        toast.info(
+          apiErrorMessage({ response: { data: res.data } }, 'Teams scheduling needs configuration')
+        );
       } else {
-        toast.success(status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams details updated');
+        toast.success(
+          status === 'graph_created' ? 'Teams calendar invite sent' : 'Teams details updated'
+        );
       }
       load();
     } catch (error) {
@@ -340,9 +397,13 @@ function Sessions() {
 
     setActioning(transcriptTarget);
     try {
-      await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(transcriptTarget), formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_TRANSCRIPT_UPLOAD(transcriptTarget),
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        }
+      );
       toast.success('Transcript uploaded');
       load();
     } catch (error) {
@@ -360,7 +421,9 @@ function Sessions() {
       toast.success('Scorecard generated');
       load();
     } catch (error) {
-      toast.error(apiErrorMessage(error, 'Failed to generate scorecard. Upload a transcript first.'));
+      toast.error(
+        apiErrorMessage(error, 'Failed to generate scorecard. Upload a transcript first.')
+      );
     } finally {
       setActioning(null);
     }
@@ -369,7 +432,10 @@ function Sessions() {
   const completeInterview = async (sessionId) => {
     setActioning(sessionId);
     try {
-      const res = await interviewApiClient.post(API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(sessionId), {});
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_COMPLETE_INTERVIEW(sessionId),
+        {}
+      );
       if (res.data?.status === 'scorecard_ready') {
         toast.success('Interview completed and scorecard ready');
       } else {
@@ -400,21 +466,37 @@ function Sessions() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search candidate, role, type..." value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
+          <Input
+            className="pl-9"
+            placeholder="Search candidate, role, type..."
+            value={search}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
+          />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
           value={statusFilter}
-          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value);
+          }}
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((s) => (
-            <option key={s} value={s}>{s.replace('_', ' ')}</option>
+            <option key={s} value={s}>
+              {s.replace('_', ' ')}
+            </option>
           ))}
         </select>
         <SortSelect
           value={sortBy}
-          onChange={(value) => { setPage(1); setSortBy(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortBy(value);
+          }}
           options={[
             { value: 'scheduled_at', label: 'Scheduled' },
             { value: 'created_at', label: 'Created' },
@@ -425,13 +507,45 @@ function Sessions() {
         />
         <SortSelect
           value={sortDir}
-          onChange={(value) => { setPage(1); setSortDir(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortDir(value);
+          }}
           options={[
             { value: 'desc', label: 'Desc' },
             { value: 'asc', label: 'Asc' },
           ]}
         />
       </div>
+
+      {!loading && liveSessions.length > 0 && (
+        <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 shadow-sm">
+          {liveSessions.map((s) => {
+            const app = appMap[s.application_id];
+            const cand = app ? candidateMap[app.candidate_id] : null;
+            const req = app ? reqMap[app.requisition_id] : null;
+            return (
+              <div key={s.id} className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+                  LIVE
+                </span>
+                <span className="text-sm font-medium">
+                  {cand?.name || 'Candidate'}
+                  <span className="text-muted-foreground"> · {req?.title || 'Requisition'}</span>
+                </span>
+                <Button
+                  size="sm"
+                  className="ml-auto"
+                  onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
+                >
+                  <MonitorPlay className="mr-1 h-3 w-3" /> Monitor live
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="rounded-lg border bg-card shadow-sm">
         <input
@@ -459,7 +573,9 @@ function Sessions() {
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: 8 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
@@ -485,20 +601,28 @@ function Sessions() {
                     <TableCell>{req?.title || '—'}</TableCell>
                     <TableCell className="text-sm">{s.interview_type?.replace('_', ' ')}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {s.scheduled_at ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm') : '—'}
+                      {s.scheduled_at
+                        ? format(new Date(s.scheduled_at), 'dd MMM yyyy, HH:mm')
+                        : '—'}
                     </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[s.status] || 'bg-gray-100 text-gray-600'}`}
+                      >
                         {s.status?.replace('_', ' ')}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${CONSENT_COLORS[s.consent_status] || 'bg-gray-100 text-gray-600'}`}
+                      >
                         {humanize(s.consent_status) || 'pending'}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TRANSCRIPT_COLORS[s.transcript_status] || 'bg-gray-100 text-gray-600'}`}>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TRANSCRIPT_COLORS[s.transcript_status] || 'bg-gray-100 text-gray-600'}`}
+                      >
                         {humanize(s.transcript_status) || 'pending'}
                       </span>
                     </TableCell>
@@ -514,7 +638,11 @@ function Sessions() {
                           disabled={isActioning}
                           onClick={() => startSession(s)}
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Play className="h-3 w-3 mr-1" />
+                          )}
                           Start
                         </Button>
                       )}
@@ -548,7 +676,11 @@ function Sessions() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={isActioning || s.consent_status !== 'granted' || s.transcript_status !== 'available'}
+                        disabled={
+                          isActioning ||
+                          s.consent_status !== 'granted' ||
+                          s.transcript_status !== 'available'
+                        }
                         onClick={() => generateScorecard(s.id)}
                       >
                         <ClipboardCheck className="h-3 w-3 mr-1" />
@@ -557,12 +689,26 @@ function Sessions() {
                       {s.status === 'in_progress' && (
                         <Button
                           size="sm"
+                          variant="ghost"
+                          onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
+                        >
+                          <MonitorPlay className="h-3 w-3 mr-1" />
+                          Monitor
+                        </Button>
+                      )}
+                      {s.status === 'in_progress' && (
+                        <Button
+                          size="sm"
                           variant="outline"
                           className="text-green-700 border-green-300"
                           disabled={isActioning}
                           onClick={() => completeInterview(s.id)}
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <CheckCircle className="h-3 w-3 mr-1" />
+                          )}
                           Finish
                         </Button>
                       )}
@@ -574,7 +720,11 @@ function Sessions() {
                           disabled={isActioning}
                           onClick={() => completeInterview(s.id)}
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <CheckCircle className="h-3 w-3 mr-1" />
+                          )}
                           Finish
                         </Button>
                       )}
@@ -584,9 +734,19 @@ function Sessions() {
                           variant="ghost"
                           className="text-destructive"
                           disabled={isActioning}
-                          onClick={() => action(s.id, API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id), 'Session cancelled')}
+                          onClick={() =>
+                            action(
+                              s.id,
+                              API_ENDPOINTS.INTERVIEW.SESSION_CANCEL(s.id),
+                              'Session cancelled'
+                            )
+                          }
                         >
-                          {isActioning ? <Loader2 className="h-3 w-3 animate-spin" /> : <XCircle className="h-3 w-3 mr-1" />}
+                          {isActioning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <XCircle className="h-3 w-3 mr-1" />
+                          )}
                           Cancel
                         </Button>
                       )}

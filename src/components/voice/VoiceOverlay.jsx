@@ -26,7 +26,7 @@ export function VoiceOverlay({
   const statusText = isSpeaking
     ? 'Responding…'
     : isListening
-      ? (transcript || interimTranscript || 'Listening…')
+      ? transcript || interimTranscript || 'Listening…'
       : 'Listening…';
 
   return (
@@ -49,9 +49,7 @@ export function VoiceOverlay({
       </div>
 
       {/* Status / transcript — single truncated line */}
-      <p className="flex-1 truncate text-sm font-medium text-foreground">
-        {statusText}
-      </p>
+      <p className="flex-1 truncate text-sm font-medium text-foreground">{statusText}</p>
     </div>
   );
 }

@@ -81,7 +81,10 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
-          <p data-testid="wizard-current-step-title-mobile" className="text-sm font-semibold text-primary">
+          <p
+            data-testid="wizard-current-step-title-mobile"
+            className="text-sm font-semibold text-primary"
+          >
             {currentStep.titleKey ? t(currentStep.titleKey) : currentStep.title}
           </p>
           <div className="flex items-center justify-between gap-2">

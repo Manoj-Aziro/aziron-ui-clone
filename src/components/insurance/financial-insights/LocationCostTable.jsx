@@ -54,9 +54,7 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="px-5 py-4 border-b border-border">
         <p className="text-sm font-semibold text-foreground">Premium by location</p>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Headcount, enrollment, and premium
-        </p>
+        <p className="text-xs text-muted-foreground mt-0.5">Headcount, enrollment, and premium</p>
         {showWarning && (
           <p className="text-[11px] text-warning mt-1">
             No employees match your filter. Showing company-wide baseline data.
@@ -117,9 +115,7 @@ export function LocationCostTable({ rows, showWarning, isLoading }) {
                         }}
                       />
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {enrollmentRate}%
-                    </span>
+                    <span className="text-xs text-muted-foreground">{enrollmentRate}%</span>
                   </div>
                 </td>
                 <td className="px-5 py-3">

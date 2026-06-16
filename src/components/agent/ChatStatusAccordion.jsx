@@ -3,16 +3,33 @@ import PropTypes from 'prop-types';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import {
+  Activity,
   Bell,
+  Boxes,
   Brain,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ChevronRight,
+  Circle,
   Code2,
+  Cpu,
+  FilePlus,
+  FileSearch,
+  Flag,
+  FolderTree,
+  Hourglass,
+  ListChecks,
+  PencilLine,
+  Play,
   PlayCircle,
+  RotateCcw,
+  ScrollText,
+  Search,
   ShieldAlert,
   Sparkles,
+  Terminal,
   Workflow,
   Wrench,
   XCircle,
@@ -26,6 +43,17 @@ import {
   STREAMDOWN_REHYPE_PLUGINS,
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import {
+  PulseEditCards,
+  PulseDetailList,
+  PulseFileList,
+  PulsePlanCard,
+  PulsePlanCollapsed,
+  PulseRawJson,
+  PulseThoughtList,
+} from '@/components/pulse/PulseToolCard';
+import { FlowExecutionPayloadSections } from '@/components/flow/FlowExecutionPayloadSections';
+import { resolveExecutionPayloadSections } from '@/utils/flow-execution-payload';
 import gearGif from '@/assets/gif/gear.gif';
 import botGif from '@/assets/gif/bot.gif';
 import clockTimeGif from '@/assets/gif/clock-time.gif';
@@ -179,8 +207,19 @@ const FLOW_STEP_CONFIGS = {
   },
 };
 
+const isFlowStepFailed = (step) => {
+  const status = String(step?.status || '').toLowerCase();
+  const eventType = String(step?.eventType || '').toLowerCase();
+  return (
+    status === 'failed' ||
+    status === 'error' ||
+    eventType === 'node_failed' ||
+    eventType === 'node_error'
+  );
+};
+
 const getFlowStepConfig = (step) => {
-  if (step?.status === 'completed') {
+  if (String(step?.status || '').toLowerCase() === 'completed') {
     return {
       ...FLOW_STEP_FALLBACK,
       icon: CheckCircle2,
@@ -192,7 +231,7 @@ const getFlowStepConfig = (step) => {
     };
   }
 
-  if (step?.status === 'failed') {
+  if (isFlowStepFailed(step)) {
     return {
       ...FLOW_STEP_FALLBACK,
       icon: XCircle,
@@ -276,6 +315,21 @@ const matchesAwaitingApproval = (step, awaitingApproval) => {
   return true;
 };
 
+const getFailedStepIds = (steps) =>
+  steps.reduce((ids, step, index) => {
+    if (isFlowStepFailed(step)) {
+      ids.push(step.id ?? index);
+    }
+    return ids;
+  }, []);
+
+const stepHasExecutionPayload = (step) =>
+  resolveExecutionPayloadSections({
+    nodeInput: step?.nodeInput,
+    nodeOutput: step?.nodeOutput,
+    isFailed: isFlowStepFailed(step),
+  }).hasExecutionPayload;
+
 const getFlowConnectorColor = (statusKey, isActiveStep) => {
   if (statusKey === 'failed' || statusKey === 'error') {
     return 'color-mix(in oklch, hsl(var(--destructive)) 75%, var(--foreground))';
@@ -289,8 +343,8 @@ const getFlowConnectorColor = (statusKey, isActiveStep) => {
   return null;
 };
 
-function FlowStepMarker({ step, isRunning, isOpen }) {
-  const config = getFlowStepConfig(step);
+function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
+  const config = (getConfig || getFlowStepConfig)(step);
   const Icon = config.icon;
   const shouldAnimate = isRunning && config.animation;
   const showNodeEffect = isRunning && config.effect;
@@ -299,7 +353,7 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
     <span
       data-testid="flow-step-marker"
       data-node-effect={showNodeEffect ? config.effect : undefined}
-      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass} ${config.iconClass}`}
+      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass}${config.iconClass ? ` ${config.iconClass}` : ''}`}
       style={shouldAnimate ? { animation: config.animation } : undefined}
     >
       {showNodeEffect === 'ping' && (
@@ -348,10 +402,13 @@ function FlowStepMarker({ step, isRunning, isOpen }) {
         />
       ) : (
         <Icon
-          className="relative z-10 h-3.5 w-3.5"
-          style={
-            isRunning && config.iconAnimation ? { animation: config.iconAnimation } : undefined
-          }
+          className={`relative z-10 h-3.5 w-3.5${config.iconClassName ? ` ${config.iconClassName}` : ''}`}
+          style={{
+            ...(config.iconStyle || {}),
+            ...(isRunning && config.iconAnimation
+              ? { animation: config.iconAnimation }
+              : undefined),
+          }}
         />
       )}
       {isOpen && !isRunning && (
@@ -365,6 +422,7 @@ FlowStepMarker.propTypes = {
   step: PropTypes.object.isRequired,
   isRunning: PropTypes.bool.isRequired,
   isOpen: PropTypes.bool.isRequired,
+  getConfig: PropTypes.func,
 };
 
 /* ── Pondering dot — spinning ✳ with expanding ring ───────────────────────── */
@@ -386,19 +444,149 @@ function PonderingDot({ colorClass = 'primary' }) {
 }
 
 /* ── REASONING block ──────────────────────────────────────────────────────── */
+const THINKING_LINE_THRESHOLD = 10;
+const THINKING_CHAR_THRESHOLD = THINKING_LINE_THRESHOLD * 80;
+
+function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
+  const measureRef = useRef(null);
+  const [wouldOverflow, setWouldOverflow] = useState(false);
+
+  const lineCount = row.content ? row.content.split('\n').length : 0;
+  const charCount = row.content ? row.content.length : 0;
+  const mightTruncate = lineCount > THINKING_LINE_THRESHOLD || charCount > THINKING_CHAR_THRESHOLD;
+
+  // Observe the hidden always-clamped div — correctly reflects overflow at any panel width,
+  // regardless of whether the row is currently expanded.
+  useEffect(() => {
+    const el = measureRef.current;
+    if (!el) return;
+    const check = () => setWouldOverflow(el.scrollHeight > el.clientHeight);
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [row.content]);
+
+  const showButton = wouldOverflow;
+
+  return (
+    <div
+      data-testid="chat-status-reasoning-row"
+      className="flex gap-3"
+      style={{ animation: 'tlSlideIn 0.28s ease both' }}
+    >
+      {/* Left: dot + connector */}
+      <div className="relative flex flex-col items-center flex-shrink-0" style={{ width: 20 }}>
+        <div
+          className="flex items-center justify-center mt-3"
+          style={{ height: 20, zIndex: 1, position: 'relative' }}
+        >
+          {row.kind === 'pondering' ? (
+            <PonderingDot />
+          ) : (
+            <div className="size-2 rounded-full bg-border flex-shrink-0" />
+          )}
+        </div>
+        {!isLast && (
+          <div
+            className="absolute bg-border"
+            style={{
+              width: 1,
+              top: 32,
+              bottom: -8,
+              left: '50%',
+              transform: 'translateX(-50%)',
+            }}
+          />
+        )}
+      </div>
+
+      {/* Right: content */}
+      <div className={`relative flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
+        {row.kind === 'pondering' ? (
+          <span className="text-xs text-primary italic font-medium">
+            working<span className="tl-dots">...</span>
+          </span>
+        ) : (
+          <>
+            {/* Hidden always-clamped div used purely for overflow measurement */}
+            {mightTruncate && (
+              <p
+                ref={measureRef}
+                aria-hidden="true"
+                className="text-xs leading-5"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  visibility: 'hidden',
+                  pointerEvents: 'none',
+                  userSelect: 'none',
+                  display: '-webkit-box',
+                  WebkitLineClamp: THINKING_LINE_THRESHOLD,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+              >
+                {row.content}
+              </p>
+            )}
+            {/* Visible content — clamped only when collapsed */}
+            <div
+              style={
+                mightTruncate && !isRowExpanded
+                  ? {
+                      display: '-webkit-box',
+                      WebkitLineClamp: THINKING_LINE_THRESHOLD,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }
+                  : {}
+              }
+            >
+              <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
+            </div>
+            {showButton && (
+              <button
+                onClick={onToggle}
+                className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors mt-1"
+              >
+                {isRowExpanded ? (
+                  <>
+                    Show less <ChevronDown size={12} className="rotate-180" />
+                  </>
+                ) : (
+                  <>
+                    Show more <ChevronDown size={12} />
+                  </>
+                )}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
   const [userExpanded, setUserExpanded] = useState(null);
-  // Default to expanded while streaming, but respect user interaction
   const expanded =
     userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
 
-  // Build rows: thinking steps + pondering sentinel when streaming
+  const [expandedRows, setExpandedRows] = useState(new Set());
+  const toggleRow = (id) =>
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+
   const rows = isStreaming
     ? [...steps.map((s) => ({ ...s, kind: 'comment' })), { id: '__pondering__', kind: 'pondering' }]
     : steps.map((s) => ({ ...s, kind: 'comment' }));
 
-  // Stagger entrance only when actively streaming; otherwise show all rows immediately
   const [visibleCount, setVisibleCount] = useState(() => rows.length);
   useEffect(() => {
     if (visibleCount >= rows.length) return;
@@ -439,52 +627,14 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
           {rows.slice(0, visibleCount).map((row, i) => {
             const isLast = i === Math.min(visibleCount, rows.length) - 1;
             return (
-              <div
+              <ReasoningRow
                 key={row.id}
-                data-testid={`chat-status-reasoning-row-${i}`}
-                className="flex gap-3"
-                style={{ animation: 'tlSlideIn 0.28s ease both' }}
-              >
-                {/* Left: dot + connector */}
-                <div
-                  className="relative flex flex-col items-center flex-shrink-0"
-                  style={{ width: 20 }}
-                >
-                  <div
-                    className="flex items-center justify-center mt-3"
-                    style={{ height: 20, zIndex: 1, position: 'relative' }}
-                  >
-                    {row.kind === 'pondering' ? (
-                      <PonderingDot />
-                    ) : (
-                      <div className="size-2 rounded-full bg-border flex-shrink-0" />
-                    )}
-                  </div>
-                  {!isLast && (
-                    <div
-                      className="absolute bg-border"
-                      style={{
-                        width: 1,
-                        top: 32,
-                        bottom: -8,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                      }}
-                    />
-                  )}
-                </div>
-
-                {/* Right: content */}
-                <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-4'}`}>
-                  {row.kind === 'pondering' ? (
-                    <span className="text-xs text-primary italic font-medium">
-                      working<span className="tl-dots">...</span>
-                    </span>
-                  ) : (
-                    <SmoothText content={row.content} isStreaming={isStreaming && isLast} />
-                  )}
-                </div>
-              </div>
+                row={row}
+                isLast={isLast}
+                isStreaming={isStreaming}
+                isRowExpanded={expandedRows.has(row.id)}
+                onToggle={() => toggleRow(row.id)}
+              />
             );
           })}
         </div>
@@ -541,7 +691,10 @@ function StepContent({
             prose-li:my-1 prose-li:text-sm prose-li:leading-6 prose-li:text-foreground/85 dark:prose-li:text-foreground/80
             prose-ul:my-2 prose-ol:my-2
             prose-strong:font-semibold prose-strong:text-foreground
-            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5"
+            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5
+            [&_code[data-streamdown='inline-code']]:bg-muted/60 [&_code[data-streamdown='inline-code']]:px-1
+            [&_code[data-streamdown='inline-code']]:py-0 [&_code[data-streamdown='inline-code']]:text-xs
+            [&_code[data-streamdown='inline-code']]:font-medium"
         >
           {revealedContent}
         </Streamdown>
@@ -831,10 +984,19 @@ function FlowProgressBlock({
     return ids;
   }, []);
   const activeApprovalControlId = activeApprovalIds[activeApprovalIds.length - 1] ?? null;
+  const hasFailedStep = steps.some(isFlowStepFailed);
+  const baseFlowStatus = String(flowStatus || '')
+    .trim()
+    .toLowerCase();
+  const effectiveFlowStatus =
+    baseFlowStatus === 'failed' || hasFailedStep
+      ? 'failed'
+      : baseFlowStatus || (isStreaming ? 'running' : '');
+  const isFlowFailed = effectiveFlowStatus === 'failed';
   const expanded =
     userExpanded !== null
       ? userExpanded
-      : isStreaming || hasNotificationSteps || activeApprovalIds.length > 0
+      : isStreaming || hasNotificationSteps || activeApprovalIds.length > 0 || isFlowFailed
         ? true
         : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
@@ -856,12 +1018,9 @@ function FlowProgressBlock({
     progress && Number.isFinite(Number(progress.percentage))
       ? `${Math.round(Number(progress.percentage))}%`
       : `${completedCount}/${steps.length}`;
-  const normalizedFlowStatus = String(flowStatus || '').trim() || (isStreaming ? 'running' : '');
-  const statusLabel = normalizedFlowStatus ? normalizedFlowStatus.replace(/_/g, ' ') : 'active';
-  const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(
-    normalizedFlowStatus.toLowerCase()
-  );
-  const showHeaderStatus = statusLabel && statusLabel.toLowerCase() !== 'running';
+  const statusLabel = effectiveFlowStatus ? effectiveFlowStatus.replace(/_/g, ' ') : 'active';
+  const isFlowComplete = ['completed', 'failed', 'cancelled'].includes(effectiveFlowStatus);
+  const showHeaderStatus = Boolean(effectiveFlowStatus) && effectiveFlowStatus !== 'running';
 
   const openIds = (() => {
     if (openState.hasUserInteracted) return openState.userOpenIds;
@@ -871,6 +1030,10 @@ function FlowProgressBlock({
     }, []);
     if (notificationIds.length > 0) return new Set(notificationIds);
     if (activeApprovalIds.length > 0) return new Set(activeApprovalIds);
+
+    const failedStepIds = getFailedStepIds(steps);
+    if (failedStepIds.length > 0) return new Set(failedStepIds);
+
     if (isFlowComplete) return new Set();
     if (isStreaming && steps.length > 0) {
       const lastStep = steps[steps.length - 1];
@@ -916,7 +1079,11 @@ function FlowProgressBlock({
           {progressLabel}
         </span>
         {showHeaderStatus && (
-          <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+          <span
+            className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize ${
+              isFlowFailed ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'
+            }`}
+          >
             {statusLabel}
           </span>
         )}
@@ -939,8 +1106,9 @@ function FlowProgressBlock({
             );
             const statusText = normalizeLabel(step.status);
             const statusKey = statusText.toLowerCase();
+            const isFailedStep = isFlowStepFailed(step);
             const showStatusChip =
-              statusText && !['info', 'completed', 'running'].includes(statusKey);
+              isFailedStep || (statusText && !['info', 'completed', 'running'].includes(statusKey));
             const isActiveStep =
               isRunning ||
               (!isFlowComplete &&
@@ -953,8 +1121,11 @@ function FlowProgressBlock({
                   'active',
                 ].includes(statusKey));
             const latestConnectorColor = getFlowConnectorColor(statusKey, isActiveStep);
-            const lineCount = stepContent ? stepContent.split('\n').length : 0;
+            const showStepContent = Boolean(stepContent) && !isFailedStep;
+            const lineCount = showStepContent ? stepContent.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
+            const hasExecutionPayload = stepHasExecutionPayload(step);
+            const hasExpandableContent = showStepContent || hasExecutionPayload;
             const showApprovalControls =
               (step.id || i) === activeApprovalControlId &&
               isFlowApprovalRequestStep(step) &&
@@ -982,24 +1153,25 @@ function FlowProgressBlock({
                   {showStatusChip && (
                     <span
                       className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
-                        step.status === 'failed'
+                        isFailedStep
                           ? 'bg-destructive/10 text-destructive'
-                          : step.status === 'pending'
+                          : statusKey === 'pending'
                             ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
                             : 'bg-primary/10 text-primary'
                       }`}
                     >
-                      {statusText}
+                      {isFailedStep ? statusText || 'failed' : statusText}
                     </span>
                   )}
                 </div>
                 <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
-                  {stepContent && isCollapsible && (
+                  {hasExpandableContent && showStepContent && isCollapsible && (
                     <span className="text-[10px] font-medium">
                       {isOpen ? 'Show less' : `Show ${lineCount} lines`}
                     </span>
                   )}
-                  {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  {hasExpandableContent &&
+                    (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
                 </span>
               </button>
             );
@@ -1055,7 +1227,7 @@ function FlowProgressBlock({
                     </p>
                   )}
 
-                  {isOpen && stepContent && (
+                  {isOpen && showStepContent && (
                     <div
                       data-testid={`chat-status-flow-step-content-${i}`}
                       className={isNotificationStep ? 'mt-2' : undefined}
@@ -1068,6 +1240,16 @@ function FlowProgressBlock({
                         isStreaming={isActiveStep}
                       />
                     </div>
+                  )}
+
+                  {isOpen && hasExecutionPayload && (
+                    <FlowExecutionPayloadSections
+                      nodeInput={step.nodeInput}
+                      nodeOutput={step.nodeOutput}
+                      isFailed={isFailedStep}
+                      isStreaming={isActiveStep}
+                      className="mt-2 space-y-2"
+                    />
                   )}
 
                   {showApprovalControls && (
@@ -1089,6 +1271,532 @@ function FlowProgressBlock({
   );
 }
 
+/* ── Pulse timeline (mirrors FlowProgressBlock layout & behaviour) ─────────── */
+const PULSE_STEP_FALLBACK = {
+  icon: Activity,
+  label: 'step',
+  iconClass: 'text-primary',
+  bgClass: 'bg-primary/10',
+  ringClass: 'ring-primary/15',
+  animation: null,
+};
+
+// Legacy summarizer icon keys → lucide (same map as the pre-accordion PulseTimeline spine).
+const PULSE_ICONS = {
+  fileSearch: FileSearch,
+  edit: PencilLine,
+  filePlus: FilePlus,
+  terminal: Terminal,
+  search: Search,
+  folderTree: FolderTree,
+  listChecks: ListChecks,
+  boxes: Boxes,
+  wrench: Wrench,
+  flag: Flag,
+  hourglass: Hourglass,
+  cpu: Cpu,
+  play: Play,
+  check: Check,
+  scroll: ScrollText,
+  sparkles: Sparkles,
+  warn: RotateCcw,
+  dot: Circle,
+};
+
+const PULSE_TONE_STYLES = {
+  pri: {
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+    iconClassName: 'text-primary',
+  },
+  ok: {
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+    iconClassName: 'text-emerald-600 dark:text-emerald-400',
+  },
+  warn: {
+    bgClass: 'bg-amber-500/10',
+    ringClass: 'ring-amber-500/15',
+    iconClassName: 'text-amber-600 dark:text-amber-400',
+  },
+  muted: {
+    bgClass: 'bg-muted',
+    ringClass: 'ring-border',
+    iconClassName: 'text-muted-foreground',
+  },
+};
+
+const PULSE_STEP_CONFIGS = {
+  read: {
+    icon: FileSearch,
+    label: 'read',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  search: {
+    icon: Search,
+    label: 'search',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  edit: {
+    icon: PencilLine,
+    label: 'edit',
+    iconClass: 'text-primary',
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+  },
+  command: {
+    icon: Terminal,
+    label: 'command',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  list: {
+    icon: FolderTree,
+    label: 'list',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  plan: {
+    icon: ListChecks,
+    label: 'plan',
+    iconClass: 'text-primary',
+    bgClass: 'bg-primary/10',
+    ringClass: 'ring-primary/15',
+  },
+  thought: {
+    icon: Brain,
+    label: 'reasoning',
+    iconClass: '',
+    iconClassName: '',
+    bgClass: '',
+    ringClass: '',
+    // animation: 'tlSoftGlow 1.7s ease-in-out infinite',
+    // iconAnimation: 'tlAgentFloat 1.4s ease-in-out infinite',
+    effect: 'breathe',
+  },
+  directive: {
+    icon: ScrollText,
+    label: 'directive',
+    iconClass: '',
+    iconClassName: 'text-muted-foreground',
+    bgClass: 'bg-muted',
+    ringClass: 'ring-border',
+  },
+  milestone: {
+    icon: Flag,
+    label: 'milestone',
+    iconClass: '',
+    iconClassName: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  warn: {
+    icon: RotateCcw,
+    label: 'warn',
+    iconClass: '',
+    iconClassName: 'text-amber-600 dark:text-amber-400',
+    bgClass: 'bg-amber-500/10',
+    ringClass: 'ring-amber-500/15',
+  },
+  mcp: {
+    icon: Boxes,
+    label: 'tool',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  tool: {
+    icon: Wrench,
+    label: 'tool',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+  completion: {
+    icon: CheckCircle2,
+    label: 'completion',
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+    bgClass: 'bg-emerald-500/10',
+    ringClass: 'ring-emerald-500/15',
+  },
+};
+
+const getPulseStepConfig = (step) => {
+  const kindKey = String(step?.pulseKind || step?.nodeType || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  const iconKey = String(step?.pulseIcon || '').trim();
+  const toneKey = String(step?.pulseTone || '')
+    .trim()
+    .toLowerCase();
+
+  const kindConfig = PULSE_STEP_CONFIGS[kindKey] || PULSE_STEP_FALLBACK;
+  const iconFromPipeline = iconKey ? PULSE_ICONS[iconKey] : null;
+  const toneStyle = PULSE_TONE_STYLES[toneKey] || {};
+  const label = normalizeLabel(step?.nodeType || kindConfig.label);
+
+  let baseConfig = {
+    ...kindConfig,
+    ...toneStyle,
+    icon: iconFromPipeline || kindConfig.icon,
+    iconClass: '',
+    iconClassName:
+      toneStyle.iconClassName || kindConfig.iconClassName || kindConfig.iconClass || '',
+    label,
+  };
+
+  // Reasoning: primary-tinted marker + icon (Brain, not sparkles). The icon must use a
+  // foreground-safe token: text-secondary is a BACKGROUND shade (near-invisible on dark).
+  if (kindKey === 'thought') {
+    baseConfig = {
+      ...baseConfig,
+      icon: Brain,
+      bgClass: '',
+      ringClass: 'ring-primary',
+      iconClassName: 'text-primary',
+    };
+  }
+
+  if (step?.status === 'failed') {
+    return {
+      ...PULSE_STEP_FALLBACK,
+      icon: XCircle,
+      label: normalizeLabel(step?.nodeType) || 'failed',
+      iconClass: '',
+      iconClassName: 'text-destructive',
+      bgClass: 'bg-destructive/10',
+      ringClass: 'ring-destructive/15',
+      animation: null,
+    };
+  }
+
+  if (step?.status === 'cancelled') {
+    return {
+      ...PULSE_STEP_FALLBACK,
+      icon: XCircle,
+      label: normalizeLabel(step?.nodeType) || 'cancelled',
+      iconClass: '',
+      iconClassName: 'text-amber-600 dark:text-amber-400',
+      bgClass: 'bg-amber-500/10',
+      ringClass: 'ring-amber-500/15',
+      animation: null,
+    };
+  }
+
+  if (step?.status === 'running') {
+    return {
+      ...baseConfig,
+      markerImage: kindConfig.markerImage,
+      animation: baseConfig.animation || 'tlSoftGlow 1.7s ease-in-out infinite',
+      effect: baseConfig.effect || (kindKey === 'thought' ? 'breathe' : undefined),
+    };
+  }
+
+  return {
+    ...baseConfig,
+    animation: null,
+    effect: undefined,
+    markerImage: undefined,
+  };
+};
+
+function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' }) {
+  const { resolvedTheme } = useTheme();
+  const shikiTheme = resolvedTheme?.includes('dark')
+    ? ['github-dark', 'github-dark']
+    : ['github-light', 'github-light'];
+  const isMobile = useIsMobile();
+  const [userExpanded, setUserExpanded] = useState(null);
+  const expanded =
+    userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
+  const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
+  const [openState, setOpenState] = useState(() => ({
+    userOpenIds: new Set(),
+    hasUserInteracted: false,
+  }));
+  const [visibleCount, setVisibleCount] = useState(() => steps.length);
+
+  useEffect(() => {
+    if (visibleCount >= steps.length) return undefined;
+    const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 260);
+    return () => clearTimeout(t);
+  }, [visibleCount, steps.length]);
+
+  const terminalCount = steps.filter((step) =>
+    ['completed', 'failed', 'cancelled'].includes(String(step.status || '').toLowerCase())
+  ).length;
+  const progressLabel = `${terminalCount}/${steps.length}`;
+  const normalizedPulseStatus = String(pulseStatus || '').trim() || (isStreaming ? 'running' : '');
+  const statusLabel = normalizedPulseStatus ? normalizedPulseStatus.replace(/_/g, ' ') : 'active';
+  const isPulseComplete = ['completed', 'failed', 'cancelled'].includes(
+    normalizedPulseStatus.toLowerCase()
+  );
+  const showHeaderStatus = Boolean(statusLabel) && !isStreaming;
+
+  const openIds = (() => {
+    if (openState.hasUserInteracted) return openState.userOpenIds;
+    if (isPulseComplete) return new Set();
+    if (isStreaming && steps.length > 0) {
+      const lastStep = steps[steps.length - 1];
+      return new Set([lastStep.id || steps.length - 1]);
+    }
+    return new Set();
+  })();
+
+  const toggle = (id) => {
+    setOpenState((prev) => {
+      const next = new Set(prev.userOpenIds);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { userOpenIds: next, hasUserInteracted: true };
+    });
+  };
+
+  return (
+    <div className="w-full">
+      <style>{TL_KEYFRAMES}</style>
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="flex items-center gap-2 py-2 px-2 mb-1 rounded-md w-full text-left
+          cursor-pointer tl-hover transition-colors -ml-2.5"
+      >
+        <Activity
+          size={16}
+          className="text-primary flex-shrink-0"
+          style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
+        />
+        <span className="text-xs font-medium text-foreground">
+          Agent Activity{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
+        </span>
+        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-primary/10 text-[10px] font-mono tabular-nums text-primary">
+          {progressLabel}
+        </span>
+        {showHeaderStatus && (
+          <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
+            {statusLabel}
+          </span>
+        )}
+      </button>
+
+      {expanded && (
+        <div className="relative flex flex-col -ml-1">
+          {steps.slice(0, visibleCount).map((step, i) => {
+            const stepKey = step.id || i;
+            const isOpen = openIds.has(stepKey);
+            const isLast = i === Math.min(visibleCount, steps.length) - 1;
+            const isRunning = isStreaming && isLast;
+            const title = step.title || `Step ${i + 1}`;
+            const stepContent = typeof step.content === 'string' ? step.content : '';
+            const pulseTime = typeof step.pulseTime === 'string' ? step.pulseTime : '';
+            const pulseTodos = Array.isArray(step.pulseTodos) ? step.pulseTodos : [];
+            const hasTodoContent = pulseTodos.length > 0;
+            const isLatestVisibleConnector = i === Math.min(visibleCount, steps.length) - 2;
+            const connectorAnimated = isLatestVisibleConnector && isStreaming;
+            const statusText = normalizeLabel(step.status);
+            const statusKey = statusText.toLowerCase();
+            const showStatusChip =
+              statusText && !['info', 'completed', 'running'].includes(statusKey);
+            const isActiveStep =
+              isRunning ||
+              (!isPulseComplete &&
+                ['running', 'pending', 'in progress', 'started', 'active'].includes(statusKey));
+            const latestConnectorColor = getFlowConnectorColor(statusKey, isActiveStep);
+            const connectorColor = connectorAnimated
+              ? getFlowConnectorColor('running', true)
+              : latestConnectorColor;
+            const lineCount = stepContent ? stepContent.split('\n').length : 0;
+            const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
+            const hasExpandableContent = Boolean(stepContent) || hasTodoContent;
+            const showConnector = !isLast;
+
+            const triggerRow = (
+              <button
+                type="button"
+                data-testid={`chat-status-pulse-step-trigger-${i}`}
+                onClick={() => toggle(stepKey)}
+                className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
+                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
+                  cursor-pointer tl-hover overflow-hidden"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="text-xs font-medium text-foreground truncate min-w-0">
+                    {title}
+                  </span>
+                  {showStatusChip && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-mono capitalize ${
+                        step.status === 'failed'
+                          ? 'bg-destructive/10 text-destructive'
+                          : step.status === 'pending'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'bg-primary/10 text-primary'
+                      }`}
+                    >
+                      {statusText}
+                    </span>
+                  )}
+                </div>
+                <span className="flex items-center gap-1.5 flex-shrink-0 text-muted-foreground whitespace-nowrap">
+                  {pulseTime ? (
+                    <span
+                      className="font-mono text-[10px] tabular-nums text-muted-foreground"
+                      title={pulseTime}
+                    >
+                      {pulseTime}
+                    </span>
+                  ) : null}
+                  {hasExpandableContent && (
+                    <>
+                      {stepContent && isCollapsible && (
+                        <span className="text-[10px] font-medium">
+                          {isOpen ? 'Show less' : `Show ${lineCount} lines`}
+                        </span>
+                      )}
+                      {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </>
+                  )}
+                </span>
+              </button>
+            );
+
+            return (
+              <div
+                key={stepKey}
+                className="flex gap-3 min-w-0"
+                style={{ animation: 'tlSlideIn 0.28s ease both' }}
+              >
+                <div
+                  className="relative flex flex-col items-center flex-shrink-0"
+                  style={{ width: 20, minWidth: 20 }}
+                >
+                  <div
+                    className="flex items-center justify-center mt-3"
+                    style={{ height: 20, minHeight: 20, position: 'relative', zIndex: 2 }}
+                  >
+                    <FlowStepMarker
+                      step={step}
+                      isRunning={isActiveStep}
+                      isOpen={isOpen}
+                      getConfig={getPulseStepConfig}
+                    />
+                  </div>
+                  {showConnector && (
+                    <div
+                      className={`absolute ${isLatestVisibleConnector ? 'tl-dot-connector' : 'bg-border'}`}
+                      style={{
+                        width: 1.5,
+                        top: 32,
+                        bottom: -8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 0,
+                        ...(connectorAnimated
+                          ? { animation: 'tlConnectorFlowDown .95s linear infinite' }
+                          : {}),
+                        ...(isLatestVisibleConnector && connectorColor
+                          ? { '--tl-connector-color': connectorColor }
+                          : {}),
+                      }}
+                    />
+                  )}
+                </div>
+                <div className={`flex-1 min-w-0 pt-2.5 ${showConnector ? 'pb-5' : 'pb-4'}`}>
+                  {isMobile || title.length > 50 ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
+                      <TooltipContent side="top">{title}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    triggerRow
+                  )}
+
+                  {!isOpen &&
+                    isStreaming &&
+                    step.pulseKind === 'thought' &&
+                    (step.pulseThoughts?.length || stepContent) && (
+                      <p className="mt-1 line-clamp-3 max-w-full whitespace-pre-wrap text-xs leading-5 text-foreground/75 [overflow-wrap:anywhere] dark:text-foreground/70">
+                        {String(
+                          step.pulseThoughts?.length
+                            ? step.pulseThoughts[step.pulseThoughts.length - 1].text
+                            : stepContent
+                        )
+                          // Preview is plain text, not markdown — show link labels and code
+                          // spans bare instead of their raw [label](url) / `…` syntax.
+                          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                          .replace(/`([^`]+)`/g, '$1')}
+                      </p>
+                    )}
+
+                  {/* Plan: expanded → E1 progress checklist card; collapsed → E2 face (mini bar +
+                      count + current item), which carries enough signal that the old
+                      always-render-inline hack is gone. */}
+                  {isOpen && hasTodoContent && (
+                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-1">
+                      <PulsePlanCard todos={pulseTodos} />
+                    </div>
+                  )}
+                  {!isOpen && step.pulseKind === 'plan' && hasTodoContent && (
+                    <PulsePlanCollapsed todos={pulseTodos} />
+                  )}
+
+                  {/* Structured tool-call bodies (Pulse timeline): file-list card for read/list
+                      groups, diff cards for edits, JSON-viewer disclosure for raw payloads. */}
+                  {isOpen && step.pulseFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseFiles}
+                      tag={step.pulseKind === 'list' ? 'listed' : 'read'}
+                    />
+                  ) : null}
+                  {isOpen && step.pulseEdits?.length ? (
+                    <PulseEditCards edits={step.pulseEdits} />
+                  ) : null}
+                  {isOpen && step.pulseRaw ? <PulseRawJson raw={step.pulseRaw} /> : null}
+                  {isOpen && step.pulseThoughts?.length ? (
+                    <PulseThoughtList thoughts={step.pulseThoughts} />
+                  ) : null}
+
+                  {isOpen && stepContent && (
+                    <div data-testid={`chat-status-pulse-step-content-${i}`}>
+                      <StepContent
+                        content={stepContent}
+                        shikiTheme={shikiTheme}
+                        isCollapsible={isCollapsible}
+                        onCollapse={() => toggle(stepKey)}
+                        isStreaming={isActiveStep}
+                      />
+                    </div>
+                  )}
+                  {/* Lifecycle-event structured payloads (backend eventMeta): "label: value"
+                      detail lines as a key/value table and the file payload as file rows,
+                      rendered BELOW the human summary message. */}
+                  {isOpen && step.pulseMetaDetails?.length ? (
+                    <PulseDetailList details={step.pulseMetaDetails} />
+                  ) : null}
+                  {isOpen && step.pulseMetaFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseMetaFiles}
+                      tag={step.pulseMetaFilesTag || 'file'}
+                      total={step.pulseMetaFilesTotal}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── Public export ────────────────────────────────────────────────────────── */
 export function ChatStatusAccordion({
   steps,
@@ -1097,6 +1805,7 @@ export function ChatStatusAccordion({
   isStreaming = false,
   progress = null,
   flowStatus = '',
+  pulseStatus = '',
   approvalControls = null,
   onFlowStepOpen = null,
 }) {
@@ -1118,6 +1827,16 @@ export function ChatStatusAccordion({
       />
     );
 
+  if (eventType === VITAL_EVENTS_GROUPS.PULSE_TIMELINE)
+    return (
+      <PulseTimelineBlock
+        steps={steps}
+        isStreaming={isStreaming}
+        defaultOpen={defaultOpen}
+        pulseStatus={pulseStatus}
+      />
+    );
+
   return <ToolCallBlock steps={steps} isStreaming={isStreaming} defaultOpen={defaultOpen} />;
 }
 
@@ -1135,11 +1854,12 @@ ChatStatusAccordion.propTypes = {
       status: PropTypes.string,
     })
   ).isRequired,
-  eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL', 'FLOW_PROGRESS']),
+  eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL', 'FLOW_PROGRESS', 'PULSE_TIMELINE']),
   defaultOpen: PropTypes.bool,
   isStreaming: PropTypes.bool,
   progress: PropTypes.object,
   flowStatus: PropTypes.string,
+  pulseStatus: PropTypes.string,
   approvalControls: PropTypes.shape({
     awaitingApproval: PropTypes.object,
     disabled: PropTypes.bool,
@@ -1174,4 +1894,11 @@ FlowProgressBlock.propTypes = {
     onReject: PropTypes.func,
   }),
   onFlowStepOpen: PropTypes.func,
+};
+
+PulseTimelineBlock.propTypes = {
+  steps: PropTypes.array.isRequired,
+  isStreaming: PropTypes.bool.isRequired,
+  defaultOpen: PropTypes.bool,
+  pulseStatus: PropTypes.string,
 };

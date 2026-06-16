@@ -18,7 +18,9 @@ vi.mock('react-i18next', () => ({
 vi.mock('../comp/files-list-header', () => ({ default: () => <div>Files Header</div> }));
 vi.mock('../files-list-table', () => ({ default: () => <div>Files Table</div> }));
 vi.mock('../kh-footer', () => ({ default: () => <div>Footer</div> }));
-vi.mock('../comp/tabs-list', () => ({ tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }] }));
+vi.mock('../comp/tabs-list', () => ({
+  tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }],
+}));
 
 vi.mock('../../ui/dialog', () => ({
   DialogTitle: ({ children }) => <h2>{children}</h2>,

@@ -10,7 +10,10 @@ export function ExecutionLogPanel({ run }) {
   const log = String(run?.stdout || '');
   const inline = log.length > MAX_INLINE ? log.slice(-MAX_INLINE) : log;
   const truncated = log.length > MAX_INLINE;
-  const shortId = String(run?.id || '').replace(/-/g, '').slice(-8) || 'run';
+  const shortId =
+    String(run?.id || '')
+      .replace(/-/g, '')
+      .slice(-8) || 'run';
 
   const handleCopy = async () => {
     if (!log) return;
@@ -76,7 +79,8 @@ export function ExecutionLogPanel({ run }) {
         <pre className="m-0 p-3 bg-[#0a0a0a] text-emerald-400 text-xs font-mono whitespace-pre-wrap leading-relaxed overflow-x-auto max-h-96">
           {truncated && (
             <span className="text-yellow-400/80">
-              … {(log.length - MAX_INLINE).toLocaleString()} earlier chars hidden — use Download to get the full log …{'\n'}
+              … {(log.length - MAX_INLINE).toLocaleString()} earlier chars hidden — use Download to
+              get the full log …{'\n'}
             </span>
           )}
           {inline}

@@ -138,6 +138,72 @@ describe('flowChatThunk', () => {
     });
   });
 
+  it('passes web search and vector overrides into flow execution variables', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ done: true });
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      body: {
+        getReader: () => ({ read }),
+      },
+    });
+
+    const action = await sendFlowMessage({
+      agentId: 'f4b',
+      message: 'run with knowledge',
+      agent: { isFlow: true },
+      webSearchEnabled: true,
+      databaseIds: ['db-1', 'db-2'],
+      vectordbCollections: ['col-1'],
+    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4b: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.variables).toMatchObject({
+      user_prompt: 'run with knowledge',
+      web_search_enabled: true,
+      database_ids: ['db-1', 'db-2'],
+      vectordb_collections: ['col-1'],
+    });
+  });
+
+  it('hydrates flow vectordb_collections from selected database ids when UI sends none', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ done: true });
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            collections: [{ id: 'col-a' }, { id: 'col-b' }],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        body: {
+          getReader: () => ({ read }),
+        },
+      });
+
+    const action = await sendFlowMessage({
+      agentId: 'f4c',
+      message: 'run with db only',
+      agent: { isFlow: true },
+      databaseIds: ['db-1'],
+      vectordbCollections: [],
+    })(vi.fn(), () => ({ auth: { token: 'tok' }, flowChat: { chats: { f4c: {} } } }), undefined);
+
+    expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
+    expect(global.fetch.mock.calls[0][0]).toContain('/api/v1/vectordb/db-1/collections');
+
+    const body = JSON.parse(global.fetch.mock.calls[1][1].body);
+    expect(body.variables).toMatchObject({
+      user_prompt: 'run with db only',
+      database_ids: ['db-1'],
+      vectordb_collections: ['col-a', 'col-b'],
+    });
+  });
+
   it('renders top-level agent_response_complete content from flow streams', async () => {
     const encoded = new TextEncoder().encode(
       [
@@ -197,7 +263,8 @@ describe('flowChatThunk', () => {
     })(dispatch, () => ({ auth: { token: 'tok' }, flowChat: { chats: { f6: {} } } }), undefined);
 
     expect(action.type).toBe('flowChat/sendFlowMessage/fulfilled');
-    expect(action.payload.response.content).toBe('✅ Flow execution completed');
+    expect(action.payload.response.content).toBe('Flow execution completed');
+    expect(action.payload.response.metadata).toMatchObject({ flowStatus: 'completed' });
     const progressActions = dispatch.mock.calls
       .map(([dispatched]) => dispatched)
       .filter((dispatched) => dispatched.type === 'flowChat/upsertFlowProgressEvent');

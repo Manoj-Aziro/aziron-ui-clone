@@ -33,6 +33,9 @@ vi.mock('lucide-react', () => ({
   Loader2: () => <span data-testid="loader" />,
   Square: () => <span data-testid="stop-icon" />,
   X: () => <span data-testid="x-icon" />,
+  Check: () => <span data-testid="icon-check" />,
+  Copy: () => <span data-testid="icon-copy" />,
+  OctagonX: () => <span data-testid="icon-octagon-x" />,
 }));
 
 vi.mock('@/components/ui/table', () => ({

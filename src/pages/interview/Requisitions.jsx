@@ -8,6 +8,7 @@ import DOMPurify from 'dompurify';
 import interviewApiClient from '@/lib/interviewApiClient';
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,13 +39,55 @@ const STATUS_COLORS = {
   on_hold: 'bg-yellow-100 text-yellow-800',
 };
 
+const INTERVIEWED_STAGES = ['interviewed', 'scorecard_ready', 'reviewed'];
+const SCORECARD_READY_STAGES = ['scorecard_ready', 'reviewed'];
+
+const isMNHRequisition = (req) => req?.external_source === 'mynexthire';
+
+// Screening pipeline chips, grouped client-side from one applications fetch.
+function PipelineChips({ stats }) {
+  if (!stats || stats.total === 0) {
+    return <span className="text-xs text-muted-foreground">No applications</span>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="outline" className="font-normal">
+        {stats.total} app{stats.total > 1 ? 's' : ''}
+      </Badge>
+      <Badge variant="outline" className="border-amber-200 bg-amber-50 font-normal text-amber-800">
+        {stats.interviewed} interviewed
+      </Badge>
+      <Badge
+        variant="outline"
+        className="border-emerald-200 bg-emerald-50 font-normal text-emerald-700"
+      >
+        {stats.scorecardReady} scorecard-ready
+      </Badge>
+    </div>
+  );
+}
+
 const SEED_DEPARTMENTS = [
-  'Engineering', 'HR', 'Finance', 'Sales', 'Marketing',
-  'Operations', 'Legal', 'Design', 'Product', 'Talent Acquisition',
+  'Engineering',
+  'HR',
+  'Finance',
+  'Sales',
+  'Marketing',
+  'Operations',
+  'Legal',
+  'Design',
+  'Product',
+  'Talent Acquisition',
 ];
 
 // ── Creatable Combobox ────────────────────────────────────────────────────────
-function CreatableCombobox({ value, onChange, options = [], placeholder = 'Select...', disabled = false }) {
+function CreatableCombobox({
+  value,
+  onChange,
+  options = [],
+  placeholder = 'Select...',
+  disabled = false,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -61,14 +104,22 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
   };
 
   return (
-    <Popover open={open} onOpenChange={(v) => { setOpen(v); if (!v) setQuery(''); }}>
+    <Popover
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (!v) setQuery('');
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
           disabled={disabled}
           className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>{value || placeholder}</span>
+          <span className={value ? 'text-foreground' : 'text-muted-foreground'}>
+            {value || placeholder}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -100,12 +151,16 @@ function CreatableCombobox({ value, onChange, options = [], placeholder = 'Selec
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-muted text-left"
               onClick={() => handleSelect(opt)}
             >
-              <Check className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`} />
+              <Check
+                className={`h-4 w-4 shrink-0 ${value === opt ? 'opacity-100 text-primary' : 'opacity-0'}`}
+              />
               {opt}
             </button>
           ))}
           {filtered.length === 0 && !query.trim() && (
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">No options. Start typing to create.</p>
+            <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+              No options. Start typing to create.
+            </p>
           )}
         </div>
       </PopoverContent>
@@ -275,16 +330,24 @@ function RequisitionForm({ initial, onSave, onCancel, saving, allRequisitions = 
         ) : (
           <div className="min-h-[9rem] rounded-md border border-input px-3 py-2 prose prose-sm dark:prose-invert max-w-none overflow-auto">
             {form.description ? (
-              <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(form.description)) }} />
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(marked.parse(form.description)),
+                }}
+              />
             ) : (
-              <p className="text-muted-foreground text-sm italic m-0">No description — switch to Edit to add content.</p>
+              <p className="text-muted-foreground text-sm italic m-0">
+                No description — switch to Edit to add content.
+              </p>
             )}
           </div>
         )}
       </div>
 
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button onClick={() => onSave(form)} disabled={saving || !form.title.trim()}>
           {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Save
@@ -307,6 +370,40 @@ function Requisitions() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [pipelineByReq, setPipelineByReq] = useState({});
+
+  // One applications fetch, grouped client-side per requisition for the pipeline chips.
+  // Fail-soft: the list still renders without chips if applications cannot be loaded.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, {
+          params: { page: 1, limit: 250 },
+        });
+        const rows = normalizePagedResponse(res.data).rows;
+        const grouped = {};
+        rows.forEach((app) => {
+          if (!app.requisition_id) return;
+          const stats = (grouped[app.requisition_id] ||= {
+            total: 0,
+            interviewed: 0,
+            scorecardReady: 0,
+          });
+          stats.total += 1;
+          const stage = app.stage || app.status;
+          if (INTERVIEWED_STAGES.includes(stage)) stats.interviewed += 1;
+          if (SCORECARD_READY_STAGES.includes(stage)) stats.scorecardReady += 1;
+        });
+        if (!cancelled) setPipelineByReq(grouped);
+      } catch {
+        // chips are an enhancement only
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -324,10 +421,18 @@ function Requisitions() {
     }
   }, [page, search, sortBy, sortDir, statusFilter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const openCreate = () => { setEditTarget(null); setDialogOpen(true); };
-  const openEdit = (req) => { setEditTarget(req); setDialogOpen(true); };
+  const openCreate = () => {
+    setEditTarget(null);
+    setDialogOpen(true);
+  };
+  const openEdit = (req) => {
+    setEditTarget(req);
+    setDialogOpen(true);
+  };
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -380,22 +485,33 @@ function Requisitions() {
             className="pl-9"
             placeholder="Search by title or department..."
             value={search}
-            onChange={(e) => { setPage(1); setSearch(e.target.value); }}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
           />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
           value={statusFilter}
-          onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
+          onChange={(e) => {
+            setPage(1);
+            setStatusFilter(e.target.value);
+          }}
         >
           <option value="">All statuses</option>
           {Object.keys(STATUS_COLORS).map((status) => (
-            <option key={status} value={status}>{status.replace('_', ' ')}</option>
+            <option key={status} value={status}>
+              {status.replace('_', ' ')}
+            </option>
           ))}
         </select>
         <SortSelect
           value={sortBy}
-          onChange={(value) => { setPage(1); setSortBy(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortBy(value);
+          }}
           options={[
             { value: 'created_at', label: 'Newest' },
             { value: 'title', label: 'Title' },
@@ -405,7 +521,10 @@ function Requisitions() {
         />
         <SortSelect
           value={sortDir}
-          onChange={(value) => { setPage(1); setSortDir(value); }}
+          onChange={(value) => {
+            setPage(1);
+            setSortDir(value);
+          }}
           options={[
             { value: 'desc', label: 'Desc' },
             { value: 'asc', label: 'Asc' },
@@ -420,6 +539,7 @@ function Requisitions() {
               <TableHead>Title</TableHead>
               <TableHead>Department</TableHead>
               <TableHead>Location</TableHead>
+              <TableHead>Screening pipeline</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -428,55 +548,92 @@ function Requisitions() {
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 5 }).map((__, j) => (
-                    <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                  {Array.from({ length: 6 }).map((__, j) => (
+                    <TableCell key={j}>
+                      <Skeleton className="h-4 w-full" />
+                    </TableCell>
                   ))}
                 </TableRow>
               ))
             ) : requisitions.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                   No requisitions found.
                 </TableCell>
               </TableRow>
             ) : (
-              requisitions.map((req) => (
-                <TableRow key={req.id} className="hover:bg-muted/40">
-                  <TableCell className="font-medium">
-                    <Link className="hover:underline" to={`/interview/requisitions/${req.id}`}>
-                      {req.title}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{req.department || '—'}</TableCell>
-                  <TableCell>{req.location || '—'}</TableCell>
-                  <TableCell>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[req.status] || 'bg-gray-100 text-gray-600'}`}
-                    >
-                      {req.status?.replace('_', ' ')}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right space-x-2">
-                    <Button asChild size="sm" variant="ghost">
-                      <Link to={`/interview/requisitions/${req.id}`}>View</Link>
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>Edit</Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      onClick={() => handleDelete(req.id)}
-                    >
-                      Delete
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
+              requisitions.map((req) => {
+                const mnh = isMNHRequisition(req);
+                return (
+                  <TableRow key={req.id} className="hover:bg-muted/40">
+                    <TableCell className="font-medium">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link className="hover:underline" to={`/interview/requisitions/${req.id}`}>
+                          {req.title}
+                        </Link>
+                        {mnh && (
+                          <Badge
+                            variant="outline"
+                            className="border-blue-200 bg-blue-50 font-normal text-blue-700"
+                          >
+                            Synced from MyNextHire
+                          </Badge>
+                        )}
+                      </div>
+                      {mnh && req.external_id && (
+                        <div className="mt-0.5 font-mono text-xs font-normal text-muted-foreground">
+                          {req.external_id}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>{req.department || '—'}</TableCell>
+                    <TableCell>{req.location || '—'}</TableCell>
+                    <TableCell>
+                      <PipelineChips stats={pipelineByReq[req.id]} />
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[req.status] || 'bg-gray-100 text-gray-600'}`}
+                      >
+                        {req.status?.replace('_', ' ')}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right space-x-2">
+                      <Button asChild size="sm" variant="ghost">
+                        <Link to={`/interview/requisitions/${req.id}`}>View</Link>
+                      </Button>
+                      {mnh ? (
+                        <span className="text-xs text-muted-foreground">Read-only</span>
+                      ) : (
+                        <>
+                          <Button size="sm" variant="ghost" onClick={() => openEdit(req)}>
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive"
+                            onClick={() => handleDelete(req.id)}
+                          >
+                            Delete
+                          </Button>
+                        </>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
         <PaginationFooter meta={meta} onPageChange={setPage} label="requisitions" />
       </div>
+
+      <p className="text-xs text-muted-foreground">
+        Requisitions synced from MyNextHire are read-only mirrors — create, edit and approvals
+        happen in MyNextHire. Only finalized scorecards are pushed back. Manual requisitions remain
+        editable here.
+      </p>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl">

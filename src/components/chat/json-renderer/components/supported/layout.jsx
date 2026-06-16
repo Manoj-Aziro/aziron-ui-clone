@@ -38,8 +38,6 @@ export function SectionRenderer({ element, children }) {
 export function RowRenderer({ element, children }) {
   const style = extractJsonRendererStyle(element);
 
-  console.log('element', element);
-
   return (
     <div className="grid gap-2 md:grid-cols-2" style={style}>
       {children}

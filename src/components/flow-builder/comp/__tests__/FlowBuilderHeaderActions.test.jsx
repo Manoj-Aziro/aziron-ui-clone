@@ -47,9 +47,21 @@ vi.mock('@/services/apiService', () => ({
 }));
 
 // --- normalizer ---
-vi.mock('../../normalizers', () => ({
-  normalizeFlowStatusFromExecution: vi.fn((s) => s),
-}));
+vi.mock('../../normalizers', () => {
+  const normalizeFlowStatusFromExecution = vi.fn((s) => s);
+  const resolveFlowBadgeStatus = vi.fn((executionStatus, isExecuting) => {
+    // Keep behavior simple for tests: prefer normalized status, then running/idle
+    const normalized = normalizeFlowStatusFromExecution(executionStatus);
+    if (normalized) return normalized === 'completed' ? 'success' : 'error';
+    if (isExecuting) return 'running';
+    return 'idle';
+  });
+
+  return {
+    normalizeFlowStatusFromExecution,
+    resolveFlowBadgeStatus,
+  };
+});
 
 // --- TopBar (Header) ---
 let capturedTopBarProps = {};
@@ -305,7 +317,7 @@ describe('FlowBuilderHeaderActions', () => {
       fireEvent.click(screen.getByTestId('btn-publish'));
     });
 
-    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: 'ver-1' });
+    expect(publishFlow).toHaveBeenCalledWith('flow-123', { version_number: '1' });
     expect(toast.success).toHaveBeenCalledWith('Flow published successfully.');
   });
 

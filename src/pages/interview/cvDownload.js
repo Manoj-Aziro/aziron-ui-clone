@@ -1,12 +1,8 @@
 import { API_ENDPOINTS } from '@/constants';
 import interviewApiClient from '@/lib/interviewApiClient';
 
-const headerValue = (headers, name) => (
-  headers?.get?.(name)
-  || headers?.[name]
-  || headers?.[name.toLowerCase()]
-  || ''
-);
+const headerValue = (headers, name) =>
+  headers?.get?.(name) || headers?.[name] || headers?.[name.toLowerCase()] || '';
 
 const fileNameFromHeaders = (headers, fallback) => {
   const encoded = headerValue(headers, 'x-aziron-file-name');
@@ -34,10 +30,9 @@ const fileNameFromHeaders = (headers, fallback) => {
   return fallback;
 };
 
-export const hasMNHCV = (candidate) => (
-  candidate?.external_source === 'mynexthire'
-  && Boolean(candidate?.resume_url || candidate?.cv_file_name)
-);
+export const hasMNHCV = (candidate) =>
+  candidate?.external_source === 'mynexthire' &&
+  Boolean(candidate?.resume_url || candidate?.cv_file_name);
 
 export const downloadCandidateCV = async (candidate) => {
   const response = await interviewApiClient.get(
@@ -45,9 +40,10 @@ export const downloadCandidateCV = async (candidate) => {
     { responseType: 'blob' }
   );
   const contentType = headerValue(response.headers, 'content-type') || 'application/octet-stream';
-  const blob = response.data instanceof Blob
-    ? response.data
-    : new Blob([response.data], { type: contentType });
+  const blob =
+    response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: contentType });
   const fileName = fileNameFromHeaders(response.headers, `${candidate.name || 'candidate'}-cv.pdf`);
   const objectURL = URL.createObjectURL(blob);
   const link = document.createElement('a');

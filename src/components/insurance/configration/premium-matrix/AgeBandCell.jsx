@@ -5,13 +5,12 @@ import { cn } from '@/lib/utils';
 export default function AgeBandCell({
   band,
   editing = false,
-  readOnly = false,
   dimmed = false,
-  onStartEdit = () => { },
-  onCancel = () => { },
-  onSave = () => { },
-  onChange = () => { },
-  onDoubleClick = () => { },
+  showEditButton = true,
+  onStartEdit = () => {},
+  onSave = () => {},
+  onCancel = () => {},
+  onChange = () => {},
 }) {
   if (editing) {
     return (
@@ -59,12 +58,11 @@ export default function AgeBandCell({
   return (
     <div
       className={cn('flex items-center justify-between gap-2 min-w-[7rem]', dimmed && 'opacity-50')}
-      onDoubleClick={readOnly ? undefined : onDoubleClick}
     >
       <span className="text-xs font-semibold text-foreground tabular-nums whitespace-nowrap">
         {band.ageFrom}–{band.ageTo} yrs
       </span>
-      {!readOnly && (
+      {showEditButton && (
         <button
           type="button"
           onClick={onStartEdit}

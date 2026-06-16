@@ -402,7 +402,7 @@ const flowChatSlice = createSlice({
         return;
       }
 
-      let streamingMessage = flowState.messages.find(
+      const streamingMessage = flowState.messages.find(
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
@@ -1368,12 +1368,17 @@ const flowChatSlice = createSlice({
           flowState.status = 'succeeded';
           flowState.error = null;
         } else {
-          // Mark execution as completed so timer freezes and header badge updates
+          const resolvedFlowStatus = String(response?.metadata?.flowStatus || '').trim();
           if (flowState.flowExecution) {
             const currentStatus = flowState.flowExecution.flowStatus;
             const isStillRunning =
               !currentStatus || currentStatus === 'running' || currentStatus === 'idle';
-            if (isStillRunning) {
+            if (resolvedFlowStatus) {
+              flowState.flowExecution.flowStatus = resolvedFlowStatus;
+              if (resolvedFlowStatus !== 'running') {
+                flowState.flowExecution.currentNode = '';
+              }
+            } else if (isStillRunning) {
               flowState.flowExecution.flowStatus = 'completed';
               flowState.flowExecution.currentNode = '';
             }
@@ -1384,8 +1389,9 @@ const flowChatSlice = createSlice({
             data: response?.content ?? '',
             model: response?.model ?? undefined,
             error: false,
+            metadata: response?.metadata ?? undefined,
           });
-          flowState.status = 'succeeded';
+          flowState.status = resolvedFlowStatus === 'failed' ? 'failed' : 'succeeded';
           flowState.error = null;
         }
 
@@ -1664,12 +1670,12 @@ export const {
   setVoiceSummary,
   setAgentConversationId,
   recordFlowExecutionEvent,
+  upsertFlowProgressEvent,
+  appendNodePanel,
+  addFlowNodeResult,
   recordFlowGenerationEvent,
   setFlowExecutionSnapshot,
   addFlowNotification,
-  upsertFlowProgressEvent,
-  addFlowNodeResult,
-  appendNodePanel,
   addExecutionConversationMessage,
   setFlowApprovalActionPending,
   clearFlowApprovalActionPending,
@@ -1860,7 +1866,7 @@ export const watchExecutionConversationStream = createAsyncThunk(
 
     const state = getState();
     const token = state.auth?.token;
-    // eslint-disable-next-line no-undef
+
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
 

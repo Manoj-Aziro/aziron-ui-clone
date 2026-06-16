@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
-  AlertTriangle,
-  CheckCircle2,
   DownloadCloud,
+  GitMerge,
   GitPullRequest,
+  History,
   Play,
   Plus,
+  StopCircle,
   RefreshCcw,
   Search,
   Settings,
@@ -19,7 +20,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Sheet,
   SheetContent,
@@ -28,23 +31,24 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
-import {
-  approvalSummaryText,
-  filterInbox,
-  groupByRepo,
-  inboxOwner,
-  relativeTime,
-  sortInbox,
-} from '@/lib/pulse/format';
+import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
 import { deriveSparkline } from '@/lib/pulse/trends';
-import { ItemOwnerAvatar, SeverityChip, StatusPill } from '@/components/pulse/atoms';
-import PulseFilterBar, { emptyFilters } from '@/components/pulse/PulseFilterBar';
+import {
+  IconChip,
+  ItemOwnerAvatar,
+  LiveDot,
+  SeverityChip,
+  StatusPill,
+} from '@/components/pulse/atoms';
+import PulseFilterBar from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import KpiSparkline from '@/components/pulse/KpiSparkline';
+import { emptyFilters } from '@/lib/pulse/filters';
 
 const initialIncidentForm = {
   title: '',
@@ -53,84 +57,194 @@ const initialIncidentForm = {
   html_url: '',
 };
 
+// Per-tone styling for KPI tiles: the tinted icon chip + the sparkline stroke color.
+// Sparkline colors are concrete hex (recharts strokes can't resolve CSS vars); the PR-reviews
+// indigo tracks the --primary token visually.
+const KPI_TONE = {
+  danger: {
+    chip: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300',
+    spark: '#ef4444',
+    card: 'border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10',
+  },
+  blue: {
+    chip: 'bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
+    spark: '#2563eb',
+  },
+  primary: { chip: 'bg-primary/10 text-primary', spark: '#6366f1' },
+  amber: {
+    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+    spark: '#f59e0b',
+  },
+  green: {
+    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+    spark: '#10b981',
+  },
+  neutral: { chip: 'bg-muted text-muted-foreground', spark: '#94a3b8' },
+};
+
+// Colored icon chip per session type, for the Recent activity rows.
+const RECENT_TONE = {
+  pr_review: { icon: GitPullRequest, chip: 'bg-primary/10 text-primary' },
+  rca: {
+    icon: ShieldCheck,
+    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  },
+  fix: {
+    icon: Wrench,
+    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+  },
+};
+
 function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark }) {
-  const toneClass =
-    tone === 'danger'
-      ? 'border-red-200 bg-red-50'
-      : tone === 'warning'
-        ? 'border-amber-200 bg-amber-50'
-        : 'bg-card';
-  const valueClass =
-    tone === 'danger' ? 'text-red-700' : tone === 'warning' ? 'text-amber-700' : '';
+  const t = KPI_TONE[tone] || KPI_TONE.neutral;
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex flex-col rounded-xl border p-4 text-left shadow-sm transition',
-        toneClass,
-        onClick && 'cursor-pointer hover:border-foreground/30 hover:shadow-md'
+        'flex flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
+        t.card,
+        onClick && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
       )}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        <Icon className="h-4 w-4 text-muted-foreground" />
+      <div className="flex items-center gap-2">
+        <IconChip icon={Icon} size="h-7 w-7" iconClassName="h-3.5 w-3.5" className={t.chip} />
+        <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       </div>
-      <div className={cn('mt-2 text-3xl font-semibold', valueClass)}>{value ?? 0}</div>
-      {sublabel ? <div className="mt-1 text-xs text-muted-foreground">{sublabel}</div> : null}
-      {spark ? <KpiSparkline data={spark.data} color={spark.color} /> : null}
+      <div className="mt-2 text-[27px] font-bold leading-none tracking-tight">{value ?? 0}</div>
+      {sublabel ? <div className="mt-1 text-[11px] text-muted-foreground">{sublabel}</div> : null}
+      {spark ? <KpiSparkline data={spark.data} color={t.spark} /> : null}
     </Tag>
+  );
+}
+
+// Global Auto Mode control: a master switch + per-capability gates (PR Review / RCA / Fix).
+// These pause/resume the autonomous workers globally; per-repo flags (Manage Repos) still
+// apply on top (a capability runs only when global AND per-repo are on).
+const AUTO_CAPS = [
+  { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
+  { key: 'rca_enabled', label: 'RCA', icon: ShieldCheck },
+  { key: 'fix_enabled', label: 'Fix', icon: Wrench },
+];
+
+function AutoModeControl({ settings, saving, onToggle }) {
+  const s = settings || {
+    auto_mode_enabled: true,
+    review_enabled: true,
+    rca_enabled: true,
+    fix_enabled: true,
+  };
+  const master = !!s.auto_mode_enabled;
+  const activeCount = AUTO_CAPS.filter((c) => master && s[c.key]).length;
+  const statusLabel = !master
+    ? 'Off'
+    : activeCount === AUTO_CAPS.length
+      ? 'On'
+      : activeCount === 0
+        ? 'Paused'
+        : `${activeCount}/3`;
+  const dotClass =
+    !master || activeCount === 0
+      ? 'bg-muted-foreground'
+      : activeCount === AUTO_CAPS.length
+        ? 'bg-emerald-500'
+        : 'bg-amber-500';
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" className="gap-2" title="Global Auto Mode">
+          <span className={cn('h-2 w-2 rounded-full', dotClass)} />
+          Auto Mode
+          <Badge variant="secondary" className="ml-1">
+            {statusLabel}
+          </Badge>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold">Auto Mode</div>
+              <div className="text-xs text-muted-foreground">Master switch for all automation</div>
+            </div>
+            <Switch
+              checked={master}
+              disabled={saving}
+              onCheckedChange={(v) => onToggle({ auto_mode_enabled: v })}
+            />
+          </div>
+          <div className="space-y-3 border-t pt-3">
+            {AUTO_CAPS.map((c) => {
+              const Icon = c.icon;
+              return (
+                <label
+                  key={c.key}
+                  className={cn('flex items-center justify-between gap-3', !master && 'opacity-50')}
+                >
+                  <span className="flex items-center gap-2 text-sm">
+                    <Icon className="h-4 w-4 text-muted-foreground" />
+                    {c.label}
+                  </span>
+                  <Switch
+                    checked={master && !!s[c.key]}
+                    disabled={saving || !master}
+                    onCheckedChange={(v) => onToggle({ [c.key]: v })}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Off pauses automation globally. Per-repo settings in Manage Repos still apply.
+          </p>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 // Per-tile drilldown config. `kind` selects the row renderer; `fetch` returns the rows.
 const DRILLDOWNS = {
-  needs_you: {
-    title: 'Needs You',
-    description: 'Approvals waiting on a human decision.',
-    kind: 'approval',
-    empty: 'Nothing waiting on you right now 🎉',
-    fetch: () =>
-      pulseApi.approvals({ status: 'pending', limit: 200 }).then((r) => r?.approvals || []),
-  },
   open_inbox: {
     title: 'Open Inbox',
     description: 'New and queued GitHub PRs, issues, and incidents.',
     kind: 'inbox',
     empty: 'Inbox is clear — new GitHub PRs, issues, and incidents land here.',
     fetch: () =>
-      pulseApi.inbox({ status: 'open', limit: 200 }).then((r) => sortInbox(r?.items || [])),
+      pulseApi.inbox({ status: 'all', limit: 200 }).then((r) => sortInbox(r?.items || [])),
   },
   pr_reviews: {
     title: 'PR Reviews',
     description: 'PR review sessions.',
     kind: 'session',
     empty: 'No PR review sessions yet.',
+    // `metric` mirrors the tile's count source server-side (sessions that produced a
+    // pr_review output), so the drill-down matches the tile instead of client-filtering a
+    // recency-capped page that's dominated by failed pr_review sessions.
     fetch: () =>
-      pulseApi
-        .sessions({ limit: 200 })
-        .then((r) => (r?.sessions || []).filter((s) => s.session_type === 'pr_review')),
+      pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }).then((r) => r?.sessions || []),
   },
   in_progress: {
     title: 'In Progress',
     description: 'Sessions currently pending or running.',
     kind: 'session',
     empty: 'Nothing in progress right now.',
+    // `metric` mirrors the tile's active_sessions count server-side (pending OR running,
+    // tenant-scoped) so the drill-down matches the tile rather than client-filtering a
+    // recency-capped page that can exclude older active sessions.
     fetch: () =>
-      pulseApi
-        .sessions({ limit: 200 })
-        .then((r) => (r?.sessions || []).filter((s) => ['pending', 'running'].includes(s.status))),
+      pulseApi.sessions({ metric: 'in_progress', limit: 200 }).then((r) => r?.sessions || []),
   },
   rcas: {
     title: 'RCAs',
     description: 'Root cause analysis sessions.',
     kind: 'session',
     empty: 'No RCA sessions yet.',
-    fetch: () =>
-      pulseApi
-        .sessions({ limit: 200 })
-        .then((r) => (r?.sessions || []).filter((s) => s.session_type === 'rca')),
+    // `metric` mirrors the tile's rcas_completed count server-side (sessions with an rca
+    // output that's approved/pending), so the drill-down matches the tile instead of
+    // returning 0 when no RCA session is within the recency-capped page.
+    fetch: () => pulseApi.sessions({ metric: 'rcas', limit: 200 }).then((r) => r?.sessions || []),
   },
 };
 
@@ -205,12 +319,14 @@ function InboxItemRow({ item, startingItem, onStart }) {
 }
 
 function SessionRow({ session }) {
+  const tone = RECENT_TONE[session.session_type] || RECENT_TONE.pr_review;
   return (
     <Link
       to={`/pulse/sessions/${session.id}`}
-      className="flex items-center justify-between gap-3 p-4 hover:bg-muted/40"
+      className="flex items-center gap-3 p-4 hover:bg-muted/40"
     >
-      <div className="min-w-0">
+      <IconChip icon={tone.icon} className={tone.chip} />
+      <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{session.title}</div>
         <div className="text-xs text-muted-foreground">
           {session.session_type}
@@ -220,10 +336,55 @@ function SessionRow({ session }) {
           <div className="mt-1 truncate text-xs text-red-600">{session.error_message}</div>
         ) : null}
       </div>
-      <div className="flex items-center gap-2">
-        <StatusPill value={session.status} />
-        <Play className="h-4 w-4 text-muted-foreground" />
+      <StatusPill value={session.status} />
+      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  );
+}
+
+// ONE recent-activity row per FLOW RUN (its ~8 stage sessions are hidden from the rail) with the
+// pipeline miniature: dots fill as stages complete, the current stage pulses while running.
+function FlowRunRow({ run }) {
+  const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
+  const running = run.status === 'running' || run.status === 'queued';
+  return (
+    <Link
+      to={`/pulse/flows/${run.flow_definition_id}/runs/${run.id}`}
+      className="flex items-center gap-3 p-4 hover:bg-muted/40"
+    >
+      <IconChip icon={GitMerge} className="bg-primary/10 text-primary" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-primary">
+            FIX FLOW
+          </span>
+          <span className="truncate text-sm font-medium">
+            {issue ? `issue #${issue}` : 'manual trigger'}
+            {run.repo_full_name ? ` · ${run.repo_full_name}` : ''}
+          </span>
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <PulsePipelineStepper
+            size="mini"
+            runStatus={run.status}
+            currentNodeId={run.current_node_id || ''}
+            cycleCount={run.cycle_count || 0}
+          />
+          <span className="truncate text-xs text-muted-foreground">
+            {running && run.current_node_id
+              ? `${run.current_node_id} running`
+              : run.pr_url
+                ? `PR ${String(run.pr_url).match(/(\d+)\s*$/)?.[1] ? `#${String(run.pr_url).match(/(\d+)\s*$/)[1]} ` : ''}opened`
+                : run.status}
+            {run.created_at ? ` · ${relativeTime(run.created_at)}` : ''}
+          </span>
+        </div>
+        {run.status === 'failed' && run.error_message ? (
+          <div className="mt-1 truncate text-xs text-red-600">{run.error_message}</div>
+        ) : null}
       </div>
+      <StatusPill value={run.status} />
+      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }
@@ -236,11 +397,15 @@ export default function PulseDashboard() {
   const [repoIntelligence, setRepoIntelligence] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [sessions, setSessions] = useState([]);
-  const [approvals, setApprovals] = useState([]);
+  const [flowRuns, setFlowRuns] = useState([]);
+  const [autonomy, setAutonomy] = useState(null);
+  const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
+  // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
+  const [activityFilter, setActivityFilter] = useState('all');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [filters, setFilters] = useState(() => emptyFilters());
   const [view, setView] = useState('board');
@@ -249,33 +414,55 @@ export default function PulseDashboard() {
   const [drilldownRows, setDrilldownRows] = useState([]);
   const [drilldownLoading, setDrilldownLoading] = useState(false);
   const [syncingInbox, setSyncingInbox] = useState(false);
+  const [stoppingAll, setStoppingAll] = useState(false);
   const loadingRef = useRef(false);
 
   const load = async () => {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const [dash, inboxRes, sessionsRes, approvalsRes, connectionsRes, repoIntelRes] =
+      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes, flowRunsRes] =
         await Promise.all([
           pulseApi.dashboard(),
-          pulseApi.inbox({ status: 'open', limit: 200 }),
+          // Load every inbox item (not just new/queued) so the client-side Status
+          // filter can surface completed/failed; the dropdown filters this set below.
+          pulseApi.inbox({ status: 'all', limit: 200 }),
           pulseApi.sessions({ limit: 50 }),
-          pulseApi.approvals({ status: 'pending', limit: 50 }),
           pulseApi.gitConnections(),
           pulseApi.repoIntelligence(),
+          pulseApi.autonomy().catch(() => null),
+          pulseApi.recentFlowRuns(20).catch(() => null),
         ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
-      setApprovals(approvalsRes?.approvals || []);
+      setFlowRuns(flowRunsRes?.runs || []);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
+      if (autonomyRes) setAutonomy(autonomyRes);
       setLastUpdated(new Date());
     } catch (error) {
       toast.error(error.message || 'Failed to load Pulse');
     } finally {
       loadingRef.current = false;
       setLoading(false);
+    }
+  };
+
+  // Flip one or more Auto Mode switches. Optimistic so the toggle feels instant; rolls
+  // back on error. The backend PATCH-merges, so we only send what changed.
+  const toggleAutonomy = async (patch) => {
+    const prev = autonomy;
+    setAutonomy((cur) => ({ ...(cur || {}), ...patch }));
+    setSavingAutonomy(true);
+    try {
+      const saved = await pulseApi.updateAutonomy(patch);
+      setAutonomy(saved);
+    } catch (error) {
+      setAutonomy(prev);
+      toast.error(error.message || 'Failed to update Auto Mode');
+    } finally {
+      setSavingAutonomy(false);
     }
   };
 
@@ -319,6 +506,20 @@ export default function PulseDashboard() {
     await load();
   };
 
+  const stopAllSessions = async () => {
+    if (stoppingAll) return;
+    setStoppingAll(true);
+    try {
+      const res = await pulseApi.cancelAllSessions();
+      toast.success(`Stopped ${res?.stopped ?? 0} session${res?.stopped === 1 ? '' : 's'}.`);
+      await load();
+    } catch (err) {
+      toast.error(err.message || 'Failed to stop sessions.');
+    } finally {
+      setStoppingAll(false);
+    }
+  };
+
   useEffect(() => {
     load();
     const id = window.setInterval(() => {
@@ -355,60 +556,48 @@ export default function PulseDashboard() {
   }, []);
 
   const metrics = useMemo(() => {
-    const pendingApprovals = Math.max(dashboard.pending_approvals || 0, approvals.length);
-    const oldestApproval = approvals.reduce((oldest, approval) => {
-      const time = approval.created_at ? new Date(approval.created_at).getTime() : null;
-      if (!time) return oldest;
-      return oldest === null || time < oldest ? time : oldest;
-    }, null);
     const activeSessions = dashboard.active_sessions || 0;
-    const fixSessions = dashboard.fix_sessions || 0;
     const prSessions = sessions.filter((s) => s.session_type === 'pr_review');
     const rcaSessions = sessions.filter((s) => s.session_type === 'rca');
     return [
       {
-        label: 'Needs You',
-        value: pendingApprovals,
-        icon: AlertTriangle,
-        tone: pendingApprovals > 0 ? 'danger' : 'neutral',
-        sublabel:
-          pendingApprovals > 0 && oldestApproval
-            ? `oldest ${relativeTime(new Date(oldestApproval).toISOString())}`
-            : 'nothing waiting',
-        onClick: () => openDrilldown('needs_you'),
-        spark: { data: deriveSparkline(approvals), color: '#ef4444' },
-      },
-      {
         label: 'Open Inbox',
         value: dashboard.inbox_open,
         icon: Activity,
+        tone: 'blue',
+        sublabel: 'PRs · issues · incidents',
         onClick: () => openDrilldown('open_inbox'),
-        spark: { data: deriveSparkline(inbox), color: '#4468ae' },
+        spark: { data: deriveSparkline(inbox) },
       },
       {
         label: 'PR Reviews',
         value: dashboard.pr_reviews,
         icon: GitPullRequest,
+        tone: 'primary',
+        sublabel: 'all time',
         onClick: () => openDrilldown('pr_reviews'),
-        spark: { data: deriveSparkline(prSessions), color: '#6366f1' },
+        spark: { data: deriveSparkline(prSessions) },
       },
       {
         label: 'In Progress',
-        value: activeSessions + fixSessions,
+        value: activeSessions,
         icon: Wrench,
-        sublabel: `${activeSessions} active · ${fixSessions} fix`,
+        tone: 'amber',
+        sublabel: 'pending or running',
         onClick: () => openDrilldown('in_progress'),
-        spark: { data: deriveSparkline(sessions), color: '#f59e0b' },
+        spark: { data: deriveSparkline(sessions) },
       },
       {
         label: 'RCAs',
         value: dashboard.rcas_completed,
         icon: ShieldCheck,
+        tone: 'green',
+        sublabel: 'completed',
         onClick: () => openDrilldown('rcas'),
-        spark: { data: deriveSparkline(rcaSessions), color: '#10b981' },
+        spark: { data: deriveSparkline(rcaSessions) },
       },
     ];
-  }, [dashboard, approvals, inbox, sessions, openDrilldown]);
+  }, [dashboard, inbox, sessions, openDrilldown]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -428,6 +617,19 @@ export default function PulseDashboard() {
     [filteredInbox, connections]
   );
   const sortedFiltered = useMemo(() => sortInbox(filteredInbox), [filteredInbox]);
+  // Latest session per inbox item, so a card can link to its running/finished
+  // RCA/Fix/Review session instead of only offering to start a new one.
+  const sessionByItemId = useMemo(() => {
+    const map = new Map();
+    for (const s of sessions) {
+      if (!s.inbox_item_id) continue;
+      const existing = map.get(s.inbox_item_id);
+      if (!existing || (s.created_at || '') > (existing.created_at || '')) {
+        map.set(s.inbox_item_id, s);
+      }
+    }
+    return map;
+  }, [sessions]);
 
   const startFromInbox = async (item, type) => {
     setStartingItem(`${item.id}:${type}`);
@@ -448,27 +650,19 @@ export default function PulseDashboard() {
                 repo_url: item.repo_url,
                 provision_pod: Boolean(item.git_connection_id),
               });
-      toast.success('Pulse session created');
-      navigate(`/pulse/sessions/${session.id}`);
+      // A Fix may return a multi-mode FLOW run (architect→rca→coder→qa→reviewer) instead of a single
+      // session — land on the flow-run view (per-stage conversation), else the session page.
+      if (session?.flow_run_id) {
+        toast.success('Multi-mode fix flow started');
+        navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
+      } else {
+        toast.success('Pulse session created');
+        navigate(`/pulse/sessions/${session.id}`);
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to start session');
     } finally {
       setStartingItem(null);
-    }
-  };
-
-  const decideApproval = async (id, action) => {
-    try {
-      if (action === 'approve') {
-        await pulseApi.approve(id);
-      } else {
-        await pulseApi.reject(id);
-      }
-      toast.success(action === 'approve' ? 'Approved' : 'Rejected');
-      load();
-      if (drilldown) openDrilldown(drilldown);
-    } catch (error) {
-      toast.error(error.message || 'Failed to update approval');
     }
   };
 
@@ -496,11 +690,14 @@ export default function PulseDashboard() {
   const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
 
   return (
-    <div className="flex min-h-full flex-col gap-5 p-6">
+    <div className="pulse-root pulse-grid flex min-h-full flex-col gap-5 p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Aziron Pulse</h1>
+          <h1 className="flex items-center text-2xl font-semibold tracking-tight">
+            Aziron Pulse
+            <LiveDot className="ml-2" />
+          </h1>
           <p className="text-sm text-muted-foreground">
             Engineering AI operations for PR review, RCA, and fix sessions.
             {lastUpdated ? (
@@ -540,129 +737,173 @@ export default function PulseDashboard() {
               {readyRepos}/{connections.length}
             </Badge>
           </Button>
+          <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
         </div>
       </div>
 
       {/* KPI strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => (
           <Metric key={metric.label} {...metric} />
         ))}
       </div>
 
-      {/* Needs You rail — only when something is waiting */}
-      {approvals.length > 0 ? (
-        <section className="rounded-xl border border-red-200 bg-red-50/60">
-          <div className="flex items-center gap-2 border-b border-red-200/70 px-4 py-2.5">
-            <AlertTriangle className="h-4 w-4 text-red-600" />
-            <h2 className="text-sm font-semibold text-red-900">Needs You</h2>
-            <Badge variant="secondary">{approvals.length}</Badge>
-            <button
-              type="button"
-              onClick={() => openDrilldown('needs_you')}
-              className="ml-auto text-xs text-red-700 underline-offset-4 hover:underline"
-            >
-              View all
-            </button>
+      {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        {/* Inbox / PR board — the hero */}
+        <section className="flex flex-col h-screen rounded-xl border bg-background">
+          <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold">Pulse Inbox</h2>
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                PRs, issues &amp; incidents across linked repos
+              </span>
+            </div>
+            <PulseFilterBar
+              filters={filters}
+              setFilters={setFilters}
+              repoOptions={repoOptions}
+              view={view}
+              onViewChange={setView}
+              shown={filteredInbox.length}
+              total={inbox.length}
+            />
           </div>
-          <div className="flex gap-3 overflow-x-auto p-3">
-            {approvals.slice(0, 10).map((approval) => (
-              <div
-                key={approval.id}
-                className="flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3"
-              >
-                <div className="truncate text-sm font-medium">{approval.title}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  {approval.approval_type}
-                  {approval.created_at ? ` · ${relativeTime(approval.created_at)}` : ''}
-                </div>
-                {approvalSummaryText(approval) ? (
-                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                    {approvalSummaryText(approval)}
-                  </div>
-                ) : null}
-                <div className="mt-auto flex gap-2 pt-3">
-                  <Button size="sm" onClick={() => decideApproval(approval.id, 'approve')}>
-                    <CheckCircle2 className="h-4 w-4" />
-                    Approve
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => decideApproval(approval.id, 'reject')}
-                  >
-                    Reject
-                  </Button>
-                </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            {filteredInbox.length === 0 ? (
+              <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+                {inbox.length === 0
+                  ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
+                  : 'No items match your filters.'}
               </div>
-            ))}
+            ) : view === 'board' ? (
+              <PulseRepoBoard
+                groups={groups}
+                startingItem={startingItem}
+                onStart={startFromInbox}
+                repoStatusByName={repoStatusByName}
+                sessionByItemId={sessionByItemId}
+                onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
+              />
+            ) : (
+              <div className="divide-y rounded-lg border bg-card">
+                {sortedFiltered.map((item) => (
+                  <InboxItemRow
+                    key={item.id}
+                    item={item}
+                    startingItem={startingItem}
+                    onStart={startFromInbox}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
-      ) : null}
 
-      {/* Inbox / PR board — the hero */}
-      <section className="rounded-xl border bg-background">
-        <div className="flex flex-col gap-3 border-b px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold">Pulse Inbox</h2>
-            <span className="text-xs text-muted-foreground">
-              PRs, issues &amp; incidents across linked repos
+        {/* Recent activity rail */}
+        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:h-screen">
+          <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
+            <History className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-base font-semibold">Recent activity</h2>
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+              <LiveDot size="h-1.5 w-1.5" />
+              live
             </span>
+            {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={stopAllSessions}
+                disabled={stoppingAll}
+                title="Stop all running and queued sessions"
+              >
+                <StopCircle className="h-3.5 w-3.5" />
+                {stoppingAll ? 'Stopping…' : 'Stop all'}
+              </Button>
+            )}
           </div>
-          <PulseFilterBar
-            filters={filters}
-            setFilters={setFilters}
-            repoOptions={repoOptions}
-            view={view}
-            onViewChange={setView}
-            shown={filteredInbox.length}
-            total={inbox.length}
-          />
-        </div>
-        <div className="p-3">
-          {filteredInbox.length === 0 ? (
-            <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-              {inbox.length === 0
-                ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
-                : 'No items match your filters.'}
-            </div>
-          ) : view === 'board' ? (
-            <PulseRepoBoard
-              groups={groups}
-              startingItem={startingItem}
-              onStart={startFromInbox}
-              repoStatusByName={repoStatusByName}
-            />
-          ) : (
-            <div className="divide-y rounded-lg border bg-card">
-              {sortedFiltered.map((item) => (
-                <InboxItemRow
-                  key={item.id}
-                  item={item}
-                  startingItem={startingItem}
-                  onStart={startFromInbox}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Recent activity */}
-      <section className="rounded-xl border bg-background">
-        <div className="border-b px-4 py-3">
-          <h2 className="text-base font-semibold">Recent activity</h2>
-        </div>
-        <div className="divide-y">
-          {sessions.length === 0 ? (
-            <div className="p-6 text-sm text-muted-foreground">
-              No sessions yet — start one from an inbox item.
-            </div>
-          ) : (
-            sessions.slice(0, 8).map((session) => <SessionRow key={session.id} session={session} />)
-          )}
-        </div>
-      </section>
+          {(() => {
+            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden — a single
+            // fix flow otherwise floods the rail with ~8 session rows.
+            const bucketOf = (status) => {
+              const s = String(status || '').toLowerCase();
+              if (['running', 'queued', 'pending', 'dispatched'].includes(s)) return 'running';
+              if (s === 'cancelled' || s === 'failed') return 'cancelled';
+              return 'completed';
+            };
+            const all = [
+              ...flowRuns.map((r) => ({
+                key: `flow-${r.id}`,
+                at: r.created_at,
+                bucket: bucketOf(r.status),
+                run: r,
+              })),
+              ...sessions
+                .filter((s) => !s.flow_run_id)
+                .map((s) => ({
+                  key: s.id,
+                  at: s.created_at,
+                  bucket: bucketOf(s.status),
+                  session: s,
+                })),
+            ].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+            const counts = all.reduce(
+              (acc, row) => ({ ...acc, [row.bucket]: (acc[row.bucket] || 0) + 1 }),
+              {}
+            );
+            const filterChips = [
+              { id: 'all', label: 'All', count: all.length },
+              { id: 'running', label: 'Running', count: counts.running || 0 },
+              { id: 'completed', label: 'Completed', count: counts.completed || 0 },
+              { id: 'cancelled', label: 'Cancelled', count: counts.cancelled || 0 },
+            ];
+            const rows = all
+              .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
+              .slice(0, 20);
+            return (
+              <>
+                <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-4 py-2">
+                  {filterChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setActivityFilter(chip.id)}
+                      title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors',
+                        activityFilter === chip.id
+                          ? 'border-primary/50 bg-primary/10 text-primary'
+                          : 'border-border text-muted-foreground hover:bg-muted/50'
+                      )}
+                    >
+                      {chip.label}
+                      <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="min-h-0 flex-1 divide-y overflow-y-auto">
+                  {rows.length === 0 ? (
+                    <div className="p-6 text-sm text-muted-foreground">
+                      {all.length === 0
+                        ? 'No sessions yet — start one from an inbox item.'
+                        : `No ${activityFilter} jobs right now.`}
+                    </div>
+                  ) : (
+                    rows.map((row) =>
+                      row.run ? (
+                        <FlowRunRow key={row.key} run={row.run} />
+                      ) : (
+                        <SessionRow key={row.key} session={row.session} />
+                      )
+                    )
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </section>
+      </div>
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
@@ -729,7 +970,6 @@ export default function PulseDashboard() {
         loading={drilldownLoading}
         startingItem={startingItem}
         onStart={startFromInbox}
-        onDecide={decideApproval}
       />
 
       {cmdOpen ? (

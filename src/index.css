@@ -736,6 +736,39 @@ body,
   }
 }
 
+/* ── Pulse mission-control extras ───────────────────────────────────────── */
+/* Additive tokens the shadcn set lacks, scoped to .pulse-root so they only   */
+/* affect Pulse pages. Derived from semantic tokens (--primary/--success/      */
+/* --foreground) so they adapt to whichever global theme is active.           */
+.pulse-root {
+  /* Vertical timeline spine gradient (Phase 2 session detail). */
+  --pulse-spine: linear-gradient(
+    180deg,
+    color-mix(in oklch, var(--primary) 5%, transparent),
+    color-mix(in oklch, var(--primary) 24%, transparent) 14%,
+    color-mix(in oklch, var(--primary) 24%, transparent) 86%,
+    color-mix(in oklch, var(--success) 6%, transparent)
+  );
+  /* Focus glow for the steer composer / active surfaces. */
+  --pulse-glow:
+    0 0 0 1px color-mix(in oklch, var(--primary) 30%, transparent),
+    0 0 24px color-mix(in oklch, var(--primary) 18%, transparent);
+}
+
+/* Subtle dotted grid backdrop (mission-control texture). */
+.pulse-grid {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--foreground) 4%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+/* Vertical spine drawn down a timeline; pair with .pulse-spine-track on the rail. */
+.pulse-spine-track {
+  background: var(--pulse-spine);
+}
+
 /* ── Streamdown code blocks in tool-call step content ───────────────────── */
 /* Scoped to .tl-step-code to avoid affecting code blocks in chat messages  */
 

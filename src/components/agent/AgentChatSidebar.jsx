@@ -1,11 +1,11 @@
 import {
   AlertCircle,
+  Database,
   Download,
   ChevronDown,
   Eye,
   History,
   Loader2,
-
   Paperclip,
   Plus,
   Send,
@@ -24,12 +24,15 @@ import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
+import { AgentContextCard } from '@/components/agent/AgentContextCard';
+import { useAgentContexts } from '@/hooks/useAgentContexts';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
@@ -49,6 +52,7 @@ import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
 import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
@@ -60,10 +64,14 @@ import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   anyTrue,
+  buildGeneratedImagePreview,
+  buildImagePreview,
+  calculateTotalFileSize,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
+  MAX_FILES_PER_UPLOAD,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
@@ -72,11 +80,18 @@ import {
   normalizeConversationMessages,
   processConversationHistory,
 } from '@/utils/conversation-util';
+import {
+  buildDocumentPreviewPayload,
+  normalizePreviewContent,
+} from '@/redux/slices/chat/preview-utils';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
-import VoiceOrbImp from '../voice/VoiceOrbImp';
+import { VoiceSettingsControl } from '../voice/VoiceSettingsControl';
+import { VoiceSessionCompact } from '../voice/VoiceSessionCompact';
+import WebSearchToggle from '@/components/dashboard/web-search-toggle';
+import apiClient from '@/lib/apiClient';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
@@ -109,7 +124,7 @@ const hasMissingRequiredFlowVariables = (variables) =>
   });
 
 // Helper function to extract reasoning from thinking event content
-function extractReasoning(content) {
+export function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
     return content;
   }
@@ -142,7 +157,7 @@ function extractReasoning(content) {
 
 // Helper function to group important streaming events by user message and event type
 // Group events by their association with a user message and event type
-function groupImportantEvents(messages) {
+export function groupImportantEvents(messages) {
   const result = [];
   let currentUserMessageIndex = -1;
   const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
@@ -393,6 +408,7 @@ export function AgentChatSidebar({
   const authenticatedUserId = useSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
+  const authToken = useSelector((state) => state.auth?.token);
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -467,6 +483,51 @@ export function AgentChatSidebar({
     : '';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
+
+  // Context files attached to the agent (uploaded files + vector DBs). Agent-only feature.
+  const isContextEnabled = !activeConversationAgent?.isFlow;
+  const {
+    sources: contextSources,
+    isLoading: contextsLoading,
+    refetch: refetchContexts,
+  } = useAgentContexts(isContextEnabled ? activeConversationAgent?.id : undefined, conversationId);
+  const activeContextSourceId = chatState?.activeContextSourceId ?? null;
+  const selectedContextFiles = useMemo(
+    () => chatState?.selectedContextFiles ?? [],
+    [chatState?.selectedContextFiles]
+  );
+  const selectedContextFileIds = useMemo(
+    () => selectedContextFiles.map((f) => f.id),
+    [selectedContextFiles]
+  );
+
+  // Default to the first non-empty source once contexts load (if none selected yet).
+  useEffect(() => {
+    if (!isContextEnabled || !activeConversationAgent?.id) return;
+    if (activeContextSourceId || contextSources.length === 0) return;
+    actions.setActiveContextSource({
+      agentId: activeConversationAgent.id,
+      sourceId: contextSources[0].id,
+    });
+  }, [
+    isContextEnabled,
+    activeConversationAgent?.id,
+    activeContextSourceId,
+    contextSources,
+    actions,
+  ]);
+
+  // Refresh contexts whenever the conversation gains/changes messages (a turn may
+  // attach new files). Skip mid-stream churn — refetch only once the turn settles.
+  const prevContextMsgCountRef = useRef(messages.length);
+  useEffect(() => {
+    if (!isContextEnabled || !activeConversationAgent?.id) return;
+    if (status === 'loading') return;
+    if (messages.length === prevContextMsgCountRef.current) return;
+    prevContextMsgCountRef.current = messages.length;
+    refetchContexts?.();
+  }, [messages.length, status, isContextEnabled, activeConversationAgent?.id, refetchContexts]);
+
   const [, setDisableSend] = useState({
     isSaveToKhEnabled: false,
     isSelectedHub: false,
@@ -508,7 +569,11 @@ export function AgentChatSidebar({
   const [downloadingHistoryId, setDownloadingHistoryId] = useState(null);
 
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
-  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
+  const [chatWebSearchEnabled, setChatWebSearchEnabled] = useState(false);
+  const [availableVectorDatabases, setAvailableVectorDatabases] = useState([]);
+  const [isLoadingVectorDatabases, setIsLoadingVectorDatabases] = useState(false);
+  const [selectedChatDatabaseIds, setSelectedChatDatabaseIds] = useState([]);
   const prevVoiceActiveRef = useRef(false);
 
   const quickPrompts = useMemo(
@@ -594,6 +659,7 @@ export function AgentChatSidebar({
 
   const activeRequestRef = useRef(null);
   const kbSectionRef = useRef(null);
+  const historyLoadAbortRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
   const [kbSelectedHubId, setKbSelectedHubId] = useState(null);
@@ -620,6 +686,64 @@ export function AgentChatSidebar({
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+  const configuredDatabaseIds = useMemo(
+    () =>
+      activeConversationAgent?.database_ids ||
+      (activeConversationAgent?.database_id ? [activeConversationAgent.database_id] : []),
+    [activeConversationAgent?.database_id, activeConversationAgent?.database_ids]
+  );
+  const allowedCollectionIds = useMemo(
+    () =>
+      Array.isArray(activeConversationAgent?.vectordb_collections)
+        ? activeConversationAgent.vectordb_collections
+        : [],
+    [activeConversationAgent?.vectordb_collections]
+  );
+  const scopedVectorDatabases = useMemo(() => {
+    if (configuredDatabaseIds.length === 0) {
+      return [];
+    }
+
+    const configuredSet = new Set(configuredDatabaseIds);
+    return availableVectorDatabases.filter((database) => configuredSet.has(database.id));
+  }, [availableVectorDatabases, configuredDatabaseIds]);
+  const selectedChatCollectionIds = useMemo(() => {
+    if (selectedChatDatabaseIds.length === 0) {
+      return [];
+    }
+
+    const selectedSet = new Set(selectedChatDatabaseIds);
+    const allowedSet = allowedCollectionIds.length > 0 ? new Set(allowedCollectionIds) : null;
+
+    return scopedVectorDatabases
+      .filter((database) => selectedSet.has(database.id))
+      .flatMap((database) => (Array.isArray(database.collections) ? database.collections : []))
+      .map((collection) => collection?.id)
+      .filter((collectionId) => {
+        if (!collectionId) {
+          return false;
+        }
+        return allowedSet ? allowedSet.has(collectionId) : true;
+      });
+  }, [allowedCollectionIds, scopedVectorDatabases, selectedChatDatabaseIds]);
+  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent, {
+    webSearchEnabled: chatWebSearchEnabled,
+    databaseIds: selectedChatDatabaseIds,
+    vectordbCollections: selectedChatCollectionIds,
+  });
+  const hasVectorDbSelector = configuredDatabaseIds.length > 0;
+  const selectedVectorDbLabel = useMemo(() => {
+    if (!hasVectorDbSelector) {
+      return 'Data sources';
+    }
+    if (selectedChatDatabaseIds.length === 0) {
+      return 'No data source';
+    }
+    if (selectedChatDatabaseIds.length === configuredDatabaseIds.length) {
+      return `All sources (${selectedChatDatabaseIds.length})`;
+    }
+    return `Sources (${selectedChatDatabaseIds.length})`;
+  }, [configuredDatabaseIds.length, hasVectorDbSelector, selectedChatDatabaseIds.length]);
 
   useEffect(() => {
     if (voice?.error) {
@@ -636,6 +760,55 @@ export function AgentChatSidebar({
     // Track previous active state
     prevVoiceActiveRef.current = voice.isActive;
   }, [voice.isActive, voicePanelOpen]);
+
+  useEffect(() => {
+    setChatWebSearchEnabled(false);
+    setSelectedChatDatabaseIds(configuredDatabaseIds);
+  }, [activeConversationAgent?.id, configuredDatabaseIds]);
+
+  useEffect(() => {
+    let ignore = false;
+
+    if (configuredDatabaseIds.length === 0) {
+      setAvailableVectorDatabases([]);
+      setIsLoadingVectorDatabases(false);
+      return undefined;
+    }
+
+    const loadVectorDatabases = async () => {
+      setIsLoadingVectorDatabases(true);
+      try {
+        const response = await apiClient.get('/api/v1/vectordb');
+        if (ignore) {
+          return;
+        }
+        setAvailableVectorDatabases(Array.isArray(response?.data?.data) ? response.data.data : []);
+      } catch (error) {
+        if (!ignore) {
+          console.warn('Failed to load vector databases for chat controls', error);
+          setAvailableVectorDatabases([]);
+        }
+      } finally {
+        if (!ignore) {
+          setIsLoadingVectorDatabases(false);
+        }
+      }
+    };
+
+    loadVectorDatabases();
+
+    return () => {
+      ignore = true;
+    };
+  }, [configuredDatabaseIds]);
+
+  const handleToggleChatDatabase = useCallback((databaseId) => {
+    setSelectedChatDatabaseIds((current) =>
+      current.includes(databaseId)
+        ? current.filter((id) => id !== databaseId)
+        : [...current, databaseId]
+    );
+  }, []);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -898,6 +1071,13 @@ export function AgentChatSidebar({
 
     setUploadError(null);
 
+    if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
+      setUploadError(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at once. You selected ${uploadedFiles.length + files.length} files.`
+      );
+      return;
+    }
+
     const result = handleFileDrop(files, uploadedFiles, validateFile, {
       maxSizeMB: MAX_FILE_SIZE_MB,
       allowedMimeTypes: ALLOWED_FILE_TYPES,
@@ -1040,7 +1220,10 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              files: files,
+              webSearchEnabled: chatWebSearchEnabled,
+              databaseIds: selectedChatDatabaseIds,
+              vectordbCollections: selectedChatCollectionIds,
+              files,
               fileAttachments: hasFiles ? fileAttachments : null,
               ...(activeConversationAgent?.isFlow && {
                 selectedNode: resolvedFlowContext?.selectedNode || null,
@@ -1059,7 +1242,10 @@ export function AgentChatSidebar({
       messages,
       dispatch,
       allVaults,
+      chatWebSearchEnabled,
       conversationId,
+      selectedChatCollectionIds,
+      selectedChatDatabaseIds,
       resolvedFlowContext?.selectedNode,
       resolvedFlowVariables,
     ]
@@ -1126,6 +1312,20 @@ export function AgentChatSidebar({
     const anyFileError = uploadedFiles.some((f) => f.status === 'error');
     const anyFileUploading = uploadedFiles.some((f) => f.status === 'uploading');
 
+    // Selected agent context files (already server-side — sent via file_metadata_ids).
+    const contextMetadataIds = selectedContextFiles.map((f) => f.id).filter(Boolean);
+    const hasContextFiles = contextMetadataIds.length > 0;
+    const contextAttachments = selectedContextFiles.map((f) => ({
+      name: f.name,
+      type: f.type,
+      fileMetadataId: f.id,
+      uploadStatus: 'completed',
+      uploadProgress: 100,
+      isContext: true,
+    }));
+    const clearContextSelection = () =>
+      actions.clearSelectedContextFiles({ agentId: activeConversationAgent.id });
+
     // Validate: cannot send if files are still uploading
     if (hasUploadedFiles && anyFileUploading) {
       toast.error('Please wait for all files to finish uploading');
@@ -1141,7 +1341,7 @@ export function AgentChatSidebar({
     }
 
     // Must have either message or files (or awaiting approval response)
-    if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
+    if (!trimmed && !hasUploadedFiles && !hasContextFiles && !awaitingApproval) return;
 
     // Handle flow execution approval response
     if (awaitingApproval) {
@@ -1205,9 +1405,14 @@ export function AgentChatSidebar({
             message: trimmed,
             agent: activeConversationAgent,
             conversationId,
-            fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
-            fileMetadataIds, // Still pass IDs for backend
+            // Converted uploads (with base64) + display-only context chips
+            fileAttachments: [...convertedFileAttachments, ...contextAttachments],
+            // Uploaded-file IDs + selected context-file IDs for the backend
+            fileMetadataIds: [...fileMetadataIds, ...contextMetadataIds],
             vaultKeys: allVaults.map((v) => v.key),
+            webSearchEnabled: chatWebSearchEnabled,
+            databaseIds: selectedChatDatabaseIds,
+            vectordbCollections: selectedChatCollectionIds,
             ...(activeConversationAgent?.isFlow && {
               selectedNode: resolvedFlowContext?.selectedNode || null,
               flowVariables: resolvedFlowVariables,
@@ -1221,6 +1426,7 @@ export function AgentChatSidebar({
           agentId: activeConversationAgent.id,
           preserveRegistry: true,
         });
+        clearContextSelection();
 
         // Clear any upload errors after successful send
         setUploadError(null);
@@ -1228,6 +1434,27 @@ export function AgentChatSidebar({
         toast.error('Failed to verify file status. Please try again.');
         return;
       }
+    } else if (hasContextFiles) {
+      // Context-only send — files already live server-side, no status check / base64 needed.
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
+      const request = dispatch(
+        sendMessageThunk({
+          agentId: activeConversationAgent.id,
+          message: trimmed,
+          agent: activeConversationAgent,
+          conversationId,
+          fileAttachments: contextAttachments,
+          fileMetadataIds: contextMetadataIds,
+          vaultKeys: allVaults.map((v) => v.key),
+          ...(activeConversationAgent?.isFlow && {
+            selectedNode: resolvedFlowContext?.selectedNode || null,
+            flowVariables: resolvedFlowVariables,
+          }),
+        })
+      );
+      activeRequestRef.current = request;
+      clearContextSelection();
     } else {
       // No files - simple text message
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
@@ -1239,6 +1466,9 @@ export function AgentChatSidebar({
           agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
+          webSearchEnabled: chatWebSearchEnabled,
+          databaseIds: selectedChatDatabaseIds,
+          vectordbCollections: selectedChatCollectionIds,
           ...(activeConversationAgent?.isFlow && {
             selectedNode: resolvedFlowContext?.selectedNode || null,
             flowVariables: resolvedFlowVariables,
@@ -1342,6 +1572,12 @@ export function AgentChatSidebar({
     if (!activeConversationAgent || !historyItem?.id) {
       return;
     }
+
+    // Cancel any in-flight history load (including file content fetches)
+    historyLoadAbortRef.current?.abort();
+    const controller = new window.AbortController();
+    historyLoadAbortRef.current = controller;
+
     setHistoryError(null);
     setHistoryLoadingId(historyItem.id);
 
@@ -1357,7 +1593,117 @@ export function AgentChatSidebar({
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
       }
+
       const normalizedMessages = normalizeConversationMessages(conversationData);
+
+      // Build a map of userMsgId → fileIds and collect embedded base64 from old format
+      const messageFileMap = new Map();
+      // Old format: agent metadata contains native_file_inputs with embedded base64
+      const nativeFileMap = new Map();
+      let lastUserMsgId = null;
+      for (const msg of normalizedMessages) {
+        if (msg.sender === 'user') {
+          lastUserMsgId = msg.id;
+        } else if (msg.sender === 'agent') {
+          // Old format: native_file_inputs contains {base64_data, file_id, file_name, mime_type}
+          const nativeInputs = msg.metadata?.native_file_inputs;
+          if (Array.isArray(nativeInputs)) {
+            for (const nf of nativeInputs) {
+              if (nf.file_id && nf.base64_data && ALLOWED_FILE_TYPES.includes(nf.mime_type)) {
+                nativeFileMap.set(nf.file_id, {
+                  id: nf.file_id,
+                  name: nf.file_name,
+                  size: Math.round(nf.base64_data.length * 0.75),
+                  type: nf.mime_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${nf.mime_type};base64,${nf.base64_data}`,
+                  fileRefId: null,
+                  fileMetadataId: nf.file_id,
+                });
+              }
+            }
+          }
+          if (
+            msg.metadata?.uploaded_file_ids?.length &&
+            lastUserMsgId &&
+            !messageFileMap.has(lastUserMsgId)
+          ) {
+            messageFileMap.set(lastUserMsgId, msg.metadata.uploaded_file_ids);
+          }
+        }
+      }
+
+      const allFileIds = [...new Set([...messageFileMap.values()].flat())];
+      // Skip API fetch for IDs already covered by embedded native_file_inputs
+      const idsToFetch = allFileIds.filter((id) => !nativeFileMap.has(id));
+
+      if (allFileIds.length > 0) {
+        const fileDataMap = new Map(nativeFileMap);
+
+        if (idsToFetch.length > 0) {
+          // Fetch remaining file contents concurrently; individual failures do not block others
+          const results = await Promise.allSettled(
+            idsToFetch.map((fileId) =>
+              fileUploadService
+                .getFileContent(fileId, controller.signal)
+                .then((res) => ({ fileId, ...res }))
+            )
+          );
+
+          results
+            .filter((r) => r.status === 'fulfilled')
+            .forEach(({ value: { fileId, base64_content, content_type, filename, size } }) => {
+              if (ALLOWED_FILE_TYPES.includes(content_type)) {
+                fileDataMap.set(fileId, {
+                  id: fileId,
+                  name: filename,
+                  size,
+                  type: content_type,
+                  uploadStatus: 'completed',
+                  uploadProgress: 100,
+                  error: null,
+                  data: `data:${content_type};base64,${base64_content}`,
+                  fileRefId: null,
+                  fileMetadataId: fileId,
+                });
+              }
+            });
+        }
+
+        // Attach file attachments to the correct user messages
+        for (const msg of normalizedMessages) {
+          if (msg.sender !== 'user') continue;
+          const fileIds = messageFileMap.get(msg.id);
+          if (!fileIds?.length) continue;
+          const attachments = fileIds.map((id) => fileDataMap.get(id)).filter(Boolean);
+          if (attachments.length > 0) {
+            msg.fileAttachments = attachments;
+          }
+        }
+      }
+
+      // Process document/CV preview messages to match the active-chat data shape.
+      // agentMessageThunk builds a previewPayload via buildDocumentPreviewPayload so that
+      // documentData.data is set — required by handleDocumentDownload/handleDocumentPreview.
+      // History messages arrive as raw JSON strings and must go through the same pipeline.
+      for (const msg of normalizedMessages) {
+        if (msg.sender !== 'agent' || typeof msg.data !== 'string') continue;
+        const { documentData } = normalizePreviewContent(msg.data);
+        if (documentData?.metadata?.viewType === 'preview') {
+          const metadata = documentData.metadata;
+          const previewPayload = buildDocumentPreviewPayload({
+            documentData,
+            metadata,
+            fileName: metadata?.title,
+            fileType: metadata?.type,
+            fileSize: metadata?.size,
+          });
+          msg.data = JSON.stringify(previewPayload);
+        }
+      }
+
       actions.setAgentConversationHistory({
         agentId: activeConversationAgent.id,
         messages: normalizedMessages,
@@ -1366,6 +1712,7 @@ export function AgentChatSidebar({
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
+      if (error.name === 'AbortError' || error.name === 'CanceledError') return;
       console.error('Failed to load conversation history', error);
       setHistoryError('Unable to load conversation. Please try again.');
     } finally {
@@ -1500,6 +1847,48 @@ export function AgentChatSidebar({
 
   const handleFileAttachmentClick = async (fileAttachment) => {
     const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
+  const handleGeneratedImageClick = async ({ image, blob } = {}) => {
+    const result = await buildGeneratedImagePreview({
+      image,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
+  const handleImagePreview = async ({ src, alt, mimeType, blob } = {}) => {
+    const result = await buildImagePreview({
+      src,
+      alt,
+      mimeType,
+      blob,
+      token: authToken,
+      isDev: import.meta.env.DEV,
+    });
 
     if (!result.success) {
       toast.error(result.error.title, {
@@ -1676,10 +2065,12 @@ export function AgentChatSidebar({
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                            <ChatBotIcon
-                              aria-hidden="true"
-                              className="h-16 w-16 text-muted-foreground"
-                            />
+                            <div className="h-36 w-36">
+                              <ChatBotIcon
+                                aria-hidden="true"
+                                className="h-[100%] w-32 text-muted-foreground"
+                              />
+                            </div>
                             <p className="text-sm font-medium">
                               {t('panelPlaceholder', { agentName })}
                             </p>
@@ -1720,6 +2111,8 @@ export function AgentChatSidebar({
                                 onDocumentDownload={handleDocumentDownload}
                                 onDocumentPreview={handleDocumentPreview}
                                 onFileAttachmentClick={handleFileAttachmentClick}
+                                onGeneratedImageClick={handleGeneratedImageClick}
+                                onImagePreview={handleImagePreview}
                                 vaultKeys={allVaults.map((v) => v.key)}
                                 onEdit={handleEditMessage}
                                 onRetry={handleRetryMessage}
@@ -1806,7 +2199,10 @@ export function AgentChatSidebar({
                         >
                           <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
                             <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
-                            <p className="flex-1 text-sm text-destructive">
+                            <p
+                              className="flex-1 text-sm text-destructive"
+                              data-testid="upload-error-message"
+                            >
                               {uploadError || fileUploadError}
                             </p>
                             <Button
@@ -1909,6 +2305,27 @@ export function AgentChatSidebar({
                             previewData ? 'lg:mx-0' : undefined
                           )}
                         >
+                          {isContextEnabled && (
+                            <AgentContextCard
+                              sources={contextSources}
+                              activeSourceId={activeContextSourceId}
+                              selectedFileIds={selectedContextFileIds}
+                              loading={contextsLoading}
+                              onSourceChange={(sourceId) =>
+                                actions.setActiveContextSource({
+                                  agentId: activeConversationAgent.id,
+                                  sourceId,
+                                })
+                              }
+                              onToggleFile={(file) =>
+                                actions.toggleContextFile({
+                                  agentId: activeConversationAgent.id,
+                                  file,
+                                })
+                              }
+                            />
+                          )}
+
                           {uploadedFiles.length > 0 && (
                             <>
                               <div className="w-full flex-shrink-0 px-2 pt-2 pb-1 border-b border-border/40 max-h-[200px] overflow-y-auto">
@@ -1918,6 +2335,17 @@ export function AgentChatSidebar({
                                       <span className="text-xs font-medium text-muted-foreground">
                                         {uploadedFiles.length} file
                                         {uploadedFiles.length > 1 ? 's' : ''}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground/60">
+                                        {(() => {
+                                          const totalBytes = calculateTotalFileSize(uploadedFiles);
+                                          const totalMB = totalBytes / (1024 * 1024);
+                                          const display =
+                                            totalMB < 0.1
+                                              ? `${(totalBytes / 1024).toFixed(1)} KB`
+                                              : `${totalMB.toFixed(2)} MB`;
+                                          return `(${display})`;
+                                        })()}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1">
@@ -2069,8 +2497,8 @@ export function AgentChatSidebar({
                               />
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1 pl-2 pr-4 justify-between py-2 flex-shrink-0">
-                              <div>
+                            <div className="flex flex-wrap items-center gap-2 pl-2 pr-4 justify-between py-2 flex-shrink-0">
+                              <div className="flex items-center gap-1">
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -2129,14 +2557,145 @@ export function AgentChatSidebar({
                                 )}
                               </div>
 
+                              <div className="flex items-center gap-2">
+                                <WebSearchToggle
+                                  enabled={chatWebSearchEnabled}
+                                  onToggle={setChatWebSearchEnabled}
+                                />
+
+                                {hasVectorDbSelector && (
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 gap-2 rounded-full px-3"
+                                        aria-label="Select chat data sources"
+                                      >
+                                        <Database className="h-4 w-4" />
+                                        <span className="text-xs sm:text-sm">
+                                          {selectedVectorDbLabel}
+                                        </span>
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      align="center"
+                                      side="top"
+                                      className="w-[280px] p-3"
+                                    >
+                                      <div className="space-y-3">
+                                        <div>
+                                          <div className="text-sm font-medium">
+                                            Vector databases
+                                          </div>
+                                          <p className="text-xs text-muted-foreground">
+                                            Choose which attached knowledge sources this chat can
+                                            use.
+                                          </p>
+                                        </div>
+
+                                        {isLoadingVectorDatabases ? (
+                                          <div className="text-xs text-muted-foreground">
+                                            Loading data sources...
+                                          </div>
+                                        ) : scopedVectorDatabases.length === 0 ? (
+                                          <div className="text-xs text-muted-foreground">
+                                            No attached vector databases available for this agent.
+                                          </div>
+                                        ) : (
+                                          <div className="space-y-2">
+                                            {scopedVectorDatabases.map((database) => {
+                                              const checked = selectedChatDatabaseIds.includes(
+                                                database.id
+                                              );
+                                              const collectionCount = Array.isArray(
+                                                database.collections
+                                              )
+                                                ? database.collections.length
+                                                : 0;
+
+                                              return (
+                                                <label
+                                                  key={database.id}
+                                                  className="flex cursor-pointer items-start gap-3 rounded-md border border-border/60 px-3 py-2"
+                                                >
+                                                  <Checkbox
+                                                    checked={checked}
+                                                    onCheckedChange={() =>
+                                                      handleToggleChatDatabase(database.id)
+                                                    }
+                                                  />
+                                                  <span className="min-w-0 flex-1">
+                                                    <span className="block text-sm font-medium">
+                                                      {database.name}
+                                                    </span>
+                                                    <span className="block text-xs text-muted-foreground">
+                                                      {collectionCount} collection
+                                                      {collectionCount === 1 ? '' : 's'}
+                                                    </span>
+                                                  </span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                )}
+                              </div>
+
                               {voicePanelOpen && voice.isActive ? (
                                 <div className="flex items-center gap-2">
                                   <VoiceMicButton
                                     isActive={voice.isActive}
                                     isListening={voice.isListening}
-                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    isProcessing={
+                                      voice.isConnecting || (voice.isSpeaking && !voice.isListening)
+                                    }
                                     onClick={handleVoiceToggle}
                                   />
+                                  <Popover
+                                    open={voiceSettingsOpen}
+                                    onOpenChange={setVoiceSettingsOpen}
+                                  >
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8"
+                                        aria-label="Voice options"
+                                      >
+                                        <ChevronDown className="h-4 w-4" />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      align="end"
+                                      side="top"
+                                      className="w-[340px] p-0 border-0 bg-transparent shadow-none"
+                                    >
+                                      <VoiceSettingsControl
+                                        languageMode={voice.voicePreferences.languageMode}
+                                        suppressionProfile={
+                                          voice.voicePreferences.suppressionProfile
+                                        }
+                                        onLanguageModeChange={(languageMode) =>
+                                          voice.setVoicePreferences((current) => ({
+                                            ...current,
+                                            languageMode,
+                                          }))
+                                        }
+                                        onSuppressionProfileChange={(suppressionProfile) =>
+                                          voice.setVoicePreferences((current) => ({
+                                            ...current,
+                                            suppressionProfile,
+                                          }))
+                                        }
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
                                   <Button
                                     onClick={() => {
                                       voice.deactivate();
@@ -2162,24 +2721,76 @@ export function AgentChatSidebar({
                                 </div>
                               ) : (
                                 <div className="flex gap-2">
-                                  <VoiceMicButton
-                                    isActive={voice.isActive}
-                                    isListening={voice.isListening}
-                                    isProcessing={voice.isSpeaking && !voice.isListening}
-                                    onClick={() => {
-                                      if (voice.isActive) {
-                                        voice.deactivate();
-                                        setVoicePanelOpen(false);
-                                      } else {
-                                        voice.activate();
-                                        setVoicePanelOpen(true);
+                                  <div className="flex items-center gap-1">
+                                    <VoiceMicButton
+                                      isActive={voice.isActive}
+                                      isListening={voice.isListening}
+                                      isProcessing={
+                                        voice.isConnecting ||
+                                        (voice.isSpeaking && !voice.isListening)
                                       }
-                                    }}
-                                  />
+                                      onClick={() => {
+                                        if (voice.isActive) {
+                                          voice.deactivate();
+                                          setVoicePanelOpen(false);
+                                        } else {
+                                          voice.activate();
+                                          setVoicePanelOpen(true);
+                                        }
+                                      }}
+                                    />
+                                    <Popover
+                                      open={voiceSettingsOpen}
+                                      onOpenChange={setVoiceSettingsOpen}
+                                    >
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <PopoverTrigger asChild>
+                                            <Button
+                                              type="button"
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-8 w-8"
+                                              aria-label="Voice options"
+                                            >
+                                              <ChevronDown className="h-4 w-4" />
+                                            </Button>
+                                          </PopoverTrigger>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Voice options</TooltipContent>
+                                      </Tooltip>
+                                      <PopoverContent
+                                        align="start"
+                                        side="top"
+                                        className="w-[340px] p-0 border-0 bg-transparent shadow-none"
+                                      >
+                                        <VoiceSettingsControl
+                                          languageMode={voice.voicePreferences.languageMode}
+                                          suppressionProfile={
+                                            voice.voicePreferences.suppressionProfile
+                                          }
+                                          onLanguageModeChange={(languageMode) =>
+                                            voice.setVoicePreferences((current) => ({
+                                              ...current,
+                                              languageMode,
+                                            }))
+                                          }
+                                          onSuppressionProfileChange={(suppressionProfile) =>
+                                            voice.setVoicePreferences((current) => ({
+                                              ...current,
+                                              suppressionProfile,
+                                            }))
+                                          }
+                                        />
+                                      </PopoverContent>
+                                    </Popover>
+                                  </div>
                                   <FileUploadPreview
+                                    uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
                                     onFileRemove={handleFileRemove}
                                     onValidationError={handleValidationError}
+                                    maxFiles={MAX_FILES_PER_UPLOAD}
                                     disabled={isSending}
                                     hidePreview={true}
                                   >
@@ -2217,7 +2828,9 @@ export function AgentChatSidebar({
                                           : (kbEnabled &&
                                               selectedKbFileIds.size > 0 &&
                                               !kbSelectedHubId) ||
-                                            (!message.trim() && uploadedFiles.length === 0))
+                                            (!message.trim() &&
+                                              uploadedFiles.length === 0 &&
+                                              selectedContextFiles.length === 0))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
@@ -2241,14 +2854,20 @@ export function AgentChatSidebar({
 
                       <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
                         <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
-                          <VoiceOrbImp
-                            voiceState={voice.isActive}
-                            stopVoiceInput={handleVoiceToggle}
-                            isVoiceListening={voice.isListening}
-                            isVoiceSpeaking={voice.isSpeaking}
-                            voiceTranscript={voice.transcript}
-                            voiceInterimTranscript={voice.interimTranscript}
-                          />
+                          <div className="w-full max-w-[520px]">
+                            <VoiceSessionCompact
+                              isConnecting={voice.isConnecting}
+                              isListening={voice.isListening}
+                              isSpeaking={voice.isSpeaking}
+                              transcript={voice.transcript}
+                              interimTranscript={voice.interimTranscript}
+                              noiseGateStatus={voice.noiseGateStatus}
+                              onEnd={() => {
+                                voice.deactivate();
+                                setVoicePanelOpen(false);
+                              }}
+                            />
+                          </div>
                         </div>
                       </Activity>
                       {/* Drag and drop overlay */}

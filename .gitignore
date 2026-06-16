@@ -1,5 +1,6 @@
 node_modules
 dist
+release/
 
 # Environment files
 .env*
@@ -11,8 +12,11 @@ package-lock.json
 # IDE and Editor Settings
 # .vscode/*
 .claude/*
-
-.copilot
+.agent/
+.agents/
+.codex/
+graphfy/
+graphify-out/
 
 .github/instructions
 .github/prompts
@@ -57,6 +61,8 @@ docs/
 pnpm-lock.yaml
 
 .vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 
 # Test coverage reports
 coverage/
@@ -91,3 +97,6 @@ dev-dist/*
 .agents/
 graphify-out/
 .codex/
+
+# VS Code workspace file
+aziron-ui.code-workspace

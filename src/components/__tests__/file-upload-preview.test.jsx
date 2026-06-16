@@ -51,11 +51,7 @@ describe('FileUploadPreview', () => {
 
   it('does not open file picker when disabled', () => {
     const { container } = render(
-      <FileUploadPreview
-        onFileSelect={mockOnFileSelect}
-        onFileRemove={mockOnFileRemove}
-        disabled
-      />
+      <FileUploadPreview onFileSelect={mockOnFileSelect} onFileRemove={mockOnFileRemove} disabled />
     );
 
     const fileInput = container.querySelector('input[type="file"]');

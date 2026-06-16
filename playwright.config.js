@@ -41,7 +41,8 @@ export default defineConfig({
       testMatch: /global-setup\.js/,
     },
 
-    // Authenticated tests — reuse saved session
+    // Authenticated tests — reuse saved session. The live Pulse pipeline tests self-authenticate
+    // (inject a token via PULSE_E2E_TOKEN), so they run under their own `pulse-live` project, not here.
     {
       name: 'chromium',
       use: {
@@ -49,7 +50,39 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
       dependencies: ['setup'],
-      testIgnore: /auth\.spec\.js/,
+      testIgnore: [
+        /auth\.spec\.js/,
+        /pulse-pipelines\.spec\.js/,
+        /canvas-.*\.spec\.js/,
+        /ta-.*\.spec\.js/,
+      ],
+    },
+
+    // Canvas Studio + Projects specs: fully API-mocked (page.route) and auth-self-seeded, so
+    // they need neither the login setup nor a live backend.
+    {
+      name: 'canvas-studio',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /canvas-(studio-.*|projects)\.spec\.js/,
+    },
+
+    // Talent Assurance specs: fully API-mocked + auth-self-seeded (az_ta_* groups in
+    // localStorage), like canvas-studio. The candidate-room spec needs fake media
+    // devices for the camera/screen enforcement flow.
+    {
+      name: 'ta-mock',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            '--auto-accept-this-tab-capture',
+          ],
+        },
+        permissions: ['camera', 'microphone'],
+      },
+      testMatch: /ta-.*\.spec\.js/,
     },
 
     // Unauthenticated tests (login page, redirect guards)
@@ -57,6 +90,15 @@ export default defineConfig({
       name: 'chromium-unauth',
       use: { ...devices['Desktop Chrome'] },
       testMatch: /auth\.spec\.js/,
+    },
+
+    // Live Pulse pipeline tests (real agent runs): fix flow / RCA / PR review. No login dependency —
+    // they seed auth from PULSE_E2E_TOKEN (or saved storageState) and drive real backend pipelines, so
+    // they are opt-in: `npx playwright test --project=pulse-live`. Excluded from the default suite.
+    {
+      name: 'pulse-live',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /pulse-pipelines\.spec\.js/,
     },
   ],
 

@@ -64,10 +64,15 @@ export function UploadDialog({ open, onOpenChange, onUploaded }) {
 
         <div
           className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
-            dragging ? 'border-primary bg-primary/5' : 'border-muted-foreground/30 hover:border-primary/50'
+            dragging
+              ? 'border-primary bg-primary/5'
+              : 'border-muted-foreground/30 hover:border-primary/50'
           }`}
           onClick={() => inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
         >
@@ -89,7 +94,9 @@ export function UploadDialog({ open, onOpenChange, onUploaded }) {
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={handleClose} disabled={uploading}>Cancel</Button>
+          <Button variant="ghost" onClick={handleClose} disabled={uploading}>
+            Cancel
+          </Button>
           <Button onClick={handleSubmit} disabled={!file || uploading}>
             {uploading ? 'Uploading…' : 'Upload'}
           </Button>

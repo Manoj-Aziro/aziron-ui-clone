@@ -9,6 +9,7 @@ export default function MatrixNumInput({
   className,
   disabled,
   onKeyDown,
+  onBlur,
 }) {
   return (
     <input
@@ -18,6 +19,7 @@ export default function MatrixNumInput({
       aria-label={ariaLabel}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
+      onBlur={onBlur}
       placeholder={placeholder}
       className={cn(
         'h-8 min-w-[4.5rem] px-2 rounded-lg border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60 disabled:cursor-not-allowed',

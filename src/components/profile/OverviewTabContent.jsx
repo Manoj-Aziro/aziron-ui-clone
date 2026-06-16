@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import {
   Briefcase,
@@ -10,35 +10,24 @@ import {
   Phone,
   User,
   Users,
+  Zap,
 } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { TabsContent } from '@/components/ui/tabs';
-import { useAuthUser } from '@/hooks/use-auth';
-import { useKekaEmployee } from '@/hooks/useKekaEmployee';
-import { fetchProfileActivity } from '@/services/userService';
-import { getInitials } from '@/utils/profile.utils';
 
-// ---------------------------------------------------------------------------
-// Fallback / mock data - replaced by real API response once backend is ready
-// ---------------------------------------------------------------------------
-const MOCK_OVERVIEW = {
-  full_name: 'Admin',
-  mobile: '+91 98765 43210',
-  email: 'admin@aziro.com',
-  location: 'Bangalore, India',
-  joining_date: '14 Mar 2022',
-  employee_id: 'EMP-2024-0042',
-  business_unit: 'Digital Experiences',
-  department: 'Product · Design Systems',
-  role: 'Senior Product Designer',
-  work_mode: 'Hybrid',
-  employee_type: 'Full-time',
-  cost_center: 'CC-4420',
-};
+import { useAuthUser } from '@/hooks/use-auth';
+import {
+  fetchGmiUserDetails,
+  fetchProfileActivity,
+  fetchProfileOverview,
+} from '@/services/userService';
+import { getInitials } from '@/utils/profile.utils';
+import { useKekaEmployee } from '@/hooks/useKekaEmployee';
+
+// No mock data - all values come from API or show '-' when unavailable
 
 // ---------------------------------------------------------------------------
 // Helper: deterministic avatar colour from name
@@ -61,33 +50,41 @@ function avatarColor(name = '') {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function InfoRow({ icon: Icon, label, value }) {
+function InfoRow({ icon: Icon, label, value, isLoading }) {
   return (
     <div className="flex items-start gap-3">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/60">
         <Icon className="size-3.5 text-muted-foreground" />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 text-sm font-semibold text-foreground">{value || 'â€"'}</p>
+        {isLoading ? (
+          <Skeleton className="mt-1.5 h-4 w-3/4 bg-secondary" />
+        ) : (
+          <p className="mt-0.5 text-sm font-semibold text-foreground">{value || '-'}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function WorkInfoCell({ icon: Icon, label, value }) {
+function WorkInfoCell({ icon: Icon, label, value, isLoading }) {
   return (
     <div className="flex items-start gap-2.5">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-muted/60">
         <Icon className="size-3.5 text-muted-foreground" />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {label}
         </p>
-        <p className="mt-0.5 text-sm font-semibold text-foreground">{value || 'â€"'}</p>
+        {isLoading ? (
+          <Skeleton className="mt-1.5 h-4 w-3/4 bg-secondary" />
+        ) : (
+          <p className="mt-0.5 text-sm font-semibold text-foreground">{value || '-'}</p>
+        )}
       </div>
     </div>
   );
@@ -107,6 +104,18 @@ function ReportPersonRow({ person }) {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-foreground">{person.name}</p>
         <p className="text-xs text-muted-foreground">{person.title}</p>
+      </div>
+    </div>
+  );
+}
+
+function ReportPersonRowSkeleton() {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+      <Skeleton className="size-8 shrink-0 rounded-full bg-secondary" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Skeleton className="h-4 w-32 bg-secondary" />
+        <Skeleton className="h-3 w-20 bg-secondary" />
       </div>
     </div>
   );
@@ -137,209 +146,300 @@ function ActivityItem({ item }) {
   );
 }
 
+function ActivityItemSkeleton() {
+  return (
+    <div className="flex gap-3">
+      <Skeleton className="size-8 shrink-0 rounded-full bg-secondary" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <Skeleton className="h-4 w-32 bg-secondary" />
+          <Skeleton className="h-3 w-16 bg-secondary" />
+        </div>
+        <Skeleton className="h-3 w-3/4 bg-secondary" />
+        <Skeleton className="h-4 w-full bg-secondary" />
+      </div>
+    </div>
+  );
+}
+
+function nonEmpty(value) {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? trimmed : undefined;
+  }
+
+  return value;
+}
+
+function formatDateValue(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return nonEmpty(value);
+  }
+
+  return parsed.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function mapGmiUserDetailsToOverview(gmi = {}) {
+  const firstName = nonEmpty(gmi.first_name);
+  const lastName = nonEmpty(gmi.last_name);
+  const fullName = [firstName, lastName].filter(Boolean).join(' ').trim();
+
+  return {
+    full_name: nonEmpty(fullName),
+    mobile: nonEmpty(gmi.phone_number),
+    email: nonEmpty(gmi.email),
+    location: nonEmpty(gmi.location),
+    joining_date: formatDateValue(gmi.joining_date),
+    employee_id: nonEmpty(gmi.user_id),
+    department: nonEmpty(gmi.department),
+    role: nonEmpty(gmi.designation) || nonEmpty(gmi.role),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
+const PROFILE_OVERVIEW_QUERY_KEY = 'profileOverview';
+const PROFILE_ACTIVITY_QUERY_KEY = 'profileActivity';
+const FIVE_MINUTES = 5 * 60 * 1000;
+
 export default function OverviewTabContent() {
   const authUser = useAuthUser();
-
-  const [activity, setActivity] = useState([]);
-
-  // Cache Keka API response with react-query
   const userId = authUser?.id || authUser?.user_id;
-  const userEmail = authUser?.email || authUser?.user_email || authUser?.preferred_username;
-  const { data: overview, isLoading: loading } = useKekaEmployee(userEmail);
 
-  useEffect(() => {
-    let cancelled = false;
+  const { data: kekaData, isPending: isKekaLoading } = useKekaEmployee(authUser?.email);
 
-    async function loadActivity() {
+  const { data: overview, isPending: isOverviewLoading } = useQuery({
+    queryKey: [PROFILE_OVERVIEW_QUERY_KEY, userId],
+    queryFn: async () => {
       try {
-        const act = await fetchProfileActivity(userId).catch(() => []);
-        if (!cancelled) {
-          setActivity(Array.isArray(act) ? act : (act?.results ?? []));
-        }
+        const gmiDetails = await fetchGmiUserDetails();
+        return mapGmiUserDetailsToOverview(gmiDetails);
       } catch {
-        if (!cancelled) {
-          setActivity([]);
+        try {
+          return await fetchProfileOverview(userId);
+        } catch {
+          return {};
         }
       }
-    }
+    },
+    enabled: !!userId,
+    staleTime: FIVE_MINUTES,
+  });
 
-    loadActivity();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
+  const { data: activityData, isPending: isActivityLoading } = useQuery({
+    queryKey: [PROFILE_ACTIVITY_QUERY_KEY, userId],
+    queryFn: async () => {
+      try {
+        const data = await fetchProfileActivity(userId);
+        return Array.isArray(data) ? data : (data?.results ?? []);
+      } catch {
+        return [];
+      }
+    },
+    enabled: !!userId,
+    staleTime: FIVE_MINUTES,
+  });
 
-  // Derive display values: prefer API data, fall back to authUser fields, then mock
+  const loading = isOverviewLoading || isActivityLoading || isKekaLoading;
+
+  // Derive display values: prefer Keka data, then API data, then authUser, then '-'
   const info = {
-    full_name: overview?.full_name ?? authUser?.name ?? MOCK_OVERVIEW.full_name,
-    mobile: overview?.mobile ?? authUser?.mobile ?? authUser?.phone ?? MOCK_OVERVIEW.mobile,
-    email: overview?.email ?? authUser?.email ?? MOCK_OVERVIEW.email,
-    location: overview?.location ?? authUser?.location ?? MOCK_OVERVIEW.location,
-    joining_date: overview?.joining_date ?? authUser?.joining_date ?? MOCK_OVERVIEW.joining_date,
-    employee_id: overview?.employee_id ?? authUser?.employee_id ?? MOCK_OVERVIEW.employee_id,
+    full_name: kekaData?.full_name ?? overview?.full_name ?? authUser?.name,
+    mobile: kekaData?.mobile ?? overview?.mobile ?? authUser?.mobile ?? authUser?.phone,
+    email: kekaData?.email ?? overview?.email ?? authUser?.email,
+    location: kekaData?.location ?? overview?.location ?? authUser?.location,
+    joining_date: kekaData?.joining_date ?? overview?.joining_date ?? authUser?.joining_date,
+    employee_id: kekaData?.employee_id ?? overview?.employee_id ?? authUser?.employee_id,
   };
 
   const work = {
-    business_unit:
-      overview?.business_unit ?? authUser?.business_unit ?? MOCK_OVERVIEW.business_unit,
-    department: overview?.department ?? authUser?.department ?? MOCK_OVERVIEW.department,
-    role: overview?.role ?? authUser?.role ?? authUser?.title ?? MOCK_OVERVIEW.role,
-    work_mode: overview?.work_mode ?? authUser?.work_mode ?? MOCK_OVERVIEW.work_mode,
-    employee_type:
-      overview?.employee_type ?? authUser?.employee_type ?? MOCK_OVERVIEW.employee_type,
-    cost_center: overview?.cost_center ?? authUser?.cost_center ?? MOCK_OVERVIEW.cost_center,
+    business_unit: kekaData?.business_unit ?? overview?.business_unit ?? authUser?.business_unit,
+    department: kekaData?.department ?? overview?.department ?? authUser?.department,
+    role: kekaData?.role ?? overview?.role ?? authUser?.role ?? authUser?.title,
+    work_mode: kekaData?.work_mode ?? overview?.work_mode ?? authUser?.work_mode,
+    employee_type: kekaData?.employee_type ?? overview?.employee_type ?? authUser?.employee_type,
+    cost_center: kekaData?.cost_center ?? overview?.cost_center ?? authUser?.cost_center,
   };
 
-  const reportingData = overview?.reports_to ? { reports_to: overview.reports_to } : null;
-  const activityItems = activity;
-  const showRecentActivity = activityItems.length > 0;
+  const reportingData = {
+    reports_to: kekaData?.reports_to ?? null,
+    direct_reports: [],
+  };
+  const activityItems = activityData ?? [];
 
   return (
-    <TabsContent value="overview" className="mt-0">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_1.8fr]">
-          {/* LEFT COLUMN */}
-          <div className="space-y-5">
-            {/* INFO card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Info
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 pb-5">
-                <InfoRow
-                  icon={User}
-                  label="Full name"
-                  value={loading ? <Skeleton className="h-4 w-32" /> : info.full_name}
-                />
-                <InfoRow
-                  icon={Phone}
-                  label="Mobile"
-                  value={loading ? <Skeleton className="h-4 w-28" /> : info.mobile}
-                />
-                <InfoRow
-                  icon={Mail}
-                  label="E-mail"
-                  value={loading ? <Skeleton className="h-4 w-40" /> : info.email}
-                />
-                <InfoRow
-                  icon={MapPin}
-                  label="Location"
-                  value={loading ? <Skeleton className="h-4 w-32" /> : info.location}
-                />
-                <InfoRow
-                  icon={Calendar}
-                  label="Joining date"
-                  value={loading ? <Skeleton className="h-4 w-24" /> : info.joining_date}
-                />
-                {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
-                {/* <InfoRow */}
-                {/*   icon={Hash} */}
-                {/*   label="Employee ID" */}
-                {/*   value={loading ? 'â€¦' : info.employee_id} */}
-                {/* /> */}
-              </CardContent>
-            </Card>
+    <div className="px-4 py-6 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[0.37fr_auto]">
+        {/* LEFT COLUMN */}
+        <div className="space-y-5">
+          {/* INFO card */}
+          <Card hoverable={false} className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Info
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 pb-5">
+              <InfoRow icon={User} label="Full name" value={info.full_name} isLoading={loading} />
+              <InfoRow icon={Phone} label="Mobile" value={info.mobile} isLoading={loading} />
+              <InfoRow icon={Mail} label="E-mail" value={info.email} isLoading={loading} />
+              <InfoRow icon={MapPin} label="Location" value={info.location} isLoading={loading} />
+              <InfoRow
+                icon={Calendar}
+                label="Joining date"
+                value={info.joining_date}
+                isLoading={loading}
+              />
+              {/* TODO: Re-add employee ID once we have a reliable source for it in the API (currently missing in GMI details and not present in authUser data either) */}
+              {/* <InfoRow */}
+              {/*   icon={Hash} */}
+              {/*   label="Employee ID" */}
+              {/*   value={info.employee_id} */}
+              {/*   isLoading={loading} */}
+              {/* /> */}
+            </CardContent>
+          </Card>
 
-            {/* REPORTING STRUCTURE card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Reporting Structure
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 pb-5">
-                <div>
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
-                  {loading ? (
-                    <div className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-                      <Skeleton className="size-8 shrink-0 rounded-full" />
-                      <div className="min-w-0 space-y-1">
-                        <Skeleton className="h-4 w-28" />
-                        <Skeleton className="h-3 w-36" />
+          {/* REPORTING STRUCTURE card */}
+          <Card hoverable={false} className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Reporting Structure
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 pb-5">
+              {loading ? (
+                <>
+                  <div>
+                    <Skeleton className="mb-2 h-3 w-16 bg-secondary" />
+                    <ReportPersonRowSkeleton />
+                  </div>
+                  <div>
+                    <Skeleton className="mb-2 h-3 w-24 bg-secondary" />
+                    <div className="space-y-2">
+                      <ReportPersonRowSkeleton />
+                      <ReportPersonRowSkeleton />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {reportingData?.reports_to ? (
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">Reports to</p>
+                      <ReportPersonRow person={reportingData.reports_to} />
+                    </div>
+                  ) : null}
+                  {reportingData?.direct_reports && reportingData.direct_reports.length > 0 ? (
+                    <div>
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">
+                        Direct reports ({reportingData.direct_reports.length})
+                      </p>
+                      <div className="space-y-2">
+                        {reportingData.direct_reports.map((person) => (
+                          <ReportPersonRow key={person.id ?? person.name} person={person} />
+                        ))}
                       </div>
                     </div>
-                  ) : (
-                    reportingData?.reports_to && (
-                      <ReportPersonRow person={reportingData.reports_to} />
-                    )
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+                  ) : null}
+                  {!reportingData?.reports_to &&
+                    (!reportingData?.direct_reports ||
+                      reportingData.direct_reports.length === 0) && (
+                      <p className="text-sm text-muted-foreground">-</p>
+                    )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
-          {/* RIGHT COLUMN */}
-          <div className="space-y-5">
-            {/* WORK INFORMATION card */}
-            <Card className="bg-card">
-              <CardHeader className="pb-3 pt-4">
-                <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Work Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pb-5">
-                <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-3">
-                  <WorkInfoCell
-                    icon={Building2}
-                    label="Business unit"
-                    value={loading ? <Skeleton className="h-4 w-28" /> : work.business_unit}
-                  />
-                  <WorkInfoCell
-                    icon={Users}
-                    label="Department"
-                    value={loading ? <Skeleton className="h-4 w-32" /> : work.department}
-                  />
-                  <WorkInfoCell
-                    icon={Briefcase}
-                    label="Role"
-                    value={loading ? <Skeleton className="h-4 w-28" /> : work.role}
-                  />
-                  {/* <WorkInfoCell
-                    icon={Zap}
-                    label="Work mode"
-                    value={loading ? <Skeleton className="h-4 w-20" /> : work.work_mode}
-                  /> */}
-                  <WorkInfoCell
-                    icon={User}
-                    label="Employee type"
-                    value={loading ? <Skeleton className="h-4 w-24" /> : work.employee_type}
-                  />
-                  <WorkInfoCell
-                    icon={CreditCard}
-                    label="Cost center"
-                    value={loading ? <Skeleton className="h-4 w-20" /> : work.cost_center}
-                  />
-                </div>
-              </CardContent>
-            </Card>
+        {/* RIGHT COLUMN */}
+        <div className="space-y-5">
+          {/* WORK INFORMATION card */}
+          <Card hoverable={false} className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Work Information
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-5">
+              <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-3">
+                <WorkInfoCell
+                  icon={Building2}
+                  label="Business unit"
+                  value={work.business_unit}
+                  isLoading={loading}
+                />
+                <WorkInfoCell
+                  icon={Users}
+                  label="Department"
+                  value={work.department}
+                  isLoading={loading}
+                />
+                <WorkInfoCell icon={Briefcase} label="Role" value={work.role} isLoading={loading} />
+                <WorkInfoCell
+                  icon={Zap}
+                  label="Work mode"
+                  value={work.work_mode}
+                  isLoading={loading}
+                />
+                <WorkInfoCell
+                  icon={User}
+                  label="Employee type"
+                  value={work.employee_type}
+                  isLoading={loading}
+                />
+                <WorkInfoCell
+                  icon={CreditCard}
+                  label="Cost center"
+                  value={work.cost_center}
+                  isLoading={loading}
+                />
+              </div>
+            </CardContent>
+          </Card>
 
-            {/* RECENT ACTIVITY card */}
-            {showRecentActivity && (
-              <Card className="bg-card">
-                <CardHeader className="pb-3 pt-4">
-                  <CardTitle className="text-sm font-semibold text-foreground">
-                    Recent activity
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-5 pb-5">
-                  {activityItems.map((item, idx) => (
-                    <div key={item.id ?? idx}>
-                      {idx > 0 && <Separator className="mb-5" />}
-                      <ActivityItem item={item} />
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </div>
+          {/* RECENT ACTIVITY card */}
+          <Card hoverable={false} className="bg-card">
+            <CardHeader className="pb-3 pt-4">
+              <CardTitle className="text-sm font-semibold text-foreground">
+                Recent activity
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5 pb-5">
+              {loading ? (
+                <>
+                  <ActivityItemSkeleton />
+                  <Separator className="my-5" />
+                  <ActivityItemSkeleton />
+                  <Separator className="my-5" />
+                  <ActivityItemSkeleton />
+                </>
+              ) : activityItems && activityItems.length > 0 ? (
+                activityItems.map((item, idx) => (
+                  <div key={item.id ?? idx}>
+                    {idx > 0 && <Separator className="mb-5" />}
+                    <ActivityItem item={item} />
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-muted-foreground">-</p>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
-    </TabsContent>
+    </div>
   );
 }

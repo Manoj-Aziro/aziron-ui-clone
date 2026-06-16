@@ -1,6 +1,54 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
 
+const getNodeStreamStatus = ({ nodeId, nodeStatuses, flowStatus, currentNodeId }) =>
+  nodeStatuses[nodeId] ||
+  (flowStatus === 'running' && currentNodeId === nodeId ? 'Executing' : null);
+
+const syncFlowNode = (node, syncContext) => {
+  const streamStatus = getNodeStreamStatus({ ...syncContext, nodeId: node.id });
+  const streamExecutionDetails = syncContext.nodeExecutionDetailsMap[node.id] || null;
+  const previousExecutionEventId = node.data?.executionDetails?.eventId || null;
+  const nextExecutionEventId = streamExecutionDetails?.eventId || null;
+  const hasExecutionDetailsChanged = previousExecutionEventId !== nextExecutionEventId;
+  const hasStatusChanged = Boolean(streamStatus) && node.data?.status !== streamStatus;
+
+  if (!hasStatusChanged && !hasExecutionDetailsChanged) {
+    return { node, changed: false };
+  }
+
+  return {
+    changed: true,
+    node: {
+      ...node,
+      data: {
+        ...node.data,
+        status: streamStatus || node.data?.status || 'Idle',
+        executionDetails: streamExecutionDetails,
+      },
+    },
+  };
+};
+
+const syncFlowNodes = (nodes, syncContext) => {
+  let hasChanges = false;
+  const nextNodes = nodes.map((node) => {
+    const result = syncFlowNode(node, syncContext);
+    hasChanges = hasChanges || result.changed;
+    return result.node;
+  });
+
+  return hasChanges ? nextNodes : nodes;
+};
+
+const syncSelectedFlowNode = (previous, syncContext) => {
+  if (!previous) {
+    return previous;
+  }
+
+  return syncFlowNode(previous, syncContext).node;
+};
+
 /**
  * Keeps canvas node statuses in sync with live Redux flow execution events.
  *
@@ -118,64 +166,14 @@ export function useFlowNodeSync({
 
     // Small buffer makes stream transitions feel fluid instead of jumpy.
     statusSyncTimeoutRef.current = window.setTimeout(() => {
-      setNodes((nds) => {
-        let hasChanges = false;
-        const nextNodes = nds.map((node) => {
-          const streamStatus =
-            nodeStatuses[node.id] ||
-            (flowStatus === 'running' && currentNodeId === node.id ? 'Executing' : null);
-          const streamExecutionDetails = nodeExecutionDetailsMap[node.id] || null;
-          const previousExecutionEventId = node.data?.executionDetails?.eventId || null;
-          const nextExecutionEventId = streamExecutionDetails?.eventId || null;
-          const hasExecutionDetailsChanged = previousExecutionEventId !== nextExecutionEventId;
-
-          const hasStatusChanged = Boolean(streamStatus) && node.data?.status !== streamStatus;
-          if (!hasStatusChanged && !hasExecutionDetailsChanged) {
-            return node;
-          }
-
-          hasChanges = true;
-          return {
-            ...node,
-            data: {
-              ...node.data,
-              status: streamStatus || node.data?.status || 'Idle',
-              executionDetails: streamExecutionDetails,
-            },
-          };
-        });
-
-        return hasChanges ? nextNodes : nds;
-      });
-
-      setSelectedNode((previous) => {
-        if (!previous) {
-          return previous;
-        }
-
-        const selectedStatus =
-          nodeStatuses[previous.id] ||
-          (flowStatus === 'running' && currentNodeId === previous.id ? 'Executing' : null);
-        const selectedExecutionDetails = nodeExecutionDetailsMap[previous.id] || null;
-        const previousEventId = previous.data?.executionDetails?.eventId || null;
-        const nextEventId = selectedExecutionDetails?.eventId || null;
-        const hasExecutionDetailsChanged = previousEventId !== nextEventId;
-        const hasStatusChanged =
-          Boolean(selectedStatus) && previous.data?.status !== selectedStatus;
-
-        if (!hasStatusChanged && !hasExecutionDetailsChanged) {
-          return previous;
-        }
-
-        return {
-          ...previous,
-          data: {
-            ...previous.data,
-            status: selectedStatus || previous.data?.status || 'Idle',
-            executionDetails: selectedExecutionDetails,
-          },
-        };
-      });
+      const syncContext = {
+        nodeStatuses,
+        flowStatus,
+        currentNodeId,
+        nodeExecutionDetailsMap,
+      };
+      setNodes((nds) => syncFlowNodes(nds, syncContext));
+      setSelectedNode((previous) => syncSelectedFlowNode(previous, syncContext));
     }, 140);
 
     return () => {

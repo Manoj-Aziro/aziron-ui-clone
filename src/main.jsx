@@ -35,14 +35,11 @@ if (typeof window !== 'undefined') {
   installChunkLoadRecoveryListeners();
 }
 
-
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }
 
-
 if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
-
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);
   });

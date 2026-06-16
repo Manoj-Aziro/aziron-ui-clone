@@ -11,9 +11,11 @@ import {
   handleFileDrop,
   handleFilePreview,
   lazyLoadFileData,
+  MAX_FILES_PER_UPLOAD,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   sortTopFiveConversations,
+  validateFileCount,
   validateFileSize,
 } from '../utils';
 
@@ -45,6 +47,49 @@ describe('agent utils', () => {
 
     const oversized = validateFileSize([{ size: 4 * 1024 * 1024 }], [{ size: 2 * 1024 * 1024 }]);
     expect(oversized.isValid).toBe(false);
+  });
+
+  describe('validateFileCount', () => {
+    it('returns isValid true and correct count for files within the limit', () => {
+      const files = Array.from(
+        { length: MAX_FILES_PER_UPLOAD },
+        (_, i) => new File(['x'], `file${i}.txt`, { type: 'text/plain' })
+      );
+      const result = validateFileCount(files);
+      expect(result.isValid).toBe(true);
+      expect(result.count).toBe(MAX_FILES_PER_UPLOAD);
+    });
+
+    it('returns isValid false when file count exceeds MAX_FILES_PER_UPLOAD', () => {
+      const files = Array.from(
+        { length: MAX_FILES_PER_UPLOAD + 1 },
+        (_, i) => new File(['x'], `file${i}.txt`, { type: 'text/plain' })
+      );
+      const result = validateFileCount(files);
+      expect(result.isValid).toBe(false);
+      expect(result.count).toBe(MAX_FILES_PER_UPLOAD + 1);
+    });
+
+    it('returns isValid true for a single file', () => {
+      const result = validateFileCount(new File(['x'], 'single.txt', { type: 'text/plain' }));
+      expect(result.isValid).toBe(true);
+      expect(result.count).toBe(1);
+    });
+
+    it('returns isValid true for an empty array', () => {
+      const result = validateFileCount([]);
+      expect(result.isValid).toBe(true);
+      expect(result.count).toBe(0);
+    });
+
+    it('returns isValid true with count 0 for null or undefined', () => {
+      expect(validateFileCount(null)).toEqual({ isValid: true, count: 0 });
+      expect(validateFileCount(undefined)).toEqual({ isValid: true, count: 0 });
+    });
+
+    it('MAX_FILES_PER_UPLOAD is 10', () => {
+      expect(MAX_FILES_PER_UPLOAD).toBe(10);
+    });
   });
 
   it('creates file objects and attachment info with metadata', () => {

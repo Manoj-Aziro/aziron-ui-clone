@@ -41,17 +41,9 @@ export default function AppearanceSection() {
   const { theme, setTheme, systemTheme } = useTheme();
   const { t } = useTranslation('settings', { keyPrefix: 'appearance' });
 
-  const [mounted, setMounted] = useState(false);
+  const [mounted] = useState(() => typeof window !== 'undefined');
   const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
   const [selectedMode, setSelectedMode] = useState(DEFAULT_MODE_ID);
-
-  /* -------------------------------- */
-  /* Mount Fix for Next Themes        */
-  /* -------------------------------- */
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   /* -------------------------------- */
   /* Selected Border Color            */
@@ -103,7 +95,11 @@ export default function AppearanceSection() {
   useEffect(() => {
     if (!mounted) return;
 
-    syncThemeSelection(theme ?? getThemeForSelection(DEFAULT_COLOR_ID, DEFAULT_MODE_ID));
+    const syncTheme = setTimeout(() => {
+      syncThemeSelection(theme ?? getThemeForSelection(DEFAULT_COLOR_ID, DEFAULT_MODE_ID));
+    }, 0);
+
+    return () => clearTimeout(syncTheme);
   }, [mounted, theme, systemTheme, syncThemeSelection]);
 
   /* -------------------------------- */

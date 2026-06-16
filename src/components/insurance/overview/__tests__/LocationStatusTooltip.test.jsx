@@ -19,9 +19,7 @@ const makePayload = (overrides = {}) => [
 
 describe('LocationStatusTooltip', () => {
   it('returns null when active is false', () => {
-    const { container } = render(
-      <LocationStatusTooltip active={false} payload={makePayload()} />
-    );
+    const { container } = render(<LocationStatusTooltip active={false} payload={makePayload()} />);
     expect(container.firstChild).toBeNull();
   });
 

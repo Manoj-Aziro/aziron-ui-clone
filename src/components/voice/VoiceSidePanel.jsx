@@ -73,9 +73,7 @@ export function VoiceSidePanel({
             style={{ animationDelay: `${(bar - 1) * 80}ms` }}
             className={[
               'w-1 rounded-full bg-primary transition-all',
-              isListening || isSpeaking
-                ? 'animate-bounce'
-                : 'h-1 opacity-30',
+              isListening || isSpeaking ? 'animate-bounce' : 'h-1 opacity-30',
               (isListening || isSpeaking) && bar === 1 && 'h-3',
               (isListening || isSpeaking) && bar === 2 && 'h-5',
               (isListening || isSpeaking) && bar === 3 && 'h-7',
@@ -91,9 +89,7 @@ export function VoiceSidePanel({
       {/* Transcript */}
       <div className="flex-1 overflow-hidden">
         <div className="h-full overflow-y-auto px-3 py-2">
-          {transcript && (
-            <p className="mb-1 text-sm text-foreground">{transcript}</p>
-          )}
+          {transcript && <p className="mb-1 text-sm text-foreground">{transcript}</p>}
           {interimTranscript && (
             <p className="text-sm italic text-muted-foreground">{interimTranscript}</p>
           )}
