@@ -1,19 +1,36 @@
-import { readJson, writeJson } from '@/utils/mockJsonApi';
+import apiClient from '@/lib/apiClient';
+import { CONFIG_ENDPOINTS } from '../common/api-contsants';
 
-const PATH = 'default-coverage';
+const { ACTIVE_POLICY, SUM_INSURED } = CONFIG_ENDPOINTS;
 
-/**
- * Fetch default coverage.
- * Mock implementation — replace with actual API call when ready.
- */
-export async function fetchDefaultCoverage() {
-  return readJson(PATH);
+async function fetchActivePolicyId() {
+  const { data } = await apiClient.get(ACTIVE_POLICY);
+  const { policies } = data || {};
+  const [activePolicy] = policies.filter((policy) => policy.is_active);
+  return activePolicy?.id || null;
 }
 
 /**
- * Update default coverage.
- * Mock implementation — replace with actual API call when ready.
+ * Fetch default coverage from the sum-insured API.
+ * Returns the amount of the option where is_default is true.
  */
-export async function updateDefaultCoverage(data) {
-  return writeJson(PATH, data);
+export async function fetchDefaultCoverage() {
+  const policyId = await fetchActivePolicyId();
+  if (!policyId) {
+    throw new Error('No active policy found');
+  }
+
+  const { data } = await apiClient.get(`${SUM_INSURED}?policy_id=${policyId}`);
+  const options = Array.isArray(data) ? data : [];
+
+  const defaultOption = options.find((opt) => opt.is_default === true);
+  if (!defaultOption) {
+    throw new Error('No default coverage found');
+  }
+
+  return {
+    amount: defaultOption.amount,
+    name: defaultOption.name,
+    description: defaultOption.description,
+  };
 }

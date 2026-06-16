@@ -1,9 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { InsurerSection } from './InsurerSection';
-import { PremiumSlabsSection } from './PremiumSlabsSection';
-import { DocumentsSection } from './DocumentsSection';
-import { BatchDurationSection } from './BatchDurationSection';
 import { DefaultCoverageSection } from './DefaultCoverageSection';
 import { useNavigate } from 'react-router-dom';
 import Container from '../common/Container';
@@ -78,10 +75,6 @@ export default function InsuranceConfigPage() {
           </div>
 
           <PremiumMatrixSection />
-
-          {/* <BatchDurationSection /> */}
-
-          {/* <DocumentsSection /> */}
         </div>
       </div>
     </Container>

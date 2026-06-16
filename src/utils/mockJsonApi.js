@@ -34,9 +34,3 @@ export async function writeJson(path, data) {
   return { ...data };
 }
 
-/**
- * Clear persisted data for a given path (useful in tests / reset scenarios).
- */
-export function clearJson(path) {
-  window.localStorage.removeItem(getStorageKey(path));
-}
