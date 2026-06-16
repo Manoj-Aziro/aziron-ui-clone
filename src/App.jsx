@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter,
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
@@ -55,9 +63,14 @@ const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDeta
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
 const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail'));
 const PulseAgentPage = lazy(() => import('@/pages/Pulse/agent/PulseAgent'));
+const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
+const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
+const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
+
+const CANVAS_STUDIO_ENABLED = import.meta.env.VITE_CANVAS_STUDIO === '1';
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -98,6 +111,8 @@ const CandidateRoomPage = lazy(() => import('@/pages/interview/CandidateRoom'));
 const ScorecardsPage = lazy(() => import('@/pages/interview/Scorecards'));
 const ScorecardDetailPage = lazy(() => import('@/pages/interview/ScorecardDetail'));
 const InterviewSettingsPage = lazy(() => import('@/pages/interview/InterviewSettings'));
+const SessionLiveMonitorPage = lazy(() => import('@/pages/interview/SessionLiveMonitor'));
+const InterviewAuditPage = lazy(() => import('@/pages/interview/InterviewAudit'));
 
 //Insurance Pages
 const OverviewPage = lazy(() => import('@/pages/insurance/Overview'));
@@ -109,6 +124,9 @@ const handleGlobalAppError = (error) => {
     // Error recovery is best-effort and should not throw from the boundary callback.
   });
 };
+
+const isElectronRuntime = () =>
+  typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent ?? '');
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -283,12 +301,14 @@ function AuthCallbackRedirect() {
 }
 
 function App() {
+  const Router = isElectronRuntime() ? HashRouter : BrowserRouter;
+
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
       fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
     >
-      <BrowserRouter
+      <Router
         future={{
           v7_startTransition: true,
           v7_relativeSplatPath: true,
@@ -341,11 +361,20 @@ function App() {
                 <Route path="pulse/tickets" element={<PulseTicketsPage />} />
                 <Route path="pulse/tickets/:ticketId" element={<PulseTicketDetailPage />} />
                 <Route path="pulse/agent/:sessionId" element={<PulseAgentPage />} />
+                <Route path="pulse/flows" element={<PulseFlowsPage />} />
+                <Route
+                  path="pulse/flows/:flowId/runs/:runId"
+                  element={<PulseFlowRunDetailPage />}
+                />
                 <Route path="pulse/sessions/:sessionId" element={<PulseSessionDetailPage />} />
                 <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
                 <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="canvas" element={<CanvasProjectsPage />} />
-                <Route path="canvas/:projectId" element={<CanvasBuilderPage />} />
+                <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />
+                <Route
+                  path="canvas/:projectId"
+                  element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
+                />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
                 <Route path="profile" element={<ProfileLayout />}>
                   <Route index element={<ProfileOverviewPage />} />
@@ -457,15 +486,17 @@ function App() {
                   <Route path="applications/:id" element={<ApplicationDetailPage />} />
                   <Route path="sessions" element={<SessionsPage />} />
                   <Route path="sessions/:id" element={<SessionDetailPage />} />
+                  <Route path="sessions/:id/monitor" element={<SessionLiveMonitorPage />} />
                   <Route path="scorecards" element={<ScorecardsPage />} />
                   <Route path="scorecards/:id" element={<ScorecardDetailPage />} />
+                  <Route path="audit" element={<InterviewAuditPage />} />
                   <Route path="settings" element={<InterviewSettingsPage />} />
                 </Route>
               </Route>
             </Route>
           </Routes>
         </Suspense>
-      </BrowserRouter>
+      </Router>
       <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>

@@ -82,7 +82,7 @@ export function premiumMatrixValidationError(matrix) {
     for (const col of coverageColumns) {
       const amount = Number(band.premiums?.[col.id]);
       if (!amount || Number.isNaN(amount) || amount <= 0) {
-        return `Enter a premium greater than ?0 for ${band.ageFrom}-${band.ageTo} at ${coverageColumnLabel(col.lakh)}.`;
+        return `Enter a premium greater than ₹0 for ${band.ageFrom}-${band.ageTo} at ${coverageColumnLabel(col.lakh)}.`;
       }
     }
   }
