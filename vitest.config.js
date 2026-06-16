@@ -8,6 +8,7 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov', 'json-summary'],
@@ -33,7 +34,6 @@ export default defineConfig({
         'src/hooks/use-voice-realtime.js',
         'src/hooks/use-voice-dashboard.js',
         'src/hooks/use-wake-word.js',
-        'src/hooks/useNotificationStream.js',
         // OpenTelemetry browser SDK wiring — pure side-effectful instrumentation setup.
         'src/config/telemetry.js',
       ],

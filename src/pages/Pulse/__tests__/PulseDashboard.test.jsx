@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     gitConnections: vi.fn(),
     repoIntelligence: vi.fn(),
     autonomy: vi.fn(),
+    recentFlowRuns: vi.fn(),
     updateAutonomy: vi.fn(),
     backfillInbox: vi.fn(),
     cancelAllSessions: vi.fn(),
@@ -147,6 +148,7 @@ function flushApi(overrides = {}) {
       fix_enabled: true,
     }
   );
+  mocks.pulseApi.recentFlowRuns.mockResolvedValue(overrides.flowRuns ?? { runs: [] });
 }
 
 const INBOX_ITEMS = [
@@ -587,7 +589,7 @@ describe('PulseDashboard', () => {
     });
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Aziron Pulse'));
-    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(await screen.findByText('Paused')).toBeInTheDocument();
   });
 
   it('toggles a capability when autonomy has not loaded yet (null settings)', async () => {
