@@ -483,13 +483,17 @@ export function getCronVariableExpression(variable) {
   return cron || DEFAULT_SCHEDULE.rawCron;
 }
 
-export function prepareCronVariableForBackend(variable, { syncDefaultValue = false } = {}) {
+export function prepareCronVariableForBackend(
+  variable,
+  { syncDefaultValue = false, allVariables = [] } = {}
+) {
   const schedule = resolveScheduleFromVariable({
     cron: getCronVariableExpression(variable),
     rrule: variable?.rrule || variable?.schedule_rrule,
   });
   const cronExpression = scheduleToCron(schedule);
-  const rrule = scheduleToRrule(schedule) ?? variable?.rrule ?? '';
+  const timezone = getTimezoneValue(variable, allVariables, 'UTC');
+  const rrule = scheduleToRrule(schedule, timezone) ?? variable?.rrule ?? '';
 
   const next = {
     ...variable,
@@ -518,7 +522,7 @@ export function prepareFlowVariablesForBackend(variables, { syncDefaultValue = f
       .trim()
       .toLowerCase();
     if (type === 'cron') {
-      return prepareCronVariableForBackend(variable, { syncDefaultValue });
+      return prepareCronVariableForBackend(variable, { syncDefaultValue, allVariables: variables });
     }
     if (type === 'people') {
       return preparePeopleVariableForBackend(variable, { syncDefaultValue });
@@ -535,7 +539,10 @@ export function hydrateFlowVariableDefaults(variables) {
       .trim()
       .toLowerCase();
     if (type === 'cron') {
-      return prepareCronVariableForBackend(variable, { syncDefaultValue: false });
+      return prepareCronVariableForBackend(variable, {
+        syncDefaultValue: false,
+        allVariables: variables,
+      });
     }
     if (type === 'people') {
       return preparePeopleVariableForBackend(variable, { syncDefaultValue: false });

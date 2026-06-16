@@ -53,6 +53,7 @@ function PeopleVariableInputComponent({
   const [activeIndex, setActiveIndex] = useState(0);
   const [userLabels, setUserLabels] = useState({});
   const currentQueryRef = useRef('');
+  const basePaginationRef = useRef({ offset: USER_MENTION_LIMIT, hasMore: false });
   const lastSearchQueryRef = useRef('');
   const baseUsersLoadedRef = useRef(false);
   const filteredUsersRef = useRef([]);
@@ -87,6 +88,10 @@ function PeopleVariableInputComponent({
         setUsers(normalized);
         setHasMore(normalized.length === USER_MENTION_LIMIT);
         setOffset(USER_MENTION_LIMIT);
+        basePaginationRef.current = {
+          offset: USER_MENTION_LIMIT,
+          hasMore: normalized.length === USER_MENTION_LIMIT,
+        };
         baseUsersLoadedRef.current = true;
       })
       .catch(() => {})
@@ -134,23 +139,32 @@ function PeopleVariableInputComponent({
 
     debouncedSearch.cancel();
     lastSearchQueryRef.current = '';
+    currentQueryRef.current = '';
+    setOffset(basePaginationRef.current.offset);
+    setHasMore(basePaginationRef.current.hasMore);
     setLoadingSearch(false);
   }, [mentionOpen, mentionQuery, debouncedSearch]);
 
   const handleLoadMore = useCallback(() => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
-    const query = currentQueryRef.current;
-    searchUsers(query, USER_MENTION_LIMIT, offset)
+    const searchQuery = currentQueryRef.current;
+    const apiQuery = searchQuery.length >= 3 ? searchQuery : '';
+    searchUsers(apiQuery, USER_MENTION_LIMIT, offset)
       .then((data) => {
         const normalized = normalizeUsersResponse(data);
-        if (query.length >= 3) {
+        if (apiQuery.length >= 3) {
           setUsers((current) => [...current, ...normalized]);
         } else {
           setBaseUsers((current) => [...current, ...normalized]);
         }
-        setHasMore(normalized.length === USER_MENTION_LIMIT);
-        setOffset((current) => current + USER_MENTION_LIMIT);
+        const nextOffset = offset + USER_MENTION_LIMIT;
+        const nextHasMore = normalized.length === USER_MENTION_LIMIT;
+        setHasMore(nextHasMore);
+        setOffset(nextOffset);
+        if (!apiQuery) {
+          basePaginationRef.current = { offset: nextOffset, hasMore: nextHasMore };
+        }
       })
       .catch(() => {})
       .finally(() => setLoadingMore(false));
@@ -222,7 +236,7 @@ function PeopleVariableInputComponent({
         closeMention();
         return;
       }
-      currentQueryRef.current = mention.query;
+      currentQueryRef.current = mention.query.length >= 3 ? mention.query : '';
       setMentionOpen(true);
       setMentionQuery(mention.query);
       setActiveIndex(0);

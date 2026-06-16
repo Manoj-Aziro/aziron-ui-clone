@@ -398,6 +398,7 @@ function AtMentionPlugin() {
   const [baseUsers, setBaseUsers] = useState([]); // initial "" results — used when query < 3 chars
   // tracks the query string used for the current paginated result set
   const currentQueryRef = useRef('');
+  const basePaginationRef = useRef({ offset: USER_MENTION_LIMIT, hasMore: false });
   const lastQueryRef = useRef(''); // tracks query text to skip cursor-only updates
   // latest-value refs — safe to read inside registered commands without stale closure
   const filteredUsersRef = useRef([]);
@@ -432,6 +433,10 @@ function AtMentionPlugin() {
         setUsers(normalized);
         setHasMore(normalized.length === USER_MENTION_LIMIT);
         setOffset(USER_MENTION_LIMIT);
+        basePaginationRef.current = {
+          offset: USER_MENTION_LIMIT,
+          hasMore: normalized.length === USER_MENTION_LIMIT,
+        };
       })
       .catch(() => {});
   }, []);
@@ -467,6 +472,9 @@ function AtMentionPlugin() {
       debouncedSearch(query);
     } else {
       debouncedSearch.cancel();
+      currentQueryRef.current = '';
+      setOffset(basePaginationRef.current.offset);
+      setHasMore(basePaginationRef.current.hasMore);
     }
   }, [mentionState, debouncedSearch]);
 
@@ -474,17 +482,23 @@ function AtMentionPlugin() {
   const handleLoadMore = useCallback(() => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
-    const query = currentQueryRef.current;
-    searchUsers(query, USER_MENTION_LIMIT, offset)
+    const searchQuery = currentQueryRef.current;
+    const apiQuery = searchQuery.length >= 3 ? searchQuery : '';
+    searchUsers(apiQuery, USER_MENTION_LIMIT, offset)
       .then((data) => {
         const normalized = normalizeUsersResponse(data);
-        if (query.length >= 3) {
+        if (apiQuery.length >= 3) {
           setUsers((prev) => [...prev, ...normalized]);
         } else {
           setBaseUsers((prev) => [...prev, ...normalized]);
         }
-        setHasMore(normalized.length === USER_MENTION_LIMIT);
-        setOffset((prev) => prev + USER_MENTION_LIMIT);
+        const nextOffset = offset + USER_MENTION_LIMIT;
+        const nextHasMore = normalized.length === USER_MENTION_LIMIT;
+        setHasMore(nextHasMore);
+        setOffset(nextOffset);
+        if (!apiQuery) {
+          basePaginationRef.current = { offset: nextOffset, hasMore: nextHasMore };
+        }
       })
       .catch(() => {})
       .finally(() => setLoadingMore(false));
