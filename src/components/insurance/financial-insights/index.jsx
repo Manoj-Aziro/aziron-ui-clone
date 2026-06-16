@@ -12,7 +12,6 @@ import {
   buildPremiumTrendFromBatchSummary,
 } from './utils';
 import { fetchBatchSummary, transformBatchSummary } from '../overview/api-batch-summary';
-import { fetchLocationCost } from './api-financials';
 import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
 
 export default function FinancialTab({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
@@ -39,11 +38,6 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
     queryKey: ['batch-summary', activeBatch, activeBatchConfig?.batchMonth],
     queryFn: () => fetchBatchSummary(activeBatch, activeBatchConfig?.batchMonth),
     enabled: filterMode === 'batch' && !!activeBatchConfig,
-  });
-
-  const { data: locationCostData } = useQuery({
-    queryKey: ['location-cost'],
-    queryFn: fetchLocationCost,
   });
 
   // ── Unified loading / error states ──
@@ -75,14 +69,11 @@ export default function FinancialTab({ filterMode, activeBatch, selectedMonth, f
   }, [batchConfigs, filterMode, activeBatch, selectedMonth]);
 
   const locationData = useMemo(
-    () =>
-      filteredEmps.length > 0
-        ? buildLocationCostFromEmployees(filteredEmps, locationCostData ?? [])
-        : [],
-    [filteredEmps, locationCostData]
+    () => (filteredEmps.length > 0 ? buildLocationCostFromEmployees(filteredEmps, []) : []),
+    [filteredEmps]
   );
 
-  const locationRows = locationData.length > 0 ? locationData : (locationCostData ?? []);
+  const locationRows = locationData.length > 0 ? locationData : [];
 
   // ── Premium trend data ──
   // Build from the batch-summary API response (month-wise batch data)

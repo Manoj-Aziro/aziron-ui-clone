@@ -3,22 +3,8 @@ import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Form,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormControl,
-  FormDescription,
-} from '@/components/ui/form';
+import { Form, FormField, FormItem, FormLabel, FormControl } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { DatePicker } from '@/components/invoice/DatePicker';
 import { InsurerStatusChips } from './InsurerStatusChips';
 import { SectionCard } from './SectionCard';
@@ -54,13 +40,6 @@ function normalizeDateString(value) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
-
-const POLICY_TYPE_OPTIONS = [
-  { value: 'group', label: 'Group Mediclaim' },
-  { value: 'individual', label: 'Individual' },
-  { value: 'family_floater', label: 'Family Floater' },
-  { value: 'top_up', label: 'Top-up / Super Top-up' },
-];
 
 const FIELD_CLASSNAME =
   'rounded-xl border-border bg-background text-sm shadow-none focus-visible:ring-2 focus-visible:ring-primary/30';
