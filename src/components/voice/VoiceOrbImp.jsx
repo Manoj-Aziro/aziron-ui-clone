@@ -11,6 +11,7 @@ export default function VoiceOrbImp({
   isVoiceSpeaking,
   voiceTranscript,
   voiceInterimTranscript,
+  noiseGateStatus,
 }) {
   return (
     <div
@@ -29,6 +30,11 @@ export default function VoiceOrbImp({
         <p className="mx-auto max-w-[380px] text-[12px] font-medium leading-[1.45] text-white/96 sm:text-[13px] sm:leading-[1.5] lg:text-[15px] lg:leading-[1.55] line-clamp-2">
           {voiceTranscript || voiceInterimTranscript}
         </p>
+        {noiseGateStatus ? (
+          <p className="mx-auto mt-2 max-w-[320px] text-[11px] leading-[1.4] text-white/70">
+            {noiseGateStatus}
+          </p>
+        ) : null}
       </div>
 
       {/* Wave + Orb */}

@@ -43,6 +43,15 @@ import {
   STREAMDOWN_REHYPE_PLUGINS,
 } from '@/components/chat/renderers/streamdownConfig';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import {
+  PulseEditCards,
+  PulseDetailList,
+  PulseFileList,
+  PulsePlanCard,
+  PulsePlanCollapsed,
+  PulseRawJson,
+  PulseThoughtList,
+} from '@/components/pulse/PulseToolCard';
 import { FlowExecutionPayloadSections } from '@/components/flow/FlowExecutionPayloadSections';
 import { resolveExecutionPayloadSections } from '@/utils/flow-execution-payload';
 import gearGif from '@/assets/gif/gear.gif';
@@ -682,7 +691,10 @@ function StepContent({
             prose-li:my-1 prose-li:text-sm prose-li:leading-6 prose-li:text-foreground/85 dark:prose-li:text-foreground/80
             prose-ul:my-2 prose-ol:my-2
             prose-strong:font-semibold prose-strong:text-foreground
-            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5"
+            prose-code:text-[13px] prose-code:font-semibold prose-code:leading-5
+            [&_code[data-streamdown='inline-code']]:bg-muted/60 [&_code[data-streamdown='inline-code']]:px-1
+            [&_code[data-streamdown='inline-code']]:py-0 [&_code[data-streamdown='inline-code']]:text-xs
+            [&_code[data-streamdown='inline-code']]:font-medium"
         >
           {revealedContent}
         </Streamdown>
@@ -1069,9 +1081,7 @@ function FlowProgressBlock({
         {showHeaderStatus && (
           <span
             className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize ${
-              isFlowFailed
-                ? 'bg-destructive/10 text-destructive'
-                : 'bg-muted text-muted-foreground'
+              isFlowFailed ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'
             }`}
           >
             {statusLabel}
@@ -1098,8 +1108,7 @@ function FlowProgressBlock({
             const statusKey = statusText.toLowerCase();
             const isFailedStep = isFlowStepFailed(step);
             const showStatusChip =
-              isFailedStep ||
-              (statusText && !['info', 'completed', 'running'].includes(statusKey));
+              isFailedStep || (statusText && !['info', 'completed', 'running'].includes(statusKey));
             const isActiveStep =
               isRunning ||
               (!isFlowComplete &&
@@ -1443,14 +1452,15 @@ const getPulseStepConfig = (step) => {
     label,
   };
 
-  // Reasoning: primary-tinted marker, secondary icon (Brain, not sparkles).
+  // Reasoning: primary-tinted marker + icon (Brain, not sparkles). The icon must use a
+  // foreground-safe token: text-secondary is a BACKGROUND shade (near-invisible on dark).
   if (kindKey === 'thought') {
     baseConfig = {
       ...baseConfig,
       icon: Brain,
       bgClass: '',
       ringClass: 'ring-primary',
-      iconClassName: 'text-secondary',
+      iconClassName: 'text-primary',
     };
   }
 
@@ -1496,32 +1506,6 @@ const getPulseStepConfig = (step) => {
     markerImage: undefined,
   };
 };
-
-function PulseTodoList({ todos }) {
-  if (!todos || todos.length === 0) return null;
-  return (
-    <ul className="space-y-1.5">
-      {todos.map((t, i) => {
-        const done = t.status === 'completed';
-        const active = t.status === 'in_progress';
-        return (
-          <li key={i} className="flex items-start gap-2">
-            <span
-              className={`mt-0.5 shrink-0 text-[11px]${done ? ' text-emerald-500' : active ? ' text-primary' : ' text-muted-foreground'}`}
-            >
-              {done ? '✓' : active ? '›' : '○'}
-            </span>
-            <span
-              className={`text-xs leading-relaxed${done ? ' line-through text-muted-foreground' : active ? ' font-semibold' : ' text-foreground'}`}
-            >
-              {t.content}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' }) {
   const { resolvedTheme } = useTheme();
@@ -1734,17 +1718,50 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                     triggerRow
                   )}
 
-                  {!isOpen && stepContent && isStreaming && step.pulseKind === 'thought' && (
-                    <p className="mt-1 max-w-full truncate text-xs leading-5 text-foreground/75 dark:text-foreground/70">
-                      {stepContent}
-                    </p>
-                  )}
+                  {!isOpen &&
+                    isStreaming &&
+                    step.pulseKind === 'thought' &&
+                    (step.pulseThoughts?.length || stepContent) && (
+                      <p className="mt-1 line-clamp-3 max-w-full whitespace-pre-wrap text-xs leading-5 text-foreground/75 [overflow-wrap:anywhere] dark:text-foreground/70">
+                        {String(
+                          step.pulseThoughts?.length
+                            ? step.pulseThoughts[step.pulseThoughts.length - 1].text
+                            : stepContent
+                        )
+                          // Preview is plain text, not markdown — show link labels and code
+                          // spans bare instead of their raw [label](url) / `…` syntax.
+                          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                          .replace(/`([^`]+)`/g, '$1')}
+                      </p>
+                    )}
 
+                  {/* Plan: expanded → E1 progress checklist card; collapsed → E2 face (mini bar +
+                      count + current item), which carries enough signal that the old
+                      always-render-inline hack is gone. */}
                   {isOpen && hasTodoContent && (
-                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-2">
-                      <PulseTodoList todos={pulseTodos} />
+                    <div data-testid={`chat-status-pulse-step-todos-${i}`} className="mt-1">
+                      <PulsePlanCard todos={pulseTodos} />
                     </div>
                   )}
+                  {!isOpen && step.pulseKind === 'plan' && hasTodoContent && (
+                    <PulsePlanCollapsed todos={pulseTodos} />
+                  )}
+
+                  {/* Structured tool-call bodies (Pulse timeline): file-list card for read/list
+                      groups, diff cards for edits, JSON-viewer disclosure for raw payloads. */}
+                  {isOpen && step.pulseFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseFiles}
+                      tag={step.pulseKind === 'list' ? 'listed' : 'read'}
+                    />
+                  ) : null}
+                  {isOpen && step.pulseEdits?.length ? (
+                    <PulseEditCards edits={step.pulseEdits} />
+                  ) : null}
+                  {isOpen && step.pulseRaw ? <PulseRawJson raw={step.pulseRaw} /> : null}
+                  {isOpen && step.pulseThoughts?.length ? (
+                    <PulseThoughtList thoughts={step.pulseThoughts} />
+                  ) : null}
 
                   {isOpen && stepContent && (
                     <div data-testid={`chat-status-pulse-step-content-${i}`}>
@@ -1757,6 +1774,19 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                       />
                     </div>
                   )}
+                  {/* Lifecycle-event structured payloads (backend eventMeta): "label: value"
+                      detail lines as a key/value table and the file payload as file rows,
+                      rendered BELOW the human summary message. */}
+                  {isOpen && step.pulseMetaDetails?.length ? (
+                    <PulseDetailList details={step.pulseMetaDetails} />
+                  ) : null}
+                  {isOpen && step.pulseMetaFiles?.length ? (
+                    <PulseFileList
+                      files={step.pulseMetaFiles}
+                      tag={step.pulseMetaFilesTag || 'file'}
+                      total={step.pulseMetaFilesTotal}
+                    />
+                  ) : null}
                 </div>
               </div>
             );
@@ -1871,13 +1901,4 @@ PulseTimelineBlock.propTypes = {
   isStreaming: PropTypes.bool.isRequired,
   defaultOpen: PropTypes.bool,
   pulseStatus: PropTypes.string,
-};
-
-PulseTodoList.propTypes = {
-  todos: PropTypes.arrayOf(
-    PropTypes.shape({
-      content: PropTypes.string,
-      status: PropTypes.string,
-    })
-  ),
 };

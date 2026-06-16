@@ -31,6 +31,8 @@ import { Button } from '@/components/ui/button';
 import { Chip, EmptyState, IconChip, LiveDot } from '@/components/pulse/atoms';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import PulseWorkspaceDrawer from '@/components/pulse/PulseWorkspaceDrawer';
+import PulseRcaRunDetail from '@/pages/Pulse/PulseRcaRunDetail';
+import PulsePrReviewRunDetail from '@/pages/Pulse/PulsePrReviewRunDetail';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
@@ -60,6 +62,28 @@ function hasPauseSignal(events = []) {
 function timelineSignature(events = []) {
   const last = events[events.length - 1];
   return `${events.length}:${last?.id || ''}:${last?.status || ''}:${last?.occurred_at || last?.created_at || ''}`;
+}
+
+// Merge a freshly-fetched/streamed event batch into the events we already hold, keyed by id, then
+// re-sort chronologically. The SSE stream and the REST poll each return only a recent WINDOW of
+// events; replacing state with that window dropped the session's earliest steps (the plan + first
+// searches) the moment a chatty run exceeded the window — the timeline visibly "lost" data. Union-
+// by-id is monotonic: session_events are append-only with stable ids, so we only ever grow the set.
+function mergeEvents(prev = [], incoming = []) {
+  if (!incoming.length) return prev;
+  if (!prev.length) return incoming;
+  const byId = new Map();
+  const keyOf = (e, i) =>
+    e?.id || `${e?.occurred_at || e?.created_at || ''}:${e?.event_type || ''}:${i}`;
+  prev.forEach((e, i) => byId.set(keyOf(e, `p${i}`), e));
+  incoming.forEach((e, i) => byId.set(keyOf(e, `i${i}`), e));
+  const merged = [...byId.values()];
+  merged.sort((a, b) => {
+    const ta = new Date(a?.occurred_at || a?.created_at || 0).getTime();
+    const tb = new Date(b?.occurred_at || b?.created_at || 0).getTime();
+    return ta - tb;
+  });
+  return merged;
 }
 
 function JsonBlock({ value }) {
@@ -264,8 +288,41 @@ export default function PulseSessionDetail() {
   const [fixingFindingID, setFixingFindingID] = useState('');
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState('changes');
+  const [flowRunHref, setFlowRunHref] = useState('');
   const loadInFlightRef = useRef(false);
   const lastTimelineSignatureRef = useRef('');
+
+  // The route keeps this component mounted across :sessionId changes (retrigger / finding-fix
+  // navigation). Events are merged monotonically (union-by-id), so without an explicit reset the
+  // PREVIOUS session's events would interleave into the next session's timeline and pollute the
+  // derived Context/Evidence panels. Clear them (and the signature) whenever the session changes.
+  useEffect(() => {
+    setEvents([]);
+    setLoading(true);
+    lastTimelineSignatureRef.current = '';
+  }, [sessionId]);
+
+  // Flow-stage sessions link back to their flow-run view; the route needs the definition id,
+  // which the flow-run record carries.
+  useEffect(() => {
+    const flowRunId = session?.flow_run_id;
+    if (!flowRunId) {
+      setFlowRunHref('');
+      return undefined;
+    }
+    let cancelled = false;
+    pulseApi
+      .flowRun(flowRunId)
+      .then((data) => {
+        if (cancelled) return;
+        const defId = data?.run?.flow_definition_id;
+        if (defId) setFlowRunHref(`/pulse/flows/${defId}/runs/${flowRunId}`);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.flow_run_id]);
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -329,8 +386,11 @@ export default function PulseSessionDetail() {
         const [eventsRes, outputRes, contextRes, evidenceRes] = await Promise.allSettled(requests);
         if (eventsRes.status === 'fulfilled' && eventsRes.value) {
           const nextEvents = eventsRes.value?.events || [];
-          lastTimelineSignatureRef.current = timelineSignature(nextEvents);
-          setEvents(nextEvents);
+          setEvents((prev) => {
+            const merged = mergeEvents(prev, nextEvents);
+            lastTimelineSignatureRef.current = timelineSignature(merged);
+            return merged;
+          });
         }
         if (outputRes.status === 'fulfilled') {
           setOutput(outputRes.value);
@@ -372,12 +432,18 @@ export default function PulseSessionDetail() {
           try {
             const payload = JSON.parse(event.data);
             const nextEvents = payload.events || [];
-            setEvents(nextEvents);
-            const signature = timelineSignature(nextEvents);
-            if (signature !== lastTimelineSignatureRef.current) {
-              lastTimelineSignatureRef.current = signature;
-              load({ silent: true, skipEvents: true });
-            }
+            // Merge (not replace): the stream carries only a recent window; replacing dropped the
+            // earliest steps (plan/searches) once the run got chatty. mergeEvents unions by id.
+            setEvents((prev) => {
+              const merged = mergeEvents(prev, nextEvents);
+              const signature = timelineSignature(merged);
+              if (signature !== lastTimelineSignatureRef.current) {
+                lastTimelineSignatureRef.current = signature;
+                // Refresh the non-event panels (status, pr_url, output) without touching events.
+                load({ silent: true, skipEvents: true });
+              }
+              return merged;
+            });
           } catch {
             /* ignore malformed stream events */
           }
@@ -607,14 +673,66 @@ export default function PulseSessionDetail() {
         ) : null}
       </div>
 
+      {/* This session is ONE STAGE of a multi-mode flow — point back at the flow-run view, where
+          the whole pipeline (architect → rca → coder → qa → reviewer) streams as a nested timeline. */}
+      {session.flow_run_id ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          <Layers className="h-4 w-4 shrink-0 text-primary" />
+          <span>
+            Part of a <b>multi-mode fix flow</b>
+            {session.flow_node_id ? (
+              <>
+                {' '}
+                — this is the <b className="capitalize">{session.flow_node_id}</b> stage
+              </>
+            ) : null}
+            .
+          </span>
+          {flowRunHref ? (
+            <Link to={flowRunHref} className="ml-auto font-medium text-primary hover:underline">
+              View flow run →
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {session.session_type === 'rca' ? (
+        /* RCA run page per prototypes/aziron-pulse-rca-run.html: timeline + sticky rail
+           (root-cause summary → RCA progress stepper → Evidence/Context/Tokens/Report). */
+        <PulseRcaRunDetail
+          session={session}
+          sessionId={sessionId}
+          events={events}
+          output={output}
+          contextBundles={contextBundles}
+          evidenceItems={evidenceItems}
+          pipeline={pipeline}
+          sessionActive={sessionActive}
+        />
+      ) : session.session_type === 'pr_review' ? (
+        /* PR-review run page per prototypes/aziron-pulse-pr-review-run.html. */
+        <PulsePrReviewRunDetail
+          session={session}
+          sessionId={sessionId}
+          events={events}
+          output={output}
+          contextBundles={contextBundles}
+          pipeline={pipeline}
+          sessionActive={sessionActive}
+          onGenerateFix={generateFindingFix}
+          fixingFindingID={fixingFindingID}
+        />
+      ) : (
+        <>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        {/* Consolidated timeline + docked steer composer */}
+        {/* Consolidated timeline + docked steer composer (hidden for autonomous flow stages) */}
         <section className="flex h-[72vh] flex-col rounded-xl border bg-background p-4 shadow-sm">
           <PulseTimeline
             events={events}
             sessionId={sessionId}
             active={sessionActive}
             sessionStatus={session.status}
+            steerEnabled={!session.flow_run_id}
           />
         </section>
 
@@ -709,6 +827,14 @@ export default function PulseSessionDetail() {
                 {workspacePulseId ? (
                   <Field label="Workspace">
                     {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
+                  </Field>
+                ) : null}
+                {workspace.llm_model || workspace.llm_provider ? (
+                  <Field label="Model">
+                    <span className="font-mono text-xs">
+                      {workspace.llm_model || '—'}
+                      {workspace.llm_provider ? ` (${workspace.llm_provider})` : ''}
+                    </span>
                   </Field>
                 ) : null}
                 <JsonBlock value={output} />
@@ -819,6 +945,8 @@ export default function PulseSessionDetail() {
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {isFix ? (
         <PulseWorkspaceDrawer
