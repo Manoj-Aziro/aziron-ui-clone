@@ -187,10 +187,10 @@ test.describe('Chat — Generated image rendering', () => {
 
     await agentChatPage.sendMessage('make me an image');
 
-    // GeneratedImagePreview img (alt = file_name) — useAuthenticatedImage blob + parseImageSize.
-    await expect(page.getByAltText('e2e-generated.png')).toBeVisible({ timeout: 15000 });
-    // ChatImage img (alt = markdown alt) — backend-relative src fetched as an authed blob.
-    await expect(page.getByAltText('diagram')).toBeVisible({ timeout: 15000 });
+    // GeneratedImagePreview img — useAuthenticatedImage blob + parseImageSize.
+    await expect(page.getByTestId('generated-image')).toBeVisible({ timeout: 15000 });
+    // ChatImage img — backend-relative markdown src fetched as an authed blob.
+    await expect(page.getByTestId('chat-image')).toBeVisible({ timeout: 15000 });
     await agentChatPage.waitForResponse();
   });
 
@@ -226,7 +226,7 @@ test.describe('Chat — Generated image rendering', () => {
     await agentChatPage.sendMessage('make me a broken image');
 
     // useAuthenticatedImage rejects on HTTP 404 → GeneratedImagePreview error UI.
-    await expect(page.getByText(/load image/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('generated-image-error')).toBeVisible({ timeout: 15000 });
     await agentChatPage.waitForResponse();
   });
 });
