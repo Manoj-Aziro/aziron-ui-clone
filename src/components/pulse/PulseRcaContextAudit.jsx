@@ -1,0 +1,400 @@
+import { useMemo } from 'react';
+import { Boxes, Coins, Database, GitFork, Layers, Network } from 'lucide-react';
+
+import { EmptyState } from '@/components/pulse/atoms';
+import { formatTokens } from '@/components/pulse/RunRail';
+import { cn } from '@/lib/utils';
+
+// Context-engine audit for an RCA run: where the code-index time went, which
+// signals fed the context bundle, the dependency signals mapped in, and what
+// span packing saved vs naive whole-file packing. All data comes from the
+// code_index.* events (metadata.timings / index_mode) and the rca context
+// bundle (metadata + dependencies) — nothing here is recomputed client-side.
+
+const PHASES = [
+  { key: 'git_s', label: 'git sync + checkout', bar: 'bg-amber-500' },
+  { key: 'reuse_s', label: 'snapshot reuse', bar: 'bg-emerald-500' },
+  { key: 'scan_s', label: 'scan · tree-sitter parse', bar: 'bg-sky-500' },
+  { key: 'save_s', label: 'snapshot save (pg)', bar: 'bg-indigo-500' },
+  { key: 'lexical_s', label: 'lexical index (bleve)', bar: 'bg-emerald-600' },
+];
+
+const fmtSecs = (s) => (s >= 10 ? `${Math.round(s)}s` : `${Math.round(s * 10) / 10}s`);
+
+function AuditCard({ icon: Icon, title, subtitle, chips, children }) {
+  return (
+    <div className="mb-3.5 rounded-xl border bg-background p-4 shadow-sm">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[13px] font-bold leading-tight">{title}</div>
+          {subtitle ? <div className="text-[11px] text-muted-foreground">{subtitle}</div> : null}
+        </div>
+        {chips?.length ? (
+          <div className="ml-auto flex flex-wrap justify-end gap-1.5">{chips}</div>
+        ) : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Tag({ tone = 'muted', children }) {
+  const tones = {
+    ok: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    sky: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    vio: 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300',
+    warn: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    muted: 'border-border text-muted-foreground',
+  };
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-bold',
+        tones[tone] || tones.muted
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Stat({ value, label }) {
+  return (
+    <div className="rounded-lg border px-2.5 py-2">
+      <div className="text-[15px] font-extrabold leading-tight">{value}</div>
+      <div className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </div>
+    </div>
+  );
+}
+
+function KV({ label, children }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1 text-[11.5px] text-muted-foreground">
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="shrink-0 font-semibold text-foreground">{children}</span>
+    </div>
+  );
+}
+
+function SignalRow({ icon, title, desc, out }) {
+  return (
+    <div className="flex items-start gap-2.5 py-1.5">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border bg-background text-[11px]">
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] font-bold leading-tight">{title}</div>
+        {desc ? <div className="text-[10.5px] text-muted-foreground">{desc}</div> : null}
+      </div>
+      <span className="shrink-0 pt-0.5 font-mono text-[10.5px] font-semibold text-sky-600 dark:text-sky-400">
+        {out}
+      </span>
+    </div>
+  );
+}
+
+export default function PulseRcaContextAudit({
+  events = [],
+  contextBundles = [],
+  variant = 'rca',
+}) {
+  const indexEvent = useMemo(
+    () => [...events].reverse().find((e) => e?.event_type === 'code_index.ready'),
+    [events]
+  );
+  const indexTimedOut = useMemo(
+    () => events.some((e) => e?.event_type === 'code_index.timeout'),
+    [events]
+  );
+  const bundle = useMemo(
+    () => contextBundles.find((b) => b?.bundle_type === variant) || contextBundles[0] || null,
+    [contextBundles, variant]
+  );
+
+  const idxMeta = indexEvent?.metadata || {};
+  const timings = idxMeta.timings || {};
+  const phaseRows = PHASES.filter((p) => Number(timings[p.key]) > 0).map((p) => ({
+    ...p,
+    secs: Number(timings[p.key]),
+  }));
+  const maxSecs = Math.max(...phaseRows.map((p) => p.secs), 0.001);
+  const totalSecs = Number(timings.total_s) || phaseRows.reduce((a, p) => a + p.secs, 0);
+
+  const bMeta = bundle?.metadata || {};
+  const deps = bundle?.dependencies || {};
+  const depItems = Array.isArray(deps.items) ? deps.items : [];
+  const pkgItems = Array.isArray(deps.external_package_items) ? deps.external_package_items : [];
+  const tokenEstimate = Number(bundle?.token_estimate) || 0;
+  const naiveEstimate = Number(bMeta.naive_token_estimate) || 0;
+  const saved = Math.max(0, naiveEstimate - tokenEstimate);
+  const savedPct = naiveEstimate > 0 ? Math.round((saved / naiveEstimate) * 100) : 0;
+
+  if (!indexEvent && !bundle) {
+    return (
+      <EmptyState icon={Database} title="No audit data yet">
+        Index phase timings and the context bundle appear here once indexing runs.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="pb-1">
+      {/* ── code index phase audit ── */}
+      <AuditCard
+        icon={Database}
+        title="Code index — phase audit"
+        subtitle="blocking phases only · semantic embedding runs detached"
+        chips={[
+          indexTimedOut ? (
+            <Tag key="to" tone="warn">
+              ⚠ index timed out
+            </Tag>
+          ) : indexEvent ? (
+            <Tag key="ok" tone="ok">
+              ✓ ready{totalSecs ? ` in ${fmtSecs(totalSecs)}` : ''}
+            </Tag>
+          ) : null,
+          idxMeta.index_mode ? (
+            <Tag key="mode" tone="sky">
+              mode · {idxMeta.index_mode}
+            </Tag>
+          ) : null,
+        ].filter(Boolean)}
+      >
+        {phaseRows.length ? (
+          <div className="space-y-1.5">
+            {phaseRows.map((p) => (
+              <div
+                key={p.key}
+                className="grid grid-cols-[130px_minmax(0,1fr)_56px] items-center gap-2.5"
+              >
+                <span className="truncate text-[11px] font-semibold">{p.label}</span>
+                <span className="relative h-3.5 overflow-hidden rounded bg-muted/60">
+                  <span
+                    className={cn('absolute inset-y-0 left-0 rounded', p.bar)}
+                    style={{ width: `${Math.max(2, (p.secs / maxSecs) * 100)}%` }}
+                  />
+                </span>
+                <span className="text-right font-mono text-[10.5px] text-muted-foreground">
+                  {fmtSecs(p.secs)}
+                </span>
+              </div>
+            ))}
+            <div className="grid grid-cols-[130px_minmax(0,1fr)_56px] items-center gap-2.5">
+              <span className="truncate text-[11px] font-semibold">semantic embed</span>
+              <span className="relative h-3.5 overflow-hidden rounded bg-muted/60">
+                <span className="absolute inset-0 rounded bg-[repeating-linear-gradient(45deg,rgba(139,92,246,.35)_0_6px,rgba(139,92,246,.12)_6px_12px)]" />
+              </span>
+              <span className="text-right font-mono text-[10.5px] text-violet-600 dark:text-violet-400">
+                async
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="text-[11.5px] text-muted-foreground">
+            No phase timings recorded for this run (older session).
+          </div>
+        )}
+        <div className="mt-2.5 rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-1.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+          ⧉ embeddings are detached from the RCA deadline — vectors reconcile in the background;
+          existing vectors stay live until the new set is upserted
+        </div>
+      </AuditCard>
+
+      {/* ── advanced code index ── */}
+      <AuditCard
+        icon={Boxes}
+        title="Advanced code index"
+        subtitle={
+          idxMeta.index_mode === 'reused'
+            ? 'snapshot reused — repository unchanged since last index'
+            : 'fresh snapshot for this run'
+        }
+        chips={[
+          <Tag key="l" tone="vio">
+            graph + lexical + semantic
+          </Tag>,
+        ]}
+      >
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat value={(idxMeta.files_total ?? 0).toLocaleString()} label="files" />
+          <Stat value={(bMeta.symbol_count ?? 0).toLocaleString()} label="symbols in ctx" />
+          <Stat
+            value={(idxMeta.edges_total ?? depItems.length).toLocaleString()}
+            label="dep edges"
+          />
+          <Stat
+            value={(deps.external_package_count ?? pkgItems.length).toLocaleString()}
+            label="packages"
+          />
+        </div>
+      </AuditCard>
+
+      {/* ── context enrichment signal map ── */}
+      {bundle ? (
+        <AuditCard
+          icon={Layers}
+          title="Context enrichment — signal map"
+          subtitle={`bundle ${String(bundle.id || '').slice(0, 8)} · packing ${bMeta.packing || '—'}`}
+          chips={[
+            <Tag key="f" tone="ok">
+              ✓ {bMeta.context_files ?? (bundle.file_paths || []).length} files kept
+            </Tag>,
+          ]}
+        >
+          <SignalRow
+            icon="🎯"
+            title={variant === 'pr_review' ? 'PR diff files' : 'Incident path match'}
+            desc={
+              variant === 'pr_review'
+                ? 'files changed by the pull request — always kept as the base set'
+                : 'filenames extracted from the incident text, validated against the tree'
+            }
+            out={`${(bMeta.changed_paths || []).length} files`}
+          />
+          <SignalRow
+            icon="🔎"
+            title="Similarity retrieval"
+            desc="BM25 + vector fusion over the symbol index"
+            out={`+${(bMeta.similarity_paths || []).length}`}
+          />
+          <SignalRow
+            icon="🕸"
+            title="Graph blast radius"
+            desc="callers / callees of matched symbols"
+            out={`+${(bMeta.graph_paths || []).length}`}
+          />
+          <SignalRow
+            icon="🧬"
+            title="Dependency signals"
+            desc="import/call edges + external packages attached as structure"
+            out={`${depItems.length + pkgItems.length} signals`}
+          />
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            ⚖ budget gate
+            <span className="font-mono text-[10px] opacity-80">
+              kept {bMeta.context_files ?? (bundle.file_paths || []).length} files · ~
+              {formatTokens(tokenEstimate)} tokens
+            </span>
+          </div>
+        </AuditCard>
+      ) : null}
+
+      {/* ── dependency signals ── */}
+      {depItems.length || pkgItems.length ? (
+        <AuditCard
+          icon={Network}
+          title="Dependency signals in bundle"
+          subtitle="mapped into dependencies.items · external packages are risk_signal_only"
+          chips={[
+            <Tag key="e" tone="sky">
+              {deps.count ?? depItems.length} edges
+            </Tag>,
+            pkgItems.length ? (
+              <Tag key="p" tone="vio">
+                {deps.external_package_count ?? pkgItems.length} packages
+              </Tag>
+            ) : null,
+          ].filter(Boolean)}
+        >
+          {depItems.slice(0, 6).map((d, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-1.5 border-b border-dashed py-1 text-[10.5px] last:border-0"
+            >
+              <span className="min-w-0 flex-1 truncate font-mono text-sky-600 dark:text-sky-400">
+                {d.from_file}
+              </span>
+              <GitFork className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate font-mono text-sky-600 dark:text-sky-400">
+                {d.to_ref}
+              </span>
+              <span className="shrink-0 text-muted-foreground">{d.edge_type}</span>
+            </div>
+          ))}
+          {pkgItems.slice(0, 4).map((p, i) => (
+            <KV
+              key={`pkg-${i}`}
+              label={
+                <span className="font-mono text-[10.5px]">
+                  {p.package_name} {p.version_spec || ''}
+                </span>
+              }
+            >
+              <Tag tone="muted">{p.ecosystem || 'pkg'}</Tag>
+            </KV>
+          ))}
+        </AuditCard>
+      ) : null}
+
+      {/* ── token savings ── */}
+      {bundle ? (
+        <AuditCard
+          icon={Coins}
+          title="Token savings — context engine"
+          subtitle="span packing vs whole-file · estimator bytes ÷ 4"
+          chips={
+            naiveEstimate > 0
+              ? [
+                  <Tag key="s" tone="ok">
+                    −{savedPct}% input tokens
+                  </Tag>,
+                ]
+              : []
+          }
+        >
+          <div className="grid grid-cols-3 gap-2">
+            <Stat
+              value={naiveEstimate ? formatTokens(naiveEstimate) : '—'}
+              label="whole-file (naive)"
+            />
+            <Stat value={formatTokens(tokenEstimate)} label="enriched bundle" />
+            <Stat value={naiveEstimate ? formatTokens(saved) : '—'} label="tokens saved" />
+          </div>
+          {naiveEstimate > 0 ? (
+            <div className="mt-2.5 space-y-1.5">
+              <div className="grid grid-cols-[110px_minmax(0,1fr)_64px] items-center gap-2.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">whole-file</span>
+                <span className="relative h-3 overflow-hidden rounded bg-muted/60">
+                  <span
+                    className="absolute inset-y-0 left-0 rounded bg-red-500/30 ring-1 ring-inset ring-red-500/50"
+                    style={{ width: '100%' }}
+                  />
+                </span>
+                <span className="text-right font-mono text-[10.5px] text-muted-foreground">
+                  {formatTokens(naiveEstimate)}
+                </span>
+              </div>
+              <div className="grid grid-cols-[110px_minmax(0,1fr)_64px] items-center gap-2.5">
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  symbol spans
+                </span>
+                <span className="relative h-3 overflow-hidden rounded bg-muted/60">
+                  <span
+                    className="absolute inset-y-0 left-0 rounded bg-emerald-500"
+                    style={{
+                      width: `${Math.max(2, Math.round((tokenEstimate / naiveEstimate) * 100))}%`,
+                    }}
+                  />
+                </span>
+                <span className="text-right font-mono text-[10.5px] text-muted-foreground">
+                  {formatTokens(tokenEstimate)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 text-[11px] text-muted-foreground">
+              Whole-file baseline unavailable for this run (older bundle without
+              naive_token_estimate).
+            </div>
+          )}
+        </AuditCard>
+      ) : null}
+    </div>
+  );
+}

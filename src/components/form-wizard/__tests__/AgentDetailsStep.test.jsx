@@ -83,6 +83,7 @@ describe('AgentDetailsStep', () => {
     llmProvider: '',
     llmModel: '',
     temperature: 0.7,
+    isRag: false,
     quickPrompts: [],
   };
 
@@ -162,6 +163,42 @@ describe('AgentDetailsStep', () => {
 
     // Validation (mode: onChange) flags the out-of-range value.
     expect(await screen.findByText('temperatureRangeHint')).toBeInTheDocument();
+  });
+
+  it('renders the RAG switch from incoming values and syncs toggles to wizard state', async () => {
+    render(<AgentDetailsStep values={baseValues} onFieldChange={onFieldChange} />);
+
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith('/api/v1/search/discovery/models');
+    });
+
+    const ragSwitch = screen.getByRole('switch', { name: 'ragModeLabel' });
+    expect(ragSwitch).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(ragSwitch);
+
+    expect(onFieldChange).toHaveBeenCalledWith('isRag', true);
+  });
+
+  it('keeps the RAG switch checked when editing an agent that already has RAG enabled', async () => {
+    render(
+      <AgentDetailsStep
+        values={{
+          ...baseValues,
+          isRag: true,
+        }}
+        onFieldChange={onFieldChange}
+      />
+    );
+
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith('/api/v1/search/discovery/models');
+    });
+
+    expect(screen.getByRole('switch', { name: 'ragModeLabel' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
   });
 
   it('adds, edits, blurs and deletes quick prompts', async () => {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Video,
   ShieldCheck,
+  MonitorPlay,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
@@ -214,6 +215,7 @@ function SessionForm({ applications, plans, candidates, requisitions, onSave, on
 }
 
 function Sessions() {
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState([]);
   const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
   const [applications, setApplications] = useState([]);
@@ -271,6 +273,7 @@ function Sessions() {
   const appMap = Object.fromEntries(applications.map((a) => [a.id, a]));
   const candidateMap = Object.fromEntries(candidates.map((c) => [c.id, c]));
   const reqMap = Object.fromEntries(requisitions.map((r) => [r.id, r]));
+  const liveSessions = sessions.filter((s) => s.status === 'in_progress');
 
   const handleSave = async (form) => {
     setSaving(true);
@@ -515,6 +518,35 @@ function Sessions() {
         />
       </div>
 
+      {!loading && liveSessions.length > 0 && (
+        <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 shadow-sm">
+          {liveSessions.map((s) => {
+            const app = appMap[s.application_id];
+            const cand = app ? candidateMap[app.candidate_id] : null;
+            const req = app ? reqMap[app.requisition_id] : null;
+            return (
+              <div key={s.id} className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-700">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+                  LIVE
+                </span>
+                <span className="text-sm font-medium">
+                  {cand?.name || 'Candidate'}
+                  <span className="text-muted-foreground"> · {req?.title || 'Requisition'}</span>
+                </span>
+                <Button
+                  size="sm"
+                  className="ml-auto"
+                  onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
+                >
+                  <MonitorPlay className="mr-1 h-3 w-3" /> Monitor live
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="rounded-lg border bg-card shadow-sm">
         <input
           ref={transcriptInputRef}
@@ -654,6 +686,16 @@ function Sessions() {
                         <ClipboardCheck className="h-3 w-3 mr-1" />
                         Scorecard
                       </Button>
+                      {s.status === 'in_progress' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => navigate(`/interview/sessions/${s.id}/monitor`)}
+                        >
+                          <MonitorPlay className="h-3 w-3 mr-1" />
+                          Monitor
+                        </Button>
+                      )}
                       {s.status === 'in_progress' && (
                         <Button
                           size="sm"

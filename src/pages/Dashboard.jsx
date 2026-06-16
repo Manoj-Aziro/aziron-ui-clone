@@ -678,12 +678,16 @@ export default function Dashboard() {
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
         isVoiceActive={voice.isVoiceActive}
+        isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
         onVoiceDeactivate={voice.deactivateVoice}
         isVoiceListening={voice.isListening}
         isVoiceSpeaking={voice.isSpeaking}
         voiceTranscript={voice.transcript}
         voiceInterimTranscript={voice.interimTranscript}
+        voiceNoiseGateStatus={voice.noiseGateStatus}
+        voicePreferences={voice.voicePreferences}
+        onVoicePreferencesChange={voice.setVoicePreferences}
       />
     );
   }
@@ -718,12 +722,16 @@ export default function Dashboard() {
       onDownloadConversation={handleDownloadConversation}
       isDownloadingConversation={isDownloadingConversation}
       isVoiceActive={voice.isVoiceActive}
+      isVoiceConnecting={voice.isVoiceConnecting}
       onVoiceActivate={voice.activateVoice}
       onVoiceDeactivate={voice.deactivateVoice}
       isVoiceListening={voice.isListening}
       isVoiceSpeaking={voice.isSpeaking}
       voiceTranscript={voice.transcript}
       voiceInterimTranscript={voice.interimTranscript}
+      voiceNoiseGateStatus={voice.noiseGateStatus}
+      voicePreferences={voice.voicePreferences}
+      onVoicePreferencesChange={voice.setVoicePreferences}
     />
   );
 }
