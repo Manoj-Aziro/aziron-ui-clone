@@ -59,7 +59,6 @@ const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
 const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
-const CanvasCreatePage = lazy(() => import('@/pages/Canvas/CanvasCreate'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
 const CanvasPublishedPage = lazy(() => import('@/pages/Canvas/CanvasPublished'));
 
@@ -358,7 +357,7 @@ function App() {
                 <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
                 <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
                 <Route path="canvas" element={<CanvasProjectsPage />} />
-                <Route path="canvas/new" element={<CanvasCreatePage />} />
+                <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />
                 <Route
                   path="canvas/:projectId"
                   element={CANVAS_STUDIO_ENABLED ? <CanvasStudioPage /> : <CanvasBuilderPage />}
