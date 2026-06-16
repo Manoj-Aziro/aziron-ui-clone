@@ -51,18 +51,18 @@ test.describe('Notifications', () => {
 
   test('panel shows the category tabs', async ({ page }) => {
     await openPanel(page);
+    // NOTIFICATION_TABS = All / Approvals / Security (Unread is a count, not a tab).
     await expect(page.getByRole('tab', { name: 'All' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Unread' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Approvals' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Security' })).toBeVisible();
   });
 
-  test('switching to the Unread tab marks it active', async ({ page }) => {
+  test('switching to the Approvals tab marks it active', async ({ page }) => {
     await openPanel(page);
-    const unreadTab = page.getByRole('tab', { name: 'Unread' });
-    await unreadTab.click();
+    const approvalsTab = page.getByRole('tab', { name: 'Approvals' });
+    await approvalsTab.click();
     // setActiveTab → selectFilteredNotifications re-filters; the tab reflects selection.
-    await expect(unreadTab).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
+    await expect(approvalsTab).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
   });
 
   test('mark all as read does not crash the panel', async ({ page }) => {

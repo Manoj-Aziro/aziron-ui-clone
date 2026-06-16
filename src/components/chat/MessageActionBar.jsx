@@ -354,6 +354,7 @@ export function MessageActionBar({
                       className="h-6 w-6 hover:bg-accent"
                       onClick={handleDownloadMsgPair}
                       disabled={isDownloadingMsgPair}
+                      data-testid="message-action-download"
                     >
                       {isDownloadingMsgPair ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
