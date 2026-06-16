@@ -170,6 +170,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter(null)}
             aria-pressed={statFilter === null}
             title={t('showAll', 'Show all agents')}
+            data-testid="agents-filter-all"
           >
             <span className="text-muted-foreground">
               <AnimCount to={total} className="font-semibold text-foreground" />{' '}
@@ -182,6 +183,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('active')}
             aria-pressed={statFilter === 'active'}
             title={t('showActive', 'Show active agents')}
+            data-testid="agents-filter-active"
             dotClass="bg-primary"
             count={activeN}
             countClass="text-primary"
@@ -193,6 +195,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('disabled')}
             aria-pressed={statFilter === 'disabled'}
             title={t('showDisabled', 'Show disabled agents')}
+            data-testid="agents-filter-disabled"
             dotClass="bg-muted-foreground"
             count={disabledN}
             countClass="text-muted-foreground"
@@ -204,6 +207,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('public')}
             aria-pressed={statFilter === 'public'}
             title={t('showPublic', 'Show public agents')}
+            data-testid="agents-filter-public"
             dotClass="bg-primary"
             count={publicN}
             countClass="text-primary"
@@ -215,6 +219,7 @@ export function AgentsListView({
             onClick={() => toggleStatFilter('private')}
             aria-pressed={statFilter === 'private'}
             title={t('showPrivate', 'Show private agents')}
+            data-testid="agents-filter-private"
             dotClass="bg-muted-foreground"
             count={privateN}
             countClass="text-muted-foreground"

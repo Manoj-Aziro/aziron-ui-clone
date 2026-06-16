@@ -105,3 +105,102 @@ export async function createTestAgent(context, token, agentData) {
   const body = await res.json();
   return body.data ?? body;
 }
+
+const authHeaders = (token) => ({ Authorization: `Bearer ${token}` });
+
+/**
+ * Fetches a single agent by id and returns its current server-side state
+ * (including the real `status` / `visibility` the backend actually persisted).
+ *
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} token
+ * @param {string} id
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export async function getAgentById(context, token, id) {
+  const res = await context.request
+    .get(`${BACKEND_BASE_URL}/api/v1/agents/${id}`, { headers: authHeaders(token) })
+    .catch(() => null);
+  if (!res || !res.ok()) return null;
+  const body = await res.json();
+  return body.data ?? body;
+}
+
+/**
+ * Publishes an agent via the real API (POST /agents/:id/publish).
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} token
+ * @param {string} id
+ */
+export async function publishAgentApi(context, token, id) {
+  return context.request.post(`${BACKEND_BASE_URL}/api/v1/agents/${id}/publish`, {
+    headers: authHeaders(token),
+  });
+}
+
+/**
+ * Unpublishes an agent via the real API (DELETE /agents/:id/publish).
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} token
+ * @param {string} id
+ */
+export async function unpublishAgentApi(context, token, id) {
+  return context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${id}/publish`, {
+    headers: authHeaders(token),
+  });
+}
+
+/**
+ * Best-effort delete used in cleanup. Never throws.
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} token
+ * @param {string} id
+ */
+export async function deleteAgentApi(context, token, id) {
+  try {
+    await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${id}`, {
+      headers: authHeaders(token),
+    });
+  } catch {
+    // Agent may already be gone.
+  }
+}
+
+/**
+ * Standard agent create payload used by the list-view / publish e2e specs.
+ * Mirrors the shape the create wizard posts.
+ *
+ * @param {{ name: string, provider: string, model: string, status?: string, visibility?: string }} opts
+ * @returns {Record<string, any>}
+ */
+export function buildAgentPayload({ name, provider, model, status = 'active', visibility = 'private' }) {
+  /** @type {Record<string, any>} */
+  const data = {
+    name,
+    description: `${name} — seeded by automated e2e list-view tests.`,
+    provider,
+    model,
+    config: {
+      system_prompt: 'You are a helpful assistant for e2e list-view testing.',
+      mcp_tools_enabled: false,
+      tool_categories: [],
+      quick_prompts: [],
+      temperature: 0.7,
+      vector_search_enabled: false,
+      is_rag: false,
+      goal: '',
+      handoff: '',
+      escalationContact: '',
+      max_tokens: 512,
+      tool_invocation_mode: 'auto',
+      max_tool_calls: 5,
+    },
+    status,
+    visibility,
+    metadata: { category: 'recruitment', use_case: 'cv_processing', version: '2.0.0' },
+  };
+  if (PROVIDER_TOKEN_DEFAULTS[provider]) {
+    data.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
+  }
+  return data;
+}
