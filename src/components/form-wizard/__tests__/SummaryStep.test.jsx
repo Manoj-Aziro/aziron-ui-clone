@@ -168,4 +168,139 @@ describe('SummaryStep', () => {
       screen.getByText('No tool categories configured. Add tools to unlock agent actions.')
     ).toBeInTheDocument();
   });
+
+  it('renders a single collection selected and single database connected', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      vector: {
+        ...defaultWizardState.vector,
+        vectorDbIds: ['db-1'],
+        collectionIds: ['c-1'],
+        databaseHasCollections: true,
+      },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    expect(screen.getByText('1 database connected')).toBeInTheDocument();
+    expect(screen.getByText('1 collection selected')).toBeInTheDocument();
+  });
+
+  it('shows "collections available" when database has collections but none selected', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      vector: {
+        ...defaultWizardState.vector,
+        vectorDbIds: ['db-1'],
+        collectionIds: [],
+        databaseHasCollections: true,
+      },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    expect(screen.getByText('Collections available but none selected')).toBeInTheDocument();
+  });
+
+  it('shows no-database collections fallback when no vector database selected', () => {
+    render(<SummaryStep wizardState={defaultWizardState} />);
+
+    // getVectorCollectionsSummary returns fallbackNoDatabase when no vectorDbIds.
+    // Both cardVectorDatabase and cardCollections use a no-DB message; assert collections fallback text.
+    expect(screen.getByText('Enable knowledge once Agent Details are complete.')).toBeInTheDocument();
+  });
+
+  it('renders knowledge-access boolean when an agent name is present', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      'agent-details': { ...defaultWizardState['agent-details'], name: 'Named Agent' },
+      vector: { ...defaultWizardState.vector, enableKnowledge: true },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    // formatDetailValue(true) => booleanEnabled
+    expect(screen.getByText('Enabled')).toBeInTheDocument();
+  });
+
+  it('renders a populated tools category with selected tools and config values', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      tools: {
+        categoryConfigurations: {
+          web_scraping: {
+            categoryLabel: 'Web Scraping',
+            selectedToolIds: ['scrape_site', 'extract_data'],
+            configValues: {
+              max_depth: 3,
+              allowed_domains: ['a.com', 'b.com'],
+              proxy: null,
+              empty_list: [],
+              meta: { region: 'us' },
+              blank: '   ',
+            },
+          },
+        },
+      },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    expect(screen.getByText('Web Scraping')).toBeInTheDocument();
+    // plural tools enabled
+    expect(screen.getByText(/tools enabled/)).toBeInTheDocument();
+    // selectedToolIds humanized + joined
+    expect(screen.getByText('Scrape Site, Extract Data')).toBeInTheDocument();
+    // array joined
+    expect(screen.getByText('a.com, b.com')).toBeInTheDocument();
+    // number rendered
+    expect(screen.getByText('3')).toBeInTheDocument();
+    // object stringified
+    expect(screen.getByText(/"region": "us"/)).toBeInTheDocument();
+    // null and empty-array and blank-string fall back to "Not provided" (multiple)
+    expect(screen.getAllByText('Not provided').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders a category using humanizeKey fallback and singular tool label with no config', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      tools: {
+        categoryConfigurations: {
+          'data-sync': {
+            selectedToolIds: ['sync_all'],
+            configValues: {},
+          },
+        },
+      },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    // categoryLabel missing => humanizeKey('data-sync') => 'Data Sync'
+    expect(screen.getByText('Data Sync')).toBeInTheDocument();
+    // single selected tool => singular label
+    expect(screen.getByText(/1\s+tool enabled/)).toBeInTheDocument();
+    // empty configValues => no-configuration message
+    expect(screen.getByText('No configuration details provided.')).toBeInTheDocument();
+  });
+
+  it('renders a category with no selected tools and zero count', () => {
+    const wizardState = {
+      ...defaultWizardState,
+      tools: {
+        categoryConfigurations: {
+          empty_cat: {
+            categoryLabel: 'Empty Cat',
+            selectedToolIds: [],
+            configValues: {},
+          },
+        },
+      },
+    };
+
+    render(<SummaryStep wizardState={wizardState} />);
+
+    expect(screen.getByText('Empty Cat')).toBeInTheDocument();
+    expect(screen.getByText('No configuration details provided.')).toBeInTheDocument();
+  });
 });

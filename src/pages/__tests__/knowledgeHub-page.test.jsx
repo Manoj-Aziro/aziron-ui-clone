@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { fetchMicrosoftConnections } from '@/lib/appConnections';
 import KnowledgeHub from '../KnowledgeHub';
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,18 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/redux/slices/kHubSlice', () => ({
   toggleModal: (mode) => mocks.toggleModal(mode),
   setTabValue: (value) => mocks.setTabValue(value),
+  setCloudConnections: (connections) => ({
+    type: 'khub/setCloudConnections',
+    payload: connections,
+  }),
+}));
+
+vi.mock('@/lib/appConnections', () => ({
+  fetchMicrosoftConnections: vi.fn(() => Promise.resolve([])),
+}));
+
+vi.mock('@/components/knowledge-hub/KHubDocViewer', () => ({
+  default: () => <div data-testid="khub-doc-viewer">DocViewer</div>,
 }));
 
 vi.mock('@/constants/khub-constants', () => ({
@@ -97,5 +110,60 @@ describe('KnowledgeHub page', () => {
       type: 'khub/setTabValue',
       payload: 'upload',
     });
+  });
+
+  it('renders the full-page document viewer when viewerFile is set', () => {
+    mocks.state = { isInitialPage: false, viewerFile: { id: 'doc-1' } };
+
+    render(<KnowledgeHub />);
+
+    expect(screen.getByTestId('khub-doc-viewer')).toBeInTheDocument();
+    expect(screen.queryByTestId('khub-resources')).not.toBeInTheDocument();
+  });
+
+  it('handles return from Microsoft OAuth by fetching connections and opening cloud tab', async () => {
+    mocks.state = { isInitialPage: false };
+    mocks.dispatch.mockClear();
+
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    const originalLocation = window.location;
+    delete window.location;
+    window.location = { search: '?onedrive_auth=success', pathname: '/knowledge-hub' };
+
+    fetchMicrosoftConnections.mockResolvedValueOnce([{ id: 'conn-1' }]);
+
+    render(<KnowledgeHub />);
+
+    await waitFor(() => {
+      expect(fetchMicrosoftConnections).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(mocks.dispatch).toHaveBeenCalledWith({
+        type: 'khub/setCloudConnections',
+        payload: [{ id: 'conn-1' }],
+      });
+    });
+    expect(replaceStateSpy).toHaveBeenCalled();
+
+    window.location = originalLocation;
+    replaceStateSpy.mockRestore();
+  });
+
+  it('ignores OAuth failure without throwing', async () => {
+    mocks.state = { isInitialPage: false };
+    const originalLocation = window.location;
+    delete window.location;
+    window.location = { search: '?onedrive_auth=success', pathname: '/knowledge-hub' };
+
+    fetchMicrosoftConnections.mockRejectedValueOnce(new Error('nope'));
+
+    expect(() => render(<KnowledgeHub />)).not.toThrow();
+
+    await waitFor(() => {
+      expect(fetchMicrosoftConnections).toHaveBeenCalled();
+    });
+
+    window.location = originalLocation;
   });
 });

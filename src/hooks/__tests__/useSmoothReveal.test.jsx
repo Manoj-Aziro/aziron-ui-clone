@@ -105,4 +105,71 @@ describe('useSmoothReveal', () => {
 
     expect(result.current).toBe('Different response');
   });
+
+  it('coerces non-string text to a string', () => {
+    const { result, rerender } = renderHook(
+      ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),
+      { initialProps: { text: 12345, isStreaming: false } }
+    );
+    expect(result.current).toBe('12345');
+
+    rerender({ text: null, isStreaming: false });
+    expect(result.current).toBe('');
+  });
+
+  it('no-ops when streaming but text already matches displayed', () => {
+    const { result } = renderHook(
+      ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),
+      { initialProps: { text: 'Same', isStreaming: true } }
+    );
+    expect(result.current).toBe('Same');
+  });
+
+  describe('without requestAnimationFrame (SSR / unsupported env)', () => {
+    let savedRaf;
+    let savedCancel;
+    beforeEach(() => {
+      savedRaf = window.requestAnimationFrame;
+      savedCancel = window.cancelAnimationFrame;
+      // Remove RAF entirely to exercise the synchronous fallback paths.
+      window.requestAnimationFrame = undefined;
+    });
+    afterEach(() => {
+      window.requestAnimationFrame = savedRaf;
+      window.cancelAnimationFrame = savedCancel;
+    });
+
+    it('does not throw and keeps prior displayed text when RAF is unavailable mid-stream', () => {
+      const fullText = `Hello ${'streaming '.repeat(40)}`;
+      const { result, rerender } = renderHook(
+        ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),
+        { initialProps: { text: 'Hello', isStreaming: false } }
+      );
+
+      expect(() => {
+        act(() => {
+          rerender({ text: fullText, isStreaming: true });
+        });
+      }).not.toThrow();
+
+      // Without requestAnimationFrame the reveal cannot advance the rendered state,
+      // so it stays at the last committed value rather than jumping to the full text.
+      expect(result.current).toBe('Hello');
+    });
+
+    it('returns the full text immediately once streaming stops even without RAF', () => {
+      const fullText = `Done ${'x'.repeat(50)}`;
+      const { result, rerender } = renderHook(
+        ({ text, isStreaming }) => useSmoothReveal(text, isStreaming),
+        { initialProps: { text: 'Done', isStreaming: true } }
+      );
+
+      act(() => {
+        rerender({ text: fullText, isStreaming: false });
+      });
+
+      // isStreaming is false -> hook returns normalizedText directly.
+      expect(result.current).toBe(fullText);
+    });
+  });
 });

@@ -82,6 +82,7 @@ describe('flow normalizers', () => {
         label: '',
         status: 'pending',
         createdAt: '2026-01-03T00:00:00Z',
+        startedAt: '2026-01-03T00:00:00Z',
         duration: null,
       },
       {
@@ -89,6 +90,7 @@ describe('flow normalizers', () => {
         label: 'First Run',
         status: 'completed',
         createdAt: '2026-01-01T00:00:00Z',
+        startedAt: '2026-01-01T00:00:00Z',
         duration: null,
       },
       {
@@ -96,13 +98,13 @@ describe('flow normalizers', () => {
         label: 'Execution 3',
         status: '',
         createdAt: null,
-        duration: null,
       },
       {
         id: 'run-3',
         label: '',
         status: 'running',
         createdAt: null,
+        startedAt: null,
         duration: null,
       },
     ]);

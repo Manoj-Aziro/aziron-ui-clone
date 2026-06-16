@@ -79,4 +79,36 @@ describe('flow-builder serialization', () => {
       },
     ]);
   });
+
+  it('returns null for non-object nodes', () => {
+    expect(sanitizeFlowNodeForRedux(null)).toBeNull();
+    expect(sanitizeFlowNodeForRedux(undefined)).toBeNull();
+    expect(sanitizeFlowNodeForRedux('string')).toBeNull();
+  });
+
+  it('defaults missing node data to an empty object', () => {
+    expect(sanitizeFlowNodeForRedux({ id: 'n', data: null })).toEqual({ id: 'n', data: {} });
+    expect(sanitizeFlowNodeForRedux({ id: 'n' }).data).toEqual({});
+  });
+
+  it('returns an empty array for non-array overview steps', () => {
+    expect(buildSerializableFlowOverviewSteps(null)).toEqual([]);
+    expect(buildSerializableFlowOverviewSteps(undefined)).toEqual([]);
+    expect(buildSerializableFlowOverviewSteps('nope')).toEqual([]);
+  });
+
+  it('applies defaults including agentName label fallback', () => {
+    const steps = buildSerializableFlowOverviewSteps([
+      { data: { agentName: 'Agent X' } },
+      {},
+    ]);
+    expect(steps[0]).toEqual({
+      id: null,
+      type: null,
+      position: null,
+      data: { label: 'Agent X', nodeType: null, status: 'Idle', description: '' },
+    });
+    expect(steps[1].data.label).toBe('Untitled Node');
+    expect(steps[1].id).toBeNull();
+  });
 });
