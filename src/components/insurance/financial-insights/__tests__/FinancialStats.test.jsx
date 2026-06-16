@@ -40,8 +40,8 @@ describe('FinancialStats', () => {
 
   it('renders the formatted total premium value', () => {
     render(<FinancialStats {...defaultProps} />);
-    // fmtCurrency(500000) = ₹5.00L
-    expect(screen.getByText(/₹5\.00L|₹500k/)).toBeInTheDocument();
+    // fmtCurrency(500000, { exact: true }) = ₹5,00,000 (en-IN grouping)
+    expect(screen.getByText('₹5,00,000')).toBeInTheDocument();
   });
 
   it('renders "Average premium per enrolled employee" stat card', () => {

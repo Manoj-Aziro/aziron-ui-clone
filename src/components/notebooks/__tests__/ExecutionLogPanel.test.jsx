@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { ExecutionLogPanel } from '../ExecutionLogPanel';
 
 vi.mock('lucide-react', () => ({
@@ -124,5 +124,82 @@ describe('ExecutionLogPanel', () => {
     render(<ExecutionLogPanel run={{ id: 'aaaa-bbbb-cccc-dddd1234', stdout: 'log' }} />);
     const btn = screen.getByText('Download').closest('button');
     expect(btn.title).toContain('dddd1234');
+  });
+
+  it('falls back to "run" shortId when run has no id', () => {
+    render(<ExecutionLogPanel run={{ stdout: 'log' }} />);
+    const btn = screen.getByText('Download').closest('button');
+    expect(btn.title).toContain('run');
+  });
+
+  it('does nothing on copy click when log is empty (early return)', () => {
+    const writeText = vi.fn();
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    render(<ExecutionLogPanel run={{ id: 'a', stdout: '' }} />);
+    // disabled button — fire click directly to hit the handler early-return
+    fireEvent.click(screen.getByTitle('Copy full log'));
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on download click when log is empty (early return)', () => {
+    const createObjectURL = vi.fn();
+    global.URL.createObjectURL = createObjectURL;
+
+    render(<ExecutionLogPanel run={{ id: 'a', stdout: '' }} />);
+    const btn = screen.getByText('Download').closest('button');
+    fireEvent.click(btn);
+
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('shows toggled "Copied" label after a successful copy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    render(<ExecutionLogPanel run={{ id: 'r1', stdout: 'log data' }} />);
+    fireEvent.click(screen.getByTitle('Copy full log'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Copied')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('check-icon')).toBeInTheDocument();
+  });
+
+  it('resets the Copied label after the 1.5s timeout elapses', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    render(<ExecutionLogPanel run={{ id: 'r1', stdout: 'log data' }} />);
+    fireEvent.click(screen.getByTitle('Copy full log'));
+
+    // Flush the clipboard microtask so setCopied(true) runs.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Copied')).toBeInTheDocument();
+
+    // Advance past the 1500ms timeout — runs the setTimeout callback.
+    await act(async () => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(screen.getByText('Copy')).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('shows error toast when download throws', () => {
+    global.URL.createObjectURL = vi.fn(() => {
+      throw new Error('blob failed');
+    });
+
+    render(<ExecutionLogPanel run={{ id: 'abc', stdout: 'data' }} />);
+    const btn = screen.getByText('Download').closest('button');
+    fireEvent.click(btn);
+
+    expect(toast.error).toHaveBeenCalledWith('Download failed');
   });
 });

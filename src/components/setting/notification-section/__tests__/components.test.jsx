@@ -66,6 +66,43 @@ describe('settings notification components', () => {
     expect(onClear).toHaveBeenCalledTimes(1);
   });
 
+  it('renders status chips with translated and raw labels and tag/type style fallbacks', () => {
+    const onRemove = vi.fn();
+    // 'general' tag belongs to a notification whose visualType is unknown -> info style fallback
+    const chipNotifications = [
+      { id: '9', visualType: 'unknown-visual', tags: ['general'] },
+    ];
+    render(
+      <NotificationFilterChips
+        filters={{
+          types: ['unknown-type'],
+          tags: ['general'],
+          statuses: ['unread', 'made-up-status'],
+        }}
+        notifications={chipNotifications}
+        onRemove={onRemove}
+        onClear={vi.fn()}
+      />
+    );
+
+    // translated status label (starts with filter.status_options.)
+    expect(
+      screen.getByRole('button', { name: /filter.status_options.unread/i })
+    ).toBeInTheDocument();
+    // raw label fallback for a status value not present in FILTER_STATUS_OPTIONS
+    expect(
+      screen.getByRole('button', { name: /made-up-status/i })
+    ).toBeInTheDocument();
+
+    // tag chip uses the info style fallback (sample has unknown visual type)
+    fireEvent.click(screen.getByRole('button', { name: /general/i }));
+    expect(onRemove).toHaveBeenCalledWith('tags', 'general');
+
+    // unknown type uses info style fallback label
+    fireEvent.click(screen.getByRole('button', { name: /Info/i }));
+    expect(onRemove).toHaveBeenCalledWith('types', 'unknown-type');
+  });
+
   it('returns null when there are no active chips', () => {
     const { container } = render(
       <NotificationFilterChips

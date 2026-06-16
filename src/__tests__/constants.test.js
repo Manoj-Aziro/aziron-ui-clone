@@ -69,7 +69,7 @@ describe('constants module', () => {
     expect(constants.EVENT_CONFIG.TOOL_CALL.label).toContain('Tool');
     expect(constants.EVENT_CONFIG.FLOW_GENERATION.labelDone).toBe('Flow generated');
 
-    expect(constants.PROFILE_TABS.some((tab) => tab.value === 'account')).toBe(true);
+    expect(constants.PROFILE_TABS.some((tab) => tab.value === 'appearance')).toBe(true);
     expect(constants.PROFILE_TABS.some((tab) => tab.value === 'api-keys')).toBe(true);
   });
 

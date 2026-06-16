@@ -113,6 +113,119 @@ describe('professionalDlTemplate DOCX', () => {
     expect(unsupported[0].config.text).toBe('Unsupported section type: unknown');
   });
 
+  it('handles edge cases for each section type', () => {
+    // keyValue with non-object data => no paragraphs
+    expect(convertSectionToDocx({ type: 'keyValue', data: null })).toHaveLength(0);
+
+    // paragraph with non-string data => no paragraphs
+    expect(convertSectionToDocx({ type: 'paragraph', data: 123 })).toHaveLength(0);
+
+    // timeline with non-array data => no paragraphs
+    expect(convertSectionToDocx({ type: 'timeline', data: 'nope' })).toHaveLength(0);
+
+    // timeline item with no organization, no dates, no description, no highlights
+    const minimalTimeline = convertSectionToDocx({
+      type: 'timeline',
+      data: [{ title: 'Solo Dev' }],
+    });
+    expect(minimalTimeline).toHaveLength(1);
+
+    // timeline item with only startDate (no endDate)
+    const startOnly = convertSectionToDocx({
+      type: 'timeline',
+      data: [{ title: 'X', startDate: '2019', highlights: ['a', 'b'] }],
+    });
+    expect(startOnly.length).toBeGreaterThanOrEqual(3);
+
+    // tags with non-array data => no paragraphs
+    expect(convertSectionToDocx({ type: 'tags', data: 'nope' })).toHaveLength(0);
+
+    // tags grouped without a title => uses highlights-only paragraph
+    const groupedNoTitle = convertSectionToDocx({
+      type: 'tags',
+      data: [{ highlights: ['React', 'JS'] }],
+    });
+    expect(groupedNoTitle).toHaveLength(1);
+
+    // tags simple comma-separated fallback (array of strings)
+    const simpleTags = convertSectionToDocx({
+      type: 'tags',
+      data: ['React', 'Vue'],
+    });
+    expect(simpleTags).toHaveLength(1);
+
+    // list with non-array data => no paragraphs
+    expect(convertSectionToDocx({ type: 'list', data: null })).toHaveLength(0);
+
+    // list object item with only name
+    const listNameOnly = convertSectionToDocx({
+      type: 'list',
+      data: [{ name: 'Cert only' }],
+    });
+    expect(listNameOnly).toHaveLength(1);
+  });
+
+  it('converts cards section with all card fields', () => {
+    const cards = convertSectionToDocx({
+      type: 'cards',
+      data: [
+        {
+          title: 'Project A',
+          description: 'A great project',
+          tags: ['React', 'Node'],
+          metadata: { Role: 'Lead', Year: 2024 },
+        },
+        {},
+      ],
+    });
+    // title + description + tags + 2 metadata entries from first card = 5 paragraphs
+    expect(cards.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('handles cards with non-array data', () => {
+    expect(convertSectionToDocx({ type: 'cards', data: 'nope' })).toHaveLength(0);
+  });
+
+  it('falls back to JOHN DOE name and skips invisible/personal-info sections', () => {
+    const paragraphs = convertDataToDocxParagraphs({
+      sections: [
+        { id: 'personal-info', type: 'keyValue', data: {} },
+        { id: 'hidden', type: 'paragraph', title: 'Hidden', visible: false, data: 'secret' },
+        { id: 'shown', type: 'paragraph', title: 'Shown', data: 'visible content' },
+      ],
+    });
+    // name heading (JOHN DOE) should be first
+    const nameRun = paragraphs[0].config.children[0];
+    expect(nameRun.config.text).toBe('JOHN DOE');
+    // hidden section title should not appear
+    const allText = JSON.stringify(paragraphs);
+    expect(allText).not.toContain('Hidden');
+    expect(allText).toContain('Shown');
+  });
+
+  it('builds full contact info line when all contact fields present', () => {
+    const paragraphs = convertDataToDocxParagraphs({
+      sections: [
+        {
+          id: 'personal-info',
+          type: 'keyValue',
+          data: {
+            Name: 'Jane Smith',
+            Email: 'jane@x.com',
+            Phone: '123',
+            LinkedIn: 'linkedin/jane',
+            Location: 'NYC',
+          },
+        },
+      ],
+    });
+    const contactLine = paragraphs[1].config.children[0].config.text;
+    expect(contactLine).toContain('jane@x.com');
+    expect(contactLine).toContain('123');
+    expect(contactLine).toContain('linkedin/jane');
+    expect(contactLine).toContain('NYC');
+  });
+
   it('builds document with fetched logo and section paragraphs', async () => {
     const doc = await professionalDlTemplate({
       documentData: {

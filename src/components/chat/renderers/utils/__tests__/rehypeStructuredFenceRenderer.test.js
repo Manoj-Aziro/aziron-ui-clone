@@ -1,6 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { transformFenceCodeBlock } from '../rehypeStructuredFenceRenderer';
+// json-renderer chain pulls in recharts + ChatImage; stub them so import is cheap.
+vi.mock('recharts', () => {
+  const P = () => null;
+  return {
+    ResponsiveContainer: P, LineChart: P, BarChart: P, AreaChart: P, PieChart: P,
+    ScatterChart: P, RadarChart: P, ComposedChart: P, Line: P, Bar: P, Area: P,
+    Pie: P, Scatter: P, Radar: P, Cell: P, CartesianGrid: P, PolarGrid: P,
+    PolarAngleAxis: P, PolarRadiusAxis: P, XAxis: P, YAxis: P, ZAxis: P,
+    Tooltip: P, Legend: P,
+  };
+});
+vi.mock('../../../generated-image/ChatImage', () => ({ ChatImage: () => null }));
+
+import rehypeStructuredFenceRenderer, {
+  rehypeStructuredFenceRenderer as namedPlugin,
+  transformFenceCodeBlock,
+} from '../rehypeStructuredFenceRenderer';
 
 const createPreCodeNode = (language, code) => ({
   type: 'element',
@@ -113,5 +129,108 @@ describe('transformFenceCodeBlock', () => {
     const node = createPreCodeNode('sql', 'select * from users;');
 
     expect(transformFenceCodeBlock(node)).toBeNull();
+  });
+
+  it('returns null when node is not a pre element', () => {
+    expect(transformFenceCodeBlock(null)).toBeNull();
+    expect(transformFenceCodeBlock({ type: 'element', tagName: 'div' })).toBeNull();
+    expect(transformFenceCodeBlock({ type: 'text', value: 'hi' })).toBeNull();
+  });
+
+  it('returns null when the first child is not a code element', () => {
+    expect(
+      transformFenceCodeBlock({
+        type: 'element',
+        tagName: 'pre',
+        children: [{ type: 'text', value: 'plain' }],
+      })
+    ).toBeNull();
+    // non-array children
+    expect(
+      transformFenceCodeBlock({ type: 'element', tagName: 'pre', children: null })
+    ).toBeNull();
+  });
+
+  it('returns null when no language class is present', () => {
+    expect(
+      transformFenceCodeBlock({
+        type: 'element',
+        tagName: 'pre',
+        children: [
+          {
+            type: 'element',
+            tagName: 'code',
+            properties: {},
+            children: [{ type: 'text', value: '{}' }],
+          },
+        ],
+      })
+    ).toBeNull();
+  });
+
+  it('resolves the language from a space-delimited className string', () => {
+    const node = {
+      type: 'element',
+      tagName: 'pre',
+      children: [
+        {
+          type: 'element',
+          tagName: 'code',
+          properties: { className: 'hljs language-json-renderer extra' },
+          children: [
+            {
+              type: 'text',
+              value: JSON.stringify({
+                root: 'r',
+                elements: { r: { type: 'root', props: {}, children: [] } },
+              }),
+            },
+          ],
+        },
+      ],
+    };
+    const transformed = transformFenceCodeBlock(node);
+    expect(transformed).toBeTruthy();
+    expect(transformed.properties['data-fence-type']).toBe('json-renderer');
+  });
+});
+
+describe('rehypeStructuredFenceRenderer plugin', () => {
+  it('default and named export are the same factory', () => {
+    expect(rehypeStructuredFenceRenderer).toBe(namedPlugin);
+  });
+
+  it('replaces a matching pre node in the tree in place', () => {
+    const preNode = createPreCodeNode(
+      'json-renderer',
+      JSON.stringify({
+        root: 'r',
+        elements: { r: { type: 'root', props: {}, children: [] } },
+      })
+    );
+    const tree = {
+      type: 'root',
+      children: [{ type: 'element', tagName: 'p', children: [preNode] }],
+    };
+
+    const run = rehypeStructuredFenceRenderer();
+    run(tree);
+
+    const replaced = tree.children[0].children[0];
+    expect(replaced.tagName).toBe('fence-renderer');
+  });
+
+  it('leaves non-matching nodes untouched and handles leaf nodes', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'text', value: 'plain' },
+        { type: 'element', tagName: 'p', children: [{ type: 'text', value: 'hi' }] },
+        null,
+      ],
+    };
+    const run = rehypeStructuredFenceRenderer();
+    expect(() => run(tree)).not.toThrow();
+    expect(tree.children[1].children[0].value).toBe('hi');
   });
 });

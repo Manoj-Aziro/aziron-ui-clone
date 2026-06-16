@@ -66,4 +66,20 @@ describe('Workspace page', () => {
     expect(screen.getByText(/activeFile/i)).toBeInTheDocument();
     expect(screen.getByText('/tmp/example.js')).toBeInTheDocument();
   });
+
+  it('invokes onError handler without throwing', () => {
+    mocks.pulseId = 'abcd-1234';
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Workspace />);
+
+    expect(() => {
+      act(() => {
+        mocks.pulseIDEProps.onError('boom');
+      });
+    }).not.toThrow();
+
+    expect(errorSpy).toHaveBeenCalledWith('[Workspace] VS Code error:', 'boom');
+    errorSpy.mockRestore();
+  });
 });

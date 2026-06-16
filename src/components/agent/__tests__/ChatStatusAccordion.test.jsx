@@ -228,7 +228,10 @@ describe('ChatStatusAccordion', () => {
     expect(screen.queryByText('running')).not.toBeInTheDocument();
     expect(screen.getByText('Started: Parse User Input (Agent Call)')).toBeInTheDocument();
     expect(screen.getByText('agent call')).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'spark');
+    // Agent-call rows now use the bot GIF marker (no spark node-effect) after the
+    // "active step highlight & added gif" redesign.
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-agent-call-bot-gif')).toBeInTheDocument();
     expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'false');
   });
 
@@ -355,7 +358,10 @@ describe('ChatStatusAccordion', () => {
     advanceTimersForItems(1);
 
     expect(screen.getByText(/code block/i)).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'breathe');
+    // Running code-block rows now use a static cyan marker (no breathe node-effect)
+    // after the "active step highlight & added gif" redesign.
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-step-marker')).toHaveClass('bg-cyan-500/10');
   });
 
   it('opens failed flow steps with input and output payload sections', () => {

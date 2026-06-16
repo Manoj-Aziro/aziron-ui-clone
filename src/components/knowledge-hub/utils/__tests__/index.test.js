@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const openDB = vi.fn();
 const deleteDB = vi.fn();
 const logIfNotProd = vi.fn();
+const getVectorDatabases = vi.fn();
 
 vi.mock('idb', () => ({
   openDB: (...args) => openDB(...args),
@@ -12,11 +13,16 @@ vi.mock('@/utils', async () => {
   const actual = await vi.importActual('@/utils');
   return { ...actual, logIfNotProd: (...args) => logIfNotProd(...args) };
 });
+vi.mock('@/services/apiService', () => ({
+  getVectorDatabases: (...args) => getVectorDatabases(...args),
+}));
 
+import { setResourcesData, toggleInitialPage } from '@/redux/slices/kHubSlice';
 import {
   checkFileExtensionsAndSize,
   convertBytesToMB,
   formatToDDMMYYYY,
+  getVecDbOrDispatch,
   handleFileUpload,
   initDB,
   removeDb,
@@ -108,5 +114,31 @@ describe('knowledge-hub utils/index', () => {
     deleteDB.mockResolvedValueOnce();
     await removeDb('my-db');
     expect(deleteDB).toHaveBeenCalledWith('my-db');
+  });
+
+  it('also formats Date instances and sub-KB byte values', () => {
+    expect(formatToDDMMYYYY(new Date('2026-04-20T00:00:00Z'))).toMatch(/\/04\/2026$/);
+    expect(formatToDDMMYYYY(null, 'NA')).toBe('NA');
+    expect(convertBytesToMB(512)).toBe('0.50 KB');
+  });
+
+  it('fetches vector databases and dispatches resources (non-empty)', async () => {
+    getVectorDatabases.mockResolvedValueOnce({ data: { data: [{ id: 1 }, { id: 2 }] } });
+    const dispatch = vi.fn();
+
+    const result = await getVecDbOrDispatch(dispatch);
+
+    expect(result).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(dispatch).toHaveBeenCalledWith(toggleInitialPage(false));
+    expect(dispatch).toHaveBeenCalledWith(setResourcesData([{ id: 1 }, { id: 2 }]));
+  });
+
+  it('toggles the initial page when there are no vector databases', async () => {
+    getVectorDatabases.mockResolvedValueOnce({ data: { data: [] } });
+    const dispatch = vi.fn();
+
+    await getVecDbOrDispatch(dispatch);
+
+    expect(dispatch).toHaveBeenCalledWith(toggleInitialPage(true));
   });
 });

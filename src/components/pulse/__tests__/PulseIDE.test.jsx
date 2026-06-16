@@ -151,6 +151,79 @@ describe('PulseIDE', () => {
     });
   });
 
+  it('retries from the error state by resetting the iframe src', () => {
+    render(<PulseIDE pulseId="" />);
+
+    // No-workspace error renders a Retry button; clicking it clears error/sets loading.
+    // With no pulseId the resolvedError stays ('No workspace available'), so still shows error.
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    expect(screen.getByText('Failed to load workspace')).toBeInTheDocument();
+  });
+
+  it('uses the explicit workspacePath prop and recovers from a real error via Retry', async () => {
+    const { container } = render(
+      <PulseIDE workspacePath="/api/v1/pulse/sessions/sess-9/ide/" label="warm-pool" />
+    );
+
+    const iframe = screen.getByTitle('VS Code Workspace - warm-pool');
+    expect(iframe).toHaveAttribute(
+      'src',
+      'http://localhost:8080/api/v1/pulse/sessions/sess-9/ide/?token=jwt-token'
+    );
+
+    // Trigger a real error so the Retry button (handleRetry) becomes reachable.
+    mocks.messenger.init.mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    fireEvent.load(iframe);
+    await waitFor(() => expect(screen.getByText('boom')).toBeInTheDocument());
+
+    const before = iframe.getAttribute('src');
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    // handleRetry clears the error and re-renders the iframe view.
+    await waitFor(() =>
+      expect(screen.queryByText('Failed to load workspace')).not.toBeInTheDocument()
+    );
+    expect(container.querySelector('iframe')).toBeTruthy();
+    expect(before).toBeTruthy();
+  });
+
+  it('falls back to the raw base url when the origin cannot be parsed', () => {
+    import.meta.env.VITE_BACKEND_BASE_URL = 'not a valid url';
+    render(<PulseIDE pulseId="pulse-origin" />);
+    // Still renders an iframe (no throw from the pulseOrigin URL() catch).
+    expect(screen.getByTitle('VS Code Workspace - pulse-origin')).toBeInTheDocument();
+    import.meta.env.VITE_BACKEND_BASE_URL = 'http://localhost:8080';
+  });
+
+  it('renders iframe url without a token query when no token is present', () => {
+    mocks.useAuth.mockReturnValue({ token: null });
+    render(<PulseIDE pulseId="pulse-no-token" />);
+    const iframe = screen.getByTitle('VS Code Workspace - pulse-no-token');
+    expect(iframe).toHaveAttribute(
+      'src',
+      'http://localhost:8080/api/v1/pulse/workspaces/pulse-no-token/ide/'
+    );
+  });
+
+  it('clears the active file when a different file is closed and keeps current otherwise', async () => {
+    render(<PulseIDE pulseId="pulse-close" />);
+    const iframe = screen.getByTitle('VS Code Workspace - pulse-close');
+    fireEvent.load(iframe);
+    await waitFor(() => expect(mocks.messenger.init).toHaveBeenCalled());
+
+    act(() => {
+      mocks.listeners.FILE_OPENED?.({ filePath: '/a.js' });
+    });
+    expect(screen.getByText('/a.js')).toBeInTheDocument();
+
+    // Closing a different file keeps the current active file.
+    act(() => {
+      mocks.listeners.FILE_CLOSED?.({ filePath: '/other.js' });
+    });
+    expect(screen.getByText('/a.js')).toBeInTheDocument();
+  });
+
   it('dismisses the password banner and handles iframe timeout errors', async () => {
     vi.useFakeTimers();
     const { rerender } = render(<PulseIDE pulseId="pulse-4" />);

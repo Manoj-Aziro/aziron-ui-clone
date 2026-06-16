@@ -8,15 +8,52 @@ import Marketplace from '../Marketplace';
 const translations = {
   toolbar: {
     flows: 'Flows',
+    agents: 'Agents',
   },
   search: {
     aria: 'Search marketplace',
+    clear: 'Clear search',
+    placeholder: 'Search...',
   },
   card: {
     fork: 'Fork',
   },
   forkModal: {
     forkNow: 'Fork Now',
+  },
+  errors: {
+    list400: 'Bad request listing.',
+    list401: 'Unauthorized listing.',
+    list403: 'Forbidden listing.',
+    list404: 'Not found listing.',
+    listFallback: 'Could not load marketplace.',
+    fork400: 'Bad fork request.',
+    fork401: 'Unauthorized fork.',
+    fork403: 'Forbidden fork.',
+    fork404: 'Fork target not found.',
+    fork409: 'Fork conflict.',
+    forkFallback: 'Could not fork asset.',
+    forkMissingId: 'Fork did not return an id.',
+  },
+  empty: {
+    noResults: 'No results for "{{query}}".',
+    noAssets: 'No assets available.',
+    hint: 'Try a different search.',
+  },
+  filters: {
+    remove: 'Remove {{label}}',
+    clearAll: 'Clear all',
+  },
+  results: {
+    loading: 'Loading...',
+    count: '{{count}} loaded',
+    loadMore: 'Load more',
+    endReached: 'End reached',
+    agents: 'agents',
+    flows: 'flows',
+    assets: 'assets',
+    noneFound: 'No {{type}} found.',
+    summary: 'Showing {{start}}-{{end}} of {{total}} {{type}}.',
   },
   precheck: {
     titleFork: 'Precheck before fork',
@@ -57,7 +94,10 @@ const mocks = vi.hoisted(() => ({
   forkMarketplaceFlow: vi.fn(),
   precheckMarketplaceAgent: vi.fn(),
   precheckMarketplaceFlow: vi.fn(),
+  unpublishAgent: vi.fn(),
+  unpublishFlow: vi.fn(),
   toast: vi.fn(),
+  toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
 }));
@@ -81,6 +121,8 @@ vi.mock('@/services/apiService', () => ({
   forkMarketplaceFlow: (...args) => mocks.forkMarketplaceFlow(...args),
   precheckMarketplaceAgent: (...args) => mocks.precheckMarketplaceAgent(...args),
   precheckMarketplaceFlow: (...args) => mocks.precheckMarketplaceFlow(...args),
+  unpublishAgent: (...args) => mocks.unpublishAgent(...args),
+  unpublishFlow: (...args) => mocks.unpublishFlow(...args),
 }));
 
 vi.mock('@/components/app-layout/useAgentSidebar', () => ({
@@ -115,6 +157,7 @@ vi.mock('sonner', () => {
   const toastFn = (...args) => mocks.toast(...args);
   toastFn.success = (...args) => mocks.toastSuccess(...args);
   toastFn.info = (...args) => mocks.toastInfo(...args);
+  toastFn.error = (...args) => mocks.toastError(...args);
   return { toast: toastFn };
 });
 
@@ -168,9 +211,12 @@ describe('Marketplace page', () => {
     mocks.forkMarketplaceFlow.mockReset();
     mocks.precheckMarketplaceAgent.mockReset();
     mocks.precheckMarketplaceFlow.mockReset();
+    mocks.unpublishAgent.mockReset();
+    mocks.unpublishFlow.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastInfo.mockReset();
     mocks.toast.mockReset();
+    mocks.toastError.mockReset();
 
     mocks.precheckMarketplaceAgent.mockResolvedValue({
       data: {
@@ -351,6 +397,7 @@ describe('Marketplace page', () => {
             version: undefined,
           },
           pageMode: 'edit',
+          from: 'marketplace',
         },
       });
     });
@@ -660,5 +707,590 @@ describe('Marketplace page', () => {
     await waitFor(() => {
       expect(screen.getByText('Flow Three')).toBeInTheDocument();
     });
+  });
+
+  it('shows a list error message for a 404 response', async () => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockRejectedValue({ response: { status: 404 } });
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(t('errors.list404'));
+    });
+  });
+
+  it('falls back to a generic list error when the status is unknown', async () => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockRejectedValue({
+      response: { status: 500, data: { message: 'Server exploded' } },
+    });
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Server exploded');
+    });
+  });
+
+  it('renders the empty state when no assets are returned', async () => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({ agents: [], flows: [] })
+    );
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByText(t('empty.noAssets'))).toBeInTheDocument();
+    });
+  });
+
+  it('renders a search-specific empty state and lets the search chip clear', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({ agents: [], flows: [] })
+    );
+
+    renderMarketplace('/marketplace?search=zzz');
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(t('empty.noResults', { query: 'zzz' }))
+      ).toBeInTheDocument();
+    });
+
+    // the active search chip is rendered; removing it clears the search
+    const removeChip = screen.getByRole('button', {
+      name: t('filters.remove', { label: '"zzz"' }),
+    });
+    await user.click(removeChip);
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: '' })
+      );
+    });
+  });
+
+  it('clears all active filters via the clear-all button', async () => {
+    const user = userEvent.setup();
+
+    renderMarketplace('/marketplace?only=agent&search=cv');
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenCalled();
+    });
+
+    await user.click(screen.getByRole('button', { name: t('filters.clearAll') }));
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: '', only: undefined })
+      );
+    });
+  });
+
+  it('removes the mode chip to return to all assets', async () => {
+    const user = userEvent.setup();
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenCalled();
+    });
+
+    const removeMode = screen.getByRole('button', {
+      name: t('filters.remove', { label: t('toolbar.agents') }),
+    });
+    await user.click(removeMode);
+
+    await waitFor(() => {
+      expect(mocks.getMarketplaceAssets).toHaveBeenLastCalledWith(
+        expect.objectContaining({ only: undefined })
+      );
+    });
+  });
+
+  it('clears the search input via the inline clear button', async () => {
+    const user = userEvent.setup();
+
+    renderMarketplace('/marketplace');
+
+    const input = await screen.findByRole('searchbox', { name: t('search.aria') });
+    fireEvent.change(input, { target: { value: 'typed query' } });
+    expect(input).toHaveValue('typed query');
+
+    await user.click(screen.getByRole('button', { name: t('search.clear') }));
+
+    expect(input).toHaveValue('');
+  });
+
+  it('shows a fork error message when the fork API fails', async () => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceAgent.mockRejectedValueOnce({ response: { status: 409 } });
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(
+      await screen.findByRole('button', { name: t('precheck.footer.continue') })
+    );
+    await user.click(
+      await screen.findByRole('button', { name: t('forkModal.forkNow') })
+    );
+
+    await waitFor(() => {
+      expect(mocks.forkMarketplaceAgent).toHaveBeenCalled();
+    });
+    // 409 -> errors.fork409 message surfaces in the modal
+    await waitFor(() => {
+      expect(screen.getByText(t('errors.fork409'))).toBeInTheDocument();
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('forks a flow and navigates to the flow editor', async () => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceFlow.mockResolvedValueOnce({ data: { id: 'forked-f-1' } });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    // flow fork does not require a precheck gate
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(
+      await screen.findByRole('button', { name: t('forkModal.forkNow') })
+    );
+
+    await waitFor(() => {
+      expect(mocks.forkMarketplaceFlow).toHaveBeenCalledWith('f-1', {
+        name: 'Flow One',
+        description: 'Flow description',
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith('/flows/forked-f-1', {
+        state: { flowOpenIntent: 'edit', from: 'marketplace' },
+      });
+    });
+  });
+
+  it('shows a fork error when the response is missing an id', async () => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceFlow.mockResolvedValueOnce({ data: {} });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(
+      await screen.findByRole('button', { name: t('forkModal.forkNow') })
+    );
+
+    await waitFor(() => {
+      expect(mocks.forkMarketplaceFlow).toHaveBeenCalled();
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, 'errors.list400'],
+    [401, 'errors.list401'],
+    [403, 'errors.list403'],
+  ])('surfaces a %s list error message', async (status, key) => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockRejectedValue({ response: { status } });
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(t(key));
+    });
+  });
+
+  it('falls back to error.message when no response data is present', async () => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockRejectedValue(new Error('network gone'));
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('network gone');
+    });
+  });
+
+  it('falls back to the generic list error when nothing is available', async () => {
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockRejectedValue({});
+
+    renderMarketplace('/marketplace');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(t('errors.listFallback'));
+    });
+  });
+
+  it.each([
+    [400, 'errors.fork400'],
+    [401, 'errors.fork401'],
+    [403, 'errors.fork403'],
+    [404, 'errors.fork404'],
+  ])('shows a %s fork error message in the modal', async (status, key) => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceFlow.mockRejectedValueOnce({ response: { status } });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
+
+    await waitFor(() => {
+      expect(screen.getByText(t(key))).toBeInTheDocument();
+    });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('uses the response data message for an unknown fork error status', async () => {
+    const user = userEvent.setup();
+    mocks.forkMarketplaceFlow.mockRejectedValueOnce({
+      response: { status: 500, data: { error: 'server fork failed' } },
+    });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
+
+    await waitFor(() => {
+      expect(screen.getByText('server fork failed')).toBeInTheDocument();
+    });
+  });
+
+  it('cancels the precheck gate via the close button', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+
+    // Wait for the precheck modal to appear (Continue button is unique to it)
+    await screen.findByRole('button', { name: t('precheck.footer.continue') });
+
+    const closeButtons = screen.getAllByRole('button', {
+      name: t('precheck.footer.close'),
+    });
+    await user.click(closeButtons[0]);
+
+    // Gate resolved false -> fork modal never opens
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: t('precheck.footer.continue') })
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: t('forkModal.forkNow') })).not.toBeInTheDocument();
+  });
+
+  it('closes the fork modal without submitting when dismissed', async () => {
+    const user = userEvent.setup();
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await screen.findByRole('button', { name: t('forkModal.forkNow') });
+
+    // Press Escape to trigger onOpenChange(false)
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: t('forkModal.forkNow') })
+      ).not.toBeInTheDocument();
+    });
+    expect(mocks.forkMarketplaceFlow).not.toHaveBeenCalled();
+  });
+
+  it('unpublishes an owned agent and removes it from the list', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({
+        agents: [
+          {
+            id: 'a-own',
+            name: 'Owned Agent',
+            description: 'mine',
+            visibility: 'public',
+            fork_count: 0,
+            execution_count: 0,
+            is_owned_by_me: true,
+            can_fork: true,
+            provider: 'OpenAI',
+            model: 'gpt-4o',
+          },
+        ],
+        flows: [],
+      })
+    );
+    mocks.unpublishAgent.mockResolvedValueOnce({});
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Owned Agent')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'card.openActions' }));
+    await user.click(await screen.findByRole('button', { name: /card\.unpublish/ }));
+
+    await user.click(await screen.findByRole('button', { name: 'unpublishDialog.confirm' }));
+
+    await waitFor(() => {
+      expect(mocks.unpublishAgent).toHaveBeenCalledWith('a-own');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Owned Agent')).not.toBeInTheDocument();
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalled();
+  });
+
+  it('shows a toast when unpublishing an owned agent fails', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({
+        agents: [
+          {
+            id: 'a-own',
+            name: 'Owned Agent',
+            description: 'mine',
+            visibility: 'public',
+            fork_count: 0,
+            execution_count: 0,
+            is_owned_by_me: true,
+            can_fork: true,
+            provider: 'OpenAI',
+            model: 'gpt-4o',
+          },
+        ],
+        flows: [],
+      })
+    );
+    mocks.unpublishAgent.mockRejectedValueOnce({
+      response: { data: { message: 'cannot unpublish' } },
+    });
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Owned Agent')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'card.openActions' }));
+    await user.click(await screen.findByRole('button', { name: /card\.unpublish/ }));
+    await user.click(await screen.findByRole('button', { name: 'unpublishDialog.confirm' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('cannot unpublish');
+    });
+    // Asset remains because unpublish failed
+    expect(screen.getByText('Owned Agent')).toBeInTheDocument();
+  });
+
+  it('unpublishes an owned flow and removes it from the list', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({
+        agents: [],
+        flows: [
+          {
+            id: 'f-own',
+            name: 'Owned Flow',
+            description: 'my flow',
+            visibility: 'public',
+            fork_count: 0,
+            execution_count: 0,
+            is_owned_by_me: true,
+            can_fork: true,
+            step_count: 1,
+            latest_version: '1',
+            status: 'active',
+          },
+        ],
+      })
+    );
+    mocks.unpublishFlow.mockResolvedValueOnce({});
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Owned Flow')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'card.openActions' }));
+    await user.click(await screen.findByRole('button', { name: /card\.unpublish/ }));
+    await user.click(await screen.findByRole('button', { name: 'unpublishDialog.confirm' }));
+
+    await waitFor(() => {
+      expect(mocks.unpublishFlow).toHaveBeenCalledWith('f-own');
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Owned Flow')).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps the unpublish dialog open while a confirm request is busy', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({
+        agents: [
+          {
+            id: 'a-busy',
+            name: 'Busy Agent',
+            description: 'mine',
+            visibility: 'public',
+            fork_count: 0,
+            execution_count: 0,
+            is_owned_by_me: true,
+            can_fork: true,
+            provider: 'OpenAI',
+            model: 'gpt-4o',
+          },
+        ],
+        flows: [],
+      })
+    );
+    // Keep the unpublish request pending so unpublishBusy stays true.
+    let resolveUnpublish;
+    mocks.unpublishAgent.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveUnpublish = res;
+        })
+    );
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Busy Agent')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'card.openActions' }));
+    await user.click(await screen.findByRole('button', { name: /card\.unpublish/ }));
+    await user.click(await screen.findByRole('button', { name: 'unpublishDialog.confirm' }));
+
+    await waitFor(() => {
+      expect(mocks.unpublishAgent).toHaveBeenCalledWith('a-busy');
+    });
+
+    // While busy, attempting to dismiss via Escape must NOT close the dialog.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'unpublishDialog.confirm' })).toBeInTheDocument();
+
+    // Let it finish.
+    resolveUnpublish({});
+    await waitFor(() => {
+      expect(screen.queryByText('Busy Agent')).not.toBeInTheDocument();
+    });
+  });
+
+  it('falls back to response.data when forkMarketplaceFlow returns a bare payload', async () => {
+    const user = userEvent.setup();
+    // No `data` wrapper — exercises `response?.data || response` fallback.
+    mocks.forkMarketplaceFlow.mockResolvedValueOnce({ id: 'bare-forked' });
+
+    renderMarketplace('/marketplace?only=flows');
+
+    await waitFor(() => {
+      expect(screen.getByText('Flow One')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await user.click(await screen.findByRole('button', { name: t('forkModal.forkNow') }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/flows/bare-forked', {
+        state: { flowOpenIntent: 'edit', from: 'marketplace' },
+      });
+    });
+  });
+
+  it('ignores selecting an agent or flow with no id (precheck gate no-op)', async () => {
+    const user = userEvent.setup();
+    mocks.getMarketplaceAssets.mockReset();
+    mocks.getMarketplaceAssets.mockResolvedValue(
+      makeListResponse({
+        agents: [
+          {
+            // missing id -> handleOpenAgentWithPrecheck early-returns
+            name: 'No Id Agent',
+            description: 'x',
+            visibility: 'public',
+            fork_count: 0,
+            execution_count: 0,
+            is_owned_by_me: false,
+            can_fork: true,
+            provider: 'OpenAI',
+            model: 'gpt-4o',
+          },
+        ],
+        flows: [],
+      })
+    );
+
+    renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('No Id Agent')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getAllByRole('button', { name: /No Id Agent/i })[0]);
+
+    // No precheck modal opens because the id guard short-circuits.
+    expect(
+      screen.queryByRole('button', { name: t('precheck.footer.continue') })
+    ).not.toBeInTheDocument();
+    expect(mocks.sidebarState.selectAgent).not.toHaveBeenCalled();
+  });
+
+  it('resolves a pending precheck gate to false on unmount', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderMarketplace('/marketplace?only=agent');
+
+    await waitFor(() => {
+      expect(screen.getByText('Agent One')).toBeInTheDocument();
+    });
+
+    // Open a precheck gate so a resolver is pending at unmount time.
+    await user.click(screen.getAllByRole('button', { name: t('card.fork') })[0]);
+    await screen.findByRole('button', { name: t('precheck.footer.continue') });
+
+    // Unmount with the gate still pending -> cleanup effect resolves it to false.
+    expect(() => unmount()).not.toThrow();
   });
 });

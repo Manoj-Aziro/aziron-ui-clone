@@ -176,6 +176,107 @@ describe('FlowOverview', () => {
     expect(screen.getByText(/Success rate below 90%/)).toBeInTheDocument();
   });
 
+  it('renders the running-smoothly insight when healthy and not error/idle/completed', () => {
+    mockFlow = { runs: 10, status: 'inprogress', name: 'Smooth', visibility: 'public', version: 3 };
+    mockExecutionsRaw = { executions: [{}, {}] };
+    buildFlowOverflowMetrics.mockReturnValueOnce({
+      metrics: {
+        avgRunsPerDay: 5,
+        latency: { p50: '9ms', p95: '40ms' },
+        successRate: 99,
+        successRateWindow: '7d',
+      },
+      sparklines: { successRate: [98, 99], totalRuns: [5, 10] },
+    });
+    render(<FlowOverview />);
+    expect(screen.getByText(/Running smoothly/)).toBeInTheDocument();
+    expect(screen.getByText(/running now/)).toBeInTheDocument();
+    expect(screen.getByText(/v3/)).toBeInTheDocument();
+    expect(screen.getByText('public')).toBeInTheDocument();
+  });
+
+  it('shows completed sub-label and info insight in metrics view', () => {
+    mockFlow = { runs: 4, status: 'completed', name: 'Done', lastRun: 123, createdAt: '2024-01-01' };
+    mockExecutionsRaw = { executions: [{}] };
+    render(<FlowOverview />);
+    expect(screen.getByText(/last run done/)).toBeInTheDocument();
+    // lastRun present -> Last Run renders a value rather than "Never"
+    expect(screen.queryByText('Never')).not.toBeInTheDocument();
+    expect(screen.getByText('2024-01-01')).toBeInTheDocument();
+  });
+
+  it('shows error sub-label in metrics view', () => {
+    mockFlow = { runs: 2, status: 'error', name: 'Err', steps: [{ data: { label: 'a' } }] };
+    mockExecutionsRaw = { executions: [{}, {}] };
+    render(<FlowOverview />);
+    expect(screen.getByText(/since 2h ago/)).toBeInTheDocument();
+  });
+
+  it('shows idle sub-label and falls back to defaults in metrics view', () => {
+    mockFlow = { runs: 3, status: 'idle', name: '', description: '', version: null, visibility: null };
+    mockExecutionsRaw = { executions: [{}] };
+    render(<FlowOverview />);
+    expect(screen.getByText(/not running/)).toBeInTheDocument();
+    expect(screen.getByText('Untitled Flow')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('Never')).toBeInTheDocument();
+    expect(screen.getByText('v1')).toBeInTheDocument();
+    expect(screen.getByText('private')).toBeInTheDocument();
+  });
+
+  it('toggles the details meta section in metrics view', () => {
+    mockFlow = { runs: 5, status: 'completed', name: 'Meta Flow' };
+    mockExecutionsRaw = { executions: [{}] };
+    render(<FlowOverview />);
+    expect(screen.getByText('Meta Flow')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Details/i }));
+    expect(screen.queryByText('Meta Flow')).not.toBeInTheDocument();
+  });
+
+  it('renders a flat sparkline when data has fewer than 2 points', () => {
+    mockFlow = { runs: 1, status: 'completed', name: 'Sparse' };
+    mockExecutionsRaw = { executions: [{}] };
+    buildFlowOverflowMetrics.mockReturnValueOnce({
+      metrics: {
+        avgRunsPerDay: 1,
+        latency: { p50: '1ms', p95: '2ms' },
+        successRate: 99,
+        successRateWindow: '7d',
+      },
+      sparklines: { successRate: [99], totalRuns: [] },
+    });
+    const { container } = render(<FlowOverview />);
+    // flat sparkline draws a <line>, populated draws a <polyline>
+    expect(container.querySelector('line')).toBeInTheDocument();
+  });
+
+  it('falls back to safe defaults when flow selector returns null', () => {
+    mockFlow = null;
+    mockExecutionsRaw = { executions: [] };
+    render(<FlowOverview />);
+    // virgin idle empty state
+    expect(screen.getByText('No run data yet')).toBeInTheDocument();
+  });
+
+  it('renders dash for missing latency values', () => {
+    mockFlow = { runs: 5, status: 'completed', name: 'NoLatency' };
+    mockExecutionsRaw = { executions: [{}] };
+    buildFlowOverflowMetrics.mockReturnValueOnce({
+      metrics: {
+        avgRunsPerDay: 2,
+        latency: {},
+        successRate: 99,
+        successRateWindow: '7d',
+      },
+      sparklines: { successRate: [98, 99], totalRuns: [1, 2] },
+    });
+    const { container } = render(<FlowOverview />);
+    const dashes = Array.from(container.querySelectorAll('div')).filter(
+      (d) => d.textContent === '-'
+    );
+    expect(dashes.length).toBeGreaterThan(0);
+  });
+
   it('renders correct successLabel for threshold buckets', () => {
     mockFlow = { runs: 4, status: 'completed', name: 'Label Flow' };
     mockExecutionsRaw = { executions: [{}] };
