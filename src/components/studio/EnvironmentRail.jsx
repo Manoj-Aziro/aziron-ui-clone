@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Brain,
   Code2,
   Database,
   FileDiff,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Streamdown } from 'streamdown';
 
 import { Badge } from '@/components/ui/badge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -95,8 +97,27 @@ const SECTIONS = [
   { id: 'changes', label: 'Changes', icon: FileDiff },
   { id: 'versions', label: 'Versions', icon: History },
   { id: 'sources', label: 'Sources', icon: Database },
+  // Memory: the shared, append-only flow-memory doc — only meaningful on the multi-agent flow path.
+  { id: 'memory', label: 'Memory', icon: Brain },
   { id: 'actions', label: 'Actions', icon: Zap },
 ];
+
+// Flow-memory doc through the app's markdown reader (same renderer + prose styling as the Pulse
+// fix-flow Memory tab), scaled down for the rail pane.
+function MemoryDoc({ doc }) {
+  return (
+    <Streamdown
+      className="prose prose-sm max-w-none dark:prose-invert [overflow-wrap:anywhere] text-xs leading-5 text-muted-foreground
+        prose-headings:my-1.5 prose-headings:font-semibold prose-headings:text-primary
+        prose-h2:text-xs prose-h3:text-[11px] prose-h4:text-[11px]
+        prose-p:my-1.5 prose-p:text-xs prose-p:leading-5
+        prose-li:my-0.5 prose-li:text-xs prose-li:leading-5 prose-ul:my-1.5 prose-ol:my-1.5
+        prose-strong:text-foreground prose-code:text-[11px] prose-code:font-semibold prose-code:break-all"
+    >
+      {String(doc || '')}
+    </Streamdown>
+  );
+}
 
 // Strip button: vertical icon + always-on label + optional count badge / status dot. Keeping the
 // label visible is the fix for the icon-only discoverability tax; the badge surfaces activity from
@@ -138,6 +159,7 @@ function StripButton({ section, active, onClick, badge, badgeHot, dot }) {
 
 export default function EnvironmentRail({
   sessionId,
+  flowRunId,
   projectId,
   branchName,
   appStatus,
@@ -162,6 +184,8 @@ export default function EnvironmentRail({
   const [sources, setSources] = useState([]);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  // Multi-agent flow path: the shared, append-only flow-memory doc, refetched as stages complete.
+  const [flowMemory, setFlowMemory] = useState('');
 
   // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
   // bare icon strip. Both persist so the rail reopens the way the user left it.
@@ -297,6 +321,27 @@ export default function EnvironmentRail({
     };
   }, [projectId, changesRefreshKey]);
 
+  // Flow-memory doc (multi-agent path): the shared .pulse/flow-memory.md grows as each stage hands
+  // off, so refetch on mount + after every completed turn (changesRefreshKey is the right signal).
+  useEffect(() => {
+    if (!flowRunId) {
+      setFlowMemory('');
+      return undefined;
+    }
+    let cancelled = false;
+    canvasApi
+      .getFlowRun(flowRunId)
+      .then((res) => {
+        if (!cancelled) setFlowMemory(res?.memory || '');
+      })
+      .catch(() => {
+        /* best-effort; the next turn's refetch self-heals */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [flowRunId, changesRefreshKey]);
+
   // Save a configured source — stores it in project memory; NO agent run. The endpoint returns the
   // updated list so the panel updates without a re-fetch.
   const saveSource = async (cfg) => {
@@ -344,24 +389,47 @@ export default function EnvironmentRail({
 
   // ---- flyout section bodies (real data only) -------------------------------
 
+  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI?.backendUrl);
+
   const envBody = (
     <>
       <div className="space-y-1.5 p-2">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
-        >
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Server className="h-3.5 w-3.5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold leading-tight">Remote pod</span>
-            <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-              {appStatus?.pod_name || 'warm pool'}
+        {isElectron ? (
+          // Desktop: the local bridge IS the environment — sessions seed/build/serve locally.
+          <div
+            className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
+            title={`Local bridge: ${window.electronAPI.backendUrl}`}
+          >
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Laptop className="h-3.5 w-3.5" />
             </span>
-          </span>
-          <PodDot appStatus={appStatus} />
-        </button>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold leading-tight">Local workspace</span>
+              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                {appStatus?.pod_name === 'local-bridge'
+                  ? 'FusionX local · active'
+                  : 'FusionX local'}
+              </span>
+            </span>
+            <PodDot appStatus={appStatus} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
+          >
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Server className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold leading-tight">Remote pod</span>
+              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                {appStatus?.pod_name || 'warm pool'}
+              </span>
+            </span>
+            <PodDot appStatus={appStatus} />
+          </button>
+        )}
         {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
           <button
             type="button"
@@ -377,33 +445,37 @@ export default function EnvironmentRail({
             {resuming ? 'Reconnecting…' : 'Reconnect runner'}
           </button>
         ) : null}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="block w-full">
-              <button
-                type="button"
-                disabled
-                className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
-              >
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                  <Laptop className="h-3.5 w-3.5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold leading-tight">Local workspace</span>
-                  <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-                    VSCode · FusionX local
+        {!isElectron && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="block w-full">
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                    <Laptop className="h-3.5 w-3.5" />
                   </span>
-                </span>
-                <Badge variant="secondary" className="text-[10px]">
-                  Soon
-                </Badge>
-              </button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="left" className="max-w-60">
-            Local workspace lands with the aziron-cli bridge — same event contract, local FusionX.
-          </TooltipContent>
-        </Tooltip>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold leading-tight">
+                      Local workspace
+                    </span>
+                    <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                      VSCode · FusionX local
+                    </span>
+                  </span>
+                  <Badge variant="secondary" className="text-[10px]">
+                    Soon
+                  </Badge>
+                </button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="left" className="max-w-60">
+              Local workspace lands with the aziron-cli bridge — same event contract, local FusionX.
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
       <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <GitBranch className="h-3.5 w-3.5" />
@@ -573,6 +645,25 @@ export default function EnvironmentRail({
     </div>
   );
 
+  // Memory pane: the shared flow-memory doc (per-stage handoff sections). Gated to the multi-agent
+  // flow path — a flat single-agent build keeps no flow memory, so show a calm empty state.
+  const memoryBody = (
+    <div className="p-3">
+      {!flowRunId ? (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          No flow memory yet — the shared agent memory appears when a build runs as a multi-agent
+          flow (intent → data → design → build → QA → review).
+        </p>
+      ) : flowMemory ? (
+        <MemoryDoc doc={flowMemory} />
+      ) : (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          The agents are starting — each stage appends its findings to the shared memory.
+        </p>
+      )}
+    </div>
+  );
+
   const actionsBody = (
     <div className="space-y-1.5 p-2">
       <ActionButton
@@ -616,6 +707,7 @@ export default function EnvironmentRail({
     changes: { icon: FileDiff, title: 'Changes', body: changesBody },
     versions: { icon: History, title: 'Versions', body: versionsBody },
     sources: { icon: Database, title: 'Sources', body: sourcesBody },
+    memory: { icon: Brain, title: 'Memory', body: memoryBody },
     actions: { icon: Zap, title: 'Actions', body: actionsBody },
   };
   const SUBTITLE = {
@@ -629,6 +721,7 @@ export default function EnvironmentRail({
       ? `${versions.length} restore point${versions.length === 1 ? '' : 's'}`
       : 'not linked',
     sources: `${sources.length} connected`,
+    memory: flowRunId ? 'shared agent memory' : 'multi-agent only',
     actions: 'workspace',
   };
   const active = PANE[section] || PANE.changes;

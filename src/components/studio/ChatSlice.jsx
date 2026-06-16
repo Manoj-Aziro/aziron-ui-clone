@@ -5,7 +5,14 @@ import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
+import PulseFlowTimeline from '@/components/pulse/PulseFlowTimeline';
+import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
+import StageEventsLoader from '@/components/pulse/StageEventsLoader';
+import { Segmented } from '@/components/pulse/atoms';
+import { parseFlowMemory } from '@/lib/pulse/flowMemory';
+import { computeStageStats, flowTokenTotals, flowContextPeak } from '@/lib/pulse/flowStats';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
+import { canvasApi } from '@/services/canvasApiService';
 
 // ChatSlice — the streaming agent chat extracted from PulseAgent.jsx for Canvas Studio.
 // Subscribes to the session timeline SSE (event_type "timeline" frames carry the FULL
@@ -27,6 +34,8 @@ import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
 
 const ACTIVE = new Set(['pending', 'queued', 'running']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
+// Stage statuses that mean a stage is still streaming (drives the per-stage SSE loaders).
+const STAGE_ACTIVE = new Set(['running', 'dispatched', 'queued']);
 // If no new event lands for the active turn within this window, stop showing "Working…"
 // (the completion event may be missing / the runner may have died). MAJOR-5.
 const TURN_IDLE_TIMEOUT_MS = 90000;
@@ -109,8 +118,172 @@ function TurnCard({ events, running, defaultOpen }) {
   );
 }
 
+// Multi-agent flow turn card: the SAME "✦ Canvas" shell as TurnCard, but its body is the NESTED
+// multi-stage flow timeline (intent → datasource → data → design → coder → qa → reviewer, with
+// loopbacks) reused from Pulse. Owns the flow-run poll + per-stage event streams so the studio
+// renders the live pipeline exactly like the Pulse fix-flow detail page, scoped to the chat thread.
+function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted }) {
+  const [userOpen, setUserOpen] = useState(null);
+  const open = userOpen !== null ? userOpen : defaultOpen;
+  const [run, setRun] = useState(null);
+  const [stages, setStages] = useState([]);
+  const [memory, setMemory] = useState('');
+  const [eventsByStage, setEventsByStage] = useState({});
+  const [openByKey, setOpenByKey] = useState({});
+  const [now, setNow] = useState(() => Date.now());
+  const loadSeq = useRef(0);
+
+  // Reset when the run changes (a new build turn spawns a fresh flow run).
+  const [prevRunId, setPrevRunId] = useState(flowRunId);
+  if (prevRunId !== flowRunId) {
+    setPrevRunId(flowRunId);
+    setRun(null);
+    setStages([]);
+    setMemory('');
+    setEventsByStage({});
+  }
+
+  const loadRun = useCallback(async () => {
+    if (!flowRunId) return;
+    const seq = ++loadSeq.current;
+    try {
+      const data = await canvasApi.getFlowRun(flowRunId);
+      if (seq !== loadSeq.current) return;
+      setRun(data?.run || null);
+      setStages(data?.stages || []);
+      setMemory(data?.memory || '');
+      onFlowStatus?.(data?.run?.status || null);
+    } catch {
+      /* flow-run detail is best-effort; the next poll self-heals */
+    }
+  }, [flowRunId, onFlowStatus]);
+
+  const isRunning = run && (run.status === 'queued' || run.status === 'running');
+
+  // Initial load + 4s poll while the run is live (mirrors PulseFlowRunDetail's cadence). The initial
+  // fetch is wrapped in an async IIFE so the effect body stays side-effect-only (no sync setState).
+  useEffect(() => {
+    (async () => {
+      await loadRun();
+    })();
+  }, [loadRun]);
+  useEffect(() => {
+    if (!isRunning) return undefined;
+    const id = window.setInterval(loadRun, 4000);
+    return () => window.clearInterval(id);
+  }, [isRunning, loadRun]);
+
+  // Coarse ticker so live stage durations advance without a render storm.
+  useEffect(() => {
+    if (!isRunning) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, [isRunning]);
+
+  // Fire onTurnCompleted on the running→terminal edge (refresh changes/app status/versions).
+  const prevRunningRef = useRef(false);
+  useEffect(() => {
+    if (prevRunningRef.current && !isRunning && run) onTurnCompleted?.();
+    prevRunningRef.current = Boolean(isRunning);
+  }, [isRunning, run, onTurnCompleted]);
+
+  const onStageEvents = useCallback((sid, events) => {
+    setEventsByStage((prev) => ({ ...prev, [sid]: events }));
+  }, []);
+  const parsedMemory = useMemo(() => parseFlowMemory(memory), [memory]);
+  const statsByStage = useMemo(() => {
+    const out = {};
+    for (const [sid, events] of Object.entries(eventsByStage)) out[sid] = computeStageStats(events);
+    return out;
+  }, [eventsByStage]);
+  const graphNodes = run?.graph_nodes || [];
+  // Token consumption + cost and peak-context usage across the flow's stages — the same event-parsed
+  // metrics the Pulse run page shows, surfaced here via the shared FlowMetricsPanel. Hidden until the
+  // first usage marker streams in (a just-started flow has none yet).
+  const totals = useMemo(() => flowTokenTotals(statsByStage), [statsByStage]);
+  const contextPeak = useMemo(() => flowContextPeak(statsByStage), [statsByStage]);
+  const [metricsTab, setMetricsTab] = useState('tokens');
+  const hasMetrics = Boolean(totals.tokensIn || totals.tokensOut);
+
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl border bg-card shadow-sm',
+        isRunning && 'border-primary/30'
+      )}
+    >
+      {/* Hidden loaders: fetch + stream every stage session's events for the nested timeline. */}
+      {stages
+        .filter((s) => s.session_id)
+        .map((s) => (
+          <StageEventsLoader
+            key={s.session_id}
+            sessionId={s.session_id}
+            active={STAGE_ACTIVE.has(String(s.status).toLowerCase())}
+            onEvents={onStageEvents}
+          />
+        ))}
+      <button
+        type="button"
+        onClick={() => setUserOpen(!open)}
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-muted/40"
+      >
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <Sparkles className="h-3.5 w-3.5" /> Canvas
+        </span>
+        {isRunning ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Building
+            {run?.current_node_id ? ` · ${run.current_node_id}` : '…'}
+          </span>
+        ) : (
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {run?.status || 'flow'}
+          </span>
+        )}
+        <ChevronRight
+          className={cn(
+            'ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
+        />
+      </button>
+      {open ? (
+        <div className="border-t px-4 py-3">
+          {hasMetrics ? (
+            <div className="mb-3 rounded-xl border bg-muted/30 p-3">
+              <Segmented
+                className="mb-2.5"
+                value={metricsTab}
+                onChange={setMetricsTab}
+                options={[
+                  { value: 'tokens', label: 'Tokens' },
+                  { value: 'context', label: 'Context' },
+                ]}
+              />
+              <FlowMetricsPanel tab={metricsTab} totals={totals} contextPeak={contextPeak} />
+            </div>
+          ) : null}
+          <PulseFlowTimeline
+            stages={stages}
+            graphNodes={graphNodes}
+            memory={parsedMemory}
+            eventsByStage={eventsByStage}
+            statsByStage={statsByStage}
+            openByKey={openByKey}
+            onToggle={(key, isOpen) => setOpenByKey((prev) => ({ ...prev, [key]: isOpen }))}
+            now={now}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function ChatSlice({
   sessionId,
+  flowRunId,
+  onFlowStatus,
   onAgentState,
   onTurnCompleted,
   sessionStatus,
@@ -130,6 +303,9 @@ export default function ChatSlice({
   const [marks, setMarks] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  // Multi-agent path: the live flow-run status, lifted from FlowTurnCard, so this component can drive
+  // the agent-state report + empty-state the same way the flat session path does.
+  const [flowStatusLocal, setFlowStatusLocal] = useState(null);
   const scrollRef = useRef(null);
 
   // Reset per-session state when the session changes (render-phase adjustment — see
@@ -140,8 +316,24 @@ export default function ChatSlice({
     setPrevSessionId(sessionId);
     setSession(null);
     setEvents([]);
-    if (!sessionId) setMarks([]);
+    // Clearing marks on session→null would wipe the flow path's user bubbles (flow runs keep
+    // sessionId null), so keep marks when a flow run is in play.
+    if (!sessionId && !flowRunId) setMarks([]);
   }
+  // Multi-agent path: reset the lifted status when the flow run changes (a new build turn).
+  const [prevFlowRunId, setPrevFlowRunId] = useState(flowRunId);
+  if (prevFlowRunId !== flowRunId) {
+    setPrevFlowRunId(flowRunId);
+    setFlowStatusLocal(null);
+  }
+  // Bridge the flow run status up to the page AND keep a local copy for agent-state/empty-state.
+  const handleFlowStatus = useCallback(
+    (status) => {
+      setFlowStatusLocal(status);
+      onFlowStatus?.(status);
+    },
+    [onFlowStatus]
+  );
 
   // ── Session detail (seed the first bubble from the task title + track status) ──
   const loadSession = useCallback(() => {
@@ -249,9 +441,13 @@ export default function ChatSlice({
   // re-evaluates `stale` even when the SSE goes quiet.
   const turnComplete = Boolean(lastSegment && lastSegment.events.some(isCompletionEvent));
   const stale = lastEventMs > 0 && now - lastEventMs > TURN_IDLE_TIMEOUT_MS;
-  const agentRunning = Boolean(
-    sessionId && sessionActive && !sessionTerminal && lastSegment && !turnComplete && !stale
-  );
+  // Flow path: the orchestrator owns the lifecycle, so "running" tracks the flow-run status directly.
+  const flowRunning = Boolean(flowRunId) && ACTIVE.has(flowStatusLocal || 'queued');
+  const agentRunning = flowRunId
+    ? flowRunning
+    : Boolean(
+        sessionId && sessionActive && !sessionTerminal && lastSegment && !turnComplete && !stale
+      );
 
   // Heartbeat: while we believe the turn is in-flight, advance `now` so the stale guard
   // fires even when the SSE goes quiet (no new frame would otherwise re-render this).
@@ -261,13 +457,14 @@ export default function ChatSlice({
     return () => window.clearInterval(id);
   }, [sessionId, sessionTerminal, turnComplete]);
 
-  // Report running/idle upward + fire onTurnCompleted on the running→idle edge.
+  // Report running/idle upward + fire onTurnCompleted on the running→idle edge. In flow mode the
+  // FlowTurnCard owns onTurnCompleted (it watches the run's terminal edge), so we only report state.
   const prevRunningRef = useRef(false);
   useEffect(() => {
     onAgentState?.(agentRunning ? 'running' : 'idle');
-    if (prevRunningRef.current && !agentRunning) onTurnCompleted?.();
+    if (!flowRunId && prevRunningRef.current && !agentRunning) onTurnCompleted?.();
     prevRunningRef.current = agentRunning;
-  }, [agentRunning, onAgentState, onTurnCompleted]);
+  }, [agentRunning, flowRunId, onAgentState, onTurnCompleted]);
 
   // MINOR-10: auto-scroll only when the user is already pinned near the bottom, so a live
   // SSE frame doesn't yank them down while they're reading scrollback. Measure BEFORE the
@@ -312,7 +509,11 @@ export default function ChatSlice({
     }
   };
 
-  const showEmpty = !sessionId || segments.length === 0;
+  // Flow mode renders the user bubble(s) + a single nested flow-timeline card driven by flowRunId.
+  // A live flow is enough to leave the empty state — the timeline carries the request itself, so we
+  // must NOT gate on a user "mark" (the auto-prompt path and a reopened project both have zero marks
+  // yet a running flow; gating on marks left those stuck on "What should Canvas build?").
+  const showEmpty = flowRunId ? false : !sessionId || segments.length === 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -324,10 +525,24 @@ export default function ChatSlice({
               {emptyState || (
                 <div className="text-center">
                   <Sparkles className="mx-auto mb-2 h-6 w-6 opacity-60" />
-                  {sessionId ? 'The agent is starting…' : 'Describe what to build to begin.'}
+                  {sessionId || flowRunId
+                    ? 'The agent is starting…'
+                    : 'Describe what to build to begin.'}
                 </div>
               )}
             </div>
+          ) : flowRunId ? (
+            <>
+              {marks.map((mark) => (
+                <UserBubble key={mark.id} text={mark.text} />
+              ))}
+              <FlowTurnCard
+                flowRunId={flowRunId}
+                defaultOpen
+                onFlowStatus={handleFlowStatus}
+                onTurnCompleted={onTurnCompleted}
+              />
+            </>
           ) : (
             segments.map((seg, i) => {
               const isLast = i === segments.length - 1;

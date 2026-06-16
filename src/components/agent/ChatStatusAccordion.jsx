@@ -1621,10 +1621,11 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
               <button
                 type="button"
                 data-testid={`chat-status-pulse-step-trigger-${i}`}
-                onClick={() => toggle(stepKey)}
-                className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
-                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
-                  cursor-pointer tl-hover overflow-hidden"
+                onClick={hasExpandableContent ? () => toggle(stepKey) : undefined}
+                className={`flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
+                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors overflow-hidden ${
+                    hasExpandableContent ? 'cursor-pointer tl-hover' : 'cursor-default'
+                  }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span className="text-xs font-medium text-foreground truncate min-w-0">
@@ -1718,22 +1719,8 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                     triggerRow
                   )}
 
-                  {!isOpen &&
-                    isStreaming &&
-                    step.pulseKind === 'thought' &&
-                    (step.pulseThoughts?.length || stepContent) && (
-                      <p className="mt-1 line-clamp-3 max-w-full whitespace-pre-wrap text-xs leading-5 text-foreground/75 [overflow-wrap:anywhere] dark:text-foreground/70">
-                        {String(
-                          step.pulseThoughts?.length
-                            ? step.pulseThoughts[step.pulseThoughts.length - 1].text
-                            : stepContent
-                        )
-                          // Preview is plain text, not markdown — show link labels and code
-                          // spans bare instead of their raw [label](url) / `…` syntax.
-                          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-                          .replace(/`([^`]+)`/g, '$1')}
-                      </p>
-                    )}
+                  {/* Agent reasoning renders INLINE (no click): thoughts are always shown via
+                      PulseThoughtList below, so the old collapsed raw-markdown preview is gone. */}
 
                   {/* Plan: expanded → E1 progress checklist card; collapsed → E2 face (mini bar +
                       count + current item), which carries enough signal that the old
@@ -1759,7 +1746,11 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                     <PulseEditCards edits={step.pulseEdits} />
                   ) : null}
                   {isOpen && step.pulseRaw ? <PulseRawJson raw={step.pulseRaw} /> : null}
-                  {isOpen && step.pulseThoughts?.length ? (
+                  {/* Reasoning AND the Task directive render INLINE (chips + parsed markdown), no
+                      expand click — an RCA "ASK" reads like "Agent reasoning · N thoughts" and the
+                      "Task directive" shows its body. Other kinds keep thoughts behind the toggle. */}
+                  {(step.pulseKind === 'thought' || step.pulseKind === 'directive' || isOpen) &&
+                  step.pulseThoughts?.length ? (
                     <PulseThoughtList thoughts={step.pulseThoughts} />
                   ) : null}
 
