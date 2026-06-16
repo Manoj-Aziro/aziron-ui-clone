@@ -316,7 +316,12 @@ export function FlowModeProvider({ children, mode = FLOW_BUILDER_MODES.EDIT }) {
   }, [dispatch, flowCreatorAgent, isCreateMode, isMobile, selectAgent, setLeftSidebarOpen]);
 
   const resolvedFlowId = isCreateMode ? generatedFlowIdLocal : (routeFlowId ?? null);
-  const resolvedInitialFlowData = isCreateMode ? generatedFlowData : preloadedFlowData;
+  // In create mode, an AI-generated flow (generatedFlowData) takes precedence;
+  // otherwise fall back to a flow passed via navigation state (e.g. JSON import),
+  // which seeds the builder canvas for review before saving.
+  const resolvedInitialFlowData = isCreateMode
+    ? (generatedFlowData ?? preloadedFlowData)
+    : preloadedFlowData;
 
   const value = useMemo(
     () => ({

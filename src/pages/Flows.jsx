@@ -3,13 +3,13 @@
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { FlowPublishDialog } from '@/components/flow-builder/comp/FlowPublishDialog';
 import { FlowUnpublishDialog } from '@/components/flow-builder/comp/FlowUnpublishDialog';
+import { FlowImportDialog } from '@/components/flow-builder/comp/FlowImportDialog';
 import { FlowsListView } from '@/components/flow-builder/comp/FlowsListView';
 import { useFlowsPage } from '@/components/flow-builder/hooks';
 
 function Flows() {
   const { t } = useTranslation('flows');
   const {
-    fileImportRef,
     loading,
     error,
     hasFlows,
@@ -28,7 +28,9 @@ function Flows() {
     handleOpenFlow,
     handleEditFlow,
     handleImportFlow,
-    handleImportJson,
+    importDialogOpen,
+    setImportDialogOpen,
+    handleImportFlowConfirm,
     handleForkFlow,
     handleDeleteFlow,
     flowPendingDelete,
@@ -48,15 +50,6 @@ function Flows() {
 
   return (
     <>
-      <input
-        ref={fileImportRef}
-        type="file"
-        accept="application/json,.json"
-        className="sr-only"
-        aria-hidden
-        tabIndex={-1}
-        onChange={handleImportJson}
-      />
       <FlowsListView
         loading={loading}
         error={error}
@@ -121,6 +114,12 @@ function Flows() {
             // keep dialog open on error
           }
         }}
+      />
+
+      <FlowImportDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        onImport={handleImportFlowConfirm}
       />
     </>
   );

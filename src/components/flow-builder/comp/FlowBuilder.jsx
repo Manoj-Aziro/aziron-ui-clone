@@ -41,7 +41,12 @@ import {
   setBuilderSidebarTab,
 } from '@/redux/slices/flowBuilderSlice';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
+import {
+  buildBackendFlowPayload,
+  buildNode,
+  buildNodeDataFromSelection,
+  defaultEdgeOptions,
+} from '../utils';
 import { FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
 import {
   useDecoratedGraph,
@@ -355,6 +360,23 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     [setFlowMetadata]
   );
 
+  // Full backend flow payload for "Export as JSON" — round-trippable with the
+  // JSON import dialog (matches the create-flow API shape: nodes/connections/etc.).
+  // Read the latest graph state from a ref so this callback stays stable and the
+  // header config doesn't re-fire on every canvas edit.
+  const exportStateRef = useRef({ nodes, edges, flowMetadata });
+  exportStateRef.current = { nodes, edges, flowMetadata };
+  const getExportPayload = useCallback(
+    () =>
+      buildBackendFlowPayload({
+        nodes: exportStateRef.current.nodes,
+        edges: exportStateRef.current.edges,
+        flowMetadata: exportStateRef.current.flowMetadata,
+        sourceFlow: loadedFlowRawRef.current,
+      }),
+    [loadedFlowRawRef]
+  );
+
   // ── Save / submit ─────────────────────────────────────────────────────────
   const { handleUpdate, handleSaveVersion, submitFlow } = useFlowSubmit({
     nodes,
@@ -524,6 +546,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     handleExecuteFlow,
     handleUpdate,
     handleSaveVersion,
+    getExportPayload,
     hasUnsavedChanges,
     pageMode,
     canEnterEditMode,

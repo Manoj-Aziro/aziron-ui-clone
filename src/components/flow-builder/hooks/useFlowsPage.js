@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -7,7 +7,6 @@ import { useAgentSidebar } from '@/components/app-layout';
 import { normalizeFlowsListResponse } from '@/components/flow-builder/normalizers';
 import { deleteFlow, getFlows, publishFlow, unpublishFlow } from '@/services/apiService';
 import { useFlowListFilters } from './useFlowListFilters';
-import { parseAndValidateFlowImport } from "@/lib/flowImport";
 
 /**
  * useFlowsPage
@@ -18,7 +17,6 @@ import { parseAndValidateFlowImport } from "@/lib/flowImport";
 export function useFlowsPage() {
   const { t } = useTranslation('flows');
   const navigate = useNavigate();
-  const fileImportRef = useRef(null);
   const { selectedAgent, clearAgentSelection } = useAgentSidebar();
 
   const [flows, setFlows] = useState([]);
@@ -31,10 +29,7 @@ export function useFlowsPage() {
   const [flowPendingUnpublish, setFlowPendingUnpublish] = useState(null);
   const [publishingFlowId, setPublishingFlowId] = useState(null);
 
-  const [importError, setImportError] = useState(null);
-  const [importBusy, setImportBusy] = useState(false);
-  const [importPreview, setImportPreview] = useState(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   // ── Data fetch ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -101,41 +96,21 @@ export function useFlowsPage() {
     },
     [navigate]
   );
-  
-  const processFile = async (file) => {
-    setImportError(null);
-    if (!file) return;
-    if (!file.name.endsWith('.json') && file.type !== 'application/json') {
-      setImportError('Only .json files are supported.');
-      return;
-    }
-    const maxBytes = 2 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      setImportError('File too large — use a JSON file under 2 MB.');
-      return;
-    }
-    setImportBusy(true);
-    try {
-      const text = await file.text();
-      const { flows: parsedFlows, warnings } = parseAndValidateFlowImport(text);
-      setImportPreview({ flows: parsedFlows, warnings, fileName: file.name });
-      setPreviewOpen(true);
-    } catch (err) {
-      setImportError(typeof err?.message === 'string' ? err.message : 'Import failed — check the file format.');
-    } finally {
-      setImportBusy(false);
-    }
-  };
 
+  // Opens the import dialog (file upload / paste JSON).
   const handleImportFlow = useCallback(() => {
-    fileImportRef.current?.click();
+    setImportDialogOpen(true);
   }, []);
 
-  const handleImportJson = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    await processFile(file);
-  };
+  // After a flow JSON is validated in the dialog, open it in the create-flow
+  // builder for review. Saving there persists it via the create-flow API.
+  const handleImportFlowConfirm = useCallback(
+    (flow) => {
+      setImportDialogOpen(false);
+      navigate('/create-flow', { state: { flowData: flow, importedFromJson: true } });
+    },
+    [navigate]
+  );
 
   const handleEditFlow = useCallback(
     (flow) => {
@@ -283,8 +258,6 @@ export function useFlowsPage() {
   const filterState = useFlowListFilters(flows, flowsMetadata);
 
   return {
-    // ref
-    fileImportRef,
     // list state
     loading,
     error,
@@ -294,8 +267,11 @@ export function useFlowsPage() {
     // navigation
     handleCreateFlow,
     handleImportFlow,
-    handleImportJson,
     handleOpenFlow,
+    // import dialog
+    importDialogOpen,
+    setImportDialogOpen,
+    handleImportFlowConfirm,
     handleEditFlow,
     handleForkFlow,
     // delete

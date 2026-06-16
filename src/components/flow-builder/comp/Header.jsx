@@ -39,6 +39,7 @@ function TopBar({
   onBack,
   onDeleteFlow,
   isRunning,
+  getExportPayload,
   onSaveFlowSettings,
   versionHistory = [],
   onSaveOverwrite,
@@ -212,12 +213,17 @@ function TopBar({
   }, [handleSave, effectiveSaveAllowed]);
 
   const handleExport = () => {
-    const json = JSON.stringify(flow, null, 2);
+    // Export the full backend flow payload (nodes/connections/start_node/variables)
+    // so the file round-trips through the JSON import dialog. Fall back to the
+    // lightweight `flow` object if no payload builder was provided.
+    const exportData = typeof getExportPayload === 'function' ? getExportPayload() : flow;
+    const json = JSON.stringify(exportData, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${flow.name.replace(/\s+/g, '-')}.json`;
+    const exportName = exportData?.name || flow.name || 'flow';
+    link.download = `${String(exportName).replace(/\s+/g, '-')}.json`;
     link.click();
     URL.revokeObjectURL(url);
     setMenuOpen(false);

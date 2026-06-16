@@ -31,6 +31,43 @@ import { DEFAULT_FLOW } from '../constants';
 import { useFlowHydration } from './useFlowHydration';
 
 export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialFlowData }) {
+  // ── Import seed ──────────────────────────────────────────────────────────
+  // When creating a brand-new flow (no flowId, no explicit initialNodes) from a
+  // flow object passed via navigation state (e.g. JSON import), convert it once
+  // so it can seed the canvas, metadata, and visibility below. Keeping flowId
+  // null preserves create-mode semantics: hasUnsavedChanges stays true (Save
+  // enabled) and the flow is only persisted when the user clicks Save.
+  const importSeed = useMemo(() => {
+    if (flowId || (initialNodes && initialNodes.length > 0) || !initialFlowData) {
+      return null;
+    }
+    try {
+      const raw = unwrapFlowResponse(initialFlowData);
+      if (!raw || !Array.isArray(raw.nodes) || raw.nodes.length === 0) {
+        return null;
+      }
+      const converted = convertBackendFlowToReactFlow(raw);
+      if (!Array.isArray(converted?.nodes) || converted.nodes.length === 0) {
+        return null;
+      }
+      return {
+        nodes: converted.nodes,
+        edges: Array.isArray(converted.edges) ? converted.edges : [],
+        metadata: {
+          name: converted.name || raw.name || DEFAULT_FLOW.name || 'Untitled Flow',
+          description: converted.description || raw.description || '',
+          version: converted.version || raw.version || DEFAULT_FLOW.version || '1',
+          variables: normalizeFlowVariables(raw.variables),
+        },
+        visibility: raw.visibility === 'public' ? 'public' : 'private',
+      };
+    } catch (err) {
+      console.error('Failed to seed builder from imported flow:', err);
+      return null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowId, initialNodes, initialFlowData]);
+
   // ── Hydration / loading ──────────────────────────────────────────────────
   const [isFlowHydrationLoading, setIsFlowHydrationLoading] = useState(Boolean(flowId));
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -40,15 +77,17 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
 
   // ── Versioning ───────────────────────────────────────────────────────────
   const [selectedVersion, setSelectedVersion] = useState(null);
-  const [flowVisibility, setFlowVisibility] = useState('private');
+  const [flowVisibility, setFlowVisibility] = useState(importSeed?.visibility ?? 'private');
   const [flowReadOnly, setFlowReadOnly] = useState(false);
 
   // ── Flow metadata ────────────────────────────────────────────────────────
-  const [flowMetadata, setFlowMetadata] = useState({
-    name: DEFAULT_FLOW.name || 'Untitled Flow',
-    description: DEFAULT_FLOW.description || '',
-    version: DEFAULT_FLOW.version || '1',
-  });
+  const [flowMetadata, setFlowMetadata] = useState(
+    importSeed?.metadata ?? {
+      name: DEFAULT_FLOW.name || 'Untitled Flow',
+      description: DEFAULT_FLOW.description || '',
+      version: DEFAULT_FLOW.version || '1',
+    }
+  );
 
   // ── Refs ─────────────────────────────────────────────────────────────────
   const loadedFlowRawRef = useRef(null);
@@ -67,8 +106,11 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     if (initialNodes && initialNodes.length > 0) {
       return { nodes: initialNodes, edges: initialEdges || [] };
     }
+    if (importSeed) {
+      return { nodes: importSeed.nodes, edges: importSeed.edges };
+    }
     return createDefaultFlow();
-  }, [initialNodes, initialEdges]);
+  }, [initialNodes, initialEdges, importSeed]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
@@ -111,7 +153,10 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
     return String(normalizedPreloadedFlowData.id) === String(flowId);
   }, [flowId, normalizedPreloadedFlowData]);
 
-  const shouldUseLocalStorage = !flowId && !(initialNodes && initialNodes.length > 0);
+  // Skip the scratch-draft localStorage when seeding from an imported flow so the
+  // import neither overwrites nor is overwritten by a previous "start from scratch" draft.
+  const shouldUseLocalStorage =
+    !flowId && !(initialNodes && initialNodes.length > 0) && !importSeed;
 
   // ── hydrateFlowData ──────────────────────────────────────────────────────
   // Converts a raw API payload into ReactFlow state and sets a baseline.

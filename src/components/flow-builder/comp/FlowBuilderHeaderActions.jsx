@@ -145,6 +145,7 @@ export function FlowBuilderHeaderActions({
       }}
       isRunning={Boolean(flowHeaderConfig.isExecuting)}
       runElapsedLabel={null}
+      getExportPayload={flowHeaderConfig.getExportPayload}
       versionHistory={versionHistory}
       onRestoreVersion={(version) => {
         flowHeaderConfig.onVersionChange?.(String(version.value ?? version.id));

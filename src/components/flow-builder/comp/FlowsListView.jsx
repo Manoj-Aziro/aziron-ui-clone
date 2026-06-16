@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus, Search, Upload, X } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -155,16 +155,30 @@ export function FlowsListView({
       {loading && <FlowsSkeleton />}
 
       {!loading && !error && !hasFlows && (
-        <EmptyState
-          image={noDataFound}
-          imageAlt={t('list.empty.imageAlt')}
-          title={t('list.noFlows', 'No flows yet')}
-          description={t('list.createFirst', 'Create your first flow to get started.')}
-          buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
-          buttonIcon={Plus}
-          onButtonClick={onCreateFlow}
-          buttonTestId="create-flow-button"
-        />
+        <div className="flex flex-col items-center gap-1">
+          <EmptyState
+            image={noDataFound}
+            imageAlt={t('list.empty.imageAlt')}
+            title={t('list.noFlows', 'No flows yet')}
+            description={t('list.createFirst', 'Create your first flow to get started.')}
+            buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
+            buttonIcon={Plus}
+            onButtonClick={onCreateFlow}
+            buttonTestId="create-flow-button"
+          />
+          {onImportFlow && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={onImportFlow}
+              className="gap-1.5 text-muted-foreground"
+            >
+              <Upload className="size-3.5" />
+              or import from JSON
+            </Button>
+          )}
+        </div>
       )}
 
       {!loading && hasFlows && filteredFlows.length === 0 && (
