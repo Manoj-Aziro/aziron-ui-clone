@@ -336,6 +336,11 @@ export default function KHubDocViewer() {
 
   // Fetch file bytes
   useEffect(() => {
+    // Clear stale preview state so old content never bleeds into the new load.
+    setBlobUrl(null);
+    setArrayBuffer(null);
+    setTextContent('');
+
     if (!streamUrl || !isSupported) {
       setLoadingFile(false);
       return;
@@ -344,17 +349,22 @@ export default function KHubDocViewer() {
     setLoadError(null);
 
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    // Track the URL created in this effect invocation so cleanup can revoke it
+    // even when the async callback hasn't resolved before the effect re-runs.
+    let objectUrl = null;
+    let cancelled = false;
 
     fetch(streamUrl, { headers })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
+        if (cancelled) return;
         if (['pdf'].includes(ext)) {
-          const blob = new Blob([buf], { type: 'application/pdf' });
-          setBlobUrl(URL.createObjectURL(blob));
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+          setBlobUrl(objectUrl);
         } else if (IMAGE_EXTS.includes(ext)) {
-          const blob = new Blob([buf], { type: IMAGE_MIME[ext] });
-          setBlobUrl(URL.createObjectURL(blob));
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: IMAGE_MIME[ext] }));
+          setBlobUrl(objectUrl);
         } else if (['docx', 'doc'].includes(ext)) {
           setArrayBuffer(buf);
         } else {
@@ -363,12 +373,14 @@ export default function KHubDocViewer() {
         setLoadingFile(false);
       })
       .catch((err) => {
+        if (cancelled) return;
         setLoadError(err.message);
         setLoadingFile(false);
       });
 
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [streamUrl, ext, isSupported]); // eslint-disable-line react-hooks/exhaustive-deps
 
