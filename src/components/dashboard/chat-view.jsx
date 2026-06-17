@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Download, Loader2, OctagonX, Send, Square } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Send, Square, OctagonX } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
@@ -21,7 +22,9 @@ import ToolSelector from './tool-selector';
 import WebSearchToggle from './web-search-toggle';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
-import VoiceOrbImp from '../voice/VoiceOrbImp';
+import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
+import { VoiceSessionCompact } from '@/components/voice/VoiceSessionCompact';
+import { LIVE_VOICE_DEFAULT_PREFERENCES } from '@/lib/live-voice-config';
 
 // Walks the messages array and collapses consecutive stream-event messages into
 // grouped accordion items inline. Regular messages (user/assistant) are emitted
@@ -195,17 +198,23 @@ function ChatView({
   onDownloadConversation,
   isDownloadingConversation = false,
   isVoiceActive,
+  isVoiceConnecting,
   onVoiceActivate,
   onVoiceDeactivate,
   isVoiceListening,
   isVoiceSpeaking,
   voiceTranscript,
   voiceInterimTranscript,
+  voiceNoiseGateStatus,
+  voicePreferences,
+  onVoicePreferencesChange,
 }) {
   const { t } = useTranslation('dashboard');
+  const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
   const formRef = useRef(null);
+  const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -294,8 +303,7 @@ function ChatView({
           {renderMessages.map((item, index, arr) => {
             const isLastItem = index === arr.length - 1;
             const isActivelyStreaming =
-              conversation.status === 'loading' &&
-              (item.model === 'flow-progress' || isLastItem);
+              conversation.status === 'loading' && (item.model === 'flow-progress' || isLastItem);
             if (item.type && item.type.endsWith('-group')) {
               return (
                 <div
@@ -334,15 +342,15 @@ function ChatView({
           {conversation.status === 'loading' &&
             !hasActiveEventGroup &&
             !conversation.messages.some((message) => message?.model === 'flow-progress') && (
-            <div className="flex w-full justify-start" role="status" aria-live="polite">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
-                <span className="font-medium text-muted-foreground">
-                  <LoadingMessage userMessageCount={userMessageCount} />
-                </span>
+              <div className="flex w-full justify-start" role="status" aria-live="polite">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                  <span className="font-medium text-muted-foreground">
+                    <LoadingMessage userMessageCount={userMessageCount} />
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
+            )}
           <div ref={endRef} />
         </div>
       </div>
@@ -404,9 +412,50 @@ function ChatView({
                   <VoiceMicButton
                     isActive={isVoiceActive}
                     isListening={isVoiceListening}
-                    isProcessing={isVoiceSpeaking && !isVoiceListening}
+                    isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
                     onClick={handleVoiceToggle}
                   />
+                  <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-10 w-10 rounded-full flex-shrink-0"
+                              aria-label="Voice options"
+                            >
+                              <ChevronDown className="h-4 w-4" />
+                            </Button>
+                          </PopoverTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs">
+                          Voice options
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    <PopoverContent
+                      align="end"
+                      side="top"
+                      className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                    >
+                      <VoiceSettingsControl
+                        languageMode={resolvedVoicePreferences.languageMode}
+                        suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                        onLanguageModeChange={(languageMode) =>
+                          onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
+                        }
+                        onSuppressionProfileChange={(suppressionProfile) =>
+                          onVoicePreferencesChange?.((current) => ({
+                            ...current,
+                            suppressionProfile,
+                          }))
+                        }
+                      />
+                    </PopoverContent>
+                  </Popover>
 
                   {typeof onDownloadConversation === 'function' && (
                     <TooltipProvider delayDuration={300}>
@@ -440,9 +489,7 @@ function ChatView({
                     onClick={showStopControl ? handleStopControlClick : undefined}
                     variant="primary"
                     className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                    disabled={
-                      isStoppingFlowExecution || (!showStopControl && !inputValue.trim())
-                    }
+                    disabled={isStoppingFlowExecution || (!showStopControl && !inputValue.trim())}
                     aria-label={
                       showFlowStop
                         ? t('chatStopFlow')
@@ -470,13 +517,14 @@ function ChatView({
           )}
 
           {isVoiceActive && (
-            <VoiceOrbImp
-              voiceState={isVoiceActive}
-              stopVoiceInput={handleVoiceToggle}
-              isVoiceListening={isVoiceListening}
-              isVoiceSpeaking={isVoiceSpeaking}
-              voiceTranscript={voiceTranscript}
-              voiceInterimTranscript={voiceInterimTranscript}
+            <VoiceSessionCompact
+              isConnecting={isVoiceConnecting}
+              isListening={isVoiceListening}
+              isSpeaking={isVoiceSpeaking}
+              transcript={voiceTranscript}
+              interimTranscript={voiceInterimTranscript}
+              noiseGateStatus={voiceNoiseGateStatus}
+              onEnd={handleVoiceToggle}
             />
           )}
         </div>
@@ -531,15 +579,29 @@ ChatView.propTypes = {
   onDownloadConversation: PropTypes.func,
   isDownloadingConversation: PropTypes.bool,
   isVoiceActive: PropTypes.bool,
+  isVoiceConnecting: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,
   isVoiceListening: PropTypes.bool,
   isVoiceSpeaking: PropTypes.bool,
   voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
+  voiceNoiseGateStatus: PropTypes.string,
+  voicePreferences: PropTypes.shape({
+    languageMode: PropTypes.string.isRequired,
+    language: PropTypes.string.isRequired,
+    suppressionProfile: PropTypes.string.isRequired,
+  }),
+  onVoicePreferencesChange: PropTypes.func,
 };
 
 ChatView.defaultProps = {
   webSearchEnabled: false,
+  isVoiceConnecting: false,
+  voiceInterimTranscript: '',
+  voiceNoiseGateStatus: '',
+  voicePreferences: undefined,
+  onVoicePreferencesChange: undefined,
 };
 
 export default ChatView;

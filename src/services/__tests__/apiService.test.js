@@ -11,22 +11,39 @@ const { apiClientMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/apiClient', () => ({ default: apiClientMock }));
 
+vi.mock('@/lib/backendUrl', () => ({
+  getBackendBaseUrl: () => 'https://backend.test',
+}));
+
 vi.mock('@/constants', () => ({
   API_ENDPOINTS: {
     AUTH: { LOGIN: '/auth/login' },
     AGENTS: {
       GET_ALL: '/agents',
       GET_ONE: (id) => `/agents/${id}`,
+      GET_CONTEXTS: (id) => `/agents/${id}/contexts`,
       CREATE: '/agents',
       UPDATE: (id) => `/agents/${id}`,
+      DELETE: (id) => `/agents/${id}`,
+      PUBLISH: (id) => `/agents/${id}/publish`,
     },
     CHAT: { POST_MESSAGE: (id) => `/agents/${id}/messages` },
     CONVERSATIONS: {
       LIST: '/conversations',
       GET_ONE: (id) => `/conversations/${id}`,
+      BY_AGENT: (id) => `/conversations/by-agent/${id}`,
     },
     DISCOVERY: { MODELS: '/discovery/models', TOOLS: '/discovery/tools' },
-    DATABASES: { VECTOR: '/db/vector' },
+    DATABASES: { VECTOR: '/db/vector', COLLECTIONS: (id) => `/db/vector/${id}/collections` },
+    ML_MODELS: {
+      GET_ALL: '/ml/models',
+      GET_VERSIONS: (n) => `/ml/models/${n}/versions`,
+      PROMOTE: (n) => `/ml/models/${n}/promote`,
+      REGISTER: '/ml/models/register',
+      DELETE: (n) => `/ml/models/${n}`,
+      PREDICT: (n) => `/ml/models/${n}/predict`,
+    },
+    KEKA: { EMPLOYEES: '/keka/employees' },
     FLOWS: {
       GET_ALL: '/flows',
       GET_ONE: (id) => `/flows/${id}`,
@@ -48,6 +65,7 @@ vi.mock('@/constants', () => ({
     EXECUTIONS: {
       GET_ONE: (id) => `/executions/${id}`,
       GET_CONVERSATION: (id) => `/executions/${id}/conversation`,
+      STOP: (id) => `/executions/${id}/stop`,
     },
     VAULTS: {
       GET_ALL: '/vaults',
@@ -220,5 +238,301 @@ describe('apiService', () => {
     expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2/users/u');
     expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/models');
     expect(apiClientMock.put).toHaveBeenCalledWith('/settings/keys/create', { key: 'k2' });
+  });
+
+  it('calls agent contexts, publish/unpublish, delete and conversation helpers', () => {
+    const signal = new AbortController().signal;
+    api.getAgentContexts('a1', null, signal);
+    api.getAgentContexts('a1', 'conv 1', signal);
+    api.deleteAgent('a1');
+    api.publishAgent('a1');
+    api.unpublishAgent('a1');
+    api.getConversationHistory('a1', { page: 2, pageSize: 25, sortBy: 'name', sortDir: 'asc' });
+    api.getAgentConversations('a1', { page: 1, pageSize: 10, sortBy: '', sortDir: '' });
+    api.getVectorDatabaseCollections('db1');
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/agents/a1/contexts', { signal });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/agents/a1/contexts?conversation_id=conv%201', {
+      signal,
+    });
+    expect(apiClientMock.delete).toHaveBeenCalledWith('/agents/a1');
+    expect(apiClientMock.post).toHaveBeenCalledWith('/agents/a1/publish');
+    expect(apiClientMock.delete).toHaveBeenCalledWith('/agents/a1/publish');
+    expect(apiClientMock.get).toHaveBeenCalledWith(
+      '/conversations?agent_id=a1&page=2&page_size=25&sort_by=name&sort_dir=asc'
+    );
+    expect(apiClientMock.get).toHaveBeenCalledWith(
+      '/conversations/by-agent/a1?page=1&page_size=10'
+    );
+    expect(apiClientMock.get).toHaveBeenCalledWith('/db/vector/db1/collections');
+  });
+
+  it('builds flow execution params and handles stop execution', () => {
+    api.getFlowExecutions('f1', { limit: 5, offset: 10 });
+    api.stopExecution('e1');
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/executions', {
+      params: { debug: false, limit: 5, offset: 10 },
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/executions/e1/stop');
+  });
+
+  it('calls ML model registry endpoints', () => {
+    api.listModels();
+    api.listModels('production');
+    api.getModelVersions('m');
+    api.promoteModel('m', 'staging', 'production');
+    api.registerModel({ name: 'm' });
+    api.deleteModel('m');
+    api.predictModel('m', 'hello');
+    api.predictModel('m', 'hello', 'image', 'staging', { temperature: 1 });
+    api.listWorkspaceModels('nb');
+    api.listWorkspaceModels('nb', { includeDebug: true });
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/ml/models');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/ml/models?stage=production');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/ml/models/m/versions');
+    expect(apiClientMock.post).toHaveBeenCalledWith('/ml/models/m/promote', {
+      from_stage: 'staging',
+      to_stage: 'production',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/ml/models/register', { name: 'm' });
+    expect(apiClientMock.delete).toHaveBeenCalledWith('/ml/models/m');
+    expect(apiClientMock.post).toHaveBeenCalledWith('/ml/models/m/predict', {
+      input: 'hello',
+      input_type: 'text',
+      stage: 'production',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/ml/models/m/predict', {
+      input: 'hello',
+      input_type: 'image',
+      stage: 'staging',
+      task_params: { temperature: 1 },
+    });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/models/workspace-models?notebook_name=nb');
+    expect(apiClientMock.get).toHaveBeenCalledWith(
+      '/api/v1/models/workspace-models?notebook_name=nb&include_debug=1'
+    );
+  });
+
+  it('calls notebook CRUD and run lifecycle endpoints', () => {
+    const file = new File(['x'], 'nb.ipynb');
+    api.listNotebooks();
+    api.uploadNotebook(file);
+    api.listNotebookRuns();
+    api.getNotebookRunView('run 1');
+    api.deleteNotebook('n 1');
+    api.getNotebookContent('n 1');
+    api.updateNotebookContent('n 1', 'content');
+    api.createNotebookRun({ notebookId: 'id', notebookName: 'name', runName: 'r' });
+    api.finalizeNotebookRun('rid', { status: 'success', durationSeconds: 2, stdout: 'out' });
+    api.listNotebookRunsFiltered();
+    api.listNotebookRunsFiltered({ notebookId: 'nid', includeChildren: true, limit: 5 });
+    api.getNotebookRunDetail('rid');
+    api.kernelShutdown('nid');
+    api.getNotebookAIModels();
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/list');
+    expect(apiClientMock.post).toHaveBeenCalledWith(
+      '/api/v1/notebooks/upload',
+      expect.any(FormData),
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/runs');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/runs/run%201/view', {
+      responseType: 'text',
+    });
+    expect(apiClientMock.delete).toHaveBeenCalledWith('/api/v1/notebooks/n%201');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/n%201/content');
+    expect(apiClientMock.put).toHaveBeenCalledWith('/api/v1/notebooks/n%201/content', {
+      content: 'content',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith(
+      '/api/v1/notebooks/runs',
+      expect.objectContaining({ notebook_id: 'id', run_name: 'r', kind: 'run-all' })
+    );
+    expect(apiClientMock.post).toHaveBeenCalledWith(
+      '/api/v1/notebooks/runs/rid/finalize',
+      expect.objectContaining({ status: 'success', duration_seconds: 2, stdout: 'out' })
+    );
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/runs');
+    expect(apiClientMock.get).toHaveBeenCalledWith(
+      '/api/v1/notebooks/runs?notebook_id=nid&include_children=true&limit=5'
+    );
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/notebooks/runs/rid');
+    expect(apiClientMock.delete).toHaveBeenCalledWith('/api/v1/notebooks/nid/kernel');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/api/v1/search/discovery/models');
+  });
+
+  it('builds the notebook stream url with and without a token', () => {
+    const noToken = api.buildNotebookStreamUrl({ name: 'n', run_name: 'r' });
+    expect(noToken).toContain('https://backend.test/api/v1/notebooks/execute/stream?');
+    expect(noToken).toContain('name=n');
+    expect(noToken).not.toContain('token=');
+
+    const withToken = api.buildNotebookStreamUrl({
+      name: 'n',
+      run_name: 'r',
+      parameters: { a: 1 },
+      token: 'tk',
+    });
+    expect(withToken).toContain('token=tk');
+  });
+
+  it('calls keka employees with and without an email filter', () => {
+    api.getKekaEmployees();
+    api.getKekaEmployees('a@b.com');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/keka/employees');
+    expect(apiClientMock.get).toHaveBeenCalledWith('/keka/employees?emails=a%40b.com');
+  });
+});
+
+// ─── Streaming / fetch-based helpers ──────────────────────────────────────────
+
+const encoder = new TextEncoder();
+const streamFromLines = (text) =>
+  new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(text));
+      controller.close();
+    },
+  });
+
+describe('apiService streaming helpers', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('notebookAIGenerate streams chunks then signals done', async () => {
+    const body = streamFromLines('data: {"type":"text","chunk":"hi"}\ndata: {"done":true}\n');
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, body });
+
+    const onChunk = vi.fn();
+    const onDone = vi.fn();
+    await api.notebookAIGenerate(
+      { prompt: 'p', context: 'c', type: 't', model: 'm', token: 'tk' },
+      onChunk,
+      onDone
+    );
+
+    expect(onChunk).toHaveBeenCalledWith({ type: 'text', chunk: 'hi' });
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('notebookAIGenerate throws when response is not ok', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    await expect(
+      api.notebookAIGenerate({ prompt: 'p' }, vi.fn(), vi.fn())
+    ).rejects.toThrow('AI generate failed: 500');
+  });
+
+  it('notebookAIGenerateNotebook streams blocks then done with total', async () => {
+    const body = streamFromLines(
+      'data: {"block_index":0,"type":"code","content":"x"}\ndata: {"done":true,"total_blocks":3}\n'
+    );
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, body });
+
+    const onBlock = vi.fn();
+    const onDone = vi.fn();
+    await api.notebookAIGenerateNotebook({ prompt: 'p', model: 'm', token: 'tk' }, onBlock, onDone);
+
+    expect(onBlock).toHaveBeenCalledWith({ block_index: 0, type: 'code', content: 'x' });
+    expect(onDone).toHaveBeenCalledWith(3);
+  });
+
+  it('notebookAIGenerateNotebook throws on a bad response', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
+    await expect(
+      api.notebookAIGenerateNotebook({ prompt: 'p' }, vi.fn(), vi.fn())
+    ).rejects.toThrow('AI generate-notebook failed: 503');
+  });
+
+  it('notebookAICellDiff returns parsed json on success', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ operations: [], explanation: 'e' }),
+    });
+    const result = await api.notebookAICellDiff({ prompt: 'p', token: 'tk' });
+    expect(result).toEqual({ operations: [], explanation: 'e' });
+  });
+
+  it('notebookAICellDiff throws with body text on error', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: () => Promise.resolve('bad request'),
+    });
+    await expect(api.notebookAICellDiff({ prompt: 'p' })).rejects.toThrow(
+      'AI cell-diff failed (400): bad request'
+    );
+  });
+
+  it('kernelExecuteCell streams logs, run_started and done events', async () => {
+    const sse = [
+      'event: run_started',
+      'data: {"run_id":"r1"}',
+      '',
+      'event: log',
+      'data: line one',
+      '',
+      'event: done',
+      'data: {"status":"success"}',
+      '',
+    ].join('\n');
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, body: streamFromLines(sse) });
+
+    const onLog = vi.fn();
+    const onDone = vi.fn();
+    const onRunStarted = vi.fn();
+
+    await new Promise((resolve) => {
+      api.kernelExecuteCell(
+        { notebookId: 'nb', source: 's', token: 'tk' },
+        onLog,
+        (result) => {
+          onDone(result);
+          resolve();
+        },
+        onRunStarted
+      );
+    });
+
+    expect(onRunStarted).toHaveBeenCalledWith('r1');
+    expect(onLog).toHaveBeenCalledWith('line one');
+    expect(onDone).toHaveBeenCalledWith({ status: 'success' });
+  });
+
+  it('kernelExecuteCell reports an error status when response is not ok', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+    const result = await new Promise((resolve) => {
+      api.kernelExecuteCell({ notebookId: 'nb', source: 's', token: 'tk' }, vi.fn(), resolve);
+    });
+    expect(result).toEqual({ status: 'error' });
+  });
+
+  it('kernelExecuteCell handles an error event in the stream', async () => {
+    const sse = ['event: error', 'data: kaboom', ''].join('\n');
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, body: streamFromLines(sse) });
+    const onLog = vi.fn();
+    const result = await new Promise((resolve) => {
+      api.kernelExecuteCell({ notebookId: 'nb', source: 's', token: 'tk' }, onLog, resolve);
+    });
+    expect(onLog).toHaveBeenCalledWith('ERROR: kaboom');
+    expect(result).toEqual({ status: 'error' });
+  });
+
+  it('kernelExecuteCell cancel function returns a cancelled status', async () => {
+    // A stream that never resolves the reader so cancel() drives completion.
+    const body = new ReadableStream({ start() {} });
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, body });
+
+    const onDone = vi.fn();
+    const cancel = api.kernelExecuteCell(
+      { notebookId: 'nb', source: 's', token: 'tk' },
+      vi.fn(),
+      onDone
+    );
+    cancel();
+    expect(onDone).toHaveBeenCalledWith({ status: 'cancelled' });
   });
 });

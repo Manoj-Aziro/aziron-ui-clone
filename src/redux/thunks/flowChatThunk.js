@@ -28,9 +28,15 @@ import {
 import { sanitizeFileName } from '@/utils';
 import { buildDocumentPreviewPayload, normalizePreviewContent } from '../slices/chat/preview-utils';
 import { generateId } from '@/components/flow-builder/utils';
+import { joinBackendUrl } from '@/lib/backendUrl';
 import mergeStreamText from '@/utils/mergeStreamText';
 import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
+import {
+  buildFlowCompletionResponse,
+  extractFlowEventState,
+  FLOW_COMPLETION_MESSAGES,
+} from '@/utils/flow-completion';
 
 const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
@@ -106,6 +112,43 @@ const buildFlowExecutionVariables = (variables) => {
   }, {});
 };
 
+const resolveVectorDbCollections = async ({ token, databaseIds, vectordbCollections, signal }) => {
+  if (Array.isArray(vectordbCollections) && vectordbCollections.length > 0) {
+    return vectordbCollections;
+  }
+  if (!Array.isArray(databaseIds) || databaseIds.length === 0) {
+    return vectordbCollections;
+  }
+
+  const collectionIds = new Set();
+
+  await Promise.all(
+    databaseIds.map(async (databaseId) => {
+      const response = await fetch(joinBackendUrl(`/api/v1/vectordb/${databaseId}/collections`), {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to load collections for vector DB ${databaseId}`);
+      }
+
+      const payload = await response.json();
+      const collections = Array.isArray(payload?.data?.collections) ? payload.data.collections : [];
+      collections.forEach((collection) => {
+        if (collection?.id) {
+          collectionIds.add(collection.id);
+        }
+      });
+    })
+  );
+
+  return Array.from(collectionIds);
+};
+
 const stripFinalResponseControlMarkers = (content) =>
   typeof content === 'string'
     ? content.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim()
@@ -125,12 +168,14 @@ export const sendFlowMessage = createAsyncThunk(
       voiceMode = false,
       selectedNode = null,
       flowVariables = null,
+      webSearchEnabled,
+      databaseIds,
+      vectordbCollections,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
       void fileAttachments;
-      void fileMetadataIds;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
@@ -409,6 +454,16 @@ export const sendFlowMessage = createAsyncThunk(
       }
 
       // ── Branch 3: Regular flow SSE execution ─────────────────────────────────
+      const normalizedFileMetadataIds = Array.isArray(fileMetadataIds)
+        ? fileMetadataIds.filter(Boolean)
+        : [];
+      const resolvedVectorDbCollections = await resolveVectorDbCollections({
+        token,
+        databaseIds,
+        vectordbCollections,
+        signal,
+      });
+
       const response = await fetch(flowExecuteStreamUrl, {
         method: 'POST',
         headers: {
@@ -420,6 +475,24 @@ export const sendFlowMessage = createAsyncThunk(
             ...buildFlowExecutionVariables(flowVariables),
             user_prompt: apiMessage,
             node: selectedNode?.data || null,
+            ...(typeof webSearchEnabled === 'boolean' && {
+              web_search_enabled: webSearchEnabled,
+            }),
+            ...(Array.isArray(databaseIds) &&
+              databaseIds.length > 0 && {
+                database_ids: databaseIds,
+              }),
+            ...(Array.isArray(resolvedVectorDbCollections) &&
+              resolvedVectorDbCollections.length > 0 && {
+                vectordb_collections: resolvedVectorDbCollections,
+              }),
+            ...(normalizedFileMetadataIds.length > 0 && {
+              uploaded_file_ids: normalizedFileMetadataIds,
+              file_metadata_ids: normalizedFileMetadataIds,
+              file_count: normalizedFileMetadataIds.length,
+              has_attachments: true,
+              attachment_count: normalizedFileMetadataIds.length,
+            }),
           },
         }),
         signal,
@@ -443,6 +516,8 @@ export const sendFlowMessage = createAsyncThunk(
         try {
           let awaitingApprovalState = null;
           let pendingInputNodeConfig = null;
+          let lastFlowStatus = null;
+          let lastFlowError = null;
           // Map nodeId -> node_input captured from node_started events
           const pendingNodeInputs = {};
           while (true) {
@@ -497,6 +572,13 @@ export const sendFlowMessage = createAsyncThunk(
                   }
 
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                  const flowEventState = extractFlowEventState(parsed, flowEventType);
+                  if (flowEventState.flowStatus) {
+                    lastFlowStatus = flowEventState.flowStatus;
+                  }
+                  if (flowEventState.errorMessage) {
+                    lastFlowError = flowEventState.errorMessage;
+                  }
                   const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
                   if (flowProgressEvent) {
                     dispatch(
@@ -563,11 +645,33 @@ export const sendFlowMessage = createAsyncThunk(
                     fullResponse = mergeStreamText(fullResponse, chunkContent);
                   }
 
+                  const isFlowFailed =
+                    flowEventType === 'flow_failed' ||
+                    flowEventType === 'flow_error' ||
+                    parsed.status?.flow_status === 'failed';
+                  if (isFlowFailed) {
+                    try {
+                      await reader.cancel();
+                    } catch {
+                      /* ignore */
+                    }
+                    return {
+                      agentId,
+                      response: buildFlowCompletionResponse({
+                        flowStatus: 'failed',
+                        errorMessage: lastFlowError,
+                        data: parsed,
+                      }),
+                      conversationId: newConversationId,
+                    };
+                  }
+
                   // ── Detect flow_completed immediately — return without waiting for [DONE]
                   const isFlowCompleted =
-                    parsed.event?.event_type === 'flow_completed' ||
-                    parsed.event?.type === 'flow_completed' ||
-                    parsed.status?.flow_status === 'completed';
+                    (parsed.event?.event_type === 'flow_completed' ||
+                      parsed.event?.type === 'flow_completed' ||
+                      parsed.status?.flow_status === 'completed') &&
+                    parsed.status?.flow_status !== 'failed';
                   if (isFlowCompleted) {
                     try {
                       await reader.cancel();
@@ -576,11 +680,10 @@ export const sendFlowMessage = createAsyncThunk(
                     }
                     return {
                       agentId,
-                      response: {
-                        content: '✅ Flow execution completed',
-                        model: 'flow',
+                      response: buildFlowCompletionResponse({
+                        flowStatus: 'completed',
                         data: parsed,
-                      },
+                      }),
                       conversationId: newConversationId,
                     };
                   }
@@ -801,11 +904,10 @@ export const sendFlowMessage = createAsyncThunk(
                   } else if (parsed.type === 'complete' || parsed.status === 'completed') {
                     return {
                       agentId,
-                      response: {
-                        content: '✅ Flow execution completed',
-                        model: 'flow',
+                      response: buildFlowCompletionResponse({
+                        flowStatus: lastFlowStatus || 'completed',
                         data: parsed,
-                      },
+                      }),
                       conversationId: newConversationId,
                     };
                   } else if (parsed.type === 'error') {
@@ -830,16 +932,24 @@ export const sendFlowMessage = createAsyncThunk(
             };
           }
           const finalContent = stripFinalResponseControlMarkers(fullResponse);
+          if (finalContent) {
+            return {
+              agentId,
+              response: {
+                content: finalContent,
+                model: 'flow',
+              },
+              conversationId: newConversationId,
+            };
+          }
+
           return {
             agentId,
-            response: {
-              content: finalContent
-                ? finalContent
-                : hasReceivedData
-                  ? '✅ Flow execution completed'
-                  : '⚠️ Flow execution completed without notifications',
-              model: 'flow',
-            },
+            response: buildFlowCompletionResponse({
+              flowStatus: lastFlowStatus,
+              hasReceivedData,
+              errorMessage: lastFlowError,
+            }),
             conversationId: newConversationId,
           };
         } catch (error) {
@@ -849,7 +959,11 @@ export const sendFlowMessage = createAsyncThunk(
           }
           return {
             agentId,
-            response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+            response: {
+              ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+              content: FLOW_COMPLETION_MESSAGES.withErrors,
+              metadata: { flowStatus: 'error' },
+            },
             conversationId: newConversationId,
           };
         }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FileListHeader from '../files-list-header';
@@ -86,5 +86,53 @@ describe('FileListHeader', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
     expect(screen.getByText(/Delete this \{\{count\}\} file\(s\) selected\?/)).toBeInTheDocument();
+  });
+
+  it('calls handleInput when files are dropped on the upload zone', () => {
+    render(<FileListHeader />);
+    fireEvent.click(screen.getByTestId('drop-zone'));
+    expect(mocks.handleInput).toHaveBeenCalled();
+  });
+
+  it('cancels the bulk delete confirmation', () => {
+    mocks.selectorState.tableData = [
+      { id: 1, size: 100, isChecked: true },
+      { id: 2, size: 100, isChecked: true },
+    ];
+    render(<FileListHeader />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/i }));
+
+    // Back to the totals view
+    expect(screen.getByText(/Total Files/)).toBeInTheDocument();
+  });
+
+  it('deletes selected files: local from IDB and server-side via batch delete', async () => {
+    const txDelete = vi.fn();
+    mocks.initDB.mockResolvedValue({
+      transaction: () => ({
+        objectStore: () => ({ delete: txDelete }),
+        done: Promise.resolve(),
+      }),
+    });
+    mocks.delCollnsNdInvalQry.mockResolvedValue({});
+    mocks.selectorState.tableData = [
+      { id: 5, size: 100, isChecked: true }, // numeric → IDB delete
+      { id: 'srv-1', size: 100, isChecked: true }, // string → server delete
+      { id: 9, size: 100, isChecked: false }, // unchecked → skipped
+    ];
+
+    render(<FileListHeader />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
+
+    await waitFor(() => {
+      expect(mocks.initDB).toHaveBeenCalled();
+      expect(txDelete).toHaveBeenCalledWith(5);
+      expect(mocks.delCollnsNdInvalQry).toHaveBeenCalledWith('r-1', ['srv-1']);
+      expect(mocks.invalidateQueries).toHaveBeenCalled();
+    });
   });
 });

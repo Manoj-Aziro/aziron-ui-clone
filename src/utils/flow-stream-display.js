@@ -187,6 +187,42 @@ const getGroup = (eventType, event) => {
   return 'other';
 };
 
+const resolveExecutionPayloads = ({ eventType, event }) => {
+  const payload = getEventPayload(event);
+  const executionPayloads = {};
+
+  if (Object.prototype.hasOwnProperty.call(payload, 'node_input')) {
+    executionPayloads.nodeInput = payload.node_input;
+  }
+  if (Object.prototype.hasOwnProperty.call(payload, 'node_output')) {
+    executionPayloads.nodeOutput = payload.node_output;
+  } else if (Object.prototype.hasOwnProperty.call(payload, 'output')) {
+    executionPayloads.nodeOutput = payload.output;
+  }
+
+  if (eventType === 'node_failed' || eventType === 'node_error') {
+    if (executionPayloads.nodeOutput === undefined) {
+      const errorValue = payload.node_error || payload.error || payload.message;
+      if (errorValue !== undefined) {
+        executionPayloads.nodeOutput = {
+          error: errorValue,
+          ...(payload.result !== undefined ? { result: payload.result } : {}),
+        };
+      }
+    }
+  }
+
+  if (eventType === 'flow_failed' || eventType === 'flow_error') {
+    if (executionPayloads.nodeOutput === undefined) {
+      const errorValue =
+        payload.message || payload.error || event?.message?.content || 'Flow execution failed';
+      executionPayloads.nodeOutput = { error: errorValue };
+    }
+  }
+
+  return executionPayloads;
+};
+
 const resolveTitle = ({ eventType, event, nodeName, nodeId, nodeType }) => {
   const nodeLabel = nodeName || nodeId || 'node';
   const nodeTypeLabel = nodeType ? ` (${titleCase(nodeType)})` : '';
@@ -195,8 +231,13 @@ const resolveTitle = ({ eventType, event, nodeName, nodeId, nodeType }) => {
   if (eventType === 'subscription_started') return 'Subscribed to flow updates';
   if (eventType === 'flow_started') return 'Flow started';
   if (eventType === 'flow_completed') return 'Flow completed';
+  if (eventType === 'flow_failed') return 'Flow failed';
+  if (eventType === 'flow_error') return 'Flow error';
   if (eventType === 'node_started') return `Started: ${nodeLabel}${nodeTypeLabel}`;
   if (eventType === 'node_completed') return `Completed: ${nodeLabel}${nodeTypeLabel}`;
+  if (eventType === 'node_failed' || eventType === 'node_error') {
+    return `Failed: ${nodeLabel}${nodeTypeLabel}`;
+  }
   if (eventType === 'agent_input') return `Agent input: ${nodeLabel}${nodeTypeLabel}`;
   if (eventType === 'agent_thinking') return `Thinking: ${nodeLabel}${nodeTypeLabel}`;
   if (eventType === 'tool_call_start') return `Running tool: ${resolveToolName(event)}`;
@@ -223,6 +264,14 @@ const resolveContent = ({ eventType, event }) => {
   }
   if (eventType === 'node_completed') {
     return stringifyContent(payload.node_output || payload.output);
+  }
+  if (eventType === 'node_failed' || eventType === 'node_error') {
+    return stringifyContent(
+      payload.node_output || payload.output || payload.node_error || payload.error || payload.message
+    );
+  }
+  if (eventType === 'flow_failed' || eventType === 'flow_error') {
+    return stringifyContent(payload.message || payload.error || event?.message?.content);
   }
   if (eventType === 'node_started') {
     return stringifyContent(payload.node_input);
@@ -252,14 +301,20 @@ export const normalizeFlowStreamDisplayEvent = (event = {}) => {
     return null;
   }
 
+  // Flow-level terminal events are reflected in the header + completion message, not as steps.
+  if (eventType === 'flow_failed' || eventType === 'flow_error') {
+    return null;
+  }
+
   const nodeId = resolveNodeId(event);
   const nodeName = resolveNodeName(event);
   const nodeType = resolveNodeType(event);
   const priority = getPriority(event);
   const content = resolveContent({ eventType, event });
   const notification = isVisibleNotification(event);
+  const executionPayloads = resolveExecutionPayloads({ eventType, event });
 
-  if (!content && !shouldKeepEmptyEvent(eventType, priority)) {
+  if (!content && !shouldKeepEmptyEvent(eventType, priority) && !executionPayloads.nodeInput) {
     return null;
   }
 
@@ -284,6 +339,7 @@ export const normalizeFlowStreamDisplayEvent = (event = {}) => {
     priority,
     timestamp,
     progress: event.status?.progress || null,
+    ...executionPayloads,
     raw: {
       type: event.type || '',
       flowId: event.flow_id || null,

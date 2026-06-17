@@ -12,13 +12,17 @@ export default function CoverageColumnsBar({
   onChangeLakh,
   onRemove,
   onAdd,
+  onAddInline,
   canRemove,
   isAddingColumn = false,
   isDeletingColumn = false,
+  addBandMode = false,
+  addCoverageMode = false,
+  onAddBand,
 }) {
   return (
     <>
-      <div className="mb-4 rounded-xl border border-border bg-muted/20 px-4 py-3">
+      <div className="mb-4 rounded-xl border border-border bg-card px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -51,11 +55,20 @@ export default function CoverageColumnsBar({
 
             <button
               type="button"
-              onClick={onAdd}
-              disabled={isAddingColumn}
+              onClick={onAddInline ?? onAdd}
+              disabled={editing || isAddingColumn || addBandMode || addCoverageMode}
               className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15 disabled:opacity-50"
             >
               <Plus size={12} aria-hidden /> Add amount
+            </button>
+
+            <button
+              type="button"
+              onClick={onAddBand}
+              disabled={editing || isAddingColumn || addBandMode || addCoverageMode}
+              className="flex items-center gap-1 h-8 px-2.5 rounded-xl text-[11px] font-medium text-primary bg-primary/10 border border-primary/20 hover:bg-primary/15 disabled:opacity-50"
+            >
+              <Plus size={12} aria-hidden /> Add age band
             </button>
           </div>
         </div>

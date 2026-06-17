@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SupportSection from '../SupportSection';
 
@@ -52,5 +52,30 @@ describe('SupportSection', () => {
       expect(screen.getByText('Watch Now')).toBeInTheDocument();
       expect(screen.getByText('Contact Us')).toBeInTheDocument();
     });
+  });
+
+  it('opens an external URL when a card with a url is clicked (Contact Us)', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
+    render(<SupportSection />);
+
+    fireEvent.click(screen.getByText(/Contact Us/i).closest('button'));
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining('teams.microsoft.com'),
+      '_blank',
+      'noopener,noreferrer'
+    );
+  });
+
+  it('does not open a URL when a card without a url is clicked (Browse Docs)', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
+    render(<SupportSection />);
+
+    fireEvent.click(screen.getByText(/Browse Docs/i).closest('button'));
+    fireEvent.click(screen.getByText(/Watch Now/i).closest('button'));
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 });

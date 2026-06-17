@@ -15,6 +15,27 @@ describe('formatNotificationTime', () => {
     expect(formatNotificationTime(new Date(minuteAgo))).toBe('1m ago');
   });
 
+  it('returns the now label for very recent numeric timestamps', () => {
+    expect(formatNotificationTime(Date.now())).toBe('now');
+  });
+
+  it('formats hour/day/week/month/year ranges from numeric timestamps', () => {
+    const now = Date.now();
+    const minute = 60 * 1000;
+    const hour = 60 * minute;
+    const day = 24 * hour;
+
+    expect(formatNotificationTime(now - 3 * hour)).toBe('3h ago');
+    expect(formatNotificationTime(now - 2 * day)).toBe('2d ago');
+    expect(formatNotificationTime(now - 10 * day)).toBe('1w ago');
+    expect(formatNotificationTime(now - 60 * day)).toBe('2mo ago');
+    expect(formatNotificationTime(now - 800 * day)).toBe('2y ago');
+  });
+
+  it('falls back to string output when a numeric timestamp cannot be parsed', () => {
+    expect(formatNotificationTime(Number.NaN)).toBe('NaN');
+  });
+
   it('falls back to string conversion for non-string unsupported values', () => {
     expect(formatNotificationTime({ foo: 'bar' })).toBe('[object Object]');
   });

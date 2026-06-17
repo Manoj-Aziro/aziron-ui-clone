@@ -228,7 +228,10 @@ describe('ChatStatusAccordion', () => {
     expect(screen.queryByText('running')).not.toBeInTheDocument();
     expect(screen.getByText('Started: Parse User Input (Agent Call)')).toBeInTheDocument();
     expect(screen.getByText('agent call')).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'spark');
+    // Agent-call rows now use the bot GIF marker (no spark node-effect) after the
+    // "active step highlight & added gif" redesign.
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-agent-call-bot-gif')).toBeInTheDocument();
     expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'false');
   });
 
@@ -355,7 +358,45 @@ describe('ChatStatusAccordion', () => {
     advanceTimersForItems(1);
 
     expect(screen.getByText(/code block/i)).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'breathe');
+    // Running code-block rows now use a static cyan marker (no breathe node-effect)
+    // after the "active step highlight & added gif" redesign.
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-step-marker')).toHaveClass('bg-cyan-500/10');
+  });
+
+  it('opens failed flow steps with input and output payload sections', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[
+          {
+            id: 'flow-step-failed',
+            title: 'Failed: Upload Files (Code Block)',
+            content: '```json\n{\n  "error": "SyntaxError"\n}\n```',
+            status: 'failed',
+            nodeType: 'code_block',
+            nodeInput: {
+              node_config: {
+                code: 'print("hello")',
+                language: 'python',
+              },
+            },
+            nodeOutput: { error: 'SyntaxError' },
+          },
+        ]}
+        eventType="FLOW_PROGRESS"
+        isStreaming={false}
+        progress={{ percentage: 81.25 }}
+        flowStatus="failed"
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByText('Failed: Upload Files (Code Block)')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-status-flow-step-content-0')).not.toBeInTheDocument();
+    expect(screen.getByTestId('flow-execution-payload-sections')).toBeInTheDocument();
+    expect(screen.getByText('node config code')).toBeInTheDocument();
+    expect(screen.getByText('Node Input')).toBeInTheDocument();
+    expect(screen.getByText('Node Output')).toBeInTheDocument();
   });
 
   it('keeps notification rows open and closes other flow details after completion', () => {

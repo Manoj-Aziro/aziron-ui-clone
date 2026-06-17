@@ -38,6 +38,82 @@ function formatLabel(value) {
     .replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
+function hasScore(value) {
+  return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+}
+
+function displayScore(evaluation) {
+  if (hasScore(evaluation?.overall_score)) return `${evaluation.overall_score}/100`;
+  return '—';
+}
+
+function ReviewStateBadge({ status }) {
+  if (status === 'pending') {
+    return (
+      <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">
+        Awaiting human review
+      </Badge>
+    );
+  }
+  return <Badge variant={STATUS_VARIANT[status] || 'secondary'}>{formatLabel(status)}</Badge>;
+}
+
+// Calibration summary across the loaded evaluations (client-side).
+function CalibrationCard({ evaluations }) {
+  if (evaluations.length === 0) return null;
+  const counts = { pending: 0, reviewed: 0, finalized: 0 };
+  evaluations.forEach((evaluation) => {
+    if (counts[evaluation.reviewer_status] !== undefined) counts[evaluation.reviewer_status] += 1;
+  });
+  const total = evaluations.length;
+  const pct = (value) => Math.round((value / total) * 100);
+  const scores = evaluations
+    .map((evaluation) => Number(evaluation.overall_score))
+    .filter((score) => Number.isFinite(score) && score > 0);
+  const avgScore = scores.length
+    ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
+    : null;
+  const segments = [
+    { key: 'pending', label: 'Awaiting review', value: counts.pending, color: 'bg-amber-500' },
+    { key: 'reviewed', label: 'Reviewed', value: counts.reviewed, color: 'bg-blue-600' },
+    { key: 'finalized', label: 'Finalized', value: counts.finalized, color: 'bg-emerald-600' },
+  ];
+  return (
+    <Card hoverable={false} className="rounded-lg">
+      <CardContent className="flex flex-wrap items-center gap-6 p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-emerald-200 text-lg font-bold">
+            {avgScore ?? '—'}
+          </div>
+          <div>
+            <div className="text-sm font-semibold">Calibration Summary</div>
+            <div className="max-w-xs text-xs text-muted-foreground">
+              Average overall score across {total} loaded scorecard{total > 1 ? 's' : ''}. Every AI
+              draft requires human review before decisions are released.
+            </div>
+          </div>
+        </div>
+        <div className="min-w-[260px] flex-1 space-y-2">
+          {segments.map((segment) => (
+            <div key={segment.key} className="flex items-center gap-3 text-sm">
+              <span className="w-32 shrink-0 text-muted-foreground">{segment.label}</span>
+              <div className="h-2 flex-1 rounded-full bg-muted">
+                <div
+                  className={`h-2 rounded-full ${segment.color}`}
+                  style={{ width: `${pct(segment.value)}%` }}
+                />
+              </div>
+              <span className="w-16 shrink-0 text-right font-mono text-xs">
+                {segment.value} · {pct(segment.value)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Scorecards() {
   const [evaluations, setEvaluations] = useState([]);
   const [meta, setMeta] = useState({ total: 0, page: 1, limit: 25 });
@@ -254,6 +330,8 @@ function Scorecards() {
         />
       </div>
 
+      <CalibrationCard evaluations={evaluations} />
+
       <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Card hoverable={false} className="rounded-lg">
           <CardHeader>
@@ -291,12 +369,10 @@ function Scorecards() {
                             {requisition?.title || 'Unknown role'}
                           </div>
                         </div>
-                        <Badge variant={STATUS_VARIANT[evaluation.reviewer_status] || 'secondary'}>
-                          {formatLabel(evaluation.reviewer_status)}
-                        </Badge>
+                        <ReviewStateBadge status={evaluation.reviewer_status} />
                       </div>
                       <div className="mt-3 flex items-center justify-between text-sm">
-                        <span className="font-semibold">{evaluation.overall_score}/100</span>
+                        <span className="font-semibold">{displayScore(evaluation)}</span>
                         <span className="text-muted-foreground">
                           {formatLabel(evaluation.recommendation)}
                         </span>
@@ -349,7 +425,9 @@ function Scorecards() {
                       </CardDescription>
                     </div>
                     <div className="text-right">
-                      <div className="text-3xl font-semibold">{selected.overall_score}</div>
+                      <div className="text-3xl font-semibold">
+                        {hasScore(selected.overall_score) ? selected.overall_score : '—'}
+                      </div>
                       <div className="text-xs uppercase text-muted-foreground">Overall score</div>
                     </div>
                   </div>

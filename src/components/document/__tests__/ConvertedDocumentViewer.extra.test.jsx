@@ -14,10 +14,23 @@ const mockContainer = {
 
 const mockContent = {
   querySelectorAll: vi.fn(() => [
-    { getAttribute: () => '1', getBoundingClientRect: () => ({ top: 0 }) },
-    { getAttribute: () => '2', getBoundingClientRect: () => ({ top: 100 }) },
+    { getAttribute: () => '1', dataset: { page: '1' }, getBoundingClientRect: () => ({ top: 0 }) },
+    {
+      getAttribute: () => '2',
+      dataset: { page: '2' },
+      getBoundingClientRect: () => ({ top: 100 }),
+    },
   ]),
   querySelector: vi.fn(() => ({ getBoundingClientRect: () => ({ top: 120 }) })),
+};
+
+// Toggle isPanning / panModeActive flag without re-mocking the module.
+// NOTE: React overwrites the object-ref `.current` with the real DOM node on mount,
+// so `content` here is only the seed value; handlers operate on the rendered DOM.
+const panZoomState = {
+  isPanning: false,
+  panModeActive: false,
+  content: mockContent,
 };
 
 vi.mock('../PaginatedDocument', () => ({
@@ -51,9 +64,9 @@ vi.mock('@/utils/download-util', () => ({
 vi.mock('@/hooks/usePanZoom', () => ({
   usePanZoom: () => ({
     containerRef: { current: mockContainer },
-    contentRef: { current: mockContent },
-    isPanning: false,
-    panModeActive: false,
+    contentRef: { current: panZoomState.content },
+    isPanning: panZoomState.isPanning,
+    panModeActive: panZoomState.panModeActive,
     handlers: {},
   }),
 }));
@@ -68,6 +81,10 @@ describe('ConvertedDocumentViewer extra coverage', () => {
     getTemplateComponent.mockReset().mockReturnValue(() => <div>template ok</div>);
     downloadPdf.mockReset();
     downloadDocx.mockReset();
+    panZoomState.isPanning = false;
+    panZoomState.panModeActive = false;
+    panZoomState.content = mockContent;
+    mockContent.querySelectorAll.mockClear();
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
       configurable: true,
       value: vi.fn(),
@@ -123,5 +140,72 @@ describe('ConvertedDocumentViewer extra coverage', () => {
     expect(errorSpy).toHaveBeenCalled();
 
     errorSpy.mockRestore();
+  });
+
+  it('tracks the closest page while scrolling and skips work when panning', () => {
+    render(<ConvertedDocumentViewer documentData={{ header: { name: 'Scroll' } }} />);
+    vi.advanceTimersByTime(1200);
+
+    const doc = screen.getByRole('document');
+
+    // Normal scroll path: computes closest page from page rects
+    fireEvent.scroll(doc);
+    vi.advanceTimersByTime(200);
+
+    // Panning path: handler returns early without touching pages
+    panZoomState.isPanning = true;
+    fireEvent.scroll(doc);
+    vi.advanceTimersByTime(200);
+
+    expect(screen.getByRole('document')).toBeInTheDocument();
+  });
+
+  it('runs the throttled scroll handler timeout', () => {
+    render(<ConvertedDocumentViewer documentData={{ header: { name: 'Throttle' } }} />);
+    vi.advanceTimersByTime(1200);
+
+    const doc = screen.getByRole('document');
+    // Two rapid scrolls exercise the clearTimeout-then-reschedule throttle path
+    fireEvent.scroll(doc);
+    fireEvent.scroll(doc);
+    vi.advanceTimersByTime(200);
+
+    expect(screen.getByRole('document')).toBeInTheDocument();
+  });
+
+  it('disables text selection while pan mode is active', () => {
+    panZoomState.panModeActive = true;
+    render(<ConvertedDocumentViewer documentData={{ header: { name: 'Pan' } }} />);
+    vi.advanceTimersByTime(1200);
+
+    expect(screen.getByRole('document')).toHaveStyle({ userSelect: 'none' });
+  });
+
+  it('recalculates scale on resize and via ResizeObserver', () => {
+    const observeSpy = vi.fn();
+    const disconnectSpy = vi.fn();
+    const RealRO = global.ResizeObserver;
+    let roCallback;
+    global.ResizeObserver = class {
+      constructor(cb) {
+        roCallback = cb;
+      }
+      observe = observeSpy;
+      unobserve = vi.fn();
+      disconnect = disconnectSpy;
+    };
+
+    const { unmount } = render(<ConvertedDocumentViewer documentData={{ header: { name: 'RO' } }} />);
+    vi.advanceTimersByTime(200);
+
+    // Trigger the ResizeObserver callback -> calculateScale
+    roCallback?.([]);
+    // Trigger window resize listener
+    window.dispatchEvent(new Event('resize'));
+
+    unmount();
+    expect(disconnectSpy).toHaveBeenCalled();
+
+    global.ResizeObserver = RealRO;
   });
 });

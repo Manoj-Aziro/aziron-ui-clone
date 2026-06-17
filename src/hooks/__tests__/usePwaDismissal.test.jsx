@@ -4,6 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import React from 'react';
 
 import { usePwaDismissal } from '../usePwaDismissal';
+import { handleError as mockHandleError } from '@/lib/pwa-idb';
 
 // Mock the pwa-idb module
 const mockGetDismissalState = vi.fn();
@@ -97,6 +98,111 @@ describe('usePwaDismissal', () => {
       await result.current.clearDismissal();
 
       expect(mockClearDismissalState).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('populated query data', () => {
+    it('exposes the persisted dismissal values once the query resolves', async () => {
+      mockGetDismissalState.mockResolvedValue({
+        dismissedAt: 12345,
+        permanentlyDismissed: true,
+      });
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.dismissedAt).toBe(12345);
+      expect(result.current.permanentlyDismissed).toBe(true);
+      expect(result.current.isError).toBe(false);
+    });
+  });
+
+  describe('optimistic updates', () => {
+    it('optimistically updates the cache when temporarily dismissing', async () => {
+      mockGetDismissalState.mockResolvedValue({
+        dismissedAt: 0,
+        permanentlyDismissed: false,
+      });
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await result.current.dismissTemporarily();
+
+      await waitFor(() => expect(result.current.dismissedAt).toBeGreaterThan(0));
+      expect(result.current.permanentlyDismissed).toBe(false);
+    });
+
+    it('optimistically marks the cache as permanently dismissed', async () => {
+      mockGetDismissalState.mockResolvedValue({
+        dismissedAt: 0,
+        permanentlyDismissed: false,
+      });
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await result.current.dismissPermanently();
+
+      await waitFor(() => expect(result.current.permanentlyDismissed).toBe(true));
+      expect(result.current.dismissedAt).toBeGreaterThan(0);
+    });
+
+    it('optimistically resets the cache to defaults when clearing', async () => {
+      mockGetDismissalState.mockResolvedValue({
+        dismissedAt: 999,
+        permanentlyDismissed: true,
+      });
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.permanentlyDismissed).toBe(true));
+
+      await result.current.clearDismissal();
+
+      await waitFor(() => expect(result.current.permanentlyDismissed).toBe(false));
+      expect(result.current.dismissedAt).toBe(0);
+    });
+  });
+
+  describe('error handling', () => {
+    it('invokes handleError when dismissTemporarily fails', async () => {
+      mockSetDismissedAt.mockRejectedValue(new Error('idb fail'));
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await expect(result.current.dismissTemporarily()).rejects.toThrow('idb fail');
+      await waitFor(() => expect(mockHandleError).toHaveBeenCalled());
+    });
+
+    it('invokes handleError when dismissPermanently fails', async () => {
+      mockSetPermanentlyDismissed.mockRejectedValue(new Error('perm fail'));
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await expect(result.current.dismissPermanently()).rejects.toThrow('perm fail');
+      await waitFor(() => expect(mockHandleError).toHaveBeenCalled());
+    });
+
+    it('invokes handleError when clearDismissal fails', async () => {
+      mockClearDismissalState.mockRejectedValue(new Error('clear fail'));
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await expect(result.current.clearDismissal()).rejects.toThrow('clear fail');
+      await waitFor(() => expect(mockHandleError).toHaveBeenCalled());
+    });
+
+    it('reports isError when the initial query rejects', async () => {
+      mockGetDismissalState.mockRejectedValue(new Error('load fail'));
+
+      const { result } = renderHook(() => usePwaDismissal(), { wrapper });
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.dismissedAt).toBe(0);
+      expect(result.current.permanentlyDismissed).toBe(false);
     });
   });
 });

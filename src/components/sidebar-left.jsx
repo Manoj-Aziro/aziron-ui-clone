@@ -532,6 +532,11 @@ export function SidebarLeft({ data, ...props }) {
                 interviewAccessOnly: true,
               },
               {
+                title: 'Audit log',
+                url: '/interview/audit',
+                interviewAccessOnly: true,
+              },
+              {
                 title: 'Settings',
                 url: '/interview/settings',
                 interviewAccessOnly: true,

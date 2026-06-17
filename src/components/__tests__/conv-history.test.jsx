@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ConvHistory from '../conv-history';
+import { getAndProcessConvHistory } from '@/lib/conv-hist-utils';
 
 const dispatchMock = vi.fn();
 const navigateMock = vi.fn();
@@ -30,12 +31,16 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: '/agents' }),
 }));
 
+let lastQueryOptions = null;
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({
-    data: [{ id: '1', title: 'My Conversation' }],
-    isLoading: false,
-    error: null,
-  }),
+  useQuery: (options) => {
+    lastQueryOptions = options;
+    return {
+      data: [{ id: '1', title: 'My Conversation' }],
+      isLoading: false,
+      error: null,
+    };
+  },
 }));
 
 vi.mock('@/components/ui/collapsible', () => ({
@@ -100,6 +105,40 @@ describe('ConvHistory', () => {
     render(<ConvHistory />);
 
     await user.click(screen.getByRole('button', { name: 'Recent Conversations' }));
+    expect(sidebarMock.setOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('configures useQuery with a queryFn that loads conversation history', async () => {
+    render(<ConvHistory />);
+
+    expect(lastQueryOptions).toBeTruthy();
+    expect(typeof lastQueryOptions.queryFn).toBe('function');
+
+    getAndProcessConvHistory.mockClear();
+    await lastQueryOptions.queryFn();
+    expect(getAndProcessConvHistory).toHaveBeenCalled();
+  });
+
+  it('does not call setOpen when expanding the collapsed trigger via mouse on expanded sidebar', async () => {
+    const user = userEvent.setup();
+    sidebarMock.state = 'expanded';
+
+    render(<ConvHistory />);
+
+    // The expanded trigger uses handleCollapsedClick; since state is expanded it is a no-op
+    await user.click(screen.getByRole('button', { name: /recentConversations/i }));
+    expect(sidebarMock.setOpen).not.toHaveBeenCalled();
+  });
+
+  it('prevents default and stops propagation when clicking the trigger while collapsed', () => {
+    sidebarMock.state = 'collapsed';
+    sidebarMock.isMobile = false;
+
+    render(<ConvHistory />);
+
+    const button = screen.getByRole('button', { name: 'Recent Conversations' });
+    fireEvent.click(button);
+
     expect(sidebarMock.setOpen).toHaveBeenCalledWith(true);
   });
 

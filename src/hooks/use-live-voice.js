@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Room, RoomEvent, Track } from 'livekit-client';
 
 import { API_ENDPOINTS } from '@/constants';
 import { authFetch } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import {
+  buildLiveVoiceResolvedConfig,
+  buildLiveVoiceSessionRequest,
   buildLiveVoiceRealtimeSession,
+  buildVoiceModeRequestMessage,
+  getLiveVoiceSuppressionTuning,
+  LIVE_VOICE_LIVEKIT_ENABLED,
+  LIVE_VOICE_DEFAULT_PREFERENCES,
   LIVE_VOICE_REALTIME_MODEL,
   LIVE_VOICE_TTS_VOICE,
-  LIVE_VOICE_UI_LOCALE,
+  resolveLiveVoiceLocale,
+  resolveLiveVoicePreferences,
+  shouldRejectLiveVoiceTranscript,
 } from '@/lib/live-voice-config';
 
 const TTS_ECHO_COOLDOWN_MS = 1500;
@@ -16,6 +25,8 @@ const INITIAL_SPEECH_STARTED_GRACE_MS = 900;
 const POST_TRANSCRIPT_SPEECH_STARTED_GRACE_MS = 1200;
 const SILENT_AUDIO_DATA_URI =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+const NOISE_GATE_STATUS_CLEAR_MS = 1800;
+const VOICE_PLAYBACK_TIMEOUT_MS = 15000;
 
 const isLikelyIosDevice = () => {
   if (typeof navigator === 'undefined') {
@@ -69,6 +80,254 @@ const playAudioElement = (audio) =>
       playPromise.catch(reject);
     }
   });
+
+const speakWithBrowserTts = ({ text, voiceLocale, isCancelled, onStart, onFinish }) =>
+  new Promise((resolve, reject) => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.speechSynthesis === 'undefined' ||
+      typeof window.SpeechSynthesisUtterance === 'undefined'
+    ) {
+      reject(new Error('Browser speech synthesis is not available'));
+      return;
+    }
+
+    const trimmed = String(text || '').trim();
+    if (!trimmed) {
+      resolve(false);
+      return;
+    }
+
+    const utterance = new window.SpeechSynthesisUtterance(trimmed);
+    if (voiceLocale) {
+      utterance.lang = voiceLocale;
+    }
+
+    let settled = false;
+    const finalize = (result, error = null) => {
+      if (settled) return;
+      settled = true;
+      onFinish?.();
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(result);
+    };
+
+    utterance.onstart = () => {
+      if (isCancelled()) {
+        window.speechSynthesis.cancel();
+        finalize(false);
+        return;
+      }
+      onStart?.();
+    };
+    utterance.onend = () => finalize(true);
+    utterance.onerror = () => finalize(false, new Error('Browser speech synthesis failed'));
+
+    if (isCancelled()) {
+      finalize(false);
+      return;
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      finalize(false, error);
+    }
+  });
+
+const calculateFrameRms = (samples) => {
+  if (!samples || samples.length === 0) {
+    return 0;
+  }
+
+  let sum = 0;
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = samples[index];
+    sum += value * value;
+  }
+
+  return Math.sqrt(sum / samples.length);
+};
+
+const createMicPreprocessingPipeline = ({
+  rawStream,
+  suppressionProfile,
+  onNoiseGateStatusChange,
+}) => {
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextCtor) {
+    return {
+      processedStream: rawStream,
+      cleanup: () => {},
+      setTransmitEnabled: () => {},
+    };
+  }
+
+  try {
+    const tuning = getLiveVoiceSuppressionTuning(suppressionProfile);
+    const audioContext = new AudioContextCtor({ sampleRate: 24000 });
+    if (audioContext.state === 'suspended') {
+      void audioContext.resume().catch(() => {});
+    }
+
+    const source = audioContext.createMediaStreamSource(rawStream);
+    const highPass = audioContext.createBiquadFilter();
+    highPass.type = 'highpass';
+    highPass.frequency.value = 120;
+
+    const lowPass = audioContext.createBiquadFilter();
+    lowPass.type = 'lowpass';
+    lowPass.frequency.value = 7800;
+
+    const compressor = audioContext.createDynamicsCompressor();
+    compressor.threshold.value = -34;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 10;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.22;
+
+    const speechGain = audioContext.createGain();
+    speechGain.gain.value = tuning.gainBoost;
+
+    const outputGain = audioContext.createGain();
+    outputGain.gain.value = 1;
+
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = tuning.analyserFftSize;
+    analyser.smoothingTimeConstant = 0.78;
+
+    const destination = audioContext.createMediaStreamDestination();
+
+    source.connect(highPass);
+    highPass.connect(lowPass);
+    lowPass.connect(compressor);
+    compressor.connect(speechGain);
+    speechGain.connect(outputGain);
+    outputGain.connect(destination);
+    speechGain.connect(analyser);
+
+    const processedTracks = destination.stream.getAudioTracks();
+    if (processedTracks.length === 0) {
+      throw new Error('Processed stream is missing audio tracks');
+    }
+
+    const samples = new Float32Array(analyser.fftSize);
+    let rafId = 0;
+    let gateOpen = true;
+    let transmitEnabled = true;
+    let noiseFloor = 0.008;
+    let speechCandidateSince = 0;
+    let silenceCandidateSince = 0;
+    let lastOpenAt = performance.now();
+    let lastNoiseStatusAt = 0;
+
+    const syncOutputGain = () => {
+      const targetGain = transmitEnabled && gateOpen ? 1 : 0;
+      outputGain.gain.setTargetAtTime(targetGain, audioContext.currentTime, 0.015);
+    };
+
+    const loop = () => {
+      if (audioContext.state === 'suspended') {
+        void audioContext.resume().catch(() => {});
+      }
+
+      analyser.getFloatTimeDomainData(samples);
+      const now = performance.now();
+      const rms = calculateFrameRms(samples);
+
+      if (!gateOpen) {
+        noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+      }
+
+      const openThreshold = Math.max(
+        tuning.gateOpenThreshold,
+        noiseFloor * tuning.noiseFloorMultiplier
+      );
+      const closeThreshold = Math.max(
+        tuning.gateCloseThreshold,
+        noiseFloor * Math.max(1.25, tuning.noiseFloorMultiplier * 0.48)
+      );
+
+      if (!gateOpen) {
+        if (rms >= openThreshold) {
+          speechCandidateSince = speechCandidateSince || now;
+          if (now - speechCandidateSince >= tuning.minSpeechMs) {
+            gateOpen = true;
+            speechCandidateSince = 0;
+            silenceCandidateSince = 0;
+            lastOpenAt = now;
+            onNoiseGateStatusChange('');
+            syncOutputGain();
+          }
+        } else {
+          speechCandidateSince = 0;
+          if (rms > closeThreshold && now - lastNoiseStatusAt > 500) {
+            lastNoiseStatusAt = now;
+            onNoiseGateStatusChange('Background noise ignored until speech is stable.');
+          }
+        }
+      } else if (rms <= closeThreshold) {
+        silenceCandidateSince = silenceCandidateSince || now;
+        if (
+          now - silenceCandidateSince >= tuning.minSilenceMs &&
+          now - lastOpenAt >= tuning.holdMs
+        ) {
+          gateOpen = false;
+          silenceCandidateSince = 0;
+          syncOutputGain();
+        }
+      } else {
+        silenceCandidateSince = 0;
+      }
+
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    syncOutputGain();
+    rafId = window.requestAnimationFrame(loop);
+
+    return {
+      processedStream: destination.stream,
+      cleanup: () => {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+        }
+        try {
+          source.disconnect();
+          highPass.disconnect();
+          lowPass.disconnect();
+          compressor.disconnect();
+          speechGain.disconnect();
+          outputGain.disconnect();
+          analyser.disconnect();
+          destination.disconnect();
+        } catch {
+          /* ignore */
+        }
+        try {
+          audioContext.close();
+        } catch {
+          /* ignore */
+        }
+      },
+      setTransmitEnabled: (enabled) => {
+        transmitEnabled = enabled;
+        syncOutputGain();
+      },
+    };
+  } catch (error) {
+    console.warn('[LiveVoice] Falling back to raw microphone stream:', error);
+    return {
+      processedStream: rawStream,
+      cleanup: () => {},
+      setTransmitEnabled: () => {},
+    };
+  }
+};
 
 const playBufferedTtsAudio = async ({
   blob,
@@ -273,13 +532,40 @@ const playStreamingTtsAudio = ({
     audio.onerror = () => fail(new Error('Audio playback error'));
   });
 
+const withTimeout = async (promise, timeoutMs, onTimeout) => {
+  let timeoutId = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error(`Operation timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
+};
+
 export function useLiveVoice({
+  agentId = null,
+  conversationId = null,
+  conversationHistory = [],
   conversationKind = 'agent',
+  voicePreferences = LIVE_VOICE_DEFAULT_PREFERENCES,
+  webSearchEnabled = undefined,
+  databaseIds = undefined,
+  vectordbCollections = undefined,
   voiceSummarySource = null,
   responseAcknowledgementKey = null,
   maxPendingUserTurnsBeforeCutoff = 3,
   onUserTranscript,
+  onAssistantResponse,
   onAbortCurrentTurn,
+  onResolveConversationId = null,
   // Optional overrides for the candidate interview room (no-login flow): a
   // tokenized session/synthesize path and a bare-fetch implementation. Defaults
   // preserve the authenticated operator behaviour exactly.
@@ -291,19 +577,33 @@ export function useLiveVoice({
   const synthesizeEndpoint = synthesizeEndpointOverride || API_ENDPOINTS.VOICE.SYNTHESIZE;
   const doFetch = fetchImpl || authFetch;
   const [isActive, setIsActive] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [currentSentence, setCurrentSentence] = useState('');
+  const [noiseGateStatus, setNoiseGateStatus] = useState('');
   const [error, setError] = useState(null);
   const [summaryRetryToken, setSummaryRetryToken] = useState(0);
+  const [liveKitState, setLiveKitState] = useState({
+    enabled: LIVE_VOICE_LIVEKIT_ENABLED,
+    connected: false,
+    roomName: null,
+    participantName: null,
+    mode: LIVE_VOICE_LIVEKIT_ENABLED ? 'idle' : 'disabled',
+    error: null,
+  });
 
   const onUserTranscriptRef = useRef(onUserTranscript);
+  const onAssistantResponseRef = useRef(onAssistantResponse);
   const onAbortCurrentTurnRef = useRef(onAbortCurrentTurn);
   useEffect(() => {
     onUserTranscriptRef.current = onUserTranscript;
   }, [onUserTranscript]);
+  useEffect(() => {
+    onAssistantResponseRef.current = onAssistantResponse;
+  }, [onAssistantResponse]);
   useEffect(() => {
     onAbortCurrentTurnRef.current = onAbortCurrentTurn;
   }, [onAbortCurrentTurn]);
@@ -311,19 +611,94 @@ export function useLiveVoice({
   const pcRef = useRef(null);
   const dcRef = useRef(null);
   const micStreamRef = useRef(null);
+  const processedMicStreamRef = useRef(null);
+  const micPipelineCleanupRef = useRef(null);
+  const micTransmitEnabledRef = useRef(() => {});
   const activeTtsAbortRef = useRef(null);
   const activeAudioRef = useRef(null);
   const activeAudioUrlRef = useRef(null);
   const playbackAudioRef = useRef(null);
-  const lastPlayedSummaryRef = useRef(null);
+  const lastPlayedSpeechKeyRef = useRef(null);
   const summaryRetryStateRef = useRef({ summary: null, attempts: 0 });
   const isSpeakingRef = useRef(false);
   const suppressUntilRef = useRef(0);
   const ignoreSpeechStartedUntilRef = useRef(0);
   const pendingUserTurnsRef = useRef(0);
   const deactivateRef = useRef(null);
+  const liveKitRoomRef = useRef(null);
+  const realtimeToolsRef = useRef([]);
+  const pendingToolCallArgsRef = useRef(new Map());
+  const lastSubmittedUserTurnRef = useRef('');
+  const currentConversationIdRef = useRef(conversationId);
+  const currentAgentIdRef = useRef(agentId);
+  const sessionAgentContextRef = useRef(null);
+  const sessionAgentInstructionsRef = useRef('');
+  const noiseGateClearTimeoutRef = useRef(null);
+  const activeAssistantResponseRef = useRef({
+    buffer: '',
+    delivered: false,
+  });
+  const resolvedVoicePreferencesRef = useRef(resolveLiveVoicePreferences(voicePreferences));
+
+  useEffect(() => {
+    if (conversationId) {
+      currentConversationIdRef.current = conversationId;
+    }
+  }, [conversationId]);
+
+  useEffect(() => {
+    currentAgentIdRef.current = agentId;
+  }, [agentId]);
+
+  useEffect(() => {
+    resolvedVoicePreferencesRef.current = resolveLiveVoicePreferences(voicePreferences);
+  }, [voicePreferences]);
+
+  const useRealtimeAgentLoop = Boolean(
+    agentId && conversationKind === 'agent' && onAssistantResponse
+  );
+
+  const resetLiveKitState = useCallback(() => {
+    setLiveKitState({
+      enabled: LIVE_VOICE_LIVEKIT_ENABLED,
+      connected: false,
+      roomName: null,
+      participantName: null,
+      mode: LIVE_VOICE_LIVEKIT_ENABLED ? 'idle' : 'disabled',
+      error: null,
+    });
+  }, []);
+
+  const playReadyTone = useCallback(() => {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (typeof window === 'undefined' || !AudioContextCtor) {
+      return;
+    }
+
+    try {
+      const audioContext = new AudioContextCtor();
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
+      oscillator.frequency.linearRampToValueAtTime(1047, audioContext.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.08, audioContext.currentTime);
+      gain.gain.linearRampToValueAtTime(0, audioContext.currentTime + 0.2);
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.2);
+      oscillator.onended = () => {
+        audioContext.close().catch(() => {});
+      };
+    } catch {
+      /* ignore ready tone failures */
+    }
+  }, []);
 
   const setMicInputEnabled = useCallback((enabled) => {
+    micTransmitEnabledRef.current?.(enabled);
+
     const stream = micStreamRef.current;
     if (!stream) {
       return;
@@ -404,12 +779,34 @@ export function useLiveVoice({
     setIsSpeaking(speaking);
   }, []);
 
+  const setNoiseGateFeedback = useCallback((message) => {
+    if (noiseGateClearTimeoutRef.current) {
+      window.clearTimeout(noiseGateClearTimeoutRef.current);
+      noiseGateClearTimeoutRef.current = null;
+    }
+
+    setNoiseGateStatus(message || '');
+    if (message) {
+      noiseGateClearTimeoutRef.current = window.setTimeout(() => {
+        setNoiseGateStatus('');
+        noiseGateClearTimeoutRef.current = null;
+      }, NOISE_GATE_STATUS_CLEAR_MS);
+    }
+  }, []);
+
   const stopPlayback = useCallback(
     (options = {}) => {
       const { cooldownMs = TTS_ECHO_COOLDOWN_MS } = options;
 
       activeTtsAbortRef.current?.abort();
       activeTtsAbortRef.current = null;
+      if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          /* ignore */
+        }
+      }
 
       if (activeAudioRef.current) {
         try {
@@ -433,7 +830,25 @@ export function useLiveVoice({
     [setSpeakingState]
   );
 
+  const resetRealtimeTurnState = useCallback(() => {
+    pendingToolCallArgsRef.current.clear();
+    activeAssistantResponseRef.current = {
+      buffer: '',
+      delivered: false,
+    };
+  }, []);
+
+  const cancelRealtimeResponse = useCallback(() => {
+    try {
+      dcRef.current?.send(JSON.stringify({ type: 'response.cancel' }));
+    } catch {
+      /* ignore */
+    }
+    resetRealtimeTurnState();
+  }, [resetRealtimeTurnState]);
+
   const teardown = useCallback(() => {
+    cancelRealtimeResponse();
     stopPlayback();
 
     // Stop mic tracks first — severs hardware capture before closing the PC.
@@ -449,6 +864,17 @@ export function useLiveVoice({
       }
       micStreamRef.current = null;
     }
+    if (processedMicStreamRef.current) {
+      try {
+        processedMicStreamRef.current.getTracks().forEach((track) => track.stop());
+      } catch {
+        /* ignore */
+      }
+      processedMicStreamRef.current = null;
+    }
+    micTransmitEnabledRef.current = () => {};
+    micPipelineCleanupRef.current?.();
+    micPipelineCleanupRef.current = null;
 
     if (dcRef.current) {
       try {
@@ -481,14 +907,241 @@ export function useLiveVoice({
         /* ignore */
       }
     }
-  }, [stopPlayback]);
+
+    const room = liveKitRoomRef.current;
+    liveKitRoomRef.current = null;
+    if (room) {
+      try {
+        room.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (noiseGateClearTimeoutRef.current) {
+      window.clearTimeout(noiseGateClearTimeoutRef.current);
+      noiseGateClearTimeoutRef.current = null;
+    }
+    setNoiseGateStatus('');
+    resetLiveKitState();
+  }, [cancelRealtimeResponse, resetLiveKitState, stopPlayback]);
+
+  const sendRealtimeEvent = useCallback((payload) => {
+    const dc = dcRef.current;
+    if (!dc || dc.readyState !== 'open') {
+      return false;
+    }
+
+    dc.send(JSON.stringify(payload));
+    return true;
+  }, []);
+
+  const finalizeAssistantResponse = useCallback(() => {
+    const current = activeAssistantResponseRef.current;
+    const finalText = current.buffer.trim();
+    if (!finalText || current.delivered) {
+      return;
+    }
+
+    activeAssistantResponseRef.current = {
+      ...current,
+      delivered: true,
+    };
+    pendingUserTurnsRef.current = 0;
+    const persistedAgentId = currentAgentIdRef.current;
+    const persistedConversationId = currentConversationIdRef.current;
+    if (persistedAgentId && persistedConversationId && lastSubmittedUserTurnRef.current) {
+      void doFetch(
+        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.CONTEXT_TURN({
+          agentId: persistedAgentId,
+          conversationId: persistedConversationId,
+        })}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            agent_id: persistedAgentId,
+            conversation_id: persistedConversationId,
+            user_message: lastSubmittedUserTurnRef.current,
+            assistant_text: finalText,
+            model: LIVE_VOICE_REALTIME_MODEL,
+            metadata: {
+              voice_mode: true,
+              realtime: true,
+              ...(sessionAgentContextRef.current?.web_search_enabled !== undefined
+                ? { web_search_enabled: sessionAgentContextRef.current.web_search_enabled }
+                : {}),
+              ...(Array.isArray(sessionAgentContextRef.current?.database_ids)
+                ? { database_ids: sessionAgentContextRef.current.database_ids }
+                : {}),
+              ...(Array.isArray(sessionAgentContextRef.current?.vectordb_collections)
+                ? { vectordb_collections: sessionAgentContextRef.current.vectordb_collections }
+                : {}),
+            },
+          }),
+        }
+      ).catch((error) => {
+        console.warn('[LiveVoice] Failed to persist realtime voice turn:', error);
+      });
+    }
+    onAssistantResponseRef.current?.(finalText);
+  }, [doFetch]);
+
+  const executeRealtimeTool = useCallback(
+    async ({ toolName, callId, rawArguments = '{}' }) => {
+      const persistedAgentId = currentAgentIdRef.current || agentId;
+      const persistedConversationId = currentConversationIdRef.current;
+      if (!persistedAgentId || !persistedConversationId || !toolName || !callId) {
+        return;
+      }
+
+      let parsedArguments = {};
+      try {
+        parsedArguments = rawArguments ? JSON.parse(rawArguments) : {};
+      } catch (parseError) {
+        parsedArguments = { _raw_arguments: rawArguments };
+        console.warn('[LiveVoice] Failed to parse Realtime tool arguments:', parseError);
+      }
+
+      let outputPayload;
+      try {
+        const sessionContext = sessionAgentContextRef.current;
+        const response = await doFetch(
+          `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.CONTEXT_TOOL_CALL({
+            agentId: persistedAgentId,
+            conversationId: persistedConversationId,
+          })}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              agent_id: persistedAgentId,
+              conversation_id: persistedConversationId,
+              tool_name: toolName,
+              arguments: parsedArguments,
+              // Scope knowledge base search to the session's selected sources,
+              // mirroring the text chat database/collection overrides.
+              ...(Array.isArray(sessionContext?.database_ids) &&
+              sessionContext.database_ids.length > 0
+                ? { database_ids: sessionContext.database_ids }
+                : {}),
+              ...(Array.isArray(sessionContext?.vectordb_collections) &&
+              sessionContext.vectordb_collections.length > 0
+                ? { vectordb_collections: sessionContext.vectordb_collections }
+                : {}),
+            }),
+          }
+        );
+
+        const payload = await response.json().catch(() => ({}));
+        outputPayload = response.ok
+          ? payload
+          : {
+              error: payload?.error || `Tool execution returned ${response.status}`,
+              status: response.status,
+              payload,
+            };
+      } catch (toolError) {
+        outputPayload = {
+          error: toolError?.message || 'Tool execution failed',
+        };
+      }
+
+      const output =
+        typeof outputPayload === 'string' ? outputPayload : JSON.stringify(outputPayload);
+
+      sendRealtimeEvent({
+        type: 'conversation.item.create',
+        item: {
+          type: 'function_call_output',
+          call_id: callId,
+          output,
+        },
+      });
+
+      sendRealtimeEvent({
+        type: 'response.create',
+        response: {
+          output_modalities: ['text'],
+        },
+      });
+    },
+    [agentId, doFetch, sendRealtimeEvent]
+  );
+
+  const handleRealtimeFunctionCall = useCallback(
+    (message) => {
+      const item = message?.item || message;
+      const callId = item?.call_id || message?.call_id || item?.id || message?.item_id;
+      const toolName = item?.name || message?.name;
+      const directArgs = item?.arguments || message?.arguments || '';
+      const bufferedArgs = callId ? pendingToolCallArgsRef.current.get(callId) || '' : '';
+      const rawArguments = directArgs || bufferedArgs || '{}';
+
+      if (!callId || !toolName) {
+        return;
+      }
+
+      pendingToolCallArgsRef.current.delete(callId);
+      void executeRealtimeTool({ toolName, callId, rawArguments });
+    },
+    [executeRealtimeTool]
+  );
+
+  const submitTextTurn = useCallback(
+    (text, options = {}) => {
+      const trimmed = typeof text === 'string' ? text.trim() : '';
+      if (!trimmed) {
+        return false;
+      }
+
+      const providedConversationId =
+        typeof options?.conversationId === 'string' ? options.conversationId.trim() : '';
+      if (providedConversationId) {
+        currentConversationIdRef.current = providedConversationId;
+      }
+
+      const sentUserMessage = sendRealtimeEvent({
+        type: 'conversation.item.create',
+        item: {
+          type: 'message',
+          role: 'user',
+          content: [
+            {
+              type: 'input_text',
+              text: buildVoiceModeRequestMessage(trimmed),
+            },
+          ],
+        },
+      });
+
+      if (!sentUserMessage) {
+        return false;
+      }
+
+      lastSubmittedUserTurnRef.current = trimmed;
+      resetRealtimeTurnState();
+      sendRealtimeEvent({
+        type: 'response.create',
+        response: {
+          output_modalities: ['text'],
+        },
+      });
+      return true;
+    },
+    [resetRealtimeTurnState, sendRealtimeEvent]
+  );
 
   useEffect(() => {
     if (!isActive || !voiceSummarySource) {
       return undefined;
     }
 
-    if (lastPlayedSummaryRef.current === voiceSummarySource) {
+    const speechKey = responseAcknowledgementKey || voiceSummarySource;
+    if (lastPlayedSpeechKeyRef.current === speechKey) {
       return undefined;
     }
 
@@ -503,6 +1156,31 @@ export function useLiveVoice({
       activeTtsAbortRef.current = controller;
       setSpeakingState(true);
       setCurrentSentence(voiceSummarySource);
+
+      const cancelStalledPlayback = () => {
+        controller.abort();
+        if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+        if (activeAudioRef.current) {
+          try {
+            activeAudioRef.current.onended = null;
+            activeAudioRef.current.onerror = null;
+            activeAudioRef.current.pause();
+          } catch {
+            /* ignore */
+          }
+          activeAudioRef.current = null;
+        }
+        if (activeAudioUrlRef.current) {
+          URL.revokeObjectURL(activeAudioUrlRef.current);
+          activeAudioUrlRef.current = null;
+        }
+      };
 
       try {
         const response = await doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
@@ -529,14 +1207,18 @@ export function useLiveVoice({
           // Stream MP3 chunks into MediaSource so playback can start as soon as
           // the first bytes arrive, instead of waiting for full-file download.
           try {
-            await playStreamingTtsAudio({
-              streamingResponse,
-              controller,
-              isCancelled: () => cancelled,
-              ensurePlaybackAudio,
-              activeAudioRef,
-              activeAudioUrlRef,
-            });
+            await withTimeout(
+              playStreamingTtsAudio({
+                streamingResponse,
+                controller,
+                isCancelled: () => cancelled,
+                ensurePlaybackAudio,
+                activeAudioRef,
+                activeAudioUrlRef,
+              }),
+              VOICE_PLAYBACK_TIMEOUT_MS,
+              cancelStalledPlayback
+            );
             didStartStreamingPlayback = true;
           } catch (streamErr) {
             console.warn(
@@ -548,30 +1230,57 @@ export function useLiveVoice({
 
         if (!didStartStreamingPlayback) {
           const blob = await response.blob();
-          await playBufferedTtsAudio({
-            blob,
-            isCancelled: () => cancelled,
-            controller,
-            ensurePlaybackAudio,
-            activeAudioRef,
-            activeAudioUrlRef,
-          });
+          await withTimeout(
+            playBufferedTtsAudio({
+              blob,
+              isCancelled: () => cancelled,
+              controller,
+              ensurePlaybackAudio,
+              activeAudioRef,
+              activeAudioUrlRef,
+            }),
+            VOICE_PLAYBACK_TIMEOUT_MS,
+            cancelStalledPlayback
+          );
         }
 
         if (cancelled || controller.signal.aborted) {
           return;
         }
 
-        lastPlayedSummaryRef.current = voiceSummarySource;
+        lastPlayedSpeechKeyRef.current = speechKey;
         summaryRetryStateRef.current = { summary: null, attempts: 0 };
       } catch (err) {
         if (err?.name !== 'AbortError') {
-          console.warn('[LiveVoice] TTS playback failed:', err);
-          const previous = summaryRetryStateRef.current;
-          const attempts = previous.summary === voiceSummarySource ? previous.attempts + 1 : 1;
-          summaryRetryStateRef.current = { summary: voiceSummarySource, attempts };
-          if (attempts < 2) {
-            setSummaryRetryToken((value) => value + 1);
+          console.warn('[LiveVoice] TTS playback failed, trying browser fallback:', err);
+          try {
+            await withTimeout(
+              speakWithBrowserTts({
+                text: voiceSummarySource,
+                voiceLocale: resolveLiveVoiceLocale(),
+                isCancelled: () => cancelled || controller.signal.aborted,
+                onStart: () => {
+                  setSpeakingState(true);
+                },
+                onFinish: () => {
+                  /* handled in finally */
+                },
+              }),
+              VOICE_PLAYBACK_TIMEOUT_MS,
+              cancelStalledPlayback
+            );
+            if (!cancelled && !controller.signal.aborted) {
+              lastPlayedSpeechKeyRef.current = speechKey;
+              summaryRetryStateRef.current = { summary: null, attempts: 0 };
+            }
+          } catch (fallbackError) {
+            console.warn('[LiveVoice] Browser speech synthesis fallback failed:', fallbackError);
+            const previous = summaryRetryStateRef.current;
+            const attempts = previous.summary === voiceSummarySource ? previous.attempts + 1 : 1;
+            summaryRetryStateRef.current = { summary: voiceSummarySource, attempts };
+            if (attempts < 2) {
+              setSummaryRetryToken((value) => value + 1);
+            }
           }
         }
       } finally {
@@ -603,6 +1312,7 @@ export function useLiveVoice({
     summaryRetryToken,
     synthesizeEndpoint,
     voiceSummarySource,
+    responseAcknowledgementKey,
   ]);
 
   const handleDataChannelMessage = useCallback(
@@ -627,23 +1337,12 @@ export function useLiveVoice({
           return;
         }
 
-        // Pre-warm the TTS connection so the TCP+TLS handshake is already done
-        // by the time voice_summary arrives. Fire-and-forget: abort immediately
-        // after the connection is established — we only want the socket warm.
-        const warmController = new window.AbortController();
-        const warmupRequest = doFetch(`${getBackendBaseUrl()}${synthesizeEndpoint}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: ' ', voice: LIVE_VOICE_TTS_VOICE }),
-          signal: warmController.signal,
-        });
-        warmupRequest.catch(() => {});
-        warmController.abort();
-
         // Real barge-in support: allow user speech to interrupt active playback immediately.
         // Use a short cooldown so the very next user transcript is accepted quickly.
+        cancelRealtimeResponse();
         stopPlayback({ cooldownMs: BARGE_IN_COOLDOWN_MS });
         setInterimTranscript('●●●');
+        setNoiseGateFeedback('');
         onAbortCurrentTurnRef.current?.();
         return;
       }
@@ -658,8 +1357,16 @@ export function useLiveVoice({
           return;
         }
 
+        const transcriptCheck = shouldRejectLiveVoiceTranscript(text);
+        if (transcriptCheck.rejected) {
+          setInterimTranscript('');
+          setNoiseGateFeedback('Ignored unstable or low-value speech. Try a fuller phrase.');
+          return;
+        }
+
         setTranscript(text);
         setInterimTranscript('');
+        setNoiseGateFeedback('');
         ignoreSpeechStartedUntilRef.current = Date.now() + POST_TRANSCRIPT_SPEECH_STARTED_GRACE_MS;
         onUserTranscriptRef.current?.(text);
 
@@ -676,15 +1383,116 @@ export function useLiveVoice({
 
       if (message.type === 'error') {
         console.warn('[LiveVoice] Realtime error event:', message.error);
+        return;
+      }
+
+      if (message.type === 'response.function_call_arguments.delta') {
+        const callId = message?.call_id || message?.item_id;
+        if (!callId) {
+          return;
+        }
+
+        const previous = pendingToolCallArgsRef.current.get(callId) || '';
+        const delta = message?.delta || '';
+        pendingToolCallArgsRef.current.set(callId, `${previous}${delta}`);
+        return;
+      }
+
+      if (
+        message.type === 'response.function_call_arguments.done' ||
+        (message.type === 'response.output_item.done' && message?.item?.type === 'function_call')
+      ) {
+        handleRealtimeFunctionCall(message);
+        return;
+      }
+
+      if (message.type === 'response.output_text.delta' || message.type === 'response.text.delta') {
+        const delta = message?.delta || '';
+        if (!delta) {
+          return;
+        }
+
+        activeAssistantResponseRef.current = {
+          ...activeAssistantResponseRef.current,
+          buffer: `${activeAssistantResponseRef.current.buffer}${delta}`,
+        };
+        return;
+      }
+
+      if (message.type === 'response.output_text.done' || message.type === 'response.text.done') {
+        const finalText = message?.text || message?.output_text || '';
+        if (!finalText) {
+          return;
+        }
+
+        const nextBuffer = activeAssistantResponseRef.current.buffer || finalText;
+        activeAssistantResponseRef.current = {
+          ...activeAssistantResponseRef.current,
+          buffer: nextBuffer,
+        };
+        return;
+      }
+
+      if (message.type === 'response.done') {
+        const responseOutput = Array.isArray(message?.response?.output)
+          ? message.response.output
+          : [];
+        const functionCalls = responseOutput.filter((item) => item?.type === 'function_call');
+        if (functionCalls.length > 0) {
+          functionCalls.forEach((item) => {
+            handleRealtimeFunctionCall({ item });
+          });
+          return;
+        }
+
+        if (!activeAssistantResponseRef.current.buffer && responseOutput.length > 0) {
+          const synthesizedText = responseOutput
+            .flatMap((item) => item?.content || [])
+            .map((content) => content?.text || content?.transcript || '')
+            .filter(Boolean)
+            .join('');
+
+          if (synthesizedText) {
+            activeAssistantResponseRef.current = {
+              ...activeAssistantResponseRef.current,
+              buffer: synthesizedText,
+            };
+          }
+        }
+
+        finalizeAssistantResponse();
       }
     },
-    [doFetch, maxPendingUserTurnsBeforeCutoff, stopPlayback, synthesizeEndpoint]
+    [
+      cancelRealtimeResponse,
+      finalizeAssistantResponse,
+      handleRealtimeFunctionCall,
+      maxPendingUserTurnsBeforeCutoff,
+      stopPlayback,
+      setNoiseGateFeedback,
+    ]
   );
 
   const activate = useCallback(async () => {
     setError(null);
+    setIsConnecting(true);
 
     try {
+      const userLocale = resolveLiveVoiceLocale();
+      const requestedVoicePreferences = resolveLiveVoicePreferences(
+        resolvedVoicePreferencesRef.current
+      );
+      const suppressionTuning = getLiveVoiceSuppressionTuning(
+        requestedVoicePreferences.suppressionProfile
+      );
+      const resolvedConversationId =
+        (await onResolveConversationId?.()) ||
+        currentConversationIdRef.current ||
+        conversationId ||
+        '';
+      if (resolvedConversationId) {
+        currentConversationIdRef.current = resolvedConversationId;
+      }
       await unlockPlaybackAudio();
 
       if (navigator.permissions && typeof navigator.permissions.query === 'function') {
@@ -700,22 +1508,89 @@ export function useLiveVoice({
         }
       }
 
-      const sessionResponse = await doFetch(`${getBackendBaseUrl()}${sessionEndpoint}`, {
+      const sessionPath = resolvedConversationId
+        ? API_ENDPOINTS.VOICE.CONTEXT({
+            agentId,
+            conversationId: resolvedConversationId,
+          })
+        : sessionEndpoint;
+      let resolvedSessionCollections = Array.isArray(vectordbCollections)
+        ? vectordbCollections.filter(Boolean)
+        : [];
+      if (
+        resolvedSessionCollections.length === 0 &&
+        Array.isArray(databaseIds) &&
+        databaseIds.length > 0
+      ) {
+        const collectionResponses = await Promise.all(
+          databaseIds.map(async (databaseId) => {
+            const response = await doFetch(
+              `${getBackendBaseUrl()}/api/v1/vectordb/${databaseId}/collections`,
+              {
+                method: 'GET',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+              }
+            );
+            if (!response.ok) {
+              throw new Error(`Failed to load collections for vector DB ${databaseId}`);
+            }
+            const payload = await response.json();
+            return Array.isArray(payload?.data?.collections) ? payload.data.collections : [];
+          })
+        );
+
+        resolvedSessionCollections = collectionResponses
+          .flat()
+          .map((collection) => collection?.id)
+          .filter(Boolean);
+      }
+
+      const sessionResponse = await doFetch(`${getBackendBaseUrl()}${sessionPath}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-User-Language': LIVE_VOICE_UI_LOCALE,
+          'X-User-Language': userLocale,
         },
+        body: JSON.stringify(
+          buildLiveVoiceSessionRequest({
+            agentId,
+            conversationId: resolvedConversationId,
+            voicePreferences: requestedVoicePreferences,
+            webSearchEnabled,
+            databaseIds,
+            vectordbCollections: resolvedSessionCollections,
+          })
+        ),
       });
       if (!sessionResponse.ok) {
         throw new Error(`Session endpoint returned ${sessionResponse.status}`);
       }
 
       const sessionData = await sessionResponse.json();
-      const ephemeralToken = sessionData?.client_secret?.value;
+      sessionAgentContextRef.current =
+        sessionData?.agent_context || sessionData?.livekit_session?.agent_context || null;
+      sessionAgentInstructionsRef.current =
+        typeof sessionData?.agent_instructions === 'string' ? sessionData.agent_instructions : '';
+      const ephemeralToken = sessionData?.client_secret?.value || sessionData?.value;
       if (!ephemeralToken) {
         throw new Error('No client_secret in session response');
       }
+
+      realtimeToolsRef.current = Array.isArray(sessionData?.tools) ? sessionData.tools : [];
+      const serverVoiceConfig = sessionData?.voice_config
+        ? resolveLiveVoicePreferences({
+            languageMode: sessionData.voice_config.language_mode,
+            language: sessionData.voice_config.language,
+            suppressionProfile: sessionData.voice_config.suppression_profile,
+          })
+        : requestedVoicePreferences;
+      const serverHistoryMessages = Array.isArray(sessionData?.history_messages)
+        ? sessionData.history_messages
+        : [];
+      const sessionHistoryMessages =
+        serverHistoryMessages.length > 0 ? serverHistoryMessages : conversationHistory;
 
       const pc = new window.RTCPeerConnection();
       pcRef.current = pc;
@@ -726,7 +1601,7 @@ export function useLiveVoice({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
-            autoGainControl: false,
+            autoGainControl: suppressionTuning.autoGainControl,
             sampleRate: 24000,
             channelCount: 1,
             latency: 0,
@@ -742,17 +1617,116 @@ export function useLiveVoice({
       }
 
       micStreamRef.current = micStream;
-      micStream.getTracks().forEach((track) => pc.addTrack(track, micStream));
+      const micPipeline = createMicPreprocessingPipeline({
+        rawStream: micStream,
+        suppressionProfile: serverVoiceConfig.suppressionProfile,
+        onNoiseGateStatusChange: setNoiseGateFeedback,
+      });
+      processedMicStreamRef.current = micPipeline.processedStream;
+      micPipelineCleanupRef.current = micPipeline.cleanup;
+      micTransmitEnabledRef.current = micPipeline.setTransmitEnabled;
+      micPipeline.processedStream
+        .getTracks()
+        .forEach((track) => pc.addTrack(track, micPipeline.processedStream));
+      setIsActive(true);
+
+      if (LIVE_VOICE_LIVEKIT_ENABLED) {
+        setLiveKitState((current) => ({
+          ...current,
+          mode: 'connecting',
+          error: null,
+        }));
+
+        void (async () => {
+          try {
+            const liveKitSession =
+              sessionData?.livekit_session ||
+              sessionData?.liveKitSession ||
+              sessionData?.livekit ||
+              null;
+
+            if (!liveKitSession) {
+              throw new Error('LiveKit session is not available in voice session response');
+            }
+
+            const liveKitUrl = liveKitSession?.url;
+            const liveKitToken = liveKitSession?.token;
+            if (!liveKitUrl || !liveKitToken) {
+              throw new Error('LiveKit session response is missing url or token');
+            }
+
+            const room = new Room({
+              adaptiveStream: true,
+              dynacast: true,
+            });
+            liveKitRoomRef.current = room;
+
+            room.on(RoomEvent.Disconnected, () => {
+              setLiveKitState((current) => ({
+                ...current,
+                connected: false,
+                mode: 'disconnected',
+              }));
+            });
+
+            await room.connect(liveKitUrl, liveKitToken);
+
+            const [firstAudioTrack] = micStream.getAudioTracks();
+            const [processedAudioTrack] = micPipeline.processedStream.getAudioTracks();
+            if (processedAudioTrack || firstAudioTrack) {
+              await room.localParticipant.publishTrack(processedAudioTrack || firstAudioTrack, {
+                source: Track.Source.Microphone,
+              });
+            }
+
+            setLiveKitState({
+              enabled: true,
+              connected: true,
+              roomName: liveKitSession?.room_name ?? null,
+              participantName: liveKitSession?.participant_name ?? null,
+              mode: 'connected',
+              error: null,
+            });
+          } catch (liveKitError) {
+            console.warn(
+              '[LiveVoice] LiveKit connect failed, continuing with OpenAI Realtime only:',
+              liveKitError
+            );
+            setLiveKitState({
+              enabled: true,
+              connected: false,
+              roomName: null,
+              participantName: null,
+              mode: 'degraded',
+              error: liveKitError?.message || 'LiveKit connection failed',
+            });
+          }
+        })();
+      }
 
       const dc = pc.createDataChannel('oai-events');
       dcRef.current = dc;
       dc.onmessage = handleDataChannelMessage;
       dc.onopen = () => {
         ignoreSpeechStartedUntilRef.current = Date.now() + INITIAL_SPEECH_STARTED_GRACE_MS;
+        setIsConnecting(false);
+        playReadyTone();
         dc.send(
           JSON.stringify({
             type: 'session.update',
-            session: buildLiveVoiceRealtimeSession({ conversationKind }),
+            session: buildLiveVoiceRealtimeSession({
+              conversationKind,
+              userLocale,
+              historyMessages: sessionHistoryMessages,
+              voicePreferences: buildLiveVoiceResolvedConfig({
+                userLocale,
+                voicePreferences: serverVoiceConfig,
+              }),
+              agentInstructions: sessionAgentInstructionsRef.current,
+              tools: realtimeToolsRef.current,
+              toolChoice:
+                useRealtimeAgentLoop && realtimeToolsRef.current.length > 0 ? 'auto' : undefined,
+            }),
           })
         );
         setIsListening(true);
@@ -764,55 +1738,67 @@ export function useLiveVoice({
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
 
-      const sdpResponse = await fetch(
-        `https://api.openai.com/v1/realtime?model=${LIVE_VOICE_REALTIME_MODEL}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${ephemeralToken}`,
-            'Content-Type': 'application/sdp',
-          },
-          body: offer.sdp,
-        }
-      );
+      const sdpResponse = await fetch('https://api.openai.com/v1/realtime/calls', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ephemeralToken}`,
+          'Content-Type': 'application/sdp',
+        },
+        body: offer.sdp,
+      });
 
       if (!sdpResponse.ok) {
-        throw new Error(`SDP exchange returned ${sdpResponse.status}`);
+        const errorText = (await sdpResponse.text()).trim();
+        throw new Error(
+          `SDP exchange returned ${sdpResponse.status}${errorText ? `: ${errorText}` : ''}`
+        );
       }
 
       const answerSdp = await sdpResponse.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
-
-      setIsActive(true);
     } catch (err) {
       console.error('[LiveVoice] activate failed:', err);
       setError(err?.message || 'Failed to start voice session');
       teardown();
       setIsActive(false);
       setIsListening(false);
+      setIsConnecting(false);
     }
   }, [
-    conversationKind,
+    onResolveConversationId,
     doFetch,
-    handleDataChannelMessage,
     sessionEndpoint,
+    agentId,
+    conversationId,
+    conversationHistory,
+    conversationKind,
+    handleDataChannelMessage,
+    playReadyTone,
     teardown,
     unlockPlaybackAudio,
+    useRealtimeAgentLoop,
+    setNoiseGateFeedback,
+    webSearchEnabled,
+    databaseIds,
+    vectordbCollections,
   ]);
 
   const deactivate = useCallback(() => {
     teardown();
     setIsActive(false);
+    setIsConnecting(false);
     setIsListening(false);
     setIsSpeaking(false);
     setTranscript('');
     setInterimTranscript('');
     setCurrentSentence('');
-    lastPlayedSummaryRef.current = null;
+    setNoiseGateStatus('');
+    lastPlayedSpeechKeyRef.current = null;
     summaryRetryStateRef.current = { summary: null, attempts: 0 };
     ignoreSpeechStartedUntilRef.current = 0;
     pendingUserTurnsRef.current = 0;
-  }, [teardown]);
+    resetLiveKitState();
+  }, [resetLiveKitState, teardown]);
 
   useEffect(() => {
     deactivateRef.current = deactivate;
@@ -836,13 +1822,19 @@ export function useLiveVoice({
 
   return {
     isActive,
+    isConnecting,
     activate,
+    submitTextTurn,
+    cancelRealtimeResponse,
     deactivate,
     isListening: isListening && !isSpeaking,
     isSpeaking,
     transcript,
     interimTranscript,
     currentSentence,
+    currentConversationId: currentConversationIdRef.current,
+    noiseGateStatus,
     error,
+    liveKit: liveKitState,
   };
 }

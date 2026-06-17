@@ -11,16 +11,6 @@ export function RootRenderer({ element, children }) {
   );
 }
 
-export function PageRenderer({ element, children }) {
-  const props = propsOf(element);
-  return (
-    <article className="space-y-3 rounded-lg border border-border bg-card p-4">
-      {props.title ? <h2 className="text-base font-semibold">{str(props.title)}</h2> : null}
-      <div className="space-y-2">{children}</div>
-    </article>
-  );
-}
-
 export function ContainerRenderer({ children }) {
   return <div className="mx-auto w-full max-w-5xl space-y-2">{children}</div>;
 }

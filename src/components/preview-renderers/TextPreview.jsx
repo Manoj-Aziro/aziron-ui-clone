@@ -67,7 +67,14 @@ function TextPreviewInternal({ file, fileObj }) {
   const content = externalContent || localContent;
 
   if (!content) {
-    if (readFailed || (!file && !externalContent)) {
+    if (readFailed) {
+      return (
+        <div className="flex items-center justify-center w-full h-full bg-muted p-2">
+          <p className="text-xs text-destructive text-center">Failed to read text file</p>
+        </div>
+      );
+    }
+    if (!file && !externalContent) {
       return (
         <div className="flex items-center justify-center w-full h-full bg-muted p-2">
           <p className="text-xs text-destructive text-center">No file provided</p>

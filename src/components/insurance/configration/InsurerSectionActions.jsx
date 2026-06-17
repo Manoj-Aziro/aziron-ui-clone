@@ -1,4 +1,4 @@
-import { Building2, X, Save, Edit2, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, Save, Edit2, CheckCircle2, Loader2 } from 'lucide-react';
 
 export default function InsurerSectionActions({
   editing,
