@@ -70,6 +70,9 @@ export default function CanvasStudio() {
   const [sessionDetail, setSessionDetail] = useState(null);
   const [changesRefreshKey, setChangesRefreshKey] = useState(0);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
+  // Flow token/cost + context metrics, lifted from ChatSlice's FlowTurnCard so the rail's Usage tab
+  // can render them (the chat card no longer shows them inline). { totals, contextPeak } | null.
+  const [flowMetrics, setFlowMetrics] = useState(null);
   const [stopping, setStopping] = useState(false);
   // P4 Try-Next: short steer recommendations, refreshed after each completed turn.
   const [suggestions, setSuggestions] = useState([]);
@@ -614,6 +617,7 @@ export default function CanvasStudio() {
             onFlowStatus={handleFlowStatus}
             onAgentState={handleAgentState}
             onTurnCompleted={handleTurnCompleted}
+            onFlowMetrics={setFlowMetrics}
             sessionStatus={sessionDetail?.status}
             composerDisabled={!sessionId && !flowRunId && (!projectReady || starting)}
             emptyState={emptyState}
@@ -639,6 +643,7 @@ export default function CanvasStudio() {
         <EnvironmentRail
           sessionId={sessionId}
           flowRunId={flowRunId}
+          flowMetrics={flowMetrics}
           projectId={projectReady ? projectId : null}
           branchName={sessionDetail?.branch_name || 'canvas-main'}
           appStatus={appStatus}

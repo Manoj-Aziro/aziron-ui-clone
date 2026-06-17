@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Brain,
   Code2,
+  Coins,
   Database,
   FileDiff,
   GitBranch,
@@ -28,17 +29,18 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { LiveDot } from '@/components/pulse/atoms';
+import { LiveDot, Segmented } from '@/components/pulse/atoms';
+import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import PulseChangesDiff from '@/components/pulse/PulseChangesDiff';
 import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi, studioIdeUrl } from '@/services/canvasApiService';
 
 // Activity-bar Environment rail for Canvas Studio: a thin labeled icon strip on the right
-// edge swaps a single full-height flyout (Environment · Changes · Versions · Sources · Actions).
-// Sections are flat tabs — adding one costs an icon, not vertical space — and the flyout
-// collapses to the strip to give the canvas its width back. Session-usage metrics are
-// intentionally omitted — no cheap data source yet.
+// edge swaps a single full-height flyout (Env · Changes · Versions · Sources · Memory · Usage ·
+// Actions). Sections are flat tabs — adding one costs an icon, not vertical space — and the flyout
+// collapses to the strip to give the canvas its width back. The Usage tab shows the flow's token
+// consumption + cost and peak-context, lifted from the chat's FlowTurnCard (multi-agent path).
 
 function PodDot({ appStatus }) {
   if (appStatus?.ready) return <LiveDot size="h-2 w-2" />;
@@ -99,6 +101,8 @@ const SECTIONS = [
   { id: 'sources', label: 'Sources', icon: Database },
   // Memory: the shared, append-only flow-memory doc — only meaningful on the multi-agent flow path.
   { id: 'memory', label: 'Memory', icon: Brain },
+  // Usage: token consumption + cost and peak-context across the flow's stages (multi-agent only).
+  { id: 'usage', label: 'Usage', icon: Coins },
   { id: 'actions', label: 'Actions', icon: Zap },
 ];
 
@@ -160,6 +164,7 @@ function StripButton({ section, active, onClick, badge, badgeHot, dot }) {
 export default function EnvironmentRail({
   sessionId,
   flowRunId,
+  flowMetrics,
   projectId,
   branchName,
   appStatus,
@@ -186,6 +191,7 @@ export default function EnvironmentRail({
   const [connecting, setConnecting] = useState(false);
   // Multi-agent flow path: the shared, append-only flow-memory doc, refetched as stages complete.
   const [flowMemory, setFlowMemory] = useState('');
+  const [metricsTab, setMetricsTab] = useState('tokens'); // Usage pane: Tokens | Context
 
   // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
   // bare icon strip. Both persist so the rail reopens the way the user left it.
@@ -702,12 +708,48 @@ export default function EnvironmentRail({
     </div>
   );
 
+  // Usage pane: the flow's token consumption + cost and peak-context, lifted from the chat's
+  // FlowTurnCard (computed there from the per-stage event streams). Multi-agent only; empty until the
+  // first usage marker streams in. Reuses the shared FlowMetricsPanel so it matches the Pulse run page.
+  const usageHasData = Boolean(flowMetrics?.totals?.tokensIn || flowMetrics?.totals?.tokensOut);
+  const usageBody = (
+    <div className="space-y-2.5 p-3">
+      {!flowRunId ? (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          Usage appears on the multi-agent flow path — token consumption and cost per stage show
+          here once a build runs.
+        </p>
+      ) : usageHasData ? (
+        <>
+          <Segmented
+            value={metricsTab}
+            onChange={setMetricsTab}
+            options={[
+              { value: 'tokens', label: 'Tokens' },
+              { value: 'context', label: 'Context' },
+            ]}
+          />
+          <FlowMetricsPanel
+            tab={metricsTab}
+            totals={flowMetrics.totals}
+            contextPeak={flowMetrics.contextPeak}
+          />
+        </>
+      ) : (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          No usage recorded yet — token consumption and cost fill in as the agents stream.
+        </p>
+      )}
+    </div>
+  );
+
   const PANE = {
     env: { icon: Server, title: 'Environment', body: envBody },
     changes: { icon: FileDiff, title: 'Changes', body: changesBody },
     versions: { icon: History, title: 'Versions', body: versionsBody },
     sources: { icon: Database, title: 'Sources', body: sourcesBody },
     memory: { icon: Brain, title: 'Memory', body: memoryBody },
+    usage: { icon: Coins, title: 'Usage', body: usageBody },
     actions: { icon: Zap, title: 'Actions', body: actionsBody },
   };
   const SUBTITLE = {
@@ -722,6 +764,11 @@ export default function EnvironmentRail({
       : 'not linked',
     sources: `${sources.length} connected`,
     memory: flowRunId ? 'shared agent memory' : 'multi-agent only',
+    usage: usageHasData
+      ? `$${flowMetrics.totals.cost.toFixed(2)} · ${flowMetrics.totals.stages} stage${flowMetrics.totals.stages === 1 ? '' : 's'}`
+      : flowRunId
+        ? 'no usage yet'
+        : 'multi-agent only',
     actions: 'workspace',
   };
   const active = PANE[section] || PANE.changes;

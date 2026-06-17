@@ -6,9 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import PulseFlowTimeline from '@/components/pulse/PulseFlowTimeline';
-import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
-import { Segmented } from '@/components/pulse/atoms';
 import { parseFlowMemory } from '@/lib/pulse/flowMemory';
 import { computeStageStats, flowTokenTotals, flowContextPeak } from '@/lib/pulse/flowStats';
 import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
@@ -122,7 +120,7 @@ function TurnCard({ events, running, defaultOpen }) {
 // multi-stage flow timeline (intent → datasource → data → design → coder → qa → reviewer, with
 // loopbacks) reused from Pulse. Owns the flow-run poll + per-stage event streams so the studio
 // renders the live pipeline exactly like the Pulse fix-flow detail page, scoped to the chat thread.
-function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted }) {
+function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, onMetrics }) {
   const [userOpen, setUserOpen] = useState(null);
   const open = userOpen !== null ? userOpen : defaultOpen;
   const [run, setRun] = useState(null);
@@ -198,12 +196,15 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted })
   }, [eventsByStage]);
   const graphNodes = run?.graph_nodes || [];
   // Token consumption + cost and peak-context usage across the flow's stages — the same event-parsed
-  // metrics the Pulse run page shows, surfaced here via the shared FlowMetricsPanel. Hidden until the
-  // first usage marker streams in (a just-started flow has none yet).
+  // metrics the Pulse run page shows. Computed HERE (FlowTurnCard owns the per-stage event streams) but
+  // rendered in the Studio's right-rail "Usage" tab, not inline — so we lift them up via onMetrics
+  // instead of drawing a panel in the chat card. Reporting a callback (vs the rail re-streaming) avoids
+  // a second SSE connection per stage.
   const totals = useMemo(() => flowTokenTotals(statsByStage), [statsByStage]);
   const contextPeak = useMemo(() => flowContextPeak(statsByStage), [statsByStage]);
-  const [metricsTab, setMetricsTab] = useState('tokens');
-  const hasMetrics = Boolean(totals.tokensIn || totals.tokensOut);
+  useEffect(() => {
+    onMetrics?.({ totals, contextPeak });
+  }, [totals, contextPeak, onMetrics]);
 
   return (
     <div
@@ -250,20 +251,6 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted })
       </button>
       {open ? (
         <div className="border-t px-4 py-3">
-          {hasMetrics ? (
-            <div className="mb-3 rounded-xl border bg-muted/30 p-3">
-              <Segmented
-                className="mb-2.5"
-                value={metricsTab}
-                onChange={setMetricsTab}
-                options={[
-                  { value: 'tokens', label: 'Tokens' },
-                  { value: 'context', label: 'Context' },
-                ]}
-              />
-              <FlowMetricsPanel tab={metricsTab} totals={totals} contextPeak={contextPeak} />
-            </div>
-          ) : null}
           <PulseFlowTimeline
             stages={stages}
             graphNodes={graphNodes}
@@ -286,6 +273,7 @@ export default function ChatSlice({
   onFlowStatus,
   onAgentState,
   onTurnCompleted,
+  onFlowMetrics,
   sessionStatus,
   composerExtras,
   composerDisabled,
@@ -541,6 +529,7 @@ export default function ChatSlice({
                 defaultOpen
                 onFlowStatus={handleFlowStatus}
                 onTurnCompleted={onTurnCompleted}
+                onMetrics={onFlowMetrics}
               />
             </>
           ) : (
