@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Badge } from '@/components/ui/badge';
@@ -17,7 +17,7 @@ const normalizeType = (type) => {
     .trim()
     .toLowerCase();
   if (normalized === 'bool') return 'boolean';
-  if (['string', 'number', 'boolean', 'object', 'array'].includes(normalized)) {
+  if (['string', 'number', 'boolean', 'object', 'array', 'cron'].includes(normalized)) {
     return normalized;
   }
   return 'string';
@@ -35,6 +35,31 @@ const stringifyJsonValue = (value, type) => {
   } catch {
     return type === 'array' ? '[]' : '{}';
   }
+};
+
+const parseArrayDraftValue = (rawValue) => {
+  const trimmed = String(rawValue ?? '').trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed);
+    if (!Array.isArray(parsed)) {
+      throw new Error('Expected JSON array.');
+    }
+    return parsed;
+  }
+
+  if (trimmed.startsWith('{')) {
+    JSON.parse(trimmed);
+    throw new Error('Expected JSON array.');
+  }
+
+  return trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
 };
 
 const getVariableValue = (variable) =>
@@ -122,10 +147,9 @@ export function FlowVariablesPanel({
     setDraftValues((current) => ({ ...current, [variable.name]: rawValue }));
 
     try {
-      const parsed = JSON.parse(rawValue);
-      if (type === 'array' && !Array.isArray(parsed)) {
-        throw new Error('Expected JSON array.');
-      }
+      const parsed =
+        type === 'array' ? parseArrayDraftValue(rawValue) : JSON.parse(rawValue);
+
       if (
         type === 'object' &&
         (Array.isArray(parsed) || parsed === null || typeof parsed !== 'object')
@@ -146,8 +170,13 @@ export function FlowVariablesPanel({
 
   const handleJsonBlur = (variable) => {
     if (errors[variable.name]) return;
+
+    const type = normalizeType(variable?.type);
     try {
-      const parsed = JSON.parse(draftValues[variable.name]);
+      const parsed =
+        type === 'array'
+          ? parseArrayDraftValue(draftValues[variable.name])
+          : JSON.parse(draftValues[variable.name]);
       setDraftValues((current) => ({
         ...current,
         [variable.name]: JSON.stringify(parsed, null, 2),
@@ -295,6 +324,8 @@ export function FlowVariablesPanel({
                     id={inputId}
                     value={draftValue}
                     disabled={!mutable}
+                    className={type === 'cron' ? 'font-mono text-xs' : undefined}
+                    placeholder={type === 'cron' ? '0 10 * * 1-5' : undefined}
                     onChange={(event) => {
                       const nextValue = event.target.value;
                       setDraftValues((current) => ({ ...current, [variable.name]: nextValue }));
@@ -344,3 +375,5 @@ FlowVariablesPanel.defaultProps = {
   className: '',
   defaultOpen: true,
 };
+
+export const MemoFlowVariablesPanel = memo(FlowVariablesPanel);

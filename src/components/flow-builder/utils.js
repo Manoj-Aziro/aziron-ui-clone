@@ -428,23 +428,114 @@ const normalizeVariableType = (value) => {
   }
 };
 
+export const normalizeFlowVariableTypeLabel = (type) => {
+  const normalized = String(type || '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'bool') return 'boolean';
+  if (['string', 'number', 'boolean', 'object', 'array', 'cron'].includes(normalized)) {
+    return normalized;
+  }
+  return '';
+};
+
+const variableDescriptionImpliesArray = (description) => {
+  const text = String(description || '').toLowerCase();
+  return (
+    text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text)
+  );
+};
+
+export const reconcileFlowVariableType = (variable) => {
+  const value = variable?.value ?? variable?.default_value ?? variable?.defaultValue;
+  const declaredType = normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
+
+  if (declaredType === 'object') {
+    if (Array.isArray(value)) {
+      return 'array';
+    }
+    if (variableDescriptionImpliesArray(variable?.description)) {
+      return 'array';
+    }
+  }
+
+  return declaredType || 'string';
+};
+
+export const normalizeFlowVariableEntry = (variable) => {
+  if (!variable || typeof variable !== 'object') {
+    return variable;
+  }
+
+  const reconciledType = reconcileFlowVariableType(variable);
+  const declaredType = normalizeFlowVariableTypeLabel(variable.type);
+  if (!declaredType || declaredType === reconciledType) {
+    return variable;
+  }
+
+  return {
+    ...variable,
+    type: reconciledType,
+  };
+};
+
 export const normalizeFlowVariables = (variables) => {
   if (Array.isArray(variables)) {
-    return variables;
+    const normalizedVariables = variables.map(normalizeFlowVariableEntry);
+    return normalizedVariables.every((variable, index) => variable === variables[index])
+      ? variables
+      : normalizedVariables;
   }
 
   if (!variables || typeof variables !== 'object') {
     return [];
   }
 
-  return Object.entries(variables).map(([name, value]) => ({
-    name,
-    type: normalizeVariableType(value),
-    mutable: true,
-    description: '',
-    default_value: value,
-  }));
+  return Object.entries(variables).map(([name, value]) =>
+    normalizeFlowVariableEntry({
+      name,
+      type: normalizeVariableType(value),
+      mutable: true,
+      description: '',
+      default_value: value,
+    })
+  );
 };
+
+export const getFlowVariableEffectiveValueFromEntry = (variable) => {
+  if (!variable || typeof variable !== 'object') {
+    return undefined;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'value') && variable.value !== undefined) {
+    return variable.value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'default_value')) {
+    return variable.default_value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(variable, 'defaultValue')) {
+    return variable.defaultValue;
+  }
+
+  return undefined;
+};
+
+export const serializeFlowVariablesForBackend = (variables) =>
+  normalizeFlowVariables(variables).map((variable) => {
+    const effectiveValue = getFlowVariableEffectiveValueFromEntry(variable);
+    const next = { ...variable };
+
+    delete next.defaultValue;
+    delete next.value;
+
+    if (effectiveValue !== undefined) {
+      next.default_value = effectiveValue;
+    }
+
+    return next;
+  });
 
 /**
  * Accept both top-level flow payloads and wrapped `{ data: flow }` payloads.
@@ -555,6 +646,86 @@ export function unwrapFlowResponse(payload) {
 
   return root;
 }
+
+const getFlowVariableEffectiveValue = (variables, name) => {
+  const variable = variables.find((item) => item?.name === name);
+  if (!variable) return null;
+
+  const raw = getFlowVariableEffectiveValueFromEntry(variable);
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed || null;
+  }
+
+  return raw;
+};
+
+const flowHasVariable = (variables, name) => variables.some((item) => item?.name === name);
+
+/**
+ * When hr_cron_expression / hr_cron_timezone flow variables are present, copy their
+ * effective values into schedule triggers and cron nodes so RefreshCronSchedule
+ * registers the updated expression after save.
+ * @param {Object} payload - Backend-ready flow payload
+ * @returns {Object} Payload with synced schedule config
+ */
+export const syncScheduleConfigFromVariables = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  const variables = Array.isArray(payload.variables) ? payload.variables : [];
+  const hasCronExpressionVar = flowHasVariable(variables, 'hr_cron_expression');
+  const hasCronTimezoneVar = flowHasVariable(variables, 'hr_cron_timezone');
+
+  if (!hasCronExpressionVar && !hasCronTimezoneVar) {
+    return payload;
+  }
+
+  const cronExpression = hasCronExpressionVar
+    ? getFlowVariableEffectiveValue(variables, 'hr_cron_expression')
+    : null;
+  const cronTimezone = hasCronTimezoneVar
+    ? getFlowVariableEffectiveValue(variables, 'hr_cron_timezone')
+    : null;
+
+  const next = { ...payload };
+
+  if (Array.isArray(next.triggers)) {
+    next.triggers = next.triggers.map((trigger) => {
+      if (!trigger || trigger.type !== 'schedule') {
+        return trigger;
+      }
+      const config = { ...(trigger.config || {}) };
+      if (cronExpression) {
+        config.cron_expression = cronExpression;
+      }
+      if (cronTimezone) {
+        config.timezone = cronTimezone;
+      }
+      return { ...trigger, config };
+    });
+  }
+
+  if (Array.isArray(next.nodes)) {
+    next.nodes = next.nodes.map((node) => {
+      if (!node || node.type !== 'cron') {
+        return node;
+      }
+      const config = { ...(node.config || {}) };
+      if (cronExpression) {
+        config.cron_expression = cronExpression;
+      }
+      if (cronTimezone) {
+        config.timezone = cronTimezone;
+      }
+      return { ...node, config };
+    });
+  }
+
+  return next;
+};
 
 /**
  * Build a backend-compatible flow payload from React Flow state.
@@ -732,7 +903,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
         : sourceFlowClone?.variables,
   };
 
-  payload.variables = normalizeFlowVariables(payload.variables);
+  payload.variables = serializeFlowVariablesForBackend(payload.variables);
 
   delete payload.startNode;
   delete payload.edges;
@@ -741,7 +912,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
   delete payload.executionGraph;
   delete payload.executionResults;
 
-  return payload;
+  return syncScheduleConfigFromVariables(payload);
 }
 
 /**

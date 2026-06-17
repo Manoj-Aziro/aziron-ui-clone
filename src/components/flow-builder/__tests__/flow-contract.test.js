@@ -512,9 +512,111 @@ describe('flow contract adapters', () => {
       expect.objectContaining({
         name: 'mail_subject',
         description: 'Subject template',
-        default_value: 'Old subject',
-        value: 'New subject',
+        default_value: 'New subject',
       }),
     ]);
+    expect(payload.variables[0].value).toBeUndefined();
+  });
+
+  it('syncs hr_cron_expression and hr_cron_timezone into schedule triggers and cron nodes on save', () => {
+    const sourceFlow = {
+      id: 'flow-hr-cron',
+      name: 'HR Cron Flow',
+      version: '1',
+      start_node: 'cron_trigger',
+      triggers: [
+        {
+          id: 'schedule_daily',
+          type: 'schedule',
+          enabled: true,
+          config: {
+            cron_expression: '0 10 * * 1-5',
+            timezone: 'Asia/Kolkata',
+          },
+        },
+      ],
+      variables: [
+        {
+          name: 'hr_cron_expression',
+          type: 'cron',
+          mutable: true,
+          default_value: '0 10 * * 1-5',
+        },
+        {
+          name: 'hr_cron_timezone',
+          type: 'string',
+          mutable: true,
+          default_value: 'Asia/Kolkata',
+        },
+      ],
+      nodes: [
+        {
+          id: 'cron_trigger',
+          type: 'cron',
+          name: 'Cron Trigger',
+          position: { x: 0, y: 0 },
+          config: {
+            cron_expression: '0 10 * * 1-5',
+            timezone: 'Asia/Kolkata',
+          },
+        },
+      ],
+      connections: [],
+    };
+
+    const payload = buildBackendFlowPayload({
+      nodes: [
+        {
+          id: 'cron_trigger',
+          type: 'base-node',
+          position: { x: 0, y: 0 },
+          data: {
+            nodeType: 'cron',
+            label: 'Cron Trigger',
+            description: '',
+            config: {
+              cron_expression: '0 10 * * 1-5',
+              timezone: 'Asia/Kolkata',
+            },
+            inputs: {},
+            outputs: {},
+            isStarter: true,
+            isTerminal: false,
+            showSourceHandle: true,
+            showTargetHandle: false,
+          },
+        },
+      ],
+      edges: [],
+      flowMetadata: {
+        name: 'HR Cron Flow',
+        variables: [
+          {
+            name: 'hr_cron_expression',
+            type: 'cron',
+            mutable: true,
+            default_value: '0 10 * * 1-5',
+            value: '0 11 * * 1-5',
+          },
+          {
+            name: 'hr_cron_timezone',
+            type: 'string',
+            mutable: true,
+            default_value: 'Asia/Kolkata',
+            value: 'UTC',
+          },
+        ],
+      },
+      sourceFlow,
+    });
+
+    expect(payload.triggers[0].config).toEqual({
+      cron_expression: '0 11 * * 1-5',
+      timezone: 'UTC',
+    });
+    expect(payload.nodes[0].config).toEqual({
+      cron_expression: '0 11 * * 1-5',
+      timezone: 'UTC',
+    });
   });
 });
