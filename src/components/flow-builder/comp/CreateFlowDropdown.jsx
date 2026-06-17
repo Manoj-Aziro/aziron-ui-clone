@@ -38,14 +38,27 @@ export function CreateFlowDropdown({
     >
       <Button
         type="button"
-        className={cn('gap-1.5', variant === 'prominent' && 'w-full')}
+        className={cn(
+          'group/cta gap-1.5 transition-all duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0',
+          'hover:shadow-[0_4px_12px_-2px_color-mix(in_oklch,var(--primary)_45%,transparent)]',
+          variant === 'prominent' && 'w-full'
+        )}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="menu"
       >
-        <Plus className="size-4" />
+        <Plus
+          className="size-4 transition-transform duration-200 ease-out group-hover/cta:rotate-90"
+          aria-hidden
+        />
         {buttonLabel}
-        <ChevronDown className="size-4 opacity-70" aria-hidden />
+        <ChevronDown
+          className={cn(
+            'size-4 opacity-70 transition-transform duration-200',
+            open && 'rotate-180'
+          )}
+          aria-hidden
+        />
       </Button>
       {open && (
         <div

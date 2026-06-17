@@ -1,12 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-
-const isFlowFailed = (flow) => {
-  const status = String(flow?.status || '').toLowerCase();
-  const lastExecutionStatus = String(flow?.last_execution?.status || '').toLowerCase();
-
-  return status === 'error' || lastExecutionStatus === 'failed';
-};
+import { isFlowFailed } from '../comp/flowStatus';
 
 export function useFlowListFilters(flows, metadata = null) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -27,17 +21,24 @@ export function useFlowListFilters(flows, metadata = null) {
   }, []);
 
   const total = Number.isFinite(metadata?.total_items) ? metadata.total_items : flows.length;
+
   const publicN = Number.isFinite(metadata?.total_public_flows)
     ? metadata.total_public_flows
     : flows.filter((flow) => flow.visibility === 'public').length;
+
   const privateN = Number.isFinite(metadata?.total_private_flows)
     ? metadata.total_private_flows
     : flows.filter((flow) => flow.visibility === 'private').length;
-  const errorN = Number.isFinite(metadata?.flows_execution_in_failed_count)
-    ? metadata.flows_execution_in_failed_count
-    : flows.filter(isFlowFailed).length;
+
+  /**
+   * Use the same predicate as the Error filter and Error badge.
+   * This prevents the tab count from diverging from the flows
+   * actually shown when isFlowFailed() changes.
+   */
+  const errorN = useMemo(() => flows.filter(isFlowFailed).length, [flows]);
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
+
   const filteredFlows = useMemo(
     () =>
       flows.filter((flow) => {

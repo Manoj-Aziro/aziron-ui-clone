@@ -79,6 +79,7 @@
   },
   "card": {
     "execute": "Execute",
+    "open": "Open",
     "delete": "Delete",
     "updated": "Updated",
     "stepsCount": "{{count}} steps",
