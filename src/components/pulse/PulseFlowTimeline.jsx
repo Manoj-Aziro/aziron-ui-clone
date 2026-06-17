@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownCircle,
+  ArrowDownRight,
   BarChart3,
   Check,
   ChevronRight,
@@ -220,6 +220,21 @@ const visualFor = (nodeId, mode) =>
 const ACTIVE = new Set(['running', 'dispatched', 'queued']);
 const isActive = (s) => ACTIVE.has(String(s || '').toLowerCase());
 
+// State-driven node-glyph palette — replaces the per-stage rainbow (`mode.node`: amber/teal/pink/
+// sky/…), which read off-brand. A stage's identity now comes from its ICON; color signals STATUS
+// only (emerald = done, sky = running, red = failed, muted = pending), matching StatusBadge and the
+// PulseFlowStepper so the whole card reads in one coherent aziron palette.
+const nodeStateClass = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed')
+    return 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300';
+  if (s === 'failed')
+    return 'border-red-300 bg-red-100 text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-300';
+  if (isActive(s))
+    return 'border-sky-400 bg-sky-100 text-sky-700 dark:border-sky-500/50 dark:bg-sky-500/15 dark:text-sky-300';
+  return 'border-border bg-muted text-muted-foreground';
+};
+
 // Stable DOM id for a stage card so the rail's pipeline mini-map can scroll to it.
 export const stageDomId = (stage) => `flow-stage-${stage.node_id}-${stage.id || 'pending'}`;
 
@@ -378,9 +393,10 @@ function collapsedSummary(stage, mode, memorySection) {
     : mode.role || 'Stage not started yet.';
 }
 
-function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats, now }) {
+function StageGroup({ stage, mode, open, onToggle, register, events, memorySection, stats, now }) {
   const active = isActive(stage.status);
   const placeholder = !stage.session_id && !stage.id;
+  const completed = String(stage.status).toLowerCase() === 'completed';
   const headline = sectionHeadline(memorySection);
   const Icon = mode.Icon;
 
@@ -406,12 +422,32 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
         .filter(Boolean)
         .join(' · ');
 
+  // The emerald "Handed to X" capsule shows for every COMPLETED stage — collapsed OR open — so the
+  // pipeline reads as a run of handoff batons down the spine (prototype parity).
+  const handoffCapsule = completed ? (
+    <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-gradient-to-r from-emerald-50 to-transparent px-3 py-2 text-xs dark:border-emerald-500/40 dark:from-emerald-500/10">
+      <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+      <span className="min-w-0">
+        <b className="font-semibold">Handed to {mode.handoffTo}</b>
+        {headline ? ` — ${headline}` : ''}
+      </span>
+      <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-muted-foreground">
+        ## {mode.label} → memory
+      </span>
+    </div>
+  ) : null;
+
   return (
-    <div className="relative mb-4" id={stageDomId(stage)}>
+    <div
+      ref={register}
+      className={cn('relative mb-4', placeholder && 'opacity-60')}
+      id={stageDomId(stage)}
+    >
       <div
         className={cn(
           'absolute -left-[34px] top-0 z-10 grid h-7 w-7 place-items-center rounded-lg border-[1.5px] shadow-sm sm:-left-[44px] sm:h-8 sm:w-8',
-          mode.node,
+          nodeStateClass(stage.status),
+          placeholder && 'border-dashed',
           active && 'ring-2 ring-sky-400/40'
         )}
       >
@@ -419,9 +455,17 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
       </div>
       <div
         className={cn(
-          'overflow-hidden rounded-xl border bg-card shadow-sm',
-          active && 'border-sky-300 dark:border-sky-500/40'
+          'overflow-hidden rounded-xl border',
+          !active && !placeholder && 'bg-card shadow-sm',
+          active && 'border-sky-300 bg-sky-50/40 dark:border-sky-500/40 dark:bg-sky-500/[0.05]',
+          completed && 'border-l-2 border-l-emerald-300 dark:border-l-emerald-500/40',
+          placeholder && 'border-dashed bg-muted/30'
         )}
+        style={
+          active
+            ? { boxShadow: '0 0 0 1px rgba(56,189,248,0.26), 0 0 22px rgba(56,189,248,0.08)' }
+            : undefined
+        }
       >
         <button
           type="button"
@@ -440,7 +484,7 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
           {stage.attempt > 1 ? (
             <span className="font-mono text-[11px] text-muted-foreground">·{stage.attempt}</span>
           ) : null}
-          <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+          <span className="ml-auto whitespace-nowrap font-mono tabular-nums text-[10.5px] text-muted-foreground">
             {meta}
           </span>
           <ChevronRight
@@ -451,11 +495,7 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
           />
         </button>
 
-        {!open ? (
-          <div className="px-4 pb-3 text-xs text-muted-foreground">
-            {collapsedSummary(stage, mode, memorySection)}
-          </div>
-        ) : (
+        {open ? (
           <div className="px-4 pb-4">
             {stage.session_id ? (
               <div className="border-l-2 border-border pl-3">
@@ -467,17 +507,13 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
                 {collapsedSummary(stage, mode, memorySection)}
               </div>
             )}
-            {headline && String(stage.status).toLowerCase() === 'completed' ? (
-              <div className="mt-3 flex items-center gap-2 rounded-md border border-emerald-300 bg-gradient-to-r from-emerald-50 to-transparent px-3 py-2 text-xs dark:border-emerald-500/40 dark:from-emerald-500/10">
-                <ArrowDownCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span className="min-w-0">
-                  <b className="font-semibold">Handed to {mode.handoffTo}</b> — {headline}
-                </span>
-                <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-muted-foreground">
-                  ## {mode.label} → memory
-                </span>
-              </div>
-            ) : null}
+            {completed ? <div className="mt-3">{handoffCapsule}</div> : null}
+          </div>
+        ) : completed ? (
+          <div className="px-4 pb-4">{handoffCapsule}</div>
+        ) : (
+          <div className="px-4 pb-3 text-xs text-muted-foreground">
+            {collapsedSummary(stage, mode, memorySection)}
           </div>
         )}
       </div>
@@ -514,6 +550,25 @@ export default function PulseFlowTimeline({
   // order), so the whole pipeline is visible like the prototype.
   const ordered = useMemo(() => buildOrderedStages(stages, graphNodes), [stages, graphNodes]);
 
+  // Living spine: measure the last completed stage's node and fill the spine up to it
+  // (indigo→emerald), mirroring the approved prototype's progress fill. Re-measures when the
+  // pipeline, any open accordion, streamed events, or the duration tick shift node offsets.
+  const wrapRef = useRef(null);
+  const nodeRefs = useRef({});
+  const [fillH, setFillH] = useState(0);
+  useLayoutEffect(() => {
+    if (!wrapRef.current) return;
+    const doneKeys = ordered
+      .filter((s) => String(s.status).toLowerCase() === 'completed')
+      .map((s) => s.id || `pending-${s.node_id}`);
+    const lastKey = doneKeys[doneKeys.length - 1];
+    const el = lastKey && nodeRefs.current[lastKey];
+    // Measure-then-commit is the legitimate use of setState in a LAYOUT effect: it runs before
+    // paint (no flicker) and bails out when the height is unchanged, so it can't cascade.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFillH(el ? el.offsetTop + 6 : 0);
+  }, [ordered, openByKey, eventsByStage, now]);
+
   if (!ordered.length) {
     return (
       <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
@@ -523,8 +578,18 @@ export default function PulseFlowTimeline({
   }
 
   return (
-    <div className="relative pl-[34px] sm:pl-[44px]">
-      <div className="pointer-events-none absolute bottom-3 left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-indigo-300/60 via-sky-300/60 to-violet-300/60 dark:from-indigo-500/30 dark:via-sky-500/30 dark:to-violet-500/30 sm:left-[15px]" />
+    <div ref={wrapRef} className="relative pl-[34px] sm:pl-[44px]">
+      {/* Living spine: a muted base track + an indigo→emerald progress fill whose height is
+          measured (fillH) to the last completed stage's node, like the approved prototype. */}
+      <div className="pointer-events-none absolute bottom-3 left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-muted-foreground/20 to-muted-foreground/25 sm:left-[15px]" />
+      <div
+        className="pointer-events-none absolute left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-indigo-400/70 to-emerald-500/70 sm:left-[15px]"
+        style={{
+          height: fillH,
+          transition: 'height .6s cubic-bezier(.4,0,.2,1)',
+          boxShadow: '0 0 8px rgba(99,102,241,.25)',
+        }}
+      />
       {ordered.map((stage, i) => {
         const mode = visualFor(stage.node_id, stage.mode);
         const key = stage.id || `pending-${stage.node_id}`;
@@ -562,6 +627,10 @@ export default function PulseFlowTimeline({
               mode={mode}
               open={open}
               onToggle={() => onToggle && onToggle(key, !open)}
+              register={(node) => {
+                if (node) nodeRefs.current[key] = node;
+                else delete nodeRefs.current[key];
+              }}
               events={stage.session_id ? eventsByStage[stage.session_id] || [] : []}
               memorySection={memory[stage.mode]}
               stats={stage.session_id ? statsByStage[stage.session_id] : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Loader2, Send, Sparkles } from 'lucide-react';
+import { ChevronRight, Loader2, Send, Sparkles, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Textarea } from '@/components/ui/textarea';
@@ -234,8 +234,15 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
         </span>
         {isRunning ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin" /> Building
-            {run?.current_node_id ? ` · ${run.current_node_id}` : '…'}
+            <Loader2 className="h-3 w-3 animate-spin text-primary" /> Building
+            {run?.current_node_id ? (
+              <>
+                {' · '}
+                <span className="font-mono">{run.current_node_id}</span>
+              </>
+            ) : (
+              '…'
+            )}
           </span>
         ) : (
           <span className="font-mono text-[11px] text-muted-foreground">
@@ -595,7 +602,7 @@ export default function ChatSlice({
       {suggestions.length > 0 && sessionId && !agentRunning ? (
         <div className="px-4 pt-1">
           <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
               <Sparkles className="h-3 w-3" /> Try next
             </span>
             {suggestions.map((s) => (
@@ -604,8 +611,9 @@ export default function ChatSlice({
                 type="button"
                 onClick={() => send(s)}
                 disabled={sending || composerDisabled}
-                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/50 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/45 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
+                <Wand2 className="h-3 w-3 text-primary" />
                 {s}
               </button>
             ))}
@@ -616,7 +624,7 @@ export default function ChatSlice({
       {/* Composer */}
       <div className="px-4 pb-4 pt-2">
         <div className="mx-auto w-full max-w-3xl">
-          <div className="rounded-xl border bg-card px-3 pb-2 pt-2.5 shadow-sm transition-shadow focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/30">
+          <div className="rounded-xl border border-input bg-background px-3 pb-2 pt-2.5 shadow-sm transition-shadow focus-within:border-primary/40 focus-within:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_30%,transparent),0_0_24px_color-mix(in_oklch,var(--primary)_14%,transparent)]">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -635,7 +643,7 @@ export default function ChatSlice({
                     : 'Describe the app to build — the first prompt starts the session…'
               }
               rows={2}
-              className="max-h-32 min-h-0 resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-h-[120px] min-h-0 resize-none border-0 bg-transparent px-0 py-0 text-[13px] leading-[1.55] shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div className="mt-2 flex items-center gap-2">
               {composerExtras}
@@ -655,7 +663,9 @@ export default function ChatSlice({
             </div>
           </div>
           <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
-            Enter to send · Shift+Enter for a new line · turns ride the live session (steer)
+            <span className="font-mono text-[10.5px] text-foreground">Enter</span> to send ·{' '}
+            <span className="font-mono text-[10.5px] text-foreground">Shift+Enter</span> for a new
+            line · turns ride the live session <b>(steer)</b>
           </p>
         </div>
       </div>
