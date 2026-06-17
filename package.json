@@ -48,16 +48,16 @@
     "@opentelemetry/api-logs": "^0.210.0",
     "@opentelemetry/context-zone": "^2.4.0",
     "@opentelemetry/core": "^2.4.0",
-    "@opentelemetry/exporter-logs-otlp-http": "^0.218.0",
-    "@opentelemetry/exporter-metrics-otlp-http": "^0.218.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.218.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.219.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.219.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.219.0",
     "@opentelemetry/instrumentation": "^0.210.0",
     "@opentelemetry/instrumentation-document-load": "^0.55.0",
-    "@opentelemetry/instrumentation-fetch": "^0.210.0",
-    "@opentelemetry/instrumentation-xml-http-request": "^0.210.0",
-    "@opentelemetry/opentelemetry-browser-detector": "^0.210.0",
+    "@opentelemetry/instrumentation-fetch": "^0.219.0",
+    "@opentelemetry/instrumentation-xml-http-request": "^0.219.0",
+    "@opentelemetry/opentelemetry-browser-detector": "^0.219.0",
     "@opentelemetry/resources": "^2.5.1",
-    "@opentelemetry/sdk-logs": "^0.210.0",
+    "@opentelemetry/sdk-logs": "^0.219.0",
     "@opentelemetry/sdk-metrics": "^2.5.0",
     "@opentelemetry/sdk-trace-base": "^2.5.1",
     "@opentelemetry/sdk-trace-web": "^2.4.0",
@@ -89,7 +89,7 @@
     "@tanstack/react-virtual": "^3.13.18",
     "@xyflow/react": "^12.10.0",
     "ansi-to-html": "^0.7.2",
-    "axios": "^1.12.2",
+    "axios": "^1.18.0",
     "buffer": "^6.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -131,7 +131,7 @@
     "react-redux": "^9.2.0",
     "react-resizable-panels": "^4.4.0",
     "react-router-dom": "^7.11.0",
-    "react-simple-maps": "3.0.0",
+    "react-simple-maps": "^1.0.0",
     "recharts": "^2.15.4",
     "redux-persist": "^6.0.0",
     "rehype-highlight": "^7.0.0",
@@ -141,6 +141,7 @@
     "tailwind-merge": "^3.3.1",
     "tailwindcss-animate": "^1.0.7",
     "valibot": "^1.2.0",
+    "vitest": "^4.1.9",
     "xlsx": "^0.18.5",
     "zod": "^4.4.3"
   },
@@ -174,16 +175,15 @@
     "istanbul-reports": "^3.2.0",
     "jscpd": "^4.0.8",
     "jsdom": "^27.4.0",
-    "nyc": "^14.1.1",
+    "nyc": "^18.0.0",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",
     "sharp": "^0.34.5",
     "sharp-ico": "^0.1.5",
     "tailwindcss": "^3.4.15",
     "vite": "^8.0.16",
-    "vite-plugin-istanbul": "^8.0.0",
+    "vite-plugin-istanbul": "^2.8.0",
     "vite-plugin-pwa": "^1.2.0",
-    "vitest": "^4.0.16",
     "wait-on": "^9.0.10",
     "workbox-window": "^7.4.0"
   },
@@ -230,7 +230,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "executableName": "Aziron"
@@ -239,7 +241,9 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "category": "public.app-category.productivity"
