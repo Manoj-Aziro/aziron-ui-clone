@@ -179,7 +179,7 @@ export function KHubUpload() {
             <Text className="md:text-xs mb-2">
               {t(
                 'dragDropText',
-                'Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOCX, XLSX).'
+                'Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOCX, XLSX, PNG, JPG, GIF, WEBP).'
               )}
               <br />
               {t('fileSizeLimit', 'Files should not be more than')}&nbsp;
