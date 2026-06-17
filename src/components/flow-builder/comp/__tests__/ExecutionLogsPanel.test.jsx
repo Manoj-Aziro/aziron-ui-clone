@@ -14,7 +14,7 @@ vi.mock('@/hooks/useRedux', () => ({
     selector({
       flowChat: {
         chats: {
-          'flow-1': { flowExecution: mockFlowExecution },
+          [mockFlowId || 'flow-1']: { flowExecution: mockFlowExecution },
         },
       },
     }),
@@ -224,5 +224,85 @@ describe('ExecutionLogsPanel', () => {
     };
     render(<ExecutionLogsPanel />);
     expect(screen.getByText(/Output msg/)).toBeInTheDocument();
+  });
+
+  it('renders empty state when flowId is null', () => {
+    mockFlowId = null;
+    render(<ExecutionLogsPanel />);
+    expect(screen.getByTestId('empty-state')).toBeInTheDocument();
+  });
+
+  it('deduplicates events without an id using their composite key', () => {
+    const event = {
+      executionId: 'exec-1',
+      timestamp: '10:00:06',
+      eventType: 'info',
+      nodeId: 'n1',
+      nodeName: 'NodeKey',
+      message: 'no-id-dup',
+    };
+    mockFlowExecution = {
+      executionId: 'exec-1',
+      events: [event, { ...event }],
+    };
+    render(<ExecutionLogsPanel />);
+    expect(screen.getAllByText(/no-id-dup/).length).toBe(1);
+  });
+
+  it('keeps two distinct id-less events with different keys', () => {
+    mockFlowExecution = {
+      executionId: 'exec-1',
+      events: [
+        { executionId: 'exec-1', timestamp: '10:00:06', eventType: 'info', message: 'first-key' },
+        { executionId: 'exec-1', timestamp: '10:00:07', eventType: 'info', message: 'second-key' },
+      ],
+    };
+    render(<ExecutionLogsPanel />);
+    expect(screen.getByText(/first-key/)).toBeInTheDocument();
+    expect(screen.getByText(/second-key/)).toBeInTheDocument();
+  });
+
+  it('skips events that produce an empty key (null entries)', () => {
+    mockFlowExecution = {
+      executionId: 'exec-1',
+      events: [
+        null,
+        { executionId: 'exec-1', timestamp: '10:00:06', eventType: 'info', message: 'kept' },
+      ],
+    };
+    render(<ExecutionLogsPanel />);
+    expect(screen.getByText(/kept/)).toBeInTheDocument();
+  });
+
+  it('resets accumulated events when the flow changes', () => {
+    mockFlowId = 'flow-1';
+    mockFlowExecution = {
+      executionId: 'exec-old',
+      events: [
+        { id: 'a', executionId: 'exec-old', timestamp: '1', eventType: 'info', message: 'old-flow' },
+      ],
+    };
+    const { rerender } = render(<ExecutionLogsPanel />);
+    expect(screen.getByText(/old-flow/)).toBeInTheDocument();
+
+    // Switch to a different flow id with different events; the reducer must
+    // start from an empty baseline (different flowKey) so old rows drop out.
+    mockFlowId = 'flow-2';
+    mockFlowExecution = {
+      executionId: 'exec-new',
+      events: [
+        { id: 'b', executionId: 'exec-new', timestamp: '2', eventType: 'info', message: 'new-flow' },
+      ],
+    };
+    rerender(<ExecutionLogsPanel />);
+    expect(screen.getByText(/new-flow/)).toBeInTheDocument();
+    expect(screen.queryByText(/old-flow/)).not.toBeInTheDocument();
+  });
+
+  it('handles a flowExecution with non-array events gracefully', () => {
+    mockFlowExecution = { executionId: 'exec-1', events: 'not-an-array' };
+    render(<ExecutionLogsPanel />);
+    // No logs → empty state
+    expect(screen.getByTestId('empty-state')).toBeInTheDocument();
   });
 });

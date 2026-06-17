@@ -21,9 +21,23 @@ const VIEWS = [
   { value: 'raw', label: 'Raw' },
 ];
 
+// One grouped-step item → a markdown bullet. Prose sentences render bare so their own inline
+// markdown (code spans, links) renders; commands/paths/outputs/hashes get wrapped as inline code.
+// Items already carrying backticks or links ARE markdown — re-wrapping them used to leave literal
+// backticks all over the reasoning bullets.
+function mdListItem(item) {
+  const s = String(item ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (!s) return null;
+  if (s.includes('`') || s.includes('](')) return `- ${s}`;
+  const prose = /^[A-Z]/.test(s) && /\s/.test(s) && /[.!?:]$/.test(s);
+  return prose ? `- ${s}` : `- \`${s}\``;
+}
+
 function getPulseStepContent(step) {
   if (Array.isArray(step.items) && step.items.length > 0) {
-    return step.items.map((item) => `- \`${item}\``).join('\n');
+    return step.items.map(mdListItem).filter(Boolean).join('\n');
   }
   return typeof step.detail === 'string' ? step.detail : '';
 }
@@ -43,15 +57,42 @@ function resolvePulseStepStatus(step, isLast, sessionActive, sessionStatus) {
 }
 
 // Map coalesced pipeline steps into the shape FlowProgressBlock / PulseTimelineBlock expects.
-function buildAccordionSteps(events, sessionActive, sessionStatus) {
+// Exported so the multi-mode flow's per-stage conversation renders identically (PulseFlowTimeline).
+export function buildAccordionSteps(events, sessionActive, sessionStatus) {
   const { steps } = buildPipeline(events);
   return steps.map((step, i) => {
     const isLast = i === steps.length - 1;
     const pulseTodos = Array.isArray(step.todos) && step.todos.length > 0 ? step.todos : undefined;
+    // Structured bodies (file-list card, diff cards, raw-JSON viewer) replace the markdown
+    // bullet rendering for their kinds — content stays empty so both never render together.
+    const pulseFiles =
+      (step.kind === 'read' || step.kind === 'list') &&
+      Array.isArray(step.items) &&
+      step.items.length
+        ? step.items
+        : undefined;
+    const pulseEdits = Array.isArray(step.edits) && step.edits.length ? step.edits : undefined;
+    const pulseRaw = step.kind === 'raw' ? step.raw : undefined;
+    const pulseThoughts =
+      (step.kind === 'thought' || step.kind === 'directive') &&
+      Array.isArray(step.thoughts) &&
+      step.thoughts.length
+        ? step.thoughts
+        : undefined;
+    // Lifecycle events can carry a structured payload from the backend (eventMeta):
+    // a file list ({path, meta} rows) and/or "label: value" detail lines. These render
+    // BELOW the message (which stays as content — it's the human summary line).
+    const pulseMetaFiles =
+      Array.isArray(step.metaFiles) && step.metaFiles.length ? step.metaFiles : undefined;
+    const pulseMetaDetails =
+      Array.isArray(step.metaDetails) && step.metaDetails.length ? step.metaDetails : undefined;
     return {
       id: step.id || step._id || `pulse-step-${i}`,
       title: step.title || 'Step',
-      content: pulseTodos ? '' : getPulseStepContent(step),
+      content:
+        pulseTodos || pulseFiles || pulseEdits || pulseRaw || pulseThoughts
+          ? ''
+          : getPulseStepContent(step),
       status: resolvePulseStepStatus(step, isLast, sessionActive, sessionStatus),
       nodeType: step.kind || 'step',
       pulseKind: step.kind,
@@ -59,6 +100,16 @@ function buildAccordionSteps(events, sessionActive, sessionStatus) {
       pulseTone: step.tone,
       pulseTime: step.time || '',
       pulseTodos,
+      pulseFiles,
+      pulseEdits,
+      pulseRaw,
+      pulseThoughts,
+      pulseMetaFiles,
+      pulseMetaFilesTag: pulseMetaFiles ? step.metaFilesTag || 'file' : undefined,
+      pulseMetaFilesTotal: pulseMetaFiles
+        ? step.metaFilesTotal || pulseMetaFiles.length
+        : undefined,
+      pulseMetaDetails,
     };
   });
 }
@@ -124,7 +175,18 @@ function WorkingState() {
   );
 }
 
-export default function PulseTimeline({ events = [], active, sessionId, sessionStatus = '' }) {
+export default function PulseTimeline({
+  events = [],
+  active,
+  sessionId,
+  sessionStatus = '',
+  // Flow-stage sessions are fully autonomous (architect→rca→coder→qa→reviewer) — the page hides
+  // the steer composer for them; ordinary fix sessions keep it.
+  steerEnabled = true,
+  // Extra page-provided views ({ value, label, render }) slotted between
+  // Pipeline and Raw — e.g. the RCA context-engine audit.
+  extraViews = [],
+}) {
   const [view, setView] = useState('activity');
   const [steerText, setSteerText] = useState('');
   const [sendingSteer, setSendingSteer] = useState(false);
@@ -172,12 +234,22 @@ export default function PulseTimeline({ events = [], active, sessionId, sessionS
             </span>
           ) : null}
         </div>
-        <Segmented options={VIEWS} value={view} onChange={setView} />
+        <Segmented
+          options={[
+            VIEWS[0],
+            ...extraViews.map((v) => ({ value: v.value, label: v.label })),
+            VIEWS[1],
+          ]}
+          value={view}
+          onChange={setView}
+        />
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pl-2.5 pr-1">
         {view === 'raw' ? (
           <RawLog events={events} active={active} />
+        ) : extraViews.some((v) => v.value === view) ? (
+          extraViews.find((v) => v.value === view).render()
         ) : accordionSteps.length === 0 ? (
           active ? (
             <WorkingState />
@@ -197,19 +269,21 @@ export default function PulseTimeline({ events = [], active, sessionId, sessionS
         )}
       </div>
 
-      <form onSubmit={sendSteer} className="mt-3 flex shrink-0 items-end gap-2 border-t pt-3">
-        <Textarea
-          value={steerText}
-          onChange={(event) => setSteerText(event.target.value)}
-          disabled={!active || !sessionId || sendingSteer}
-          placeholder={active ? 'Steer the agent...' : 'Agent is not running'}
-          rows={2}
-          className="min-h-10 resize-none text-sm"
-        />
-        <Button type="submit" disabled={!canSteer || !steerText.trim()} className="h-10 shrink-0">
-          {sendingSteer ? 'Sending...' : 'Send'}
-        </Button>
-      </form>
+      {steerEnabled ? (
+        <form onSubmit={sendSteer} className="mt-3 flex shrink-0 items-end gap-2 border-t pt-3">
+          <Textarea
+            value={steerText}
+            onChange={(event) => setSteerText(event.target.value)}
+            disabled={!active || !sessionId || sendingSteer}
+            placeholder={active ? 'Steer the agent...' : 'Agent is not running'}
+            rows={2}
+            className="min-h-10 resize-none text-sm"
+          />
+          <Button type="submit" disabled={!canSteer || !steerText.trim()} className="h-10 shrink-0">
+            {sendingSteer ? 'Sending...' : 'Send'}
+          </Button>
+        </form>
+      ) : null}
     </div>
   );
 }

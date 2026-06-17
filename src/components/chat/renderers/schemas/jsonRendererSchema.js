@@ -62,7 +62,7 @@ JsonBlockSchema = v.variant('type', [
 
 export { JsonBlockSchema };
 
-export const JsonRendererSchema = v.strictObject({
+const JsonRendererSchema = v.strictObject({
   title: v.optional(v.string()),
   blocks: v.array(JsonBlockSchema),
 });
@@ -82,6 +82,6 @@ const JsonRenderSpecSchema = v.pipe(
   v.check((spec) => Boolean(spec.elements?.[spec.root]), 'json-render root element must exist.')
 );
 
-export const JsonRendererPayloadSchema = v.union([JsonRendererSchema, JsonRenderSpecSchema]);
+const JsonRendererPayloadSchema = v.union([JsonRendererSchema, JsonRenderSpecSchema]);
 
 export default JsonRendererPayloadSchema;

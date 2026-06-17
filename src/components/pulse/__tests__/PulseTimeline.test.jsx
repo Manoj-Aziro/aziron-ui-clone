@@ -118,4 +118,64 @@ describe('PulseTimeline', () => {
     expect(screen.getAllByText('failed').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('live')).not.toBeInTheDocument();
   });
+
+  it('reflects a cancelled session status', () => {
+    render(
+      <PulseTimeline events={EVENTS} sessionId="s1" active={false} sessionStatus="cancelled" />
+    );
+    // renders without throwing in the cancelled branch
+    expect(screen.getByRole('heading', { name: 'Timeline' })).toBeInTheDocument();
+  });
+
+  it('renders an empty "No activity yet" state when idle with no events', () => {
+    render(<PulseTimeline events={[]} sessionId="s1" active={false} />);
+    expect(screen.getByText(/No activity yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Working/i)).not.toBeInTheDocument();
+  });
+
+  it('switches to the Raw view and renders the streaming log', () => {
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+    // raw log shows the streaming indicator while active
+    expect(screen.getByText(/streaming/i)).toBeInTheDocument();
+  });
+
+  it('renders the Raw view empty-log state when idle', () => {
+    render(<PulseTimeline events={[]} sessionId="s1" active={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+    expect(screen.getByText(/No logs yet/i)).toBeInTheDocument();
+  });
+
+  it('renders raw log rows with status tones for failed/success/running events', () => {
+    const rawEvents = [
+      { id: 'r1', status: 'failed', title: 'Crashed', message: 'stack trace' },
+      { id: 'r2', status: 'success', title: 'Passed' },
+      { id: 'r3', status: 'running', title: 'In flight' },
+      { id: 'r4', status: 'info', title: 'Note' },
+    ];
+    render(<PulseTimeline events={rawEvents} sessionId="s1" active={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+    expect(screen.getByText('Crashed')).toBeInTheDocument();
+    expect(screen.getByText(/stack trace/)).toBeInTheDocument();
+    expect(screen.getByText('Passed')).toBeInTheDocument();
+    expect(screen.getByText('In flight')).toBeInTheDocument();
+  });
+
+  it('shows an error toast when steering fails', async () => {
+    mocks.sendSteer.mockRejectedValue(new Error('steer broke'));
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    fireEvent.change(screen.getByPlaceholderText(/Steer the agent/i), {
+      target: { value: 'do something' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /send/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('steer broke');
+    });
+  });
+
+  it('does not steer when the message is blank', () => {
+    render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    fireEvent.click(screen.getByRole('button', { name: /send/i }));
+    expect(mocks.sendSteer).not.toHaveBeenCalled();
+  });
 });

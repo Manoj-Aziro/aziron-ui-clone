@@ -11,7 +11,6 @@ import {
   isEnrollmentClosed,
 } from '../common/utils.js';
 import { fetchBatchConfigs, getActiveBatchConfig } from '../common/api-batches';
-import { fetchEmployees, fetchEmployeeDependents } from './api-employees';
 import { fetchBatchSummary, transformBatchSummary } from './api-batch-summary';
 import EmpBreakDownTable from './emp-breakdown-table/Index';
 import SummaryCard from './SummaryCard';
@@ -46,32 +45,11 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     enabled: filterMode === 'batch' && !!activeBatchConfig,
   });
 
-  const {
-    data: mockEmployees,
-    isLoading: isMockEmployeesLoading,
-    isError: isMockEmployeesError,
-    error: mockEmployeesError,
-    refetch: refetchMockEmployees,
-  } = useQuery({
-    queryKey: ['employees'],
-    queryFn: fetchEmployees,
-    enabled: filterMode === 'range',
-  });
-
-  const { data: mockEmployeeDependents } = useQuery({
-    queryKey: ['employee-dependents'],
-    queryFn: fetchEmployeeDependents,
-    enabled: filterMode === 'range',
-  });
-
   // ── Unified loading / error states ──
-  const isLoading =
-    filterMode === 'batch'
-      ? isBatchConfigsLoading || isBatchSummaryLoading
-      : isMockEmployeesLoading;
-  const isError = filterMode === 'batch' ? isBatchSummaryError : isMockEmployeesError;
-  const error = filterMode === 'batch' ? batchSummaryError : mockEmployeesError;
-  const refetch = filterMode === 'batch' ? refetchBatchSummary : refetchMockEmployees;
+  const isLoading = (filterMode === 'batch' && isBatchConfigsLoading) || isBatchSummaryLoading;
+  const isError = filterMode === 'batch' && isBatchSummaryError;
+  const error = filterMode === 'batch' && batchSummaryError;
+  const refetch = filterMode === 'batch' && refetchBatchSummary;
 
   // ── Transform batch-summary when in batch mode ──
   const batchSummary = useMemo(() => {
@@ -79,9 +57,8 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     return transformBatchSummary(batchSummaryRaw, activeBatchConfig);
   }, [filterMode, batchSummaryRaw, activeBatchConfig]);
 
-  const employees = filterMode === 'batch' ? batchSummary?.employees : mockEmployees;
-  const employeeDependents =
-    filterMode === 'batch' ? batchSummary?.employeeDependents : mockEmployeeDependents;
+  const employees = filterMode === 'batch' && batchSummary?.employees;
+  const employeeDependents = filterMode === 'batch' && batchSummary?.employeeDependents;
 
   const toggleStatusFilter = useCallback((key) => {
     setStatusFilter((prev) => (prev === key ? null : key));

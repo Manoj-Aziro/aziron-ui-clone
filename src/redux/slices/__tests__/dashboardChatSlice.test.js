@@ -1,0 +1,654 @@
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  sendSearchMessage: vi.fn(),
+  convertVaultMentions: vi.fn((x) => x),
+  extractErrorMessage: vi.fn(() => 'normalized-error'),
+  isAbortError: vi.fn(() => false),
+  buildVoiceModeRequestMessage: vi.fn((x) => `voice:${x}`),
+  normalizeFlowStreamDisplayEvent: vi.fn((raw) => ({
+    id: 'evt-1',
+    eventType: raw?.event_type || 'node_started',
+    status: 'running',
+    raw,
+  })),
+}));
+
+vi.mock('@/lib/live-voice-config', () => ({
+  buildVoiceModeRequestMessage: (...args) => mocks.buildVoiceModeRequestMessage(...args),
+}));
+vi.mock('@/services/searchService', () => ({
+  sendMessage: (...args) => mocks.sendSearchMessage(...args),
+}));
+vi.mock('@/utils/vault-mentions', () => ({
+  convertVaultMentions: (...args) => mocks.convertVaultMentions(...args),
+}));
+vi.mock('@/utils/chat-error-utils', () => ({
+  extractErrorMessage: (...args) => mocks.extractErrorMessage(...args),
+  isAbortError: (...args) => mocks.isAbortError(...args),
+}));
+vi.mock('@/utils/flow-stream-display', () => ({
+  normalizeFlowStreamDisplayEvent: (...args) => mocks.normalizeFlowStreamDisplayEvent(...args),
+}));
+
+import dashboardChatReducer, {
+  hydrateFromStorage,
+  ensureConversationExists,
+  addMessage,
+  upsertStreamingAssistantMessage,
+  setConversationVoiceSummary,
+  addDashboardStreamEvent,
+  upsertDashboardFlowProgressEvent,
+  setConversationStatus,
+  setActiveConversation,
+  clearConversation,
+  sendDashboardMessage,
+} from '../dashboardChatSlice';
+
+const initial = () => dashboardChatReducer(undefined, { type: '@@INIT' });
+
+describe('dashboardChatSlice reducers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('has the expected initial state', () => {
+    expect(initial()).toEqual({
+      conversations: {},
+      conversationOrder: [],
+      activeConversationId: null,
+      hydrated: false,
+    });
+  });
+
+  describe('hydrateFromStorage', () => {
+    it('marks hydrated and ignores invalid payloads', () => {
+      const state = dashboardChatReducer(initial(), hydrateFromStorage(null));
+      expect(state.hydrated).toBe(true);
+      expect(state.conversations).toEqual({});
+    });
+
+    it('does nothing once already hydrated', () => {
+      let state = dashboardChatReducer(initial(), hydrateFromStorage({}));
+      state = dashboardChatReducer(
+        state,
+        hydrateFromStorage({ conversations: { c1: { messages: [] } } })
+      );
+      expect(state.conversations).toEqual({});
+    });
+
+    it('rebuilds conversations from a valid payload', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        hydrateFromStorage({
+          conversations: {
+            c1: {
+              messages: [
+                { id: 'm1', role: 'user', content: 'hi' },
+                { content: 'no-id-no-role' },
+              ],
+              status: 'succeeded',
+            },
+          },
+          conversationOrder: ['c1'],
+          activeConversationId: 'c1',
+        })
+      );
+      expect(state.hydrated).toBe(true);
+      expect(state.conversationOrder).toEqual(['c1']);
+      expect(state.activeConversationId).toBe('c1');
+      const msgs = state.conversations.c1.messages;
+      expect(msgs[0]).toMatchObject({ id: 'm1', role: 'user', content: 'hi' });
+      expect(msgs[1]).toMatchObject({ role: 'assistant', content: 'no-id-no-role' });
+      expect(typeof msgs[1].id).toBe('string');
+    });
+
+    it('handles a conversation whose messages are not an array', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        hydrateFromStorage({ conversations: { c1: { messages: 'nope' } } })
+      );
+      expect(state.conversations.c1.messages).toEqual([]);
+    });
+  });
+
+  describe('ensureConversationExists', () => {
+    it('creates a conversation', () => {
+      const state = dashboardChatReducer(initial(), ensureConversationExists({ conversationId: 'c1' }));
+      expect(state.conversations.c1.status).toBe('idle');
+      expect(state.conversationOrder).toContain('c1');
+    });
+
+    it('ignores a missing conversationId', () => {
+      const state = dashboardChatReducer(initial(), ensureConversationExists({}));
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('addMessage', () => {
+    it('pushes a normalized message', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addMessage({ conversationId: 'c1', message: { role: 'user', content: 'hello', error: 1 } })
+      );
+      const msg = state.conversations.c1.messages[0];
+      expect(msg).toMatchObject({ role: 'user', content: 'hello', error: true });
+      expect(typeof msg.id).toBe('string');
+    });
+
+    it('ignores calls without conversationId or message', () => {
+      let state = dashboardChatReducer(initial(), addMessage({ message: { content: 'x' } }));
+      state = dashboardChatReducer(state, addMessage({ conversationId: 'c1' }));
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('upsertStreamingAssistantMessage', () => {
+    it('creates an assistant message when none exists', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({
+          conversationId: 'c1',
+          messageId: 'a1',
+          content: 'partial',
+          metadata: { model: 'gpt' },
+        })
+      );
+      expect(state.conversations.c1.messages[0]).toMatchObject({
+        id: 'a1',
+        role: 'assistant',
+        content: 'partial',
+        model: 'gpt',
+      });
+    });
+
+    it('updates an existing assistant message', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: 'a' })
+      );
+      state = dashboardChatReducer(
+        state,
+        upsertStreamingAssistantMessage({
+          conversationId: 'c1',
+          messageId: 'a1',
+          content: 'ab',
+          metadata: { usage: 5 },
+        })
+      );
+      expect(state.conversations.c1.messages).toHaveLength(1);
+      expect(state.conversations.c1.messages[0].content).toBe('ab');
+      expect(state.conversations.c1.messages[0].metadata).toMatchObject({ usage: 5 });
+    });
+
+    it('ignores calls without ids', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({ conversationId: 'c1' })
+      );
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('setConversationVoiceSummary', () => {
+    it('sets and clears the voice summary', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        setConversationVoiceSummary({ conversationId: 'c1', summary: 'spoke' })
+      );
+      expect(state.conversations.c1.voiceSummary).toBe('spoke');
+      state = dashboardChatReducer(state, setConversationVoiceSummary({ conversationId: 'c1' }));
+      expect(state.conversations.c1.voiceSummary).toBeNull();
+    });
+
+    it('ignores missing conversationId', () => {
+      const state = dashboardChatReducer(initial(), setConversationVoiceSummary({}));
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('addDashboardStreamEvent', () => {
+    it('ignores missing fields', () => {
+      const state = dashboardChatReducer(initial(), addDashboardStreamEvent({}));
+      expect(state.conversations).toEqual({});
+    });
+
+    it('pushes no message when content is empty (but ensures the conversation exists)', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({ conversationId: 'c1', event: { content: '' } })
+      );
+      expect(state.conversations.c1.messages).toEqual([]);
+    });
+
+    it('strips reasoning JSON from thinking events', () => {
+      const content = '```json\n{"tool_calls":[1],"reasoning":"just thinking"}\n```';
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: { eventType: 'thinking', content },
+        })
+      );
+      expect(state.conversations.c1.messages[0].content).toBe('just thinking');
+    });
+
+    it('keeps content when thinking JSON does not parse', () => {
+      const content = '```json\n{not valid}\n```';
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: { eventType: 'thinking', content },
+        })
+      );
+      expect(state.conversations.c1.messages[0].content).toBe(content);
+    });
+
+    it('reads tool_name from metadata for tool events', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: {
+            eventType: 'tool_execution_start',
+            content: 'running tool',
+            metadata: { tool_name: 'search' },
+          },
+        })
+      );
+      expect(state.conversations.c1.messages[0].metadata.tool_name).toBe('search');
+    });
+
+    it('parses tool_name from fenced JSON content for tool events', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: {
+            eventType: 'tool_execution_complete',
+            content: '```json\n{"tool_name":"calculator"}\n```',
+          },
+        })
+      );
+      expect(state.conversations.c1.messages[0].metadata.tool_name).toBe('calculator');
+    });
+
+    it('leaves tool_name undefined when content is not JSON', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        addDashboardStreamEvent({
+          conversationId: 'c1',
+          event: { eventType: 'tool_execution_start', content: 'plain text' },
+        })
+      );
+      expect(state.conversations.c1.messages[0].metadata.tool_name).toBeUndefined();
+    });
+  });
+
+  describe('upsertDashboardFlowProgressEvent', () => {
+    const displayEvent = (overrides = {}) => ({
+      id: 'step-1',
+      eventType: 'node_started',
+      status: 'running',
+      ...overrides,
+    });
+
+    it('ignores invalid payloads', () => {
+      let state = dashboardChatReducer(initial(), upsertDashboardFlowProgressEvent({}));
+      state = dashboardChatReducer(
+        state,
+        upsertDashboardFlowProgressEvent({ conversationId: 'c1', displayEvent: 'bad' })
+      );
+      expect(state.conversations).toEqual({});
+    });
+
+    it('creates a flow-progress message on first event', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent(),
+          executionId: 'exec-1',
+          flowStatus: 'running',
+          progress: { percentage: 10 },
+        })
+      );
+      const msg = state.conversations.c1.messages[0];
+      expect(msg.model).toBe('flow-progress');
+      expect(msg.metadata.executionId).toBe('exec-1');
+      expect(msg.metadata.steps).toHaveLength(1);
+    });
+
+    it('appends a new step to an existing flow-progress message', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent({ id: 'step-1' }),
+          executionId: 'exec-1',
+        })
+      );
+      state = dashboardChatReducer(
+        state,
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent({ id: 'step-2', eventType: 'node_completed' }),
+          executionId: 'exec-1',
+        })
+      );
+      expect(state.conversations.c1.messages).toHaveLength(1);
+      expect(state.conversations.c1.messages[0].metadata.steps).toHaveLength(2);
+    });
+
+    it('merges into an existing step when ids match', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent({ id: 'step-1', title: 'A' }),
+          executionId: 'exec-1',
+        })
+      );
+      state = dashboardChatReducer(
+        state,
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent({ id: 'step-1', title: 'B' }),
+          executionId: 'exec-1',
+        })
+      );
+      const steps = state.conversations.c1.messages[0].metadata.steps;
+      expect(steps).toHaveLength(1);
+      expect(steps[0].title).toBe('B');
+    });
+
+    it('derives flow status from displayEvent.status when not provided', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        upsertDashboardFlowProgressEvent({
+          conversationId: 'c1',
+          displayEvent: displayEvent({ status: 'completed' }),
+        })
+      );
+      expect(state.conversations.c1.messages[0].metadata.flowStatus).toBe('completed');
+    });
+  });
+
+  describe('setConversationStatus', () => {
+    it('updates status and error', () => {
+      const state = dashboardChatReducer(
+        initial(),
+        setConversationStatus({ conversationId: 'c1', status: 'loading', error: 'oops' })
+      );
+      expect(state.conversations.c1.status).toBe('loading');
+      expect(state.conversations.c1.error).toBe('oops');
+    });
+
+    it('ignores missing conversationId', () => {
+      const state = dashboardChatReducer(initial(), setConversationStatus({ status: 'loading' }));
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('setActiveConversation', () => {
+    it('nulls active id when payload is falsy', () => {
+      const state = dashboardChatReducer(initial(), setActiveConversation(null));
+      expect(state.activeConversationId).toBeNull();
+    });
+
+    it('creates a missing conversation and activates it', () => {
+      const state = dashboardChatReducer(initial(), setActiveConversation('c1'));
+      expect(state.activeConversationId).toBe('c1');
+      expect(state.conversations.c1).toBeTruthy();
+      expect(state.conversationOrder).toContain('c1');
+    });
+  });
+
+  describe('clearConversation', () => {
+    it('removes a conversation and re-points the active id', () => {
+      let state = dashboardChatReducer(initial(), setActiveConversation('c1'));
+      state = dashboardChatReducer(state, setActiveConversation('c2'));
+      // c2 is active; clear c2 -> active falls back to remaining order entry
+      state = dashboardChatReducer(state, clearConversation({ conversationId: 'c2' }));
+      expect(state.conversations.c2).toBeUndefined();
+      expect(state.conversationOrder).not.toContain('c2');
+      expect(state.activeConversationId).toBe('c1');
+    });
+
+    it('ignores missing conversationId', () => {
+      const state = dashboardChatReducer(initial(), clearConversation({}));
+      expect(state.conversations).toEqual({});
+    });
+  });
+
+  describe('extraReducers — sendMessage lifecycle', () => {
+    it('fulfilled pushes a new assistant message', () => {
+      const state = dashboardChatReducer(initial(), {
+        type: 'dashboardChat/sendMessage/fulfilled',
+        payload: {
+          conversationId: 'c1',
+          agentMessage: { id: 'a1', role: 'assistant', content: 'final', createdAt: 'ts' },
+        },
+      });
+      expect(state.conversations.c1.status).toBe('succeeded');
+      expect(state.conversations.c1.messages[0]).toMatchObject({ id: 'a1', content: 'final' });
+    });
+
+    it('fulfilled replaces an existing assistant message', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: 'streaming' })
+      );
+      state = dashboardChatReducer(state, {
+        type: 'dashboardChat/sendMessage/fulfilled',
+        payload: {
+          conversationId: 'c1',
+          agentMessage: { id: 'a1', role: 'assistant', content: 'final' },
+        },
+      });
+      expect(state.conversations.c1.messages).toHaveLength(1);
+      expect(state.conversations.c1.messages[0].content).toBe('final');
+    });
+
+    it('rejected with empty streaming message rewrites it as an error', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: '' })
+      );
+      state = dashboardChatReducer(state, {
+        type: 'dashboardChat/sendMessage/rejected',
+        payload: { conversationId: 'c1', agentMessageId: 'a1', error: 'failed badly' },
+        meta: { aborted: false, arg: { conversationId: 'c1' } },
+      });
+      expect(state.conversations.c1.status).toBe('failed');
+      expect(state.conversations.c1.messages[0]).toMatchObject({
+        content: 'failed badly',
+        error: true,
+      });
+    });
+
+    it('rejected with non-empty streaming message appends a new error message', () => {
+      let state = dashboardChatReducer(
+        initial(),
+        upsertStreamingAssistantMessage({ conversationId: 'c1', messageId: 'a1', content: 'partial' })
+      );
+      state = dashboardChatReducer(state, {
+        type: 'dashboardChat/sendMessage/rejected',
+        payload: { conversationId: 'c1', agentMessageId: 'a1', error: 'boom' },
+        meta: { aborted: false },
+      });
+      expect(state.conversations.c1.messages).toHaveLength(2);
+      expect(state.conversations.c1.messages[1]).toMatchObject({ content: 'boom', error: true });
+    });
+
+    it('rejected with no streaming id appends an error message and uses fallbacks', () => {
+      const state = dashboardChatReducer(initial(), {
+        type: 'dashboardChat/sendMessage/rejected',
+        payload: null,
+        meta: { aborted: false, arg: { conversationId: 'c1' } },
+        error: { message: 'transport boom' },
+      });
+      expect(state.conversations.c1.messages[0]).toMatchObject({
+        content: 'transport boom',
+        error: true,
+      });
+    });
+
+    it('rejected without any conversationId is a no-op', () => {
+      const state = dashboardChatReducer(initial(), {
+        type: 'dashboardChat/sendMessage/rejected',
+        payload: null,
+        meta: { aborted: false, arg: {} },
+        error: {},
+      });
+      expect(state.conversations).toEqual({});
+    });
+  });
+});
+
+describe('sendDashboardMessage thunk', () => {
+  const baseState = { auth: { user: { id: 'u1' }, token: 'tok' } };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isAbortError.mockReturnValue(false);
+  });
+
+  it('rejects empty messages before doing any work', async () => {
+    const dispatch = vi.fn();
+    const action = await sendDashboardMessage({ conversationId: 'c1', message: '   ' })(
+      dispatch,
+      () => baseState,
+      undefined
+    );
+    expect(action.type).toBe('dashboardChat/sendMessage/rejected');
+    expect(action.payload).toMatchObject({ error: 'Message cannot be empty.' });
+  });
+
+  it('rejects when no model is selected', async () => {
+    const dispatch = vi.fn();
+    const action = await sendDashboardMessage({ conversationId: 'c1', message: 'hi' })(
+      dispatch,
+      () => baseState,
+      undefined
+    );
+    expect(action.type).toBe('dashboardChat/sendMessage/rejected');
+    expect(action.payload.error).toMatch(/select a model/i);
+  });
+
+  it('streams chunks and resolves a fulfilled assistant message', async () => {
+    mocks.sendSearchMessage.mockImplementation(async (_payload, { onChunk }) => {
+      onChunk({ content: 'Hello', model: 'gpt-x', conversationId: 'conv-x', id: 'srv-1' });
+      onChunk({ content: 'Hello world' });
+      return { model: 'gpt-x', conversation_id: 'conv-x', usage: { total: 3 } };
+    });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'Say hi',
+      model: 'gpt-x',
+      provider: 'openai',
+      toolCategories: ['search', '', 123],
+      allowedTools: ['calc'],
+      webSearchEnabled: true,
+      maxIterations: 9,
+      timeout: 30,
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(action.payload.agentMessage.content).toBe('Hello world');
+    expect(action.payload.agentMessage.metadata.model).toBe('gpt-x');
+    expect(action.payload.agentMessage.metadata.toolsEnabled).toBe(true);
+    // request payload normalization
+    const [payload] = mocks.sendSearchMessage.mock.calls[0];
+    expect(payload.config.tool_categories).toEqual(['search']);
+    expect(payload.config.allowed_tools).toEqual(['calc']);
+    expect(payload.config.max_iterations).toBe(9);
+  });
+
+  it('dispatches voice summary chunks and a flow progress event', async () => {
+    mocks.sendSearchMessage.mockImplementation(async (_payload, { onChunk }) => {
+      onChunk({ eventType: 'voice_summary', content: 'spoken summary' });
+      onChunk({ isFlowEvent: true, flowEvent: { event_type: 'node_started', execution_id: 'e1' } });
+      onChunk({ isStreamEvent: true, eventType: 'thinking', content: 'reasoning' });
+      onChunk({ content: 'final text' });
+      return { content: 'final text' };
+    });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'go',
+      model: 'gpt-x',
+      voiceMode: true,
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    expect(mocks.buildVoiceModeRequestMessage).toHaveBeenCalled();
+    const dispatchedTypes = dispatch.mock.calls.map(([a]) => a.type);
+    expect(dispatchedTypes).toContain('dashboardChat/setConversationVoiceSummary');
+    expect(dispatchedTypes).toContain('dashboardChat/upsertDashboardFlowProgressEvent');
+    expect(dispatchedTypes).toContain('dashboardChat/addDashboardStreamEvent');
+  });
+
+  it('falls back to a placeholder when the response content is empty', async () => {
+    mocks.sendSearchMessage.mockResolvedValue({ content: '   ' });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'go',
+      model: 'gpt-x',
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.payload.agentMessage.content).toBe('The assistant returned an empty response.');
+  });
+
+  it('rejects with null error when aborted', async () => {
+    mocks.isAbortError.mockReturnValue(true);
+    mocks.sendSearchMessage.mockRejectedValue(new Error('aborted'));
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'go',
+      model: 'gpt-x',
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/rejected');
+    expect(action.payload).toMatchObject({ conversationId: 'c1', error: null });
+  });
+
+  it('rejects with a normalized error for non-abort failures', async () => {
+    mocks.isAbortError.mockReturnValue(false);
+    mocks.sendSearchMessage.mockRejectedValue(new Error('500'));
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      conversationId: 'c1',
+      message: 'go',
+      model: 'gpt-x',
+    })(dispatch, () => baseState, undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/rejected');
+    expect(action.payload.error).toBe('normalized-error');
+  });
+
+  it('uses unknown-user and generated conversation id when state lacks them', async () => {
+    mocks.sendSearchMessage.mockResolvedValue({ content: 'ok' });
+    const dispatch = vi.fn();
+
+    const action = await sendDashboardMessage({
+      message: 'go',
+      model: 'gpt-x',
+      displayMessage: '  custom display  ',
+    })(dispatch, () => ({ auth: {} }), undefined);
+
+    expect(action.type).toBe('dashboardChat/sendMessage/fulfilled');
+    const [payload] = mocks.sendSearchMessage.mock.calls[0];
+    expect(payload.userId).toBe('unknown-user');
+    expect(typeof payload.conversationId).toBe('string');
+  });
+});

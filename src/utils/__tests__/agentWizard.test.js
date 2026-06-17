@@ -642,6 +642,178 @@ describe('agentWizard', () => {
     });
   });
 
+  describe('validateGeneral temperature branches', () => {
+    const base = {
+      name: 'Valid',
+      description: 'Desc',
+      systemPrompt: 'Prompt',
+      llmProvider: 'openai',
+      llmModel: 'gpt-4',
+      quickPrompts: [],
+    };
+
+    it('requires temperature when empty string', () => {
+      const errors = validateGeneral({ ...base, temperature: '' });
+      expect(errors.temperature).toBe('agent-validation:temperatureRequired');
+    });
+
+    it('requires temperature when null', () => {
+      const errors = validateGeneral({ ...base, temperature: null });
+      expect(errors.temperature).toBe('agent-validation:temperatureRequired');
+    });
+
+    it('requires temperature when undefined', () => {
+      const errors = validateGeneral({ ...base, temperature: undefined });
+      expect(errors.temperature).toBe('agent-validation:temperatureRequired');
+    });
+
+    it('rejects temperature out of [0,1] range', () => {
+      expect(validateGeneral({ ...base, temperature: 2 }).temperature).toBe(
+        'agent-validation:temperatureRange'
+      );
+      expect(validateGeneral({ ...base, temperature: -1 }).temperature).toBe(
+        'agent-validation:temperatureRange'
+      );
+      expect(validateGeneral({ ...base, temperature: 'abc' }).temperature).toBe(
+        'agent-validation:temperatureRange'
+      );
+    });
+
+    it('accepts boundary temperatures', () => {
+      expect(validateGeneral({ ...base, temperature: 0 }).temperature).toBeUndefined();
+      expect(validateGeneral({ ...base, temperature: 1 }).temperature).toBeUndefined();
+    });
+
+    it('uses default translate fallback (identity) when t omitted', () => {
+      const errors = validateGeneral({});
+      expect(errors.name).toBe('agent-validation:agentNameRequired');
+    });
+
+    it('uses default translate for validateVectorDatabase', () => {
+      expect(validateVectorDatabase({}).vectorDbIds).toBe('agent-validation:vectorDbRequired');
+    });
+  });
+
+  describe('buildAgentPayload coverage branches', () => {
+    it('defaults temperature when undefined', () => {
+      const payload = buildAgentPayload({
+        'agent-details': {
+          name: 'A',
+          description: 'D',
+          systemPrompt: 'S',
+          llmProvider: 'p',
+          llmModel: 'm',
+          quickPrompts: [],
+        },
+        tools: { categoryConfigurations: {} },
+        vector: { vectorDbIds: [], collectionIds: [] },
+      });
+      expect(payload.config.temperature).toBe(DEFAULT_TEMPERATURE);
+      expect(payload.config.vector_search_enabled).toBe(false);
+      expect(payload.config.is_rag).toBe(false);
+      expect(payload.config.goal).toBe('');
+      expect(payload.config.handoff).toBe('');
+    });
+
+    it('parses string temperature and reads configurations', () => {
+      const payload = buildAgentPayload({
+        'agent-details': {
+          name: 'A',
+          description: 'D',
+          systemPrompt: 'S',
+          llmProvider: 'p',
+          llmModel: 'm',
+          temperature: '0.4',
+          quickPrompts: [],
+        },
+        tools: { categoryConfigurations: {} },
+        vector: { vectorDbIds: ['db'], collectionIds: [] },
+        configurations: { goal: 'g', handoff: 'h', escalationContact: 'e' },
+      });
+      expect(payload.config.temperature).toBe(0.4);
+      expect(payload.config.goal).toBe('g');
+      expect(payload.config.handoff).toBe('h');
+      expect(payload.config.escalationContact).toBe('e');
+      expect(payload.database_ids).toEqual(['db']);
+    });
+  });
+
+  describe('buildAgentUpdatePayload coverage branches', () => {
+    it('produces empty defaults from an empty state object', () => {
+      const payload = buildAgentUpdatePayload({});
+      expect(payload.name).toBe('');
+      expect(payload.description).toBe('');
+      expect(payload.provider).toBe('');
+      expect(payload.model).toBe('');
+      expect(payload.config.system_prompt).toBe('');
+      expect(payload.config.temperature).toBe(DEFAULT_TEMPERATURE);
+      expect(payload.config.allowed_tools).toEqual([]);
+      expect(payload.database_ids).toEqual([]);
+      expect(payload.vectordb_collections).toEqual([]);
+      expect(payload.category_configurations).toEqual({});
+    });
+
+    it('parses string temperature on update', () => {
+      const payload = buildAgentUpdatePayload({
+        'agent-details': { temperature: '0.9' },
+      });
+      expect(payload.config.temperature).toBe(0.9);
+    });
+  });
+
+  describe('mapApiToWizardState coverage branches', () => {
+    it('reads database_ids array directly', () => {
+      const ws = mapApiToWizardState({ database_ids: ['x', 'y'] });
+      expect(ws.vector.vectorDbIds).toEqual(['x', 'y']);
+      expect(ws.vector.enableKnowledge).toBe(true);
+      expect(ws.vector.primaryDataSource).toBe('vector');
+    });
+
+    it('falls back to agent-level vector_search_enabled and is_rag', () => {
+      const ws = mapApiToWizardState({
+        vector_search_enabled: true,
+        is_rag: true,
+        config: {},
+      });
+      expect(ws['agent-details'].vectorSearchEnabled).toBe(true);
+      expect(ws['agent-details'].isRag).toBe(true);
+    });
+
+    it('reads category_configurations from config fallback', () => {
+      const ws = mapApiToWizardState({
+        config: { category_configurations: { c: { selectedToolIds: ['t'] } } },
+      });
+      expect(ws.tools.categoryConfigurations).toEqual({ c: { selectedToolIds: ['t'] } });
+    });
+
+    it('defaults enableTools/category/useCase when missing', () => {
+      const ws = mapApiToWizardState({});
+      expect(ws.configurations.enableTools).toBe(true);
+      expect(ws['agent-details'].category).toBe('recruitment');
+      expect(ws['agent-details'].useCase).toBe('cv_processing');
+      expect(ws.vector.enableKnowledge).toBe(false);
+      expect(ws.vector.primaryDataSource).toBe('none');
+    });
+
+    it('respects explicit config temperature of zero', () => {
+      const ws = mapApiToWizardState({ config: { temperature: 0 } });
+      expect(ws['agent-details'].temperature).toBe(0);
+    });
+  });
+
+  describe('WIZARD_STEPS validators', () => {
+    it('agent-details step validate proxies to validateGeneral', () => {
+      const step = WIZARD_STEPS.find((s) => s.id === 'agent-details');
+      const errors = step.validate({}, (k) => k);
+      expect(errors.name).toBe('agent-validation:agentNameRequired');
+    });
+
+    it('vector step validate runs validateVectorDatabase when ids present', () => {
+      const step = WIZARD_STEPS.find((s) => s.id === 'vector');
+      expect(step.validate({ vectorDbIds: ['db'] }, (k) => k)).toEqual({});
+    });
+  });
+
   describe('Vector Database Step Validation', () => {
     it('should allow empty vectorDbIds in optional step', () => {
       const vectorStep = WIZARD_STEPS.find((step) => step.id === 'vector');

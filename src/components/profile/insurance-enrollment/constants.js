@@ -1,9 +1,3 @@
-export const SELF_FIELDS = [
-  { label: 'Date of Birth', value: '-' },
-  { label: 'Age', value: '-' },
-  { label: 'Premium', value: '-' },
-];
-
 /**
  * Single source of truth for family member types.
  * Each entry defines the UI label, auto-assigned gender, and backend relationship value.
@@ -30,14 +24,6 @@ export const SELF_SUMMARY_ROWS = [
   ['Mobile', '-'],
   ['Premium', '-'],
 ];
-
-export const SELF_MEMBER = {
-  id: 'self-member',
-  name: '-',
-  dob: '-',
-  gender: '-',
-  relation: 'Employee (Self)',
-};
 
 export function formatCurrency(amount) {
   return `₹${new Intl.NumberFormat('en-IN').format(amount)}`;

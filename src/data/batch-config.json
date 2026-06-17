@@ -1,9 +1,0 @@
-{
-  "durationDays": 15,
-  "cycleType": "bimonthly",
-  "firstBatchStart": 1,
-  "autoReminders": true,
-  "reminderDaysBefore": 3,
-  "gracePeriodDays": 2,
-  "notes": "Two windows per month: 1–15 and 16–end of month. Enrollments close after the grace period."
-}

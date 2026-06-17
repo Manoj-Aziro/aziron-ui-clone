@@ -206,4 +206,277 @@ describe('InterviewSettings', () => {
     });
     expect(await screen.findByText('Records Read')).toBeInTheDocument();
   });
+
+  it('renders settings cards and runs retention dry-run and purge', async () => {
+    const user = userEvent.setup();
+    mocks.post.mockResolvedValue({ data: { status: 'ok', deleted: 3 } });
+
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Microsoft Teams');
+    expect(screen.getByText('Model Provider')).toBeInTheDocument();
+    expect(screen.getByText('Document Ingestion')).toBeInTheDocument();
+    expect(screen.getByText('Retention')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /dry run/i }));
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/retention/purge', { dry_run: true });
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Retention dry-run complete');
+
+    await user.click(screen.getByRole('button', { name: /purge expired/i }));
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/retention/purge', { dry_run: false });
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Retention purge complete');
+  });
+
+  it('shows error toast when retention command fails', async () => {
+    const user = userEvent.setup();
+    mocks.post.mockRejectedValue(new Error('retention boom'));
+
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Retention');
+    await user.click(screen.getByRole('button', { name: /dry run/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('retention boom');
+    });
+  });
+
+  it('refreshes via the header action', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    mocks.get.mockClear();
+    await user.click(screen.getByRole('button', { name: /refresh/i }));
+    await waitFor(() => {
+      expect(mocks.get).toHaveBeenCalledWith('/api/v1/ta/settings');
+    });
+  });
+
+  it('shows error toasts when settings and connectors both fail to load', async () => {
+    mocks.get.mockReset();
+    mocks.get.mockImplementation((url) => {
+      if (url === '/api/v1/ta/settings') return Promise.reject({});
+      return Promise.reject({});
+    });
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to load Talent Assurance settings');
+    });
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to load ATS connector status');
+  });
+
+  it('validates a ready connector and renders validation checks', async () => {
+    const user = userEvent.setup();
+    const readyConnector = {
+      ...mynexthireConnector,
+      base_url_configured: true,
+      client_header_configured: true,
+      ready_for_sync: true,
+      status: 'active',
+    };
+    mockInitialLoad(readyConnector);
+    mocks.post.mockResolvedValue({
+      data: {
+        status: 'valid',
+        validated: '2026-01-01',
+        checks: [
+          { capability: 'requisitions', status: 'ok', records: 5 },
+          { capability: 'candidates', status: 'error', error: 'bad creds' },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /validate/i }));
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/ats/mynexthire/validate', undefined);
+    });
+    expect(await screen.findByText('bad creds')).toBeInTheDocument();
+    expect(screen.getByText('5 records')).toBeInTheDocument();
+  });
+
+  it('runs full sync and renders the imported counts', async () => {
+    const user = userEvent.setup();
+    const readyConnector = {
+      ...mynexthireConnector,
+      base_url_configured: true,
+      client_header_configured: true,
+      ready_for_sync: true,
+      status: 'active',
+    };
+    mockInitialLoad(readyConnector);
+    mocks.post.mockResolvedValue({
+      data: {
+        status: 'synced',
+        requisitions_imported: 2,
+        candidates_imported: 3,
+        applications_imported: 4,
+        skipped: 1,
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /sync data/i }));
+    await waitFor(() => {
+      expect(mocks.post).toHaveBeenCalledWith('/api/v1/ta/ats/mynexthire/sync', undefined);
+    });
+    expect(await screen.findByText('Skipped')).toBeInTheDocument();
+    expect(screen.getByText('Synced')).toBeInTheDocument();
+  });
+
+  it('renders an error result when a connector action fails', async () => {
+    const user = userEvent.setup();
+    const readyConnector = {
+      ...mynexthireConnector,
+      base_url_configured: true,
+      client_header_configured: true,
+      ready_for_sync: true,
+      status: 'active',
+    };
+    mockInitialLoad(readyConnector);
+    mocks.post.mockRejectedValue({ response: { data: { error: 'sync rejected' } } });
+
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /sync data/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('sync rejected');
+    });
+    expect(await screen.findByText('sync rejected')).toBeInTheDocument();
+  });
+
+  it('cancels the connector edit form', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /configure/i }));
+    expect(screen.getByLabelText('Base URL')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: /cancel/i }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument();
+    });
+  });
+
+  it('switches auth type to bearer token and oauth in the edit form', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /configure/i }));
+    // change status select to exercise ConnectorSelectField onChange
+    await user.click(screen.getByText('MyNextHire Gateway Headers'));
+    const options = await screen.findAllByText('Bearer Token');
+    await user.click(options[options.length - 1]);
+    expect(await screen.findByLabelText('Bearer Token Env Var')).toBeInTheDocument();
+  });
+
+  it('handles a save failure in the connector form', async () => {
+    const user = userEvent.setup();
+    mocks.put.mockReset();
+    mocks.put.mockRejectedValue(new Error('save boom'));
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    const panel = screen.getByText('MyNextHire').closest('.rounded-lg');
+    await user.click(within(panel).getByRole('button', { name: /configure/i }));
+    await user.click(within(panel).getByRole('button', { name: /^save$/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('save boom');
+    });
+  });
+
+  it('renders the app_connect config source variant with disabled readiness', async () => {
+    const appConnectConnector = {
+      ...mynexthireConnector,
+      status: 'disabled',
+      ready_for_sync: false,
+      client_id_env: '',
+      client_secret_env: '',
+      auth_token_env: '',
+      settings: {
+        ...mynexthireConnector.settings,
+        config_source: 'app_connect',
+        app_connect_account: 'acme@corp',
+      },
+    };
+    mockInitialLoad(appConnectConnector);
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    expect(screen.getByText('App Connect')).toBeInTheDocument();
+    expect(screen.getByText('Open App Connect')).toBeInTheDocument();
+    expect(screen.getByText('acme@corp')).toBeInTheDocument();
+    expect(screen.getByText('Disabled')).toBeInTheDocument();
+  });
+
+  it('renders the oauth connector variant with token URL configured', async () => {
+    const oauthConnector = {
+      ...mynexthireConnector,
+      auth_type: 'oauth_client_credentials',
+      oauth_client_configured: true,
+      token_url_configured: true,
+      base_url_configured: true,
+      status: 'active',
+      ready_for_sync: false,
+    };
+    mockInitialLoad(oauthConnector);
+    render(
+      <MemoryRouter>
+        <InterviewSettings />
+      </MemoryRouter>
+    );
+    await screen.findByText('ATS Connectors');
+    expect(screen.getByText('Needs config')).toBeInTheDocument();
+  });
 });

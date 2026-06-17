@@ -5,6 +5,7 @@ import {
   buildDependentCostDistribution,
   buildLocationCostFromEmployees,
   buildReportScope,
+  buildPremiumTrendFromBatchSummary,
 } from '../utils';
 
 describe('fmtCurrencyFull', () => {
@@ -198,5 +199,66 @@ describe('buildReportScope', () => {
     });
     expect(result.batches).toBe(2);
     expect(result.subtitle).toBe('2026-01-01 – 2026-12-31');
+  });
+
+  it('formats batchMonth label for the batch report scope', () => {
+    const result = buildReportScope('batch', {
+      filterMode: 'batch',
+      batch: { label: 'Batch 4', batchMonth: '2026-04-01' },
+      activeBatch: 4,
+      filteredCount: 5,
+    });
+    expect(result.subtitle).toMatch(/Batch 4 · \w{3} 2026/);
+  });
+
+  it('filters batches by selectedMonth in consolidated batch mode', () => {
+    const result = buildReportScope('consolidated', {
+      filterMode: 'batch',
+      activeBatch: 2,
+      selectedMonth: '2026-03-01',
+      batchConfigs: [
+        { id: 1, batchMonth: '2026-01-01' },
+        { id: 2, batchMonth: '2026-03-01' },
+        { id: 3, batchMonth: '2026-05-01' },
+      ],
+      employees: [{ id: 1 }],
+    });
+    expect(typeof result.batches).toBe('number');
+    expect(result.filename).toBe('insurance-consolidated-2026');
+  });
+
+  it('accepts Date objects for date strings', () => {
+    const result = buildReportScope('batch', {
+      filterMode: 'date',
+      fromDate: new Date('2026-04-01'),
+      toDate: new Date('2026-04-30'),
+      filteredCount: 3,
+    });
+    expect(result.filename).toMatch(/insurance-range-2026-04-01/);
+  });
+});
+
+describe('buildPremiumTrendFromBatchSummary', () => {
+  it('returns empty array when batch month or name missing', () => {
+    expect(buildPremiumTrendFromBatchSummary({})).toEqual([]);
+    expect(buildPremiumTrendFromBatchSummary({ data: { batch_name: 'batch_1' } })).toEqual([]);
+  });
+
+  it('builds a single trend point from a batch summary', () => {
+    const out = buildPremiumTrendFromBatchSummary({
+      data: { batch_month: '2026-06-01', batch_name: 'batch_2', total_premium: 50000 },
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0].label).toMatch(/B2/);
+    expect(out[0].cost).toBe(50);
+  });
+
+  it('handles response passed directly without data wrapper', () => {
+    const out = buildPremiumTrendFromBatchSummary({
+      batch_month: '2026-07-01',
+      batch_name: 'batch_3',
+      total_premium: 0,
+    });
+    expect(out[0].cost).toBe(0);
   });
 });

@@ -56,7 +56,10 @@ export function GeneratedImagePreview({ image, className, onPreview }) {
       )}
 
       {error && !loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center">
+        <div
+          data-testid="generated-image-error"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center"
+        >
           <AlertCircle className="h-5 w-5 text-destructive" />
           <p className="text-[11px] text-muted-foreground">Couldn’t load image</p>
         </div>
@@ -64,6 +67,7 @@ export function GeneratedImagePreview({ image, className, onPreview }) {
 
       {!error && blobUrl && (
         <img
+          data-testid="generated-image"
           src={blobUrl}
           alt={image?.file_name || 'Generated image'}
           width={displayWidth || undefined}

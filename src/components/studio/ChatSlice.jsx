@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Loader2, Send, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
+import PulseTimeline from '@/components/pulse/PulseTimeline';
+import { pulseApi, pulseEventsUrl } from '@/services/pulseApiService';
+
+// ChatSlice — the streaming agent chat extracted from PulseAgent.jsx for Canvas Studio.
+// Subscribes to the session timeline SSE (event_type "timeline" frames carry the FULL
+// event list every ~2s), renders user bubbles + collapsible "✦ Canvas" turn cards whose
+// bodies are the PulseTimeline step pipeline, and docks the steer composer at the bottom.
+// After the first task, EVERY user prompt rides the steer channel (there is no separate
+// new-message endpoint).
+//
+// Props:
+//   sessionId      — pulse session id (null until the first prompt creates one)
+//   onAgentState   — ('running'|'idle') callback, derived from the live timeline
+//   onTurnCompleted— fires on each running→idle transition (refresh changes/app status)
+//   sessionStatus  — latest session status from the page poll (used as a terminal guard)
+//   composerExtras — node rendered in the composer footer row (chips, model, …)
+//   composerDisabled — disable/block the composer (e.g. until the project resolves)
+//   emptyState     — node shown in the thread before a session exists
+//   onSend(text)   — async override returning truthy when handled; used by the page to
+//                    create-or-steer. Falsy = send failed/blocked.
+
+const ACTIVE = new Set(['pending', 'queued', 'running']);
+const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
+// If no new event lands for the active turn within this window, stop showing "Working…"
+// (the completion event may be missing / the runner may have died). MAJOR-5.
+const TURN_IDLE_TIMEOUT_MS = 90000;
+
+const eventMs = (e) => {
+  const raw = e?.occurred_at || e?.created_at;
+  const t = raw ? Date.parse(raw) : NaN;
+  return Number.isNaN(t) ? 0 : t;
+};
+
+// A turn is considered finished once a completion-flavoured event lands after its user
+// message (agent.taskCompleted / fix.completed / attempt_completion …). The session
+// itself usually stays "running" between turns while the warm pod is alive.
+const isCompletionEvent = (e) => /completed|attempt_completion/i.test(e?.event_type || '');
+
+function UserBubble({ text }) {
+  if (!text) return null;
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary px-4 py-2 text-sm leading-relaxed text-primary-foreground">
+        {text}
+      </div>
+    </div>
+  );
+}
+
+// Agent turn card: border bg-card rounded card with a "✦ Canvas" header and a
+// collapsible body holding the step pipeline (PulseTimeline, reused unmodified).
+function TurnCard({ events, running, defaultOpen }) {
+  const [userOpen, setUserOpen] = useState(null);
+  const open = userOpen !== null ? userOpen : defaultOpen;
+  const lastTime = useMemo(() => {
+    const last = events[events.length - 1];
+    const raw = last?.occurred_at || last?.created_at;
+    if (!raw) return '';
+    try {
+      return new Date(raw).toLocaleTimeString();
+    } catch {
+      return '';
+    }
+  }, [events]);
+
+  return (
+    <div
+      className={cn(
+        'overflow-hidden rounded-2xl border bg-card shadow-sm',
+        running && 'border-primary/30'
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => setUserOpen(!open)}
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-muted/40"
+      >
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+          <Sparkles className="h-3.5 w-3.5" /> Canvas
+        </span>
+        {running ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Working…
+          </span>
+        ) : (
+          <span className="font-mono text-[11px] text-muted-foreground">{lastTime}</span>
+        )}
+        <ChevronRight
+          className={cn(
+            'ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
+        />
+      </button>
+      {open ? (
+        <div className="border-t px-4 py-3">
+          {/* steerEnabled=false: the single composer is the one docked at the bottom of
+              ChatSlice — PulseTimeline's own "Steer the agent…" box would be a duplicate. */}
+          <PulseTimeline events={events} active={running} steerEnabled={false} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export default function ChatSlice({
+  sessionId,
+  onAgentState,
+  onTurnCompleted,
+  sessionStatus,
+  composerExtras,
+  composerDisabled,
+  emptyState,
+  onSend,
+  suggestions = [],
+}) {
+  const [session, setSession] = useState(null);
+  const [events, setEvents] = useState([]);
+  // `now` advances on a heartbeat so the idle-timeout guard (below) re-evaluates even when
+  // no SSE frame lands. Seeded once; bumped by the heartbeat effect while a turn is live.
+  const [now, setNow] = useState(() => Date.now());
+  // User turns (the task + each steer). The FIRST mark gets at=0 so all early lifecycle
+  // events (session.created/queued/claimed) fall into the first turn's segment.
+  const [marks, setMarks] = useState([]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const scrollRef = useRef(null);
+
+  // Reset per-session state when the session changes (render-phase adjustment — see
+  // react.dev "adjusting state when a prop changes"). Marks survive the null→id
+  // transition so the first prompt's bubble doesn't flash away while the session loads.
+  const [prevSessionId, setPrevSessionId] = useState(sessionId);
+  if (prevSessionId !== sessionId) {
+    setPrevSessionId(sessionId);
+    setSession(null);
+    setEvents([]);
+    if (!sessionId) setMarks([]);
+  }
+
+  // ── Session detail (seed the first bubble from the task title + track status) ──
+  const loadSession = useCallback(() => {
+    if (!sessionId) return;
+    pulseApi
+      .session(sessionId)
+      .then((s) => {
+        setSession(s);
+        setMarks((prev) =>
+          prev.length === 0 ? [{ id: 'task', text: s?.title || '', at: 0 }] : prev
+        );
+      })
+      .catch(() => {});
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    loadSession();
+    // Seed events once so the transcript shows instantly (the SSE replaces it).
+    pulseApi
+      .sessionEvents(sessionId)
+      .then((ev) => setEvents((prev) => (prev.length === 0 ? ev?.events || [] : prev)))
+      .catch(() => {});
+  }, [sessionId, loadSession]);
+
+  // ── Live stream: session timeline SSE (full event list per frame) with reconnect ──
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    let source;
+    let retryTimer;
+    let cancelled = false;
+    const connect = () => {
+      pulseEventsUrl(sessionId)
+        .then((url) => {
+          if (cancelled) return;
+          source = new window.EventSource(url);
+          source.addEventListener('timeline', (event) => {
+            try {
+              const payload = JSON.parse(event.data);
+              setEvents(payload.events || []);
+            } catch {
+              /* ignore malformed frames */
+            }
+          });
+          // EventSource auto-retries transient drops, but a stale ?token= kills the
+          // stream permanently — rebuild the URL with a fresh token on error.
+          source.onerror = () => {
+            source?.close();
+            if (!cancelled) retryTimer = window.setTimeout(connect, 4000);
+          };
+        })
+        .catch(() => {
+          if (!cancelled) retryTimer = window.setTimeout(connect, 4000);
+        });
+    };
+    connect();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retryTimer);
+      source?.close();
+    };
+  }, [sessionId]);
+
+  // ── Poll session detail while active (status/branch can change under us) ──
+  // The page also polls status and passes it down (sessionStatus) — honour either source
+  // so a terminal status (from poll OR SSE) reliably stops the "Working…" spinner.
+  const effectiveStatus = session?.status || sessionStatus;
+  const sessionTerminal = effectiveStatus ? TERMINAL.has(effectiveStatus) : false;
+  const sessionActive = effectiveStatus
+    ? ACTIVE.has(effectiveStatus)
+    : Boolean(sessionId) && !sessionTerminal;
+  useEffect(() => {
+    if (!sessionId || !sessionActive) return undefined;
+    const id = window.setInterval(loadSession, 5000);
+    return () => window.clearInterval(id);
+  }, [sessionId, sessionActive, loadSession]);
+
+  // ── Segment the flat event list into turns at each user mark ──
+  const segments = useMemo(() => {
+    if (marks.length === 0) return [];
+    return marks.map((mark, i) => {
+      const next = marks[i + 1];
+      return {
+        mark,
+        events: events.filter((e) => {
+          const t = eventMs(e);
+          return t >= mark.at && (!next || t < next.at);
+        }),
+      };
+    });
+  }, [marks, events]);
+
+  const lastSegment = segments[segments.length - 1];
+  // The latest event timestamp across the WHOLE timeline — used by the stale-turn guard.
+  // (We don't assume the newest turn's events are present in every frame.)
+  const lastEventMs = useMemo(
+    () => events.reduce((max, e) => Math.max(max, eventMs(e)), 0),
+    [events]
+  );
+
+  // MAJOR-5: the agent is "running" only if the session is active, the latest turn has no
+  // completion event yet, AND we've seen activity recently. If no event lands for
+  // TURN_IDLE_TIMEOUT_MS (lost completion event / dead runner) or the session is terminal,
+  // we fall back to idle so the spinner can't get stuck forever. `now` (heartbeat below)
+  // re-evaluates `stale` even when the SSE goes quiet.
+  const turnComplete = Boolean(lastSegment && lastSegment.events.some(isCompletionEvent));
+  const stale = lastEventMs > 0 && now - lastEventMs > TURN_IDLE_TIMEOUT_MS;
+  const agentRunning = Boolean(
+    sessionId && sessionActive && !sessionTerminal && lastSegment && !turnComplete && !stale
+  );
+
+  // Heartbeat: while we believe the turn is in-flight, advance `now` so the stale guard
+  // fires even when the SSE goes quiet (no new frame would otherwise re-render this).
+  useEffect(() => {
+    if (!sessionId || sessionTerminal || turnComplete) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, [sessionId, sessionTerminal, turnComplete]);
+
+  // Report running/idle upward + fire onTurnCompleted on the running→idle edge.
+  const prevRunningRef = useRef(false);
+  useEffect(() => {
+    onAgentState?.(agentRunning ? 'running' : 'idle');
+    if (prevRunningRef.current && !agentRunning) onTurnCompleted?.();
+    prevRunningRef.current = agentRunning;
+  }, [agentRunning, onAgentState, onTurnCompleted]);
+
+  // MINOR-10: auto-scroll only when the user is already pinned near the bottom, so a live
+  // SSE frame doesn't yank them down while they're reading scrollback. Measure BEFORE the
+  // DOM grows by capturing the pinned state on each events/marks change via a ref latch.
+  const pinnedRef = useRef(true);
+  const onThreadScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  }, []);
+  useEffect(() => {
+    if (pinnedRef.current) {
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    }
+  }, [events, marks]);
+
+  const send = async (override) => {
+    // override (a Try-Next chip's text) bypasses the composer input; otherwise send what's typed.
+    const text = (typeof override === 'string' ? override : input).trim();
+    if (!text || sending || composerDisabled) return;
+    setSending(true);
+    try {
+      if (onSend) {
+        const handled = await onSend(text);
+        if (!handled) return;
+      } else {
+        if (!sessionId) {
+          toast.error('No active session to steer');
+          return;
+        }
+        await pulseApi.sendSteer(sessionId, text);
+      }
+      setMarks((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}`, text, at: prev.length === 0 ? 0 : Date.now() },
+      ]);
+      setInput('');
+    } catch (error) {
+      toast.error(error.message || 'Failed to send');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const showEmpty = !sessionId || segments.length === 0;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {/* Thread */}
+      <div ref={scrollRef} onScroll={onThreadScroll} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4">
+          {showEmpty ? (
+            <div className="grid min-h-[40vh] place-items-center text-sm text-muted-foreground">
+              {emptyState || (
+                <div className="text-center">
+                  <Sparkles className="mx-auto mb-2 h-6 w-6 opacity-60" />
+                  {sessionId ? 'The agent is starting…' : 'Describe what to build to begin.'}
+                </div>
+              )}
+            </div>
+          ) : (
+            segments.map((seg, i) => {
+              const isLast = i === segments.length - 1;
+              return (
+                <div key={seg.mark.id} className="space-y-4">
+                  <UserBubble text={seg.mark.text} />
+                  <TurnCard
+                    events={seg.events}
+                    running={isLast && agentRunning}
+                    defaultOpen={isLast}
+                  />
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Try-next (P4): recommendation chips surfaced after a turn settles. Clicking one sends
+          its text straight through the steer channel — the chip IS the apply action. Hidden while
+          the agent is mid-turn or before a session exists. */}
+      {suggestions.length > 0 && sessionId && !agentRunning ? (
+        <div className="px-4 pt-1">
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              <Sparkles className="h-3 w-3" /> Try next
+            </span>
+            {suggestions.map((s) => (
+              <button
+                key={`sugg-${s}`}
+                type="button"
+                onClick={() => send(s)}
+                disabled={sending || composerDisabled}
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/50 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Composer */}
+      <div className="px-4 pb-4 pt-2">
+        <div className="mx-auto w-full max-w-3xl">
+          <div className="rounded-xl border bg-card px-3 pb-2 pt-2.5 shadow-sm transition-shadow focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/30">
+            <Textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              disabled={composerDisabled}
+              placeholder={
+                composerDisabled
+                  ? 'Loading project…'
+                  : sessionId
+                    ? 'Describe a change — the agent edits the app live…'
+                    : 'Describe the app to build — the first prompt starts the session…'
+              }
+              rows={2}
+              className="max-h-32 min-h-0 resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <div className="mt-2 flex items-center gap-2">
+              {composerExtras}
+              <button
+                type="button"
+                onClick={send}
+                disabled={sending || !input.trim() || composerDisabled}
+                title="Send"
+                className="ml-auto grid h-7 w-7 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {sending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+          <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
+            Enter to send · Shift+Enter for a new line · turns ride the live session (steer)
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

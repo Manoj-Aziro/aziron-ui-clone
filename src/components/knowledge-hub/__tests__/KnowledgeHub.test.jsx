@@ -115,4 +115,90 @@ describe('KnowledgeHubInitial', () => {
     fireEvent.click(screen.getByText('close-dialog'));
     expect(mocks.invalidateQueries).toHaveBeenCalled();
   });
+
+  it('renders intro copy and create icon when not a title button', () => {
+    render(<KnowledgeHubInitial isTitleBtn={false} />);
+
+    expect(
+      screen.getByText(/Create your first Knowledge Hub/)
+    ).toBeInTheDocument();
+  });
+
+  it('forwards file picker changes to handleInput', () => {
+    render(<KnowledgeHubInitial modalOnly />);
+
+    const fileInput = document.getElementById('k-h-upload');
+    fireEvent.change(fileInput, { target: { files: [] } });
+
+    expect(mocks.handleInput).toHaveBeenCalled();
+  });
+
+  it('clicks the dialog trigger create button when not modal-only', () => {
+    render(<KnowledgeHubInitial isTitleBtn={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Knowledge Hub/i }));
+    expect(mocks.dispatch).toHaveBeenCalled();
+  });
+
+  it('closes the confirm dialog when not deleting', async () => {
+    mocks.selectorState.selectedHubs = [{ id: 'id1' }];
+
+    render(<KnowledgeHubInitial />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
+    fireEvent.click(screen.getByText('close-confirm'));
+
+    // confirm dialog is dismissed
+    expect(screen.queryByText('confirm-delete')).not.toBeInTheDocument();
+  });
+
+  it('short-circuits bulk delete when no valid ids are selected', async () => {
+    mocks.selectorState.selectedHubs = [{ id: null }, {}];
+
+    render(<KnowledgeHubInitial />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
+    fireEvent.click(screen.getByText('confirm-delete'));
+
+    await waitFor(() => {
+      expect(mocks.deleteKnowledgeHub).not.toHaveBeenCalled();
+    });
+  });
+
+  it('toggles the main-page dialog and forwards its file input', () => {
+    mocks.selectorState.isModalOpen = 'add';
+    render(<KnowledgeHubInitial />);
+
+    // bottom dialog onOpenChange (main, non-modal page)
+    const closeButtons = screen.getAllByText('close-dialog');
+    fireEvent.click(closeButtons[closeButtons.length - 1]);
+    expect(mocks.dispatch).toHaveBeenCalled();
+
+    // file input change on the main-page dialog
+    const fileInput = document.getElementById('k-h-upload');
+    fireEvent.change(fileInput, { target: { files: [] } });
+    expect(mocks.handleInput).toHaveBeenCalled();
+  });
+
+  it('opens the confirm dialog but ignores close while bulk deleting', async () => {
+    mocks.selectorState.selectedHubs = [{ id: 'id1' }];
+    // make deleteKnowledgeHub hang so isBulkDeleting stays true momentarily
+    let resolveDelete;
+    mocks.deleteKnowledgeHub.mockReturnValue(
+      new Promise((res) => {
+        resolveDelete = res;
+      })
+    );
+
+    render(<KnowledgeHubInitial />);
+    fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
+    fireEvent.click(screen.getByText('confirm-delete'));
+
+    // while deleting, the close handler should be a no-op (dialog stays)
+    fireEvent.click(screen.getByText('close-confirm'));
+    expect(screen.getByText('confirm-delete')).toBeInTheDocument();
+
+    resolveDelete?.({});
+    await waitFor(() => expect(mocks.deleteKnowledgeHub).toHaveBeenCalled());
+  });
 });
