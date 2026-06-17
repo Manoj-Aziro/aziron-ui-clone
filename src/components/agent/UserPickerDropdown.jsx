@@ -12,47 +12,64 @@ function UserPickerDropdown({
   loadingMore = false,
   activeIndex = 0,
 }) {
-  const listRef = useRef(null);
+  const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
+  const loadingMoreRef = useRef(loadingMore);
 
-  // Observe the sentinel element — when it enters the viewport trigger load-more
+  useEffect(() => {
+    loadingMoreRef.current = loadingMore;
+  }, [loadingMore]);
+
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    const list = listRef.current;
-    if (!sentinel || !list || !onLoadMore || !hasMore) return;
+    const scrollRoot = scrollRef.current;
+    if (!sentinel || !scrollRoot || !onLoadMore || !hasMore) return;
+
+    const maybeLoadMore = () => {
+      if (loadingMoreRef.current) return;
+
+      const isScrollable = scrollRoot.scrollHeight > scrollRoot.clientHeight + 1;
+      const atBottom =
+        scrollRoot.scrollTop + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 8;
+
+      if (isScrollable && atBottom) {
+        onLoadMore();
+      }
+    };
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) {
-          onLoadMore();
+        if (entries[0]?.isIntersecting) {
+          maybeLoadMore();
         }
       },
-      { root: list, threshold: 0.1 }
+      { root: scrollRoot, threshold: 0.1 }
     );
 
     observer.observe(sentinel);
-    return () => observer.disconnect();
+    scrollRoot.addEventListener('scroll', maybeLoadMore, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      scrollRoot.removeEventListener('scroll', maybeLoadMore);
+    };
   }, [onLoadMore, hasMore, users.length]);
 
-  // Scroll the active (keyboard-highlighted) item into view
   useEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const el = list.querySelector(`[data-index="${activeIndex}"]`);
+    const scrollRoot = scrollRef.current;
+    if (!scrollRoot) return;
+    const el = scrollRoot.querySelector(`[data-index="${activeIndex}"]`);
     if (el) el.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
   if (users.length === 0 && !loadingMore) return null;
 
   return (
-    <div
-      ref={listRef}
-      className="bg-popover text-popover-foreground border border-border rounded-lg"
-    >
+    <div className="bg-popover text-popover-foreground border border-border rounded-lg">
       <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border sticky top-0 bg-popover rounded-t-lg">
         Suggestions
       </div>
-      <div className="overflow-y-auto" style={{ maxHeight: 260 }}>
+      <div ref={scrollRef} className="overflow-y-auto" style={{ maxHeight: 260 }}>
         {users.map((user, idx) => (
           <button
             key={user.id}
@@ -92,16 +109,15 @@ function UserPickerDropdown({
             </div>
           </button>
         ))}
+
+        {hasMore && <div ref={sentinelRef} className="h-1 shrink-0" aria-hidden="true" />}
+
+        {loadingMore && (
+          <div className="flex items-center justify-center py-2 text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+          </div>
+        )}
       </div>
-
-      {/* Intersection sentinel — triggers onLoadMore when scrolled into view */}
-      {hasMore && <div ref={sentinelRef} className="h-1" />}
-
-      {loadingMore && (
-        <div className="flex items-center justify-center py-2 text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-        </div>
-      )}
     </div>
   );
 }

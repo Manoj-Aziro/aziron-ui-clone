@@ -44,6 +44,7 @@ import {
   WRAP_AFTER_COLUMNS,
   WRAP_ROW_GAP,
 } from './constants';
+import { prepareFlowVariablesForBackend } from './cron/cronScheduleUtils';
 
 const NAME_MAPPINGS = [
   { keywords: ['chat', 'voice'], icon: IconMicrophone },
@@ -903,7 +904,10 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
         : sourceFlowClone?.variables,
   };
 
-  payload.variables = serializeFlowVariablesForBackend(payload.variables);
+  payload.variables = prepareFlowVariablesForBackend(
+    serializeFlowVariablesForBackend(payload.variables),
+    { syncDefaultValue: false }
+  );
 
   delete payload.startNode;
   delete payload.edges;
