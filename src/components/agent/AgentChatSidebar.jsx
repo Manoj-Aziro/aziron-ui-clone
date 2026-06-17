@@ -2504,8 +2504,8 @@ export function AgentChatSidebar({
                               />
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 pl-2 pr-4 justify-between py-2 flex-shrink-0">
-                              <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-2 pl-2 pr-4 py-2 flex-shrink-0">
+                              <div className="flex flex-1 items-center gap-1 min-w-0">
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -2564,10 +2564,11 @@ export function AgentChatSidebar({
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-shrink-0 items-center gap-2">
                                 <WebSearchToggle
                                   enabled={chatWebSearchEnabled}
                                   onToggle={setChatWebSearchEnabled}
+                                  className="h-8 w-8"
                                 />
 
                                 {hasVectorDbSelector && (
@@ -2651,7 +2652,6 @@ export function AgentChatSidebar({
                                     </PopoverContent>
                                   </Popover>
                                 )}
-                              </div>
 
                               {voicePanelOpen && voice.isActive ? (
                                 <div className="flex items-center gap-2">
@@ -2883,6 +2883,7 @@ export function AgentChatSidebar({
                                   </Button>
                                 </div>
                               )}
+                              </div>
                             </div>
                           </div>
                         </div>

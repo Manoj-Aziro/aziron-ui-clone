@@ -385,20 +385,21 @@ function ChatView({
                       categories={toolCategories}
                       isLoading={isToolLoading}
                     />
-
-                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
-                  {typeof onEnhancePrompt === 'function' && (
-                    <PromptEnhanceButton
-                      getValue={() => inputValue}
-                      onEnhanced={onEnhancePrompt}
-                      getMetadata={getEnhanceMetadata}
-                      onLoadingChange={setIsEnhancing}
-                      disabled={isSubmitting || !inputValue.trim()}
-                      label={t('chatEnhancePrompt')}
-                    />
-                  )}
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                    {typeof onEnhancePrompt === 'function' && (
+                      <PromptEnhanceButton
+                        getValue={() => inputValue}
+                        onEnhanced={onEnhancePrompt}
+                        getMetadata={getEnhanceMetadata}
+                        onLoadingChange={setIsEnhancing}
+                        disabled={isSubmitting || !inputValue.trim()}
+                        label={t('chatEnhancePrompt')}
+                      />
+                    )}
 
                   <VoiceMicButton
                     isActive={isVoiceActive}
@@ -491,6 +492,7 @@ function ChatView({
                       <Send className="h-4 w-4" />
                     )}
                   </Button>
+                  </div>
                 </div>
               </div>
             </form>
