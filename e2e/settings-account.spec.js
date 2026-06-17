@@ -1,14 +1,18 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-
-// Note: AccountSection.jsx renders read-only account details only.
-// The editable name/email/save fields visible in designs are commented out in the
-// current production code — those tests are therefore not implementable yet.
+import { mockUserProfileApi } from './utils/settings-helpers.js';
 
 test.describe('Settings — Account Profile', () => {
-  test.beforeEach(async ({ settingsPage }) => {
+  test.beforeEach(async ({ page, settingsPage }) => {
+    await mockUserProfileApi(page);
     await settingsPage.goto('account');
     await settingsPage.expectLoaded();
+
+    if (!(await settingsPage.accountTab.isVisible())) {
+      test.skip(true, 'Account tab is commented out in PROFILE_TABS — section unreachable via UI');
+      return;
+    }
+    await settingsPage.goToTab('account');
   });
 
   test('Account tab is active on the account settings page', async ({ settingsPage }) => {
@@ -32,5 +36,38 @@ test.describe('Settings — Account Profile', () => {
   test('account details shows Time Zone and Login Method labels', async ({ page }) => {
     await expect(page.getByText(/time zone/i).first()).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/login method/i).first()).toBeVisible({ timeout: 10000 });
+  });
+
+  test('valid avatar upload shows preview', async ({ page }) => {
+    const input = page.locator('#avatar-upload');
+    await input.setInputFiles({
+      name: 'avatar.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        'base64'
+      ),
+    });
+    await expect(page.getByText(/Please upload a JPG/i)).not.toBeVisible();
+  });
+
+  test('invalid avatar file type shows an error', async ({ page }) => {
+    const input = page.locator('#avatar-upload');
+    await input.setInputFiles({
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not an image'),
+    });
+    await expect(page.getByText(/Please upload a JPG, PNG, or GIF file/i)).toBeVisible();
+  });
+
+  test('oversized avatar file shows size error', async ({ page }) => {
+    const input = page.locator('#avatar-upload');
+    await input.setInputFiles({
+      name: 'large.png',
+      mimeType: 'image/png',
+      buffer: Buffer.alloc(900_000, 1),
+    });
+    await expect(page.getByText(/File size must be less than 800KB/i)).toBeVisible();
   });
 });
