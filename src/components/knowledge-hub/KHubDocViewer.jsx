@@ -10,7 +10,6 @@ import mammoth from 'mammoth';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ReactMarkdown from 'react-markdown';
@@ -48,7 +47,28 @@ function getExt(fileName) {
   return (fileName || '').split('.').pop().toLowerCase();
 }
 
-const SUPPORTED_EXTS = ['pdf', 'docx', 'doc', 'txt', 'md', 'csv'];
+const SUPPORTED_EXTS = [
+  'pdf',
+  'docx',
+  'doc',
+  'txt',
+  'md',
+  'csv',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+];
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+const IMAGE_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+};
 
 // ── PDF viewer ───────────────────────────────────────────────────────────────
 function FullPdfViewer({ blobUrl }) {
@@ -331,8 +351,10 @@ export default function KHubDocViewer() {
         const buf = await res.arrayBuffer();
         if (['pdf'].includes(ext)) {
           const blob = new Blob([buf], { type: 'application/pdf' });
-          const pdfBlobUrl = URL.createObjectURL(blob);
-          setBlobUrl(pdfBlobUrl);
+          setBlobUrl(URL.createObjectURL(blob));
+        } else if (IMAGE_EXTS.includes(ext)) {
+          const blob = new Blob([buf], { type: IMAGE_MIME[ext] });
+          setBlobUrl(URL.createObjectURL(blob));
         } else if (['docx', 'doc'].includes(ext)) {
           setArrayBuffer(buf);
         } else {
@@ -481,6 +503,14 @@ export default function KHubDocViewer() {
             </div>
           ) : !isSupported ? (
             <UnsupportedView fileName={fileName} onDownload={handleDownload} />
+          ) : IMAGE_EXTS.includes(ext) && blobUrl ? (
+            <div className="overflow-auto h-full flex items-center justify-center p-6 bg-muted/20">
+              <img
+                src={blobUrl}
+                alt={fileName}
+                className="max-w-full max-h-full object-contain rounded shadow-md"
+              />
+            </div>
           ) : ext === 'pdf' && blobUrl ? (
             <FullPdfViewer blobUrl={blobUrl} />
           ) : ext === 'docx' && arrayBuffer ? (
