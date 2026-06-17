@@ -51,6 +51,7 @@ export default function Login() {
     }
   }, [stateParam]);
   const hasProcessedRef = useRef(false);
+  const vscodeTimerRef = useRef(null);
   const [vscodeDone, setVscodeDone] = useState(false);
 
   // -----------------------------
@@ -69,14 +70,17 @@ export default function Login() {
     }
     window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
 
+    let cancelled = false;
+
     dispatch(ssoLogin(authCode))
       .unwrap()
       .then((res) => {
+        if (cancelled) return;
         const finalToken = res?.token;
 
         if (isVscodeFlow && finalToken) {
           setVscodeDone(true);
-          setTimeout(() => {
+          vscodeTimerRef.current = setTimeout(() => {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
@@ -84,12 +88,21 @@ export default function Login() {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         toast.error(
           err?.message ||
             'SSO Login failed. Please try again or contact support if the issue persists.'
         );
         navigate('/login', { replace: true });
       });
+
+    return () => {
+      cancelled = true;
+      if (vscodeTimerRef.current) {
+        clearTimeout(vscodeTimerRef.current);
+        vscodeTimerRef.current = null;
+      }
+    };
   }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
 
   // -----------------------------

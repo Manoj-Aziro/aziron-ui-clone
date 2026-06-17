@@ -29,6 +29,7 @@ import {
   FileType,
   Folder,
   Home,
+  ImageIcon,
   Loader2,
   Presentation,
 } from 'lucide-react';
@@ -46,6 +47,8 @@ function getFileIcon(name) {
   if (['pptx', 'ppt'].includes(ext))
     return <Presentation className="h-4 w-4 text-orange-500 shrink-0" />;
   if (['docx', 'doc'].includes(ext)) return <FileType className="h-4 w-4 text-blue-500 shrink-0" />;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext))
+    return <ImageIcon className="h-4 w-4 text-purple-500 shrink-0" />;
   return <File className="h-4 w-4 text-muted-foreground shrink-0" />;
 }
 

@@ -38,7 +38,28 @@ function getExt(fileName) {
   return (fileName || '').split('.').pop().toLowerCase();
 }
 
-const SUPPORTED_EXTS = ['pdf', 'docx', 'doc', 'txt', 'md', 'csv'];
+const SUPPORTED_EXTS = [
+  'pdf',
+  'docx',
+  'doc',
+  'txt',
+  'md',
+  'csv',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+];
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+const IMAGE_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+};
 
 // ── PDF viewer ───────────────────────────────────────────────────────────────
 function FullPdfViewer({ blobUrl }) {
@@ -274,6 +295,11 @@ export default function KHubDocViewer() {
 
   // Fetch file bytes
   useEffect(() => {
+    // Clear stale preview state so old content never bleeds into the new load.
+    setBlobUrl(null);
+    setArrayBuffer(null);
+    setTextContent('');
+
     if (!streamUrl || !isSupported) {
       setLoadingFile(false);
       return;
@@ -282,15 +308,22 @@ export default function KHubDocViewer() {
     setLoadError(null);
 
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    // Track the URL created in this effect invocation so cleanup can revoke it
+    // even when the async callback hasn't resolved before the effect re-runs.
+    let objectUrl = null;
+    let cancelled = false;
 
     fetch(streamUrl, { headers })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
+        if (cancelled) return;
         if (['pdf'].includes(ext)) {
-          const blob = new Blob([buf], { type: 'application/pdf' });
-          const pdfBlobUrl = URL.createObjectURL(blob);
-          setBlobUrl(pdfBlobUrl);
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+          setBlobUrl(objectUrl);
+        } else if (IMAGE_EXTS.includes(ext)) {
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: IMAGE_MIME[ext] }));
+          setBlobUrl(objectUrl);
         } else if (['docx', 'doc'].includes(ext)) {
           setArrayBuffer(buf);
         } else {
@@ -299,12 +332,14 @@ export default function KHubDocViewer() {
         setLoadingFile(false);
       })
       .catch((err) => {
+        if (cancelled) return;
         setLoadError(err.message);
         setLoadingFile(false);
       });
 
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [streamUrl, ext, isSupported]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -439,6 +474,14 @@ export default function KHubDocViewer() {
             </div>
           ) : !isSupported ? (
             <UnsupportedView fileName={fileName} onDownload={handleDownload} />
+          ) : IMAGE_EXTS.includes(ext) && blobUrl ? (
+            <div className="overflow-auto h-full flex items-center justify-center p-6 bg-muted/20">
+              <img
+                src={blobUrl}
+                alt={fileName}
+                className="max-w-full max-h-full object-contain rounded shadow-md"
+              />
+            </div>
           ) : ext === 'pdf' && blobUrl ? (
             <FullPdfViewer blobUrl={blobUrl} />
           ) : ext === 'docx' && arrayBuffer ? (

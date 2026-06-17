@@ -57,8 +57,8 @@ export function CodeBlockRenderer({ element }) {
   const style = extractJsonRendererStyle(element);
   const language = str(props.language || props.lang);
   const rawCode =
-    props.code != null || props.value != null
-      ? str(props.code ?? props.value)
+    props.code != null || props.value != null || props.content != null
+      ? str(props.code ?? props.value ?? props.content)
       : JSON.stringify(props, null, 2);
 
   const canPreview = PREVIEWABLE_LANGUAGES.has(language.toLowerCase()) && rawCode.trim().length > 0;
