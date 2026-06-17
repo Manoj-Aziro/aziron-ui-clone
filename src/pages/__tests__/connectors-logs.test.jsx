@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import Connectors from '../Connectors';
@@ -11,30 +12,45 @@ vi.mock('react-i18next', () => ({
   useTranslation: (ns) => useTranslationSpy(ns),
 }));
 
-describe('Connectors and Logs pages', () => {
-  it('renders connectors content with fallback defaults and connection namespace', () => {
-    render(<Connectors />);
+const gitConnectionsSpy = vi.fn(() => Promise.resolve({ connections: [] }));
 
-    expect(useTranslationSpy).toHaveBeenCalledWith('connection');
+vi.mock('@/services/pulseApiService', () => ({
+  pulseApi: {
+    gitConnections: () => gitConnectionsSpy(),
+  },
+}));
+
+describe('Connectors and Logs pages', () => {
+  it('renders the connectors page with the GitHub integration card and empty state', async () => {
+    render(
+      <MemoryRouter>
+        <Connectors />
+      </MemoryRouter>
+    );
+
+    // Loads git connections from the pulse API on mount.
+    expect(gitConnectionsSpy).toHaveBeenCalledTimes(1);
+
+    // Static header content.
     expect(screen.getByRole('heading', { name: 'Connectors' })).toBeInTheDocument();
     expect(
-      screen.getByText('Configure integrations and data pipelines that feed your automation stack.')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Placeholder content for the Connectors route. Wire up connector management here later.'
-      )
+      screen.getByText('Integrations that feed Pulse tickets and the autonomous fix agent.')
     ).toBeInTheDocument();
 
-    expect(tSpy).toHaveBeenCalledWith('title', 'Connectors');
-    expect(tSpy).toHaveBeenCalledWith(
-      'description',
-      'Configure integrations and data pipelines that feed your automation stack.'
-    );
-    expect(tSpy).toHaveBeenCalledWith(
-      'placeHolder',
-      'Placeholder content for the Connectors route. Wire up connector management here later.'
-    );
+    // Integration cards.
+    expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Jira' })).toBeInTheDocument();
+    expect(screen.getByText('Planned')).toBeInTheDocument();
+
+    // "Manage in Pulse" renders a router Link to /pulse (requires Router context).
+    expect(screen.getByRole('link', { name: /Manage in Pulse/ })).toHaveAttribute('href', '/pulse');
+
+    // After the async load resolves with no connections, the empty state is shown.
+    expect(
+      await screen.findByText(
+        'No repositories connected yet. Open Pulse → Manage Repos to link a GitHub repository.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('renders logs content with translated keys and logs namespace', () => {

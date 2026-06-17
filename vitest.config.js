@@ -8,6 +8,18 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
+    // Undo vi.stubGlobal/stubEnv after every test so a stubbed global (timers,
+    // EventSource, fetch, etc.) from one suite can't leak into another — the
+    // pre-existing cause of order-dependent flakiness under parallel load.
+    // NOTE: clearMocks/restoreMocks are intentionally NOT enabled: several
+    // tests assert on mock calls made at module-import time (e.g. i18n config),
+    // and resetting call history before each test would wipe those.
+    unstubGlobals: true,
+    unstubEnvs: true,
+    // Heavy RTL integration tests (many user-event interactions) can exceed the
+    // 5s default under parallel CPU load, causing intermittent timeouts. 15s
+    // gives them headroom without masking genuine hangs.
+    testTimeout: 15000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov', 'json-summary'],

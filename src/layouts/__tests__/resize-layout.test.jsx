@@ -128,7 +128,7 @@ describe('ResizableLayout', () => {
     expect(panels[0]).toHaveAttribute('data-default-size', '100');
     expect(panels[0].getAttribute('data-class')).toContain('left-extra');
     expect(panels[1]).toHaveAttribute('data-default-size', '0');
-    expect(panels[1]).toHaveAttribute('data-min-size', '400');
+    expect(panels[1]).toHaveAttribute('data-min-size', '30%');
     expect(panels[1]).toHaveAttribute('data-max-size', '50%');
   });
 

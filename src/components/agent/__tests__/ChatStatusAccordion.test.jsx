@@ -228,7 +228,11 @@ describe('ChatStatusAccordion', () => {
     expect(screen.queryByText('running')).not.toBeInTheDocument();
     expect(screen.getByText('Started: Parse User Input (Agent Call)')).toBeInTheDocument();
     expect(screen.getByText('agent call')).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'spark');
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-agent-call-bot-gif')).toHaveAttribute(
+      'src',
+      expect.stringContaining('bot.gif')
+    );
     expect(screen.getByTestId('streamdown')).toHaveAttribute('data-animated', 'false');
   });
 
@@ -355,7 +359,8 @@ describe('ChatStatusAccordion', () => {
     advanceTimersForItems(1);
 
     expect(screen.getByText(/code block/i)).toBeInTheDocument();
-    expect(screen.getByTestId('flow-step-marker')).toHaveAttribute('data-node-effect', 'breathe');
+    expect(screen.getByTestId('flow-step-marker')).not.toHaveAttribute('data-node-effect');
+    expect(screen.getByTestId('flow-step-marker')).toHaveClass('bg-cyan-500/10');
   });
 
   it('keeps notification rows open and closes other flow details after completion', () => {

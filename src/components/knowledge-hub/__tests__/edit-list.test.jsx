@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   selectorState: {
     resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+    tableData: [],
     isLoading: false,
     isModalOpen: 'edit',
   },
@@ -87,6 +88,7 @@ describe('EditList', () => {
     vi.clearAllMocks();
     mocks.selectorState = {
       resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [],
       isLoading: false,
       isModalOpen: 'edit',
     };

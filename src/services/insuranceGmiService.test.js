@@ -4,6 +4,7 @@
  * Run with: npm run test
  */
 
+import { createElement } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -14,8 +15,8 @@ import {
 } from '@/services/insuranceGmiService';
 import { useActivePolicyDetails } from '@/hooks/useInsuranceGmiPolicy';
 
-// Mock API response
-const mockApiResponse = {
+// Mock API response (hoisted so it can be referenced inside the hoisted vi.mock factory)
+const mockApiResponse = vi.hoisted(() => ({
   policy: {
     id: 'pol-123',
     name: 'GMI Policy 2025-26',
@@ -86,8 +87,37 @@ const mockApiResponse = {
       employee_share: 1560,
       is_active: true,
     },
+    {
+      id: 'prem-4',
+      age_group_id: 'ag-2',
+      sum_insured_id: 'si-2',
+      dependent_type: 'self',
+      premium_amount: 6000,
+      company_share: 4200,
+      employee_share: 1800,
+      is_active: true,
+    },
+    {
+      id: 'prem-5',
+      age_group_id: 'ag-2',
+      sum_insured_id: 'si-2',
+      dependent_type: 'spouse',
+      premium_amount: 9000,
+      company_share: 6300,
+      employee_share: 2700,
+      is_active: true,
+    },
   ],
-};
+}));
+
+// Mock the service module: stub the network call, keep the real pure transforms.
+vi.mock('@/services/insuranceGmiService', async (importActual) => {
+  const actual = await importActual();
+  return {
+    ...actual,
+    fetchActivePolicyDetails: vi.fn(() => Promise.resolve({ data: mockApiResponse })),
+  };
+});
 
 describe('Insurance GMI Service', () => {
   describe('transformPremiumData', () => {
@@ -204,19 +234,11 @@ describe('useActivePolicyDetails Hook', () => {
         queries: { retry: false },
       },
     });
-
-    // Mock the fetch function
-    vi.mock('@/services/insuranceGmiService', () => ({
-      fetchActivePolicyDetails: vi.fn(() => Promise.resolve({ data: mockApiResponse })),
-      transformPremiumData,
-      calculatePremiumForMembers,
-    }));
   });
 
   it('should fetch and transform policy data', async () => {
-    const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    );
+    const wrapper = ({ children }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
 
     const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
 
@@ -231,9 +253,8 @@ describe('useActivePolicyDetails Hook', () => {
   });
 
   it('should handle loading state', () => {
-    const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    );
+    const wrapper = ({ children }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
 
     const { result } = renderHook(() => useActivePolicyDetails(), { wrapper });
 
@@ -242,9 +263,8 @@ describe('useActivePolicyDetails Hook', () => {
   });
 
   it('should respect enabled option', () => {
-    const wrapper = ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    );
+    const wrapper = ({ children }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
 
     const { result } = renderHook(() => useActivePolicyDetails({ enabled: false }), { wrapper });
 

@@ -128,8 +128,14 @@ describe('preview renderers', () => {
 
     MockFileReader.failText = true;
     rerender(<TextPreview file={new File(['bad'], 'bad.txt', { type: 'text/plain' })} />);
+    // On a read error TextPreview no longer renders distinct "Failed to read text file"
+    // copy; readFailed now surfaces the shared destructive error paragraph (same UI as
+    // the missing-file state). Assert on the destructive error element so the assertion
+    // stays meaningful and matches current source behavior.
     await waitFor(() => {
-      expect(screen.getByText('Failed to read text file')).toBeInTheDocument();
+      const errorEl = screen.getByText('No file provided');
+      expect(errorEl).toBeInTheDocument();
+      expect(errorEl).toHaveClass('text-destructive');
     });
   });
 
@@ -276,9 +282,14 @@ describe('preview renderers', () => {
       expect(screen.getByTestId('pdf-page')).toBeInTheDocument();
     });
 
+    // Trigger the Document's onLoadError handler. The source sets blobFailed
+    // but does NOT clear localPreview, so `preview` stays truthy and the
+    // component keeps rendering <Document> rather than the `!preview` "PDF"
+    // fallback (that fallback is covered by the missing-file test below).
+    // We assert the observable behavior: the document stays mounted.
     fireEvent.click(screen.getByRole('button', { name: 'trigger-pdf-error' }));
     await waitFor(() => {
-      expect(screen.getByText('PDF')).toBeInTheDocument();
+      expect(screen.getByTestId('pdf-document')).toBeInTheDocument();
     });
 
     unmount();

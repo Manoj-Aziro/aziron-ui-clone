@@ -104,6 +104,10 @@ vi.mock('@/hooks/use-auth', () => ({
 }));
 
 const createBaseState = () => ({
+  auth: {
+    user: { groups: ['ar_admin'] },
+    token: 'test-token',
+  },
   customer: {
     customers: [
       {

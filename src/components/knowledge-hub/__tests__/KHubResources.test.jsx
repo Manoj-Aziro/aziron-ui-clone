@@ -5,7 +5,7 @@ import KHubResources from '../KHubResources';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
-  selectorState: { selectionResetToken: 0 },
+  selectorState: { selectionResetToken: 0, fileStatusMap: {} },
   useSuspenseQuery: vi.fn(),
   useVirtualizer: vi.fn(),
   useReactTable: vi.fn(),
@@ -76,6 +76,7 @@ describe('KHubResources', () => {
             },
             getContext: () => ({
               table: {
+                getRowModel: () => ({ rows: [] }),
                 getIsAllPageRowsSelected: () => false,
                 toggleAllPageRowsSelected: vi.fn(),
               },
@@ -134,6 +135,14 @@ describe('KHubResources', () => {
             },
             getContext: () => ({
               table: {
+                getRowModel: () => ({
+                  rows: data.map((row, rowIndex) => ({
+                    id: `r-${rowIndex}`,
+                    original: row,
+                    getIsSelected: () => false,
+                    toggleSelected: vi.fn(),
+                  })),
+                }),
                 getIsAllPageRowsSelected: () => false,
                 toggleAllPageRowsSelected: vi.fn(),
               },

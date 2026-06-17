@@ -76,7 +76,12 @@ describe('knowledge-hub utils/form-utils', () => {
 
     const secondAction = dispatch.mock.calls[1][0];
     expect(secondAction.type).toContain('addFilesFromFolders');
-    expect(secondAction.payload).toHaveLength(3);
+    // handleInput now dispatches only the newly enriched files; the reducer
+    // appends them to existing tableData, so the payload length equals the
+    // number of input files (2), not the merged total.
+    expect(secondAction.payload).toHaveLength(2);
+    expect(secondAction.payload.map((f) => f.name)).toEqual(['new-a.csv', 'new-b.pdf']);
+    expect(secondAction.payload.map((f) => f.id)).toEqual([11, 12]);
 
     expect(dispatch).toHaveBeenLastCalledWith(setTabValue(tabsList[3].val));
   });
@@ -148,7 +153,12 @@ describe('knowledge-hub utils/form-utils', () => {
 
     const event = { preventDefault: vi.fn(), target: form };
 
-    initDB.mockResolvedValue({ getAll: vi.fn().mockResolvedValue([{ name: 'new.csv' }]) });
+    initDB.mockResolvedValue({
+      getAll: vi.fn().mockResolvedValue([{ name: 'new.csv' }]),
+      // Source now correlates IDB files to tableData by key (id) via getAllKeys,
+      // so the mock must expose it or the submit flow throws before success.
+      getAllKeys: vi.fn().mockResolvedValue([7]),
+    });
     apiPost.mockResolvedValueOnce({ data: { data: { id: 'db-1' } } });
     apiPost.mockResolvedValueOnce({ data: {} });
 

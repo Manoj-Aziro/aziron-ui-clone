@@ -34,6 +34,8 @@ vi.mock('@/hooks/use-auth', () => ({
   isAdminUser: () => false,
   isFinanceUser: () => false,
   isStakeholdersUser: () => false,
+  isInterviewAdminUser: () => false,
+  isPulseUser: () => false,
 }));
 
 vi.mock('@/components/ui/sidebar', () => ({

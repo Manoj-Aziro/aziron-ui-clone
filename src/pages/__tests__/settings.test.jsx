@@ -135,7 +135,7 @@ describe('Settings page', () => {
     render(<Settings />);
 
     await waitFor(() => {
-      expect(mocks.navigate).toHaveBeenCalledWith('/settings/account', { replace: true });
+      expect(mocks.navigate).toHaveBeenCalledWith('/settings/appearance', { replace: true });
     });
   });
 

@@ -351,6 +351,7 @@ describe('Marketplace page', () => {
             version: undefined,
           },
           pageMode: 'edit',
+          from: 'marketplace',
         },
       });
     });
