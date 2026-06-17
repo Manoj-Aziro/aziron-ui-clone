@@ -147,6 +147,23 @@ describe('ReceivablesOverdueReport', () => {
     expect(mocks.getReceivablesOverdueReport).toHaveBeenCalled();
   });
 
+  it('includes overdue bucket in the request payload', async () => {
+    render(<ReceivablesOverdueReport />);
+    await screen.findByText('receivables.title');
+
+    const triggers = screen.getAllByRole('combobox');
+    fireEvent.click(triggers[2]);
+    fireEvent.click(await screen.findByText('receivables.overdueBucketOver60'));
+    expect(screen.getByRole('button', { name: /receivables\.overdueBucketOver60/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
+
+    await waitFor(() =>
+      expect(mocks.getReceivablesOverdueReport).toHaveBeenLastCalledWith(
+        expect.objectContaining({ overdue_bucket: 'over_60' })
+      )
+    );
+  });
+
   it('opens a filter dropdown and toggles options', async () => {
     render(<ReceivablesOverdueReport />);
     await screen.findByText('receivables.title');
