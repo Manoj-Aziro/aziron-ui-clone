@@ -12,6 +12,7 @@ import { SettingsPage } from '../pages/SettingsPage.js';
 import { VaultsPage } from '../pages/VaultsPage.js';
 import { InvoicePage } from '../pages/InvoicePage.js';
 import { NotebooksPage } from '../pages/NotebooksPage.js';
+import { MarketplacePage } from '../pages/MarketplacePage.js';
 
 /**
  * @typedef {{
@@ -26,6 +27,7 @@ import { NotebooksPage } from '../pages/NotebooksPage.js';
  *   vaultsPage: VaultsPage,
  *   invoicePage: InvoicePage,
  *   notebooksPage: NotebooksPage,
+ *   marketplacePage: MarketplacePage,
  * }} AppFixtures
  */
 
@@ -56,6 +58,7 @@ export const test = /** @type {import('@playwright/test').TestType<AppFixtures &
     vaultsPage: async ({ page }, use) => use(new VaultsPage(page)),
     invoicePage: async ({ page }, use) => use(new InvoicePage(page)),
     notebooksPage: async ({ page }, use) => use(new NotebooksPage(page)),
+    marketplacePage: async ({ page }, use) => use(new MarketplacePage(page)),
   })
 );
 
