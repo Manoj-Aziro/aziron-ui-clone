@@ -32,8 +32,11 @@ export default defineConfig({
       branches: 80,
       statements: 80,
     },
-    include: ['**/*.test.{js,jsx,ts,tsx}', '**/*.spec.{js,jsx,ts,tsx}'],
-    exclude: ['node_modules', 'dist', 'build', '.git'],
+    // Only unit tests under src/. The Playwright e2e suite lives in e2e/ (and
+    // helpers in tests/) and is run by `playwright test`, not vitest — without
+    // these excludes vitest would pick up e2e/*.spec.js and fail (no browser).
+    include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
+    exclude: ['node_modules', 'dist', 'build', '.git', 'e2e/**', 'tests/**'],
   },
   resolve: {
     alias: {
