@@ -401,97 +401,97 @@ function ChatView({
                       />
                     )}
 
-                  <VoiceMicButton
-                    isActive={isVoiceActive}
-                    isListening={isVoiceListening}
-                    isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
-                    onClick={handleVoiceToggle}
-                    disabled={isEnhancing}
-                  />
-                  <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <PopoverTrigger asChild>
+                    <VoiceMicButton
+                      isActive={isVoiceActive}
+                      isListening={isVoiceListening}
+                      isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
+                      onClick={handleVoiceToggle}
+                      disabled={isEnhancing}
+                    />
+                    <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <PopoverTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10 rounded-full flex-shrink-0"
+                                aria-label="Voice options"
+                              >
+                                <ChevronDown className="h-4 w-4" />
+                              </Button>
+                            </PopoverTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="text-xs">
+                            Voice options
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                      <PopoverContent
+                        align="end"
+                        side="top"
+                        className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                      >
+                        <VoiceSettingsControl
+                          languageMode={resolvedVoicePreferences.languageMode}
+                          suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                          onLanguageModeChange={(languageMode) =>
+                            onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
+                          }
+                          onSuppressionProfileChange={(suppressionProfile) =>
+                            onVoicePreferencesChange?.((current) => ({
+                              ...current,
+                              suppressionProfile,
+                            }))
+                          }
+                        />
+                      </PopoverContent>
+                    </Popover>
+
+                    {typeof onDownloadConversation === 'function' && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
+                              onClick={onDownloadConversation}
+                              disabled={isDownloadingConversation}
                               className="h-10 w-10 rounded-full flex-shrink-0"
-                              aria-label="Voice options"
+                              aria-label="Download conversation"
                             >
-                              <ChevronDown className="h-4 w-4" />
+                              {isDownloadingConversation ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Download className="h-4 w-4" />
+                              )}
                             </Button>
-                          </PopoverTrigger>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="text-xs">
-                          Voice options
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    <PopoverContent
-                      align="end"
-                      side="top"
-                      className="w-[340px] border-0 bg-transparent p-0 shadow-none"
-                    >
-                      <VoiceSettingsControl
-                        languageMode={resolvedVoicePreferences.languageMode}
-                        suppressionProfile={resolvedVoicePreferences.suppressionProfile}
-                        onLanguageModeChange={(languageMode) =>
-                          onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
-                        }
-                        onSuppressionProfileChange={(suppressionProfile) =>
-                          onVoicePreferencesChange?.((current) => ({
-                            ...current,
-                            suppressionProfile,
-                          }))
-                        }
-                      />
-                    </PopoverContent>
-                  </Popover>
-
-                  {typeof onDownloadConversation === 'function' && (
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={onDownloadConversation}
-                            disabled={isDownloadingConversation}
-                            className="h-10 w-10 rounded-full flex-shrink-0"
-                            aria-label="Download conversation"
-                          >
-                            {isDownloadingConversation ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Download className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="text-xs">
-                          Download conversation
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  )}
-
-                  <Button
-                    type={isSubmitting ? 'button' : 'submit'}
-                    onClick={isSubmitting ? onStopMessage : undefined}
-                    variant="primary"
-                    className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                    disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
-                    aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
-                    data-testid="send-button"
-                  >
-                    {isSubmitting ? (
-                      <Square className="h-4 w-4" fill="currentColor" />
-                    ) : (
-                      <Send className="h-4 w-4" />
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="text-xs">
+                            Download conversation
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     )}
-                  </Button>
+
+                    <Button
+                      type={isSubmitting ? 'button' : 'submit'}
+                      onClick={isSubmitting ? onStopMessage : undefined}
+                      variant="primary"
+                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                      data-testid="send-button"
+                    >
+                      {isSubmitting ? (
+                        <Square className="h-4 w-4" fill="currentColor" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
                   </div>
                 </div>
               </div>
