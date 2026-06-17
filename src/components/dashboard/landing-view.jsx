@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -56,6 +57,8 @@ function LandingView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
   isVoiceActive,
@@ -81,7 +84,18 @@ function LandingView({
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
   );
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+
+  const handleKeyDown = (event) => {
+    if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
+    onKeyDown?.(event);
+  };
 
   const handleBackgroundImageError = () => {
     if (backgroundImageSrc !== cityIllustration) {
@@ -113,7 +127,7 @@ function LandingView({
                   <CustomMentionsEditor
                     value={inputValue}
                     onChange={onInputChange}
-                    onKeyDown={onKeyDown}
+                    onKeyDown={handleKeyDown}
                     placeholder={t('landingPlaceholder')}
                     testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
@@ -151,11 +165,23 @@ function LandingView({
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
+                    {typeof onEnhancePrompt === 'function' && (
+                      <PromptEnhanceButton
+                        getValue={() => inputValue}
+                        onEnhanced={onEnhancePrompt}
+                        getMetadata={getEnhanceMetadata}
+                        onLoadingChange={setIsEnhancing}
+                        disabled={isSubmitting || !inputValue.trim()}
+                        label={t('chatEnhancePrompt')}
+                        className="h-10 w-10 sm:h-8 sm:w-8"
+                      />
+                    )}
                     <VoiceMicButton
                       isActive={isVoiceActive}
                       isListening={isVoiceListening}
                       isProcessing={isVoiceConnecting || isVoiceSpeaking}
                       onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
+                      disabled={isEnhancing}
                       className="h-10 w-10 sm:h-8 sm:w-8"
                     />
                     <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
@@ -195,7 +221,7 @@ function LandingView({
                       onClick={isSubmitting ? onStopMessage : undefined}
                       variant="primary"
                       className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={!isSubmitting && !inputValue.trim()}
+                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
                       aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
                       data-testid="send-button"
                     >
@@ -283,6 +309,8 @@ LandingView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
   fullName: PropTypes.string,
   vaultVariables: PropTypes.arrayOf(
     PropTypes.shape({

@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
 
@@ -186,6 +187,8 @@ function ChatView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
   onEditMessage,
@@ -210,6 +213,9 @@ function ChatView({
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
   const formRef = useRef(null);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
@@ -247,10 +253,11 @@ function ChatView({
     (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
+        if (isEnhancing) return;
         onSubmit(event);
       }
     },
-    [onSubmit]
+    [onSubmit, isEnhancing]
   );
 
   const handleVoiceToggle = useCallback(() => {
@@ -382,11 +389,23 @@ function ChatView({
                     <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
+                  {typeof onEnhancePrompt === 'function' && (
+                    <PromptEnhanceButton
+                      getValue={() => inputValue}
+                      onEnhanced={onEnhancePrompt}
+                      getMetadata={getEnhanceMetadata}
+                      onLoadingChange={setIsEnhancing}
+                      disabled={isSubmitting || !inputValue.trim()}
+                      label={t('chatEnhancePrompt')}
+                    />
+                  )}
+
                   <VoiceMicButton
                     isActive={isVoiceActive}
                     isListening={isVoiceListening}
                     isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
                     onClick={handleVoiceToggle}
+                    disabled={isEnhancing}
                   />
                   <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
                     <TooltipProvider delayDuration={300}>
@@ -462,7 +481,7 @@ function ChatView({
                     onClick={isSubmitting ? onStopMessage : undefined}
                     variant="primary"
                     className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                    disabled={!isSubmitting && !inputValue.trim()}
+                    disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
                     aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
                     data-testid="send-button"
                   >
@@ -521,6 +540,8 @@ ChatView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
   vaultVariables: PropTypes.arrayOf(
     PropTypes.shape({
       key: PropTypes.string.isRequired,
