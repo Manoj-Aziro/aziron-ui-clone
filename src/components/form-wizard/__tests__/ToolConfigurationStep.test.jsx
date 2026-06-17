@@ -120,6 +120,80 @@ describe('ToolConfigurationStep', () => {
     });
   });
 
+  it('reconstructs category configurations from raw categories and allowed tools', async () => {
+    const propsWithRaw = {
+      ...defaultProps,
+      values: {
+        categoryConfigurations: {},
+        rawToolCategories: ['web-scraping'],
+        rawAllowedTools: ['scrape-website'],
+      },
+    };
+
+    renderWithQueryClient(<ToolConfigurationStep {...propsWithRaw} />);
+
+    await waitFor(() => {
+      expect(mockOnFieldChange).toHaveBeenCalledWith(
+        'categoryConfigurations',
+        expect.objectContaining({
+          'web-scraping': expect.objectContaining({
+            selectedToolIds: ['scrape-website'],
+          }),
+        })
+      );
+    });
+  });
+
+  it('does not reconstruct when raw category is unknown to the schema', async () => {
+    const propsWithUnknown = {
+      ...defaultProps,
+      values: {
+        categoryConfigurations: {},
+        rawToolCategories: ['nonexistent-category'],
+        rawAllowedTools: ['scrape-website'],
+      },
+    };
+
+    renderWithQueryClient(<ToolConfigurationStep {...propsWithUnknown} />);
+
+    // Wait for tiles to load, then assert no reconstruction was dispatched.
+    await screen.findByText('Web Scraping');
+    expect(mockOnFieldChange).not.toHaveBeenCalled();
+  });
+
+  it('does not reconstruct when configurations already exist', async () => {
+    const propsWithExisting = {
+      ...defaultProps,
+      values: {
+        categoryConfigurations: {
+          'web-scraping': { selectedToolIds: ['scrape-website'] },
+        },
+        rawToolCategories: ['web-scraping'],
+        rawAllowedTools: ['scrape-website'],
+      },
+    };
+
+    renderWithQueryClient(<ToolConfigurationStep {...propsWithExisting} />);
+
+    await screen.findByText('Web Scraping');
+    expect(mockOnFieldChange).not.toHaveBeenCalled();
+  });
+
+  it('closes the configuration dialog when close is triggered', async () => {
+    renderWithQueryClient(<ToolConfigurationStep {...defaultProps} />);
+
+    const configureButton = await screen.findByLabelText('Configure Web Scraping');
+    fireEvent.click(configureButton);
+
+    expect(await screen.findByTestId('config-dialog')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /close/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('config-dialog')).not.toBeInTheDocument();
+    });
+  });
+
   it('removes an existing configuration when tile delete action is used', async () => {
     const propsWithConfig = {
       ...defaultProps,

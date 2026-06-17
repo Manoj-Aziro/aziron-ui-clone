@@ -7,11 +7,17 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Clock,
   DatabaseZap,
   Download,
+  Eye,
   FileText,
+  FileWarning,
   GitBranch,
+  Inbox,
+  ListChecks,
   Loader2,
+  Radio,
   RefreshCw,
   ShieldCheck,
   Users,
@@ -22,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { API_ENDPOINTS } from '@/constants';
 import interviewApiClient from '@/lib/interviewApiClient';
 import { apiErrorMessage } from './interviewErrors';
+import { normalizePagedResponse } from './listControls';
 
 const EMPTY_DASHBOARD = {
   requisitions: 0,
@@ -31,6 +38,26 @@ const EMPTY_DASHBOARD = {
   pending_scorecards: 0,
   finalized: 0,
   dimensions: {},
+};
+
+// Application stages that mean the candidate cleared the AI precheck.
+const PRECHECK_PASSED_STAGES = [
+  'ready_for_interview',
+  'scheduled',
+  'interviewed',
+  'scorecard_ready',
+  'reviewed',
+];
+
+const EMPTY_OPS = {
+  sessions: [],
+  evaluations: [],
+  applications: [],
+  candidates: [],
+  requisitions: [],
+  auditEvents: null,
+  totals: {},
+  loaded: false,
 };
 
 const number = (value) => Number(value ?? 0);
@@ -372,11 +399,242 @@ function RecentImports({ rows }) {
   );
 }
 
+function FunnelRow({ label, value, total, note }) {
+  const numeric = Number.isFinite(Number(value)) && value !== null ? number(value) : null;
+  const pct = numeric === null || total <= 0 ? 0 : Math.round((numeric / total) * 100);
+  const width = numeric === null || numeric === 0 ? 0 : Math.max(8, pct);
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground">
+          {numeric === null ? '—' : numeric}
+          {numeric !== null && total > 0 && <span className="ml-2 font-mono text-xs">{pct}%</span>}
+        </span>
+      </div>
+      <div className="h-5 rounded-md bg-muted">
+        <div
+          className="flex h-5 items-center rounded-md bg-gradient-to-r from-blue-600 to-violet-600 px-2 text-xs font-semibold text-white"
+          style={{ width: `${width}%` }}
+        />
+      </div>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+function ScreeningFunnelCard({ screening }) {
+  const { applicationsTotal, precheckPassed, interviewsDone, finalized, pushedToMNH } = screening;
+  return (
+    <section className="rounded-lg border bg-card p-5 shadow-sm">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <ListChecks className="h-4 w-4" /> Screening Funnel
+        </h2>
+        <Link
+          className="text-sm font-medium text-blue-700 hover:underline"
+          to="/interview/requisitions"
+        >
+          View requisitions
+        </Link>
+      </div>
+      <p className="mb-4 text-xs text-muted-foreground">
+        MNH applications in, finalized scorecards pushed back. Steps are derived live from synced
+        records.
+      </p>
+      {applicationsTotal === 0 ? (
+        <div className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+          No applications synced yet. Run a MyNextHire sync to populate the screening funnel.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <FunnelRow
+            label="Applications (MNH)"
+            value={applicationsTotal}
+            total={applicationsTotal}
+          />
+          <FunnelRow
+            label="Precheck passed"
+            value={precheckPassed}
+            total={applicationsTotal}
+            note="Derived: applications at stage ready-for-interview or later"
+          />
+          <FunnelRow
+            label="Interviews done"
+            value={interviewsDone}
+            total={applicationsTotal}
+            note="Completed interview sessions"
+          />
+          <FunnelRow label="Scorecards finalized" value={finalized} total={applicationsTotal} />
+          <FunnelRow
+            label="Pushed to MNH"
+            value={pushedToMNH}
+            total={applicationsTotal}
+            note={
+              pushedToMNH === null
+                ? 'Derived from ATS push audit events — audit access required'
+                : 'Derived: scorecard push events in the audit log'
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LiveNowStrip({ liveSessions, applicationById, candidateById, requisitionById }) {
+  if (liveSessions.length === 0) return null;
+  return (
+    <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-emerald-700">
+          <Radio className="h-3.5 w-3.5 animate-pulse" />
+          {liveSessions.length} interview{liveSessions.length > 1 ? 's' : ''} live now
+        </span>
+        <div className="flex flex-1 flex-col gap-2">
+          {liveSessions.slice(0, 3).map((session) => {
+            const app = applicationById[session.application_id];
+            const candidate = candidateById[app?.candidate_id];
+            const requisition = requisitionById[app?.requisition_id];
+            return (
+              <div
+                key={session.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-sm text-emerald-900"
+              >
+                <span>
+                  <span className="font-semibold">{candidate?.name || 'Candidate'}</span>
+                  {requisition?.title ? ` · ${requisition.title}` : ''}
+                  {session.session_type ? ` · ${formatLabel(session.session_type)}` : ''}
+                </span>
+                <span className="flex gap-2">
+                  <Button asChild size="sm" variant="outline">
+                    <Link to={`/interview/sessions/${session.id}`}>Session</Link>
+                  </Button>
+                  <Button asChild size="sm">
+                    <Link to={`/interview/sessions/${session.id}/monitor`}>
+                      <Eye className="mr-2 h-4 w-4" /> Monitor live
+                    </Link>
+                  </Button>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ReviewQueueCard({ reviewQueue }) {
+  const { pending, reviewed, finalized, oldestPendingDays } = reviewQueue;
+  const total = pending + reviewed + finalized;
+  if (total === 0) return null;
+  const bar = (value, color) => (
+    <div className="h-2 rounded-full bg-muted">
+      <div
+        className={`h-2 rounded-full ${color}`}
+        style={{ width: `${total > 0 ? Math.round((value / total) * 100) : 0}%` }}
+      />
+    </div>
+  );
+  return (
+    <section className="rounded-lg border bg-card p-5 shadow-sm">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <Inbox className="h-4 w-4" /> Review Queue
+        </h2>
+        <Link
+          className="text-sm font-medium text-blue-700 hover:underline"
+          to="/interview/scorecards"
+        >
+          Open review queue
+        </Link>
+      </div>
+      <p className="mb-4 text-xs text-muted-foreground">Human review due on AI scorecards</p>
+      <div className="flex items-baseline gap-2">
+        <span className="text-3xl font-semibold">{pending}</span>
+        <span className="text-sm text-muted-foreground">awaiting human review</span>
+      </div>
+      {oldestPendingDays !== null && pending > 0 && (
+        <p className="mt-1 flex items-center gap-1 text-xs text-amber-700">
+          <Clock className="h-3.5 w-3.5" /> Oldest pending scorecard waiting{' '}
+          {oldestPendingDays === 0 ? 'less than a day' : `${oldestPendingDays}d`}
+        </p>
+      )}
+      <div className="mt-4 space-y-3 text-sm">
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span>Pending</span>
+            <span className="text-muted-foreground">{pending}</span>
+          </div>
+          {bar(pending, 'bg-amber-500')}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span>Reviewed</span>
+            <span className="text-muted-foreground">{reviewed}</span>
+          </div>
+          {bar(reviewed, 'bg-blue-600')}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <span>Finalized</span>
+            <span className="text-muted-foreground">{finalized}</span>
+          </div>
+          {bar(finalized, 'bg-emerald-600')}
+        </div>
+      </div>
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">
+        Policy: every AI scorecard requires human review before any decision is released.
+      </p>
+    </section>
+  );
+}
+
+function NeedsAttentionCard({ items }) {
+  if (items.length === 0) return null;
+  const iconFor = {
+    warn: <AlertTriangle className="h-4 w-4 text-amber-600" />,
+    bad: <FileWarning className="h-4 w-4 text-red-600" />,
+    info: <Clock className="h-4 w-4 text-blue-600" />,
+  };
+  return (
+    <section className="rounded-lg border bg-card p-5 shadow-sm">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        <AlertTriangle className="h-4 w-4" /> Needs Attention
+      </h2>
+      <p className="mb-3 mt-1 text-xs text-muted-foreground">
+        Operational alerts across the screening pipeline
+      </p>
+      <div className="divide-y">
+        {items.map((item) => (
+          <div key={item.title} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+            <span className="mt-0.5 shrink-0">{iconFor[item.tone] || iconFor.info}</span>
+            <div className="min-w-0">
+              <div className="text-sm font-medium">{item.title}</div>
+              {item.detail && <div className="text-xs text-muted-foreground">{item.detail}</div>}
+              {item.to && (
+                <Link
+                  className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline"
+                  to={item.to}
+                >
+                  {item.linkLabel || 'Review'}
+                </Link>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function InterviewDashboard() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState('');
   const [syncResult, setSyncResult] = useState(null);
+  const [ops, setOps] = useState(EMPTY_OPS);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -391,9 +649,49 @@ function InterviewDashboard() {
     }
   }, []);
 
+  // Screening operations data (funnel, live sessions, review queue, alerts).
+  // Fail-soft on purpose: each list degrades independently and cards hide when empty.
+  const loadOps = useCallback(async () => {
+    const listParams = { params: { page: 1, limit: 250 } };
+    const [sessionsRes, evaluationsRes, applicationsRes, candidatesRes, requisitionsRes, auditRes] =
+      await Promise.allSettled([
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSIONS, listParams),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS, listParams),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATIONS, listParams),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATES, listParams),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITIONS, listParams),
+        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.AUDIT),
+      ]);
+    const pick = (settled) =>
+      settled.status === 'fulfilled' ? normalizePagedResponse(settled.value.data) : null;
+    const sessions = pick(sessionsRes);
+    const evaluations = pick(evaluationsRes);
+    const applications = pick(applicationsRes);
+    const candidates = pick(candidatesRes);
+    const requisitions = pick(requisitionsRes);
+    const audit = pick(auditRes);
+    setOps({
+      sessions: sessions?.rows || [],
+      evaluations: evaluations?.rows || [],
+      applications: applications?.rows || [],
+      candidates: candidates?.rows || [],
+      requisitions: requisitions?.rows || [],
+      auditEvents: audit ? audit.rows : null,
+      totals: {
+        sessions: sessions?.meta.total ?? 0,
+        evaluations: evaluations?.meta.total ?? 0,
+        applications: applications?.meta.total ?? 0,
+        candidates: candidates?.meta.total ?? 0,
+        requisitions: requisitions?.meta.total ?? 0,
+      },
+      loaded: true,
+    });
+  }, []);
+
   useEffect(() => {
     load();
-  }, [load]);
+    loadOps();
+  }, [load, loadOps]);
 
   const handleSync = async (dryRun) => {
     const mode = dryRun ? 'preview' : 'sync';
@@ -405,7 +703,7 @@ function InterviewDashboard() {
       );
       setSyncResult(res.data);
       toast.success(dryRun ? 'MyNextHire preview completed' : 'MyNextHire sync completed');
-      await load();
+      await Promise.all([load(), loadOps()]);
     } catch (error) {
       toast.error(
         apiErrorMessage(error, dryRun ? 'MyNextHire preview failed' : 'MyNextHire sync failed')
@@ -419,12 +717,139 @@ function InterviewDashboard() {
   const dimensions = data.dimensions || {};
   const recentImports = dimensions.recent_mynexthire_applications || [];
 
+  const applicationById = useMemo(
+    () => Object.fromEntries(ops.applications.map((app) => [app.id, app])),
+    [ops.applications]
+  );
+  const candidateById = useMemo(
+    () => Object.fromEntries(ops.candidates.map((candidate) => [candidate.id, candidate])),
+    [ops.candidates]
+  );
+  const requisitionById = useMemo(
+    () => Object.fromEntries(ops.requisitions.map((requisition) => [requisition.id, requisition])),
+    [ops.requisitions]
+  );
+
+  const liveSessions = useMemo(
+    () => ops.sessions.filter((session) => session.status === 'in_progress'),
+    [ops.sessions]
+  );
+
+  const screening = useMemo(() => {
+    const byStage = dimensions.applications_by_stage || {};
+    const appStage = (app) => app.stage || app.status;
+    const applicationsTotal = number(data.applications) || ops.totals.applications || 0;
+    const precheckPassed = !isEmptyObject(byStage)
+      ? PRECHECK_PASSED_STAGES.reduce((sum, stage) => sum + mapValue(byStage, stage), 0)
+      : ops.applications.filter((app) => PRECHECK_PASSED_STAGES.includes(appStage(app))).length;
+    const sessionsByStatus = dimensions.sessions_by_status || {};
+    const interviewsDone = !isEmptyObject(sessionsByStatus)
+      ? mapValue(sessionsByStatus, 'completed')
+      : ops.sessions.filter((session) => session.status === 'completed').length;
+    const finalized =
+      number(data.finalized) ||
+      ops.evaluations.filter((evaluation) => evaluation.reviewer_status === 'finalized').length;
+    const pushedToMNH =
+      ops.auditEvents === null
+        ? null
+        : new Set(
+            ops.auditEvents
+              .filter(
+                (event) =>
+                  event.action === 'ats.scorecard_push' && event?.metadata?.status !== 'failed'
+              )
+              .map((event) => event.resource_id || event.id)
+          ).size;
+    return { applicationsTotal, precheckPassed, interviewsDone, finalized, pushedToMNH };
+  }, [data, dimensions, ops]);
+
+  const reviewQueue = useMemo(() => {
+    const counts = { pending: 0, reviewed: 0, finalized: 0 };
+    ops.evaluations.forEach((evaluation) => {
+      if (counts[evaluation.reviewer_status] !== undefined) counts[evaluation.reviewer_status] += 1;
+    });
+    const pending = Math.max(number(data.pending_scorecards), counts.pending);
+    const pendingTimes = ops.evaluations
+      .filter((evaluation) => evaluation.reviewer_status === 'pending')
+      .map((evaluation) => new Date(evaluation.created_at).getTime())
+      .filter(Number.isFinite);
+    const oldestPendingDays = pendingTimes.length
+      ? Math.max(0, Math.floor((Date.now() - Math.min(...pendingTimes)) / 86400000))
+      : null;
+    return { pending, reviewed: counts.reviewed, finalized: counts.finalized, oldestPendingDays };
+  }, [data.pending_scorecards, ops.evaluations]);
+
+  const attentionItems = useMemo(() => {
+    const items = [];
+    const consentPending = ops.sessions.filter(
+      (session) =>
+        session.consent_status === 'pending' &&
+        ['scheduled', 'in_progress'].includes(session.status)
+    );
+    if (consentPending.length > 0) {
+      const names = consentPending
+        .map((session) => {
+          const app = applicationById[session.application_id];
+          return candidateById[app?.candidate_id]?.name;
+        })
+        .filter(Boolean);
+      items.push({
+        tone: 'warn',
+        title: `Consent pending on ${consentPending.length} upcoming session${consentPending.length > 1 ? 's' : ''}`,
+        detail: names.length
+          ? `${names.slice(0, 3).join(', ')} — sessions cannot start until consent is granted`
+          : 'Sessions cannot start until consent is granted',
+        to: '/interview/sessions',
+        linkLabel: 'Open sessions',
+      });
+    }
+    const parseGaps = ops.candidates.filter(
+      (candidate) => (candidate.cv_file_name || candidate.resume_url) && !candidate.cv_text
+    );
+    if (parseGaps.length > 0) {
+      items.push({
+        tone: 'bad',
+        title: `CV text missing for ${parseGaps.length} candidate${parseGaps.length > 1 ? 's' : ''}`,
+        detail: `${parseGaps
+          .slice(0, 3)
+          .map((candidate) => candidate.name)
+          .filter(Boolean)
+          .join(', ')} — re-upload or re-extract so precheck is not blind`,
+        to: '/interview/candidates',
+        linkLabel: 'Open candidates',
+      });
+    }
+    const appCountByRequisition = {};
+    ops.applications.forEach((app) => {
+      if (!app.requisition_id) return;
+      appCountByRequisition[app.requisition_id] =
+        (appCountByRequisition[app.requisition_id] || 0) + 1;
+    });
+    const staleRequisitions = ops.requisitions.filter(
+      (requisition) => requisition.status === 'open' && !appCountByRequisition[requisition.id]
+    );
+    if (staleRequisitions.length > 0) {
+      items.push({
+        tone: 'info',
+        title: `${staleRequisitions.length} open requisition${staleRequisitions.length > 1 ? 's' : ''} with no applications`,
+        detail: staleRequisitions
+          .slice(0, 3)
+          .map((requisition) => requisition.title)
+          .filter(Boolean)
+          .join(', '),
+        to: '/interview/requisitions',
+        linkLabel: 'Open requisitions',
+      });
+    }
+    return items;
+  }, [applicationById, candidateById, ops]);
+
   const metrics = useMemo(
     () => [
       {
         icon: Briefcase,
         label: 'All Requisitions',
-        value: number(data.requisitions),
+        value: number(data.requisitions) || ops.totals.requisitions || 0,
         detail: `${mapValue(dimensions.source_mix?.requisitions, 'mynexthire')} from MNH`,
         to: '/interview/requisitions',
         tone: 'info',
@@ -432,7 +857,7 @@ function InterviewDashboard() {
       {
         icon: Users,
         label: 'All Candidates',
-        value: number(data.candidates),
+        value: number(data.candidates) || ops.totals.candidates || 0,
         detail: `${mapValue(dimensions.source_mix?.candidates, 'mynexthire')} from MNH`,
         to: '/interview/candidates',
         tone: 'green',
@@ -440,15 +865,15 @@ function InterviewDashboard() {
       {
         icon: FileText,
         label: 'Applications',
-        value: number(data.applications),
+        value: number(data.applications) || ops.totals.applications || 0,
         detail: `${mapValue(dimensions.applications_by_stage, 'ready_for_interview')} ready`,
         to: '/interview/applications',
         tone: 'purple',
       },
       {
         icon: CalendarClock,
-        label: 'Sessions',
-        value: number(data.sessions),
+        label: 'Interview Sessions',
+        value: number(data.sessions) || ops.totals.sessions || 0,
         detail: `${mapValue(dimensions.sessions_by_status, 'scheduled')} scheduled`,
         to: '/interview/sessions',
         tone: 'amber',
@@ -456,13 +881,13 @@ function InterviewDashboard() {
       {
         icon: ClipboardList,
         label: 'Pending Scorecards',
-        value: number(data.pending_scorecards),
+        value: Math.max(number(data.pending_scorecards), reviewQueue.pending),
         detail: `${number(data.finalized)} finalized`,
         to: '/interview/scorecards',
         tone: 'slate',
       },
     ],
-    [data, dimensions]
+    [data, dimensions, ops.totals, reviewQueue.pending]
   );
 
   if (loading && !dashboard) {
@@ -479,12 +904,20 @@ function InterviewDashboard() {
         <div className="space-y-1">
           <h1 className="flex items-center gap-2 text-3xl font-semibold text-foreground">
             <ClipboardList className="h-7 w-7" /> Talent Assurance
+            <span className="sr-only">interview management</span>
           </h1>
           <p className="text-muted-foreground">
             Monitor MyNextHire intake, candidate flow, interview readiness, and scorecard work.
           </p>
         </div>
-        <Button variant="outline" onClick={load} disabled={loading}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            load();
+            loadOps();
+          }}
+          disabled={loading}
+        >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (
@@ -493,6 +926,13 @@ function InterviewDashboard() {
           Refresh
         </Button>
       </header>
+
+      <LiveNowStrip
+        liveSessions={liveSessions}
+        applicationById={applicationById}
+        candidateById={candidateById}
+        requisitionById={requisitionById}
+      />
 
       <MyNextHirePanel
         dashboard={data}
@@ -505,6 +945,12 @@ function InterviewDashboard() {
         {metrics.map((metric) => (
           <MetricCard key={metric.label} {...metric} />
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <ScreeningFunnelCard screening={screening} />
+        <ReviewQueueCard reviewQueue={reviewQueue} />
+        <NeedsAttentionCard items={attentionItems} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

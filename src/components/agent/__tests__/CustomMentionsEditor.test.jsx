@@ -98,18 +98,36 @@ vi.mock('lexical', () => {
       return 'node-1';
     }
   }
+  class DecoratorNode {
+    constructor(key) {
+      this.__key = key;
+    }
+    exportJSON() {
+      return {};
+    }
+  }
   return {
     TextNode,
+    DecoratorNode,
     $getRoot: () => fakeRoot,
     $createTextNode: (text) => new TextNode(text),
     $getSelection: () => null,
+    $nodesOfType: () => [],
     KEY_ENTER_COMMAND: 'KEY_ENTER_COMMAND',
+    KEY_ESCAPE_COMMAND: 'KEY_ESCAPE_COMMAND',
+    KEY_ARROW_DOWN_COMMAND: 'KEY_ARROW_DOWN_COMMAND',
+    KEY_ARROW_UP_COMMAND: 'KEY_ARROW_UP_COMMAND',
     COMMAND_PRIORITY_HIGH: 1,
+    COMMAND_PRIORITY_CRITICAL: 4,
     CLICK_COMMAND: 'CLICK_COMMAND',
     $isRangeSelection: () => false,
     $createParagraphNode: () => ({ append: vi.fn(), selectEnd: vi.fn(), getChildren: () => [] }),
   };
 });
+
+vi.mock('@/services/userService', () => ({
+  searchUsers: vi.fn().mockResolvedValue([]),
+}));
 
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onVaultCreated }) => (

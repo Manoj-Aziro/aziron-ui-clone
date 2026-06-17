@@ -82,7 +82,19 @@ export async function removeDb(dbName) {
 }
 
 export function checkFileExtensionsAndSize(tableData, maxSizeMB) {
-  const allowedExtensions = ['csv', 'pdf', 'txt', 'doc', 'docx', 'xlsx'];
+  const allowedExtensions = [
+    'csv',
+    'pdf',
+    'txt',
+    'doc',
+    'docx',
+    'xlsx',
+    'png',
+    'jpg',
+    'jpeg',
+    'gif',
+    'webp',
+  ];
 
   let fileSize = 0;
 

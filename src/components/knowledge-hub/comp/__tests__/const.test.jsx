@@ -77,4 +77,24 @@ describe('knowledge-hub comp/const', () => {
     expect(mocks.toastError).toHaveBeenCalledWith('Failed to delete the knowledge hub');
     expect(mocks.logIfNotProd).toHaveBeenCalled();
   });
+
+  it('runs the edit popover button onClick (dispatches view/edit actions)', () => {
+    const dispatch = vi.fn();
+    const info = { row: { original: { id: 'hub-9', name: 'Hub Nine' } } };
+
+    POPOVER_BTNS[0].onClick(info, dispatch);
+
+    expect(dispatch).toHaveBeenNthCalledWith(1, setResource(info.row.original));
+    expect(dispatch).toHaveBeenNthCalledWith(2, setTabValue('edit-list'));
+    expect(dispatch).toHaveBeenNthCalledWith(3, toggleModal(FILE_UPLOAD_MODE.EDIT));
+  });
+
+  it('runs the delete popover button onClick (deletes by id)', async () => {
+    mocks.apiDelete.mockResolvedValueOnce({});
+    const info = { row: { original: { id: 'hub-del' } } };
+
+    await POPOVER_BTNS[1].onClick(info);
+
+    expect(mocks.apiDelete).toHaveBeenCalledWith('/api/v1/vectordb/hub-del');
+  });
 });

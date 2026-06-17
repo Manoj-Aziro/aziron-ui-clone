@@ -6,11 +6,25 @@ import * as agentAssets from '@/utils/agent-assets';
 // -- @xyflow/react ------------------------------------------------------------
 vi.mock('@xyflow/react', () => ({
   ReactFlowProvider: ({ children }) => <div data-testid="rf-provider">{children}</div>,
-  ReactFlow: ({ children }) => <div data-testid="react-flow">{children}</div>,
+  ReactFlow: ({ children, onNodeClick, onPaneClick, onInit }) => (
+    <div data-testid="react-flow">
+      <button
+        data-testid="rf-node-click"
+        onClick={() => onNodeClick?.({}, { id: 'clicked-node' })}
+      />
+      <button data-testid="rf-pane-click" onClick={() => onPaneClick?.()} />
+      <button data-testid="rf-init" onClick={() => onInit?.({ fitView: () => {} })} />
+      {children}
+    </div>
+  ),
   Background: () => <div data-testid="background" />,
   BackgroundVariant: { Dots: 'dots' },
   ConnectionMode: { Loose: 'loose' },
-  MiniMap: () => <div data-testid="minimap" />,
+  MiniMap: ({ nodeColor, maskColor }) => (
+    <div data-testid="minimap" data-mask={maskColor}>
+      {typeof nodeColor === 'function' ? nodeColor({ id: 'n' }) : null}
+    </div>
+  ),
   useReactFlow: () => ({ screenToFlowPosition: vi.fn(), fitView: vi.fn() }),
 }));
 
@@ -43,6 +57,7 @@ vi.mock('@/redux/slices/flowBuilderSlice', () => ({
 }));
 
 // -- Flow builder context -----------------------------------------------------
+let capturedFlowContext = null;
 vi.mock('../../useFlowBuilderContext', () => ({
   useFlowBuilderContext: () => ({
     flowId: null,
@@ -51,15 +66,25 @@ vi.mock('../../useFlowBuilderContext', () => ({
     onExecute: vi.fn(),
     onSelectedVersionChange: vi.fn(),
     onHeaderConfigChange: vi.fn(),
-    onFlowContextChange: vi.fn(),
+    onFlowContextChange: (ctx) => {
+      capturedFlowContext = ctx;
+    },
     canEnterEditMode: true,
   }),
+}));
+
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
 // -- All flow-builder hooks ---------------------------------------------------
 const makeDefaultGraphState = () => ({
   nodes: [],
-  setNodes: vi.fn(),
+  // setNodes/setFlowMetadata invoke their functional updater so the inner
+  // callbacks (node mappers, variable mappers) register as covered functions.
+  setNodes: vi.fn((updater) => {
+    if (typeof updater === 'function') updater([{ id: 'node-7', position: { x: 0, y: 0 } }]);
+  }),
   onNodesChange: vi.fn(),
   edges: [],
   setEdges: vi.fn(),
@@ -68,7 +93,11 @@ const makeDefaultGraphState = () => ({
   setSelectedNode: vi.fn(),
   clearSelectedNode: vi.fn(),
   flowMetadata: { name: 'Test Flow', description: '', version: '1' },
-  setFlowMetadata: vi.fn(),
+  setFlowMetadata: vi.fn((updater) => {
+    if (typeof updater === 'function') {
+      updater({ name: 'Test Flow', description: '', version: '1', variables: [{ name: 'env' }] });
+    }
+  }),
   hasUnsavedChanges: false,
   setHasUnsavedChanges: vi.fn(),
   isFlowHydrationLoading: false,
@@ -89,6 +118,21 @@ let mockReactFlowInstance = null;
 
 let mockAddBranchMode = null;
 let mockHandleAddBranchSelection = vi.fn();
+let mockAddNodeEdge = null;
+let mockHandleAddNodeSelection = vi.fn();
+let mockOnOpenAIChat = vi.fn();
+let mockAvailableVersions = [];
+let mockExecutionStrip = {
+  runningNodeId: null,
+  runningNodeName: null,
+  completedNodeCount: 0,
+  isFlowDone: false,
+  flowStatus: null,
+  nodeDurationLabel: null,
+  totalDurationLabel: null,
+};
+let capturedHeaderConfig = null;
+let mockRawExecuteFlow = vi.fn(() => Promise.resolve());
 
 vi.mock('../../hooks', () => ({
   useFlowGraphState: () => mockGraphState,
@@ -102,17 +146,17 @@ vi.mock('../../hooks', () => ({
     handleCopyNode: vi.fn(),
     handlePlayNode: vi.fn(),
     handleUpdateNode: vi.fn(),
-    addNodeEdge: null,
+    addNodeEdge: mockAddNodeEdge,
     addBranchMode: mockAddBranchMode,
     handleAddBranchLeft: vi.fn(),
     handleAddBranchRight: vi.fn(),
     handleOpenAddNodeModal: vi.fn(),
     handleAddBranchSelection: mockHandleAddBranchSelection,
-    handleAddNodeSelection: vi.fn(),
+    handleAddNodeSelection: mockHandleAddNodeSelection,
     handleCloseNodeDialog: vi.fn(),
   }),
   useFlowVersions: () => ({
-    availableVersions: [],
+    availableVersions: mockAvailableVersions,
     isVersionLoading: false,
     handleVersionChange: vi.fn(),
     refreshVersions: vi.fn(),
@@ -126,22 +170,17 @@ vi.mock('../../hooks', () => ({
   useFlowSubmit: () => ({
     handleUpdate: vi.fn(),
     handleSaveVersion: vi.fn(),
+    submitFlow: vi.fn(() => Promise.resolve(true)),
   }),
-  useFlowExecutionController: () => ({ handleExecuteFlow: vi.fn() }),
-  useFlowExecutionStrip: () => ({
-    runningNodeId: null,
-    runningNodeName: null,
-    completedNodeCount: 0,
-    isFlowDone: false,
-    flowStatus: null,
-    nodeDurationLabel: null,
-    totalDurationLabel: null,
-  }),
+  useFlowExecutionController: () => ({ handleExecuteFlow: mockRawExecuteFlow }),
+  useFlowExecutionStrip: () => mockExecutionStrip,
   useFlowViewportLayout: () => {},
   useExecutionAutoCenter: () => {},
   useDecoratedGraph: () => ({ decoratedEdges: [], decoratedNodes: [] }),
   useFlowReduxSync: () => {},
-  useFlowHeaderConfig: () => {},
+  useFlowHeaderConfig: (cfg) => {
+    capturedHeaderConfig = cfg;
+  },
 }));
 
 // -- Utilities / constants ----------------------------------------------------
@@ -182,14 +221,18 @@ vi.mock('../CustomFlowControls', () => ({
   CustomFlowControls: () => <div data-testid="flow-controls" />,
 }));
 let capturedOnOpenChange = null;
+let capturedOnExecutionVariablesLoaded = null;
 vi.mock('../FlowExecutionDock', () => ({
-  FlowExecutionDock: ({ open, onOpenChange }) => {
+  FlowExecutionDock: ({ open, onOpenChange, onExecutionVariablesLoaded }) => {
     capturedOnOpenChange = onOpenChange;
+    capturedOnExecutionVariablesLoaded = onExecutionVariablesLoaded;
     return <div data-testid="execution-dock" data-open={open} />;
   },
 }));
 vi.mock('../FlowExecutionSidebar', () => ({
-  FlowExecutionSidebar: () => <div data-testid="execution-sidebar" />,
+  FlowExecutionSidebar: ({ sidebarRef }) => (
+    <div data-testid="execution-sidebar" ref={sidebarRef} />
+  ),
 }));
 
 vi.mock('@/components/LoadingScreen', () => ({
@@ -207,6 +250,11 @@ vi.mock('lucide-react', () => ({
 vi.mock('../../flow-builder.css', () => ({}));
 vi.mock('@xyflow/react/dist/style.css', () => ({}));
 
+// jsdom does not implement Element.scrollTo; the auto-scroll effect calls it.
+if (!('scrollTo' in HTMLElement.prototype)) {
+  HTMLElement.prototype.scrollTo = () => {};
+}
+
 // -----------------------------------------------------------------------------
 
 describe('FlowBuilder', () => {
@@ -222,6 +270,23 @@ describe('FlowBuilder', () => {
     capturedOnOpenChange = null;
     mockAddBranchMode = null;
     mockHandleAddBranchSelection = vi.fn();
+    mockAddNodeEdge = null;
+    mockHandleAddNodeSelection = vi.fn();
+    mockOnOpenAIChat = vi.fn();
+    capturedFlowContext = null;
+    capturedOnExecutionVariablesLoaded = null;
+    mockAvailableVersions = [];
+    mockExecutionStrip = {
+      runningNodeId: null,
+      runningNodeName: null,
+      completedNodeCount: 0,
+      isFlowDone: false,
+      flowStatus: null,
+      nodeDurationLabel: null,
+      totalDurationLabel: null,
+    };
+    capturedHeaderConfig = null;
+    mockRawExecuteFlow = vi.fn(() => Promise.resolve());
   });
 
   it('wraps canvas in ReactFlowProvider', () => {
@@ -416,5 +481,328 @@ describe('FlowBuilder', () => {
     });
 
     expect(mockHandleAddBranchSelection).toHaveBeenCalledWith('agent', { id: 'a2' });
+  });
+
+  it('AddNodePicker onAdd calls handleAddNodeSelection when addNodeEdge is set', () => {
+    mockPageMode = 'edit';
+    mockAddNodeEdge = { id: 'e2', source: 's', target: 't' };
+    mockHandleAddNodeSelection = vi.fn();
+    render(<FlowBuilder flowId="flow-1" />);
+
+    act(() => {
+      capturedOnAdd?.('tool', { id: 't1' });
+    });
+
+    expect(mockHandleAddNodeSelection).toHaveBeenCalledWith('tool', { id: 't1' });
+  });
+
+  it('renders the create-page empty state with Ask AI and templates link', () => {
+    mockPageMode = 'edit';
+    render(<FlowBuilder flowId="flow-1" isCreatePage />);
+
+    expect(screen.getByText('Start from scratch')).toBeInTheDocument();
+    expect(screen.getByText('Ask AI')).toBeInTheDocument();
+
+    const templatesLink = screen.getByText(/Browse starter templates/);
+    act(() => {
+      templatesLink.click();
+    });
+    expect(templatesLink).toBeInTheDocument();
+  });
+
+  it('closes the first-node picker via onClose after opening it', () => {
+    mockPageMode = 'edit';
+    render(<FlowBuilder flowId="flow-1" isCreatePage />);
+
+    act(() => {
+      screen.getByText('Add first step').click();
+    });
+    act(() => {
+      capturedOnClose?.();
+    });
+    expect(screen.getByTestId('add-node-picker')).toBeInTheDocument();
+  });
+
+  it('shows the view-mode hint banner when not on the create page', () => {
+    mockPageMode = 'view';
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByText(/view mode/i)).toBeInTheDocument();
+  });
+
+  it('selects a node on node click and clears it on pane click', () => {
+    render(<FlowBuilder flowId="flow-1" />);
+    act(() => {
+      screen.getByTestId('rf-node-click').click();
+    });
+    expect(mockGraphState.setSelectedNode).toHaveBeenCalledWith({ id: 'clicked-node' });
+    act(() => {
+      screen.getByTestId('rf-pane-click').click();
+    });
+    expect(mockGraphState.clearSelectedNode).toHaveBeenCalled();
+  });
+
+  it('handles ReactFlow onInit callback', () => {
+    render(<FlowBuilder flowId="flow-1" />);
+    act(() => {
+      screen.getByTestId('rf-init').click();
+    });
+    expect(screen.getByTestId('minimap')).toBeInTheDocument();
+  });
+
+  it('exposes flow-context callbacks that update variables and inspect nodes', async () => {
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(capturedFlowContext).toBeTruthy();
+
+    act(() => {
+      capturedFlowContext.onUpdateFlowVariables([{ name: 'v1', default_value: '1' }]);
+    });
+    expect(mockGraphState.setFlowMetadata).toHaveBeenCalled();
+
+    act(() => {
+      capturedFlowContext.onChatNodeInspect('node-7');
+    });
+    expect(mockGraphState.setNodes).toHaveBeenCalled();
+
+    act(() => {
+      capturedFlowContext.onChatNodeInspect('');
+    });
+
+    await act(async () => {
+      await capturedFlowContext.onSubmitFlowVariables([{ name: 'v2' }]);
+    });
+    expect(mockGraphState.setFlowMetadata).toHaveBeenCalled();
+  });
+
+  it('derives the version label from available versions', () => {
+    mockAvailableVersions = [{ value: '1', label: 'v1.2.3' }];
+    mockGraphState.selectedVersion = '1';
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByTestId('react-flow')).toBeInTheDocument();
+  });
+
+  it('falls back to a default version label without a match', () => {
+    mockAvailableVersions = [];
+    mockGraphState.selectedVersion = null;
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByTestId('react-flow')).toBeInTheDocument();
+  });
+
+  it('applies execution variables loaded from the dock', () => {
+    mockGraphState.flowMetadata = {
+      name: 'f',
+      description: '',
+      version: '1',
+      variables: [{ name: 'env', default_value: 'old' }],
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(typeof capturedOnExecutionVariablesLoaded).toBe('function');
+
+    act(() => {
+      capturedOnExecutionVariablesLoaded({});
+    });
+    act(() => {
+      capturedOnExecutionVariablesLoaded({ env: 'new' });
+    });
+    expect(mockGraphState.setFlowMetadata).toHaveBeenCalled();
+  });
+
+  it('renders the running execution strip with duration labels', () => {
+    mockExecutionStrip = {
+      runningNodeId: 'n-run',
+      runningNodeName: 'Running Node',
+      completedNodeCount: 1,
+      isFlowDone: false,
+      flowStatus: 'running',
+      nodeDurationLabel: '1.2s',
+      totalDurationLabel: '3.4s',
+    };
+    mockGraphState.nodes = [{ id: 'a' }, { id: 'b' }];
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByText('Running Node')).toBeInTheDocument();
+    expect(screen.getByText('1.2s')).toBeInTheDocument();
+  });
+
+  it('renders the completed execution strip', () => {
+    mockExecutionStrip = {
+      runningNodeId: null,
+      runningNodeName: null,
+      completedNodeCount: 2,
+      isFlowDone: true,
+      flowStatus: 'completed',
+      nodeDurationLabel: null,
+      totalDurationLabel: '5.0s',
+    };
+    mockGraphState.nodes = [{ id: 'a' }, { id: 'b' }];
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+  });
+
+  it('renders the failed execution strip', () => {
+    mockExecutionStrip = {
+      runningNodeId: null,
+      runningNodeName: null,
+      completedNodeCount: 1,
+      isFlowDone: true,
+      flowStatus: 'failed',
+      nodeDurationLabel: null,
+      totalDurationLabel: null,
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+  });
+
+  it('shows the read-only view hint when edit mode is unavailable', () => {
+    capturedFlowContext = null;
+    mockPageMode = 'view';
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(screen.getByText(/view mode/i)).toBeInTheDocument();
+  });
+
+  it('handleExecuteFlow blocks when required variables are missing', async () => {
+    mockGraphState.flowMetadata = {
+      name: 'f',
+      description: '',
+      version: '1',
+      variables: [{ name: 'token', required: true, default_value: '' }],
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+    expect(capturedHeaderConfig).toBeTruthy();
+
+    await act(async () => {
+      await capturedHeaderConfig.handleExecuteFlow();
+    });
+    expect(mockRawExecuteFlow).not.toHaveBeenCalled();
+  });
+
+  it('handleExecuteFlow runs when all required variables are filled', async () => {
+    mockGraphState.flowMetadata = {
+      name: 'f',
+      description: '',
+      version: '1',
+      variables: [{ name: 'token', required: true, default_value: 'abc' }],
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+
+    await act(async () => {
+      await capturedHeaderConfig.handleExecuteFlow();
+    });
+    expect(mockRawExecuteFlow).toHaveBeenCalled();
+  });
+
+  it('onDiscardChanges re-hydrates from the loaded raw flow', () => {
+    mockGraphState.loadedFlowRawRef = { current: { id: 'raw-flow' } };
+    render(<FlowBuilder flowId="flow-1" />);
+    act(() => {
+      capturedHeaderConfig.onDiscardChanges();
+    });
+    expect(mockGraphState.hydrateFlowData).toHaveBeenCalledWith({ id: 'raw-flow' });
+  });
+
+  it('onDiscardChanges is a no-op without a loaded raw flow', () => {
+    mockGraphState.loadedFlowRawRef = { current: null };
+    render(<FlowBuilder flowId="flow-1" />);
+    act(() => {
+      capturedHeaderConfig.onDiscardChanges();
+    });
+    expect(mockGraphState.hydrateFlowData).not.toHaveBeenCalled();
+  });
+
+  it('onChatNodeInspect selects the inspected node via reactFlowInstance and pans the viewport', () => {
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(1000);
+      return 1;
+    });
+    const inspected = { id: 'node-7', position: { x: 50, y: 60 }, measured: { width: 100, height: 50 } };
+    mockGraphState.nodes = [inspected];
+    mockReactFlowInstance = {
+      screenToFlowPosition: vi.fn(() => ({ x: 0, y: 0 })),
+      fitView: vi.fn(),
+      getNodes: vi.fn(() => [inspected]),
+      getViewport: vi.fn(() => ({ x: 0, y: 0, zoom: 1 })),
+      setViewport: vi.fn(),
+      setCenter: vi.fn(),
+      getZoom: vi.fn(() => 1),
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+
+    act(() => {
+      capturedFlowContext.onChatNodeInspect('node-7');
+    });
+
+    expect(mockGraphState.setSelectedNode).toHaveBeenCalledWith(inspected);
+    rafSpy.mockRestore();
+  });
+
+  it('onChatNodeInspect animates the viewport when canvas dimensions are available', () => {
+    const wSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(800);
+    const hSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(600);
+    // Use a timestamp far beyond startAt so the eased progress hits 1 on the
+    // first frame and the step function does not re-register requestAnimationFrame.
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(Number.MAX_SAFE_INTEGER);
+      return 7;
+    });
+
+    const inspected = {
+      id: 'node-anim',
+      position: { x: 100, y: 100 },
+      measured: { width: 220, height: 84 },
+    };
+    mockGraphState.nodes = [inspected];
+    mockReactFlowInstance = {
+      screenToFlowPosition: vi.fn(() => ({ x: 0, y: 0 })),
+      fitView: vi.fn(),
+      getNodes: vi.fn(() => [inspected]),
+      getViewport: vi.fn(() => ({ x: 10, y: 20, zoom: 1.2 })),
+      setViewport: vi.fn(),
+      setCenter: vi.fn(),
+      getZoom: vi.fn(() => 1.2),
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+
+    act(() => {
+      capturedFlowContext.onChatNodeInspect('node-anim');
+    });
+
+    expect(mockReactFlowInstance.setViewport).toHaveBeenCalled();
+    wSpy.mockRestore();
+    hSpy.mockRestore();
+    rafSpy.mockRestore();
+  });
+
+  it('auto-scrolls the execution sidebar after nodes execute', () => {
+    vi.useFakeTimers();
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollTo');
+    render(<FlowBuilder flowId="flow-1" />);
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
+    vi.useRealTimers();
+    expect(scrollSpy).toHaveBeenCalled();
+    scrollSpy.mockRestore();
+  });
+
+  it('onChatNodeInspect falls back to setCenter when viewport data is unavailable', () => {
+    const inspected = { id: 'node-9', position: { x: 10, y: 20 } };
+    mockGraphState.nodes = [inspected];
+    mockReactFlowInstance = {
+      screenToFlowPosition: vi.fn(() => ({ x: 0, y: 0 })),
+      fitView: vi.fn(),
+      getNodes: vi.fn(() => [inspected]),
+      getViewport: vi.fn(() => undefined),
+      setCenter: vi.fn(),
+      getZoom: vi.fn(() => 0.8),
+    };
+    render(<FlowBuilder flowId="flow-1" />);
+
+    act(() => {
+      capturedFlowContext.onChatNodeInspect('node-9');
+    });
+
+    expect(mockReactFlowInstance.setCenter).toHaveBeenCalled();
   });
 });

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   isMobile: false,
   fetchUserProfile: vi.fn(),
   envValue: 'production',
+  notificationEnabled: false,
+  envMatches: false,
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -35,8 +37,19 @@ vi.mock('@/services/userService', () => ({
   fetchUserProfile: (...args) => mocks.fetchUserProfile(...args),
 }));
 
+vi.mock('@/config/featureFlags', () => ({
+  get isNotificationSystemEnabled() {
+    return mocks.notificationEnabled;
+  },
+}));
+
 vi.mock('@/constants', () => ({
-  ENV_VALUE: 'local',
+  // import.meta.env.VITE_ENV is undefined under vitest, so returning undefined
+  // here makes `VITE_ENV === ENV_VALUE` evaluate true and exercise the
+  // feature-disable branch; any other value keeps features enabled.
+  get ENV_VALUE() {
+    return mocks.envMatches ? undefined : 'local';
+  },
   PROFILE_TABS: [
     { value: 'account', label: 'Account' },
     { value: 'appearance', label: 'Appearance' },
@@ -112,6 +125,9 @@ describe('Settings page', () => {
     mocks.tabName = 'account';
     mocks.authUser = { id: 'u-1', full_name: 'Auth User' };
     mocks.isMobile = false;
+    mocks.notificationEnabled = false;
+    mocks.envValue = 'production';
+    mocks.envMatches = false;
 
     Object.defineProperty(import.meta, 'env', {
       value: { VITE_ENV: mocks.envValue },
@@ -135,7 +151,7 @@ describe('Settings page', () => {
     render(<Settings />);
 
     await waitFor(() => {
-      expect(mocks.navigate).toHaveBeenCalledWith('/settings/account', { replace: true });
+      expect(mocks.navigate).toHaveBeenCalledWith('/settings/appearance', { replace: true });
     });
   });
 
@@ -171,5 +187,65 @@ describe('Settings page', () => {
     });
 
     expect(screen.getByText('Account:Fallback Name')).toBeInTheDocument();
+  });
+
+  it('does not fetch a profile when the user has no id', () => {
+    mocks.authUser = null;
+
+    render(<Settings />);
+
+    expect(mocks.fetchUserProfile).not.toHaveBeenCalled();
+    expect(screen.getByText('Account:Unknown')).toBeInTheDocument();
+  });
+
+  it('resolves user id from alternative key shapes', async () => {
+    mocks.authUser = { user_id: 'alt-99', full_name: 'Alt User' };
+
+    render(<Settings />);
+
+    await waitFor(() => {
+      expect(mocks.fetchUserProfile).toHaveBeenCalledWith('alt-99');
+    });
+  });
+
+  it('renders appearance, api-keys and support tab content', () => {
+    mocks.tabName = 'appearance';
+    render(<Settings />);
+    expect(screen.getByText('Appearance Section')).toBeInTheDocument();
+    expect(screen.getByText('Keys Section')).toBeInTheDocument();
+    expect(screen.getByText('Support Section')).toBeInTheDocument();
+  });
+
+  it('shows integration and notification sections when enabled', () => {
+    mocks.notificationEnabled = true;
+    mocks.tabName = 'integration';
+
+    render(<Settings />);
+
+    expect(screen.getByText('App Connect Section')).toBeInTheDocument();
+    expect(screen.getByText('Notification Section')).toBeInTheDocument();
+  });
+
+  it('hides feature-flagged tabs when the env disables them', () => {
+    mocks.envMatches = true;
+    mocks.notificationEnabled = true;
+    mocks.tabName = 'account';
+
+    render(<Settings />);
+
+    // featureDisable filters out notification, api-keys, integration, support tabs
+    expect(screen.queryByText('Notification Section')).not.toBeInTheDocument();
+    expect(screen.queryByText('App Connect Section')).not.toBeInTheDocument();
+    expect(screen.getByText('Account:Auth User')).toBeInTheDocument();
+  });
+
+  it('renders the placeholder card for an unknown tab in mobile mode', () => {
+    mocks.isMobile = true;
+    mocks.notificationEnabled = true;
+
+    render(<Settings />);
+
+    // Mobile accordion renders content for every translated tab including known ones
+    expect(screen.getByText('Appearance Section')).toBeInTheDocument();
   });
 });

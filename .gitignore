@@ -1,5 +1,6 @@
 node_modules
 dist
+release/
 
 # Environment files
 .env*
@@ -96,3 +97,6 @@ dev-dist/*
 .agents/
 graphify-out/
 .codex/
+
+# VS Code workspace file
+aziron-ui.code-workspace

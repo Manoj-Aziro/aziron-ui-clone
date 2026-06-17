@@ -109,7 +109,8 @@ export default function PremiumMatrixSection() {
             onEdit={pm.startEdit}
             onSave={pm.handleSave}
             onCancel={pm.requestCancel}
-            saveDisabled={!pm.dirty || pm.addBandMode || pm.addCoverageMode}
+            saveDisabled={!pm.dirty || pm.addBandMode || pm.addCoverageMode || pm.saving}
+            saving={pm.saving}
             addBandMode={pm.addBandMode}
             addCoverageMode={pm.addCoverageMode}
             onImport={pm.openImport}

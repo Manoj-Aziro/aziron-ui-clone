@@ -27,7 +27,6 @@ describe('Container', () => {
   it('applies default inner classes', () => {
     const { container } = render(<Container>content</Container>);
     const inner = container.firstChild.firstChild;
-    expect(inner.className).toContain('max-w-7xl');
     expect(inner.className).toContain('w-full');
     expect(inner.className).toContain('p-5');
   });

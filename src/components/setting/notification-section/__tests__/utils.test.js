@@ -113,6 +113,69 @@ describe('settings notification utils', () => {
     ]);
   });
 
+  it('handles default/empty notification shapes for unread and persistent checks', () => {
+    expect(isUnreadNotification()).toBe(true);
+    expect(isUnreadNotification({})).toBe(true);
+    expect(isUnreadNotification({ is_read: true })).toBe(false);
+    expect(isUnreadNotification({ readAt: '2026-01-01' })).toBe(false);
+
+    expect(isPersistentNotification()).toBe(false);
+    expect(isPersistentNotification({})).toBe(false);
+    expect(isPersistentNotification({ status: 'snoozed' })).toBe(true);
+  });
+
+  it('filters by read status branch', () => {
+    expect(
+      applyNotificationFilters(notifications, {
+        types: [],
+        tags: [],
+        statuses: ['read'],
+      })
+    ).toEqual([notifications[1]]);
+  });
+
+  it('filters by persistent status branch only', () => {
+    expect(
+      applyNotificationFilters(notifications, {
+        types: [],
+        tags: [],
+        statuses: ['persistent'],
+      })
+    ).toEqual([notifications[0], notifications[2]]);
+  });
+
+  it('returns empty when status filter matches nothing', () => {
+    const allReadNotifications = [
+      { id: 'x', is_read: true, status: 'done', tags: [] },
+    ];
+    expect(
+      applyNotificationFilters(allReadNotifications, {
+        types: [],
+        tags: [],
+        statuses: ['unread'],
+      })
+    ).toEqual([]);
+  });
+
+  it('applies tag-only filter via some-tag matching', () => {
+    expect(
+      applyNotificationFilters(notifications, {
+        types: [],
+        tags: ['security'],
+        statuses: [],
+      })
+    ).toEqual([notifications[1]]);
+  });
+
+  it('approvals tab also matches approvals category and approval type', () => {
+    const items = [
+      { id: 'a', category: 'approvals' },
+      { id: 'b', type: 'approval' },
+      { id: 'c', category: 'other' },
+    ];
+    expect(applyNotificationTab(items, 'approvals')).toEqual([items[0], items[1]]);
+  });
+
   it('exports settings notification constants', () => {
     expect(SETTINGS_NOTIFICATION_TABS.at(-1)).toEqual({ id: 'unread', label: 'tabs.unread' });
     expect(FILTER_STATUS_OPTIONS.map((item) => item.value)).toEqual([

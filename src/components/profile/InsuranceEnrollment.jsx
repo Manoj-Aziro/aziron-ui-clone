@@ -388,11 +388,12 @@ const buildSubmittedViewFromMy = ({
   };
 };
 
+// TODO: there are states which is not used with underscores check it out later
 export default function InsuranceEnrollment({ showSubmittedOnly = false, submittedEnrollmentId }) {
   const navigate = useNavigate();
   // Fetch policy data with API
   const queryClient = useQueryClient();
-  const { data: policyData, isLoading } = useActivePolicyDetails();
+  const { data: policyData } = useActivePolicyDetails();
   const { data: prefillData, isPending: isLoadingPrefill } = useEnrollmentPrefill();
 
   const [initialFamilyMembers, setInitialFamilyMembers] = useState([]);
@@ -404,9 +405,9 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
   const [submittedEnrollment, setSubmittedEnrollment] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [premiumCalculationError, setPremiumCalculationError] = useState('');
-  const [isLoadingSubmittedView, setIsLoadingSubmittedView] = useState(false);
-  const [submittedViewError, setSubmittedViewError] = useState('');
+  const [premiumCalculationError] = useState('');
+  const [_isLoadingSubmittedView, setIsLoadingSubmittedView] = useState(false);
+  const [_submittedViewError, setSubmittedViewError] = useState('');
   const selectedEnrollment = pickDraftEnrollment(prefillData?.enrollments);
   const selfDetails = getSelfDetailsFromPrefill(prefillData);
   const userData = prefillData?.user_data || {};

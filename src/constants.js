@@ -90,10 +90,24 @@ export const API_ENDPOINTS = {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
     SESSION: '/api/v1/voice/session',
+    CONTEXT: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice`,
     // Public, room-token-authenticated proxies used by the candidate interview room (no login).
     ROOM_SESSION: '/api/v1/voice/room/session',
     ROOM_SYNTHESIZE: '/api/v1/voice/room/synthesize',
     ROOM_PROCTOR: '/api/v1/voice/room/proctor',
+    REALTIME_TOOL_CALL: '/api/v1/voice/realtime/tool-call',
+    CONTEXT_TOOL_CALL: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/realtime/tool-call`,
+    REALTIME_TURN: '/api/v1/voice/realtime/turn',
+    CONTEXT_TURN: ({ agentId, conversationId }) =>
+      agentId
+        ? `/api/v1/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}/voice/turn`
+        : `/api/v1/conversations/${encodeURIComponent(conversationId)}/voice/turn`,
   },
   GMI: {
     ACTIVE_POLICY_DETAILS: '/api/v1/gmi/policies/active/details',
@@ -259,7 +273,14 @@ export const API_ENDPOINTS = {
     SESSION_ROOM_TURN: (id) => `/api/v1/ta/sessions/${id}/live-bot/turn`,
     SESSION_ROOM_TRANSCRIPT_APPEND: (id) => `/api/v1/ta/sessions/${id}/live-bot/transcript-append`,
     SESSION_ROOM_PROCTOR_FRAME: (id) => `/api/v1/ta/sessions/${id}/live-bot/proctor-frame`,
+    SESSION_ROOM_INTEGRITY_EVENT: (id) => `/api/v1/ta/sessions/${id}/live-bot/room-integrity-event`,
     SESSION_ROOM_COMPLETE: (id) => `/api/v1/ta/sessions/${id}/live-bot/complete`,
+    // Recruiter live monitor (authenticated)
+    SESSION_LIVE_MONITOR: (id) => `/api/v1/ta/sessions/${id}/live-monitor`,
+    // Candidate room link lifecycle (POST mint/rotate, DELETE revoke)
+    SESSION_ROOM_LINK: (id) => `/api/v1/ta/sessions/${id}/room-link`,
+    // Mint/reuse the room link and email it to the candidate (dev: redirected to override inbox)
+    SESSION_SEND_INVITE: (id) => `/api/v1/ta/sessions/${id}/send-invite`,
     // Evaluations
     EVALUATIONS: '/api/v1/ta/evaluations',
     EVALUATION: (id) => `/api/v1/ta/evaluations/${id}`,

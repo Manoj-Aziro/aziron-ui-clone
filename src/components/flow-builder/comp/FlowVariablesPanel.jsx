@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { ChevronDown, Save } from 'lucide-react';
 
+import { CronScheduleInput } from '../cron/CronScheduleInput';
+import {
+  buildCronVariablePayload,
+  findTimezoneVariable,
+  getCronVariableExpression,
+  getTimezoneValue,
+  validateSchedule,
+  resolveScheduleFromVariable,
+  prepareFlowVariablesForBackend,
+} from '../cron/cronScheduleUtils';
+import { PeopleVariableInput } from '../people/PeopleVariableInput';
+import { getPeopleVariableEmails, validatePeopleEmails } from '../people/peopleVariableUtils';
+
 const EMPTY_VARIABLES = [];
 
 const normalizeType = (type) => {
@@ -17,7 +30,7 @@ const normalizeType = (type) => {
     .trim()
     .toLowerCase();
   if (normalized === 'bool') return 'boolean';
-  if (['string', 'number', 'boolean', 'object', 'array'].includes(normalized)) {
+  if (['string', 'number', 'boolean', 'object', 'array', 'cron', 'people'].includes(normalized)) {
     return normalized;
   }
   return 'string';
@@ -37,6 +50,31 @@ const stringifyJsonValue = (value, type) => {
   }
 };
 
+const parseArrayDraftValue = (rawValue) => {
+  const trimmed = String(rawValue ?? '').trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed);
+    if (!Array.isArray(parsed)) {
+      throw new Error('Expected JSON array.');
+    }
+    return parsed;
+  }
+
+  if (trimmed.startsWith('{')) {
+    JSON.parse(trimmed);
+    throw new Error('Expected JSON array.');
+  }
+
+  return trimmed
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+};
+
 const getVariableValue = (variable) =>
   variable?.value ?? variable?.default_value ?? variable?.defaultValue ?? '';
 
@@ -44,9 +82,11 @@ const sortVariables = (variables) =>
   variables
     .map((variable, index) => ({ variable, index }))
     .sort((a, b) => {
-      const aLocked = isMutable(a.variable) ? 0 : 1;
-      const bLocked = isMutable(b.variable) ? 0 : 1;
-      if (aLocked !== bLocked) return aLocked - bLocked;
+      const aType = normalizeType(a.variable?.type);
+      const bType = normalizeType(b.variable?.type);
+      const aRank = aType === 'cron' ? 0 : isMutable(a.variable) ? 1 : 2;
+      const bRank = bType === 'cron' ? 0 : isMutable(b.variable) ? 1 : 2;
+      if (aRank !== bRank) return aRank - bRank;
       return a.index - b.index;
     })
     .map(({ variable }) => variable);
@@ -59,7 +99,52 @@ const updateVariableValue = (variables, variableName, nextValue) =>
     return variable;
   });
 
+const updateVariablesBatch = (variables, updatesByName) =>
+  variables.map((variable) => {
+    const patch = updatesByName[variable?.name];
+    return patch ? { ...variable, ...patch } : variable;
+  });
+
 const hasBlockingErrors = (errors) => Object.values(errors).some(Boolean);
+
+const PeopleVariableField = memo(function PeopleVariableField({
+  variableName,
+  emails,
+  inputId,
+  mutable,
+  invalid,
+  onPeopleChangeByName,
+}) {
+  const handleChange = useCallback(
+    (payload) => onPeopleChangeByName(variableName, payload),
+    [onPeopleChangeByName, variableName]
+  );
+
+  return (
+    <PeopleVariableInput
+      id={inputId}
+      value={emails}
+      disabled={!mutable}
+      invalid={invalid}
+      onChange={handleChange}
+    />
+  );
+});
+
+PeopleVariableField.propTypes = {
+  variableName: PropTypes.string.isRequired,
+  emails: PropTypes.arrayOf(PropTypes.string),
+  inputId: PropTypes.string.isRequired,
+  mutable: PropTypes.bool,
+  invalid: PropTypes.bool,
+  onPeopleChangeByName: PropTypes.func.isRequired,
+};
+
+PeopleVariableField.defaultProps = {
+  emails: [],
+  mutable: true,
+  invalid: false,
+};
 
 export function FlowVariablesPanel({
   variables,
@@ -70,6 +155,19 @@ export function FlowVariablesPanel({
 }) {
   const safeVariables = Array.isArray(variables) ? variables : EMPTY_VARIABLES;
   const sortedVariables = useMemo(() => sortVariables(safeVariables), [safeVariables]);
+  const variablesSyncKey = useMemo(
+    () =>
+      JSON.stringify(
+        safeVariables.map((variable) => ({
+          name: variable?.name,
+          type: normalizeType(variable?.type),
+          value: getVariableValue(variable),
+          default_value: variable?.default_value,
+          rrule: variable?.rrule,
+        }))
+      ),
+    [safeVariables]
+  );
   const latestVariablesRef = useRef(safeVariables);
   const [draftValues, setDraftValues] = useState({});
   const [errors, setErrors] = useState({});
@@ -83,19 +181,119 @@ export function FlowVariablesPanel({
       const type = normalizeType(variable?.type);
       const value = getVariableValue(variable);
       nextDrafts[variable.name] =
-        type === 'object' || type === 'array' ? stringifyJsonValue(value, type) : String(value);
+        type === 'object' || type === 'array'
+          ? stringifyJsonValue(value, type)
+          : type === 'cron'
+            ? String(value)
+            : type === 'people'
+              ? JSON.stringify(getPeopleVariableEmails(variable))
+              : String(value);
     });
     setDraftValues(nextDrafts);
     setErrors({});
-  }, [safeVariables]);
+  }, [variablesSyncKey, safeVariables]);
 
-  const handleValueChange = (variable, nextValue) => {
-    const nextVariables = updateVariableValue(
-      latestVariablesRef.current.length ? latestVariablesRef.current : safeVariables,
-      variable.name,
-      nextValue
-    );
+  const handleValueChange = useCallback(
+    (variable, nextValue) => {
+      const nextVariables = updateVariableValue(
+        latestVariablesRef.current.length ? latestVariablesRef.current : safeVariables,
+        variable.name,
+        nextValue
+      );
+      latestVariablesRef.current = nextVariables;
+      onVariablesChange(nextVariables);
+    },
+    [onVariablesChange, safeVariables]
+  );
+
+  const handleCronChange = (variable, payload) => {
+    const baseVariables = latestVariablesRef.current.length
+      ? latestVariablesRef.current
+      : safeVariables;
+    const timezoneVariable = findTimezoneVariable(variable, baseVariables);
+    const timezone = getTimezoneValue(variable, baseVariables, 'UTC');
+    const schedule =
+      payload?.schedule ||
+      resolveScheduleFromVariable({
+        cron: payload?.cron,
+        rrule: payload?.rrule,
+      });
+    const validation = validateSchedule(schedule, timezoneVariable ? timezone : '');
+    const updatesByName = {
+      [variable.name]: {
+        value: payload?.cron ?? '',
+        rrule: payload?.rrule ?? '',
+      },
+    };
+
+    const nextVariables = updateVariablesBatch(baseVariables, updatesByName);
     latestVariablesRef.current = nextVariables;
+    setDraftValues((current) => ({
+      ...current,
+      [variable.name]: String(payload?.cron ?? ''),
+      ...(timezoneVariable?.name ? { [timezoneVariable.name]: String(timezone ?? '') } : {}),
+    }));
+    setErrors((current) => ({
+      ...current,
+      [variable.name]: validation.valid ? '' : validation.message,
+    }));
+    onVariablesChange(nextVariables);
+  };
+
+  const handlePeopleChange = useCallback(
+    (variableName, payload) => {
+      const variable =
+        latestVariablesRef.current.find((entry) => entry?.name === variableName) ||
+        safeVariables.find((entry) => entry?.name === variableName);
+      if (!variable) return;
+
+      const emails = Array.isArray(payload?.emails) ? payload.emails : [];
+      const validation = validatePeopleEmails(emails);
+      handleValueChange(variable, emails);
+      setDraftValues((current) => ({
+        ...current,
+        [variableName]: JSON.stringify(emails),
+      }));
+      setErrors((current) => ({
+        ...current,
+        [variableName]: validation.valid ? '' : payload?.validationMessage || validation.message,
+      }));
+    },
+    [handleValueChange, safeVariables]
+  );
+
+  const handleCronTimezoneChange = (variable, nextTimezone) => {
+    const baseVariables = latestVariablesRef.current.length
+      ? latestVariablesRef.current
+      : safeVariables;
+    const timezoneVariable = findTimezoneVariable(variable, baseVariables);
+    if (!timezoneVariable?.name) return;
+
+    const schedule = resolveScheduleFromVariable({
+      cron: getVariableValue(variable),
+      rrule: variable?.rrule || variable?.schedule_rrule,
+    });
+    const validation = validateSchedule(schedule, nextTimezone);
+    const payload = buildCronVariablePayload(schedule, nextTimezone);
+    const updatesByName = {
+      [variable.name]: {
+        value: payload.cron,
+        rrule: payload.rrule ?? '',
+      },
+      [timezoneVariable.name]: { value: nextTimezone },
+    };
+
+    const nextVariables = updateVariablesBatch(baseVariables, updatesByName);
+    latestVariablesRef.current = nextVariables;
+    setDraftValues((current) => ({
+      ...current,
+      [variable.name]: String(payload.cron),
+      [timezoneVariable.name]: String(nextTimezone ?? ''),
+    }));
+    setErrors((current) => ({
+      ...current,
+      [variable.name]: validation.valid ? '' : validation.message,
+    }));
     onVariablesChange(nextVariables);
   };
 
@@ -122,10 +320,8 @@ export function FlowVariablesPanel({
     setDraftValues((current) => ({ ...current, [variable.name]: rawValue }));
 
     try {
-      const parsed = JSON.parse(rawValue);
-      if (type === 'array' && !Array.isArray(parsed)) {
-        throw new Error('Expected JSON array.');
-      }
+      const parsed = type === 'array' ? parseArrayDraftValue(rawValue) : JSON.parse(rawValue);
+
       if (
         type === 'object' &&
         (Array.isArray(parsed) || parsed === null || typeof parsed !== 'object')
@@ -146,8 +342,13 @@ export function FlowVariablesPanel({
 
   const handleJsonBlur = (variable) => {
     if (errors[variable.name]) return;
+
+    const type = normalizeType(variable?.type);
     try {
-      const parsed = JSON.parse(draftValues[variable.name]);
+      const parsed =
+        type === 'array'
+          ? parseArrayDraftValue(draftValues[variable.name])
+          : JSON.parse(draftValues[variable.name]);
       setDraftValues((current) => ({
         ...current,
         [variable.name]: JSON.stringify(parsed, null, 2),
@@ -164,7 +365,9 @@ export function FlowVariablesPanel({
 
     setIsSubmitting(true);
     try {
-      await onSubmitVariables(latestVariablesRef.current);
+      await onSubmitVariables(
+        prepareFlowVariablesForBackend(latestVariablesRef.current, { syncDefaultValue: true })
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -246,7 +449,29 @@ export function FlowVariablesPanel({
                   </div>
                 </div>
 
-                {type === 'boolean' ? (
+                {type === 'cron' ? (
+                  <CronScheduleInput
+                    id={inputId}
+                    value={getCronVariableExpression(variable)}
+                    rrule={String(variable?.rrule || variable?.schedule_rrule || '')}
+                    timezone={getTimezoneValue(variable, safeVariables, 'UTC')}
+                    disabled={!mutable}
+                    showTimezone={Boolean(findTimezoneVariable(variable, safeVariables))}
+                    onChange={(payload) => handleCronChange(variable, payload)}
+                    onTimezoneChange={(nextTimezone) =>
+                      handleCronTimezoneChange(variable, nextTimezone)
+                    }
+                  />
+                ) : type === 'people' ? (
+                  <PeopleVariableField
+                    variableName={variable.name}
+                    emails={getPeopleVariableEmails(variable)}
+                    inputId={inputId}
+                    mutable={mutable}
+                    invalid={error !== ''}
+                    onPeopleChangeByName={handlePeopleChange}
+                  />
+                ) : type === 'boolean' ? (
                   <div className="flex items-center gap-2">
                     <Switch
                       id={inputId}
@@ -295,6 +520,8 @@ export function FlowVariablesPanel({
                     id={inputId}
                     value={draftValue}
                     disabled={!mutable}
+                    className={type === 'cron' ? 'font-mono text-xs' : undefined}
+                    placeholder={type === 'cron' ? '0 10 * * 1-5' : undefined}
                     onChange={(event) => {
                       const nextValue = event.target.value;
                       setDraftValues((current) => ({ ...current, [variable.name]: nextValue }));

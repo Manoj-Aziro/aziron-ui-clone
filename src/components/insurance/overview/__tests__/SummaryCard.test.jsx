@@ -99,14 +99,14 @@ describe('SummaryCard', () => {
 
   it('renders formatted batch totalPremium in batch mode', () => {
     render(<SummaryCard {...defaultProps} />);
-    // fmtCurrency(500000) → ₹5.00L
-    expect(screen.getByText(/₹5\.00L/)).toBeInTheDocument();
+    // fmtCurrency(500000, { exact: true }) → ₹5,00,000
+    expect(screen.getByText('₹5,00,000')).toBeInTheDocument();
   });
 
   it('renders formatted rangePremium in date mode', () => {
     render(<SummaryCard {...defaultProps} filterMode="date" batch={null} rangePremium={300000} />);
-    // fmtCurrency(300000) → ₹3.00L
-    expect(screen.getByText(/₹3\.00L/)).toBeInTheDocument();
+    // fmtCurrency(300000, { exact: true }) → ₹3,00,000
+    expect(screen.getByText('₹3,00,000')).toBeInTheDocument();
   });
 
   it('renders enrollment completion percentage', () => {

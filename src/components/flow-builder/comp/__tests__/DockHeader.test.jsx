@@ -167,4 +167,31 @@ describe('DockHeader', () => {
     expect(screen.queryByText('Done')).not.toBeInTheDocument();
     expect(screen.queryByText('Failed')).not.toBeInTheDocument();
   });
+
+  it('expands the panel when collapsed and chevron clicked', () => {
+    mockCtx.open = false;
+    render(<DockHeader />);
+    fireEvent.click(screen.getByLabelText('Expand panel'));
+    expect(mockCtx.onOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it('invokes fetchExecutionHistory from the refresh button', () => {
+    mockCtx.activeView = 'history';
+    render(<DockHeader />);
+    fireEvent.click(screen.getByLabelText('Refresh history'));
+    expect(mockCtx.fetchExecutionHistory).toHaveBeenCalled();
+  });
+
+  it('disables the refresh button while history is loading', () => {
+    mockCtx.activeView = 'history';
+    mockCtx.isExecutionHistoryLoading = true;
+    render(<DockHeader />);
+    expect(screen.getByLabelText('Refresh history')).toBeDisabled();
+  });
+
+  it('tolerates missing onOpenChange callback', () => {
+    mockCtx.onOpenChange = undefined;
+    render(<DockHeader />);
+    expect(() => fireEvent.click(screen.getByLabelText('Collapse panel'))).not.toThrow();
+  });
 });

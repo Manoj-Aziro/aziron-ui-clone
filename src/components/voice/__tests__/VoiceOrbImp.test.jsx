@@ -111,4 +111,22 @@ describe('VoiceOrbImp', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop voice mode' }));
     expect(stopVoiceInput).toHaveBeenCalledTimes(1);
   });
+
+  it('renders transient noise gate feedback when provided', () => {
+    render(
+      <VoiceOrbImp
+        voiceState="listening"
+        stopVoiceInput={vi.fn()}
+        isVoiceListening
+        isVoiceSpeaking={false}
+        voiceTranscript=""
+        voiceInterimTranscript="interim text"
+        noiseGateStatus="Background noise ignored until speech is stable."
+      />
+    );
+
+    expect(
+      screen.getByText('Background noise ignored until speech is stable.')
+    ).toBeInTheDocument();
+  });
 });
