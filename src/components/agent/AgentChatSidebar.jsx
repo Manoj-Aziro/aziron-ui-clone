@@ -2312,7 +2312,6 @@ export function AgentChatSidebar({
                               sources={contextSources}
                               activeSourceId={activeContextSourceId}
                               selectedFileIds={selectedContextFileIds}
-                              loading={contextsLoading}
                               onSourceChange={(sourceId) =>
                                 actions.setActiveContextSource({
                                   agentId: activeConversationAgent.id,
