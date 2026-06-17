@@ -95,7 +95,12 @@ const RECENT_TONE = {
   },
 };
 
-function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark }) {
+function formatMetricDetailValue(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value.toLocaleString();
+  return value ?? 0;
+}
+
+function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark, details }) {
   const t = KPI_TONE[tone] || KPI_TONE.neutral;
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -103,7 +108,7 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
+        'flex h-full min-h-[13rem] flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
         t.card,
         onClick && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
       )}
@@ -114,7 +119,21 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
       </div>
       <div className="mt-2 text-[27px] font-bold leading-none tracking-tight">{value ?? 0}</div>
       {sublabel ? <div className="mt-1 text-[11px] text-muted-foreground">{sublabel}</div> : null}
-      {spark ? <KpiSparkline data={spark.data} color={t.spark} /> : null}
+      {spark ? <KpiSparkline data={spark.data} color={t.spark} height={36} /> : null}
+      {details?.length ? (
+        <div className="mt-3 grid grid-cols-3 gap-1.5 border-t pt-3">
+          {details.map((detail) => (
+            <div key={detail.label} className="min-w-0 rounded-lg bg-muted/40 px-2 py-1.5">
+              <div className="truncate text-[10px] font-medium text-muted-foreground">
+                {detail.label}
+              </div>
+              <div className="mt-0.5 truncate text-sm font-semibold leading-none">
+                {formatMetricDetailValue(detail.value)}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </Tag>
   );
 }
@@ -334,21 +353,23 @@ function InboxItemRow({ item, startingItem, onStart }) {
 
 function SessionRow({ session }) {
   const tone = RECENT_TONE[session.session_type] || RECENT_TONE.pr_review;
+  const rowTitle =
+    session.status === 'failed' && session.error_message
+      ? `${session.title || 'Session'} - ${session.error_message}`
+      : session.title;
   return (
     <Link
       to={`/pulse/sessions/${session.id}`}
-      className="flex items-center gap-3 p-4 hover:bg-muted/40"
+      title={rowTitle}
+      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
     >
       <IconChip icon={tone.icon} className={tone.chip} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-hidden">
         <div className="truncate text-sm font-medium">{session.title}</div>
         <div className="text-xs text-muted-foreground">
           {session.session_type}
           {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
         </div>
-        {session.status === 'failed' && session.error_message ? (
-          <div className="mt-1 truncate text-xs text-red-600">{session.error_message}</div>
-        ) : null}
       </div>
       <StatusPill value={session.status} />
       <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -361,13 +382,19 @@ function SessionRow({ session }) {
 function FlowRunRow({ run }) {
   const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
   const running = run.status === 'running' || run.status === 'queued';
+  const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
+    run.repo_full_name ? ` - ${run.repo_full_name}` : ''
+  }`;
+  const rowTitle =
+    run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title;
   return (
     <Link
       to={`/pulse/flows/${run.flow_definition_id}/runs/${run.id}`}
-      className="flex items-center gap-3 p-4 hover:bg-muted/40"
+      title={rowTitle}
+      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
     >
       <IconChip icon={GitMerge} className="bg-primary/10 text-primary" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-hidden">
         <div className="flex items-center gap-2">
           <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-primary">
             FIX FLOW
@@ -393,9 +420,6 @@ function FlowRunRow({ run }) {
             {run.created_at ? ` · ${relativeTime(run.created_at)}` : ''}
           </span>
         </div>
-        {run.status === 'failed' && run.error_message ? (
-          <div className="mt-1 truncate text-xs text-red-600">{run.error_message}</div>
-        ) : null}
       </div>
       <StatusPill value={run.status} />
       <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -573,6 +597,21 @@ export default function PulseDashboard() {
     const activeSessions = dashboard.active_sessions || 0;
     const prSessions = sessions.filter((s) => s.session_type === 'pr_review');
     const rcaSessions = sessions.filter((s) => s.session_type === 'rca');
+    const repoStats = repoIntelligence.reduce(
+      (acc, repo) => {
+        const status = String(repo.status || '').toLowerCase();
+        if (status === 'ready') acc.ready += 1;
+        if (status.includes('running') || status.includes('indexing')) acc.indexing += 1;
+        acc.files += Number(repo.file_count || 0);
+        acc.symbols += Number(repo.symbol_count || 0);
+        acc.edges += Number(repo.edge_count || 0);
+        return acc;
+      },
+      { ready: 0, indexing: 0, files: 0, symbols: 0, edges: 0 }
+    );
+    const indexedRepos = dashboard.indexed_repos ?? repoStats.ready;
+    const totalRepos = dashboard.repositories ?? repoIntelligence.length;
+    const indexedSymbols = dashboard.indexed_symbols ?? repoStats.symbols;
     return [
       {
         label: 'Open Inbox',
@@ -582,6 +621,11 @@ export default function PulseDashboard() {
         sublabel: 'PRs · issues · incidents',
         onClick: () => openDrilldown('open_inbox'),
         spark: { data: deriveSparkline(inbox) },
+        details: [
+          { label: 'Repos', value: totalRepos },
+          { label: 'Indexed', value: indexedRepos },
+          { label: 'Links', value: dashboard.repo_links },
+        ],
       },
       {
         label: 'PR Reviews',
@@ -591,6 +635,11 @@ export default function PulseDashboard() {
         sublabel: 'all time',
         onClick: () => openDrilldown('pr_reviews'),
         spark: { data: deriveSparkline(prSessions) },
+        details: [
+          { label: 'Completed', value: dashboard.completed_sessions },
+          { label: 'Failed', value: dashboard.failed_sessions },
+          { label: 'Fixes', value: dashboard.fix_sessions },
+        ],
       },
       {
         label: 'In Progress',
@@ -600,6 +649,11 @@ export default function PulseDashboard() {
         sublabel: 'pending or running',
         onClick: () => openDrilldown('in_progress'),
         spark: { data: deriveSparkline(sessions) },
+        details: [
+          { label: 'Active', value: activeSessions },
+          { label: 'Ready', value: repoStats.ready || indexedRepos },
+          { label: 'Indexing', value: repoStats.indexing },
+        ],
       },
       {
         label: 'RCAs',
@@ -609,9 +663,14 @@ export default function PulseDashboard() {
         sublabel: 'completed',
         onClick: () => openDrilldown('rcas'),
         spark: { data: deriveSparkline(rcaSessions) },
+        details: [
+          { label: 'Symbols', value: indexedSymbols },
+          { label: 'Files', value: repoStats.files },
+          { label: 'Edges', value: repoStats.edges },
+        ],
       },
     ];
-  }, [dashboard, inbox, sessions, openDrilldown]);
+  }, [dashboard, inbox, repoIntelligence, sessions, openDrilldown]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -780,7 +839,7 @@ export default function PulseDashboard() {
       </div>
 
       {/* KPI strip + compact recent activity */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.58fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.58fr)] xl:items-center">
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
           {metrics.map((metric) => (
             <Metric key={metric.label} {...metric} />
@@ -788,28 +847,7 @@ export default function PulseDashboard() {
         </div>
 
         {/* Recent activity, compact top-right rail */}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-background">
-          <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
-            <History className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Recent activity</h2>
-            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-              <LiveDot size="h-1.5 w-1.5" />
-              live
-            </span>
-            {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={stopAllSessions}
-                disabled={stoppingAll}
-                title="Stop all running and queued sessions"
-              >
-                <StopCircle className="h-3.5 w-3.5" />
-                {stoppingAll ? 'Stopping...' : 'Stop all'}
-              </Button>
-            )}
-          </div>
+        <section className="flex h-full min-h-[13rem] flex-col overflow-hidden rounded-xl border bg-background">
           {(() => {
             // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
             // fix flow does not flood the compact activity panel.
@@ -847,29 +885,50 @@ export default function PulseDashboard() {
             ];
             const rows = all
               .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
-              .slice(0, 3);
+              .slice(0, 20);
             return (
               <>
-                <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-4 py-2">
-                  {filterChips.map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      onClick={() => setActivityFilter(chip.id)}
-                      title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors',
-                        activityFilter === chip.id
-                          ? 'border-primary/50 bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:bg-muted/50'
-                      )}
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+                  <History className="h-4 w-4 text-muted-foreground" />
+                  <h2 className="mr-1 text-base font-semibold">Recent activity</h2>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {filterChips.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setActivityFilter(chip.id)}
+                        title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                          activityFilter === chip.id
+                            ? 'border-primary/50 bg-primary/10 text-primary'
+                            : 'border-border text-muted-foreground hover:bg-muted/50'
+                        )}
+                      >
+                        {chip.label}
+                        <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                    <LiveDot size="h-1.5 w-1.5" />
+                    live
+                  </span>
+                  {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={stopAllSessions}
+                      disabled={stoppingAll}
+                      title="Stop all running and queued sessions"
                     >
-                      {chip.label}
-                      <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
-                    </button>
-                  ))}
+                      <StopCircle className="h-3.5 w-3.5" />
+                      {stoppingAll ? 'Stopping...' : 'Stop all'}
+                    </Button>
+                  )}
                 </div>
-                <div className="divide-y">
+                <div className="h-[10.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
                   {rows.length === 0 ? (
                     <div className="p-6 text-sm text-muted-foreground">
                       {all.length === 0
