@@ -55,8 +55,46 @@ export function parseToolPayload(message) {
     // tool name so the step still renders as a card (raw-payload body).
     const m = t.match(/^\{\s*"tool"\s*:\s*"([\w.-]+)"/);
     if (m) return { tool: m[1], _raw: t, _unparsed: true };
+    // MCP calls arrive as {"type":"use_mcp_tool",…,"toolName":"X"} — salvage the name the same way so
+    // a truncated MCP CALL still renders as a titled card instead of a bare "Raw payload" blob.
+    const mcp = t.match(/"toolName"\s*:\s*"([\w.-]+)"/);
+    if (mcp) return { toolName: mcp[1], _raw: t, _unparsed: true };
     return null;
   }
+}
+
+// FusionX's apply_diff tool emits a SEARCH/REPLACE block, not a unified diff:
+//   <<<<<<< SEARCH \n :start_line:N \n ------- \n <old> \n ======= \n <new> \n >>>>>>> REPLACE
+// The diff card expects a unified diff (+/− rows + @@ header), so convert each block: trim the
+// common leading/trailing context (rendered as ' ' rows) and emit the changed middle as −old/+new.
+// Non-SEARCH/REPLACE input (already unified, or a plain write) is returned unchanged.
+export function searchReplaceToUnified(raw = '') {
+  const text = String(raw || '');
+  if (!text.includes('<<<<<<< SEARCH')) return text;
+  const blockRe =
+    /<<<<<<< SEARCH\s*\n(?::start_line:(\d+)\s*\n)?-------\s*\n([\s\S]*?)\n?=======\s*\n([\s\S]*?)\n?>>>>>>> REPLACE/g;
+  const out = [];
+  let m;
+  while ((m = blockRe.exec(text)) !== null) {
+    const start = m[1] ? parseInt(m[1], 10) : null;
+    const oldL = m[2].split('\n');
+    const newL = m[3].split('\n');
+    let pre = 0;
+    while (pre < oldL.length && pre < newL.length && oldL[pre] === newL[pre]) pre += 1;
+    let suf = 0;
+    while (
+      suf < oldL.length - pre &&
+      suf < newL.length - pre &&
+      oldL[oldL.length - 1 - suf] === newL[newL.length - 1 - suf]
+    )
+      suf += 1;
+    out.push(`@@ -${start ?? ''} +${start ?? ''} @@`);
+    for (const l of oldL.slice(0, pre)) out.push(` ${l}`);
+    for (const l of oldL.slice(pre, oldL.length - suf)) out.push(`-${l}`);
+    for (const l of newL.slice(pre, newL.length - suf)) out.push(`+${l}`);
+    for (const l of oldL.slice(oldL.length - suf)) out.push(` ${l}`);
+  }
+  return out.length ? out.join('\n') : text;
 }
 
 // +N −N from a unified diff body (hunk headers excluded) for the edit card's header stats.
@@ -106,11 +144,15 @@ function summarizeTool(o) {
   // Truncated payload — the tool name was salvaged but the body is unparseable. Render as a
   // raw-payload card (the UI shows a JSON-viewer disclosure), never as prose.
   if (o._unparsed) {
+    // A salvaged MCP call renders as a clean "Used X" card; a salvaged builtin tool keeps the raw body.
+    if (o.toolName && !o.tool) {
+      return { icon: 'boxes', tone: 'ok', kind: 'mcp', title: `Used ${o.toolName}`, detail: '' };
+    }
     return {
       icon: 'wrench',
       tone: 'muted',
       kind: 'raw',
-      title: `${o.tool} · raw payload`,
+      title: `${o.tool || o.toolName || 'tool'} · raw payload`,
       detail: '',
       raw: o._raw,
     };
@@ -150,8 +192,11 @@ function summarizeTool(o) {
     norm.includes('insert_content') ||
     norm.includes('insertcontent')
   ) {
-    const diff =
+    const rawDiff =
       typeof o.diff === 'string' ? o.diff : typeof o.content === 'string' ? o.content : '';
+    // apply_diff payloads arrive as SEARCH/REPLACE blocks — normalize to a unified diff so the
+    // card renders +/− rows (matching the prototype's "A · Diff card") instead of raw markers.
+    const diff = searchReplaceToUnified(rawDiff);
     return {
       icon: 'edit',
       tone: 'pri',
@@ -401,15 +446,12 @@ export function summarizeEvent(e) {
         }
         return null; // usage/protocol marker ({"tokensIn":…}, {"apiProtocol":…}, {"count":0,…})
       } catch {
-        return {
-          icon: 'wrench',
-          tone: 'muted',
-          kind: 'raw',
-          title: 'Raw payload',
-          detail: '',
-          raw: text,
-          time,
-        };
+        // Unparseable JSON here is a non-tool blob: a TRUNCATED tool RESULT ({"count":10,"results":…},
+        // {"symbol":{…}}) or protocol junk — NOT an action. (Truncated tool/MCP CALLS were already
+        // salvaged into a titled card by parseToolPayload.) These rendered as a titleless "{" / "Raw
+        // payload" step that's pure noise next to the tool-call step they pair with, so drop them from
+        // the pipeline — the Raw view still keeps every event verbatim.
+        return null;
       }
     }
     if (text.startsWith('[') && text.endsWith(']')) return null;

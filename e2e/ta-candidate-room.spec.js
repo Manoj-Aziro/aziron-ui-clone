@@ -154,9 +154,12 @@ test.describe('Candidate interview room', () => {
     await page.getByRole('button', { name: /join interview/i }).click();
     await expect(page.getByText('Question 1 of 6')).toBeVisible();
 
-    // The transparency pill must drop below 100% and show the real presence.
-    await expect(page.getByText(/looking away/i)).toBeVisible({ timeout: 15000 });
+    // The transparency pill must drop below 100% and show the real presence...
+    await expect(page.getByText('· looking away')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Attention\s+(?!100%)\d+%/)).toBeVisible({ timeout: 15000 });
+    // ...and the candidate sees the humanized integrity note, not a raw flag.
+    await expect(page.getByText('Looking away from the screen')).toBeVisible();
+    await expect(page.getByText('looking_away')).toHaveCount(0);
   });
 
   test('blocks the interview when multiple displays are detected', async ({ page }) => {
@@ -170,11 +173,39 @@ test.describe('Candidate interview room', () => {
       }
     });
 
-    await page.goto(`/interview/room/${SESSION_ID}?t=tok`);
+    // ?singleScreen=1 forces enforcement on, independent of the dev .env flag.
+    await page.goto(`/interview/room/${SESSION_ID}?t=tok&singleScreen=1`);
     await page.getByRole('button', { name: 'Enable' }).click();
     await page.getByRole('button', { name: 'Share' }).click();
 
     // Share is rejected with a single-screen requirement message.
     await expect(page.getByText(/single screen|displays detected/i)).toBeVisible();
+  });
+
+  test('allows multiple displays when single-screen is disabled (dev/testing)', async ({ page }) => {
+    await mockCandidateRoomApis(page);
+    // Same extended-desktop simulation as the enforced case...
+    await page.addInitScript(() => {
+      try {
+        Object.defineProperty(window.screen, 'isExtended', { value: true, configurable: true });
+      } catch {
+        /* ignore */
+      }
+    });
+
+    // ...but ?singleScreen=0 disables the requirement, so the interview proceeds.
+    await page.goto(`/interview/room/${SESSION_ID}?t=tok&singleScreen=0`);
+    await page.getByRole('button', { name: 'Enable' }).click();
+    await page.getByRole('button', { name: 'Share' }).click();
+
+    // The multiple-display detection is surfaced as a non-blocking dev-mode
+    // notice (not the blocking "try again" error)...
+    await expect(page.getByText(/disabled for dev mode/i)).toBeVisible();
+    await expect(page.getByText(/try again/i)).toHaveCount(0);
+
+    // ...and the candidate can still join and reach the interview stage.
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: /join interview/i }).click();
+    await expect(page.getByText('AI Interviewer').first()).toBeVisible();
   });
 });

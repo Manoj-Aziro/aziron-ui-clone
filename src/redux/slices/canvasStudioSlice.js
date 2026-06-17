@@ -30,6 +30,21 @@ export const startStudioSession = createAsyncThunk(
   }
 );
 
+// GET /canvas/projects/{id}/flow-run → { flow_run_id, status, title } or null. Resolves the
+// project's current multi-agent flow run on page load / navigation (the start-build response that
+// originally set flowRunId is gone after a reload), so a reopened project lights up the nested flow
+// timeline + the shared flow-memory panel. Null when the project has no flow run (classic path).
+export const loadActiveFlowRun = createAsyncThunk(
+  'canvasStudio/loadActiveFlowRun',
+  async (projectId, { rejectWithValue }) => {
+    try {
+      return unwrap(await canvasApi.getActiveFlowRun(projectId));
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 // GET /sessions/{sid}/app/status → { ready, state: ready|preparing|paused, pod_name, port }.
 export const fetchAppStatus = createAsyncThunk(
   'canvasStudio/fetchAppStatus',
@@ -53,6 +68,12 @@ const APP_STATUS_FAILURE_LIMIT = 3;
 
 const initialState = {
   sessionId: null,
+  // Multi-agent Canvas flow (PULSE_CANVAS_GO_FLOW_ENABLED): when the start response is
+  // { kind:'flow', flow_run_id, ... } the build runs as a multi-stage flow run instead of a
+  // single flat session. We track the run id (+ status) so the studio renders the nested
+  // flow timeline + the shared flow-memory panel. Null on the classic single-session path.
+  flowRunId: null,
+  flowStatus: null,
   agentState: 'idle', // running | idle
   layoutMode: STUDIO_LAYOUT.CHAT, // chat | split | preview
   appStatus: null, // { ready, state, pod_name, port }
@@ -65,9 +86,22 @@ const canvasStudioSlice = createSlice({
   name: 'canvasStudio',
   initialState,
   reducers: {
-    // Attach to an existing session (project.active_session_id on page load).
+    // Attach to an existing session (project.active_session_id on page load). By default this is
+    // the single-agent path and clears any flow run. Flow-mode preview/resume sessions pass
+    // preserveFlow so the live nested flow timeline is not replaced by a flat session card.
     setStudioSession(state, action) {
-      state.sessionId = action.payload || null;
+      const payload = action.payload;
+      const preserveFlow = Boolean(payload && typeof payload === 'object' && payload.preserveFlow);
+      state.sessionId =
+        payload && typeof payload === 'object' ? payload.sessionId || null : payload || null;
+      if (!preserveFlow) {
+        state.flowRunId = null;
+        state.flowStatus = null;
+      }
+    },
+    // Track the live flow-run status as ChatSlice polls it (so the page can stop polling on terminal).
+    setFlowStatus(state, action) {
+      state.flowStatus = action.payload || null;
     },
     setAgentState(state, action) {
       state.agentState = action.payload === 'running' ? 'running' : 'idle';
@@ -89,14 +123,45 @@ const canvasStudioSlice = createSlice({
       })
       .addCase(startStudioSession.fulfilled, (state, action) => {
         state.starting = false;
-        state.sessionId = action.payload?.id || null;
-        // A brand-new session means a fresh pod lease — the app is never ready yet.
+        // Two response shapes (backend PULSE_CANVAS_GO_FLOW_ENABLED):
+        //   • flat session  → { id, ... }          → drive the single-agent timeline by sessionId
+        //   • multi-agent   → { kind:'flow', flow_run_id, status, ... } → drive the flow timeline
+        const payload = action.payload || {};
+        if (payload.kind === 'flow') {
+          state.flowRunId = payload.flow_run_id || null;
+          state.flowStatus = payload.status || 'queued';
+          // The flow's stage sessions are spawned by the orchestrator — there is no top-level
+          // session id to attach to (the flow timeline reads per-stage session ids itself).
+          state.sessionId = null;
+        } else {
+          state.sessionId = payload.id || null;
+          // A RESUME (serve-the-preview) session must NOT clear an active flow run: it only powers the
+          // preview workspace + app-status via sessionId, while the chat timeline stays bound to the
+          // flow (flowRunId). Clearing it on reconnect was hiding the prior flow's nested timeline +
+          // shared memory and showing a bare single-session card. Only a genuine NEW single-agent build
+          // (non-resume, flow disabled) drops the flow binding.
+          if (!action.meta?.arg?.resume) {
+            state.flowRunId = null;
+            state.flowStatus = null;
+          }
+        }
+        // A brand-new session/flow means a fresh pod lease — the app is never ready yet.
         state.appStatus = null;
         state.appStatusFailures = 0;
       })
       .addCase(startStudioSession.rejected, (state, action) => {
         state.starting = false;
         state.startError = action.payload;
+      })
+      .addCase(loadActiveFlowRun.fulfilled, (state, action) => {
+        // Adopt the resolved flow run so a reload/navigation re-attaches the flow timeline.
+        // A null payload (no flow run) must NOT clear a flowRunId a just-started build already set —
+        // the start-build response wins over the load probe (it may resolve before the row is queryable).
+        const payload = action.payload;
+        if (payload?.flow_run_id) {
+          state.flowRunId = payload.flow_run_id;
+          state.flowStatus = payload.status || 'queued';
+        }
       })
       .addCase(fetchAppStatus.fulfilled, (state, action) => {
         // A successful probe resets the failure streak. Pod-gone returns 200
@@ -120,7 +185,7 @@ const canvasStudioSlice = createSlice({
   },
 });
 
-export const { setStudioSession, setAgentState, setLayoutMode, resetStudio } =
+export const { setStudioSession, setFlowStatus, setAgentState, setLayoutMode, resetStudio } =
   canvasStudioSlice.actions;
 
 export default canvasStudioSlice.reducer;

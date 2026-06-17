@@ -27,16 +27,26 @@ function MultiSelect({
   selected,
   onToggle,
   onClear,
+  allWhenEmpty = false,
+  allLabel = 'All',
   searchable = false,
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const count = selected.size;
+  const allActive = allWhenEmpty && count === 0 && options.length > 0;
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     if (!query) return options;
     return options.filter((opt) => opt.label.toLowerCase().includes(query));
   }, [options, q]);
+  const triggerLabel = allActive ? allLabel : label;
+  const badgeLabel = allActive ? 'All' : count > 0 ? count : null;
+  const summary = allWhenEmpty
+    ? allActive
+      ? `All ${options.length} ${label.toLowerCase()} included`
+      : `${count} of ${options.length} ${label.toLowerCase()} selected`
+    : null;
 
   return (
     <Popover
@@ -49,10 +59,10 @@ function MultiSelect({
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           {Icon ? <Icon className="h-4 w-4 opacity-70" /> : null}
-          {label}
-          {count > 0 ? (
+          {triggerLabel}
+          {badgeLabel ? (
             <Badge variant="secondary" className="ml-0.5 px-1.5">
-              {count}
+              {badgeLabel}
             </Badge>
           ) : null}
           <ChevronDown className="h-3.5 w-3.5 opacity-60" />
@@ -60,7 +70,10 @@ function MultiSelect({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-          <span className="text-sm font-medium">{label}</span>
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{label}</div>
+            {summary ? <div className="text-xs text-muted-foreground">{summary}</div> : null}
+          </div>
           {count > 0 ? (
             <button
               type="button"
@@ -86,18 +99,37 @@ function MultiSelect({
           </div>
         ) : null}
         <div className="max-h-64 overflow-y-auto p-1">
+          {allWhenEmpty && options.length > 0 ? (
+            <button
+              type="button"
+              onClick={onClear}
+              aria-pressed={allActive}
+              className="mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+            >
+              <span
+                className={cn(
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                  allActive ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
+                )}
+              >
+                {allActive ? <Check className="h-3 w-3" /> : null}
+              </span>
+              <span className="truncate font-medium">{allLabel}</span>
+            </button>
+          ) : null}
           {filtered.length === 0 ? (
             <div className="px-2 py-6 text-center text-xs text-muted-foreground">
               {options.length === 0 ? 'No options' : 'No matches'}
             </div>
           ) : (
             filtered.map((opt) => {
-              const active = selected.has(opt.value);
+              const active = allActive || selected.has(opt.value);
               return (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => onToggle(opt.value)}
+                  aria-pressed={active}
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
                 >
                   <span
@@ -108,9 +140,14 @@ function MultiSelect({
                   >
                     {active ? <Check className="h-3 w-3" /> : null}
                   </span>
-                  <span className="truncate" title={opt.label}>
+                  <span className="min-w-0 flex-1 truncate" title={opt.label}>
                     {opt.label}
                   </span>
+                  {opt.meta ? (
+                    <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                      {opt.meta}
+                    </span>
+                  ) : null}
                 </button>
               );
             })
@@ -130,12 +167,36 @@ export default function PulseFilterBar({
   shown,
   total,
 }) {
+  const repoOptionValues = useMemo(
+    () => repoOptions.map((repo) => repo.value || repo),
+    [repoOptions]
+  );
+
   const toggleSet = (key, value) =>
     setFilters((current) => {
       const next = new Set(current[key]);
       if (next.has(value)) next.delete(value);
       else next.add(value);
       return { ...current, [key]: next };
+    });
+
+  const toggleRepo = (value) =>
+    setFilters((current) => {
+      const currentRepos = current.repos || new Set();
+      const next =
+        currentRepos.size === 0
+          ? new Set(repoOptionValues.filter((repo) => repo !== value))
+          : new Set(currentRepos);
+
+      if (currentRepos.size > 0) {
+        if (next.has(value)) next.delete(value);
+        else next.add(value);
+      }
+
+      return {
+        ...current,
+        repos: next.size === repoOptionValues.length || next.size === 0 ? new Set() : next,
+      };
     });
 
   const chips = [
@@ -193,10 +254,14 @@ export default function PulseFilterBar({
         <MultiSelect
           label="Repos"
           icon={GitBranch}
-          options={repoOptions.map((r) => ({ value: r, label: r }))}
+          options={repoOptions.map((repo) =>
+            typeof repo === 'string' ? { value: repo, label: repo } : repo
+          )}
           selected={filters.repos}
-          onToggle={(v) => toggleSet('repos', v)}
+          onToggle={toggleRepo}
           onClear={() => setFilters((f) => ({ ...f, repos: new Set() }))}
+          allWhenEmpty
+          allLabel="All repositories"
           searchable
         />
         <MultiSelect

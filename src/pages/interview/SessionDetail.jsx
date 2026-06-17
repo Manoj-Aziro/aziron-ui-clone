@@ -110,6 +110,12 @@ function SessionDetail() {
     timezone: '',
     notes: '',
   });
+  const [reinterviewOpen, setReinterviewOpen] = useState(false);
+  const [reinterviewForm, setReinterviewForm] = useState({
+    round: '',
+    interview_type: 'technical',
+    scheduled_at: '',
+  });
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -313,6 +319,30 @@ function SessionDetail() {
       await load();
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to send the candidate invite'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const submitReinterview = async () => {
+    setActioning('reinterview');
+    try {
+      const body = { interview_type: reinterviewForm.interview_type };
+      if (reinterviewForm.round.trim()) body.round = reinterviewForm.round.trim();
+      if (reinterviewForm.scheduled_at) {
+        body.scheduled_at = new Date(reinterviewForm.scheduled_at).toISOString();
+      }
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_REINTERVIEW(id),
+        body
+      );
+      setReinterviewOpen(false);
+      const newId = res.data?.id;
+      const roundLabel = res.data?.round || `round ${res.data?.round_index || ''}`;
+      toast.success(`Next round created (${roundLabel}). Generate the candidate link for it.`);
+      if (newId) navigate(`/interview/sessions/${newId}`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to create the next interview round'));
     } finally {
       setActioning('');
     }
@@ -653,11 +683,29 @@ function SessionDetail() {
     <DetailShell
       backTo="/interview/sessions"
       backLabel="Sessions"
-      title={`${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}`}
+      title={`${candidate?.name || 'Candidate'} · ${formatLabel(session.interview_type)}${
+        session.round ? ` · ${session.round}` : ''
+      }`}
       subtitle={requisition?.title}
       icon={CalendarClock}
       actions={
         <>
+          {['completed', 'cancelled'].includes(session.status) && (
+            <ActionButton
+              loading={actioning === 'reinterview'}
+              icon={RefreshCw}
+              onClick={() => {
+                setReinterviewForm({
+                  round: '',
+                  interview_type: session.interview_type || 'technical',
+                  scheduled_at: '',
+                });
+                setReinterviewOpen(true);
+              }}
+            >
+              Re-interview (next round)
+            </ActionButton>
+          )}
           {session.status === 'scheduled' && (
             <ActionButton
               variant="outline"
@@ -1264,6 +1312,71 @@ function SessionDetail() {
             </Button>
             <ActionButton loading={actioning === 'reschedule'} onClick={saveReschedule}>
               Save changes
+            </ActionButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={reinterviewOpen} onOpenChange={setReinterviewOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Re-interview — next round</DialogTitle>
+            <DialogDescription>
+              Create a new interview round for {candidate?.name || 'this candidate'}. The previous
+              round keeps its own transcript and scorecard; this new round gets its own link, plan,
+              and evaluation.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ri-round">Round / level</Label>
+              <Input
+                id="ri-round"
+                value={reinterviewForm.round}
+                onChange={(e) => setReinterviewForm((f) => ({ ...f, round: e.target.value }))}
+                placeholder="e.g. L2, L3, Managerial, Advanced (auto if blank)"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ri-type">Interview type / perspective</Label>
+              <select
+                id="ri-type"
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                value={reinterviewForm.interview_type}
+                onChange={(e) =>
+                  setReinterviewForm((f) => ({ ...f, interview_type: e.target.value }))
+                }
+              >
+                <option value="technical">Technical</option>
+                <option value="system_design">System design</option>
+                <option value="behavioral">Behavioral</option>
+                <option value="cultural_fit">Cultural fit</option>
+                <option value="managerial">Managerial</option>
+                <option value="hr">HR</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ri-when">Scheduled time (optional)</Label>
+              <Input
+                id="ri-when"
+                type="datetime-local"
+                value={reinterviewForm.scheduled_at}
+                onChange={(e) =>
+                  setReinterviewForm((f) => ({ ...f, scheduled_at: e.target.value }))
+                }
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Generate an AI interview plan for the new round (Application → Plan Builder) so the
+              questions match this level and perspective.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setReinterviewOpen(false)}>
+              Cancel
+            </Button>
+            <ActionButton loading={actioning === 'reinterview'} onClick={submitReinterview}>
+              Create next round
             </ActionButton>
           </DialogFooter>
         </DialogContent>

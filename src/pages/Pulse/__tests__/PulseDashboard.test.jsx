@@ -237,8 +237,7 @@ describe('PulseDashboard', () => {
     // Recent activity rows render
     expect(screen.getByText('PR review session')).toBeInTheDocument();
     expect(screen.getByText('RCA session')).toBeInTheDocument();
-    // failed session shows its error
-    expect(screen.getByText('something broke')).toBeInTheDocument();
+    expect(screen.getByTitle('RCA session - something broke')).toBeInTheDocument();
   });
 
   it('switches to list view and shows inbox item rows', async () => {
@@ -289,7 +288,7 @@ describe('PulseDashboard', () => {
     });
 
     const fixButtons = screen.getAllByRole('button', { name: /^Fix$/i });
-    fireEvent.click(fixButtons[1]); // the issue row (no git_connection_id on PR row)
+    fireEvent.click(fixButtons[0]);
     await waitFor(() => {
       expect(mocks.pulseApi.startFix).toHaveBeenCalled();
     });

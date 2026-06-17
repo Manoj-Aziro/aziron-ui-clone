@@ -1,4 +1,5 @@
 // @ts-check
+/* global Buffer, window, setTimeout */
 // Canvas Studio — SESSION LIFECYCLE (create vs. steer routing, CRITICAL-1 terminal guard,
 // try-next, app-ready badge, layout toggles, Stop, and the live-session leave confirm).
 //
@@ -13,6 +14,10 @@ import { test, expect } from './fixtures/index.js';
 
 const PROJECT_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const SESSION_ID = '11111111-2222-4333-8444-555555555555';
+const OLD_FLOW_ID = 'aaaaaaaa-1111-4333-8444-555555555555';
+const NEW_FLOW_ID = 'bbbbbbbb-2222-4333-8444-555555555555';
+const OLD_STAGE_SESSION_ID = 'cccccccc-3333-4333-8444-555555555555';
+const NEW_STAGE_SESSION_ID = 'dddddddd-4444-4333-8444-555555555555';
 const BRANCH = 'canvas/abcd1234/7c9e6679';
 
 const BASE_PROJECT = {
@@ -76,6 +81,9 @@ async function mockStudioApis(page, opts = {}) {
 
   // Generic catch-all LAST-resort for anything not matched below (discovery models, etc.).
   await page.route('**/api/**', (route) => json(route, { data: {} }));
+  await page.route('**/api/v1/pulse/canvas/models', (route) =>
+    json(route, { data: [], default: null })
+  );
 
   // SSE stream: a single comment frame keeps EventSource happy without driving state.
   await page.route('**/api/v1/pulse/sessions/*/events/stream**', (route) =>
@@ -417,5 +425,112 @@ test.describe('Canvas Studio — session lifecycle', () => {
     await expect(page.getByText('Leave this build?')).toBeVisible();
     await page.getByRole('button', { name: 'Save & leave' }).click();
     await expect(page).toHaveURL(/\/canvas$/);
+  });
+
+  test('continue after a flow keeps the prior nested timeline and opens a new flow turn', async ({
+    page,
+  }) => {
+    const starts = [];
+    await seedAuth(page);
+    await mockStudioApis(page, {
+      project: { ...BASE_PROJECT, active_session_id: SESSION_ID },
+      sessionStatus: 'running',
+    });
+    await page.route(`**/api/v1/pulse/canvas/projects/${PROJECT_ID}/flow-run`, (route) =>
+      json(route, { data: { flow_run_id: OLD_FLOW_ID, status: 'failed', title: 'Data Quality' } })
+    );
+    await page.route(`**/api/v1/pulse/flow-runs/${OLD_FLOW_ID}`, (route) =>
+      json(route, {
+        run: { id: OLD_FLOW_ID, status: 'failed', current_node_id: null },
+        stages: [
+          {
+            id: 'old-stage',
+            node_id: 'canvas_dq_profiler',
+            mode: 'canvas_datasource',
+            session_id: OLD_STAGE_SESSION_ID,
+            status: 'failed',
+            created_at: new Date(Date.now() - 10_000).toISOString(),
+          },
+        ],
+        memory: '',
+      })
+    );
+    await page.route(`**/api/v1/pulse/flow-runs/${NEW_FLOW_ID}`, (route) =>
+      json(route, {
+        run: { id: NEW_FLOW_ID, status: 'running', current_node_id: 'canvas_intent' },
+        stages: [
+          {
+            id: 'new-stage',
+            node_id: 'canvas_intent',
+            mode: 'canvas_intent',
+            session_id: NEW_STAGE_SESSION_ID,
+            status: 'running',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        memory: '',
+      })
+    );
+    await page.route(`**/api/v1/pulse/canvas/projects/${PROJECT_ID}/sessions`, (route) => {
+      starts.push(route.request().postDataJSON());
+      return json(route, { data: { kind: 'flow', flow_run_id: NEW_FLOW_ID, status: 'queued' } }, 201);
+    });
+
+    await page.goto(`/#/canvas/${PROJECT_ID}`);
+    await expect(page.getByTestId('flow-stage-head-canvas_dq_profiler')).toBeVisible();
+
+    await typeAndSend(page, 'continue where we left off');
+
+    await expect.poll(() => starts.length).toBe(1);
+    expect(starts[0]?.task).toBe('continue where we left off');
+    await expect(page.getByTestId('flow-stage-head-canvas_dq_profiler')).toBeVisible();
+    await expect(page.getByTestId('flow-stage-head-canvas_intent')).toBeVisible();
+    await expect(page.getByText(/No activity yet/i)).toHaveCount(0);
+  });
+
+  test('flow-mode Changes reads the latest stage diff, not the preview session', async ({ page }) => {
+    await seedAuth(page);
+    await mockStudioApis(page, {
+      project: { ...BASE_PROJECT, active_session_id: null, last_session_id: null },
+      sessionStatus: 'running',
+      appStatus: { ready: true, state: 'ready', pod_name: 'pod-canvas-7' },
+    });
+    await page.route(`**/api/v1/pulse/canvas/projects/${PROJECT_ID}/flow-run`, (route) =>
+      json(route, { data: { flow_run_id: OLD_FLOW_ID, status: 'running', title: 'Build' } })
+    );
+    await page.route(`**/api/v1/pulse/flow-runs/${OLD_FLOW_ID}`, (route) =>
+      json(route, {
+        run: { id: OLD_FLOW_ID, status: 'running', current_node_id: 'canvas_coder' },
+        stages: [
+          {
+            id: 'build-stage',
+            node_id: 'canvas_coder',
+            mode: 'coder',
+            session_id: OLD_STAGE_SESSION_ID,
+            status: 'running',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        memory: '',
+      })
+    );
+    await page.route('**/api/v1/pulse/sessions/*/changes**', (route) => {
+      if (route.request().url().includes(OLD_STAGE_SESSION_ID)) {
+        return json(route, {
+          files: [{ path: 'src/App.jsx', status: 'added', additions: 42, deletions: 0 }],
+          diffs: [{ path: 'src/App.jsx', unified: '@@ -0,0 +1,1 @@\n+export default App' }],
+          base: 'abc1234',
+          head: BRANCH,
+        });
+      }
+      return json(route, { files: [], diffs: [] });
+    });
+
+    await page.goto(`/#/canvas/${PROJECT_ID}`);
+
+    await expect(page.getByText(OLD_STAGE_SESSION_ID.slice(0, 8))).toBeVisible();
+    await expect(page.locator('iframe[title="studio-app-preview"]')).toBeVisible();
+    await expect(page.getByText('src/App.jsx')).toBeVisible();
+    await expect(page.getByText('+42')).toBeVisible();
   });
 });

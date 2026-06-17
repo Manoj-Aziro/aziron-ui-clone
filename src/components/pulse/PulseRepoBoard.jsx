@@ -1,10 +1,61 @@
+import { useMemo, useState } from 'react';
 import { GitBranch, GitPullRequest, Play, RefreshCcw, ShieldCheck, Wrench } from 'lucide-react';
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { relativeTime } from '@/lib/pulse/format';
+import { deriveSeverity, relativeTime, SEVERITY_RANK } from '@/lib/pulse/format';
 import { ItemOwnerAvatar, SeverityChip, StatusPill } from '@/components/pulse/atoms';
+
+const LARGE_REPO_THRESHOLD = 10;
+
+function repoState(repoStatus) {
+  const status = String(repoStatus?.status || '').toLowerCase();
+  if (!repoStatus) return { label: 'Connected', dot: 'bg-slate-400', title: 'connected' };
+  if (status === 'ready') return { label: 'Ready', dot: 'bg-emerald-500', title: 'indexed' };
+  if (status.includes('index') || status.includes('sync') || status.includes('pending')) {
+    return {
+      label: 'Indexing',
+      dot: 'animate-pulse bg-blue-500',
+      title: repoStatus.status || 'indexing',
+    };
+  }
+  if (status.includes('disconnect') || status.includes('failed') || status.includes('error')) {
+    return {
+      label: 'Disconnected',
+      dot: 'bg-amber-500',
+      title: repoStatus.status || 'disconnected',
+    };
+  }
+  return { label: repoStatus.status || 'Pending', dot: 'bg-amber-500', title: repoStatus.status };
+}
+
+function laneStats(lane) {
+  const highest = lane.items
+    .map((item) => deriveSeverity(item).key)
+    .sort((a, b) => (SEVERITY_RANK[a] ?? 4) - (SEVERITY_RANK[b] ?? 4))[0];
+  const newest = lane.items
+    .map((item) => item.created_at)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  return {
+    highest: highest && highest !== 'Unprioritized' ? highest : null,
+    newest: newest ? relativeTime(newest) : '',
+  };
+}
+
+function defaultOpenRepos(groups) {
+  const active = groups.filter((lane) => lane.items.length > 0).slice(0, 3);
+  const lanes = active.length > 0 ? active : groups.slice(0, 3);
+  return lanes.map((lane) => lane.repo);
+}
 
 function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) {
   const age = relativeTime(item.created_at);
@@ -27,13 +78,13 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
           href={item.html_url}
           target="_blank"
           rel="noreferrer"
-          className="w-60 mt-2 truncate block text-sm font-medium underline-offset-4 hover:underline"
+          className="mt-2 block truncate text-sm font-medium underline-offset-4 hover:underline"
           title={item.title}
         >
           {item.title}
         </a>
       ) : (
-        <div className="w-60 mt-2 truncate text-sm font-medium" title={item.title}>
+        <div className="mt-2 truncate text-sm font-medium" title={item.title}>
           {item.title}
         </div>
       )}
@@ -56,7 +107,7 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
         <div className="mt-2 h-5" />
       )}
       <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-2.5">
-        {isPR && (
+        {isPR ? (
           <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
             {reviewing ? (
               <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
@@ -65,24 +116,92 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
             )}
             {reviewing ? 'Starting…' : 'Review'}
           </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'rca')}
+            >
+              {rcaing ? (
+                <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              )}
+              {rcaing ? '…' : 'RCA'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'fix')}
+            >
+              {fixing ? (
+                <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Wrench className="h-3.5 w-3.5" />
+              )}
+              {fixing ? '…' : 'Fix'}
+            </Button>
+          </>
         )}
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'rca')}>
-          {rcaing ? (
-            <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ShieldCheck className="h-3.5 w-3.5" />
-          )}
-          {rcaing ? '…' : 'RCA'}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'fix')}>
-          {fixing ? (
-            <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Wrench className="h-3.5 w-3.5" />
-          )}
-          {fixing ? '…' : 'Fix'}
-        </Button>
       </div>
+    </div>
+  );
+}
+
+function RepoHeader({ lane, repoStatus, compact = false }) {
+  const state = repoState(repoStatus);
+  const stats = laneStats(lane);
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className="truncate text-sm font-semibold" title={lane.repo}>
+        {lane.repo}
+      </span>
+      <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', state.dot)} title={state.title} />
+      {compact ? (
+        <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex">
+          {state.label}
+        </span>
+      ) : null}
+      {stats.highest ? (
+        <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
+          {stats.highest}
+        </Badge>
+      ) : null}
+      {stats.newest ? (
+        <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
+          {stats.newest}
+        </span>
+      ) : null}
+      <Badge variant="secondary" className="ml-auto shrink-0">
+        {lane.items.length}
+      </Badge>
+    </div>
+  );
+}
+
+function RepoLaneCards({ lane, startingItem, onStart, sessionByItemId, onViewSession }) {
+  return (
+    <div className="grid grid-cols-1 gap-2.5 p-2.5">
+      {lane.items.length === 0 ? (
+        <div className="rounded-lg border border-dashed bg-background/60 p-6 text-center text-sm text-muted-foreground">
+          No matching inbox items for this repository.
+        </div>
+      ) : (
+        lane.items.map((item) => (
+          <PulseItemCard
+            key={item.id}
+            item={item}
+            startingItem={startingItem}
+            onStart={onStart}
+            session={sessionByItemId?.get(item.id)}
+            onViewSession={onViewSession}
+          />
+        ))
+      )}
     </div>
   );
 }
@@ -95,6 +214,24 @@ export default function PulseRepoBoard({
   sessionByItemId,
   onViewSession,
 }) {
+  const largeRepoSet = groups.length > LARGE_REPO_THRESHOLD;
+  const initialOpenRepos = useMemo(
+    () => (largeRepoSet ? defaultOpenRepos(groups) : []),
+    [groups, largeRepoSet]
+  );
+  const [openRepos, setOpenRepos] = useState([]);
+  const [accordionTouched, setAccordionTouched] = useState(false);
+  const accordionValue = useMemo(() => {
+    if (!largeRepoSet) return [];
+    if (!accordionTouched) return initialOpenRepos;
+    const knownRepos = new Set(groups.map((lane) => lane.repo));
+    return openRepos.filter((repo) => knownRepos.has(repo));
+  }, [accordionTouched, groups, initialOpenRepos, largeRepoSet, openRepos]);
+  const updateOpenRepos = (value) => {
+    setAccordionTouched(true);
+    setOpenRepos(value);
+  };
+
   if (!groups.length) {
     return (
       <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
@@ -102,48 +239,94 @@ export default function PulseRepoBoard({
       </div>
     );
   }
+
+  if (largeRepoSet) {
+    return (
+      <div className="space-y-3" data-testid="pulse-repo-board-accordion">
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">Repo lanes</div>
+            <div className="text-xs text-muted-foreground">
+              {groups.length} repos · accordion view for large inboxes
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => updateOpenRepos(groups.map((lane) => lane.repo))}
+          >
+            Expand visible
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => updateOpenRepos([])}>
+            Collapse visible
+          </Button>
+        </div>
+        <Accordion
+          type="multiple"
+          value={accordionValue}
+          onValueChange={updateOpenRepos}
+          className="space-y-2"
+        >
+          {groups.map((lane) => {
+            const repoStatus = repoStatusByName?.get(lane.repo?.toLowerCase());
+            return (
+              <AccordionItem
+                key={lane.repo}
+                value={lane.repo}
+                className="overflow-hidden rounded-xl border bg-muted/30"
+              >
+                <AccordionTrigger className="px-3 py-2.5 hover:no-underline">
+                  <RepoHeader lane={lane} repoStatus={repoStatus} compact />
+                </AccordionTrigger>
+                <AccordionContent className="pb-2 pt-0">
+                  <RepoLaneCards
+                    lane={lane}
+                    startingItem={startingItem}
+                    onStart={onStart}
+                    sessionByItemId={sessionByItemId}
+                    onViewSession={onViewSession}
+                  />
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      </div>
+    );
+  }
+
+  const scrollableLanes = groups.length > 3;
+  const laneGridClass = scrollableLanes
+    ? 'flex w-max min-w-full gap-4 pb-3'
+    : cn(
+        'grid min-w-full grid-cols-1 gap-4 pb-3',
+        groups.length === 2 && 'xl:grid-cols-2',
+        groups.length === 3 && 'xl:grid-cols-3'
+      );
   return (
-    <div className="flex gap-4 overflow-x-auto pb-3">
+    <div className={laneGridClass} data-testid="pulse-repo-board-lanes">
       {groups.map((lane) => {
         const repoStatus = repoStatusByName?.get(lane.repo?.toLowerCase());
-        const indexed = repoStatus?.status === 'ready';
         return (
           <div
             key={lane.repo}
-            className="flex w-full shrink-0 flex-col rounded-xl border bg-muted/30"
+            className={cn(
+              'flex flex-col rounded-xl border bg-muted/30',
+              scrollableLanes ? 'w-[340px] shrink-0 sm:w-[380px] xl:w-[420px]' : 'min-w-0 w-full'
+            )}
           >
-            <div className="sticky top-0 z-10 flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
-              <GitBranch className="h-4 w-4 text-muted-foreground" />
-              <span className="truncate text-sm font-semibold" title={lane.repo}>
-                {lane.repo}
-              </span>
-              {repoStatus ? (
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 shrink-0 rounded-full',
-                    indexed ? 'bg-emerald-500' : 'bg-amber-500'
-                  )}
-                  title={indexed ? 'indexed' : repoStatus.status || 'indexing'}
-                />
-              ) : null}
-              <Badge variant="secondary" className="ml-auto">
-                {lane.items.length}
-              </Badge>
+            <div className="flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
+              <RepoHeader lane={lane} repoStatus={repoStatus} />
             </div>
-            <div
-              className={cn('grid grid-cols-[repeat(auto-fill,minmax(256px,1fr))] gap-2.5 p-2.5')}
-            >
-              {lane.items.map((item) => (
-                <PulseItemCard
-                  key={item.id}
-                  item={item}
-                  startingItem={startingItem}
-                  onStart={onStart}
-                  session={sessionByItemId?.get(item.id)}
-                  onViewSession={onViewSession}
-                />
-              ))}
-            </div>
+            <RepoLaneCards
+              lane={lane}
+              startingItem={startingItem}
+              onStart={onStart}
+              sessionByItemId={sessionByItemId}
+              onViewSession={onViewSession}
+            />
           </div>
         );
       })}

@@ -32,12 +32,15 @@ import {
 } from '@/redux/slices/canvasSlice';
 import {
   startStudioSession,
+  loadActiveFlowRun,
   fetchAppStatus,
   setStudioSession,
+  setFlowStatus,
   setAgentState,
   setLayoutMode,
   resetStudio,
   isTerminalSessionStatus,
+  TERMINAL_SESSION_STATUSES,
 } from '@/redux/slices/canvasStudioSlice';
 
 // Canvas Studio — the agentic app builder (Codex-like + Lovable-like) behind
@@ -52,6 +55,26 @@ const LAYOUTS = [
 ];
 
 const STOP_SENTINEL = '__pulse_stop__';
+const FLOW_STAGE_ACTIVE = new Set(['queued', 'dispatched', 'running']);
+
+const stageTimestamp = (stage) => {
+  const raw = stage?.started_at || stage?.created_at;
+  const ts = raw ? Date.parse(raw) : NaN;
+  return Number.isNaN(ts) ? 0 : ts;
+};
+
+function previewSessionFromFlowRun(data) {
+  const stages = Array.isArray(data?.stages) ? data.stages.filter((s) => s?.session_id) : [];
+  if (stages.length === 0) return null;
+  const currentNode = data?.run?.current_node_id || '';
+  const newestFirst = [...stages].sort((a, b) => stageTimestamp(b) - stageTimestamp(a));
+  const active = (stage) => FLOW_STAGE_ACTIVE.has(String(stage?.status || '').toLowerCase());
+  return (
+    newestFirst.find((s) => s.node_id === currentNode && active(s)) ||
+    newestFirst.find(active) ||
+    newestFirst[0]
+  )?.session_id;
+}
 
 export default function CanvasStudio() {
   const { projectId } = useParams();
@@ -60,11 +83,19 @@ export default function CanvasStudio() {
   const navigate = useNavigate();
 
   const { currentProject, isPublished, publishing, publishedUrl } = useSelector((s) => s.canvas);
-  const { sessionId, layoutMode, appStatus, starting } = useSelector((s) => s.canvasStudio);
+  const { sessionId, flowRunId, flowStatus, layoutMode, appStatus, starting } = useSelector(
+    (s) => s.canvasStudio
+  );
 
   const [sessionDetail, setSessionDetail] = useState(null);
   const [changesRefreshKey, setChangesRefreshKey] = useState(0);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
+  // In multi-agent Canvas flow mode, there is no top-level studio session: the live pod belongs to
+  // the currently dispatched flow stage. This session id powers only the preview/app-status chrome.
+  const [flowPreviewSessionId, setFlowPreviewSessionId] = useState(null);
+  // Flow token/cost + context metrics, lifted from ChatSlice's FlowTurnCard so the rail's Usage tab
+  // can render them (the chat card no longer shows them inline). { totals, contextPeak } | null.
+  const [flowMetrics, setFlowMetrics] = useState(null);
   const [stopping, setStopping] = useState(false);
   // P4 Try-Next: short steer recommendations, refreshed after each completed turn.
   const [suggestions, setSuggestions] = useState([]);
@@ -86,6 +117,10 @@ export default function CanvasStudio() {
     dispatch(resetStudio());
     dismissedSessionRef.current = null;
     dispatch(fetchProject(projectId));
+    // Reload/navigation lost the start-build response that set flowRunId — re-resolve the project's
+    // current flow run so the nested flow timeline + Memory rail light up without re-issuing a build.
+    // Null is a no-op in the reducer, so a just-started flow (start response) still wins.
+    dispatch(loadActiveFlowRun(projectId));
     try {
       const saved = window.localStorage.getItem(studioLayoutStorageKey(projectId));
       if (saved && Object.values(STUDIO_LAYOUT).includes(saved)) {
@@ -110,11 +145,12 @@ export default function CanvasStudio() {
     // prior conversation is restored on reopen even after the pod was released.
     const candidate = currentProject?.active_session_id || currentProject?.last_session_id;
     if (!sessionId && projectReady && candidate && candidate !== dismissedSessionRef.current) {
-      dispatch(setStudioSession(candidate));
+      dispatch(setStudioSession({ sessionId: candidate, preserveFlow: Boolean(flowRunId) }));
     }
   }, [
     dispatch,
     sessionId,
+    flowRunId,
     projectReady,
     currentProject?.active_session_id,
     currentProject?.last_session_id,
@@ -158,13 +194,44 @@ export default function CanvasStudio() {
   // ready/session change and tears down on unmount. ──
   const appReady = Boolean(appStatus?.ready);
   const sessionTerminal = Boolean(sessionDetail && isTerminalSessionStatus(sessionDetail.status));
+  const previewSessionId = sessionId || flowPreviewSessionId;
+  const previewSessionEnded = Boolean(sessionId && sessionTerminal);
+  // Multi-agent path: a flow run is "live" while queued/running. We mirror the session terminal
+  // gate so the composer/leave-guard treat an in-flight flow the same as a live session.
+  const flowActive = Boolean(flowRunId) && !TERMINAL_SESSION_STATUSES.has(flowStatus || '');
+
+  // Flow-mode preview: use the active stage session's pod until a dedicated resume/preview session
+  // exists. Without this, split/preview layout receives sessionId=null and renders "No live preview"
+  // while the flow is already working inside a stage pod.
   useEffect(() => {
-    if (!sessionId || sessionTerminal) return undefined;
-    dispatch(fetchAppStatus(sessionId));
+    if (sessionId || !flowRunId) {
+      setFlowPreviewSessionId(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await canvasApi.getFlowRun(flowRunId);
+        if (!cancelled) setFlowPreviewSessionId(previewSessionFromFlowRun(data));
+      } catch {
+        if (!cancelled) setFlowPreviewSessionId(null);
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [sessionId, flowRunId]);
+
+  useEffect(() => {
+    if (!previewSessionId || previewSessionEnded) return undefined;
+    dispatch(fetchAppStatus(previewSessionId));
     const period = appReady ? 30000 : 4000;
-    const timer = window.setInterval(() => dispatch(fetchAppStatus(sessionId)), period);
+    const timer = window.setInterval(() => dispatch(fetchAppStatus(previewSessionId)), period);
     return () => window.clearInterval(timer);
-  }, [dispatch, sessionId, appReady, sessionTerminal]);
+  }, [dispatch, previewSessionId, appReady, previewSessionEnded]);
 
   // ── Auto-transition chat→split the first time the app becomes ready ──
   useEffect(() => {
@@ -196,27 +263,31 @@ export default function CanvasStudio() {
   const handleSend = useCallback(
     async (text) => {
       setSuggestions([]); // a new turn begins — drop stale "try next" chips
-      // Steer only a LIVE session. A terminal session (restored history) has no runner, so route
-      // its prompts to a fresh session — StartCanvas seeds from the latest version, resuming the work.
-      if (sessionId && !sessionTerminal) {
+      // In FLOW mode (a flow run drives the chat) there is NO single steerable session — the live
+      // `sessionId`, if any, is just the preview/resume pod. A new prompt must start a FRESH flow turn
+      // (the orchestrator routes it), NOT get steered into that preview session as a one-off single-agent
+      // edit. Steer ONLY a classic single-agent live session (flowRunId null). A terminal session
+      // (restored history) also routes to a fresh session — StartCanvas seeds from the latest version.
+      if (!flowRunId && sessionId && !sessionTerminal) {
         try {
           await pulseApi.sendSteer(sessionId, text);
           return true;
         } catch (err) {
-          toast.error(err?.message || 'Failed to send');
-          return false;
+          // The live session's runner may be gone (lease expired, pod rolled, pulse restarted)
+          // even though the session still reads "running" — don't strand the user on a dead
+          // steer; fall through to start a FRESH build turn (StartCanvas seeds the latest version).
+          console.warn('canvas steer failed; starting a fresh build turn instead', err);
         }
       }
       if (!projectReady || starting) return false;
       try {
-        await dispatch(startStudioSession({ projectId, task: text })).unwrap();
-        return true;
+        return (await dispatch(startStudioSession({ projectId, task: text })).unwrap()) || true;
       } catch (err) {
         toast.error(typeof err === 'string' ? err : 'Failed to start the build session');
         return false;
       }
     },
-    [dispatch, sessionId, sessionTerminal, projectId, projectReady, starting]
+    [dispatch, sessionId, sessionTerminal, projectId, projectReady, starting, flowRunId]
   );
 
   // When a data source is connected to a LIVE session, steer the agent to integrate it now —
@@ -265,6 +336,15 @@ export default function CanvasStudio() {
     [dispatch]
   );
 
+  // ChatSlice polls the flow run (multi-agent path) and reports the latest run status up so the
+  // page's flowActive gate (composer / leave-guard / poll cadence) tracks it.
+  const handleFlowStatus = useCallback(
+    (status) => {
+      dispatch(setFlowStatus(status));
+    },
+    [dispatch]
+  );
+
   // Each completed turn checkpoints the workspace — refresh changes, app status and
   // session detail so the rail/preview track the new state. MINOR-7: also signal the
   // preview to reload (the agent edited the app), so the user doesn't have to hit
@@ -273,7 +353,7 @@ export default function CanvasStudio() {
   const handleTurnCompleted = useCallback(() => {
     setChangesRefreshKey((k) => k + 1);
     if (appReady) setPreviewRefreshKey((k) => k + 1);
-    if (sessionId) dispatch(fetchAppStatus(sessionId));
+    if (previewSessionId) dispatch(fetchAppStatus(previewSessionId));
     loadSessionDetail();
     // P4: surface "try next" steers once the build settles (best-effort, never blocks the turn).
     if (projectReady) {
@@ -282,20 +362,42 @@ export default function CanvasStudio() {
         .then((r) => setSuggestions(Array.isArray(r?.data) ? r.data : []))
         .catch(() => {});
     }
-  }, [dispatch, sessionId, appReady, loadSessionDetail, projectReady, projectId]);
+  }, [dispatch, previewSessionId, appReady, loadSessionDetail, projectReady, projectId]);
 
   // Resume / reconnect: the pod was released (idle timeout or leave). Allocate a fresh runner
   // seeded from the latest snapshot and bring the live preview back — WITHOUT running the build
   // flow (resume:true). The agent idles until the user's next message.
-  const handleResume = useCallback(async () => {
-    if (!projectReady || starting) return;
-    try {
-      await dispatch(startStudioSession({ projectId, resume: true })).unwrap();
-      toast.success('Reconnecting — allocating a fresh runner from the pool…');
-    } catch (err) {
-      toast.error(typeof err === 'string' ? err : 'Failed to reconnect the workspace');
+  const handleResume = useCallback(
+    async (opts = {}) => {
+      if (!projectReady || starting) return;
+      try {
+        await dispatch(startStudioSession({ projectId, resume: true })).unwrap();
+        if (!opts.silent) toast.success('Reconnecting — allocating a fresh runner from the pool…');
+      } catch (err) {
+        if (!opts.silent)
+          toast.error(typeof err === 'string' ? err : 'Failed to reconnect the workspace');
+      }
+    },
+    [dispatch, projectId, projectReady, starting]
+  );
+
+  // A multi-agent flow commits the built app to the project branch, but the live preview is a SEPARATE
+  // resume session seeded when the project opened (pre-build) — so it keeps showing the starter even
+  // after the flow finishes. When the flow COMPLETES, re-seed the preview from the now-updated branch
+  // HEAD so the finished dashboard appears without a manual Reconnect. We only re-seed when a preview
+  // session is already attached (sessionId) — i.e. the exact "I'm looking at the preview but it didn't
+  // update" case — and only on the success edge, never mid-build (that would steal a runner slot from
+  // the flow's own stages).
+  const prevFlowStatusRef = useRef(flowStatus);
+  useEffect(() => {
+    const prev = prevFlowStatusRef.current;
+    prevFlowStatusRef.current = flowStatus;
+    if (!flowRunId || prev === flowStatus) return;
+    if (flowStatus === 'completed' && sessionId && !starting) {
+      handleResume({ silent: true });
+      setPreviewRefreshKey((k) => k + 1);
     }
-  }, [dispatch, projectId, projectReady, starting]);
+  }, [flowStatus, flowRunId, sessionId, starting, handleResume]);
 
   // Restore-from-version: starts a NEW session seeded from the checkpoint tag (the backend
   // supersedes the current session, so the project never holds two runner slots).
@@ -349,7 +451,7 @@ export default function CanvasStudio() {
   useEffect(() => {
     committedRef.current = false; // a new session can be committed on its own leave
   }, [sessionId]);
-  const hasLiveSession = Boolean(sessionId) && !sessionTerminal;
+  const hasLiveSession = (Boolean(sessionId) && !sessionTerminal) || flowActive;
   const commitAndRelease = useCallback(() => {
     // Only a LIVE session needs committing on leave; a restored (terminal) history session has no
     // runner and is already checkpointed.
@@ -547,7 +649,7 @@ export default function CanvasStudio() {
               </Button>
             )
           ) : null}
-          <AppStateBadge sessionId={sessionId} appStatus={appStatus} />
+          <AppStateBadge sessionId={previewSessionId} appStatus={appStatus} />
         </div>
       </div>
 
@@ -564,24 +666,27 @@ export default function CanvasStudio() {
         >
           <ChatSlice
             sessionId={sessionId}
+            flowRunId={flowRunId}
+            onFlowStatus={handleFlowStatus}
             onAgentState={handleAgentState}
             onTurnCompleted={handleTurnCompleted}
+            onFlowMetrics={setFlowMetrics}
             sessionStatus={sessionDetail?.status}
-            composerDisabled={!sessionId && (!projectReady || starting)}
+            composerDisabled={!sessionId && !flowRunId && (!projectReady || starting)}
             emptyState={emptyState}
             onSend={handleSend}
             suggestions={suggestions}
-            composerExtras={!sessionId ? <ModelSelector /> : null}
+            composerExtras={!sessionId && !flowRunId ? <ModelSelector /> : null}
           />
         </div>
 
         {layoutMode !== STUDIO_LAYOUT.CHAT ? (
           <div className="min-w-0 flex-1 border-r">
             <StudioPreview
-              sessionId={sessionId}
+              sessionId={previewSessionId}
               appStatus={appStatus}
               refreshKey={previewRefreshKey}
-              sessionEnded={sessionTerminal}
+              sessionEnded={previewSessionEnded}
               onResume={handleResume}
               resuming={starting}
             />
@@ -590,6 +695,8 @@ export default function CanvasStudio() {
 
         <EnvironmentRail
           sessionId={sessionId}
+          flowRunId={flowRunId}
+          flowMetrics={flowMetrics}
           projectId={projectReady ? projectId : null}
           branchName={sessionDetail?.branch_name || 'canvas-main'}
           appStatus={appStatus}
