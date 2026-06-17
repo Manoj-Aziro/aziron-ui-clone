@@ -2252,6 +2252,7 @@ export function AgentChatSidebar({
                                 <button
                                   key={`${activeConversationAgent.id}-${prompt.label}`}
                                   onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                  data-testid="agent-quick-prompt"
                                   className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
                                 >
                                   {prompt.label}
@@ -2289,6 +2290,7 @@ export function AgentChatSidebar({
                     <ScrollToBottom status={status} messages={messages} />
                     {/* Upload error message */}
                     <SidebarFooter
+                      data-testid="chat-drop-zone"
                       className={cn(
                         classes.footer,
                         'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'

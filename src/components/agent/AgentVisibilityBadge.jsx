@@ -13,6 +13,7 @@ export function AgentVisibilityBadge({ visibility }) {
   return (
     <Badge
       variant="outline"
+      data-testid="agent-visibility-badge"
       className={cn(
         'h-6 w-fit gap-1 rounded-full px-2 py-0 text-xs font-semibold',
         isPublic
