@@ -4,12 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 
 describe('PulseRepoBoard', () => {
-  it('lays out multiple repo lanes as two Jira-style vertical columns', () => {
+  it('stretches small repo sets across the board width', () => {
     render(
       <PulseRepoBoard
         groups={[
           { repo: 'MsysTechnologiesllc/aziron-ui', items: [] },
           { repo: 'MsysTechnologiesllc/Aziron', items: [] },
+          { repo: 'MsysTechnologiesllc/frr', items: [] },
         ]}
         startingItem={null}
         onStart={vi.fn()}
@@ -19,9 +20,29 @@ describe('PulseRepoBoard', () => {
       />
     );
 
-    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('xl:grid-cols-2');
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('xl:grid-cols-3');
     expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
     expect(screen.getByText('MsysTechnologiesllc/Aziron')).toBeInTheDocument();
+    expect(screen.getByText('MsysTechnologiesllc/frr')).toBeInTheDocument();
+  });
+
+  it('uses horizontal lanes when more than three repos are visible', () => {
+    render(
+      <PulseRepoBoard
+        groups={Array.from({ length: 4 }, (_, index) => ({
+          repo: `MsysTechnologiesllc/repo-${index + 1}`,
+          items: [],
+        }))}
+        startingItem={null}
+        onStart={vi.fn()}
+        repoStatusByName={new Map()}
+        sessionByItemId={new Map()}
+        onViewSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('flex');
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('w-max');
   });
 
   it('switches large repo sets into an accordion board', () => {

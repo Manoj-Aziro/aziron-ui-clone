@@ -297,16 +297,26 @@ export default function PulseRepoBoard({
     );
   }
 
-  const laneGridClass =
-    groups.length > 1
-      ? 'grid grid-cols-1 gap-4 pb-3 xl:grid-cols-2'
-      : 'grid grid-cols-1 gap-4 pb-3';
+  const scrollableLanes = groups.length > 3;
+  const laneGridClass = scrollableLanes
+    ? 'flex w-max min-w-full gap-4 pb-3'
+    : cn(
+        'grid min-w-full grid-cols-1 gap-4 pb-3',
+        groups.length === 2 && 'xl:grid-cols-2',
+        groups.length === 3 && 'xl:grid-cols-3'
+      );
   return (
     <div className={laneGridClass} data-testid="pulse-repo-board-lanes">
       {groups.map((lane) => {
         const repoStatus = repoStatusByName?.get(lane.repo?.toLowerCase());
         return (
-          <div key={lane.repo} className="flex w-full flex-col rounded-xl border bg-muted/30">
+          <div
+            key={lane.repo}
+            className={cn(
+              'flex flex-col rounded-xl border bg-muted/30',
+              scrollableLanes ? 'w-[340px] shrink-0 sm:w-[380px] xl:w-[420px]' : 'min-w-0 w-full'
+            )}
+          >
             <div className="flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">
               <RepoHeader lane={lane} repoStatus={repoStatus} />
             </div>

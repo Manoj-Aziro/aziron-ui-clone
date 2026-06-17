@@ -154,7 +154,7 @@ export function filterInbox(items, filters = {}) {
 // Group filtered items into repo lanes, ordered by linked-connection order first, then by
 // size. Linked repos are included even when they currently have no matching inbox items so
 // the board stays anchored to the user's connected-repo set instead of disappearing quiet repos.
-export function groupByRepo(items, connections = []) {
+export function groupByRepo(items, connections = [], repoNames = []) {
   const byRepo = new Map();
   const ensureRepo = (repoName) => {
     const repo = repoName || 'Other';
@@ -164,6 +164,9 @@ export function groupByRepo(items, connections = []) {
   };
   (connections || []).forEach((connection) => {
     if (connection?.repo_full_name) ensureRepo(connection.repo_full_name);
+  });
+  (repoNames || []).forEach((repo) => {
+    if (repo) ensureRepo(repo);
   });
   (items || []).forEach((item) => {
     const repo = item.repo_full_name || 'Other';

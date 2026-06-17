@@ -639,9 +639,20 @@ export default function PulseDashboard() {
   );
 
   const filteredInbox = useMemo(() => filterInbox(inbox, filters), [inbox, filters]);
+  const boardRepoNames = useMemo(() => {
+    if (!filters.repos.size) return repoOptions;
+    return repoOptions.filter((repo) => filters.repos.has(repo));
+  }, [filters.repos, repoOptions]);
+  const boardConnections = useMemo(() => {
+    if (!filters.repos.size) return connections;
+    const selectedRepos = new Set([...filters.repos].map((repo) => String(repo).toLowerCase()));
+    return connections.filter((connection) =>
+      selectedRepos.has(String(connection?.repo_full_name || '').toLowerCase())
+    );
+  }, [connections, filters.repos]);
   const groups = useMemo(
-    () => groupByRepo(filteredInbox, connections),
-    [filteredInbox, connections]
+    () => groupByRepo(filteredInbox, boardConnections, boardRepoNames),
+    [filteredInbox, boardConnections, boardRepoNames]
   );
   const sortedFiltered = useMemo(() => sortInbox(filteredInbox), [filteredInbox]);
   // Latest session per inbox item, so a card can link to its running/finished
@@ -768,67 +779,16 @@ export default function PulseDashboard() {
         </div>
       </div>
 
-      {/* KPI strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => (
-          <Metric key={metric.label} {...metric} />
-        ))}
-      </div>
+      {/* KPI strip + compact recent activity */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.58fr)]">
+        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          {metrics.map((metric) => (
+            <Metric key={metric.label} {...metric} />
+          ))}
+        </div>
 
-      {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
-      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        {/* Inbox / PR board — the hero */}
-        <section className="flex flex-col h-screen rounded-xl border bg-background">
-          <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold">Pulse Inbox</h2>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                PRs, issues &amp; incidents across linked repos
-              </span>
-            </div>
-            <PulseFilterBar
-              filters={filters}
-              setFilters={setFilters}
-              repoOptions={repoFilterOptions}
-              view={view}
-              onViewChange={setView}
-              shown={filteredInbox.length}
-              total={inbox.length}
-            />
-          </div>
-          <div className="flex-1 overflow-y-auto p-3">
-            {filteredInbox.length === 0 ? (
-              <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-                {inbox.length === 0
-                  ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
-                  : 'No items match your filters.'}
-              </div>
-            ) : view === 'board' ? (
-              <PulseRepoBoard
-                groups={groups}
-                startingItem={startingItem}
-                onStart={startFromInbox}
-                repoStatusByName={repoStatusByName}
-                sessionByItemId={sessionByItemId}
-                onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
-              />
-            ) : (
-              <div className="divide-y rounded-lg border bg-card">
-                {sortedFiltered.map((item) => (
-                  <InboxItemRow
-                    key={item.id}
-                    item={item}
-                    startingItem={startingItem}
-                    onStart={startFromInbox}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Recent activity rail */}
-        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:h-screen">
+        {/* Recent activity, compact top-right rail */}
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-background">
           <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
             <History className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Recent activity</h2>
@@ -846,13 +806,13 @@ export default function PulseDashboard() {
                 title="Stop all running and queued sessions"
               >
                 <StopCircle className="h-3.5 w-3.5" />
-                {stoppingAll ? 'Stopping…' : 'Stop all'}
+                {stoppingAll ? 'Stopping...' : 'Stop all'}
               </Button>
             )}
           </div>
           {(() => {
-            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden — a single
-            // fix flow otherwise floods the rail with ~8 session rows.
+            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
+            // fix flow does not flood the compact activity panel.
             const bucketOf = (status) => {
               const s = String(status || '').toLowerCase();
               if (['running', 'queued', 'pending', 'dispatched'].includes(s)) return 'running';
@@ -887,7 +847,7 @@ export default function PulseDashboard() {
             ];
             const rows = all
               .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
-              .slice(0, 20);
+              .slice(0, 3);
             return (
               <>
                 <div className="flex shrink-0 flex-wrap gap-1.5 border-b px-4 py-2">
@@ -909,11 +869,11 @@ export default function PulseDashboard() {
                     </button>
                   ))}
                 </div>
-                <div className="min-h-0 flex-1 divide-y overflow-y-auto">
+                <div className="divide-y">
                   {rows.length === 0 ? (
                     <div className="p-6 text-sm text-muted-foreground">
                       {all.length === 0
-                        ? 'No sessions yet — start one from an inbox item.'
+                        ? 'No sessions yet - start one from an inbox item.'
                         : `No ${activityFilter} jobs right now.`}
                     </div>
                   ) : (
@@ -931,6 +891,56 @@ export default function PulseDashboard() {
           })()}
         </section>
       </div>
+
+      {/* Inbox / PR board — full-width work surface */}
+      <section className="flex min-h-[60vh] flex-col rounded-xl border bg-background lg:min-h-[calc(100vh-21rem)]">
+        <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold">Pulse Inbox</h2>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              PRs, issues &amp; incidents across linked repos
+            </span>
+          </div>
+          <PulseFilterBar
+            filters={filters}
+            setFilters={setFilters}
+            repoOptions={repoFilterOptions}
+            view={view}
+            onViewChange={setView}
+            shown={filteredInbox.length}
+            total={inbox.length}
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
+          {view === 'board' && groups.length > 0 ? (
+            <PulseRepoBoard
+              groups={groups}
+              startingItem={startingItem}
+              onStart={startFromInbox}
+              repoStatusByName={repoStatusByName}
+              sessionByItemId={sessionByItemId}
+              onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
+            />
+          ) : filteredInbox.length === 0 ? (
+            <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+              {inbox.length === 0
+                ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
+                : 'No items match your filters.'}
+            </div>
+          ) : (
+            <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
+              {sortedFiltered.map((item) => (
+                <InboxItemRow
+                  key={item.id}
+                  item={item}
+                  startingItem={startingItem}
+                  onStart={startFromInbox}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">

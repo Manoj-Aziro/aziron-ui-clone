@@ -29,6 +29,30 @@ describe('groupByRepo', () => {
     ]);
     expect(groups.map((group) => group.items.length)).toEqual([0, 1, 0]);
   });
+
+  it('keeps explicitly requested repositories as empty lanes', () => {
+    const groups = groupByRepo(
+      [
+        {
+          id: 'item-1',
+          repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+          title: 'Support context listing',
+          item_type: 'pull_request',
+          status: 'new',
+          created_at: '2026-06-17T08:00:00Z',
+        },
+      ],
+      [],
+      ['MsysTechnologiesllc/aziron-ui', 'MsysTechnologiesllc/Aziron', 'MsysTechnologiesllc/frr']
+    );
+
+    expect(groups.map((group) => group.repo)).toEqual([
+      'MsysTechnologiesllc/aziron-ui',
+      'MsysTechnologiesllc/Aziron',
+      'MsysTechnologiesllc/frr',
+    ]);
+    expect(groups.map((group) => group.items.length)).toEqual([1, 0, 0]);
+  });
 });
 
 describe('filterInbox', () => {
