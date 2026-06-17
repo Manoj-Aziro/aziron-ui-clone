@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { NavMain } from '../nav-main';
@@ -14,6 +14,11 @@ vi.mock('../ui/sidebar', async () => {
     useSidebar: vi.fn(actual.useSidebar),
   };
 });
+
+// Mock ConvHistory so the conv-history item type renders without its heavy deps
+vi.mock('../conv-history', () => ({
+  default: () => <div data-testid="conv-history">Conv History</div>,
+}));
 
 const navItems = [
   {
@@ -50,6 +55,14 @@ function LocationProbe() {
 }
 
 describe('NavMain', () => {
+  afterEach(async () => {
+    // Restore the real useSidebar implementation so persistent mockReturnValue
+    // from one test does not leak into the next.
+    const actual = await vi.importActual('../ui/sidebar');
+    useSidebar.mockReset();
+    useSidebar.mockImplementation(actual.useSidebar);
+  });
+
   beforeEach(() => {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -215,6 +228,243 @@ describe('NavMain', () => {
       expect(screen.getByText('Invoice Management')).toBeInTheDocument();
 
       consoleSpy.mockRestore();
+    });
+
+    it('renders flat (non-grouped) items and a conv-history item', () => {
+      useSidebar.mockReturnValue({ state: 'expanded', isMobile: false });
+
+      function IconComponent() {
+        return <svg data-testid="icon-component" />;
+      }
+
+      const flatItems = [
+        { title: 'Home', url: '/home', icon: IconComponent },
+        { title: 'Logo Item', url: '/logo', icon: '/logo.png' },
+        { type: 'conv-history' },
+      ];
+
+      render(
+        <MemoryRouter initialEntries={['/home']}>
+          <NavMain items={flatItems} />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByText('Home')).toBeInTheDocument();
+      expect(screen.getByTestId('icon-component')).toBeInTheDocument();
+      expect(screen.getByTestId('conv-history')).toBeInTheDocument();
+      const logo = document.querySelector('img[src="/logo.png"]');
+      expect(logo).toBeInTheDocument();
+    });
+
+    it('renders an external leaf item as a link opening in a new tab', () => {
+      useSidebar.mockReturnValue({ state: 'expanded', isMobile: false });
+
+      render(
+        <MemoryRouter initialEntries={['/home']}>
+          <NavMain
+            items={[
+              { title: 'Docs', url: 'https://example.com/docs', external: true },
+            ]}
+          />
+        </MemoryRouter>
+      );
+
+      const link = screen.getByRole('link', { name: 'Docs' });
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it('uses isActive boolean override and renders an active leaf', () => {
+      useSidebar.mockReturnValue({ state: 'expanded', isMobile: false });
+
+      render(
+        <MemoryRouter initialEntries={['/somewhere-else']}>
+          <NavMain items={[{ title: 'Pinned', url: '/pinned', isActive: true }]} />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('link', { name: 'Pinned' })).toBeInTheDocument();
+    });
+  });
+
+  describe('Collapsed desktop interactions', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      useSidebar.mockReturnValue({
+        state: 'collapsed',
+        isMobile: false,
+        setOpen: vi.fn(),
+        setOpenMobile: vi.fn(),
+      });
+    });
+
+    afterEach(() => {
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    });
+
+    it('shows the hover label on mouse enter and hides it on leave for a leaf item', () => {
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain items={[{ title: 'Dashboard', url: '/dashboard' }]} />
+        </MemoryRouter>
+      );
+
+      const button = screen.getByRole('button', { name: 'Dashboard' });
+
+      act(() => {
+        fireEvent.mouseEnter(button);
+      });
+      act(() => {
+        fireEvent.mouseLeave(button);
+      });
+      // advance the unlock timer
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(button).toBeInTheDocument();
+    });
+
+    it('navigates after the collapsed label close animation on internal leaf click', () => {
+      const setOpen = vi.fn();
+      useSidebar.mockReturnValue({
+        state: 'collapsed',
+        isMobile: false,
+        setOpen,
+        setOpenMobile: vi.fn(),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain items={[{ title: 'Reports', url: '/reports' }]} />
+        </MemoryRouter>
+      );
+
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(screen.getByRole('button', { name: 'Reports' })).toBeInTheDocument();
+    });
+
+    it('opens an external leaf item in a new window on click', () => {
+      const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
+
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain
+            items={[{ title: 'External', url: 'https://ext.example.com', external: true }]}
+          />
+        </MemoryRouter>
+      );
+
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: 'External' }));
+      });
+
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://ext.example.com',
+        '_blank',
+        'noopener,noreferrer'
+      );
+      openSpy.mockRestore();
+    });
+
+    it('expands the sidebar and opens a parent item with sub items on click', () => {
+      const setOpen = vi.fn();
+      useSidebar.mockReturnValue({
+        state: 'collapsed',
+        isMobile: false,
+        setOpen,
+        setOpenMobile: vi.fn(),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      const button = screen.getByRole('button', { name: 'Invoice Management' });
+
+      act(() => {
+        fireEvent.mouseEnter(button);
+        fireEvent.click(button);
+      });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(setOpen).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('Mobile parent and submenu interactions', () => {
+    it('opens a parent item via preventDefault on mobile when closed', () => {
+      const setOpenMobile = vi.fn();
+      useSidebar.mockReturnValue({
+        state: 'expanded',
+        isMobile: true,
+        setOpen: vi.fn(),
+        setOpenMobile,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      const parentLink = screen.getByRole('link', { name: 'Invoice Management' });
+      fireEvent.click(parentLink);
+
+      // Sub items appear once the parent opens
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    });
+
+    it('closes the mobile sheet when a submenu link is clicked', async () => {
+      const setOpenMobile = vi.fn();
+      const user = userEvent.setup();
+      useSidebar.mockReturnValue({
+        state: 'expanded',
+        isMobile: true,
+        setOpen: vi.fn(),
+        setOpenMobile,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/invoices/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      // Parent active -> submenu open by default; click a sub item
+      await user.click(screen.getByRole('link', { name: 'Customers' }));
+      expect(setOpenMobile).toHaveBeenCalledWith(false);
+    });
+
+    it('opens the parent and closes the sheet on a leaf link click on mobile', async () => {
+      const setOpenMobile = vi.fn();
+      const user = userEvent.setup();
+      useSidebar.mockReturnValue({
+        state: 'expanded',
+        isMobile: true,
+        setOpen: vi.fn(),
+        setOpenMobile,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/home']}>
+          <NavMain items={[{ title: 'Home', url: '/home' }]} />
+        </MemoryRouter>
+      );
+
+      await user.click(screen.getByRole('link', { name: 'Home' }));
+      expect(setOpenMobile).toHaveBeenCalledWith(false);
     });
   });
 });

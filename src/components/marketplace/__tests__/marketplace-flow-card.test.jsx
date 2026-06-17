@@ -13,6 +13,7 @@ vi.mock('react-i18next', () => ({
         'card.owned': 'Owned',
         'card.openActions': `Actions for ${options?.name || 'flow'}`,
         'card.fork': 'Fork',
+        'card.unpublish': 'Unpublish',
         'card.unknown': 'Unknown',
         'card.forks': `${options?.count ?? 0} forks`,
         'card.uses': `${options?.count ?? 0} uses`,
@@ -187,5 +188,119 @@ describe('MarketplaceFlowCard', () => {
     render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} />);
 
     expect(screen.getByLabelText('Actions for Test Flow')).toBeInTheDocument();
+  });
+
+  it('calls onSelect when card is clicked', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    fireEvent.click(container.querySelector('article'));
+    expect(onSelect).toHaveBeenCalledWith(baseFlow);
+  });
+
+  it('calls onSelect on Enter key press on the card', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const card = container.querySelector('article');
+    fireEvent.keyDown(card, { key: 'Enter', target: card, currentTarget: card });
+    expect(onSelect).toHaveBeenCalledWith(baseFlow);
+  });
+
+  it('calls onSelect on Space key press on the card', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const card = container.querySelector('article');
+    fireEvent.keyDown(card, { key: ' ', target: card, currentTarget: card });
+    expect(onSelect).toHaveBeenCalledWith(baseFlow);
+  });
+
+  it('does not call onSelect on key press when target differs from currentTarget', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const card = container.querySelector('article');
+    const innerEl = card.querySelector('p');
+    fireEvent.keyDown(card, { key: 'Enter', target: innerEl, currentTarget: card });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not call onSelect on non-activation key', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const card = container.querySelector('article');
+    fireEvent.keyDown(card, { key: 'Escape', target: card, currentTarget: card });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when onSelect is not provided and card is clicked', () => {
+    expect(() => {
+      const { container } = render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} />);
+      fireEvent.click(container.querySelector('article'));
+    }).not.toThrow();
+  });
+
+  it('renders unpublish button and calls onUnpublish when owned', () => {
+    const onUnpublish = vi.fn();
+    const flow = { ...baseFlow, is_owned_by_me: true };
+    render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} onUnpublish={onUnpublish} />);
+
+    fireEvent.click(screen.getByText('Unpublish'));
+    expect(onUnpublish).toHaveBeenCalledWith(flow, 'flows');
+  });
+
+  it('does not render unpublish button when not owned', () => {
+    render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} />);
+
+    expect(screen.queryByText('Unpublish')).not.toBeInTheDocument();
+  });
+
+  it('does not throw clicking unpublish when onUnpublish is omitted', () => {
+    const flow = { ...baseFlow, is_owned_by_me: true };
+    expect(() => {
+      render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} />);
+      fireEvent.click(screen.getByText('Unpublish'));
+    }).not.toThrow();
+  });
+
+  it('renders error status badge', () => {
+    const flow = { ...baseFlow, status: 'error' };
+    render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} />);
+
+    expect(screen.getByText('error')).toBeInTheDocument();
+  });
+
+  it('renders an unspecified status badge with default styling', () => {
+    const flow = { ...baseFlow, status: 'paused' };
+    render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} />);
+
+    expect(screen.getByText('paused')).toBeInTheDocument();
+  });
+
+  it('stops propagation on the actions trigger button click without selecting', () => {
+    const onSelect = vi.fn();
+    render(<MarketplaceFlowCard flow={baseFlow} onFork={vi.fn()} onSelect={onSelect} />);
+
+    fireEvent.click(screen.getByLabelText('Actions for Test Flow'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('handles missing step count and version', () => {
+    const flow = { ...baseFlow, step_count: 0, latest_version: null };
+    render(<MarketplaceFlowCard flow={flow} onFork={vi.fn()} />);
+
+    expect(screen.getByText(/0 steps/)).toBeInTheDocument();
   });
 });

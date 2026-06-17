@@ -1,15 +1,6 @@
-import { useState } from 'react';
 import { ChevronRight, CircleCheck } from 'lucide-react';
 
 import { getInitials } from './constants';
-
-export function SectionStatus() {
-  return (
-    <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
-      Complete
-    </span>
-  );
-}
 
 export function SummaryRows({ rows }) {
   return rows.map(([label, value]) => (
@@ -23,20 +14,6 @@ export function SummaryRows({ rows }) {
       <span className="text-right text-xs font-medium leading-snug text-foreground">{value}</span>
     </div>
   ));
-}
-
-export function OverviewTile({ label, value, action }) {
-  return (
-    <div className="rounded-xl border border-border/80 bg-card text-card-foreground shadow-sm transition-shadow hover:shadow-md">
-      <div className="p-4">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <div className="mt-1.5 flex items-center gap-1.5">
-          <p className="min-w-0 text-sm font-semibold leading-snug text-foreground">{value}</p>
-          {action}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function MemberCoverageCard({ member, isExpanded, setIsExpanded }) {

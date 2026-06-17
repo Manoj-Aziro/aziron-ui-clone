@@ -61,8 +61,13 @@ export default function PulseTicketDetail() {
     setLaunching(true);
     try {
       const session = await pulseApi.launchTicketFix(ticketId, {});
-      toast.success('Agent session started');
-      navigate(`/pulse/agent/${session.id}`);
+      if (session?.flow_run_id) {
+        toast.success('Multi-mode fix flow started');
+        navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
+      } else {
+        toast.success('Agent session started');
+        navigate(`/pulse/agent/${session.id}`);
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to launch fix');
     } finally {

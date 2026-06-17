@@ -224,24 +224,45 @@ describe('ChatMessageItem', () => {
       expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
     });
 
-    it('renders flow completion with the success GIF instead of markdown', () => {
+    it('renders flow completion with the success SVG instead of markdown', () => {
       render(
         <ChatMessageItem
           message={{
             id: 'flow-complete-1',
             sender: 'agent',
             model: 'flow',
-            content: '✅ Flow execution completed',
+            content: 'Flow execution completed',
+            metadata: { flowStatus: 'completed' },
           }}
         />
       );
 
       expect(screen.getByRole('status', { name: 'Flow execution completed' })).toBeInTheDocument();
-      expect(screen.getByTestId('flow-complete-gif')).toHaveAttribute(
-        'src',
-        expect.stringContaining('complete.gif')
+      expect(screen.getByTestId('flow-status-svg-completed').getAttribute('src')).toMatch(
+        /complete\.svg|data:image\/svg\+xml/i
       );
       expect(screen.queryByTestId('streamdown')).not.toBeInTheDocument();
+    });
+
+    it('renders flow failure with the failed SVG and concise status text', () => {
+      render(
+        <ChatMessageItem
+          message={{
+            id: 'flow-failed-1',
+            sender: 'agent',
+            model: 'flow',
+            content: 'SyntaxError: invalid syntax',
+            metadata: { flowStatus: 'failed', flowError: 'SyntaxError: invalid syntax' },
+          }}
+        />
+      );
+
+      expect(screen.getByRole('status', { name: 'Flow failed' })).toBeInTheDocument();
+      expect(screen.getByTestId('flow-status-svg-failed').getAttribute('src')).toMatch(
+        /failed\.svg|data:image\/svg\+xml/i
+      );
+      expect(screen.queryByText('SyntaxError: invalid syntax')).not.toBeInTheDocument();
+      expect(screen.queryByText('Flow execution completed')).not.toBeInTheDocument();
     });
 
     it('should align agent message to the left', () => {

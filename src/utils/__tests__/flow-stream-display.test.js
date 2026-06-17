@@ -108,6 +108,57 @@ describe('flow-stream-display', () => {
     });
   });
 
+  it('normalizes failed node events with execution payloads', () => {
+    const displayEvent = normalizeFlowStreamDisplayEvent({
+      event_id: 'evt-failed',
+      execution_id: 'exec-2',
+      type: 'event',
+      status: { flow_status: 'failed' },
+      event: {
+        event_type: 'node_failed',
+        node_id: 'upload',
+        node_name: 'Upload Files',
+        node_type: 'code_block',
+        node_input: {
+          node_config: {
+            code: 'print("hello")',
+            language: 'python',
+          },
+        },
+        node_output: { error: 'SyntaxError' },
+      },
+    });
+
+    expect(displayEvent).toMatchObject({
+      eventType: 'node_failed',
+      title: 'Failed: Upload Files (Code Block)',
+      status: 'failed',
+      nodeType: 'code_block',
+      nodeInput: {
+        node_config: {
+          code: 'print("hello")',
+          language: 'python',
+        },
+      },
+      nodeOutput: { error: 'SyntaxError' },
+    });
+  });
+
+  it('skips flow_failed lifecycle events from the progress timeline', () => {
+    expect(
+      normalizeFlowStreamDisplayEvent({
+        event_id: 'evt-flow-failed',
+        execution_id: 'exec-2',
+        type: 'event',
+        status: { flow_status: 'failed' },
+        event: {
+          event_type: 'flow_failed',
+          priority: 'critical',
+        },
+      })
+    ).toBeNull();
+  });
+
   it('skips empty low-value unknown events', () => {
     expect(
       normalizeFlowStreamDisplayEvent({

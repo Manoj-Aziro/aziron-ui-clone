@@ -67,6 +67,7 @@ export function ChatImage({ src, alt, mimeType, className, style, ...rest }) {
 
   return (
     <img
+      data-testid="chat-image"
       src={displaySrc}
       alt={alt || ''}
       className={cn('max-w-full rounded-lg', isClickable && 'cursor-pointer', className)}

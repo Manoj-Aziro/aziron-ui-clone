@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const dispatch = vi.fn();
@@ -6,7 +6,8 @@ const useSelector = vi.fn();
 
 vi.mock('react-redux', () => ({
   useDispatch: () => dispatch,
-  useSelector: (selector) => useSelector(selector),
+  // Invoke the real selector with a state object so component selector arrows run.
+  useSelector: (selector) => selector({ kHub: useSelector() }),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -17,7 +18,13 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('../comp/files-list-header', () => ({ default: () => <div>Files Header</div> }));
 vi.mock('../files-list-table', () => ({ default: () => <div>Files Table</div> }));
-vi.mock('../kh-footer', () => ({ default: () => <div>Footer</div> }));
+vi.mock('../kh-footer', () => ({
+  default: ({ onNextClick }) => (
+    <button type="button" onClick={onNextClick}>
+      Footer Next
+    </button>
+  ),
+}));
 vi.mock('../comp/tabs-list', () => ({
   tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }],
 }));
@@ -54,5 +61,14 @@ describe('files-list', () => {
 
     expect(screen.queryByText('Create Knowledge Hub')).not.toBeInTheDocument();
     expect(screen.getByText('Files Header')).toBeInTheDocument();
+  });
+
+  it('dispatches the next tab via the footer onNextClick', () => {
+    useSelector.mockReturnValue({ isModalOpen: FILE_UPLOAD_MODE.ADD });
+
+    render(<FilesList />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Footer Next' }));
+    expect(dispatch).toHaveBeenCalled();
   });
 });

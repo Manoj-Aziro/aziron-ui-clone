@@ -47,5 +47,52 @@ describe('LoginForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'login.showPassword' }));
     expect(passwordInput).toHaveAttribute('type', 'text');
+
+    // Toggling back hits the hidePassword aria-label branch
+    await user.click(screen.getByRole('button', { name: 'login.hidePassword' }));
+    expect(passwordInput).toHaveAttribute('type', 'password');
+  });
+
+  it('shows the loading spinner while submitting and hides the form', () => {
+    render(<LoginForm {...baseProps} isSubmitting />);
+
+    expect(screen.getByText('login.authInProgress')).toBeInTheDocument();
+    expect(screen.getByText('login.authInProgressSubtitle')).toBeInTheDocument();
+    expect(screen.queryByTestId('login-heading')).not.toBeInTheDocument();
+  });
+
+  it('renders the form error banner when formError is set', () => {
+    render(<LoginForm {...baseProps} formError="Invalid credentials" />);
+
+    expect(screen.getByTestId('login-form-error')).toHaveTextContent('Invalid credentials');
+  });
+
+  it('renders username and password field errors when touched and invalid', () => {
+    render(
+      <LoginForm
+        {...baseProps}
+        touched={{ username: true, password: true }}
+        errors={{ username: 'Username required', password: 'Password required' }}
+      />
+    );
+
+    expect(screen.getByTestId('username-error')).toHaveTextContent('Username required');
+    expect(screen.getByTestId('password-error')).toHaveTextContent('Password required');
+
+    const usernameInput = screen.getByLabelText('login.emailLabel');
+    expect(usernameInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('does not render field errors when fields are untouched', () => {
+    render(
+      <LoginForm
+        {...baseProps}
+        touched={{}}
+        errors={{ username: 'Username required', password: 'Password required' }}
+      />
+    );
+
+    expect(screen.queryByTestId('username-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('password-error')).not.toBeInTheDocument();
   });
 });

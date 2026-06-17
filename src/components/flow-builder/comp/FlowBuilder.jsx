@@ -590,12 +590,13 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
   // ── Auto-scroll execution sidebar ─────────────────────────────────────────
   useEffect(() => {
     if (!executedSidebarRef.current) return;
-    setTimeout(() => {
+    const id = setTimeout(() => {
       executedSidebarRef.current?.scrollTo({
         top: executedSidebarRef.current.scrollHeight,
         behavior: 'smooth',
       });
     }, 0);
+    return () => clearTimeout(id);
   }, [executedNodes, currentExecutingNode]);
 
   if (Boolean(flowId) && isFlowHydrationLoading) {

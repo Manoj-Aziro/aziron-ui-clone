@@ -8,8 +8,7 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 /**
  * Constants
  */
-export const INITIAL_FOOTER_HEIGHT = 150;
-export const MAX_TOTAL_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
+const MAX_TOTAL_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
 export const MAX_FILE_SIZE_MB = 5;
 export const MAX_FILES_PER_UPLOAD = 10;
 

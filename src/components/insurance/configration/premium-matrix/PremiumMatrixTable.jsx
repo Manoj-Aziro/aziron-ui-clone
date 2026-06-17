@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { useState } from 'react';
 import AgeBandCell from './AgeBandCell';
 import MatrixPremiumInput from './MatrixPremiumInput';
 import MatrixNumInput from './MatrixNumInput';
@@ -24,7 +25,33 @@ export default function PremiumMatrixTable({
   onAddBand,
   onCancelAddBand,
   onNewBandChange,
+  addCoverageMode,
+  newCoverage,
+  isAddingCoverage,
+  isDeletingCoverage,
+  onConfirmDeleteCoverage,
+  onAddCoverage,
+  onCancelAddCoverage,
+  onNewCoverageChange,
+  onCoverageDraftChange,
 }) {
+  const [headerValues, setHeaderValues] = useState({});
+
+  const handleHeaderChange = (colId, value) => {
+    setHeaderValues((prev) => ({ ...prev, [colId]: value }));
+  };
+
+  const handleHeaderBlur = (col) => {
+    const val = headerValues[col.id];
+    if (val == null || val === '') return;
+    const newAmount = Number(val);
+    if (isNaN(newAmount) || newAmount <= 0) return;
+    const newLakh = newAmount / 100000;
+    if (newLakh !== col.lakh) {
+      onCoverageDraftChange(col.id, val);
+    }
+  };
+
   return (
     <div
       className="overflow-x-auto rounded-xl border border-border max-h-[min(28rem,55vh)] overflow-y-auto"
@@ -37,6 +64,7 @@ export default function PremiumMatrixTable({
           {coverageColumns.map((col) => (
             <col key={col.id} className="min-w-[9rem]" />
           ))}
+          {addCoverageMode && <col className="min-w-[9rem]" />}
           <col className="w-10" />
         </colgroup>
         <thead className="sticky top-0 z-[3]">
@@ -49,7 +77,7 @@ export default function PremiumMatrixTable({
               Age band
             </th>
             <th
-              colSpan={coverageColumns.length}
+              colSpan={coverageColumns.length + (addCoverageMode ? 1 : 0)}
               scope="colgroup"
               className="sticky top-0 bg-card px-3 py-1.5 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
             >
@@ -75,9 +103,81 @@ export default function PremiumMatrixTable({
                   idx % 2 === 1 && 'bg-card'
                 )}
               >
-                {`${col.lakh}L`}
+                {globalEditing && !addCoverageMode ? (
+                  <div className="flex items-center gap-1">
+                    <MatrixNumInput
+                      value={headerValues[col.id] ?? String(col.lakh * 100000)}
+                      onChange={(v) => handleHeaderChange(col.id, v)}
+                      onBlur={() => handleHeaderBlur(col)}
+                      ariaLabel={`Edit sum insured ${col.lakh}L`}
+                      align="left"
+                    />
+                    {coverageColumns.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onConfirmDeleteCoverage({ id: col.id, label: `${col.lakh}L` })
+                        }
+                        disabled={isDeletingCoverage}
+                        className="size-6 rounded bg-muted text-muted-foreground flex items-center justify-center hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                        aria-label={`Delete sum insured ${col.lakh}L`}
+                        title="Delete column"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <span>{`${col.lakh}L`}</span>
+                )}
               </th>
             ))}
+            {addCoverageMode && (
+              <th
+                scope="col"
+                className={cn(
+                  'sticky top-[1.625rem] bg-card px-2 py-2 text-center text-xs font-bold text-foreground tabular-nums',
+                  'text-right px-4',
+                  coverageColumns.length > 0 && 'border-l border-border/40',
+                  coverageColumns.length % 2 === 1 && 'bg-card'
+                )}
+              >
+                <div className="flex items-center gap-1">
+                  <MatrixNumInput
+                    value={newCoverage?.lakh ?? ''}
+                    onChange={(v) => onNewCoverageChange({ lakh: v })}
+                    ariaLabel="New sum insured amount"
+                    placeholder="Amount"
+                    className="w-20"
+                    align="left"
+                  />
+                  <button
+                    type="button"
+                    onClick={onAddCoverage}
+                    disabled={isAddingCoverage}
+                    className="size-6 rounded bg-success/10 text-success flex items-center justify-center hover:bg-success/20 disabled:opacity-50"
+                    aria-label="Save new sum insured"
+                    title="Save"
+                  >
+                    {isAddingCoverage ? (
+                      <Loader2 size={10} className="animate-spin" />
+                    ) : (
+                      <Check size={10} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCancelAddCoverage}
+                    disabled={isAddingCoverage}
+                    className="size-6 rounded bg-muted text-muted-foreground flex items-center justify-center hover:bg-border disabled:opacity-50"
+                    aria-label="Cancel new sum insured"
+                    title="Cancel"
+                  >
+                    <X size={10} />
+                  </button>
+                </div>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -99,7 +199,7 @@ export default function PremiumMatrixTable({
                     band={ageBandActive && bandDraft ? { ...band, ...bandDraft } : band}
                     editing={ageBandActive}
                     dimmed={rowDimmed}
-                    showEditButton={globalEditing && !ageBandActive}
+                    showEditButton={globalEditing && !ageBandActive && !addCoverageMode}
                     onStartEdit={() => onAgeBandStartEdit(band)}
                     onSave={onAgeBandSave}
                     onCancel={onAgeBandCancel}
@@ -121,8 +221,23 @@ export default function PremiumMatrixTable({
                     )}
                   </td>
                 ))}
+                {addCoverageMode && (
+                  <td
+                    className={cn('px-3 py-2.5', coverageColumns.length % 2 === 1 && 'bg-muted/10')}
+                  >
+                    <MatrixPremiumInput
+                      value={newCoverage?.premiums?.[band.id] ?? ''}
+                      onChange={(v) =>
+                        onNewCoverageChange({
+                          premiums: { ...(newCoverage?.premiums || {}), [band.id]: v },
+                        })
+                      }
+                      ariaLabel={`Premium for ages ${band.ageFrom}–${band.ageTo}, new coverage`}
+                    />
+                  </td>
+                )}
                 <td className="px-2 py-2.5 text-right">
-                  {globalEditing && !ageBandActive && (
+                  {globalEditing && !ageBandActive && !addCoverageMode && (
                     <div className="flex items-center justify-end gap-1">
                       <button
                         type="button"
@@ -189,12 +304,27 @@ export default function PremiumMatrixTable({
                   />
                 </td>
               ))}
+              {addCoverageMode && (
+                <td
+                  className={cn('px-3 py-2.5', coverageColumns.length % 2 === 1 && 'bg-primary/5')}
+                >
+                  <MatrixPremiumInput
+                    value={newBand.premiums?.['__new__'] ?? ''}
+                    onChange={(v) =>
+                      onNewBandChange({
+                        premiums: { ...newBand.premiums, __new__: v },
+                      })
+                    }
+                    ariaLabel="Premium for new band, new coverage"
+                  />
+                </td>
+              )}
               <td className="px-2 py-2.5 text-right">
                 <div className="flex items-center justify-end gap-1">
                   <button
                     type="button"
                     onClick={onAddBand}
-                    disabled={isAddingBand}
+                    disabled={isAddingBand || addCoverageMode}
                     aria-label="Save new age band"
                     className="size-8 rounded-lg bg-success/10 text-success flex items-center justify-center hover:bg-success/20 disabled:opacity-50"
                   >

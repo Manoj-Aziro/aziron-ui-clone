@@ -227,6 +227,34 @@ describe('CreateAgent', () => {
     });
   });
 
+  it('falls back to the generic error toast when the error has no message', async () => {
+    mocks.createAgent.mockRejectedValueOnce({});
+
+    render(<CreateAgent />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('createError');
+    });
+  });
+
+  it('uses error.message when no response payload is present', async () => {
+    mocks.createAgent.mockRejectedValueOnce(new Error('boom from network'));
+
+    render(<CreateAgent />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Name' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('boom from network');
+    });
+  });
+
   it('ignores duplicate finish while a submit is already in progress', async () => {
     let resolveCreate;
     mocks.createAgent.mockImplementationOnce(

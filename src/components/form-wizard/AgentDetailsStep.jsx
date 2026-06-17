@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
 
@@ -37,6 +38,7 @@ function normalizeValues(values = {}) {
     llmModel: values.llmModel || '',
     temperature:
       values.temperature !== undefined && values.temperature !== '' ? values.temperature : 0.7,
+    isRag: values.isRag ?? false,
     quickPrompts: values.quickPrompts || [],
   };
 }
@@ -350,6 +352,32 @@ export function AgentDetailsStep({ values, onFieldChange }) {
                 </FormItem>
               )}
             />
+            <FormField
+              control={form.control}
+              name="isRag"
+              render={({ field }) => (
+                <FormItem
+                  className="flex items-center justify-between space-y-0"
+                  data-testid="is-rag-field"
+                >
+                  <div className="w-2/3">
+                    <FormLabel htmlFor="agent-is-rag">{t('ragModeLabel')}</FormLabel>
+                    <FormDescription>{t('ragModeDescription')}</FormDescription>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      id="agent-is-rag"
+                      checked={Boolean(field.value)}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked);
+                        updateState('isRag', checked);
+                      }}
+                      aria-label={t('ragModeLabel')}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div className="w-2/3">
@@ -508,6 +536,7 @@ AgentDetailsStep.propTypes = {
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
     temperature: PropTypes.number,
+    isRag: PropTypes.bool,
     quickPrompts: PropTypes.arrayOf(
       PropTypes.shape({
         label: PropTypes.string,

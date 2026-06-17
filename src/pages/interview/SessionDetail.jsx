@@ -2,12 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   CalendarClock,
+  CalendarPlus,
   CheckCircle,
   ClipboardCheck,
+  Copy,
   DownloadCloud,
+  ExternalLink,
+  Link2,
+  Mail,
+  MonitorPlay,
+  Pencil,
   Play,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   UploadCloud,
   Video,
   XCircle,
@@ -20,8 +28,19 @@ import { API_ENDPOINTS } from '@/constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { buildInterviewIcs, downloadIcs } from './inviteIcs';
 import {
   ActionButton,
   DetailShell,
@@ -42,6 +61,32 @@ function openTeamsMeeting(joinUrl) {
   return true;
 }
 
+// ISO timestamp → value usable by <input type="datetime-local"> in the browser's zone.
+function toLocalInputValue(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatRoomExpiry(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const diffMs = date.getTime() - Date.now();
+  const minutes = Math.max(1, Math.round(Math.abs(diffMs) / 60000));
+  const relative =
+    minutes < 60
+      ? `${minutes} min`
+      : minutes < 48 * 60
+        ? `${Math.round(minutes / 60)} h`
+        : `${Math.round(minutes / (60 * 24))} d`;
+  return diffMs >= 0
+    ? `expires in ${relative} (${date.toLocaleString()})`
+    : `expired ${relative} ago (${date.toLocaleString()})`;
+}
+
 function SessionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -56,6 +101,15 @@ function SessionDetail() {
   const [teamsJoinUrl, setTeamsJoinUrl] = useState('');
   const [consentNotes, setConsentNotes] = useState('');
   const [roomUrl, setRoomUrl] = useState('');
+  const [roomLinkMeta, setRoomLinkMeta] = useState(null);
+  const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rescheduleForm, setRescheduleForm] = useState({
+    scheduled_at: '',
+    duration_minutes: '',
+    timezone: '',
+    notes: '',
+  });
   const fileInputRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -169,6 +223,11 @@ function SessionDetail() {
       if (res.data?.interview_room_url) {
         setRoomUrl(res.data.interview_room_url);
       }
+      if (res.data?.room_link_rotated) {
+        toast.warning(
+          'A new candidate room link was generated — links you shared earlier no longer work.'
+        );
+      }
       if (
         res.status === 202 ||
         (status && !['graph_created', 'manual_setup_required'].includes(status))
@@ -184,6 +243,187 @@ function SessionDetail() {
       await load();
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to update Teams meeting'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const generateRoomLink = async (rotate = false) => {
+    setActioning('room-link');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_ROOM_LINK(id),
+        rotate ? { rotate: true } : {}
+      );
+      setRoomUrl(res.data?.interview_room_url || '');
+      setRoomLinkMeta({
+        expiresAt: res.data?.interview_room_expires_at || null,
+        rotated: Boolean(res.data?.rotated),
+      });
+      setRotateConfirmOpen(false);
+      if (rotate || res.data?.rotated) {
+        toast.warning(
+          'New candidate link generated — links you shared earlier no longer work. Copy or send the new one now.'
+        );
+      } else {
+        toast.success('Candidate room link generated — copy or send it now.');
+      }
+      await load();
+    } catch (error) {
+      if (error?.response?.status === 409 && error?.response?.data?.interview_room_link_active) {
+        setRotateConfirmOpen(true);
+      } else {
+        toast.error(apiErrorMessage(error, 'Failed to generate candidate link'));
+      }
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const sendInviteEmail = async () => {
+    setActioning('send-invite');
+    try {
+      const res = await interviewApiClient.post(
+        API_ENDPOINTS.INTERVIEW.SESSION_SEND_INVITE(id),
+        {}
+      );
+      setRoomUrl(res.data?.interview_room_url || '');
+      setRoomLinkMeta({
+        expiresAt: res.data?.interview_room_expires_at || null,
+        rotated: Boolean(res.data?.rotated),
+      });
+      const email = res.data?.email || {};
+      if (email.status === 'sent') {
+        const note = email.redirected
+          ? ` (dev override → ${email.recipient}; real candidate not emailed)`
+          : ` to ${email.recipient}`;
+        toast.success(`Invite email sent${note}.`);
+      } else if (email.status === 'not_configured') {
+        toast.warning(
+          'Link generated, but email is not configured on this environment (set the mail gateway). Copy the link and share it manually.'
+        );
+      } else {
+        toast.error(
+          apiErrorMessage(
+            { response: { data: { error: email.error } } },
+            'Link generated but the invite email could not be sent.'
+          )
+        );
+      }
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to send the candidate invite'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const revokeRoomLink = async () => {
+    setActioning('room-revoke');
+    try {
+      await interviewApiClient.delete(API_ENDPOINTS.INTERVIEW.SESSION_ROOM_LINK(id));
+      setRoomUrl('');
+      setRoomLinkMeta(null);
+      toast.success('Candidate room link revoked');
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to revoke candidate link'));
+    } finally {
+      setActioning('');
+    }
+  };
+
+  const copyRoomLink = async () => {
+    try {
+      await navigator.clipboard?.writeText(roomUrl);
+      toast.success('Candidate room link copied');
+    } catch {
+      toast.error('Could not copy — select the link text and copy it manually.');
+    }
+  };
+
+  const emailRoomInvite = () => {
+    if (!roomUrl) return;
+    const subject = `Your Aziron interview — ${requisition?.title || 'Interview'}`;
+    const when = session?.scheduled_at
+      ? new Date(session.scheduled_at).toLocaleString()
+      : 'to be confirmed';
+    const body = [
+      `Hi ${candidate?.name || 'there'},`,
+      '',
+      `Your interview${requisition?.title ? ` for ${requisition.title}` : ''} is scheduled for ${when}.`,
+      '',
+      'Join your interview room here:',
+      roomUrl,
+      '',
+      'Please use desktop Chrome or Edge and allow webcam + entire-screen sharing.',
+    ].join('\n');
+    // Dev/test stacks set TA_INVITE_EMAIL_OVERRIDE so candidate emails never
+    // leave the team — the backend exposes it on the session when active.
+    const recipient = session?.invite_email_override || candidate?.email || '';
+    window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const downloadRoomInvite = () => {
+    if (!roomUrl) return;
+    const ics = buildInterviewIcs({
+      sessionId: id,
+      summary: `Aziron interview — ${requisition?.title || 'Interview'}`,
+      description: `Join your AI interview room:\n${roomUrl}\n\nUse desktop Chrome or Edge and allow webcam + entire-screen sharing.`,
+      startIso: session?.scheduled_at,
+      durationMinutes: session?.duration_minutes,
+      url: roomUrl,
+    });
+    downloadIcs(`aziron-interview-${id}.ics`, ics);
+    toast.success('Invite (.ics) downloaded');
+  };
+
+  const openReschedule = () => {
+    setRescheduleForm({
+      scheduled_at: toLocalInputValue(session?.scheduled_at),
+      duration_minutes: session?.duration_minutes != null ? String(session.duration_minutes) : '',
+      timezone: session?.timezone || '',
+      notes: session?.notes || '',
+    });
+    setRescheduleOpen(true);
+  };
+
+  const saveReschedule = async () => {
+    const payload = {};
+    const originalScheduled = toLocalInputValue(session?.scheduled_at);
+    if (rescheduleForm.scheduled_at && rescheduleForm.scheduled_at !== originalScheduled) {
+      payload.scheduled_at = new Date(rescheduleForm.scheduled_at).toISOString();
+    }
+    const originalDuration =
+      session?.duration_minutes != null ? String(session.duration_minutes) : '';
+    if (
+      rescheduleForm.duration_minutes !== '' &&
+      rescheduleForm.duration_minutes !== originalDuration
+    ) {
+      payload.duration_minutes = Number(rescheduleForm.duration_minutes);
+    }
+    if (
+      rescheduleForm.timezone.trim() &&
+      rescheduleForm.timezone.trim() !== (session?.timezone || '')
+    ) {
+      payload.timezone = rescheduleForm.timezone.trim();
+    }
+    if (rescheduleForm.notes !== (session?.notes || '')) {
+      payload.notes = rescheduleForm.notes;
+    }
+    if (Object.keys(payload).length === 0) {
+      toast.info('No changes to save');
+      setRescheduleOpen(false);
+      return;
+    }
+    setActioning('reschedule');
+    try {
+      await interviewApiClient.put(API_ENDPOINTS.INTERVIEW.SESSION(id), payload);
+      toast.success('Schedule updated');
+      setRescheduleOpen(false);
+      await load();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update schedule'));
     } finally {
       setActioning('');
     }
@@ -384,11 +624,30 @@ function SessionDetail() {
     liveBot?.status === 'joined' ||
     Boolean(
       latestJoin &&
-      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+        (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
     );
   const botEnabled = Boolean(liveBot?.enabled);
   const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);
   const botQuestions = Array.isArray(botManifest?.questions) ? botManifest.questions : [];
+
+  const roomStatus = session.interview_room_status || 'none';
+  const roomLinkActive = Boolean(session.interview_room_link_active);
+  const roomExpiresAt = session.interview_room_expires_at || roomLinkMeta?.expiresAt || null;
+  const roomExpiry = formatRoomExpiry(roomExpiresAt);
+  const roomStatusChip = roomLinkActive ? (
+    <Badge className="border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
+      Active
+    </Badge>
+  ) : roomStatus === 'revoked' ? (
+    <Badge className="border-transparent bg-red-100 text-red-700 hover:bg-red-100">Revoked</Badge>
+  ) : roomStatus === 'none' ? (
+    <Badge variant="secondary" className="text-muted-foreground">
+      Not generated
+    </Badge>
+  ) : (
+    <Badge variant="outline">{formatLabel(roomStatus)}</Badge>
+  );
+  const canEditSchedule = !['completed', 'cancelled'].includes(session.status);
 
   return (
     <DetailShell
@@ -412,11 +671,25 @@ function SessionDetail() {
           {session.status === 'in_progress' && (
             <ActionButton
               variant="outline"
+              icon={MonitorPlay}
+              onClick={() => navigate(`/interview/sessions/${id}/monitor`)}
+            >
+              Monitor live
+            </ActionButton>
+          )}
+          {session.status === 'in_progress' && (
+            <ActionButton
+              variant="outline"
               loading={actioning === 'complete'}
               icon={CheckCircle}
               onClick={completeSession}
             >
               Complete Session
+            </ActionButton>
+          )}
+          {canEditSchedule && (
+            <ActionButton variant="outline" icon={Pencil} onClick={openReschedule}>
+              Edit schedule
             </ActionButton>
           )}
           {session.status !== 'cancelled' && (
@@ -470,12 +743,12 @@ function SessionDetail() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-indigo-500" /> AI Prescreening Interview
+                <Bot className="h-5 w-5 text-indigo-500" /> Candidate Room Link
               </CardTitle>
               <CardDescription>
                 The candidate joins a browser room to share their webcam + full screen and be
-                interviewed by the AI. Send them the room link below — it is also included in the
-                calendar invite.
+                interviewed by the AI. For security, the room URL is shown only once after
+                generating it — only its hash is stored.
               </CardDescription>
             </div>
             <Badge variant={botQuestions.length ? 'default' : 'outline'}>
@@ -484,44 +757,102 @@ function SessionDetail() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <ActionButton loading={actioning === 'teams'} icon={Video} onClick={scheduleTeams}>
-              {roomUrl
-                ? 'Regenerate link & resend invite'
-                : 'Generate candidate link & send invite'}
-            </ActionButton>
-            {roomUrl && (
-              <Button asChild>
-                <a href={roomUrl} target="_blank" rel="noreferrer">
-                  Open room
-                </a>
-              </Button>
-            )}
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {roomStatusChip}
+            {roomExpiry && <span className="text-muted-foreground">{roomExpiry}</span>}
+            {session.interview_room_question_index != null &&
+              ['active', 'invited'].includes(roomStatus) && (
+                <span className="text-muted-foreground">
+                  · candidate at question {Number(session.interview_room_question_index) + 1}
+                  {session.interview_room_last_seen_at
+                    ? `, last seen ${new Date(session.interview_room_last_seen_at).toLocaleString()}`
+                    : ''}
+                </span>
+              )}
           </div>
+          <div className="flex flex-wrap gap-2">
+            <ActionButton
+              loading={actioning === 'room-link'}
+              icon={Link2}
+              onClick={() => generateRoomLink(false)}
+            >
+              Generate candidate link
+            </ActionButton>
+            <ActionButton
+              loading={actioning === 'send-invite'}
+              icon={Mail}
+              onClick={sendInviteEmail}
+            >
+              Generate &amp; email invite
+            </ActionButton>
+            {roomLinkActive && (
+              <ActionButton
+                variant="destructive"
+                loading={actioning === 'room-revoke'}
+                icon={Trash2}
+                onClick={revokeRoomLink}
+              >
+                Revoke link
+              </ActionButton>
+            )}
+            <ActionButton
+              variant="outline"
+              loading={actioning === 'teams'}
+              icon={Video}
+              onClick={scheduleTeams}
+            >
+              Also send Teams calendar invite
+            </ActionButton>
+          </div>
+          {session?.invite_email_override ? (
+            <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+              Dev/test override active — every invite (calendar + email) is redirected to{' '}
+              <span className="font-mono">{session.invite_email_override}</span>; real candidates
+              will not receive emails from this environment.
+            </div>
+          ) : null}
           {roomUrl ? (
             <div className="rounded-md border border-dashed p-3">
               <div className="mb-1 text-sm font-medium">Candidate interview room link</div>
-              <div className="mb-2 break-all text-xs text-muted-foreground">{roomUrl}</div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard?.writeText(roomUrl);
-                  toast.success('Candidate room link copied');
-                }}
-              >
-                Copy link
-              </Button>
-              <p className="mt-2 text-xs text-muted-foreground">
+              <div className="mb-2 break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">
+                {roomUrl}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={copyRoomLink}>
+                  <Copy className="mr-2 h-4 w-4" /> Copy
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.open(roomUrl, '_blank', 'noopener,noreferrer')}
+                >
+                  <ExternalLink className="mr-2 h-4 w-4" /> Open room
+                </Button>
+                <Button variant="outline" size="sm" onClick={emailRoomInvite}>
+                  <Mail className="mr-2 h-4 w-4" /> Email invite
+                </Button>
+                <Button variant="outline" size="sm" onClick={downloadRoomInvite}>
+                  <CalendarPlus className="mr-2 h-4 w-4" /> Download invite (.ics)
+                </Button>
+              </div>
+              <p className="mt-2 text-xs font-medium text-amber-700">
+                This link is shown only once — copy or send it now. Generating again invalidates it.
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
                 The candidate must use desktop Chrome or Edge and allow webcam + entire-screen
                 sharing before the interview can start.
               </p>
             </div>
+          ) : roomLinkActive ? (
+            <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              An active link exists, but its URL cannot be shown again — only its hash is stored. If
+              the candidate lost it, generate a new link (this stops the old one from working).
+            </div>
           ) : (
             <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              Click <span className="font-medium">Generate candidate link</span> to mint the
-              candidate’s room link and send the calendar invite. Requires Microsoft Graph and{' '}
-              <code>INTERVIEW_ROOM_BASE_URL</code> to be configured.
+              No candidate link yet. Click{' '}
+              <span className="font-medium">Generate candidate link</span> to mint the candidate’s
+              room link, then copy or send it immediately — it is shown only once.
             </div>
           )}
           {botQuestions.length > 0 && (
@@ -860,6 +1191,83 @@ function SessionDetail() {
         <TextBlock title="Candidate CV" value={candidate?.cv_text} />
         <TextBlock title="Job Description" value={requisition?.jd_text} />
       </div>
+
+      <ConfirmDialog
+        open={rotateConfirmOpen}
+        onClose={() => setRotateConfirmOpen(false)}
+        onConfirm={() => generateRoomLink(true)}
+        loading={actioning === 'room-link'}
+        title="Replace the active candidate link?"
+        description="An active link exists — generating a new one stops the old link from working. Rotate?"
+        confirmText="Rotate link"
+      />
+
+      <Dialog open={rescheduleOpen} onOpenChange={setRescheduleOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit schedule</DialogTitle>
+            <DialogDescription>
+              Reschedule or edit this session. Only the fields you change are saved.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="reschedule-scheduled-at">Scheduled at</Label>
+              <Input
+                id="reschedule-scheduled-at"
+                type="datetime-local"
+                value={rescheduleForm.scheduled_at}
+                onChange={(event) =>
+                  setRescheduleForm((form) => ({ ...form, scheduled_at: event.target.value }))
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reschedule-duration">Duration (minutes)</Label>
+              <Input
+                id="reschedule-duration"
+                type="number"
+                min={5}
+                max={480}
+                value={rescheduleForm.duration_minutes}
+                onChange={(event) =>
+                  setRescheduleForm((form) => ({ ...form, duration_minutes: event.target.value }))
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reschedule-timezone">Timezone (IANA)</Label>
+              <Input
+                id="reschedule-timezone"
+                placeholder="Asia/Kolkata"
+                value={rescheduleForm.timezone}
+                onChange={(event) =>
+                  setRescheduleForm((form) => ({ ...form, timezone: event.target.value }))
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reschedule-notes">Notes</Label>
+              <Textarea
+                id="reschedule-notes"
+                value={rescheduleForm.notes}
+                onChange={(event) =>
+                  setRescheduleForm((form) => ({ ...form, notes: event.target.value }))
+                }
+                placeholder="Optional notes..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setRescheduleOpen(false)}>
+              Cancel
+            </Button>
+            <ActionButton loading={actioning === 'reschedule'} onClick={saveReschedule}>
+              Save changes
+            </ActionButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DetailShell>
   );
 }

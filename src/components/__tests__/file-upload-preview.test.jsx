@@ -211,6 +211,147 @@ describe('FileUploadPreview', () => {
     expect(container.querySelector('input[type="file"]')).toHaveAttribute('accept', '.pdf,.docx');
   });
 
+  it('does nothing when no files are selected (empty file list)', () => {
+    const { container } = render(
+      <FileUploadPreview
+        onFileSelect={mockOnFileSelect}
+        onValidationError={mockOnValidationError}
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input, { target: { files: [] } });
+
+    expect(validateFile).not.toHaveBeenCalled();
+    expect(mockOnFileSelect).not.toHaveBeenCalled();
+  });
+
+  it('rejects the batch when the file count exceeds maxFiles', async () => {
+    const { container } = render(
+      <FileUploadPreview
+        onFileSelect={mockOnFileSelect}
+        onValidationError={mockOnValidationError}
+        maxFiles={1}
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const f1 = new File(['a'], 'a.pdf', { type: 'application/pdf' });
+    const f2 = new File(['b'], 'b.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [f1, f2] } });
+
+    await waitFor(() => {
+      expect(mockOnValidationError).toHaveBeenCalledWith(
+        expect.stringContaining('maximum of 1 files')
+      );
+    });
+    expect(validateFile).not.toHaveBeenCalled();
+    expect(mockOnFileSelect).not.toHaveBeenCalled();
+  });
+
+  it('counts already uploaded files toward the maxFiles limit', async () => {
+    const existing = [{ name: 'old.pdf', size: 10 }];
+    const { container } = render(
+      <FileUploadPreview
+        uploadedFiles={existing}
+        onValidationError={mockOnValidationError}
+        maxFiles={1}
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const f1 = new File(['a'], 'a.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [f1] } });
+
+    await waitFor(() => {
+      expect(mockOnValidationError).toHaveBeenCalledWith(expect.stringContaining('You selected 2'));
+    });
+  });
+
+  it('rejects the batch when total size exceeds the size limit', async () => {
+    const { container } = render(
+      <FileUploadPreview
+        onFileSelect={mockOnFileSelect}
+        onValidationError={mockOnValidationError}
+        maxFileSizeMB={1}
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+    // Force a large size to exceed the 1MB limit
+    Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [big] } });
+
+    await waitFor(() => {
+      expect(mockOnValidationError).toHaveBeenCalledWith(
+        expect.stringContaining('exceeds the 1 MB limit')
+      );
+    });
+    expect(validateFile).not.toHaveBeenCalled();
+  });
+
+  it('includes the size of existing uploaded files when checking the size limit', async () => {
+    const existing = [{ name: 'old.pdf', size: 1 * 1024 * 1024 }];
+    const { container } = render(
+      <FileUploadPreview
+        uploadedFiles={existing}
+        onValidationError={mockOnValidationError}
+        maxFileSizeMB={1}
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const file = new File(['x'], 'x.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'size', { value: 512 * 1024 });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(mockOnValidationError).toHaveBeenCalledWith(expect.stringContaining('exceeds'));
+    });
+  });
+
+  it('dismisses the validation error when the dismiss button is clicked', async () => {
+    const user = userEvent.setup();
+    validateFile.mockReturnValueOnce('Invalid file');
+
+    const { container } = render(
+      <FileUploadPreview onFileSelect={mockOnFileSelect} onValidationError={mockOnValidationError} />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const bad = new File(['bad'], 'bad.exe', { type: 'application/x-msdownload' });
+    fireEvent.change(input, { target: { files: [bad] } });
+
+    await screen.findByText(/bad\.exe: invalid file/i);
+
+    await user.click(screen.getByRole('button', { name: /dismiss error/i }));
+
+    expect(screen.queryByText(/bad\.exe: invalid file/i)).not.toBeInTheDocument();
+  });
+
+  it('hides the preview and error UI when hidePreview is true', async () => {
+    validateFile.mockReturnValueOnce('Invalid file');
+
+    const { container } = render(
+      <FileUploadPreview
+        onFileSelect={mockOnFileSelect}
+        onValidationError={mockOnValidationError}
+        hidePreview
+      />
+    );
+
+    const input = container.querySelector('input[type="file"]');
+    const bad = new File(['bad'], 'bad.exe', { type: 'application/x-msdownload' });
+    fireEvent.change(input, { target: { files: [bad] } });
+
+    await waitFor(() => {
+      expect(mockOnValidationError).toHaveBeenCalled();
+    });
+    // hidePreview suppresses the visible error block
+    expect(screen.queryByRole('button', { name: /dismiss error/i })).not.toBeInTheDocument();
+  });
+
   it('applies custom className to preview wrapper when a file is selected', async () => {
     const { container } = render(
       <FileUploadPreview
