@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
-import PulseFlowTimeline from '@/components/pulse/PulseFlowTimeline';
+import PulseFlowTimeline, { PulseFlowStepper } from '@/components/pulse/PulseFlowTimeline';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
 import { parseFlowMemory } from '@/lib/pulse/flowMemory';
 import { computeStageStats, flowTokenTotals, flowContextPeak } from '@/lib/pulse/flowStats';
@@ -251,6 +251,7 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
       </button>
       {open ? (
         <div className="border-t px-4 py-3">
+          <PulseFlowStepper stages={stages} graphNodes={graphNodes} className="mb-4" />
           <PulseFlowTimeline
             stages={stages}
             graphNodes={graphNodes}

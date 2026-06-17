@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowDownCircle,
   BarChart3,
@@ -223,6 +223,116 @@ const isActive = (s) => ACTIVE.has(String(s || '').toLowerCase());
 // Stable DOM id for a stage card so the rail's pipeline mini-map can scroll to it.
 export const stageDomId = (stage) => `flow-stage-${stage.node_id}-${stage.id || 'pending'}`;
 
+// Real runs in start order, then Pending placeholders for graph nodes that haven't run yet (in
+// graph order), so the whole pipeline is always visible. Shared by the timeline and the stepper.
+function buildOrderedStages(stages = [], graphNodes = []) {
+  const runs = [...stages].sort((a, b) => {
+    const ta = new Date(a.started_at || a.created_at || 0).getTime();
+    const tb = new Date(b.started_at || b.created_at || 0).getTime();
+    return ta - tb;
+  });
+  const ranNodes = new Set(runs.map((s) => s.node_id));
+  const placeholders = [];
+  let prevLabel = null;
+  for (const n of graphNodes) {
+    const modeLabel = visualFor(n.id, n.mode).label.toLowerCase();
+    if (!ranNodes.has(n.id)) {
+      placeholders.push({ node_id: n.id, mode: n.mode, status: 'pending', waitingFor: prevLabel });
+    }
+    prevLabel = modeLabel;
+  }
+  return [...runs, ...placeholders];
+}
+
+// Collapse the ordered list to ONE entry per node (latest run wins), preserving first-seen order —
+// the horizontal stepper's data, so it always mirrors the stage cards below it.
+function buildStepperNodes(stages = [], graphNodes = []) {
+  const ordered = buildOrderedStages(stages, graphNodes);
+  const order = [];
+  const byNode = {};
+  for (const s of ordered) {
+    if (!(s.node_id in byNode)) order.push(s.node_id);
+    byNode[s.node_id] = s;
+  }
+  return order.map((id) => byNode[id]);
+}
+
+// PulseFlowStepper — the multi-stage pipeline at a glance: one dot per node with its live status
+// (done → check, running → pulse ring, failed → ✕, pending → muted glyph). Mirrors the approved
+// prototype's top stepper and sits above the stage spine in the Canvas chat + flow-run views.
+// Running uses the app's sky "running" hue so it matches the active stage card it points to.
+export function PulseFlowStepper({ stages = [], graphNodes = [], className }) {
+  const nodes = useMemo(() => buildStepperNodes(stages, graphNodes), [stages, graphNodes]);
+  if (nodes.length < 2) return null;
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-3 overflow-x-auto rounded-xl border bg-card px-4 py-3 shadow-sm',
+        className
+      )}
+    >
+      <span className="mt-2 shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+        Pipeline
+      </span>
+      <div className="flex min-w-0 flex-1 items-start">
+        {nodes.map((n, i) => {
+          const mode = visualFor(n.node_id, n.mode);
+          const s = String(n.status || '').toLowerCase();
+          const done = s === 'completed';
+          const running = isActive(s);
+          const failed = s === 'failed';
+          const Icon = done ? Check : failed ? XCircle : mode.Icon;
+          const prevDone = i > 0 && String(nodes[i - 1].status).toLowerCase() === 'completed';
+          const prevActive = i > 0 && isActive(nodes[i - 1].status);
+          return (
+            <Fragment key={n.node_id}>
+              {i > 0 ? (
+                <span
+                  className={cn(
+                    'mt-[13px] h-[2px] min-w-[16px] flex-1 rounded',
+                    prevDone
+                      ? 'bg-emerald-300 dark:bg-emerald-500/40'
+                      : prevActive
+                        ? 'bg-sky-300 dark:bg-sky-500/40'
+                        : 'bg-border'
+                  )}
+                />
+              ) : null}
+              <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
+                <span
+                  className={cn(
+                    'relative grid h-[26px] w-[26px] place-items-center rounded-full border-[1.5px]',
+                    done &&
+                      'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300',
+                    running &&
+                      'border-sky-400 bg-sky-100 text-sky-700 dark:border-sky-500/50 dark:bg-sky-500/15 dark:text-sky-300',
+                    failed &&
+                      'border-red-300 bg-red-100 text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-300',
+                    !done && !running && !failed && 'border-border bg-card text-muted-foreground'
+                  )}
+                >
+                  {running ? (
+                    <span className="absolute -inset-1 rounded-full ring-2 ring-sky-400/40 animate-ping" />
+                  ) : null}
+                  <Icon className="relative h-3.5 w-3.5" />
+                </span>
+                <span
+                  className={cn(
+                    'text-center text-[10.5px] font-semibold leading-tight',
+                    done || running ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {mode.label}
+                </span>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function StatusBadge({ status }) {
   const s = String(status || '').toLowerCase();
   if (s === 'completed')
@@ -402,29 +512,7 @@ export default function PulseFlowTimeline({
 }) {
   // Real runs in start order, then Pending placeholders for graph nodes with no run yet (in graph
   // order), so the whole pipeline is visible like the prototype.
-  const ordered = useMemo(() => {
-    const runs = [...stages].sort((a, b) => {
-      const ta = new Date(a.started_at || a.created_at || 0).getTime();
-      const tb = new Date(b.started_at || b.created_at || 0).getTime();
-      return ta - tb;
-    });
-    const ranNodes = new Set(runs.map((s) => s.node_id));
-    const placeholders = [];
-    let prevLabel = null;
-    for (const n of graphNodes) {
-      const modeLabel = visualFor(n.id, n.mode).label.toLowerCase();
-      if (!ranNodes.has(n.id)) {
-        placeholders.push({
-          node_id: n.id,
-          mode: n.mode,
-          status: 'pending',
-          waitingFor: prevLabel,
-        });
-      }
-      prevLabel = modeLabel;
-    }
-    return [...runs, ...placeholders];
-  }, [stages, graphNodes]);
+  const ordered = useMemo(() => buildOrderedStages(stages, graphNodes), [stages, graphNodes]);
 
   if (!ordered.length) {
     return (
