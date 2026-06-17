@@ -467,9 +467,14 @@ export const normalizeFlowVariableEntry = (variable) => {
     return variable;
   }
 
+  const reconciledType = reconcileFlowVariableType(variable);
+  if (normalizeFlowVariableTypeLabel(variable.type) === reconciledType) {
+    return variable;
+  }
+
   return {
     ...variable,
-    type: reconcileFlowVariableType(variable),
+    type: reconciledType,
   };
 };
 

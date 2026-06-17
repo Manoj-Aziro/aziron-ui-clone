@@ -51,6 +51,11 @@ const parseArrayDraftValue = (rawValue) => {
     return parsed;
   }
 
+  if (trimmed.startsWith('{')) {
+    JSON.parse(trimmed);
+    throw new Error('Expected JSON array.');
+  }
+
   return trimmed
     .split(',')
     .map((item) => item.trim())
