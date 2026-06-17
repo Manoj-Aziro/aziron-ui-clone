@@ -348,29 +348,32 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
   const Icon = config.icon;
   const shouldAnimate = isRunning && config.animation;
   const showNodeEffect = isRunning && config.effect;
+  // Marker shape is opt-in per config: the Pulse timeline uses soft rounded-square tiles to echo
+  // the outer stage-node glyphs; everything else (FlowProgress) keeps the original circle.
+  const shape = config.shapeClass || 'rounded-full';
 
   return (
     <span
       data-testid="flow-step-marker"
       data-node-effect={showNodeEffect ? config.effect : undefined}
-      className={`relative flex size-6 items-center justify-center rounded-full ring-1 ${config.bgClass} ${config.ringClass}${config.iconClass ? ` ${config.iconClass}` : ''}`}
+      className={`relative flex size-6 items-center justify-center ${shape} ring-1 ${config.bgClass} ${config.ringClass}${config.iconClass ? ` ${config.iconClass}` : ''}`}
       style={shouldAnimate ? { animation: config.animation } : undefined}
     >
       {showNodeEffect === 'ping' && (
         <span
-          className={`absolute inset-0 rounded-full ${config.bgClass}`}
+          className={`absolute inset-0 ${shape} ${config.bgClass}`}
           style={{ animation: 'tlNotifyPing 1.25s ease-out infinite' }}
         />
       )}
       {showNodeEffect === 'approval' && (
         <span
-          className={`absolute inset-0 rounded-full ${config.bgClass}`}
+          className={`absolute inset-0 ${shape} ${config.bgClass}`}
           style={{ animation: 'tlApprovalFocus 1.1s ease-in-out infinite' }}
         />
       )}
       {showNodeEffect === 'breathe' && (
         <span
-          className="absolute inset-1 rounded-full bg-current opacity-10"
+          className={`absolute inset-1 ${shape} bg-current opacity-10`}
           style={{ animation: 'tlSoftGlow 2.2s ease-in-out infinite' }}
         />
       )}
@@ -388,7 +391,7 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
       )}
       {isRunning && !showNodeEffect && config.ring !== false && (
         <span
-          className={`absolute inset-0 rounded-full ${config.bgClass}`}
+          className={`absolute inset-0 ${shape} ${config.bgClass}`}
           style={{ animation: 'tlPondRing 1.8s ease-out infinite' }}
         />
       )}
@@ -412,7 +415,7 @@ function FlowStepMarker({ step, isRunning, isOpen, getConfig }) {
         />
       )}
       {isOpen && !isRunning && (
-        <span className={`absolute -inset-0.5 rounded-full ring-2 ${config.ringClass}`} />
+        <span className={`absolute -inset-0.5 ${shape} ring-2 ${config.ringClass}`} />
       )}
     </span>
   );
@@ -1450,6 +1453,9 @@ const getPulseStepConfig = (step) => {
     iconClassName:
       toneStyle.iconClassName || kindConfig.iconClassName || kindConfig.iconClass || '',
     label,
+    // Soft rounded-square marker tile (echoes the outer stage-node glyphs); FlowProgress keeps
+    // its circle since it never sets shapeClass.
+    shapeClass: 'rounded-[7px]',
   };
 
   // Reasoning: primary-tinted marker + icon (Brain, not sparkles). The icon must use a
@@ -1473,6 +1479,7 @@ const getPulseStepConfig = (step) => {
       iconClassName: 'text-destructive',
       bgClass: 'bg-destructive/10',
       ringClass: 'ring-destructive/15',
+      shapeClass: 'rounded-[7px]',
       animation: null,
     };
   }
@@ -1486,6 +1493,7 @@ const getPulseStepConfig = (step) => {
       iconClassName: 'text-amber-600 dark:text-amber-400',
       bgClass: 'bg-amber-500/10',
       ringClass: 'ring-amber-500/15',
+      shapeClass: 'rounded-[7px]',
       animation: null,
     };
   }
@@ -1507,12 +1515,109 @@ const getPulseStepConfig = (step) => {
   };
 };
 
+/* ── Provisioning cluster ──────────────────────────────────────────────────────
+   The run-lifecycle plumbing (session created → queued → runner claimed) carries
+   almost no signal once a stage is past it, yet it used to take three full timeline
+   rows at the top of every stage — pushing the actual agent work below the fold.
+   Collapse the leading milestone steps into one "Provisioned" affordance; expand to
+   inspect the individual events. */
+const PULSE_PROVISION_ICONS = new Set(['flag', 'hourglass', 'cpu', 'play']);
+const isPulseProvisionStep = (step) =>
+  String(step?.pulseKind || step?.nodeType || '').toLowerCase() === 'milestone' &&
+  PULSE_PROVISION_ICONS.has(String(step?.pulseIcon || '').trim());
+
+// Pull the runner/pod name out of the "Runner claimed the job" step so the collapsed
+// header can read "Provisioned on pulse-runner-3".
+const pulseRunnerName = (steps) => {
+  const claimed = steps.find((s) => String(s?.pulseIcon || '') === 'cpu');
+  const text = `${claimed?.content || ''} ${claimed?.title || ''}`;
+  const m = text.match(/[\w./-]*runner[\w./-]*/i);
+  return m ? m[0].trim() : '';
+};
+
+function PulseProvisionCluster({ steps, open, onToggle }) {
+  const runner = pulseRunnerName(steps);
+  const lastTime = steps.reduce((t, s) => s.pulseTime || t, '');
+  return (
+    <div className="mb-1.5">
+      <button
+        type="button"
+        onClick={onToggle}
+        data-testid="pulse-provision-cluster"
+        className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-2.5 py-2 text-left transition-colors hover:bg-muted/70"
+      >
+        <span className="grid size-6 shrink-0 place-items-center rounded-[7px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <Cpu className="h-3.5 w-3.5" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xs font-semibold text-foreground">
+            Provisioned
+            {runner ? (
+              <>
+                {' on '}
+                <span className="font-mono text-[11px] text-foreground">{runner}</span>
+              </>
+            ) : null}
+          </span>
+          <span className="block text-[11px] text-muted-foreground">
+            session created → queued → claimed
+          </span>
+        </span>
+        {lastTime ? (
+          <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+            {lastTime}
+          </span>
+        ) : null}
+        <ChevronRight
+          className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform${open ? ' rotate-90' : ''}`}
+        />
+      </button>
+      {open ? (
+        <div className="flex flex-col pl-[42px] pt-1">
+          {steps.map((s, i) => (
+            <div
+              key={s.id || i}
+              className="flex items-center gap-2.5 py-1 text-[11px] text-muted-foreground"
+            >
+              <span className="size-1.5 shrink-0 rounded-full bg-emerald-500/60" />
+              <span className="min-w-0 truncate">
+                {s.title}
+                {s.content ? (
+                  <span className="ml-1 font-mono text-foreground/70">· {s.content}</span>
+                ) : null}
+              </span>
+              {s.pulseTime ? (
+                <span className="ml-auto shrink-0 font-mono text-[10px] tabular-nums">
+                  {s.pulseTime}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark')
     ? ['github-dark', 'github-dark']
     : ['github-light', 'github-light'];
   const isMobile = useIsMobile();
+
+  // Split off the leading run-lifecycle prefix into a condensed cluster; the rest is the real
+  // agent work. Guard rails: only condense with ≥2 leading milestones AND real work after, so a
+  // stage that only logged lifecycle still shows its rows rather than an empty "Provisioned" box.
+  let provisionLen = 0;
+  while (provisionLen < steps.length && isPulseProvisionStep(steps[provisionLen]))
+    provisionLen += 1;
+  const condenseProvision = provisionLen >= 2 && provisionLen < steps.length;
+  const provisionSteps = condenseProvision ? steps.slice(0, provisionLen) : [];
+  const workSteps = condenseProvision ? steps.slice(provisionLen) : steps;
+  const workCount = workSteps.length;
+
+  const [provOpen, setProvOpen] = useState(false);
   const [userExpanded, setUserExpanded] = useState(null);
   const expanded =
     userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
@@ -1521,13 +1626,13 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
     userOpenIds: new Set(),
     hasUserInteracted: false,
   }));
-  const [visibleCount, setVisibleCount] = useState(() => steps.length);
+  const [visibleCount, setVisibleCount] = useState(() => workCount);
 
   useEffect(() => {
-    if (visibleCount >= steps.length) return undefined;
+    if (visibleCount >= workCount) return undefined;
     const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 260);
     return () => clearTimeout(t);
-  }, [visibleCount, steps.length]);
+  }, [visibleCount, workCount]);
 
   const terminalCount = steps.filter((step) =>
     ['completed', 'failed', 'cancelled'].includes(String(step.status || '').toLowerCase())
@@ -1543,9 +1648,9 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
   const openIds = (() => {
     if (openState.hasUserInteracted) return openState.userOpenIds;
     if (isPulseComplete) return new Set();
-    if (isStreaming && steps.length > 0) {
-      const lastStep = steps[steps.length - 1];
-      return new Set([lastStep.id || steps.length - 1]);
+    if (isStreaming && workCount > 0) {
+      const lastStep = workSteps[workCount - 1];
+      return new Set([lastStep.id || workCount - 1]);
     }
     return new Set();
   })();
@@ -1588,17 +1693,24 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
 
       {expanded && (
         <div className="relative flex flex-col -ml-1">
-          {steps.slice(0, visibleCount).map((step, i) => {
+          {condenseProvision ? (
+            <PulseProvisionCluster
+              steps={provisionSteps}
+              open={provOpen}
+              onToggle={() => setProvOpen((v) => !v)}
+            />
+          ) : null}
+          {workSteps.slice(0, visibleCount).map((step, i) => {
             const stepKey = step.id || i;
             const isOpen = openIds.has(stepKey);
-            const isLast = i === Math.min(visibleCount, steps.length) - 1;
+            const isLast = i === Math.min(visibleCount, workCount) - 1;
             const isRunning = isStreaming && isLast;
             const title = step.title || `Step ${i + 1}`;
             const stepContent = typeof step.content === 'string' ? step.content : '';
             const pulseTime = typeof step.pulseTime === 'string' ? step.pulseTime : '';
             const pulseTodos = Array.isArray(step.pulseTodos) ? step.pulseTodos : [];
             const hasTodoContent = pulseTodos.length > 0;
-            const isLatestVisibleConnector = i === Math.min(visibleCount, steps.length) - 2;
+            const isLatestVisibleConnector = i === Math.min(visibleCount, workCount) - 2;
             const connectorAnimated = isLatestVisibleConnector && isStreaming;
             const statusText = normalizeLabel(step.status);
             const statusKey = statusText.toLowerCase();
@@ -1624,11 +1736,15 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                 onClick={hasExpandableContent ? () => toggle(stepKey) : undefined}
                 className={`flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors overflow-hidden ${
-                    hasExpandableContent ? 'cursor-pointer tl-hover' : 'cursor-default'
-                  }`}
+                    isActiveStep ? 'bg-primary/[0.07] ' : ''
+                  }${hasExpandableContent ? 'cursor-pointer tl-hover' : 'cursor-default'}`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-xs font-medium text-foreground truncate min-w-0">
+                  <span
+                    className={`text-xs font-medium truncate min-w-0 ${
+                      isActiveStep ? 'text-primary' : 'text-foreground'
+                    }`}
+                  >
                     {title}
                   </span>
                   {showStatusChip && (

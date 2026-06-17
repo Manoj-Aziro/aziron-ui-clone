@@ -46,7 +46,32 @@ function PodDot({ appStatus }) {
   if (appStatus?.ready) return <LiveDot size="h-2 w-2" />;
   if (appStatus?.state === 'paused')
     return <span className="h-2 w-2 rounded-full bg-amber-500" title="Paused" />;
-  return <span className="h-2 w-2 animate-pulse rounded-full bg-primary" title="Preparing" />;
+  return <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" title="Preparing" />;
+}
+
+// Pod-stats formatting for the Environment rail (driven by appStatus.runner from /app/status).
+function podImageTag(image) {
+  if (!image) return '—';
+  const tag = String(image).split(':').pop();
+  return tag || String(image);
+}
+
+function formatPodMem(mb) {
+  if (!mb || mb <= 0) return '—';
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GiB` : `${mb} MiB`;
+}
+
+function formatUptime(iso) {
+  if (!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return '—';
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return '<1m';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  const d = Math.floor(h / 24);
+  return `${d}d ${h % 24}h`;
 }
 
 const STATUS_LETTER = {
@@ -180,6 +205,7 @@ export default function EnvironmentRail({
 }) {
   const [files, setFiles] = useState([]);
   const [changesError, setChangesError] = useState(null);
+  const [changesSessionId, setChangesSessionId] = useState(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
   // GitHub store state: { bound, repo_full_name, branch, versions: [{name, tag, sha}] }.
@@ -263,27 +289,80 @@ export default function EnvironmentRail({
   if (prevSessionId !== sessionId) {
     setPrevSessionId(sessionId);
     setFiles([]);
+    setChangesSessionId(null);
     setChangesError(null);
   }
 
   // Compact changes list (full diff lives in the sheet via PulseChangesDiff).
+  // Flow-mode builds do not write diffs to the preview/resume session; each stage session reports
+  // its own seed..HEAD diff. Walk newest stage first so later read-only stages do not hide the last
+  // real app edit, then fall back to the preview session for classic/single-agent paths.
   useEffect(() => {
-    if (!sessionId) return undefined;
+    if (!sessionId && !flowRunId) {
+      setFiles([]);
+      setChangesSessionId(null);
+      setChangesError(null);
+      return undefined;
+    }
     let cancelled = false;
-    pulseApi
-      .getChanges(sessionId)
-      .then((res) => {
+    const load = async () => {
+      const candidateSessionIds = [];
+      if (flowRunId) {
+        try {
+          const data = await canvasApi.getFlowRun(flowRunId);
+          const stages = Array.isArray(data?.stages) ? data.stages : [];
+          const stageSessionIds = stages
+            .filter((s) => s?.session_id)
+            .sort((a, b) => {
+              const ta = new Date(a.started_at || a.created_at || 0).getTime();
+              const tb = new Date(b.started_at || b.created_at || 0).getTime();
+              return tb - ta;
+            })
+            .map((s) => s.session_id);
+          candidateSessionIds.push(...stageSessionIds);
+        } catch {
+          /* fall back to sessionId below */
+        }
+      }
+      if (sessionId && !candidateSessionIds.includes(sessionId)) {
+        candidateSessionIds.push(sessionId);
+      }
+      if (candidateSessionIds.length === 0) {
+        return { payload: { files: [] }, sourceSessionId: null };
+      }
+      let last = { files: [] };
+      let lastSessionId = null;
+      let lastError = null;
+      for (const id of candidateSessionIds) {
+        try {
+          const res = await pulseApi.getChanges(id);
+          last = res || { files: [] };
+          lastSessionId = id;
+          if ((res?.files || []).length > 0) return { payload: res, sourceSessionId: id };
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (lastError && (last?.files || []).length === 0) throw lastError;
+      return { payload: last, sourceSessionId: lastSessionId };
+    };
+    load()
+      .then(({ payload, sourceSessionId }) => {
         if (cancelled) return;
-        setFiles(res?.files || []);
+        setFiles(payload?.files || []);
+        setChangesSessionId(sourceSessionId || null);
         setChangesError(null);
       })
       .catch((e) => {
-        if (!cancelled) setChangesError(e?.message || 'Failed to load changes');
+        if (!cancelled) {
+          setChangesSessionId(null);
+          setChangesError(e?.message || 'Failed to load changes');
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [sessionId, changesRefreshKey]);
+  }, [sessionId, flowRunId, changesRefreshKey]);
 
   // GitHub-store versions: refetched after every completed turn (the runner pushes a
   // checkpoint tag per turn, so changesRefreshKey is the right invalidation signal).
@@ -436,6 +515,24 @@ export default function EnvironmentRail({
             <PodDot appStatus={appStatus} />
           </button>
         )}
+        {appStatus?.runner ? (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg border bg-muted/30 px-2.5 py-2 text-[10.5px]">
+            {[
+              ['Status', appStatus.runner.status || '—'],
+              ['CPU', appStatus.runner.cpu_limit ? `${appStatus.runner.cpu_limit} vCPU` : '—'],
+              ['Memory', formatPodMem(appStatus.runner.mem_mb)],
+              ['Image', podImageTag(appStatus.runner.image)],
+              ['Uptime', formatUptime(appStatus.runner.registered_at)],
+            ].filter(([, v]) => v && v !== '—').map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between gap-2">
+                <dt className="text-muted-foreground">{k}</dt>
+                <dd className="truncate font-mono text-foreground" title={String(v)}>
+                  {v}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
           <button
             type="button"
@@ -511,7 +608,7 @@ export default function EnvironmentRail({
     <div className="p-2">
       {files.length === 0 ? (
         <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-          {changesError && sessionId
+          {changesError && (sessionId || flowRunId)
             ? changesError
             : 'No changes yet — the agent commits a checkpoint after every turn.'}
         </p>
@@ -782,7 +879,7 @@ export default function EnvironmentRail({
   };
   // A turn is preparing/building the pod → flag the Changes tab as "something is happening".
   const changesHot = Boolean(
-    sessionId && appStatus && !appStatus.ready && appStatus.state !== 'paused'
+    (sessionId || flowRunId) && appStatus && !appStatus.ready && appStatus.state !== 'paused'
   );
 
   return (
@@ -876,9 +973,9 @@ export default function EnvironmentRail({
             </SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1">
-            {sessionId ? (
+            {changesSessionId ? (
               <PulseChangesDiff
-                sessionId={sessionId}
+                sessionId={changesSessionId}
                 hidePR
                 hideBranchPicker
                 sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."

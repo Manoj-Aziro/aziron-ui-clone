@@ -255,6 +255,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
   const rcaing = startingItem === `${item.id}:rca`;
   const fixing = startingItem === `${item.id}:fix`;
   const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
+  const isPR = item.item_type === 'pull_request';
   return (
     <div className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
       <div className="min-w-0 flex-1">
@@ -287,7 +288,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {item.item_type === 'pull_request' && (
+        {isPR ? (
           <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
             {reviewing ? (
               <RefreshCcw className="h-4 w-4 animate-spin" />
@@ -296,23 +297,36 @@ function InboxItemRow({ item, startingItem, onStart }) {
             )}
             {reviewing ? 'Starting…' : 'Review'}
           </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'rca')}
+            >
+              {rcaing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+              {rcaing ? 'Starting…' : 'RCA'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'fix')}
+            >
+              {fixing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Wrench className="h-4 w-4" />
+              )}
+              {fixing ? 'Starting…' : 'Fix'}
+            </Button>
+          </>
         )}
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'rca')}>
-          {rcaing ? (
-            <RefreshCcw className="h-4 w-4 animate-spin" />
-          ) : (
-            <ShieldCheck className="h-4 w-4" />
-          )}
-          {rcaing ? 'Starting…' : 'RCA'}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'fix')}>
-          {fixing ? (
-            <RefreshCcw className="h-4 w-4 animate-spin" />
-          ) : (
-            <Wrench className="h-4 w-4" />
-          )}
-          {fixing ? 'Starting…' : 'Fix'}
-        </Button>
       </div>
     </div>
   );
@@ -611,6 +625,19 @@ export default function PulseDashboard() {
     return [...set].sort();
   }, [connections, inbox]);
 
+  const repoFilterOptions = useMemo(
+    () =>
+      repoOptions.map((repo) => {
+        const status = repoStatusByName.get(repo.toLowerCase())?.status;
+        return {
+          value: repo,
+          label: repo,
+          meta: status && status !== 'ready' ? status : null,
+        };
+      }),
+    [repoOptions, repoStatusByName]
+  );
+
   const filteredInbox = useMemo(() => filterInbox(inbox, filters), [inbox, filters]);
   const groups = useMemo(
     () => groupByRepo(filteredInbox, connections),
@@ -762,7 +789,7 @@ export default function PulseDashboard() {
             <PulseFilterBar
               filters={filters}
               setFilters={setFilters}
-              repoOptions={repoOptions}
+              repoOptions={repoFilterOptions}
               view={view}
               onViewChange={setView}
               shown={filteredInbox.length}

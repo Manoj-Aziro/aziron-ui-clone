@@ -289,6 +289,9 @@ export default function ChatSlice({
   // User turns (the task + each steer). The FIRST mark gets at=0 so all early lifecycle
   // events (session.created/queued/claimed) fall into the first turn's segment.
   const [marks, setMarks] = useState([]);
+  // Flow turns are keyed by their backend flow_run_id. The active project pointer moves to the
+  // newest run after "continue", so keeping a local turn list is what preserves prior nested cards.
+  const [flowTurns, setFlowTurns] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   // Multi-agent path: the live flow-run status, lifted from FlowTurnCard, so this component can drive
@@ -306,7 +309,10 @@ export default function ChatSlice({
     setEvents([]);
     // Clearing marks on session→null would wipe the flow path's user bubbles (flow runs keep
     // sessionId null), so keep marks when a flow run is in play.
-    if (!sessionId && !flowRunId) setMarks([]);
+    if (!sessionId && !flowRunId) {
+      setMarks([]);
+      setFlowTurns([]);
+    }
   }
   // Multi-agent path: reset the lifted status when the flow run changes (a new build turn).
   const [prevFlowRunId, setPrevFlowRunId] = useState(flowRunId);
@@ -467,17 +473,19 @@ export default function ChatSlice({
     if (pinnedRef.current) {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
     }
-  }, [events, marks]);
+  }, [events, marks, flowTurns]);
 
   const send = async (override) => {
     // override (a Try-Next chip's text) bypasses the composer input; otherwise send what's typed.
     const text = (typeof override === 'string' ? override : input).trim();
     if (!text || sending || composerDisabled) return;
+    const previousFlowRunId = flowRunId;
     setSending(true);
     try {
+      let result = null;
       if (onSend) {
-        const handled = await onSend(text);
-        if (!handled) return;
+        result = await onSend(text);
+        if (!result) return;
       } else {
         if (!sessionId) {
           toast.error('No active session to steer');
@@ -485,10 +493,29 @@ export default function ChatSlice({
         }
         await pulseApi.sendSteer(sessionId, text);
       }
-      setMarks((prev) => [
-        ...prev,
-        { id: `m-${Date.now()}`, text, at: prev.length === 0 ? 0 : Date.now() },
-      ]);
+      const nextFlowRunId =
+        result && typeof result === 'object' ? result.flow_run_id || result.flowRunId : null;
+      if (previousFlowRunId || nextFlowRunId) {
+        setFlowTurns((prev) => {
+          const next = [...prev];
+          const ensureTurn = (runId, label = '') => {
+            if (!runId || next.some((turn) => turn.flowRunId === runId)) return;
+            next.push({ id: `flow-${runId}`, text: label, flowRunId: runId });
+          };
+          if (previousFlowRunId && previousFlowRunId !== nextFlowRunId) {
+            ensureTurn(previousFlowRunId);
+          }
+          if (nextFlowRunId) {
+            ensureTurn(nextFlowRunId, text);
+          }
+          return next;
+        });
+      } else {
+        setMarks((prev) => [
+          ...prev,
+          { id: `m-${Date.now()}`, text, at: prev.length === 0 ? 0 : Date.now() },
+        ]);
+      }
       setInput('');
     } catch (error) {
       toast.error(error.message || 'Failed to send');
@@ -497,11 +524,17 @@ export default function ChatSlice({
     }
   };
 
-  // Flow mode renders the user bubble(s) + a single nested flow-timeline card driven by flowRunId.
+  // Flow mode renders one nested flow-timeline card per flow turn. The current flowRunId is still
+  // the live pointer for status/metrics; older cards stay mounted as read-only history.
   // A live flow is enough to leave the empty state — the timeline carries the request itself, so we
   // must NOT gate on a user "mark" (the auto-prompt path and a reopened project both have zero marks
   // yet a running flow; gating on marks left those stuck on "What should Canvas build?").
   const showEmpty = flowRunId ? false : !sessionId || segments.length === 0;
+  const flowCards = useMemo(() => {
+    if (!flowRunId) return flowTurns;
+    if (flowTurns.some((turn) => turn.flowRunId === flowRunId)) return flowTurns;
+    return [...flowTurns, { id: `flow-${flowRunId}`, text: '', flowRunId }];
+  }, [flowTurns, flowRunId]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -521,16 +554,21 @@ export default function ChatSlice({
             </div>
           ) : flowRunId ? (
             <>
-              {marks.map((mark) => (
-                <UserBubble key={mark.id} text={mark.text} />
-              ))}
-              <FlowTurnCard
-                flowRunId={flowRunId}
-                defaultOpen
-                onFlowStatus={handleFlowStatus}
-                onTurnCompleted={onTurnCompleted}
-                onMetrics={onFlowMetrics}
-              />
+              {flowCards.map((turn) => {
+                const isCurrent = turn.flowRunId === flowRunId;
+                return (
+                  <div key={turn.id} className="space-y-4">
+                    <UserBubble text={turn.text} />
+                    <FlowTurnCard
+                      flowRunId={turn.flowRunId}
+                      defaultOpen
+                      onFlowStatus={isCurrent ? handleFlowStatus : undefined}
+                      onTurnCompleted={isCurrent ? onTurnCompleted : undefined}
+                      onMetrics={isCurrent ? onFlowMetrics : undefined}
+                    />
+                  </div>
+                );
+              })}
             </>
           ) : (
             segments.map((seg, i) => {
@@ -591,7 +629,7 @@ export default function ChatSlice({
               placeholder={
                 composerDisabled
                   ? 'Loading project…'
-                  : sessionId
+                  : sessionId || flowRunId
                     ? 'Describe a change — the agent edits the app live…'
                     : 'Describe the app to build — the first prompt starts the session…'
               }

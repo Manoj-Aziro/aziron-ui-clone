@@ -86,12 +86,18 @@ const canvasStudioSlice = createSlice({
   name: 'canvasStudio',
   initialState,
   reducers: {
-    // Attach to an existing session (project.active_session_id on page load). Clears any flow run
-    // — a plain session id is the single-agent path.
+    // Attach to an existing session (project.active_session_id on page load). By default this is
+    // the single-agent path and clears any flow run. Flow-mode preview/resume sessions pass
+    // preserveFlow so the live nested flow timeline is not replaced by a flat session card.
     setStudioSession(state, action) {
-      state.sessionId = action.payload || null;
-      state.flowRunId = null;
-      state.flowStatus = null;
+      const payload = action.payload;
+      const preserveFlow = Boolean(payload && typeof payload === 'object' && payload.preserveFlow);
+      state.sessionId =
+        payload && typeof payload === 'object' ? payload.sessionId || null : payload || null;
+      if (!preserveFlow) {
+        state.flowRunId = null;
+        state.flowStatus = null;
+      }
     },
     // Track the live flow-run status as ChatSlice polls it (so the page can stop polling on terminal).
     setFlowStatus(state, action) {
