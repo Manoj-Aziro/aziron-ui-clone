@@ -238,4 +238,98 @@ describe('Vaults page', () => {
       expect(screen.getByText('count:2')).toBeInTheDocument();
     });
   });
+
+  it('logs an error and shows empty state when fetching vaults fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getVaults.mockRejectedValue(new Error('boom'));
+
+    render(<Vaults />);
+
+    await waitFor(() => {
+      expect(errorSpy).toHaveBeenCalledWith('Failed to fetch secrets:', expect.any(Error));
+      expect(screen.getByText('emptyTitle')).toBeInTheDocument();
+    });
+    errorSpy.mockRestore();
+  });
+
+  it('falls back to an empty list when the response is not an array', async () => {
+    mocks.getVaults.mockResolvedValue({ data: { data: { env_variables: null } } });
+
+    render(<Vaults />);
+
+    await waitFor(() => {
+      expect(screen.getByText('emptyTitle')).toBeInTheDocument();
+    });
+  });
+
+  it('uses the edit value directly when the key is not in local state', async () => {
+    const user = userEvent.setup();
+    mocks.getVaults.mockResolvedValue({
+      data: { data: { env_variables: [{ key: 'OTHER', value: 'x' }] } },
+    });
+
+    render(<Vaults />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('vault-table')).toBeInTheDocument();
+    });
+
+    // table EditA fires with key 'A' which is not in [OTHER]
+    await user.click(screen.getByRole('button', { name: 'EditA' }));
+
+    expect(mocks.createDialogProps.editVault).toEqual({ key: 'A', value: '***' });
+  });
+
+  it('closing the create dialog clears edit state', async () => {
+    mocks.getVaults.mockResolvedValue({
+      data: { data: { env_variables: [{ key: 'A', value: '1' }] } },
+    });
+
+    render(<Vaults />);
+
+    await waitFor(() => expect(mocks.createDialogProps).toBeTruthy());
+
+    const { act } = await import('@testing-library/react');
+    act(() => {
+      mocks.createDialogProps.onOpenChange(false);
+    });
+
+    expect(mocks.createDialogProps.editKey).toBeNull();
+    expect(mocks.createDialogProps.editVault).toBeNull();
+  });
+
+  it('closing the confirm dialog resets the delete state', async () => {
+    const user = userEvent.setup();
+    mocks.getVaults.mockResolvedValue({
+      data: { data: { env_variables: [{ key: 'A', value: '1' }] } },
+    });
+
+    render(<Vaults />);
+
+    await waitFor(() => expect(screen.getByText('count:1')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'DeleteA' }));
+    expect(screen.getByTestId('confirm-open')).toHaveTextContent('true');
+
+    await user.click(screen.getByRole('button', { name: 'CloseDelete' }));
+    expect(screen.getByTestId('confirm-open')).toHaveTextContent('false');
+  });
+
+  it('confirm delete is a no-op when no key is selected', async () => {
+    mocks.getVaults.mockResolvedValue({
+      data: { data: { env_variables: [{ key: 'A', value: '1' }] } },
+    });
+
+    render(<Vaults />);
+
+    await waitFor(() => expect(mocks.confirmDialogProps).toBeTruthy());
+
+    // No delete dialog opened, key is null → onConfirm returns early
+    const { act } = await import('@testing-library/react');
+    await act(async () => {
+      await mocks.confirmDialogProps.onConfirm();
+    });
+
+    expect(mocks.deleteVault).not.toHaveBeenCalled();
+  });
 });

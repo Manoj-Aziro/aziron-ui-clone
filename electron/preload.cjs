@@ -1,3 +1,5 @@
+/* global process */
+
 const { contextBridge } = require('electron');
 
 const backendUrlArg = process.argv.find(arg => arg.startsWith('--backend-url='));

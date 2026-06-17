@@ -9,10 +9,13 @@ import {
   evaluateFormulaExpression,
   generateId,
   loadFlow,
+  normalizeFlowVariables,
+  reconcileFlowVariableType,
   resolveConnectionHandles,
   resolveRelativeHandleSide,
   resolveRenderableEdgeHandles,
   serializeFlow,
+  serializeFlowVariablesForBackend,
   unwrapFlowResponse,
   validateConnection,
 } from '../utils';
@@ -107,6 +110,59 @@ describe('flow-builder utils', () => {
 
     expect(unwrapFlowResponse('not-json')).toBe('not-json');
     expect(unwrapFlowResponse(null)).toBe(null);
+  });
+
+  it('reconciles mis-declared object variables to array when value or description implies array', () => {
+    expect(
+      reconcileFlowVariableType({
+        name: 'skip_mail_ids',
+        type: 'object',
+        default_value: ['a@example.com'],
+      })
+    ).toBe('array');
+
+    expect(
+      reconcileFlowVariableType({
+        name: 'skip_mail_ids',
+        type: 'object',
+        description: 'Emails to exclude (array or comma-separated string).',
+      })
+    ).toBe('array');
+
+    expect(
+      normalizeFlowVariables([
+        {
+          name: 'skip_mail_ids',
+          type: 'object',
+          description: 'Emails to exclude (array or comma-separated string).',
+          default_value: [],
+        },
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        name: 'skip_mail_ids',
+        type: 'array',
+      }),
+    ]);
+  });
+
+  it('persists edited flow variable values into default_value on save', () => {
+    expect(
+      serializeFlowVariablesForBackend([
+        {
+          name: 'skip_mail_ids',
+          type: 'array',
+          default_value: [],
+          value: ['skkanagasababathy@aziro.com'],
+        },
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        name: 'skip_mail_ids',
+        type: 'array',
+        default_value: ['skkanagasababathy@aziro.com'],
+      }),
+    ]);
   });
 
   it('builds backend flow payload while preserving source defaults and metadata', () => {

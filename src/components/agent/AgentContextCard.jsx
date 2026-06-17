@@ -70,7 +70,6 @@ export function AgentContextCard({
   selectedFileIds = [],
   onSourceChange,
   onToggleFile,
-  loading = false,
   className,
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -81,7 +80,7 @@ export function AgentContextCard({
     [sources, activeSourceId]
   );
 
-  if (!loading && sources.length === 0) return null;
+  if (sources.length === 0) return null;
 
   const files = activeSource?.files ?? [];
   const canSwitch = sources.length > 1;
@@ -107,9 +106,7 @@ export function AgentContextCard({
             <ChevronRight size={14} className="flex-shrink-0 text-foreground/70" aria-hidden />
           )}
           <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-            {loading ? (
-              'Loading context…'
-            ) : showSourceList ? (
+            {showSourceList ? (
               'Select a context source'
             ) : (
               <>
@@ -146,10 +143,6 @@ export function AgentContextCard({
           role="listbox"
           aria-label={showSourceList ? 'Context sources' : `Files in ${activeSource?.label ?? ''}`}
         >
-          {loading && sources.length === 0 && (
-            <p className="px-2 py-2 text-xs text-muted-foreground">Loading context…</p>
-          )}
-
           {showSourceList
             ? sources.map((source) => (
                 <SourceRow
@@ -234,8 +227,5 @@ AgentContextCard.propTypes = {
   selectedFileIds: PropTypes.arrayOf(PropTypes.string),
   onSourceChange: PropTypes.func,
   onToggleFile: PropTypes.func,
-  loading: PropTypes.bool,
   className: PropTypes.string,
 };
-
-export default AgentContextCard;

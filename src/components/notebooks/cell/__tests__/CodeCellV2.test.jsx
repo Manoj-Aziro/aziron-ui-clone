@@ -31,8 +31,20 @@ const { CellEditorMock, CellToolbarMock, CellStatusTapeMock, CellOutputMock } = 
     </div>
   )),
   CellStatusTapeMock: vi.fn(({ status }) => <div data-testid="cell-status-tape">{status}</div>),
-  CellOutputMock: vi.fn(({ output, running }) => (
-    <div data-testid="cell-output">{running ? 'Running' : output?.status || 'No output'}</div>
+  CellOutputMock: vi.fn(({ output, running, onJumpToLine, onFixWithAI }) => (
+    <div data-testid="cell-output">
+      {running ? 'Running' : output?.status || 'No output'}
+      <button data-testid="jump-to-line" onClick={() => onJumpToLine?.(5)}>
+        Jump
+      </button>
+      <button
+        data-testid="fix-with-ai"
+        onClick={() => onFixWithAI?.({ type: 'Error', message: 'boom' })}
+        disabled={!onFixWithAI}
+      >
+        Fix
+      </button>
+    </div>
   )),
 }));
 
@@ -285,6 +297,39 @@ describe('CodeCellV2', () => {
 
       const lastCall = CellOutputMock.mock.calls[CellOutputMock.mock.calls.length - 1];
       expect(lastCall[0].onFixWithAI).toBeNull();
+    });
+
+    it('passes null onFixWithAI to CellOutput when callback omitted', () => {
+      render(<CodeCellV2 {...defaultProps} onFixWithAI={undefined} readOnly={false} />);
+
+      const lastCall = CellOutputMock.mock.calls[CellOutputMock.mock.calls.length - 1];
+      expect(lastCall[0].onFixWithAI).toBeNull();
+    });
+
+    it('invokes onFixWithAI with cell and traceback when fix clicked', () => {
+      const onFixWithAI = vi.fn();
+      render(<CodeCellV2 {...defaultProps} onFixWithAI={onFixWithAI} readOnly={false} />);
+
+      fireEvent.click(screen.getByTestId('fix-with-ai'));
+
+      expect(onFixWithAI).toHaveBeenCalledWith(defaultCell, {
+        type: 'Error',
+        message: 'boom',
+      });
+    });
+  });
+
+  describe('Jump To Line', () => {
+    it('sets error line and forwards to editor when onJumpToLine fires', () => {
+      render(<CodeCellV2 {...defaultProps} />);
+
+      // Click the jump button exposed by the CellOutput mock; this triggers
+      // handleJumpToLine -> setErrorLine + editorRef.current?.scrollToLine.
+      fireEvent.click(screen.getByTestId('jump-to-line'));
+
+      // errorLine state propagates to the editor on the next render.
+      const lastCall = CellEditorMock.mock.calls[CellEditorMock.mock.calls.length - 1];
+      expect(lastCall[0].errorLine).toBe(5);
     });
   });
 

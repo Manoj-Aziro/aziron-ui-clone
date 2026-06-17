@@ -1,16 +1,20 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { isFlowFailed } from './flowStatus';
 
 export function FlowVisibilityBadge({ visibility }) {
   const isPublic = visibility === 'public';
-  const outline = isPublic
-    ? 'border-primary/35 bg-primary/10 text-primary dark:bg-primary/15'
-    : 'border-border bg-muted/80 text-muted-foreground';
+  const tone = isPublic
+    ? 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/25 dark:bg-primary/15'
+    : 'bg-muted text-muted-foreground ring-1 ring-inset ring-border';
 
   return (
     <Badge
       variant="outline"
-      className={cn('h-6 gap-1 rounded-full px-2 py-0 text-xs font-semibold', outline)}
+      className={cn(
+        'h-5 gap-1.5 rounded-full border-transparent px-2 py-0 text-[11px] font-semibold',
+        tone
+      )}
     >
       <span
         className={cn(
@@ -24,14 +28,14 @@ export function FlowVisibilityBadge({ visibility }) {
 }
 
 export function FlowAccessBadge({ flow }) {
-  if (flow?.last_execution?.status === 'failed') {
+  if (isFlowFailed(flow)) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Badge
-          variant="destructive"
-          className="h-6 gap-1 rounded-full px-2 py-0 text-xs font-semibold"
+          variant="outline"
+          className="h-5 gap-1.5 rounded-full border-transparent bg-destructive/10 px-2 py-0 text-[11px] font-semibold text-destructive ring-1 ring-inset ring-destructive/25"
         >
-          <span className="size-1.5 shrink-0 rounded-full bg-destructive-foreground" />
+          <span className="size-1.5 shrink-0 rounded-full bg-destructive motion-safe:animate-flow-pulse-ring" />
           Error
         </Badge>
         <FlowVisibilityBadge visibility={flow.visibility} />

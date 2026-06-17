@@ -1,12 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SidebarRight } from '../sidebar-right';
 
 const onToggleExpandMock = vi.fn();
 const onCloseMock = vi.fn();
 const onActiveTabChangeMock = vi.fn();
+const dispatchMock = vi.fn();
+let panelDockValue = null;
 
 vi.mock('@/components/ui/sidebar', () => ({
   Sidebar: ({ children, ...props }) => <aside {...props}>{children}</aside>,
@@ -15,7 +17,14 @@ vi.mock('@/components/ui/sidebar', () => ({
 }));
 
 vi.mock('@/components/ui/tabs', () => ({
-  Tabs: ({ children }) => <div>{children}</div>,
+  Tabs: ({ children, onValueChange }) => (
+    <div>
+      <button type="button" data-testid="change-tab" onClick={() => onValueChange?.('chat')}>
+        change tab
+      </button>
+      {children}
+    </div>
+  ),
   TabsList: ({ children }) => <div>{children}</div>,
   TabsTrigger: ({ children }) => <button type="button">{children}</button>,
 }));
@@ -47,17 +56,23 @@ vi.mock('../flow-builder/comp/PanelDockSelector', () => ({
 }));
 
 vi.mock('@/hooks/useRedux', () => ({
-  useAppDispatch: () => vi.fn(),
-  useAppSelector: () => false,
+  useAppDispatch: () => dispatchMock,
+  useAppSelector: (selector) => selector?.(),
 }));
 
 vi.mock('@/redux/slices/flowBuilderSlice', () => ({
   setSelectedNode: vi.fn((v) => ({ type: 'flowBuilder/setSelectedNode', payload: v })),
   selectIsFlowHydrationLoading: () => false,
-  selectPanelDock: () => null,
+  selectPanelDock: () => panelDockValue,
 }));
 
 describe('SidebarRight', () => {
+  beforeEach(() => {
+    panelDockValue = null;
+    dispatchMock.mockClear();
+    onActiveTabChangeMock.mockClear();
+  });
+
   it('renders header actions and triggers callbacks', async () => {
     const user = userEvent.setup();
 
@@ -265,5 +280,94 @@ describe('SidebarRight', () => {
     );
 
     expect(screen.getByText('Custom Header')).toBeInTheDocument();
+  });
+
+  it('invokes the tab value change handler and propagates it', async () => {
+    const user = userEvent.setup();
+    render(
+      <SidebarRight showHeader={false} onActiveTabChange={onActiveTabChangeMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    await user.click(screen.getByTestId('change-tab'));
+    expect(onActiveTabChangeMock).toHaveBeenCalledWith('chat');
+  });
+
+  it('dispatches and notifies when the node details panel is closed', async () => {
+    const onSelectedNodeChange = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <SidebarRight
+        showHeader={false}
+        selectedNode={{ id: 'node-1' }}
+        activeTab="node"
+        onSelectedNodeChange={onSelectedNodeChange}
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Close Node' }));
+
+    expect(dispatchMock).toHaveBeenCalledWith({
+      type: 'flowBuilder/setSelectedNode',
+      payload: null,
+    });
+    expect(onSelectedNodeChange).toHaveBeenCalledWith(null);
+  });
+
+  it('applies the left border class when panelDock is left', () => {
+    panelDockValue = 'left';
+    const { container } = render(
+      <SidebarRight activeTab="chat" onActiveTabChange={onActiveTabChangeMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(container.querySelector('.lg\\:border-r')).toBeInTheDocument();
+  });
+
+  it('applies the top border class when panelDock is top', () => {
+    panelDockValue = 'top';
+    const { container } = render(
+      <SidebarRight activeTab="chat" onActiveTabChange={onActiveTabChangeMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(container.querySelector('.lg\\:border-b')).toBeInTheDocument();
+  });
+
+  it('applies the bottom border class when panelDock is bottom', () => {
+    panelDockValue = 'bottom';
+    const { container } = render(
+      <SidebarRight activeTab="chat" onActiveTabChange={onActiveTabChangeMock}>
+        <div>Body</div>
+      </SidebarRight>
+    );
+
+    expect(container.querySelector('.lg\\:border-t')).toBeInTheDocument();
+  });
+
+  it('uses noop fallbacks for flow variable callbacks when not provided', () => {
+    render(
+      <SidebarRight
+        showHeader={false}
+        activeTab="values"
+        flowContext={{
+          flowVariables: [
+            { name: 'subject', type: 'string', mutable: true, value: 'Hi' },
+          ],
+        }}
+        onActiveTabChange={onActiveTabChangeMock}
+      >
+        <div>Chat Content</div>
+      </SidebarRight>
+    );
+
+    expect(screen.getByText('Values')).toBeInTheDocument();
   });
 });

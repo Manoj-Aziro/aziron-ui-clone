@@ -108,7 +108,6 @@ export async function fetchBatchConfigs() {
 
     res.data[year][month][batch_name] = batch_name;
   });
-  console.log(res);
 
   return res;
 }
@@ -129,7 +128,7 @@ export function buildBatchConfig(monthConfig, batchName) {
     label: formatBatchLabel(batchName),
     dateRange: formatBatchDateRange(monthConfig.batch_month),
     status: getBatchStatus(monthConfig.batch_month),
-    batchName: batchName,
+    batchName,
     batchMonth: monthConfig.batch_month,
   };
 }
@@ -154,12 +153,4 @@ export function getBatchList(batchConfigs) {
     });
   });
   return list.sort((a, b) => new Date(a.batchMonth).getTime() - new Date(b.batchMonth).getTime());
-}
-
-/**
- * Update batch configurations.
- * TODO: replace with actual API call when backend supports it.
- */
-export async function updateBatchConfigs(data) {
-  return data;
 }

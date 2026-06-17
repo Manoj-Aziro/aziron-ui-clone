@@ -1,3 +1,5 @@
+/* global __dirname, URL, Response, process */
+
 const { app, BrowserWindow, session, protocol, net } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -98,6 +100,7 @@ function createWindow() {
     height: 900,
     icon: path.join(__dirname, "Aziron-logo.png"),
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       // preload.cjs reads --backend-url and exposes it as window.electronAPI.backendUrl so the

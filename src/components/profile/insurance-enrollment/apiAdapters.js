@@ -1,26 +1,3 @@
-import { createReferenceId, formatSubmissionDate } from './constants';
-
-export function normalizeEnrollmentDraft(draft) {
-  return {
-    selectedCoverage: draft?.selectedCoverage ?? '',
-    familyMembers: Array.isArray(draft?.familyMembers) ? draft.familyMembers : [],
-  };
-}
-
-export function toEnrollmentPayload({ selectedCoverage, familyMembers, submittedAt }) {
-  return {
-    selectedCoverage,
-    submittedAt: submittedAt.toISOString(),
-    dependents: familyMembers.map((member) => ({
-      relation: member.relation,
-      name: member.name,
-      dob: member.dob,
-      age: member.age,
-      gender: member.gender,
-    })),
-  };
-}
-
 const normalizeText = (value) => String(value || '').trim();
 const normalizeDependentType = (value) => normalizeText(value).toLowerCase();
 
@@ -138,7 +115,7 @@ const getSubmittedDependents = (enrollment = {}, fallbackMembers = []) => {
   return fallbackMembers;
 };
 
-export function getSumInsuredAmountFromPrefill(prefillData, coverageId) {
+function getSumInsuredAmountFromPrefill(prefillData, coverageId) {
   if (!coverageId || !prefillData) {
     return null;
   }
@@ -196,40 +173,5 @@ export function buildSubmittedViewFromMy({
       ? `Till ${formatDateForUi(enrollment.policy_end_date)}`
       : '-',
     plan: enrollment?.policy?.name || policyData?.policy?.name || '-',
-  };
-}
-
-export function toSubmittedEnrollmentViewModel({
-  familyMembers,
-  submittedAt,
-  referenceId,
-  provider,
-  validity,
-  plan,
-  selfDetails,
-}) {
-  const enrolledMembers = [
-    {
-      id: 'self-member',
-      name: selfDetails?.name || '-',
-      dob: selfDetails?.dob || '-',
-      gender: selfDetails?.gender || '-',
-      relation: 'Employee (Self)',
-    },
-    ...familyMembers.map((member) => ({
-      ...member,
-      relation: member.relation,
-    })),
-  ];
-
-  return {
-    referenceId: referenceId || createReferenceId(submittedAt),
-    submittedOn: formatSubmissionDate(submittedAt),
-    premium: '-',
-    coverageAmount: '-',
-    members: enrolledMembers,
-    provider: provider || '-',
-    validity: validity || '-',
-    plan: plan || '-',
   };
 }

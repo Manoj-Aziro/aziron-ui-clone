@@ -13,6 +13,7 @@ vi.mock('react-i18next', () => ({
         'card.owned': 'Owned',
         'card.openActions': `Actions for ${options?.name || 'agent'}`,
         'card.fork': 'Fork',
+        'card.unpublish': 'Unpublish',
         'card.noDescription': 'No description available',
         'card.unknown': 'Unknown',
         'card.forks': `${options?.count ?? 0} forks`,
@@ -208,5 +209,72 @@ describe('MarketplaceAgentCard', () => {
       const { container } = render(<MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} />);
       fireEvent.click(container.querySelector('article'));
     }).not.toThrow();
+  });
+
+  it('renders unpublish button and calls onUnpublish when owned', () => {
+    const onUnpublish = vi.fn();
+    const agent = { ...baseAgent, is_owned_by_me: true };
+    render(
+      <MarketplaceAgentCard agent={agent} onFork={vi.fn()} onUnpublish={onUnpublish} />
+    );
+
+    const unpublishBtn = screen.getByText('Unpublish');
+    fireEvent.click(unpublishBtn);
+    expect(onUnpublish).toHaveBeenCalledWith(agent, 'agent');
+  });
+
+  it('does not render unpublish button when not owned', () => {
+    render(<MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} />);
+
+    expect(screen.queryByText('Unpublish')).not.toBeInTheDocument();
+  });
+
+  it('does not throw clicking unpublish when onUnpublish is omitted', () => {
+    const agent = { ...baseAgent, is_owned_by_me: true };
+    expect(() => {
+      render(<MarketplaceAgentCard agent={agent} onFork={vi.fn()} />);
+      fireEvent.click(screen.getByText('Unpublish'));
+    }).not.toThrow();
+  });
+
+  it('calls onFork from quick action button when can_fork is true', () => {
+    const onFork = vi.fn();
+    render(<MarketplaceAgentCard agent={baseAgent} onFork={onFork} />);
+
+    const quickActionSection = screen.getByText('Quick Action').closest('div');
+    const forkButton = quickActionSection.querySelector('button');
+    fireEvent.click(forkButton);
+    expect(onFork).toHaveBeenCalledWith(baseAgent, 'agent');
+  });
+
+  it('stops propagation on the actions trigger button click without selecting', () => {
+    const onSelect = vi.fn();
+    render(
+      <MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const trigger = screen.getByLabelText('Actions for Test Agent');
+    fireEvent.click(trigger);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('handles agent being undefined-ish without name and renders fallbacks', () => {
+    const agent = { id: 'a', can_fork: false };
+    render(<MarketplaceAgentCard agent={agent} onFork={vi.fn()} />);
+
+    expect(screen.getByText('Untitled Agent')).toBeInTheDocument();
+    expect(screen.getByText(/Unknown Provider/)).toBeInTheDocument();
+    expect(screen.getByText('No description available')).toBeInTheDocument();
+  });
+
+  it('does not call onSelect on non-activation keys', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <MarketplaceAgentCard agent={baseAgent} onFork={vi.fn()} onSelect={onSelect} />
+    );
+
+    const card = container.querySelector('article');
+    fireEvent.keyDown(card, { key: 'Escape', target: card, currentTarget: card });
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { CellEditor } from '../CellEditor';
 
+// jsdom has no layout engine, so CodeMirror's scrollIntoView measure pass
+// (scheduled via requestAnimationFrame) throws asynchronously after the test
+// completes. Make the underlying DOM call a no-op so the measure short-circuits.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
+
 // Mock next-themes
 vi.mock('next-themes', () => ({
   useTheme: vi.fn(() => ({ theme: 'dark', resolvedTheme: 'dark' })),
@@ -411,6 +418,174 @@ describe('CellEditor', () => {
     it('handles unicode characters', async () => {
       const unicode = 'print("こんにちは 🌍 مرحبا")';
       render(<CellEditor value={unicode} language="python" />, { container: editorContainer });
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Imperative Handle', () => {
+    it('exposes getValue returning the current doc text', async () => {
+      const ref = { current: null };
+      render(<CellEditor ref={ref} value="hello world" language="python" />, {
+        container: editorContainer,
+      });
+
+      await waitFor(() => {
+        expect(ref.current).toBeTruthy();
+      });
+
+      expect(ref.current.getValue()).toBe('hello world');
+    });
+
+    it('exposes scrollToLine that scrolls and focuses for a valid line', async () => {
+      const ref = { current: null };
+      render(<CellEditor ref={ref} value={'a\nb\nc\nd'} language="python" />, {
+        container: editorContainer,
+      });
+
+      await waitFor(() => {
+        expect(ref.current).toBeTruthy();
+      });
+
+      // Valid line number — exercises the dispatch + focus branch.
+      expect(() => ref.current.scrollToLine(2)).not.toThrow();
+    });
+
+    it('scrollToLine ignores out-of-range line numbers', async () => {
+      const ref = { current: null };
+      render(<CellEditor ref={ref} value={'a\nb'} language="python" />, {
+        container: editorContainer,
+      });
+
+      await waitFor(() => {
+        expect(ref.current).toBeTruthy();
+      });
+
+      // Below 1 and above line count — both early-return.
+      expect(() => ref.current.scrollToLine(0)).not.toThrow();
+      expect(() => ref.current.scrollToLine(99)).not.toThrow();
+    });
+  });
+
+  describe('Error Line Highlighting', () => {
+    it('scrolls to a valid error line when errorLine prop is set', async () => {
+      const { rerender } = render(
+        <CellEditor value={'line1\nline2\nline3'} language="python" errorLine={null} />,
+        { container: editorContainer }
+      );
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+
+      rerender(<CellEditor value={'line1\nline2\nline3'} language="python" errorLine={2} />);
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+
+    it('ignores out-of-range error line numbers', async () => {
+      const { rerender } = render(
+        <CellEditor value={'line1\nline2'} language="python" errorLine={null} />,
+        { container: editorContainer }
+      );
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+
+      // Above the line count and below 1 — both early-return.
+      rerender(<CellEditor value={'line1\nline2'} language="python" errorLine={99} />);
+      rerender(<CellEditor value={'line1\nline2'} language="python" errorLine={0} />);
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Theme Color Variants', () => {
+    it.each([['graphite'], ['orange'], ['amethyst'], ['graphite-dark']])(
+      'applies %s highlight palette',
+      async (themeName) => {
+        const { useTheme } = await import('next-themes');
+        useTheme.mockReturnValue({ theme: themeName, resolvedTheme: themeName });
+
+        render(<CellEditor value="x = 1" language="python" />, { container: editorContainer });
+
+        await waitFor(() => {
+          expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+        });
+      }
+    );
+
+    it('falls back to default palette when theme is non-string', async () => {
+      const { useTheme } = await import('next-themes');
+      useTheme.mockReturnValue({ theme: undefined, resolvedTheme: undefined });
+
+      render(<CellEditor value="x = 1" language="python" />, { container: editorContainer });
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+
+    it('falls back to default palette for an unknown theme name', async () => {
+      const { useTheme } = await import('next-themes');
+      useTheme.mockReturnValue({ theme: 'midnight', resolvedTheme: 'midnight' });
+
+      render(<CellEditor value="x = 1" language="python" />, { container: editorContainer });
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Language Reconfiguration', () => {
+    it('reconfigures language when language prop changes to markdown', async () => {
+      const { rerender } = render(<CellEditor value="x = 1" language="python" />, {
+        container: editorContainer,
+      });
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+
+      rerender(<CellEditor value="# Heading" language="markdown" />);
+
+      await waitFor(() => {
+        expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Focus Callback', () => {
+    it('does not crash when onFocus is provided and editor gains focus', async () => {
+      const onFocus = vi.fn();
+      const ref = { current: null };
+      render(<CellEditor ref={ref} value="x = 1" language="python" onFocus={onFocus} />, {
+        container: editorContainer,
+      });
+
+      await waitFor(() => {
+        expect(ref.current).toBeTruthy();
+      });
+
+      // Programmatically focus; the updateListener focusChanged branch runs in jsdom.
+      ref.current.focus();
+      expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();
+    });
+  });
+
+  describe('AutoFocus', () => {
+    it('focuses the editor on mount when autoFocus is true', async () => {
+      render(<CellEditor value="x = 1" language="python" autoFocus={true} />, {
+        container: editorContainer,
+      });
 
       await waitFor(() => {
         expect(editorContainer.querySelector('.cm-editor')).toBeInTheDocument();

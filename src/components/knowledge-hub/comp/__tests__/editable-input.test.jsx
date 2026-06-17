@@ -34,4 +34,33 @@ describe('EditableInput', () => {
 
     expect(onChange).toHaveBeenCalled();
   });
+
+  it('displays an external error and marks the field invalid', () => {
+    renderWithForm(
+      <EditableInput
+        id="editable-input-3"
+        name="name"
+        error={{ message: 'Name is required' }}
+      />
+    );
+
+    const input = screen.getByLabelText('name');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Name is required')).toBeInTheDocument();
+  });
+
+  it('fires blur and a non-Enter key without closing editing', () => {
+    const onKeyDown = vi.fn();
+    renderWithForm(
+      <EditableInput id="editable-input-4" name="name" onKeyDown={onKeyDown} />
+    );
+
+    const input = screen.getByLabelText('name');
+    fireEvent.click(input);
+    fireEvent.keyDown(input, { key: 'a' });
+    fireEvent.blur(input);
+
+    expect(onKeyDown).toHaveBeenCalled();
+    expect(input).not.toHaveAttribute('readonly');
+  });
 });

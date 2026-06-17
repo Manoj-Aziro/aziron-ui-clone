@@ -4,8 +4,9 @@ import FlowNotificationCard from '../FlowNotificationCard';
 
 // -- Mocks --------------------------------------------------------------------
 
+const themeState = { resolvedTheme: 'light' };
 vi.mock('next-themes', () => ({
-  useTheme: () => ({ resolvedTheme: 'light' }),
+  useTheme: () => ({ resolvedTheme: themeState.resolvedTheme }),
 }));
 
 vi.mock('streamdown', () => ({
@@ -184,5 +185,62 @@ describe('FlowNotificationCard', () => {
         <FlowNotificationCard message={{ data: null, metadata: { eventType: 'notification' } }} />
       )
     ).not.toThrow();
+  });
+
+  // -- getEventConfig payment_* branches ---------------------------------------
+
+  it('renders bell icon for payment_triage_started event type', () => {
+    render(<FlowNotificationCard message={makeMsg('payment_triage_started')} />);
+    expect(screen.getByTestId('icon-bell')).toBeInTheDocument();
+  });
+
+  it('renders bell icon for payment_l1_guidance event type', () => {
+    render(<FlowNotificationCard message={makeMsg('payment_l1_guidance')} />);
+    expect(screen.getByTestId('icon-bell')).toBeInTheDocument();
+  });
+
+  it('renders bell icon for payment_l2_escalation event type', () => {
+    render(<FlowNotificationCard message={makeMsg('payment_l2_escalation')} />);
+    expect(screen.getByTestId('icon-bell')).toBeInTheDocument();
+  });
+
+  // -- renderContent list + blank-line handling --------------------------------
+
+  it('renders list items from "- " prefixed lines', () => {
+    const data = 'Heading line\n- item one\n- item two';
+    render(<FlowNotificationCard message={makeMsg('notification', data)} />);
+    expect(screen.getByText('Heading line')).toBeInTheDocument();
+    expect(screen.getByText('item one')).toBeInTheDocument();
+    expect(screen.getByText('item two')).toBeInTheDocument();
+  });
+
+  it('renders blank-line spacers between paragraphs', () => {
+    const data = 'First para\n\nSecond para';
+    const { container } = render(
+      <FlowNotificationCard message={makeMsg('notification', data)} />
+    );
+    expect(screen.getByText('First para')).toBeInTheDocument();
+    expect(screen.getByText('Second para')).toBeInTheDocument();
+    // the blank line in between produces a spacer div with class h-1
+    expect(container.querySelector('.h-1')).toBeTruthy();
+  });
+
+  // -- dark theme branch (shikiTheme dracula) ----------------------------------
+
+  it('uses dark shiki theme when resolvedTheme is dark', () => {
+    themeState.resolvedTheme = 'dark';
+    const data = 'Result: {"key":"value"}';
+    render(<FlowNotificationCard message={makeMsg('notification', data)} />);
+    fireEvent.click(screen.getByText('Show details'));
+    expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    themeState.resolvedTheme = 'light';
+  });
+
+  it('handles undefined resolvedTheme without crashing', () => {
+    themeState.resolvedTheme = undefined;
+    expect(() =>
+      render(<FlowNotificationCard message={makeMsg('notification', 'plain')} />)
+    ).not.toThrow();
+    themeState.resolvedTheme = 'light';
   });
 });

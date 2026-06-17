@@ -9,13 +9,14 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('../comp/FlowCard', () => ({
-  FlowCard: ({ flow, onOpenFlow }) => (
+vi.mock('../comp/FlowCard', () => {
+  const FlowCard = ({ flow, onOpenFlow }) => (
     <button type="button" onClick={() => onOpenFlow(flow)} data-testid={`flow-card-${flow.id}`}>
       {flow.name}
     </button>
-  ),
-}));
+  );
+  return { FlowCard, MemoFlowCard: FlowCard };
+});
 
 vi.mock('../comp/CreateFlowDropdown', () => ({
   CreateFlowDropdown: ({ onCreateFlow }) => (

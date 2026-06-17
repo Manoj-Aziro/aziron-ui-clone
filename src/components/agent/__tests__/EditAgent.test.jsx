@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   searchBack: '/agents?filter=mine',
+  forceStepOneInvalid: false,
 }));
 
 vi.mock('@/lib/queryUtils', () => ({
@@ -71,6 +72,7 @@ vi.mock('@/utils/agentWizard', () => {
       optional: false,
       validate: (values) => {
         if (values?.name === 'throw') throw new Error('validation crash');
+        if (mocks.forceStepOneInvalid) return { name: 'required' };
         return values?.name ? {} : { name: 'required' };
       },
       render: ({ values, showValidation, onFieldChange }) => (
@@ -93,10 +95,19 @@ vi.mock('@/utils/agentWizard', () => {
     {
       id: 'stepTwo',
       optional: true,
-      render: ({ showValidation }) => (
+      render: ({ showValidation, onFieldChange }) => (
         <div>
           <div data-testid="step-two">step-two</div>
           <div data-testid="step-two-show-validation">{String(showValidation)}</div>
+          <button
+            type="button"
+            onClick={() => {
+              mocks.forceStepOneInvalid = true;
+              onFieldChange('touched', true);
+            }}
+          >
+            Invalidate Step One
+          </button>
         </div>
       ),
     },
@@ -124,6 +135,7 @@ describe('EditAgent', () => {
     mocks.getAgent.mockResolvedValue({ data: { id: 'agent-1' } });
     mocks.updateAgent.mockResolvedValue({});
     mocks.searchBack = '/agents?filter=mine';
+    mocks.forceStepOneInvalid = false;
   });
 
   it('renders loading state then hydrated wizard after agent load', async () => {
@@ -208,6 +220,84 @@ describe('EditAgent', () => {
       expect(mocks.toastSuccess).toHaveBeenCalledWith('agents:editSuccess');
       expect(mocks.navigate).toHaveBeenCalledWith('/agents?filter=mine');
     });
+  });
+
+  it('falls back to the generic edit error toast when the error has no message', async () => {
+    mocks.updateAgent.mockRejectedValueOnce({});
+
+    render(<EditAgent />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('step-one')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Agent' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('agents:editError');
+    });
+  });
+
+  it('uses error.message when update rejects without a response payload', async () => {
+    mocks.updateAgent.mockRejectedValueOnce(new Error('network down'));
+
+    render(<EditAgent />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('step-one')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Agent' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('network down');
+    });
+  });
+
+  it('uses error.response.data.message when present on update failure', async () => {
+    mocks.updateAgent.mockRejectedValueOnce({
+      response: { data: { message: 'message wins over error' } },
+    });
+
+    render(<EditAgent />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('step-one')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Agent' }));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('message wins over error');
+    });
+  });
+
+  it('bounces back to the first invalid step instead of saving when finishing with errors', async () => {
+    // mapApiToWizardState loads a valid name, so navigate forward to the final
+    // optional step, then make step one invalid via the optional-step render's
+    // clear control, then finish.
+    render(<EditAgent />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('step-one')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByTestId('step-two')).toBeInTheDocument();
+
+    // Invalidate step one from the final step, then click finish.
+    fireEvent.click(screen.getByRole('button', { name: 'Invalidate Step One' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Agent' }));
+
+    // Should bounce back to step one (first invalid) and not call updateAgent.
+    await waitFor(() => {
+      expect(screen.getByTestId('step-one')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('step-one-show-validation')).toHaveTextContent('true');
+    expect(mocks.updateAgent).not.toHaveBeenCalled();
   });
 
   it('uses fallback route and error handling when update fails', async () => {

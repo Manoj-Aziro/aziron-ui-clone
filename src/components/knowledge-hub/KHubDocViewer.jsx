@@ -10,7 +10,6 @@ import mammoth from 'mammoth';
 import { ArrowLeft, Copy, Download, FileText, Loader2, Search, Send } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 import ReactMarkdown from 'react-markdown';
@@ -24,15 +23,6 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 const PDF_OPTIONS = { wasmUrl: `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/wasm/` };
 
 const STORAGE_KEY = 'khub_highlights';
-
-function loadHighlights(fileId) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return all[fileId] || [];
-  } catch {
-    return [];
-  }
-}
 
 function saveHighlight(fileId, text) {
   try {
@@ -48,7 +38,28 @@ function getExt(fileName) {
   return (fileName || '').split('.').pop().toLowerCase();
 }
 
-const SUPPORTED_EXTS = ['pdf', 'docx', 'doc', 'txt', 'md', 'csv'];
+const SUPPORTED_EXTS = [
+  'pdf',
+  'docx',
+  'doc',
+  'txt',
+  'md',
+  'csv',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+];
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+const IMAGE_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+};
 
 // ── PDF viewer ───────────────────────────────────────────────────────────────
 function FullPdfViewer({ blobUrl }) {
@@ -241,36 +252,6 @@ function UnsupportedView({ fileName, onDownload }) {
   );
 }
 
-// ── ToC sidebar ──────────────────────────────────────────────────────────────
-function TocPanel({ toc }) {
-  return (
-    <div className="w-[200px] shrink-0 border-r overflow-y-auto p-3 flex flex-col gap-1">
-      <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wide px-1 mb-2">
-        Contents
-      </p>
-      {toc.length === 0 ? (
-        <p className="text-xs text-muted-foreground px-1">No table of contents.</p>
-      ) : (
-        toc.map((item, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`block text-left w-full text-xs py-1 px-2 rounded hover:bg-muted transition-colors leading-snug ${
-              item.level === 1
-                ? 'font-medium'
-                : item.level === 2
-                  ? 'pl-4 text-muted-foreground'
-                  : 'pl-6 text-muted-foreground'
-            }`}
-          >
-            {item.title}
-          </button>
-        ))
-      )}
-    </div>
-  );
-}
-
 // ── Main viewer ───────────────────────────────────────────────────────────────
 export default function KHubDocViewer() {
   const dispatch = useDispatch();
@@ -285,14 +266,12 @@ export default function KHubDocViewer() {
 
   const [selectedText, setSelectedText] = useState('');
   const [selectionPos, setSelectionPos] = useState(null);
-  const [highlights] = useState(() => (viewerFile ? loadHighlights(viewerFile.id) : []));
 
   const fileName = viewerFile?.file_name || 'Document';
   const vectorDbId = viewerFile?.vector_db_id;
   const fileId = viewerFile?.id;
   const ext = getExt(fileName);
   const isSupported = SUPPORTED_EXTS.includes(ext);
-  const toc = viewerFile?.metadata?.toc || [];
 
   const kbAgent = vectorDbId
     ? {
@@ -316,6 +295,11 @@ export default function KHubDocViewer() {
 
   // Fetch file bytes
   useEffect(() => {
+    // Clear stale preview state so old content never bleeds into the new load.
+    setBlobUrl(null);
+    setArrayBuffer(null);
+    setTextContent('');
+
     if (!streamUrl || !isSupported) {
       setLoadingFile(false);
       return;
@@ -324,15 +308,22 @@ export default function KHubDocViewer() {
     setLoadError(null);
 
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    // Track the URL created in this effect invocation so cleanup can revoke it
+    // even when the async callback hasn't resolved before the effect re-runs.
+    let objectUrl = null;
+    let cancelled = false;
 
     fetch(streamUrl, { headers })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
+        if (cancelled) return;
         if (['pdf'].includes(ext)) {
-          const blob = new Blob([buf], { type: 'application/pdf' });
-          const pdfBlobUrl = URL.createObjectURL(blob);
-          setBlobUrl(pdfBlobUrl);
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+          setBlobUrl(objectUrl);
+        } else if (IMAGE_EXTS.includes(ext)) {
+          objectUrl = URL.createObjectURL(new Blob([buf], { type: IMAGE_MIME[ext] }));
+          setBlobUrl(objectUrl);
         } else if (['docx', 'doc'].includes(ext)) {
           setArrayBuffer(buf);
         } else {
@@ -341,12 +332,14 @@ export default function KHubDocViewer() {
         setLoadingFile(false);
       })
       .catch((err) => {
+        if (cancelled) return;
         setLoadError(err.message);
         setLoadingFile(false);
       });
 
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [streamUrl, ext, isSupported]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -481,6 +474,14 @@ export default function KHubDocViewer() {
             </div>
           ) : !isSupported ? (
             <UnsupportedView fileName={fileName} onDownload={handleDownload} />
+          ) : IMAGE_EXTS.includes(ext) && blobUrl ? (
+            <div className="overflow-auto h-full flex items-center justify-center p-6 bg-muted/20">
+              <img
+                src={blobUrl}
+                alt={fileName}
+                className="max-w-full max-h-full object-contain rounded shadow-md"
+              />
+            </div>
           ) : ext === 'pdf' && blobUrl ? (
             <FullPdfViewer blobUrl={blobUrl} />
           ) : ext === 'docx' && arrayBuffer ? (

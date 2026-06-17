@@ -9,11 +9,22 @@ const pdfContainer = {
   getBoundingClientRect: () => ({ top: 0 }),
   querySelector: vi.fn(() => ({ getBoundingClientRect: () => ({ top: 130 }) })),
   querySelectorAll: vi.fn(() => [
-    { getAttribute: () => '1', getBoundingClientRect: () => ({ top: 0 }) },
-    { getAttribute: () => '2', getBoundingClientRect: () => ({ top: 120 }) },
+    {
+      getAttribute: () => '1',
+      dataset: { pageNumber: '1' },
+      getBoundingClientRect: () => ({ top: 0 }),
+    },
+    {
+      getAttribute: () => '2',
+      dataset: { pageNumber: '2' },
+      getBoundingClientRect: () => ({ top: 120 }),
+    },
   ]),
   scrollTo: vi.fn(),
 };
+
+// Mutable pan state so individual tests can flip panning/no-page-element behaviour
+const panState = { isPanning: false, panModeActive: false };
 
 vi.mock('react-pdf', () => ({
   Document: ({ file, onLoadSuccess, onLoadError, children }) => {
@@ -34,8 +45,8 @@ vi.mock('@/hooks/usePanZoom', () => ({
   usePanZoom: () => ({
     containerRef: { current: pdfContainer },
     contentRef: { current: document.createElement('div') },
-    isPanning: false,
-    panModeActive: false,
+    isPanning: panState.isPanning,
+    panModeActive: panState.panModeActive,
     handlers: {},
   }),
 }));
@@ -58,6 +69,9 @@ describe('OriginalDocumentViewer extra coverage', () => {
   beforeEach(() => {
     renderAsync.mockReset().mockResolvedValue(undefined);
     pdfContainer.scrollTo.mockReset();
+    pdfContainer.querySelectorAll.mockClear();
+    panState.isPanning = false;
+    panState.panModeActive = false;
     global.atob = vi.fn((x) => x || 'x');
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
       configurable: true,
@@ -150,5 +164,63 @@ describe('OriginalDocumentViewer extra coverage', () => {
     expect(errorSpy).toHaveBeenCalled();
 
     errorSpy.mockRestore();
+  });
+
+  it('runs the pdf scroll handler and short-circuits while panning', () => {
+    const pdfFile = {
+      name: 'ok.pdf',
+      type: 'application/pdf',
+      data: 'data:application/pdf;base64,ok',
+    };
+    // React assigns the real DOM node to the panZoom ref on mount, so the scroll
+    // handler iterates the rendered [data-page-number] page divs. We exercise it for
+    // coverage of the iteration + closest-page comparison branches.
+    const { rerender } = render(<OriginalDocumentViewer file={pdfFile} />);
+    const scrollArea = screen.getByRole('document');
+    fireEvent.scroll(scrollArea);
+    expect(scrollArea).toBeInTheDocument();
+
+    // Panning re-render makes handlePdfScroll early-return.
+    panState.isPanning = true;
+    rerender(<OriginalDocumentViewer file={{ ...pdfFile }} />);
+    fireEvent.scroll(screen.getByRole('document'));
+    expect(screen.getByRole('document')).toBeInTheDocument();
+  });
+
+  it('renders an image and clears loading on image load', () => {
+    render(
+      <OriginalDocumentViewer
+        file={{ name: 'pic.png', type: 'image/png', data: 'data:image/png;base64,img' }}
+      />
+    );
+
+    const img = screen.getByAltText(/Preview of pic.png/);
+    fireEvent.load(img);
+    expect(img).toBeInTheDocument();
+  });
+
+  it('renders docx loading overlay while render is pending and decodes raw base64 without a comma', async () => {
+    renderAsync.mockReset().mockImplementation(() => new Promise(() => {}));
+
+    render(
+      <OriginalDocumentViewer
+        file={{
+          name: 'pending.docx',
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          data: 'rawbase64withoutcomma',
+        }}
+      />
+    );
+
+    await waitFor(() => expect(renderAsync).toHaveBeenCalled());
+    // Loading overlay is visible while the render promise is unresolved
+    expect(screen.getByLabelText('Loading Word document')).toBeInTheDocument();
+    // atob received the raw data unchanged (no comma split)
+    expect(global.atob).toHaveBeenCalledWith('rawbase64withoutcomma');
+  });
+
+  it('shows the unsupported fallback for a file with an empty type and no known extension', () => {
+    render(<OriginalDocumentViewer file={{ name: 'weird', type: '', data: 'data:foo;base64,zzz' }} />);
+    expect(screen.getByText(/Unsupported file type/)).toBeInTheDocument();
   });
 });

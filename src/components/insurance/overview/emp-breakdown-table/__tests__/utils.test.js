@@ -104,4 +104,25 @@ describe('getSubtitle', () => {
     const result = getSubtitle({ filterMode: 'batch', batch: null });
     expect(result).toContain('Batch');
   });
+
+  it('formats batchMonth into a short month-year label', () => {
+    const result = getSubtitle({
+      filterMode: 'batch',
+      batch: { label: 'Batch 1', batchMonth: '2026-06-01' },
+    });
+    expect(result).toMatch(/Batch 1 · \w{3} 2026/);
+  });
+
+  it('returns the raw value when batchMonth is not a valid date', () => {
+    const result = getSubtitle({
+      filterMode: 'batch',
+      batch: { label: 'Batch 1', batchMonth: 'not-a-date' },
+    });
+    expect(result).toBe('Batch 1 · not-a-date');
+  });
+
+  it('handles empty date strings in date mode', () => {
+    const result = getSubtitle({ filterMode: 'date' });
+    expect(result).toBe(' – ');
+  });
 });

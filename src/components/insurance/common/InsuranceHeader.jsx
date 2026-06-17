@@ -8,8 +8,6 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import { Card } from '@/components/ui/card';
 import { DatePicker } from '@/components/invoice/DatePicker';
 import { fetchBatchConfigs, getMonthConfig, buildBatchConfig } from './api-batches';
-import { fetchEmployees } from '../overview/api-employees';
-import { getFilteredEmployees } from './utils';
 import { INSURANCE_PAGES } from './constants';
 import { MonthPicker } from '@/components/ui/month-picker';
 
@@ -25,11 +23,6 @@ export default function InsuranceHeader({
   toDate,
   setToDate,
 }) {
-  const { data: employees } = useQuery({
-    queryKey: ['employees'],
-    queryFn: fetchEmployees,
-  });
-
   const { data: batchConfigs } = useQuery({
     queryKey: ['batch-configs'],
     queryFn: fetchBatchConfigs,
@@ -42,14 +35,6 @@ export default function InsuranceHeader({
     }
     return new Date().getFullYear();
   }, [selectedMonth, batchConfigs]);
-
-  const filteredEmployeeCount = useMemo(
-    () =>
-      employees
-        ? getFilteredEmployees({ filterMode, activeBatch, fromDate, toDate, employees }).length
-        : 0,
-    [employees, filterMode, activeBatch, fromDate, toDate]
-  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -65,7 +50,6 @@ export default function InsuranceHeader({
         setFromDate={setFromDate}
         toDate={toDate}
         setToDate={setToDate}
-        employeeCount={filteredEmployeeCount ?? 20}
       />
 
       <InsuranceNav />
@@ -128,7 +112,6 @@ function EnrollmentFilterBar({
   setFromDate,
   toDate,
   setToDate,
-  employeeCount = 20,
 }) {
   const {
     data: batchConfigs,
@@ -232,11 +215,11 @@ function EnrollmentFilterBar({
         />
       )}
 
-      {employeeCount > 0 && (
+      {/*{employeeCount > 0 && (
         <span className="ml-auto flex-shrink-0 bg-primary/10 text-primary hover:bg-primary/10">
           {employeeCount} employee{employeeCount !== 1 ? 's' : ''} in view
         </span>
-      )}
+      )}*/}
     </Card>
   );
 }

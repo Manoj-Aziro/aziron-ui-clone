@@ -97,3 +97,6 @@ dev-dist/*
 .agents/
 graphify-out/
 .codex/
+
+# VS Code workspace file
+aziron-ui.code-workspace

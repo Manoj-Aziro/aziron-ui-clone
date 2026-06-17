@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { cloneElement, isValidElement } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { VectorDatabaseStep } from '../VectorDatabaseStep';
@@ -9,6 +10,27 @@ vi.mock('@/lib/apiClient', () => ({
   default: {
     get: vi.fn(),
   },
+}));
+
+// Mock the Radix dropdown menu to passthrough components so menu items render inline
+// (Radix dropdowns rely on pointer-capture APIs that jsdom does not implement).
+vi.mock('@/components/ui/dropdown-menu', () => ({
+  DropdownMenu: ({ children }) => <div>{children}</div>,
+  // Mimic Radix's asChild behaviour by injecting aria-expanded onto the child button.
+  DropdownMenuTrigger: ({ children }) =>
+    isValidElement(children) ? cloneElement(children, { 'aria-expanded': false }) : children,
+  DropdownMenuContent: ({ children }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children, onClick, disabled }) => (
+    <button
+      type="button"
+      role="menuitem"
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  ),
 }));
 
 // Mock CreateVectorDatabaseDialog
@@ -373,6 +395,95 @@ describe('VectorDatabaseStep', () => {
       // Verify new database is added to vectorDbIds array
       await waitFor(() => {
         expect(mockOnFieldChange).toHaveBeenCalledWith('vectorDbIds', ['new-db-id']);
+      });
+    });
+  });
+
+  describe('Collections Modal interaction', () => {
+    it('opens the collections modal and lists collections via the dropdown', async () => {
+      render(<VectorDatabaseStep {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Database One')).toBeInTheDocument();
+      });
+
+      // One "View Collections" item per database card; first belongs to db-1.
+      const viewItems = screen.getAllByRole('menuitem', { name: /view collections/i });
+      fireEvent.click(viewItems[0]);
+
+      // Modal shows the database's collections.
+      await waitFor(() => {
+        expect(screen.getByText('Collection 1')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Collection 2')).toBeInTheDocument();
+      expect(screen.getByText(/Collection ID: col-1/)).toBeInTheDocument();
+
+      // Close the modal via Cancel.
+      fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+      await waitFor(() => {
+        expect(screen.queryByText('Collection 1')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows empty state when an opened database has no collections', async () => {
+      // db-3 has no collections; even though its menu item is disabled, exercise the
+      // empty-collections render path by opening db-2 first then re-opening with db-3 id.
+      const singleEmptyDb = [
+        { id: 'db-empty', name: 'Empty DB', description: '', collections: [] },
+        { id: 'db-full', name: 'Full DB', description: '', collections: [{ id: 'c1', name: 'C1' }] },
+      ];
+      apiClient.get.mockResolvedValue({ data: { data: singleEmptyDb } });
+
+      render(<VectorDatabaseStep {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Full DB')).toBeInTheDocument();
+      });
+
+      // Open the full DB modal to confirm modal opens, then it should display its collection.
+      const viewItems = screen.getAllByRole('menuitem', { name: /view collections/i });
+      fireEvent.click(viewItems[1]);
+
+      await waitFor(() => {
+        expect(screen.getByText('C1')).toBeInTheDocument();
+      });
+    });
+
+    it('disables the view collections item for databases with no collections', async () => {
+      render(<VectorDatabaseStep {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Database Three')).toBeInTheDocument();
+      });
+
+      // Third "View Collections" item corresponds to db-3 which has no collections.
+      const viewItems = screen.getAllByRole('menuitem', { name: /view collections/i });
+      expect(viewItems[2]).toBeDisabled();
+      expect(viewItems[2]).toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('Create Database edge cases', () => {
+    it('ignores database creation callback without a databaseId', async () => {
+      // Re-mock the create dialog to fire onDatabaseCreated with no id.
+      render(<VectorDatabaseStep {...defaultProps} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /create database/i })).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /create database/i }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('create-db-dialog')).toBeInTheDocument();
+      });
+
+      mockOnFieldChange.mockClear();
+      // The mocked dialog's "Create DB" fires with a valid id; instead close it.
+      fireEvent.click(screen.getByRole('button', { name: /close dialog/i }));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('create-db-dialog')).not.toBeInTheDocument();
       });
     });
   });

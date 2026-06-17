@@ -19,10 +19,15 @@ const mocks = vi.hoisted(() => ({
   queryClient: { invalidateQueries: vi.fn() },
   getAgents: vi.fn(),
   deleteAgent: vi.fn(),
+  publishAgent: vi.fn(),
+  unpublishAgent: vi.fn(),
   resolveHistorySelection: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   setAgentConversationHistory: vi.fn((payload) => ({ type: 'setHistory', payload })),
+  publishDialogProps: null,
+  unpublishDialogProps: null,
+  suspenseMode: 'children',
 }));
 
 vi.mock('react-i18next', () => ({
@@ -50,6 +55,42 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('@/services/apiService', () => ({
   getAgents: (...args) => mocks.getAgents(...args),
   deleteAgent: (...args) => mocks.deleteAgent(...args),
+  publishAgent: (...args) => mocks.publishAgent(...args),
+  unpublishAgent: (...args) => mocks.unpublishAgent(...args),
+}));
+
+vi.mock('@/components/agent/AgentPublishDialog', () => ({
+  AgentPublishDialog: (props) => {
+    mocks.publishDialogProps = props;
+    return props.open ? (
+      <div data-testid="publish-dialog">
+        <button data-testid="publish-confirm" onClick={props.onConfirm}>
+          Publish Confirm
+        </button>
+      </div>
+    ) : null;
+  },
+}));
+
+vi.mock('@/components/agent/AgentUnpublishDialog', () => ({
+  AgentUnpublishDialog: (props) => {
+    mocks.unpublishDialogProps = props;
+    return props.open ? (
+      <div data-testid="unpublish-dialog">
+        <button data-testid="unpublish-confirm" onClick={props.onConfirm}>
+          Unpublish Confirm
+        </button>
+      </div>
+    ) : null;
+  },
+}));
+
+vi.mock('@/components/stick-to-bottom', () => ({
+  default: ({ children }) => <div>{children}</div>,
+}));
+
+vi.mock('@/utils/agent-util', () => ({
+  formatCreatedDate: (value) => (value ? `formatted:${value}` : ''),
 }));
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({
@@ -97,7 +138,21 @@ vi.mock('@/components/agent/AgentChatSidebar', () => ({
 }));
 
 vi.mock('@/components/suspense-with-err-bry', () => ({
-  default: ({ children }) => <>{children}</>,
+  default: ({ children, fallback, errorFallback }) => {
+    if (mocks.suspenseMode === 'fallback') {
+      return <div data-testid="suspense-fallback">{fallback}</div>;
+    }
+    if (mocks.suspenseMode === 'error') {
+      return (
+        <div data-testid="suspense-error">
+          {typeof errorFallback === 'function'
+            ? errorFallback({ error: new Error('boundary error') })
+            : errorFallback}
+        </div>
+      );
+    }
+    return <>{children}</>;
+  },
 }));
 
 vi.mock('@/components/ui/button', () => ({
@@ -171,7 +226,13 @@ describe('Agents page', () => {
     mocks.toastError.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.deleteAgent.mockReset();
+    mocks.publishAgent.mockReset();
+    mocks.unpublishAgent.mockReset();
     mocks.queryClient.invalidateQueries.mockReset();
+    mocks.publishDialogProps = null;
+    mocks.unpublishDialogProps = null;
+    mocks.suspenseMode = 'children';
+    mocks.setAgentConversationHistory.mockClear();
     mocks.sidebarState = {
       selectedAgent: null,
       openCreateAgentDialog: vi.fn(),
@@ -370,5 +431,187 @@ describe('Agents page', () => {
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('server error');
     });
+  });
+
+  it('navigates to the edit route from the options menu', async () => {
+    const user = userEvent.setup();
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-edit-1'));
+
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      pathname: '/agents/1/edit',
+      search: '?back=/agents',
+    });
+  });
+
+  it('publishes a private agent and invalidates the query', async () => {
+    const user = userEvent.setup();
+    mocks.publishAgent.mockResolvedValue({});
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-publish-1'));
+    await user.click(screen.getByTestId('publish-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.publishAgent).toHaveBeenCalledWith('1');
+      expect(mocks.toastSuccess).toHaveBeenCalled();
+      expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['agents-key'],
+      });
+    });
+  });
+
+  it('keeps the publish dialog open when publishing fails', async () => {
+    const user = userEvent.setup();
+    mocks.publishAgent.mockRejectedValue(new Error('publish boom'));
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-publish-1'));
+    await user.click(screen.getByTestId('publish-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('publish boom');
+    });
+    // dialog stays open
+    expect(screen.getByTestId('publish-dialog')).toBeInTheDocument();
+  });
+
+  it('unpublishes a public agent', async () => {
+    const user = userEvent.setup();
+    mocks.unpublishAgent.mockResolvedValue({});
+    mocks.useSuspenseQuery.mockReturnValue({
+      data: [
+        {
+          id: '1',
+          name: 'Public Agent',
+          description: 'd',
+          provider: 'OpenAI',
+          model: 'gpt-4',
+          isFlow: false,
+          visibility: 'public',
+        },
+      ],
+    });
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-publish-1'));
+    await user.click(screen.getByTestId('unpublish-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.unpublishAgent).toHaveBeenCalledWith('1');
+      expect(mocks.toastSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it('keeps the unpublish dialog open when unpublishing fails', async () => {
+    const user = userEvent.setup();
+    mocks.unpublishAgent.mockRejectedValue(new Error('unpub boom'));
+    mocks.useSuspenseQuery.mockReturnValue({
+      data: [
+        {
+          id: '1',
+          name: 'Public Agent',
+          isFlow: false,
+          visibility: 'public',
+        },
+      ],
+    });
+
+    render(<Agents />);
+
+    await user.click(screen.getByTestId('agent-options-1'));
+    await user.click(screen.getByTestId('agent-publish-1'));
+    await user.click(screen.getByTestId('unpublish-confirm'));
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('unpub boom');
+    });
+    expect(screen.getByTestId('unpublish-dialog')).toBeInTheDocument();
+  });
+
+  it('falls back to default name/description and omits provider/model when missing', () => {
+    mocks.useSuspenseQuery.mockReturnValue({
+      data: [{ id: '9', isFlow: false }],
+    });
+
+    render(<Agents />);
+
+    expect(screen.getByText('untitledAgent')).toBeInTheDocument();
+    expect(screen.getByText('noDescription')).toBeInTheDocument();
+  });
+
+  it('exercises the suspense query function for agents', async () => {
+    mocks.getAgents.mockResolvedValue({ data: [{ id: 'x', isFlow: false }] });
+
+    render(<Agents />);
+
+    // grab the queryFn passed into useSuspenseQuery and run it
+    const queryArg = mocks.useSuspenseQuery.mock.calls.at(-1)[0];
+    const result = await queryArg.queryFn({ signal: undefined });
+    expect(mocks.getAgents).toHaveBeenCalled();
+    expect(result).toEqual([{ id: 'x', isFlow: false }]);
+
+    // non-array response falls back to []
+    mocks.getAgents.mockResolvedValue({ data: null });
+    const empty = await queryArg.queryFn({ signal: undefined });
+    expect(empty).toEqual([]);
+  });
+
+  it('ignores non-activation keys on an agent card', async () => {
+    render(<Agents />);
+
+    const card = screen.getByRole('button', { name: /Agent One/i });
+    mocks.sidebarState.selectAgent.mockClear();
+    fireEvent.keyDown(card, { key: 'Tab' });
+    fireEvent.keyDown(card, { key: 'a' });
+
+    expect(mocks.sidebarState.selectAgent).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when pending history resolves to no selection', async () => {
+    mocks.location.state = { pendingHistorySelection: { id: 'pending-empty' } };
+    mocks.resolveHistorySelection.mockResolvedValue(null);
+
+    render(<Agents />);
+
+    await waitFor(() => {
+      expect(mocks.resolveHistorySelection).toHaveBeenCalled();
+    });
+    expect(mocks.setAgentConversationHistory).not.toHaveBeenCalled();
+  });
+
+  it('skips history resolution when there is no pending selection id', () => {
+    mocks.location.state = { pendingHistorySelection: {} };
+
+    render(<Agents />);
+
+    expect(mocks.resolveHistorySelection).not.toHaveBeenCalled();
+  });
+
+  it('renders the loading skeleton fallback', () => {
+    mocks.suspenseMode = 'fallback';
+
+    render(<Agents />);
+
+    expect(screen.getByTestId('suspense-fallback')).toBeInTheDocument();
+    expect(screen.getAllByTestId('skeleton').length).toBeGreaterThan(0);
+  });
+
+  it('renders the error fallback with the error message', () => {
+    mocks.suspenseMode = 'error';
+
+    render(<Agents />);
+
+    expect(screen.getByTestId('suspense-error')).toBeInTheDocument();
+    expect(screen.getByText('boundary error')).toBeInTheDocument();
   });
 });

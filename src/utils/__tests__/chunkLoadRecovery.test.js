@@ -4,6 +4,7 @@ import {
   buildChunkRecoveryUrl,
   CHUNK_RELOAD_GUARD_KEY_PREFIX,
   CHUNK_RELOAD_SEARCH_PARAM,
+  installChunkLoadRecoveryListeners,
   isDynamicImportChunkError,
   recoverFromChunkLoadError,
   stripChunkRecoverySearchParam,
@@ -186,5 +187,102 @@ describe('chunkLoadRecovery', () => {
 
     expect(secondRecovered).toBe(true);
     expect(secondReplace).not.toHaveBeenCalled();
+  });
+
+  it('detects chunk errors nested inside reason/payload candidate fields', () => {
+    expect(
+      isDynamicImportChunkError({ reason: { message: 'Loading chunk 5 failed' } })
+    ).toBe(true);
+    expect(isDynamicImportChunkError({ payload: { message: 'ChunkLoadError' } })).toBe(true);
+    expect(isDynamicImportChunkError(null)).toBe(false);
+  });
+
+  it('returns false from recoverFromChunkLoadError for non-chunk errors', async () => {
+    const replace = vi.fn();
+    const recovered = await recoverFromChunkLoadError(new Error('unrelated'), {
+      locationObject: { href: 'https://x.test/', replace },
+    });
+    expect(recovered).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('returns false when there is no usable location object', async () => {
+    const recovered = await recoverFromChunkLoadError(
+      new TypeError('Failed to fetch dynamically imported module: /a.js'),
+      { locationObject: { href: 'https://x.test/' } } // no .replace
+    );
+    expect(recovered).toBe(false);
+  });
+
+  it('skips service worker and cache clearing when those APIs are absent', async () => {
+    const replace = vi.fn();
+    const recovered = await recoverFromChunkLoadError(
+      new TypeError('Failed to fetch dynamically imported module: /a.js'),
+      {
+        release: 'v2',
+        locationObject: { href: 'https://x.test/page', replace },
+        sessionStorageObject: createSessionStorage(),
+        navigatorObject: {},
+        cacheStorage: undefined,
+        now: () => 1,
+      }
+    );
+    expect(recovered).toBe(true);
+    expect(replace).toHaveBeenCalledWith(`https://x.test/page?${CHUNK_RELOAD_SEARCH_PARAM}=v2%3A1`);
+  });
+
+  it('stripChunkRecoverySearchParam returns false without location/history', () => {
+    expect(stripChunkRecoverySearchParam({ locationObject: null, historyObject: null })).toBe(
+      false
+    );
+  });
+
+  it('stripChunkRecoverySearchParam returns false when the param is absent', () => {
+    expect(
+      stripChunkRecoverySearchParam({
+        locationObject: { href: 'https://x.test/page?foo=bar' },
+        historyObject: { replaceState: vi.fn() },
+      })
+    ).toBe(false);
+  });
+
+  describe('installChunkLoadRecoveryListeners', () => {
+    it('returns a no-op cleanup when window has no addEventListener', () => {
+      const cleanup = installChunkLoadRecoveryListeners({ windowObject: {} });
+      expect(typeof cleanup).toBe('function');
+      expect(() => cleanup()).not.toThrow();
+    });
+
+    it('registers and removes the three recovery listeners', () => {
+      const handlers = {};
+      const windowObject = {
+        addEventListener: vi.fn((type, fn) => {
+          handlers[type] = fn;
+        }),
+        removeEventListener: vi.fn(),
+      };
+
+      const cleanup = installChunkLoadRecoveryListeners({ windowObject });
+
+      expect(windowObject.addEventListener).toHaveBeenCalledWith('error', expect.any(Function));
+      expect(windowObject.addEventListener).toHaveBeenCalledWith(
+        'unhandledrejection',
+        expect.any(Function)
+      );
+      expect(windowObject.addEventListener).toHaveBeenCalledWith(
+        'vite:preloadError',
+        expect.any(Function)
+      );
+
+      // Exercise the handler bodies (non-chunk errors -> no throw).
+      expect(() => handlers.error({ error: new Error('x') })).not.toThrow();
+      expect(() => handlers.unhandledrejection({ reason: new Error('x') })).not.toThrow();
+      const preventDefault = vi.fn();
+      expect(() => handlers['vite:preloadError']({ preventDefault })).not.toThrow();
+      expect(preventDefault).toHaveBeenCalled();
+
+      cleanup();
+      expect(windowObject.removeEventListener).toHaveBeenCalledTimes(3);
+    });
   });
 });
