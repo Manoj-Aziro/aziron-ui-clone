@@ -47,8 +47,12 @@ const BACKEND_ERROR_PATTERNS = [
 
 const looksLikeBackendError = (text) => {
   const value = String(text || '').trim();
+  // Treat either a leading generic error or any known backend error envelope as
+  // a failure. The backend patterns are specific enough to signal an error on
+  // their own — several (e.g. "personal_assistant error", "LLM call failed")
+  // are returned without a leading "Error:" prefix.
   return (
-    /^error[:\s]/i.test(value) && BACKEND_ERROR_PATTERNS.some((pattern) => pattern.test(value))
+    /^error[:\s]/i.test(value) || BACKEND_ERROR_PATTERNS.some((pattern) => pattern.test(value))
   );
 };
 

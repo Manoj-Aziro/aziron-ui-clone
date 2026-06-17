@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Download, Loader2, Send, Square } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
@@ -205,6 +205,9 @@ function ChatView({
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
   const formRef = useRef(null);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -241,10 +244,11 @@ function ChatView({
     (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
+        if (isEnhancing) return;
         onSubmit(event);
       }
     },
-    [onSubmit]
+    [onSubmit, isEnhancing]
   );
 
   const handleVoiceToggle = useCallback(() => {
@@ -381,6 +385,7 @@ function ChatView({
                       getValue={() => inputValue}
                       onEnhanced={onEnhancePrompt}
                       getMetadata={getEnhanceMetadata}
+                      onLoadingChange={setIsEnhancing}
                       disabled={isSubmitting || !inputValue.trim()}
                       label={t('chatEnhancePrompt')}
                     />
@@ -391,6 +396,7 @@ function ChatView({
                     isListening={isVoiceListening}
                     isProcessing={isVoiceSpeaking && !isVoiceListening}
                     onClick={handleVoiceToggle}
+                    disabled={isEnhancing}
                   />
 
                   {typeof onDownloadConversation === 'function' && (
@@ -425,7 +431,7 @@ function ChatView({
                     onClick={isSubmitting ? onStopMessage : undefined}
                     variant="primary"
                     className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                    disabled={!isSubmitting && !inputValue.trim()}
+                    disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
                     aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
                     data-testid="send-button"
                   >

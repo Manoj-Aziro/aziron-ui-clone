@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
-import { Loader2 } from 'lucide-react';
+import { Loader2, Square } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -59,35 +59,75 @@ export function PromptEnhanceButton({
   getValue,
   onEnhanced,
   getMetadata,
+  onLoadingChange,
   disabled = false,
   label = 'Enhance prompt',
   className,
 }) {
   const [loading, setLoading] = useState(false);
 
+  // Hosts pass a render-scoped `getValue` closure (e.g. `() => inputValue`), so
+  // the value captured inside an async handler would be stale. Track the latest
+  // closure in a ref — the host re-renders with a fresh closure whenever the
+  // composer changes — so we can read the live draft after the request resolves.
+  const getValueRef = useRef(getValue);
+  useEffect(() => {
+    getValueRef.current = getValue;
+  });
+
+  // Holds the AbortController for the in-flight request so a second click (or
+  // unmount) can cancel it, mirroring the send/stop button behaviour.
+  const abortRef = useRef(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   const handleClick = async () => {
-    const draft = (getValue?.() || '').trim();
-    if (!draft || loading) {
+    // While a request is in flight, a click stops it instead of starting a new one.
+    if (loading) {
+      abortRef.current?.abort();
       return;
     }
 
+    const draft = (getValueRef.current?.() || '').trim();
+    if (!draft) {
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
+    onLoadingChange?.(true);
     try {
       const metadata = getMetadata ? getMetadata() : {};
-      const enhanced = await enhancePrompt({ prompt: draft, metadata });
+      const enhanced = await enhancePrompt({ prompt: draft, metadata, signal: controller.signal });
+      // The composer stays editable while the request is in flight. If the
+      // draft changed in the meantime (user kept typing, or sent/cleared the
+      // input), ignore this now-stale result rather than clobbering the
+      // current composer with an enhancement of the old draft.
+      if ((getValueRef.current?.() || '').trim() !== draft) {
+        return;
+      }
       if (enhanced && enhanced !== draft) {
         onEnhanced(enhanced);
       } else {
         toast.message(label, { description: 'No changes suggested.' });
       }
     } catch (error) {
+      // A user-initiated cancel isn't a failure — surface nothing.
+      if (controller.signal.aborted || error?.name === 'AbortError') {
+        return;
+      }
       toast.error(error?.message || 'Could not enhance the prompt. Please try again.');
     } finally {
+      abortRef.current = null;
       setLoading(false);
+      onLoadingChange?.(false);
     }
   };
 
-  const isDisabled = disabled || loading;
+  // While loading the button stays enabled so it can cancel; otherwise it
+  // respects the host-provided disabled state.
+  const isDisabled = loading ? false : disabled;
+  const actionLabel = loading ? 'Stop enhancing' : label;
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -99,7 +139,7 @@ export function PromptEnhanceButton({
             size="icon"
             onClick={handleClick}
             disabled={isDisabled}
-            aria-label={label}
+            aria-label={actionLabel}
             data-testid="prompt-enhance-button"
             data-loading={loading ? '' : undefined}
             className={cn(
@@ -119,14 +159,22 @@ export function PromptEnhanceButton({
               className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 ease-out group-hover:translate-x-full dark:via-white/10"
             />
             {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin text-fuchsia-500" />
+              <>
+                {/* Spinner shows progress; on hover it swaps to a stop icon to
+                    signal the request can be cancelled. */}
+                <Loader2 className="h-4 w-4 animate-spin text-fuchsia-500 group-hover:hidden" />
+                <Square
+                  className="hidden h-3 w-3 text-fuchsia-500 group-hover:block"
+                  fill="currentColor"
+                />
+              </>
             ) : (
               <GradientSparkles className="h-4 w-4 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110" />
             )}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" className="text-xs">
-          {label}
+          {actionLabel}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -137,6 +185,7 @@ PromptEnhanceButton.propTypes = {
   getValue: PropTypes.func.isRequired,
   onEnhanced: PropTypes.func.isRequired,
   getMetadata: PropTypes.func,
+  onLoadingChange: PropTypes.func,
   disabled: PropTypes.bool,
   label: PropTypes.string,
   className: PropTypes.string,

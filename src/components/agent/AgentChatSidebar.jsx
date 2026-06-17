@@ -548,6 +548,9 @@ export function AgentChatSidebar({
   const [isDragging, setIsDragging] = useState(false);
   const [editorExtraHeight, setEditorExtraHeight] = useState(0);
   const [isResizing, setIsResizing] = useState(false);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const chatSectionRef = useRef(null);
   const footerWrapperRef = useRef(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -1368,8 +1371,9 @@ export function AgentChatSidebar({
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      // Prevent sending if a request is already in progress
-      if (!isSending && !isHumanApprovalPending) {
+      // Prevent sending if a request is already in progress or a prompt
+      // enhancement is in flight.
+      if (!isSending && !isHumanApprovalPending && !isEnhancing) {
         handleSend();
       }
     }
@@ -2466,6 +2470,7 @@ export function AgentChatSidebar({
                                 <div className="flex gap-2">
                                   <PromptEnhanceButton
                                     getValue={() => message}
+                                    onLoadingChange={setIsEnhancing}
                                     onEnhanced={(text) =>
                                       actions.setCurrentQuery({
                                         agentId: activeConversationAgent.id,
@@ -2494,6 +2499,7 @@ export function AgentChatSidebar({
                                     isActive={voice.isActive}
                                     isListening={voice.isListening}
                                     isProcessing={voice.isSpeaking && !voice.isListening}
+                                    disabled={isEnhancing}
                                     onClick={() => {
                                       if (voice.isActive) {
                                         voice.deactivate();
@@ -2540,16 +2546,17 @@ export function AgentChatSidebar({
                                     disabled={
                                       !isSending &&
                                       !isUploading &&
-                                      (isHumanApprovalPending
-                                        ? true
-                                        : awaitingApproval
-                                          ? !message.trim() || isApprovalActionPending
-                                          : (kbEnabled &&
-                                              selectedKbFileIds.size > 0 &&
-                                              !kbSelectedHubId) ||
-                                            (!message.trim() &&
-                                              uploadedFiles.length === 0 &&
-                                              selectedContextFiles.length === 0))
+                                      (isEnhancing ||
+                                        (isHumanApprovalPending
+                                          ? true
+                                          : awaitingApproval
+                                            ? !message.trim() || isApprovalActionPending
+                                            : (kbEnabled &&
+                                                selectedKbFileIds.size > 0 &&
+                                                !kbSelectedHubId) ||
+                                              (!message.trim() &&
+                                                uploadedFiles.length === 0 &&
+                                                selectedContextFiles.length === 0)))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"

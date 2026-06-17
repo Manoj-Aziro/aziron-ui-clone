@@ -76,6 +76,17 @@ function LandingView({
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
   );
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
+
+  const handleKeyDown = (event) => {
+    if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
+    onKeyDown?.(event);
+  };
 
   const handleBackgroundImageError = () => {
     if (backgroundImageSrc !== cityIllustration) {
@@ -107,7 +118,7 @@ function LandingView({
                   <CustomMentionsEditor
                     value={inputValue}
                     onChange={onInputChange}
-                    onKeyDown={onKeyDown}
+                    onKeyDown={handleKeyDown}
                     placeholder={t('landingPlaceholder')}
                     testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
@@ -176,6 +187,7 @@ function LandingView({
                             getValue={() => inputValue}
                             onEnhanced={onEnhancePrompt}
                             getMetadata={getEnhanceMetadata}
+                            onLoadingChange={setIsEnhancing}
                             disabled={isSubmitting || !inputValue.trim()}
                             label={t('chatEnhancePrompt')}
                             className="h-10 w-10 sm:h-8 sm:w-8"
@@ -186,6 +198,7 @@ function LandingView({
                           isListening={isVoiceListening}
                           isProcessing={isVoiceSpeaking}
                           onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
+                          disabled={isEnhancing}
                           className="h-10 w-10 sm:h-8 sm:w-8"
                         />
                         <Button
@@ -193,7 +206,7 @@ function LandingView({
                           onClick={isSubmitting ? onStopMessage : undefined}
                           variant="primary"
                           className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                          disabled={!isSubmitting && !inputValue.trim()}
+                          disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
                           aria-label={
                             isSubmitting ? t('landingStopMessage') : t('landingSendMessage')
                           }
