@@ -468,7 +468,8 @@ export const normalizeFlowVariableEntry = (variable) => {
   }
 
   const reconciledType = reconcileFlowVariableType(variable);
-  if (normalizeFlowVariableTypeLabel(variable.type) === reconciledType) {
+  const declaredType = normalizeFlowVariableTypeLabel(variable.type);
+  if (!declaredType || declaredType === reconciledType) {
     return variable;
   }
 
@@ -480,7 +481,10 @@ export const normalizeFlowVariableEntry = (variable) => {
 
 export const normalizeFlowVariables = (variables) => {
   if (Array.isArray(variables)) {
-    return variables.map(normalizeFlowVariableEntry);
+    const normalizedVariables = variables.map(normalizeFlowVariableEntry);
+    return normalizedVariables.every((variable, index) => variable === variables[index])
+      ? variables
+      : normalizedVariables;
   }
 
   if (!variables || typeof variables !== 'object') {

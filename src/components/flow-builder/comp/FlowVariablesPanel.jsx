@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Badge } from '@/components/ui/badge';
@@ -375,3 +375,5 @@ FlowVariablesPanel.defaultProps = {
   className: '',
   defaultOpen: true,
 };
+
+export const MemoFlowVariablesPanel = memo(FlowVariablesPanel);
