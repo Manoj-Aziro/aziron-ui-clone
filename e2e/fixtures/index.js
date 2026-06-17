@@ -11,6 +11,7 @@ import { KnowledgeHubPage } from '../pages/KnowledgeHubPage.js';
 import { SettingsPage } from '../pages/SettingsPage.js';
 import { VaultsPage } from '../pages/VaultsPage.js';
 import { InvoicePage } from '../pages/InvoicePage.js';
+import { NotebooksPage } from '../pages/NotebooksPage.js';
 import { MarketplacePage } from '../pages/MarketplacePage.js';
 
 /**
@@ -25,6 +26,7 @@ import { MarketplacePage } from '../pages/MarketplacePage.js';
  *   settingsPage: SettingsPage,
  *   vaultsPage: VaultsPage,
  *   invoicePage: InvoicePage,
+ *   notebooksPage: NotebooksPage,
  *   marketplacePage: MarketplacePage,
  * }} AppFixtures
  */
@@ -55,6 +57,7 @@ export const test = /** @type {import('@playwright/test').TestType<AppFixtures &
     settingsPage: async ({ page }, use) => use(new SettingsPage(page)),
     vaultsPage: async ({ page }, use) => use(new VaultsPage(page)),
     invoicePage: async ({ page }, use) => use(new InvoicePage(page)),
+    notebooksPage: async ({ page }, use) => use(new NotebooksPage(page)),
     marketplacePage: async ({ page }, use) => use(new MarketplacePage(page)),
   })
 );
