@@ -105,13 +105,21 @@ export function FlowCard({
           <div className="flex items-start gap-3">
             <span
               aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-[11px] text-white transition-transform duration-200 ease-out group-hover/card:scale-105 group-hover/card:-rotate-3"
+              className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white transition-transform duration-200 ease-out group-hover/card:scale-[1.14] group-hover/card:[transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)]"
               style={{
                 backgroundImage: `linear-gradient(135deg, ${gradient.from}, ${gradient.to})`,
-                boxShadow: `0 2px 8px -1px ${gradient.to}`,
+                boxShadow: `inset 0 1px 0 rgb(255 255 255 / 0.32), inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 4px 10px -3px color-mix(in oklch, ${gradient.to} 55%, transparent)`,
               }}
             >
-              <FlowTileIcon className="size-[19px]" />
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 z-[2] -translate-x-[130%] opacity-0 group-hover/card:animate-flow-tile-sheen"
+                style={{
+                  background:
+                    'linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.45) 50%, transparent 70%)',
+                }}
+              />
+              <FlowTileIcon className="relative z-[1] size-[21px] [filter:drop-shadow(0_1px_1px_rgb(0_0_0_/_0.28))]" />
             </span>
 
             <div className="min-w-0 flex-1">

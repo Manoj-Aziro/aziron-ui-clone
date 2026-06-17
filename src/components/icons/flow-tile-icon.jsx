@@ -9,6 +9,9 @@ export function FlowTileIcon({ className, ...props }) {
     <svg
       viewBox="0 0 24 24"
       fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="0.85"
+      vectorEffect="non-scaling-stroke"
       xmlns="http://www.w3.org/2000/svg"
       className={cn('h-4 w-4', className)}
       focusable="false"

@@ -45,9 +45,16 @@ export default {
             boxShadow: '0 0 0 4px color-mix(in oklch, var(--destructive) 0%, transparent)',
           },
         },
+        // Diagonal light sheen that sweeps across the Flow card identity tile on hover.
+        'flow-tile-sheen': {
+          '0%': { transform: 'translateX(-130%)', opacity: '0' },
+          '30%': { opacity: '1' },
+          '100%': { transform: 'translateX(130%)', opacity: '0' },
+        },
       },
       animation: {
         'flow-pulse-ring': 'flow-pulse-ring 1.8s ease-in-out infinite',
+        'flow-tile-sheen': 'flow-tile-sheen 0.6s ease 0.02s 1',
       },
       colors: {
         'az-primary': 'var(--az-primary, #4468AE)',
