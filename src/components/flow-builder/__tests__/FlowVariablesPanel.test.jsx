@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { FlowVariablesPanel, MemoFlowVariablesPanel } from '../comp/FlowVariablesPanel';
+import { FlowVariablesPanel } from '../comp/FlowVariablesPanel';
 
 describe('FlowVariablesPanel', () => {
   const variables = [
@@ -186,9 +186,7 @@ describe('FlowVariablesPanel', () => {
   });
 
   it('renders nothing when there are no variables', () => {
-    const { container } = render(
-      <FlowVariablesPanel variables={[]} onVariablesChange={vi.fn()} />
-    );
+    const { container } = render(<FlowVariablesPanel variables={[]} onVariablesChange={vi.fn()} />);
     expect(container.firstChild).toBeNull();
   });
 
@@ -301,11 +299,7 @@ describe('FlowVariablesPanel', () => {
 
   it('renders collapsed when defaultOpen is false', () => {
     render(
-      <FlowVariablesPanel
-        variables={variables}
-        onVariablesChange={vi.fn()}
-        defaultOpen={false}
-      />
+      <FlowVariablesPanel variables={variables} onVariablesChange={vi.fn()} defaultOpen={false} />
     );
     expect(screen.queryByLabelText('title')).not.toBeInTheDocument();
   });
@@ -324,10 +318,5 @@ describe('FlowVariablesPanel', () => {
     expect(screen.getByLabelText('flag value')).toBeInTheDocument();
     // unknown -> string input
     expect(screen.getByLabelText('mystery')).toBeInTheDocument();
-  });
-
-  it('exports a memoized component', () => {
-    render(<MemoFlowVariablesPanel variables={variables} onVariablesChange={vi.fn()} />);
-    expect(screen.getByText('Flow variables')).toBeInTheDocument();
   });
 });
