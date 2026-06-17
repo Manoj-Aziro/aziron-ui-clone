@@ -20,6 +20,7 @@ import enInvoicePayments from '../../locales/en/invoice/invoice-payments.json';
 import enInvoiceProjects from '../../locales/en/invoice-projects.json';
 import enInvoiceDashboard from '../../locales/en/invoice/invoice-dashboard.json';
 import enInvoiceList from '../../locales/en/invoice/invoice-list.json';
+import enInvoiceUsers from '../../locales/en/invoice-users.json';
 import enLogs from '../../locales/en/logs.json';
 import enNotifications from '../../locales/en/features/notifications.json';
 import enDashboard from '../../locales/en/platform/dashboard.json';
@@ -56,6 +57,7 @@ describe('enResources', () => {
         'invoice-payments',
         'invoice-projects',
         'invoice-reports',
+        'invoice-users',
         'knowledgeHub',
         'logs',
         'marketplace',
@@ -94,6 +96,7 @@ describe('enResources', () => {
     expect(enResources['invoice-projects']).toBe(enInvoiceProjects);
     expect(enResources['invoice-payments']).toBe(enInvoicePayments);
     expect(enResources['invoice-reports']).toBe(enInvoiceReportsBundle);
+    expect(enResources['invoice-users']).toBe(enInvoiceUsers);
     expect(enResources['invoice-currency-rates']).toBe(enInvoiceCurrencyRates);
     expect(enResources['invoice-advance-payments']).toBe(enInvoiceAdvancePayments);
     expect(enResources['invoice-common']).toBe(enInvoiceCommon);

@@ -26,6 +26,7 @@ import enInvoiceProjects from '../locales/en/invoice-projects.json';
 import enInvoicePayments from '../locales/en/invoice/invoice-payments.json';
 import enInvoiceCurrencyRates from '../locales/en/invoice/invoice-currency-rates.json';
 import enInvoiceAdvancePayments from '../locales/en/invoice-advance-payments.json';
+import enInvoiceUsers from '../locales/en/invoice-users.json';
 import enInvoiceCommon from '../locales/en/invoice-common.json';
 import { enInvoiceReportsBundle } from '../invoiceReportsBundle.js';
 
@@ -59,6 +60,7 @@ const enResources = {
   'invoice-reports': enInvoiceReportsBundle,
   'invoice-currency-rates': enInvoiceCurrencyRates,
   'invoice-advance-payments': enInvoiceAdvancePayments,
+  'invoice-users': enInvoiceUsers,
   'invoice-common': enInvoiceCommon,
 };
 

@@ -86,6 +86,7 @@ const InvoiceDetailPage = lazy(() => import('@/pages/invoice/InvoiceDetail'));
 const PaymentsPage = lazy(() => import('@/pages/invoice/Payments'));
 const AdvancePaymentsPage = lazy(() => import('@/pages/invoice/AdvancePayments'));
 const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
+const InvoiceUserManagementPage = lazy(() => import('@/pages/invoice/InvoiceUserManagement'));
 const ReceivablesReportPage = lazy(
   () => import('@/pages/invoice/reports/ReceivablesOverdueReport')
 );
@@ -468,6 +469,9 @@ function App() {
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
                   <Route path="advance" element={<AdvancePaymentsPage />} />
+                </Route>
+                <Route element={<RequireArAdmin />}>
+                  <Route path="invoice-users" element={<InvoiceUserManagementPage />} />
                 </Route>
               </Route>
             </Route>

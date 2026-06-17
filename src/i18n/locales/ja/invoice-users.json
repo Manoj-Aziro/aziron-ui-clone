@@ -1,0 +1,53 @@
+{
+  "title": "User Management",
+  "subtitle": "Manage Aziron users assigned to invoice access groups.",
+  "actions": {
+    "refresh": "Refresh",
+    "addUser": "Add user"
+  },
+  "groups": {
+    "title": "Invoice groups",
+    "subtitle": "Select a group to view members.",
+    "loadFailed": "Could not load groups",
+    "emptyTitle": "No invoice groups found",
+    "emptyDescription": "Invoice groups will appear here once they are configured.",
+    "arAdmin": "AR Admin"
+  },
+  "members": {
+    "noGroupSelected": "No group selected",
+    "descriptionFallback": "Users assigned to the selected invoice group.",
+    "count": "{{count}} members",
+    "loadFailed": "Could not load members",
+    "emptyTitle": "No members in this group",
+    "emptyDescription": "Use Add user to assign an existing Aziron user to this group."
+  },
+  "table": {
+    "user": "User",
+    "status": "Status",
+    "groups": "Invoice groups",
+    "createdAt": "Created"
+  },
+  "add": {
+    "title": "Add user to {{group}}",
+    "description": "Search existing Aziron users by name or email, then assign one to the selected invoice group.",
+    "searchLabel": "Search users",
+    "searchPlaceholder": "Search by name or email",
+    "searchFailed": "Search failed",
+    "startSearchTitle": "Search existing users",
+    "startSearchDescription": "Enter at least two characters to find Aziron users.",
+    "noResultsTitle": "No users found",
+    "noResultsDescription": "Try another name or email address.",
+    "add": "Add",
+    "adding": "Adding",
+    "alreadyMember": "Already added"
+  },
+  "messages": {
+    "assigned": "{{user}} was added to {{group}}."
+  },
+  "errors": {
+    "groups": "Failed to load invoice groups.",
+    "members": "Failed to load group members.",
+    "search": "Failed to search users.",
+    "assign": "Failed to add user to group."
+  }
+}

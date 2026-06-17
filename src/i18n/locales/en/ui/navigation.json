@@ -62,7 +62,8 @@
           "currencyRates": "Currency Rates",
           "invoices": "Invoices",
           "payments": "Payments",
-          "reports": "Reports"
+          "reports": "Reports",
+          "userManagement": "User Management"
         }
       }
     }

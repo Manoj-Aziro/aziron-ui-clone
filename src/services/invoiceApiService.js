@@ -431,6 +431,40 @@ export const getSowExpirationReport = async () => {
 };
 
 // ============================================
+// ADMIN USER/GROUP MANAGEMENT APIs
+// ============================================
+
+export const getInvoiceAdminGroups = async () => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.ADMIN_GROUPS);
+  return response.data;
+};
+
+export const getInvoiceAdminGroupMembers = async (groupName, params = {}) => {
+  const response = await apiClient.get(
+    API_ENDPOINTS.INVOICE.ADMIN_GROUP_MEMBERS(ensureValidId(groupName, 'group name')),
+    { params: sanitizeQueryParams(params) }
+  );
+  return response.data;
+};
+
+export const searchInvoiceAdminUsers = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.ADMIN_USERS, {
+    params: sanitizeQueryParams(params),
+  });
+  return response.data;
+};
+
+export const assignInvoiceAdminUserToGroup = async (userId, groupName) => {
+  const response = await apiClient.post(
+    API_ENDPOINTS.INVOICE.ADMIN_USER_GROUPS(ensureValidId(userId, 'user id')),
+    {
+      group: ensureValidId(groupName, 'group name'),
+    }
+  );
+  return response.data;
+};
+
+// ============================================
 // UTILITY FUNCTIONS
 // ============================================
 

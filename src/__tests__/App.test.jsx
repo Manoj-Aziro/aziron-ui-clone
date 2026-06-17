@@ -116,6 +116,9 @@ vi.mock('@/pages/invoice/Payments', () => ({ default: () => <div>PaymentsPage</d
 vi.mock('@/pages/invoice/AdvancePayments', () => ({
   default: () => <div>AdvancePaymentsPage</div>,
 }));
+vi.mock('@/pages/invoice/InvoiceUserManagement', () => ({
+  default: () => <div>InvoiceUserManagementPage</div>,
+}));
 vi.mock('@/pages/interview/InterviewDashboard', () => ({
   default: () => <div>InterviewDashboardPage</div>,
 }));
@@ -436,6 +439,24 @@ describe('App routing and guards', () => {
 
     renderAt('/invoices/create');
     expect(await screen.findByText('InvoiceCreatePage')).toBeInTheDocument();
+  });
+
+  it('blocks non-AR-admin finance users from invoice user management', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    authState.isAr = false;
+
+    renderAt('/invoice-users');
+    expect(await screen.findByText('InvoiceListPage')).toBeInTheDocument();
+  });
+
+  it('allows AR-admin finance users to reach invoice user management', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+    authState.isAr = true;
+
+    renderAt('/invoice-users');
+    expect(await screen.findByText('InvoiceUserManagementPage')).toBeInTheDocument();
   });
 
   it('hands off app-connect OAuth callbacks to the backend', async () => {

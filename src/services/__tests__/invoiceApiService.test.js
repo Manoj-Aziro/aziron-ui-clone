@@ -8,12 +8,16 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
     delete: vi.fn(),
   },
   INVOICE: new Proxy(
-    {},
     {
-      get:
-        (_, prop) =>
-        (...args) =>
-          `/invoice/${String(prop)}/${args.join('/')}`,
+      ADMIN_GROUPS: '/api/v1/ar/admin/groups',
+      ADMIN_GROUP_MEMBERS: (groupName) =>
+        `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
+      ADMIN_USERS: '/api/v1/ar/admin/users',
+      ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+    },
+    {
+      get: (target, prop) =>
+        target[prop] ?? ((...args) => `/invoice/${String(prop)}/${args.join('/')}`),
     }
   ),
 }));
@@ -151,6 +155,39 @@ describe('invoiceApiService', () => {
     );
     await svc.getPaymentTrendsReport({});
     expect(apiClient.get).toHaveBeenCalled();
+  });
+
+  it('calls invoice admin user and group endpoints', async () => {
+    await svc.getInvoiceAdminGroups();
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/ar/admin/groups');
+
+    await svc.getInvoiceAdminGroupMembers('ar_admin', {
+      limit: 20,
+      offset: 0,
+      q: '',
+      empty: null,
+    });
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/ar/admin/groups/ar_admin/members', {
+      params: { limit: 20, offset: 0 },
+    });
+
+    await svc.searchInvoiceAdminUsers({ q: 'john', limit: 20, offset: 0 });
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/ar/admin/users', {
+      params: { q: 'john', limit: 20, offset: 0 },
+    });
+
+    await svc.assignInvoiceAdminUserToGroup('user/1', 'ar_admin');
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/ar/admin/users/user%2F1/groups', {
+      group: 'ar_admin',
+    });
+
+    await expect(svc.getInvoiceAdminGroupMembers('', {})).rejects.toThrow('Invalid group name');
+    await expect(svc.assignInvoiceAdminUserToGroup('', 'ar_user')).rejects.toThrow(
+      'Invalid user id'
+    );
+    await expect(svc.assignInvoiceAdminUserToGroup('user-1', '')).rejects.toThrow(
+      'Invalid group name'
+    );
   });
 
   it('covers formatting and status utility helpers', () => {

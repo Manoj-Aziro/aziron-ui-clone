@@ -21,6 +21,7 @@ import jaInvoicePayments from '../../locales/ja/invoice-payments.json';
 import jaInvoiceProjects from '../../locales/ja/invoice-projects.json';
 import jaInvoiceDashboard from '../../locales/ja/invoice/invoice-dashboard.json';
 import jaInvoiceList from '../../locales/ja/invoice/invoice-list.json';
+import jaInvoiceUsers from '../../locales/ja/invoice-users.json';
 import jaLogs from '../../locales/ja/logs.json';
 import jaNotifications from '../../locales/ja/features/notifications.json';
 import jaDashboard from '../../locales/ja/platform/dashboard.json';
@@ -58,6 +59,7 @@ describe('jaResources', () => {
         'invoice-payments',
         'invoice-projects',
         'invoice-reports',
+        'invoice-users',
         'knowledgeHub',
         'logs',
         'marketplace',
@@ -96,6 +98,7 @@ describe('jaResources', () => {
     expect(jaResources['invoice-projects']).toBe(jaInvoiceProjects);
     expect(jaResources['invoice-payments']).toBe(jaInvoicePayments);
     expect(jaResources['invoice-reports']).toBe(jaInvoiceReportsBundle);
+    expect(jaResources['invoice-users']).toBe(jaInvoiceUsers);
     expect(jaResources['invoice-currency-rates']).toBe(jaInvoiceCurrencyRates);
     expect(jaResources['invoice-advance-payments']).toBe(jaInvoiceAdvancePayments);
     expect(jaResources['invoice-common']).toBe(jaInvoiceCommon);
