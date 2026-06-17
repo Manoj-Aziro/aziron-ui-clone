@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -5,10 +6,9 @@ import PulseFilterBar from '../PulseFilterBar';
 import { emptyFilters } from '@/lib/pulse/filters';
 
 vi.mock('@/components/ui/popover', () => ({
-  // expose onOpenChange via a hidden control so we can drive the open/close branch
   Popover: ({ children, onOpenChange }) => (
     <div>
-      <button data-testid="popover-close" onClick={() => onOpenChange?.(false)} />
+      <button type="button" data-testid="popover-close" onClick={() => onOpenChange?.(false)} />
       {children}
     </div>
   ),
@@ -16,7 +16,6 @@ vi.mock('@/components/ui/popover', () => ({
   PopoverContent: ({ children }) => <div data-testid="popover-content">{children}</div>,
 }));
 
-// Drive type-tab switching through the real onValueChange callback.
 vi.mock('@/components/ui/tabs', () => {
   const ctx = { onValueChange: null };
   return {
@@ -26,7 +25,7 @@ vi.mock('@/components/ui/tabs', () => {
     },
     TabsList: ({ children }) => <div>{children}</div>,
     TabsTrigger: ({ children, value }) => (
-      <button data-value={value} onClick={() => ctx.onValueChange?.(value)}>
+      <button type="button" data-value={value} onClick={() => ctx.onValueChange?.(value)}>
         {children}
       </button>
     ),
@@ -38,6 +37,11 @@ vi.mock('@/components/ui/input', () => ({
 }));
 
 const REPO_OPTIONS = ['org/repo-a', 'org/repo-b'];
+const FULL_REPO_OPTIONS = [
+  { value: 'MsysTechnologiesllc/Aziron', label: 'MsysTechnologiesllc/Aziron' },
+  { value: 'MsysTechnologiesllc/aziron-ui', label: 'MsysTechnologiesllc/aziron-ui' },
+  { value: 'MsysTechnologiesllc/frr', label: 'MsysTechnologiesllc/frr' },
+];
 
 function makeFilters(overrides = {}) {
   return { ...emptyFilters(), ...overrides };
@@ -60,14 +64,27 @@ function setup(overrides = {}) {
   return { ...utils, setFilters, onViewChange, props };
 }
 
+function FilterHarness() {
+  const [filters, setFilters] = useState(() => emptyFilters());
+  return (
+    <PulseFilterBar
+      filters={filters}
+      setFilters={setFilters}
+      repoOptions={FULL_REPO_OPTIONS}
+      view="board"
+      onViewChange={vi.fn()}
+      shown={200}
+      total={200}
+    />
+  );
+}
+
 describe('PulseFilterBar', () => {
   it('renders type tabs, multiselects, search, and counts', () => {
     const { container } = setup();
-    // label appears on both the popover trigger and the popover header
     expect(screen.getAllByText('Repos').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Status').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Severity').length).toBeGreaterThan(0);
-    // count strip shows "5", " / 10", and " items" as adjacent nodes
     expect(container.textContent).toContain('/ 10');
     expect(container.textContent).toContain('items');
   });
@@ -83,7 +100,6 @@ describe('PulseFilterBar', () => {
       target: { value: 'auth' },
     });
     expect(setFilters).toHaveBeenCalledTimes(1);
-    // the onChange handler runs and produces a fresh filters object preserving the rest
     const updater = setFilters.mock.calls.at(-1)[0];
     const next = updater(makeFilters({ type: 'issue' }));
     expect(next).toHaveProperty('q');
@@ -98,16 +114,36 @@ describe('PulseFilterBar', () => {
     expect(onViewChange).toHaveBeenCalledWith('list');
   });
 
-  it('toggles a repo option (add then remove) via the multiselect', () => {
+  it('shows all repo checkboxes as selected when the empty repo filter means all repos', () => {
+    render(<FilterHarness />);
+
+    expect(screen.getByText('All 3 repos included')).toBeInTheDocument();
+    FULL_REPO_OPTIONS.forEach((repo) => {
+      expect(screen.getByRole('button', { name: repo.label })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'MsysTechnologiesllc/frr' }));
+
+    expect(screen.getByText('2 of 3 repos selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MsysTechnologiesllc/frr' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+
+  it('deselects from the all-repos shorthand and normalizes a full selection back to all', () => {
     const { setFilters } = setup();
-    // option labels appear inside popover content
     fireEvent.click(screen.getByText('org/repo-a'));
+
     const updater = setFilters.mock.calls[0][0];
-    const added = updater(makeFilters());
-    expect(added.repos.has('org/repo-a')).toBe(true);
-    // removing again
-    const removed = updater(makeFilters({ repos: new Set(['org/repo-a']) }));
-    expect(removed.repos.has('org/repo-a')).toBe(false);
+    const deselected = updater(makeFilters());
+    expect([...deselected.repos]).toEqual(['org/repo-b']);
+
+    const allSelected = updater(makeFilters({ repos: new Set(['org/repo-b']) }));
+    expect(allSelected.repos.size).toBe(0);
   });
 
   it('filters multiselect options by the in-popover search box', () => {
@@ -116,7 +152,6 @@ describe('PulseFilterBar', () => {
     fireEvent.change(searchBox, { target: { value: 'repo-b' } });
     expect(screen.getByText('org/repo-b')).toBeInTheDocument();
     expect(screen.queryByText('org/repo-a')).not.toBeInTheDocument();
-    // no matches branch
     fireEvent.change(searchBox, { target: { value: 'zzz' } });
     expect(screen.getByText('No matches')).toBeInTheDocument();
   });
@@ -136,10 +171,8 @@ describe('PulseFilterBar', () => {
         q: 'auth',
       }),
     });
-    // the search chip uses curly quotes
     expect(screen.getByText('“auth”')).toBeInTheDocument();
 
-    // clear all resets via emptyFilters()
     fireEvent.click(screen.getByText('Clear all'));
     expect(setFilters).toHaveBeenCalledWith(expect.objectContaining({ type: 'all' }));
   });
@@ -148,7 +181,6 @@ describe('PulseFilterBar', () => {
     const { setFilters } = setup({
       filters: makeFilters({ statuses: new Set(['new', 'failed']) }),
     });
-    // Clear (2) appears in the status popover header
     fireEvent.click(screen.getByText(/Clear \(2\)/));
     const updater = setFilters.mock.calls[0][0];
     expect(updater(makeFilters()).statuses.size).toBe(0);
@@ -156,7 +188,6 @@ describe('PulseFilterBar', () => {
 
   it('removes a type chip back to "all"', () => {
     const { setFilters } = setup({ filters: makeFilters({ type: 'issue' }) });
-    // "Issues" appears in the tab trigger and the active chip; the chip is rendered last
     const matches = screen.getAllByText('Issues');
     fireEvent.click(matches[matches.length - 1]);
     const updater = setFilters.mock.calls.at(-1)[0];
@@ -189,10 +220,8 @@ describe('PulseFilterBar', () => {
         severities: new Set(['P0']),
       }),
     });
-    // each multiselect popover header shows a Clear (n) button
     screen.getAllByText(/Clear \(1\)/).forEach((btn) => fireEvent.click(btn));
     expect(setFilters).toHaveBeenCalled();
-    // each clear updater empties its own set
     const repoUpdater = setFilters.mock.calls[0][0];
     expect(repoUpdater(makeFilters()).repos.size).toBe(0);
   });
@@ -205,8 +234,6 @@ describe('PulseFilterBar', () => {
         severities: new Set(['P0']),
       }),
     });
-    // chips render after the controls; click each chip (repo/status/severity)
-    // repo chip text
     const repoChips = screen.getAllByText('org/repo-a');
     fireEvent.click(repoChips[repoChips.length - 1]);
     const statusChips = screen.getAllByText('new');
@@ -214,7 +241,6 @@ describe('PulseFilterBar', () => {
     const sevChips = screen.getAllByText('P0');
     fireEvent.click(sevChips[sevChips.length - 1]);
 
-    // each removal produces a toggle updater that drops its value
     const repoUpdater = setFilters.mock.calls[0][0];
     expect(repoUpdater(makeFilters({ repos: new Set(['org/repo-a']) })).repos.size).toBe(0);
     const statusUpdater = setFilters.mock.calls[1][0];
@@ -235,7 +261,6 @@ describe('PulseFilterBar', () => {
     const searchBox = screen.getByPlaceholderText(/Search repos/i);
     fireEvent.change(searchBox, { target: { value: 'repo-b' } });
     expect(searchBox).toHaveValue('repo-b');
-    // closing the popover clears the local query
     fireEvent.click(screen.getAllByTestId('popover-close')[0]);
     expect(screen.getByPlaceholderText(/Search repos/i)).toHaveValue('');
   });

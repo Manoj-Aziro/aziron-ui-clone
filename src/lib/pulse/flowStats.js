@@ -14,6 +14,10 @@ export function computeStageStats(events = []) {
   // Usage markers are PER LLM REQUEST, so the stage total is their SUM — taking the max picked one
   // request and materially undercounted. Sum DISTINCT payload texts only: the relay re-emits the
   // same frame several times (dedup is deploy-gated), and double-counting those would overcount.
+  // peakContext = the LARGEST single-request input (the high-water mark of the prompt actually sent
+  // to the model). Unlike tokensIn (the SUM across requests), this is the "context consumed" size —
+  // how full the model's context window got, which is what context-compression/condensing targets.
+  let peakContext = 0;
   const seen = new Set();
   for (const e of events) {
     const m = (e.message || '').trim();
@@ -21,7 +25,10 @@ export function computeStageStats(events = []) {
       try {
         const o = JSON.parse(m);
         seen.add(m);
-        if (typeof o.tokensIn === 'number') tokensIn += o.tokensIn;
+        if (typeof o.tokensIn === 'number') {
+          tokensIn += o.tokensIn;
+          if (o.tokensIn > peakContext) peakContext = o.tokensIn;
+        }
         if (typeof o.tokensOut === 'number') tokensOut += o.tokensOut;
         if (typeof o.cost === 'number') cost += o.cost;
       } catch {
@@ -29,7 +36,16 @@ export function computeStageStats(events = []) {
       }
     }
   }
-  return { steps: steps.length, filesRead, filesEdited, commands, tokensIn, tokensOut, cost };
+  return {
+    steps: steps.length,
+    filesRead,
+    filesEdited,
+    commands,
+    tokensIn,
+    tokensOut,
+    cost,
+    peakContext,
+  };
 }
 
 // Sum the per-stage maxima into the flow totals for the Tokens & Cost rail panel.
@@ -46,6 +62,24 @@ export function flowTokenTotals(statsByStage = {}) {
     cost += s.cost || 0;
   }
   return { tokensIn, tokensOut, cost, stages };
+}
+
+// Per-stage peak context (high-water prompt size) + the flow-wide max, for the Context rail panel.
+// `windowTokens` is the assumed model context window (for the "% of window" fill); default 200K.
+export function flowContextPeak(statsByStage = {}, windowTokens = 200000) {
+  const perStage = [];
+  let maxPeak = 0;
+  for (const [stage, s] of Object.entries(statsByStage)) {
+    if (!s || !s.peakContext) continue;
+    perStage.push({ stage, peakContext: s.peakContext });
+    if (s.peakContext > maxPeak) maxPeak = s.peakContext;
+  }
+  return {
+    perStage,
+    maxPeak,
+    windowTokens,
+    pctOfWindow: windowTokens ? maxPeak / windowTokens : 0,
+  };
 }
 
 // "38s" / "1m 09s" / "1h 04m" — stage duration label. Open-ended stages tick against `now`.

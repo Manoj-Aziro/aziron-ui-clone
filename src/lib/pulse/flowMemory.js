@@ -10,6 +10,15 @@ const ROLE_HEADINGS = {
   coder: '## Coder',
   qa: '## QA',
   reviewer: '## Reviewer',
+  // Canvas multi-agent flow modes (PULSE_CANVAS_GO_FLOW_ENABLED): keyed by FusionX mode so the flow
+  // timeline's per-stage handoff row (memory[stage.mode]) resolves the section this stage appended.
+  // The canvas designer's section names differ from the fix-flow role names (the orchestrator writes
+  // "## Data — Catalog"/"## Data — Contract"/"## Design — Plan"); anchor on the heading PREFIX so a
+  // loopback repeat ("## Data — …") still resolves to the latest matching section.
+  canvas_intent: '## Intent',
+  canvas_datasource: '## Data — Catalog',
+  canvas_data: '## Data — Contract',
+  canvas_design: '## Design',
 };
 
 // Return the body of the LAST markdown section whose heading line starts with `heading`, up to the

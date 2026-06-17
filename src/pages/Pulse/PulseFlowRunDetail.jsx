@@ -28,9 +28,15 @@ import { Segmented } from '@/components/pulse/atoms';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
-import { computeStageStats, flowTokenTotals, rcaEvidenceRefs } from '@/lib/pulse/flowStats';
+import {
+  computeStageStats,
+  flowContextPeak,
+  flowTokenTotals,
+  rcaEvidenceRefs,
+} from '@/lib/pulse/flowStats';
 import { mergeTimelineEvents, eventTimeLabel } from '@/lib/pulseTimeline';
 import { pulseApi } from '@/services/pulseApiService';
+import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import PulseFlowTimeline, { stageDomId } from '@/components/pulse/PulseFlowTimeline';
 import PulsePipelineStepper, { FLOW_PIPELINE } from '@/components/pulse/PulsePipelineStepper';
 import PulseStageConversation from '@/components/pulse/PulseStageConversation';
@@ -55,6 +61,7 @@ const VIEWS = [
 const RAIL_TABS = [
   { value: 'workspace', label: 'Workspace' },
   { value: 'tokens', label: 'Tokens' },
+  { value: 'context', label: 'Context' },
   { value: 'evidence', label: 'Evidence' },
   { value: 'memory', label: 'Memory' },
 ];
@@ -320,6 +327,7 @@ export default function PulseFlowRunDetail() {
   }, [eventsByStage]);
 
   const totals = useMemo(() => flowTokenTotals(statsByStage), [statsByStage]);
+  const contextPeak = useMemo(() => flowContextPeak(statsByStage), [statsByStage]);
   const contextFiles = useMemo(() => {
     const set = new Set();
     for (const s of Object.values(statsByStage)) (s?.filesRead || []).forEach((f) => set.add(f));
@@ -427,7 +435,9 @@ export default function PulseFlowRunDetail() {
         <span className="grid h-9 w-9 place-items-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
           <GitMerge className="h-[18px] w-[18px]" />
         </span>
-        <div className="text-[15px] font-bold">Fix flow{def?.name ? `: ${def.name}` : ''}</div>
+        <div className="text-[15px] font-bold">
+          {run.title?.trim() ? run.title : `Fix flow${def?.name ? `: ${def.name}` : ''}`}
+        </div>
         <Badge className={RUN_TONE[run.status] || RUN_TONE.queued}>
           {isRunning && liveStageMode ? `Running · ${liveStageMode}` : run.status}
         </Badge>
@@ -717,39 +727,11 @@ export default function PulseFlowRunDetail() {
               ) : null}
 
               {railTab === 'tokens' ? (
-                totals.tokensIn || totals.tokensOut ? (
-                  <div>
-                    <div className="flex items-baseline justify-between text-[12.5px]">
-                      <span className="text-muted-foreground">Input</span>
-                      <b className="font-mono">{totals.tokensIn.toLocaleString()}</b>
-                    </div>
-                    <div className="flex items-baseline justify-between text-[12.5px]">
-                      <span className="text-muted-foreground">Output</span>
-                      <b className="font-mono">{totals.tokensOut.toLocaleString()}</b>
-                    </div>
-                    <div className="mt-2 flex h-2 overflow-hidden rounded bg-muted">
-                      <span
-                        className="bg-primary"
-                        style={{
-                          width: `${Math.round(
-                            (totals.tokensIn / Math.max(1, totals.tokensIn + totals.tokensOut)) *
-                              100
-                          )}%`,
-                        }}
-                      />
-                      <span className="bg-violet-400" style={{ flex: 1 }} />
-                    </div>
-                    <div className="mt-2.5 flex items-center justify-between border-t pt-2.5">
-                      <span className="text-[11.5px] text-muted-foreground">
-                        est. spend{stageModel ? ` · ${stageModel}` : ''} · {totals.stages} stage
-                        {totals.stages === 1 ? '' : 's'}
-                      </span>
-                      <span className="font-mono text-sm font-bold">${totals.cost.toFixed(2)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-1 text-xs text-muted-foreground">No usage recorded yet.</div>
-                )
+                <FlowMetricsPanel tab="tokens" totals={totals} stageModel={stageModel} />
+              ) : null}
+
+              {railTab === 'context' ? (
+                <FlowMetricsPanel tab="context" contextPeak={contextPeak} />
               ) : null}
 
               {railTab === 'evidence' ? (

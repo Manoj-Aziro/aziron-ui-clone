@@ -17,6 +17,7 @@
   "processingFiles": "Processing files...",
   "chatSidebar": {
     "panelPlaceholder": "Start a conversation with {{agentName}}",
+    "enhancePrompt": "Enhance prompt",
     "placeholder": {
       "isHumanApprovalPending": "Choose approve or reject above to continue...",
       "awaitingApproval": "Respond to the approval request above...",

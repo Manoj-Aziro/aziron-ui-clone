@@ -190,9 +190,32 @@ const THOUGHT_PROSE =
   'prose-code:text-[11px] prose-code:font-medium prose-code:break-all ' +
   "[&_code[data-streamdown='inline-code']]:bg-muted/60 [&_code[data-streamdown='inline-code']]:px-1 [&_code[data-streamdown='inline-code']]:py-0";
 
+// Agent-reasoning code fences usually arrive WITHOUT a language tag, so Streamdown renders them
+// unhighlighted (monochrome). Default a bare opening fence to `python` so reasoning snippets read with
+// syntax colors. Fences that already declare a language are left untouched; closing fences (tracked by
+// the open/close toggle) are never modified.
+function withDefaultCodeLang(md, lang = 'python') {
+  const s = String(md ?? '');
+  if (!s.includes('```')) return s;
+  let inFence = false;
+  return s
+    .split('\n')
+    .map((line) => {
+      const m = line.match(/^(\s*)(`{3,})\s*(\S*)\s*$/);
+      if (!m) return line;
+      if (!inFence) {
+        inFence = true;
+        return m[3] ? line : `${m[1]}${m[2]}${lang}`; // bare opening fence → default language
+      }
+      inFence = false; // closing fence — leave as-is
+      return line;
+    })
+    .join('\n');
+}
+
 function ThoughtText({ text }) {
   const m = String(text).match(TAG_RE);
-  const body = m ? String(text).replace(TAG_RE, '') : text;
+  const body = withDefaultCodeLang(m ? String(text).replace(TAG_RE, '') : text);
   return (
     <div className="flex min-w-0 items-start gap-2">
       {m ? (

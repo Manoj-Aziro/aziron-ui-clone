@@ -16,7 +16,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 
-import { useLiveVoice } from '@/hooks/use-live-voice';
+import { useCandidateLiveKit } from '@/hooks/use-candidate-livekit';
 import { createCandidateRoomClient } from '@/services/candidateRoomService';
 
 // A 1:1 candidate ⇄ AI interview room reached via a signed, no-login link. It
@@ -32,6 +32,27 @@ const GAZE_FLUSH_MS = 15000;
 const GAZE_BATCH_SIZE = 4;
 const ATTENTION_SUMMARY_MS = 30000;
 const GUARD_FLAG_SECONDS = 30;
+
+// Candidate-facing wording for proctoring flags — transparent, not punitive.
+const FLAG_LABELS = {
+  no_face: 'Face not clearly visible',
+  multiple_faces: 'Another person detected',
+  looking_away: 'Looking away from the screen',
+  phone_detected: 'Phone or device visible',
+  not_full_screen: 'Not sharing your full screen',
+  other_app_in_focus: 'Another app is in focus',
+  ai_assistant_visible: 'An AI assistant appears open',
+  second_screen_or_window: 'A second screen or window is in use',
+  tab_hidden: 'Switched away from the interview tab',
+  page_refresh: 'Interview page was reloaded',
+  camera_off: 'Camera was turned off',
+  screen_share_lost: 'Screen sharing stopped',
+};
+const humanizeFlag = (flag) =>
+  FLAG_LABELS[flag] ||
+  String(flag)
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
 
 const AI_STATE_META = {
   connecting: { label: 'Connecting…', led: 'bg-slate-500' },
@@ -321,6 +342,17 @@ export default function CandidateRoom() {
   const [search] = useSearchParams();
   const token = search.get('t') || '';
 
+  // Single-screen enforcement (the "N displays detected" block). Off for dev/
+  // testing when the build sets VITE_TA_DISABLE_DISPLAY_CHECK=1, or per interview
+  // link via ?singleScreen=0; ?singleScreen=1 forces it back on regardless.
+  // Production leaves the flag unset, so multiple displays are blocked by default.
+  const enforceSingleScreen = useMemo(() => {
+    const override = search.get('singleScreen');
+    if (override === '0') return false;
+    if (override === '1') return true;
+    return import.meta.env.VITE_TA_DISABLE_DISPLAY_CHECK !== '1';
+  }, [search]);
+
   const client = useMemo(() => createCandidateRoomClient(sessionId, token), [sessionId, token]);
 
   // Phases: loading → consent → permissions → interviewing → completed | error.
@@ -330,13 +362,6 @@ export default function CandidateRoom() {
   const [info, setInfo] = useState(null);
   const [error, setError] = useState('');
 
-  // Conductor / conversation state.
-  const [botLine, setBotLine] = useState('');
-  const [questionIndex, setQuestionIndex] = useState(0);
-  const [thinking, setThinking] = useState(false);
-  const [pendingComplete, setPendingComplete] = useState(false);
-  const [transcriptItems, setTranscriptItems] = useState([]);
-
   // Devices + lobby gating.
   const [camReady, setCamReady] = useState(false);
   const [screenReady, setScreenReady] = useState(false);
@@ -345,6 +370,9 @@ export default function CandidateRoom() {
   const [screenGranting, setScreenGranting] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
   const [joining, setJoining] = useState(false);
+  // Non-blocking notice (e.g. multiple displays detected while the single-screen
+  // requirement is disabled for dev mode) — shown but does not block the join.
+  const [displayNotice, setDisplayNotice] = useState('');
 
   // Enforcement guard (camera / screen dropped mid-interview).
   const [guard, setGuard] = useState(null); // null | { kind: 'camera' | 'screen' }
@@ -360,10 +388,6 @@ export default function CandidateRoom() {
   const [railTab, setRailTab] = useState('transcript');
   const [captionsOn, setCaptionsOn] = useState(true);
 
-  const historyRef = useRef([]);
-  const askedRef = useRef(0);
-  const startedRef = useRef(false);
-  const advancingRef = useRef(false);
   const phaseRef = useRef('loading');
   const pausedRef = useRef(false);
   const guardFlaggedRef = useRef(false);
@@ -411,67 +435,18 @@ export default function CandidateRoom() {
     });
   }, []);
 
-  const pushTranscript = useCallback(
-    (role, text) => {
-      setTranscriptItems((prev) => [...prev, { role, text, at: offsetSeconds() }]);
-    },
-    [offsetSeconds]
-  );
-
-  // Produce the next bot line from the manifest-driven conductor and speak it.
-  // While the enforcement guard is up the conductor is held — no turns are sent.
-  const advance = useCallback(
-    async ({ utterance }) => {
-      if (advancingRef.current || pausedRef.current) return;
-      advancingRef.current = true;
-      setThinking(true);
-      try {
-        const res = await client.turn({
-          utterance: utterance || '',
-          history: historyRef.current,
-          questionIndex: askedRef.current,
-        });
-        const line = (res?.bot_line || '').trim();
-        if (line) {
-          historyRef.current = [...historyRef.current, { role: 'assistant', text: line }];
-          setBotLine(line);
-          pushTranscript('interviewer', line);
-          client.appendTranscript({ speakerRole: 'interviewer', text: line }).catch(() => {});
-        }
-        if (typeof res?.next_question_index === 'number') {
-          askedRef.current = res.next_question_index;
-          setQuestionIndex(res.next_question_index);
-        }
-        if (res?.done) setPendingComplete(true);
-      } catch (err) {
-        setError(err?.message || 'The interview service is temporarily unavailable.');
-      } finally {
-        advancingRef.current = false;
-        setThinking(false);
-      }
-    },
-    [client, pushTranscript]
-  );
-
-  const handleUserTranscript = useCallback(
-    (text) => {
-      const trimmed = (text || '').trim();
-      if (!trimmed) return;
-      historyRef.current = [...historyRef.current, { role: 'candidate', text: trimmed }];
-      pushTranscript('candidate', trimmed);
-      client.appendTranscript({ speakerRole: 'candidate', text: trimmed }).catch(() => {});
-      advance({ utterance: trimmed });
-    },
-    [client, advance, pushTranscript]
-  );
-
-  const voice = useLiveVoice({
-    conversationKind: 'agent',
-    voiceSummarySource: botLine,
-    onUserTranscript: handleUserTranscript,
-    sessionEndpointOverride: client.voiceSessionPath,
-    synthesizeEndpointOverride: client.voiceSynthesizePath,
-    fetchImpl: client.fetchImpl,
+  // Voice over LiveKit: the AI interview agent worker (in the same room) owns the
+  // conductor. This hook joins the room, publishes the noise-suppressed mic, plays
+  // the agent's audio, and surfaces Ava's state + captions + transcript from the
+  // agent's data messages. The browser no longer runs the turn loop.
+  const voice = useCandidateLiveKit({
+    client,
+    active: phase === 'interviewing',
+    // Reuse the mic captured in the lobby (no second permission prompt).
+    getMicTrack: () =>
+      webcamStreamRef.current?.getAudioTracks?.().find((t) => t.readyState === 'live'),
+    // Prior conversation so a refreshed candidate resumes mid-interview.
+    initialTranscript: info?.transcript,
   });
 
   // Bootstrap the room from the signed token.
@@ -490,6 +465,21 @@ export default function CandidateRoom() {
         const granted = data?.consent_status === 'granted';
         setConsentChecked(granted);
         setPhase(granted ? 'permissions' : 'consent');
+        // A reload mid-interview is recorded for the recruiter (best-effort).
+        if (data?.resumed) {
+          client
+            .integrityEvent({
+              kind: 'presence',
+              events: [
+                {
+                  type: 'page_refresh',
+                  detail: 'Candidate reloaded and rejoined the interview',
+                  at_offset_seconds: 0,
+                },
+              ],
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -589,13 +579,33 @@ export default function CandidateRoom() {
         'Your browser does not support camera capture. Please use desktop Google Chrome or Microsoft Edge.'
       );
     }
-    const cam = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480 },
-      audio: false,
-    });
+    // Capture the mic together with the camera so the candidate grants both up
+    // front in one prompt; the LiveKit voice hook then publishes this audio
+    // track (a separate mid-interview getUserMedia is what triggered the macOS
+    // "Permission denied by system"). Mic uses noise-suppression constraints.
+    // If the mic can't be acquired (busy/denied/no device), fall back to
+    // video-only so the camera still comes up — the voice hook then requests the
+    // mic on its own rather than the whole camera failing.
+    let cam;
+    try {
+      cam = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480 },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (combinedErr) {
+      const videoOnly = await navigator.mediaDevices
+        .getUserMedia({ video: { width: 640, height: 480 } })
+        .catch(() => null);
+      if (!videoOnly) throw combinedErr; // camera itself failed — surface it
+      cam = videoOnly;
+    }
     webcamStreamRef.current = cam;
     watchCameraTracks(cam);
-    if (webcamVideoRef.current) webcamVideoRef.current.srcObject = cam;
+    if (webcamVideoRef.current) {
+      // Keep the preview muted so the candidate doesn't hear themselves.
+      webcamVideoRef.current.muted = true;
+      webcamVideoRef.current.srcObject = cam;
+    }
     return cam;
   }, [watchCameraTracks]);
 
@@ -606,21 +616,30 @@ export default function CandidateRoom() {
       );
     }
     // The candidate must use a SINGLE screen. Multiple monitors let a candidate
-    // read answers off a second display the share doesn't capture, so we block
-    // the interview until the extra display is disconnected.
+    // read answers off a second display the share doesn't capture. In production
+    // we block until the extra display is disconnected; for dev/testing the
+    // requirement is disabled, so we still surface the detection but as a
+    // non-blocking notice instead of failing the share.
     if (typeof window !== 'undefined' && window.screen?.isExtended === true) {
-      let count = 2;
-      try {
-        if (typeof window.getScreenDetails === 'function') {
-          const details = await window.getScreenDetails();
-          count = details?.screens?.length || count;
+      if (enforceSingleScreen) {
+        let count = 2;
+        try {
+          if (typeof window.getScreenDetails === 'function') {
+            const details = await window.getScreenDetails();
+            count = details?.screens?.length || count;
+          }
+        } catch {
+          /* permission denied — isExtended already tells us there are 2+ */
         }
-      } catch {
-        /* permission denied — isExtended already tells us there are 2+ */
+        throw new Error(
+          `${count} displays detected. This interview requires a single screen — please disconnect your other monitor(s) and try again.`
+        );
       }
-      throw new Error(
-        `${count} displays detected. This interview requires a single screen — please disconnect your other monitor(s) and try again.`
+      setDisplayNotice(
+        'Multiple displays detected — the single-screen requirement is disabled for dev mode (candidates are blocked here in production).'
       );
+    } else {
+      setDisplayNotice('');
     }
     const screen = await navigator.mediaDevices.getDisplayMedia({
       video: { displaySurface: 'monitor' },
@@ -655,7 +674,7 @@ export default function CandidateRoom() {
     });
     if (screenVideoRef.current) screenVideoRef.current.srcObject = screen;
     return screen;
-  }, [pauseInterview]);
+  }, [pauseInterview, enforceSingleScreen]);
 
   const resumeFromGuard = useCallback(async () => {
     if (!guard || resuming) return;
@@ -802,23 +821,11 @@ export default function CandidateRoom() {
 
   // ------------------------- lifecycle -------------------------
 
-  // Kick off the opening question once the realtime voice session is live.
+  // The agent worker drives the conductor and calls /complete server-side; the
+  // browser finishes once it receives the agent's "done" signal.
   useEffect(() => {
-    if (phase === 'interviewing' && voice.isActive && !startedRef.current) {
-      startedRef.current = true;
-      advance({ utterance: '' });
-    }
-  }, [phase, voice.isActive, advance]);
-
-  // Finalize once the closing line has been spoken.
-  useEffect(() => {
-    if (!pendingComplete || voice.isSpeaking) return undefined;
-    const timer = window.setTimeout(async () => {
-      try {
-        await client.complete();
-      } catch {
-        /* best effort */
-      }
+    if (!voice.done || phase !== 'interviewing') return undefined;
+    const timer = window.setTimeout(() => {
       try {
         voice.deactivate();
       } catch {
@@ -826,9 +833,9 @@ export default function CandidateRoom() {
       }
       stopMedia();
       setPhase('completed');
-    }, 1500);
+    }, 1800);
     return () => window.clearTimeout(timer);
-  }, [pendingComplete, voice.isSpeaking, voice, client, stopMedia]);
+  }, [voice.done, phase, voice, stopMedia]);
 
   // Periodic webcam + screen frame sampling for AI proctoring. The webcam is
   // sampled more often than the screen so the candidate's live attention meter
@@ -896,7 +903,7 @@ export default function CandidateRoom() {
   // Autoscroll the transcript rail.
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [transcriptItems, railTab]);
+  }, [voice.transcript, railTab]);
 
   // Cleanup on unmount.
   useEffect(
@@ -955,23 +962,20 @@ export default function CandidateRoom() {
       return;
     }
     sessionStartRef.current = Date.now();
+    // Entering the interviewing phase activates the LiveKit voice hook, which
+    // joins the room and publishes the mic; the agent worker drives the rest.
     setPhase('interviewing');
     setJoining(false);
-    try {
-      await voice.activate();
-    } catch {
-      /* voice reports its own error state; the interview UI continues */
-    }
   };
 
   // ------------------------- derived view state -------------------------
 
-  const questionCount = info?.question_count || 0;
-  const currentQuestion = Math.min(Math.max(questionIndex, 1), Math.max(questionCount, 1));
+  const questionCount = voice.questionCount || info?.question_count || 0;
+  const currentQuestion = Math.min(Math.max(voice.questionIndex, 1), Math.max(questionCount, 1));
   const candidateName = info?.candidate_name || 'Candidate';
   const aiState = guard
     ? 'paused'
-    : thinking
+    : voice.isThinking
       ? 'thinking'
       : voice.isSpeaking
         ? 'speaking'
@@ -979,8 +983,7 @@ export default function CandidateRoom() {
           ? 'listening'
           : 'connecting';
   const captionText =
-    voice.currentSentence ||
-    botLine ||
+    voice.caption ||
     (voice.error
       ? 'Voice is temporarily unavailable — the interview will continue once it reconnects.'
       : 'Connecting to your interviewer…');
@@ -1077,6 +1080,7 @@ export default function CandidateRoom() {
               </div>
 
               {error && <NoticeBanner message={error} />}
+              {displayNotice && <NoticeBanner message={displayNotice} />}
 
               <div className="flex flex-col gap-2.5">
                 <DeviceCheckRow
@@ -1243,18 +1247,30 @@ export default function CandidateRoom() {
                 <span className="font-semibold text-slate-400">· {presence}</span>
               </div>
 
-              <span
-                className={`absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur ${
-                  proctorFlags.length
-                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
-                    : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                }`}
-              >
-                <ShieldCheck className="h-3 w-3" />
-                {proctorFlags.length
-                  ? `${proctorFlags.length} integrity flag${proctorFlags.length > 1 ? 's' : ''}`
-                  : 'Proctor: clear'}
-              </span>
+              <div className="absolute right-3 top-3 z-10 flex max-w-[55%] flex-col items-end gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold backdrop-blur ${
+                    proctorFlags.length
+                      ? 'border-amber-400/40 bg-amber-500/15 text-amber-300'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                  }`}
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  {proctorFlags.length
+                    ? `${proctorFlags.length} integrity note${proctorFlags.length > 1 ? 's' : ''}`
+                    : 'Proctor: clear'}
+                </span>
+                {/* The actual notes, shown to the candidate for transparency. */}
+                {proctorFlags.slice(-3).map((flag) => (
+                  <span
+                    key={flag}
+                    title={humanizeFlag(flag)}
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200/90 backdrop-blur"
+                  >
+                    {humanizeFlag(flag)}
+                  </span>
+                ))}
+              </div>
 
               <div className="absolute bottom-3 left-3 z-10 rounded-lg border border-slate-700/60 bg-slate-950/70 px-2.5 py-1 text-xs font-semibold backdrop-blur">
                 {candidateName} <span className="font-normal text-slate-500">· candidate</span>
@@ -1335,7 +1351,7 @@ export default function CandidateRoom() {
               onClick={() => setRailTab('transcript')}
               icon={MessageSquareText}
               label="Transcript"
-              count={transcriptItems.length}
+              count={voice.transcript.length}
             />
             <RailTabButton
               active={railTab === 'progress'}
@@ -1347,7 +1363,7 @@ export default function CandidateRoom() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {railTab === 'transcript' ? (
               <TranscriptRail
-                items={transcriptItems}
+                items={voice.transcript}
                 candidateName={candidateName}
                 endRef={transcriptEndRef}
               />
