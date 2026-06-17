@@ -45,27 +45,37 @@ export function FlowsListView({
   const { t } = useTranslation('flows');
   const searchInputRef = useRef(null);
 
-  // "/" focuses the search box (unless the user is already typing somewhere).
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== '/' || event.defaultPrevented) {
         return;
       }
+
       const active = document.activeElement;
       const tag = active?.tagName;
+
       if (tag === 'INPUT' || tag === 'TEXTAREA' || active?.isContentEditable) {
         return;
       }
+
       if (searchInputRef.current) {
         event.preventDefault();
         searchInputRef.current.focus();
       }
     };
+
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
-  const countFor = { public: publicN, private: privateN, error: errorN };
+  const countFor = {
+    public: publicN,
+    private: privateN,
+    error: errorN,
+  };
 
   return (
     <section className="space-y-4 px-4 py-6 lg:px-8">
@@ -77,18 +87,33 @@ export function FlowsListView({
           >
             Flows
           </h1>
+
           <p className="max-w-2xl text-sm text-muted-foreground">
             Design and automate multi-step AI workflows.
           </p>
         </div>
 
         {hasFlows && (
-          <div className="flex items-center gap-2.5">
-            <div className="group/search relative w-[230px] transition-[width] duration-300 ease-out focus-within:w-[310px]">
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+            <div
+              className="
+                group/search
+                relative
+                min-w-0
+                flex-1
+                sm:flex-none
+                sm:w-[230px]
+                sm:focus-within:w-[310px]
+                transition-[width]
+                duration-300
+                ease-out
+              "
+            >
               <Search
                 className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/search:text-primary"
                 aria-hidden
               />
+
               <Input
                 ref={searchInputRef}
                 value={searchQuery}
@@ -97,6 +122,7 @@ export function FlowsListView({
                 aria-label="Search flows"
                 className="h-9 pl-8 pr-9"
               />
+
               {searchQuery ? (
                 <Button
                   type="button"
@@ -117,6 +143,7 @@ export function FlowsListView({
                 </kbd>
               )}
             </div>
+
             <CreateFlowDropdown onCreateFlow={onCreateFlow} variant="toolbar" />
           </div>
         )}
@@ -131,6 +158,7 @@ export function FlowsListView({
           {STAT_FILTERS.map((filter) => {
             const isActive = statFilter === filter.key;
             const count = filter.key === null ? total : countFor[filter.key];
+
             return (
               <button
                 key={filter.key ?? 'all'}
@@ -157,7 +185,9 @@ export function FlowsListView({
                     )}
                   />
                 )}
+
                 <AnimCount to={count} className="font-semibold tabular-nums text-foreground" />
+
                 <span>{filter.label}</span>
               </button>
             );
@@ -175,7 +205,9 @@ export function FlowsListView({
           imageAlt={t('list.empty.imageAlt')}
           title={t('list.noFlows', 'No flows yet')}
           description={t('list.createFirst', 'Create your first flow to get started.')}
-          buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
+          buttonLabel={t('list.empty.buttonLabel', {
+            defaultValue: 'Create Flow',
+          })}
           buttonIcon={Plus}
           onButtonClick={onCreateFlow}
           buttonTestId="create-flow-button"
