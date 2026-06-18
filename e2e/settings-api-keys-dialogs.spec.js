@@ -23,10 +23,16 @@ test.describe('Settings — API Keys — Dialogs & Table Actions', () => {
 
   test('ConfirmDeleteApiKeyDialog requires typing DELETE', async ({ page }) => {
     await page.getByText(SAMPLE_PROVIDER_KEYS[0].key_name).first().click({ timeout: 15000 }).catch(() => {});
-    const actionsBtn = page.getByRole('button', { name: 'Actions' }).first();
-    await expect(actionsBtn).toBeVisible({ timeout: 15000 });
-    await actionsBtn.click();
-    await page.getByRole('button', { name: /^Delete$/i }).click();
+
+    // The Actions popover can detach mid-click when the table re-renders.
+    // Retry the full open→click-Delete sequence until it lands.
+    await expect(async () => {
+      await page.keyboard.press('Escape'); // dismiss any stale open popover
+      const actionsBtn = page.getByRole('button', { name: 'Actions' }).first();
+      await expect(actionsBtn).toBeVisible({ timeout: 5000 });
+      await actionsBtn.click();
+      await page.getByRole('button', { name: /^Delete$/i }).click();
+    }).toPass({ timeout: 15000 });
 
     await expect(page.getByText(/Delete Provider API Key/i)).toBeVisible();
     const deleteBtn = page.getByRole('button', { name: /Confirm Delete/i });
