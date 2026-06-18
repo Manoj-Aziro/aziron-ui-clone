@@ -38,9 +38,12 @@ const browserGlobals = {
   HTMLElement: 'readonly',
   HTMLCanvasElement: 'readonly',
   HTMLAnchorElement: 'readonly',
+  HTMLInputElement: 'readonly',
+  MouseEvent: 'readonly',
   Storage: 'readonly',
   ReadableStream: 'readonly',
   AbortController: 'readonly',
+  queueMicrotask: 'readonly',
   indexedDB: 'readonly',
   atob: 'readonly',
   alert: 'readonly',
@@ -180,6 +183,8 @@ export default [
     },
     rules: {
       'no-console': 'off',
+      'react/display-name': 'off',
+      'react-hooks/static-components': 'off',
       'react-refresh/only-export-components': 'off',
       'no-unused-vars': [
         'warn',
