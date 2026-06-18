@@ -1,4 +1,5 @@
 // @ts-check
+import { Buffer } from 'node:buffer';
 import { test, expect } from './fixtures/index.js';
 import { mockUserProfileApi } from './utils/settings-helpers.js';
 

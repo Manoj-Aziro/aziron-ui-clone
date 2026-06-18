@@ -1,7 +1,7 @@
 // @ts-check
 // NotificationSection + notification-section/* — tabs, filters, toolbar, chips.
 import { test, expect } from './fixtures/index.js';
-import { mockNotificationApis, SAMPLE_NOTIFICATIONS } from './utils/settings-helpers.js';
+import { mockNotificationApis } from './utils/settings-helpers.js';
 
 test.describe('Settings — Notifications', () => {
   test.beforeEach(async ({ page, settingsPage }) => {
