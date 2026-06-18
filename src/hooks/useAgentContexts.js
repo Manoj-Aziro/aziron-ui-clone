@@ -27,8 +27,6 @@ const normalizeFile = (raw, sourceId) => ({
   size: raw?.size ?? 0,
   extension: getExtension(raw?.name, raw?.file_type ?? raw?.type),
   sourceId,
-  thumbnailContent: raw?.thumbnail_content ?? null,
-  thumbnailMime: raw?.thumbnail_mime_type ?? 'image/jpeg',
 });
 
 /**
