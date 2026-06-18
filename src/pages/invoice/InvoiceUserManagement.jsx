@@ -459,8 +459,8 @@ export default function InvoiceUserManagement() {
         }
       />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[19rem,minmax(0,1fr)] xl:grid-cols-[20rem,minmax(0,1fr)]">
-        <aside className="min-w-0 self-start lg:h-[calc(100vh-12rem)] xl:h-[calc(100vh-11rem)]">
+      <div className="grid items-stretch gap-6 lg:grid-cols-[19rem,minmax(0,1fr)] xl:grid-cols-[20rem,minmax(0,1fr)]">
+        <aside className="min-w-0 self-stretch lg:h-[calc(100svh-12rem)] xl:h-[calc(100svh-11rem)]">
           <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background">
             <div className="border-b p-4">
               <h2 className="font-semibold text-foreground">{t('groups.title')}</h2>
@@ -539,7 +539,7 @@ export default function InvoiceUserManagement() {
           </div>
         </aside>
 
-        <div className="min-w-0 self-start lg:max-h-[calc(100vh-12rem)] xl:max-h-[calc(100vh-11rem)]">
+        <div className="min-w-0 self-stretch lg:h-[calc(100svh-12rem)] xl:h-[calc(100svh-11rem)]">
           <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background">
             <div className="flex flex-col gap-4 border-b p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0 flex-1">
