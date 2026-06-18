@@ -189,6 +189,7 @@ export function UsersGroupsTab({
                     style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}
                   >
                     <button
+                      type="button"
                       onClick={() => handleSort('name')}
                       className="flex items-center gap-1 hover:text-foreground"
                     >
@@ -200,6 +201,7 @@ export function UsersGroupsTab({
                     style={{ display: 'flex', flex: '1 1 0', alignItems: 'center' }}
                   >
                     <button
+                      type="button"
                       onClick={() => handleSort('role')}
                       className="flex items-center gap-1 hover:text-foreground"
                     >
@@ -211,6 +213,7 @@ export function UsersGroupsTab({
                     style={{ display: 'flex', flex: '1 1 0', alignItems: 'center' }}
                   >
                     <button
+                      type="button"
                       onClick={() => handleSort('lastUpdated')}
                       className="flex items-center gap-1"
                     >

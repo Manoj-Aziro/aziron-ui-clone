@@ -148,6 +148,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
         </span>
         {onClose && (
           <button
+            type="button"
             onClick={onClose}
             className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             aria-label="Close node details"

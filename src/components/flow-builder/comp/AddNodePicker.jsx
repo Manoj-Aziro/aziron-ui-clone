@@ -711,6 +711,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
           {selectedCategory ? (
             <div className="flex items-center gap-2 mb-2.5">
               <button
+                type="button"
                 onClick={() => setSelectedCategory(null)}
                 className="flex items-center justify-center size-7 rounded-[6px] text-muted-foreground hover:bg-muted transition-colors flex-shrink-0"
               >
@@ -729,6 +730,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               className="flex-1 text-sm text-foreground placeholder:text-muted-foreground outline-none bg-transparent"
             />
             <button
+              type="button"
               onClick={
                 query
                   ? () => setQuery('')
@@ -764,6 +766,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                 const Icon = tool.icon;
                 return (
                   <button
+                    type="button"
                     key={tool.label}
                     onClick={() => pick(tool)}
                     className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
@@ -795,6 +798,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                 const Icon = node.icon;
                 return (
                   <button
+                    type="button"
                     key={node.label}
                     onClick={() => pick(node)}
                     className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[8px] hover:bg-background transition-colors text-left group"
@@ -825,6 +829,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                 const Icon = cat.icon;
                 return (
                   <button
+                    type="button"
                     key={cat.label}
                     onClick={() => openCategory(cat.label)}
                     className="w-full flex items-center gap-3 px-2 py-2.5 rounded-[10px] hover:bg-background transition-colors text-left group"
@@ -856,6 +861,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                   const Icon = tool.icon;
                   return (
                     <button
+                      type="button"
                       key={tool.label}
                       onClick={() => pick(tool)}
                       className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-[10px] hover:bg-background border border-border hover:border-border transition-all text-left"
