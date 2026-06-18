@@ -82,10 +82,7 @@ describe('HeatmapWidget', () => {
   });
 
   it('skips cells with non-finite values but keeps axis categories', () => {
-    const rows = [
-      makeRow('Mon', 'A', 5),
-      makeRow('Tue', 'B', 'not-a-number'),
-    ];
+    const rows = [makeRow('Mon', 'A', 5), makeRow('Tue', 'B', 'not-a-number')];
     const { container } = render(<HeatmapWidget widget={{ config: {} }} rows={rows} />);
     // Only the finite-value cell is drawn.
     expect(container.querySelectorAll('rect').length).toBe(1);
@@ -99,9 +96,7 @@ describe('HeatmapWidget', () => {
   it('uses a single color when all values are equal (span === 0)', () => {
     const rows = [makeRow('Mon', 'A', 7), makeRow('Tue', 'A', 7)];
     const { container } = render(<HeatmapWidget widget={{ config: {} }} rows={rows} />);
-    const fills = Array.from(container.querySelectorAll('rect')).map((r) =>
-      r.getAttribute('fill')
-    );
+    const fills = Array.from(container.querySelectorAll('rect')).map((r) => r.getAttribute('fill'));
     expect(new Set(fills).size).toBe(1);
     // span === 0 -> t = 1 -> fully HIGH color.
     expect(fills[0]).toBe('rgb(96, 80, 220)');
@@ -143,15 +138,9 @@ describe('HeatmapWidget', () => {
 
   it('handles uppercase hex and shorthand-less hex via lerpColor without crashing', () => {
     // Different values across a small range to exercise lerpColor clamp path.
-    const rows = [
-      makeRow('A', 'r1', -100),
-      makeRow('B', 'r1', 1000),
-      makeRow('C', 'r1', 0),
-    ];
+    const rows = [makeRow('A', 'r1', -100), makeRow('B', 'r1', 1000), makeRow('C', 'r1', 0)];
     const { container } = render(<HeatmapWidget widget={{ config: {} }} rows={rows} />);
-    const fills = Array.from(container.querySelectorAll('rect')).map((r) =>
-      r.getAttribute('fill')
-    );
+    const fills = Array.from(container.querySelectorAll('rect')).map((r) => r.getAttribute('fill'));
     // All valid rgb() strings within channel bounds.
     fills.forEach((f) => {
       const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(f);

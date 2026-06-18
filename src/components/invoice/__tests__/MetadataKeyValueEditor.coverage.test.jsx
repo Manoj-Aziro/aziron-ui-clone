@@ -28,10 +28,7 @@ function ControlledHarness({ initial = '{}', onChange }) {
       <button data-testid="external-set" onClick={() => setValue('{"ext":"outside"}')}>
         ext
       </button>
-      <button
-        data-testid="external-set-same"
-        onClick={() => setValue((v) => v)}
-      >
+      <button data-testid="external-set-same" onClick={() => setValue((v) => v)}>
         ext-same
       </button>
     </div>
@@ -88,7 +85,9 @@ describe('MetadataKeyValueEditor', () => {
       />
     );
     expect(keyInputs()).toHaveLength(3);
-    const keyVals = keyInputs().map((i) => i.value).sort();
+    const keyVals = keyInputs()
+      .map((i) => i.value)
+      .sort();
     expect(keyVals).toEqual(['count', 'name', 'nil']);
     // null -> empty string displayValue
     const inputs = valueInputs();
@@ -99,9 +98,7 @@ describe('MetadataKeyValueEditor', () => {
   });
 
   it('updateKey emits new JSON and editing key value renames the field', () => {
-    render(
-      <ControlledHarness initial={JSON.stringify({ a: 'x' })} onChange={onChange} />
-    );
+    render(<ControlledHarness initial={JSON.stringify({ a: 'x' })} onChange={onChange} />);
     const keyInput = keyInputs()[0];
     fireEvent.change(keyInput, { target: { value: 'b' } });
     expect(onChange).toHaveBeenCalled();
@@ -213,19 +210,12 @@ describe('MetadataKeyValueEditor', () => {
     expect(screen.getByText('array · 2 items')).toBeInTheDocument();
     u2();
 
-    render(
-      <MetadataKeyValueEditor value={JSON.stringify({ arr: [] })} onChange={onChange} />
-    );
+    render(<MetadataKeyValueEditor value={JSON.stringify({ arr: [] })} onChange={onChange} />);
     expect(screen.getByText('array · 0 items')).toBeInTheDocument();
   });
 
   it('editing a complex textarea with invalid JSON keeps the raw string (rowsToJsonStr catch)', () => {
-    render(
-      <ControlledHarness
-        initial={JSON.stringify({ obj: { a: 1 } })}
-        onChange={onChange}
-      />
-    );
+    render(<ControlledHarness initial={JSON.stringify({ obj: { a: 1 } })} onChange={onChange} />);
     fireEvent.click(screen.getByText('object'));
     const textarea = document.querySelector('textarea');
     // Type invalid JSON -> serialization falls back to storing the raw string.
@@ -293,9 +283,7 @@ describe('MetadataKeyValueEditor', () => {
 
   it('renders intro/help text', () => {
     render(<MetadataKeyValueEditor value="{}" onChange={onChange} />);
-    expect(
-      screen.getByText(/Edit existing fields or add new key/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Edit existing fields or add new key/i)).toBeInTheDocument();
   });
 
   it('serializes a pre-existing complex object value back through rowsToJsonStr on edit', () => {

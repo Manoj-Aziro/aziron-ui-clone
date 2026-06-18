@@ -16,7 +16,12 @@ vi.mock('lucide-react', () => {
 // Mock the heavy chat child so we can assert it renders and inspect its agent prop.
 vi.mock('../../insurance-tab/PolicyAssistantChat', () => ({
   default: ({ agent }) => (
-    <div data-testid="policy-assistant-chat" data-agent-id={agent?.id} data-provider={agent?.provider} data-model={agent?.model}>
+    <div
+      data-testid="policy-assistant-chat"
+      data-agent-id={agent?.id}
+      data-provider={agent?.provider}
+      data-model={agent?.model}
+    >
       PolicyAssistantChat
     </div>
   ),

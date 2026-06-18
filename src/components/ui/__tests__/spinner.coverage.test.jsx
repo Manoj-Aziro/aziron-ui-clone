@@ -25,7 +25,7 @@ describe('Spinner', () => {
 
   it('forwards arbitrary props and merges className on the default variant', () => {
     const { container } = render(
-      <Spinner className="custom-class" aria-label="loading" data-testid="sp-props" />,
+      <Spinner className="custom-class" aria-label="loading" data-testid="sp-props" />
     );
     const el = container.querySelector('[data-testid="sp-props"]');
     expect(el).toBeTruthy();
@@ -67,7 +67,7 @@ describe('Spinner', () => {
 
   it('honors a custom size for circle-filled and forwards className', () => {
     const { container } = render(
-      <Spinner variant="circle-filled" size={48} className="cf-class" />,
+      <Spinner variant="circle-filled" size={48} className="cf-class" />
     );
     const wrapper = container.querySelector('div.relative');
     expect(wrapper.style.width).toBe('48px');
@@ -139,7 +139,7 @@ describe('Spinner', () => {
 
   it('forwards props through Spinner to svg-based variants', () => {
     const { container } = render(
-      <Spinner variant="ring" data-testid="sp-ring" aria-label="busy" />,
+      <Spinner variant="ring" data-testid="sp-ring" aria-label="busy" />
     );
     const el = container.querySelector('[data-testid="sp-ring"]');
     expect(el).toBeTruthy();

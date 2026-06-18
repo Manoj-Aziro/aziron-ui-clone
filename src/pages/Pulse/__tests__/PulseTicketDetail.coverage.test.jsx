@@ -257,9 +257,7 @@ describe('PulseTicketDetail', () => {
 
     fireEvent.click(screen.getByTestId('select-item-blocked'));
 
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to update status')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to update status'));
   });
 
   it('launches a fix and navigates to the agent session on success', async () => {
@@ -276,9 +274,7 @@ describe('PulseTicketDetail', () => {
     expect(launchBtn).toBeEnabled();
     fireEvent.click(launchBtn);
 
-    await waitFor(() =>
-      expect(mocks.pulseApi.launchTicketFix).toHaveBeenCalledWith('tk1', {})
-    );
+    await waitFor(() => expect(mocks.pulseApi.launchTicketFix).toHaveBeenCalledWith('tk1', {}));
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Agent session started');
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/new-sess');
   });
@@ -299,9 +295,7 @@ describe('PulseTicketDetail', () => {
     expect(await screen.findByText('Starting…')).toBeInTheDocument();
 
     resolveLaunch({ id: 'late-sess' });
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/late-sess')
-    );
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/late-sess'));
   });
 
   it('toasts when the fix launch fails and re-enables the button', async () => {
@@ -317,9 +311,7 @@ describe('PulseTicketDetail', () => {
     fireEvent.click(screen.getByRole('button', { name: /launch fix/i }));
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('launch fail'));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /launch fix/i })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: /launch fix/i })).toBeEnabled());
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
@@ -335,9 +327,7 @@ describe('PulseTicketDetail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /launch fix/i }));
 
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to launch fix')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to launch fix'));
   });
 
   it('reloads the ticket when the route ticketId changes', async () => {

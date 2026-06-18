@@ -4,12 +4,7 @@ import KpiWidget from '../KpiWidget';
 
 describe('KpiWidget', () => {
   it('renders the widget title when provided', () => {
-    render(
-      <KpiWidget
-        widget={{ title: 'My KPIs' }}
-        rows={[{ label: 'Revenue', value: 100 }]}
-      />
-    );
+    render(<KpiWidget widget={{ title: 'My KPIs' }} rows={[{ label: 'Revenue', value: 100 }]} />);
     expect(screen.getByText('My KPIs')).toBeInTheDocument();
   });
 
@@ -42,12 +37,7 @@ describe('KpiWidget', () => {
   });
 
   it('falls back to widget.data when rows is not an array', () => {
-    render(
-      <KpiWidget
-        widget={{ data: [{ label: 'FromData', value: 42 }] }}
-        rows={undefined}
-      />
-    );
+    render(<KpiWidget widget={{ data: [{ label: 'FromData', value: 42 }] }} rows={undefined} />);
     expect(screen.getByText('FromData')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
   });
@@ -66,31 +56,20 @@ describe('KpiWidget', () => {
 
   it('formats currency values with $ unit', () => {
     render(
-      <KpiWidget
-        widget={{ config: { unit: '$' } }}
-        rows={[{ label: 'Sales', value: 1234567 }]}
-      />
+      <KpiWidget widget={{ config: { unit: '$' } }} rows={[{ label: 'Sales', value: 1234567 }]} />
     );
     // Use locale-aware expected string to avoid environment grouping differences.
     expect(screen.getByText(`$${(1234567).toLocaleString()}`)).toBeInTheDocument();
   });
 
   it('formats percent values with % unit', () => {
-    render(
-      <KpiWidget
-        widget={{ config: { unit: '%' } }}
-        rows={[{ label: 'Rate', value: 95 }]}
-      />
-    );
+    render(<KpiWidget widget={{ config: { unit: '%' } }} rows={[{ label: 'Rate', value: 95 }]} />);
     expect(screen.getByText('95%')).toBeInTheDocument();
   });
 
   it('formats values with an arbitrary unit suffix', () => {
     render(
-      <KpiWidget
-        widget={{ config: { unit: 'kg' } }}
-        rows={[{ label: 'Weight', value: 12000 }]}
-      />
+      <KpiWidget widget={{ config: { unit: 'kg' } }} rows={[{ label: 'Weight', value: 12000 }]} />
     );
     expect(screen.getByText('12,000 kg')).toBeInTheDocument();
   });
@@ -106,12 +85,7 @@ describe('KpiWidget', () => {
   });
 
   it('renders a positive delta with upward indicator', () => {
-    render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'Growth', value: 50, delta: 12 }]}
-      />
-    );
+    render(<KpiWidget widget={{}} rows={[{ label: 'Growth', value: 50, delta: 12 }]} />);
     const delta = screen.getByText(/▲/);
     expect(delta).toBeInTheDocument();
     expect(delta.textContent).toContain('+');
@@ -120,12 +94,7 @@ describe('KpiWidget', () => {
   });
 
   it('renders a negative delta with downward indicator', () => {
-    render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'Drop', value: 50, delta: -8 }]}
-      />
-    );
+    render(<KpiWidget widget={{}} rows={[{ label: 'Drop', value: 50, delta: -8 }]} />);
     const delta = screen.getByText(/▼/);
     expect(delta).toBeInTheDocument();
     expect(delta.textContent).toContain('-8');
@@ -138,21 +107,13 @@ describe('KpiWidget', () => {
   });
 
   it('does not render delta when delta is a non-finite string', () => {
-    render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'BadDelta', value: 50, delta: 'oops' }]}
-      />
-    );
+    render(<KpiWidget widget={{}} rows={[{ label: 'BadDelta', value: 50, delta: 'oops' }]} />);
     expect(screen.queryByText(/▲|▼/)).not.toBeInTheDocument();
   });
 
   it('renders a sparkline svg when spark has 2+ finite numbers', () => {
     const { container } = render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'Trend', value: 10, spark: [1, 2, 3, 4] }]}
-      />
+      <KpiWidget widget={{}} rows={[{ label: 'Trend', value: 10, spark: [1, 2, 3, 4] }]} />
     );
     const svg = container.querySelector('svg[role="img"]');
     expect(svg).toBeInTheDocument();
@@ -163,30 +124,21 @@ describe('KpiWidget', () => {
 
   it('does not render a sparkline when spark has fewer than 2 finite numbers', () => {
     const { container } = render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'One', value: 10, spark: [5] }]}
-      />
+      <KpiWidget widget={{}} rows={[{ label: 'One', value: 10, spark: [5] }]} />
     );
     expect(container.querySelector('svg[role="img"]')).not.toBeInTheDocument();
   });
 
   it('does not render a sparkline when spark is not an array', () => {
     const { container } = render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'NoArr', value: 10, spark: 'nope' }]}
-      />
+      <KpiWidget widget={{}} rows={[{ label: 'NoArr', value: 10, spark: 'nope' }]} />
     );
     expect(container.querySelector('svg[role="img"]')).not.toBeInTheDocument();
   });
 
   it('filters out non-finite spark entries before drawing', () => {
     const { container } = render(
-      <KpiWidget
-        widget={{}}
-        rows={[{ label: 'Mixed', value: 10, spark: [1, 'x', 3] }]}
-      />
+      <KpiWidget widget={{}} rows={[{ label: 'Mixed', value: 10, spark: [1, 'x', 3] }]} />
     );
     // After filtering 'x', two finite numbers remain -> sparkline drawn.
     expect(container.querySelector('svg[role="img"]')).toBeInTheDocument();
@@ -203,10 +155,7 @@ describe('KpiWidget', () => {
             ],
           },
         }}
-        rows={[
-          { a: 100 },
-          { b: 50 },
-        ]}
+        rows={[{ a: 100 }, { b: 50 }]}
       />
     );
     expect(screen.getByText('Item A')).toBeInTheDocument();
@@ -298,9 +247,7 @@ describe('KpiWidget', () => {
   });
 
   it('renders a zero delta as upward (>= 0)', () => {
-    render(
-      <KpiWidget widget={{}} rows={[{ label: 'Flat', value: 50, delta: 0 }]} />
-    );
+    render(<KpiWidget widget={{}} rows={[{ label: 'Flat', value: 50, delta: 0 }]} />);
     const delta = screen.getByText(/▲/);
     expect(delta).toBeInTheDocument();
     expect(delta.className).toContain('text-emerald-600');

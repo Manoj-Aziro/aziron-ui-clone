@@ -87,9 +87,9 @@ describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
     });
     installFakeXHR({
       status: 200,
-      body: [dataLine({ event: { type: 'resume_json_preview' }, message: { content: docContent } })].join(
-        ''
-      ),
+      body: [
+        dataLine({ event: { type: 'resume_json_preview' }, message: { content: docContent } }),
+      ].join(''),
     });
     const api = makeThunkApi();
     return runThunk(
@@ -104,7 +104,10 @@ describe('sendAgentMessage — flow agent with file upload (XHR)', () => {
   });
 
   it('returns a processing-failed response when the stream yields no document data', () => {
-    installFakeXHR({ status: 200, body: dataLine({ type: 'notification', event: { priority: 'low' } }) });
+    installFakeXHR({
+      status: 200,
+      body: dataLine({ type: 'notification', event: { priority: 'low' } }),
+    });
     const api = makeThunkApi();
     return runThunk(
       sendAgentMessage,

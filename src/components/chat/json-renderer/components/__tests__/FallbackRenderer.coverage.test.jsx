@@ -20,20 +20,14 @@ describe('FallbackRenderer', () => {
   });
 
   it('handles non-object element.props by defaulting to empty props', () => {
-    const { container } = render(
-      <FallbackRenderer element={{ props: 'not-an-object' }} />
-    );
+    const { container } = render(<FallbackRenderer element={{ props: 'not-an-object' }} />);
     const card = container.querySelector('div.rounded-md.border');
     expect(card).toBeInTheDocument();
     expect(card.childNodes.length).toBe(0);
   });
 
   it('renders title and label as semibold headings (String coercion branch)', () => {
-    render(
-      <FallbackRenderer
-        element={{ props: { title: 'My Title', label: 123 } }}
-      />
-    );
+    render(<FallbackRenderer element={{ props: { title: 'My Title', label: 123 } }} />);
     const title = screen.getByText('My Title');
     expect(title).toBeInTheDocument();
     expect(title).toHaveClass('font-semibold');
@@ -76,11 +70,7 @@ describe('FallbackRenderer', () => {
   });
 
   it('renders remaining (non-preferred) keys with uppercase key labels', () => {
-    render(
-      <FallbackRenderer
-        element={{ props: { customField: 'custom value', count: 7 } }}
-      />
-    );
+    render(<FallbackRenderer element={{ props: { customField: 'custom value', count: 7 } }} />);
     // Key labels are rendered (raw key names)
     expect(screen.getByText('customField')).toBeInTheDocument();
     expect(screen.getByText('count')).toBeInTheDocument();
@@ -91,9 +81,7 @@ describe('FallbackRenderer', () => {
 
   it('excludes the "children" prop from remaining entries', () => {
     render(
-      <FallbackRenderer
-        element={{ props: { children: 'inner-prop-children', other: 'kept' } }}
-      />
+      <FallbackRenderer element={{ props: { children: 'inner-prop-children', other: 'kept' } }} />
     );
     expect(screen.getByText('kept')).toBeInTheDocument();
     // children prop key should not appear as a label
@@ -102,11 +90,7 @@ describe('FallbackRenderer', () => {
   });
 
   it('renders an array remaining value as a bulleted list', () => {
-    render(
-      <FallbackRenderer
-        element={{ props: { tags: ['alpha', 'beta', 'gamma'] } }}
-      />
-    );
+    render(<FallbackRenderer element={{ props: { tags: ['alpha', 'beta', 'gamma'] } }} />);
     expect(screen.getByText('tags')).toBeInTheDocument();
     const list = screen.getByRole('list');
     const items = within(list).getAllByRole('listitem');
@@ -115,9 +99,7 @@ describe('FallbackRenderer', () => {
 
   it('renders an object remaining value as JSON in a pre block', () => {
     const { container } = render(
-      <FallbackRenderer
-        element={{ props: { meta: { nested: true, n: 1 } } }}
-      />
+      <FallbackRenderer element={{ props: { meta: { nested: true, n: 1 } } }} />
     );
     expect(screen.getByText('meta')).toBeInTheDocument();
     const pre = container.querySelector('pre');
@@ -140,9 +122,7 @@ describe('FallbackRenderer', () => {
 
   it('does not render a children wrapper when children is falsy', () => {
     const { container } = render(
-      <FallbackRenderer element={{ props: { title: 'Only Title' } }}>
-        {null}
-      </FallbackRenderer>
+      <FallbackRenderer element={{ props: { title: 'Only Title' } }}>{null}</FallbackRenderer>
     );
     // Only the title div should be present inside the card.
     const card = container.querySelector('div.rounded-md.border');

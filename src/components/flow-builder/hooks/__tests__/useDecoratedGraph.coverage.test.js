@@ -107,10 +107,7 @@ describe('useDecoratedGraph', () => {
   });
 
   it('derives edge status from the target node status via getFlowEdgeStatus', () => {
-    const nodes = [
-      makeNode('a'),
-      makeNode('b', { x: 400, status: 'Completed' }),
-    ];
+    const nodes = [makeNode('a'), makeNode('b', { x: 400, status: 'Completed' })];
     const edges = [makeEdge('e1', 'a', 'b')];
 
     const { result } = renderHook(() =>
@@ -130,9 +127,7 @@ describe('useDecoratedGraph', () => {
     const edges = [makeEdge('e1', 'a', 'b')];
     const flowExecution = {
       flowStatus: 'running',
-      events: [
-        { eventType: 'node_started', nodeId: 'b', prevNodeId: 'a' },
-      ],
+      events: [{ eventType: 'node_started', nodeId: 'b', prevNodeId: 'a' }],
     };
 
     const { result } = renderHook(() =>
@@ -170,9 +165,7 @@ describe('useDecoratedGraph', () => {
       })
     );
 
-    const byId = Object.fromEntries(
-      result.current.decoratedEdges.map((edge) => [edge.id, edge])
-    );
+    const byId = Object.fromEntries(result.current.decoratedEdges.map((edge) => [edge.id, edge]));
     expect(byId.e1['data-status']).toBe('executing');
     expect(byId.e2['data-status']).toBe('idle');
   });
@@ -239,9 +232,7 @@ describe('useDecoratedGraph', () => {
 
   it('preserves resolved source/target handles on the decorated edge', () => {
     const nodes = [makeNode('a'), makeNode('b', { x: 400 })];
-    const edges = [
-      makeEdge('e1', 'a', 'b', { sourceHandle: 'source', targetHandle: 'target' }),
-    ];
+    const edges = [makeEdge('e1', 'a', 'b', { sourceHandle: 'source', targetHandle: 'target' })];
 
     const { result } = renderHook(() =>
       useDecoratedGraph({
@@ -259,9 +250,7 @@ describe('useDecoratedGraph', () => {
 
   it('spreads existing edge.data and overrides status/isExecuting', () => {
     const nodes = [makeNode('a'), makeNode('b', { x: 400 })];
-    const edges = [
-      makeEdge('e1', 'a', 'b', { data: { customField: 'keep-me', status: 'stale' } }),
-    ];
+    const edges = [makeEdge('e1', 'a', 'b', { data: { customField: 'keep-me', status: 'stale' } })];
 
     const { result } = renderHook(() =>
       useDecoratedGraph({
@@ -418,9 +407,7 @@ describe('useDecoratedGraph - decoratedNodes', () => {
   });
 
   it('spreads existing node.data while overriding decoration fields', () => {
-    const nodes = [
-      makeNode('a', { extraData: { label: 'My Node', custom: 42 } }),
-    ];
+    const nodes = [makeNode('a', { extraData: { label: 'My Node', custom: 42 } })];
     const edges = [];
 
     const { result } = renderHook(() =>

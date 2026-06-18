@@ -398,7 +398,10 @@ describe('useMarketplacePrecheck - saveVariables', () => {
       await result.current.saveVariables();
     });
 
-    expect(mockUpdateVault).toHaveBeenCalledWith('API_KEY', expect.objectContaining({ key: 'API_KEY' }));
+    expect(mockUpdateVault).toHaveBeenCalledWith(
+      'API_KEY',
+      expect.objectContaining({ key: 'API_KEY' })
+    );
     expect(result.current.variableRowStatus.API_KEY).toEqual({
       status: 'success',
       message: 'Updated.',

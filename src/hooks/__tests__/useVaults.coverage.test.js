@@ -144,7 +144,7 @@ describe('useVaults', () => {
     getVaults.mockReturnValue(
       new Promise((resolve) => {
         resolveFetch = resolve;
-      }),
+      })
     );
 
     const { result, unmount } = renderHook(() => useVaults());

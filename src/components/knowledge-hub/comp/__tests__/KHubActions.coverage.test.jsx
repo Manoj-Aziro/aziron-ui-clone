@@ -31,7 +31,11 @@ vi.mock('lucide-react', () => ({
 // Render the popover pieces inline so content is always available (no portal/animation).
 // The component imports from '../../ui/popover' which resolves to src/components/ui/popover.
 vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children, open }) => <div data-testid="popover" data-open={String(open)}>{children}</div>,
+  Popover: ({ children, open }) => (
+    <div data-testid="popover" data-open={String(open)}>
+      {children}
+    </div>
+  ),
   PopoverTrigger: ({ children }) => <div data-testid="popover-trigger">{children}</div>,
   PopoverContent: ({ children }) => <div data-testid="popover-content">{children}</div>,
 }));

@@ -50,9 +50,7 @@ describe('InsuranceHeroCard', () => {
       const heading = screen.getByRole('heading', { level: 2 });
       expect(heading).toHaveTextContent('Acme Corp');
       expect(heading).toHaveTextContent('Group Mediclaim Policy');
-      expect(
-        screen.getByText(/Comprehensive healthcare coverage/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Comprehensive healthcare coverage/i)).toBeInTheDocument();
     });
 
     it('renders all insurance tags with their labels', () => {
@@ -67,9 +65,7 @@ describe('InsuranceHeroCard', () => {
       renderCard();
 
       expect(screen.getByText('Have questions?')).toBeInTheDocument();
-      expect(
-        screen.getByText('Ask about coverage, premiums or dependents')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Ask about coverage, premiums or dependents')).toBeInTheDocument();
       expect(screen.queryByTestId('policy-assistant-chat')).not.toBeInTheDocument();
     });
 
@@ -104,15 +100,9 @@ describe('InsuranceHeroCard', () => {
 
       const chat = screen.getByTestId('policy-assistant-chat');
       expect(within(chat).getByTestId('agent-id')).toHaveTextContent('agent-xyz');
-      expect(within(chat).getByTestId('agent-name')).toHaveTextContent(
-        'Policy Assistant'
-      );
-      expect(within(chat).getByTestId('agent-provider')).toHaveTextContent(
-        'anthropic'
-      );
-      expect(within(chat).getByTestId('agent-model')).toHaveTextContent(
-        'claude-sonnet-4-6'
-      );
+      expect(within(chat).getByTestId('agent-name')).toHaveTextContent('Policy Assistant');
+      expect(within(chat).getByTestId('agent-provider')).toHaveTextContent('anthropic');
+      expect(within(chat).getByTestId('agent-model')).toHaveTextContent('claude-sonnet-4-6');
       expect(within(chat).getByTestId('agent-isflow')).toHaveTextContent('false');
       expect(within(chat).getByTestId('agent-ispreview')).toHaveTextContent('false');
       expect(within(chat).getByTestId('agent-quickprompts')).toHaveTextContent('0');

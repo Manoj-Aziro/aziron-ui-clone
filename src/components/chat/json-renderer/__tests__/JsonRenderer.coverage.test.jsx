@@ -13,9 +13,7 @@ vi.mock('@json-render/react', () => ({
   },
   Renderer: ({ spec, registry }) => {
     rendererSpy({ spec, registry });
-    return (
-      <div data-testid="json-renderer-output">{JSON.stringify(spec)}</div>
-    );
+    return <div data-testid="json-renderer-output">{JSON.stringify(spec)}</div>;
   },
 }));
 

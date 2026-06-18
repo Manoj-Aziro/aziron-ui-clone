@@ -36,9 +36,30 @@ const batchConfigsNested = {
 };
 
 const employees = [
-  { id: 1, batch: 'batch_1', deadline: '2026-01-10', cost: 1000, status: 'approved', location: 'Bangalore' },
-  { id: 2, batch: 'batch_1', deadline: '2026-01-20', cost: 2000, status: 'pending', location: 'Chennai' },
-  { id: 3, batch: 'batch_2', deadline: '2026-02-10', cost: 3000, status: 'approved', location: 'Noida' },
+  {
+    id: 1,
+    batch: 'batch_1',
+    deadline: '2026-01-10',
+    cost: 1000,
+    status: 'approved',
+    location: 'Bangalore',
+  },
+  {
+    id: 2,
+    batch: 'batch_1',
+    deadline: '2026-01-20',
+    cost: 2000,
+    status: 'pending',
+    location: 'Chennai',
+  },
+  {
+    id: 3,
+    batch: 'batch_2',
+    deadline: '2026-02-10',
+    cost: 3000,
+    status: 'approved',
+    location: 'Noida',
+  },
 ];
 
 function renderPanel(overrides = {}) {

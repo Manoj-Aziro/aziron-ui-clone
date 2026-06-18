@@ -143,11 +143,7 @@ describe('ChatPanel', () => {
     const onSend = vi.fn();
     // generating => busy; textarea is disabled but the keyDown guard still runs.
     render(
-      <ChatPanel
-        {...baseProps}
-        onSend={onSend}
-        generationStatus={GENERATION_STATUS.GENERATING}
-      />
+      <ChatPanel {...baseProps} onSend={onSend} generationStatus={GENERATION_STATUS.GENERATING} />
     );
     const textarea = screen.getByPlaceholderText(/Add a pie chart/);
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });

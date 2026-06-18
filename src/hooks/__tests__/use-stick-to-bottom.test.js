@@ -33,8 +33,8 @@ describe('useStickToBottomContext', () => {
     const wrapper = ({ children }) =>
       createElement(StickToBottomContext.Provider, { value: null }, children);
 
-    expect(() =>
-      renderHook(() => useStickToBottomContext(), { wrapper })
-    ).toThrow(/must be used within a StickToBottom component/);
+    expect(() => renderHook(() => useStickToBottomContext(), { wrapper })).toThrow(
+      /must be used within a StickToBottom component/
+    );
   });
 });

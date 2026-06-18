@@ -186,16 +186,24 @@ const emptyRect = () => ({
   toJSON: () => ({}),
 });
 
-if (typeof Range !== 'undefined') {
-  Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} });
-  Range.prototype.getBoundingClientRect = emptyRect;
+if (typeof globalThis.Range !== 'undefined') {
+  globalThis.Range.prototype.getClientRects = () => ({
+    length: 0,
+    item: () => null,
+    *[Symbol.iterator]() {},
+  });
+  globalThis.Range.prototype.getBoundingClientRect = emptyRect;
 }
 
 if (typeof document !== 'undefined' && typeof document.createRange === 'function') {
   const originalCreateRange = document.createRange.bind(document);
   document.createRange = () => {
     const range = originalCreateRange();
-    range.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} });
+    range.getClientRects = () => ({
+      length: 0,
+      item: () => null,
+      *[Symbol.iterator]() {},
+    });
     range.getBoundingClientRect = emptyRect;
     return range;
   };

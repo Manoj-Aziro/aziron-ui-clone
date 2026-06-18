@@ -61,10 +61,9 @@ describe('useComponentTracer', () => {
   });
 
   it('re-traces when componentName changes (effect dependency)', () => {
-    const { rerender } = renderHook(
-      ({ name }) => useComponentTracer(name),
-      { initialProps: { name: 'First' } },
-    );
+    const { rerender } = renderHook(({ name }) => useComponentTracer(name), {
+      initialProps: { name: 'First' },
+    });
 
     expect(startSpan).toHaveBeenCalledWith('First.lifecycle');
     expect(startSpan).toHaveBeenCalledTimes(1);
@@ -80,10 +79,9 @@ describe('useComponentTracer', () => {
   });
 
   it('does not re-trace when componentName is unchanged across rerenders', () => {
-    const { rerender } = renderHook(
-      ({ name }) => useComponentTracer(name),
-      { initialProps: { name: 'Stable' } },
-    );
+    const { rerender } = renderHook(({ name }) => useComponentTracer(name), {
+      initialProps: { name: 'Stable' },
+    });
 
     expect(startSpan).toHaveBeenCalledTimes(1);
 

@@ -65,9 +65,9 @@ describe('NotificationFilterChips (complementary branch coverage)', () => {
     ).toBeInTheDocument();
 
     // Status chips always use the slate color.
-    expect(
-      screen.getByRole('button', { name: 'filter.status_options.unread' })
-    ).toHaveStyle({ backgroundColor: '#64748b' });
+    expect(screen.getByRole('button', { name: 'filter.status_options.unread' })).toHaveStyle({
+      backgroundColor: '#64748b',
+    });
   });
 
   it('uses the raw status value as label when the status is not a known option', () => {

@@ -196,7 +196,10 @@ describe('customerSlice updateCustomer extra reducer', () => {
       customers: [{ id: 'c1', name: 'old' }],
       allCustomers: [{ id: 'c1', name: 'old' }],
     };
-    const state = reducer(prev, updateCustomer.fulfilled({ data: { id: 'zzz', name: 'x' } }, 'req'));
+    const state = reducer(
+      prev,
+      updateCustomer.fulfilled({ data: { id: 'zzz', name: 'x' } }, 'req')
+    );
     expect(state.customers).toEqual([{ id: 'c1', name: 'old' }]);
     expect(state.allCustomers).toEqual([{ id: 'c1', name: 'old' }]);
   });

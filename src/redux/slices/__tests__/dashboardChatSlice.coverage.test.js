@@ -21,7 +21,9 @@ vi.mock('@/utils/chat-error-utils', () => ({
 
 vi.mock('@/utils/flow-stream-display', () => ({
   normalizeFlowStreamDisplayEvent: (event) =>
-    event ? { id: event.id || 'norm-evt', status: event.status || 'running', raw: event.raw } : null,
+    event
+      ? { id: event.id || 'norm-evt', status: event.status || 'running', raw: event.raw }
+      : null,
 }));
 
 import { sendMessage as mockSendMessage } from '@/services/searchService';
@@ -57,10 +59,7 @@ describe('dashboardChatSlice - constants and reducers', () => {
           conversations: {
             c1: {
               id: 'c1',
-              messages: [
-                { id: 'm1', role: 'user', content: 'hi' },
-                { role: 'assistant' },
-              ],
+              messages: [{ id: 'm1', role: 'user', content: 'hi' }, { role: 'assistant' }],
               status: 'succeeded',
               error: 'oops',
             },
@@ -104,7 +103,11 @@ describe('dashboardChatSlice - constants and reducers', () => {
 
     it('handles a non-array conversationOrder', () => {
       const state = reduce(
-        hydrateFromStorage({ conversations: {}, conversationOrder: 'nope', activeConversationId: 'x' })
+        hydrateFromStorage({
+          conversations: {},
+          conversationOrder: 'nope',
+          activeConversationId: 'x',
+        })
       );
       expect(state.conversationOrder).toEqual([]);
       expect(state.activeConversationId).toBe('x');
@@ -233,7 +236,11 @@ describe('dashboardChatSlice - constants and reducers', () => {
 
     it('keeps existing content when no string content is supplied on update', () => {
       let state = reduce(
-        upsertStreamingAssistantMessage({ conversationId: 'conv', messageId: 'a1', content: 'keep' })
+        upsertStreamingAssistantMessage({
+          conversationId: 'conv',
+          messageId: 'a1',
+          content: 'keep',
+        })
       );
       state = reduce(
         upsertStreamingAssistantMessage({ conversationId: 'conv', messageId: 'a1' }),
@@ -253,9 +260,7 @@ describe('dashboardChatSlice - constants and reducers', () => {
 
   describe('setConversationVoiceSummary', () => {
     it('sets the summary', () => {
-      const state = reduce(
-        setConversationVoiceSummary({ conversationId: 'conv', summary: 'sum' })
-      );
+      const state = reduce(setConversationVoiceSummary({ conversationId: 'conv', summary: 'sum' }));
       expect(state.conversations.conv.voiceSummary).toBe('sum');
     });
 
@@ -361,7 +366,10 @@ describe('dashboardChatSlice - constants and reducers', () => {
 
     it('returns early when there is no content', () => {
       const state = reduce(
-        addDashboardStreamEvent({ conversationId: 'conv', event: { eventType: 'thinking', content: '' } })
+        addDashboardStreamEvent({
+          conversationId: 'conv',
+          event: { eventType: 'thinking', content: '' },
+        })
       );
       expect(state.conversations.conv.messages).toEqual([]);
     });
@@ -569,7 +577,11 @@ describe('dashboardChatSlice - extraReducers (sendMessage thunk results)', () =>
 
   it('fulfilled replaces an existing streaming assistant message in place', () => {
     let state = reduce(
-      upsertStreamingAssistantMessage({ conversationId: 'conv', messageId: 'agent-1', content: 'partial' })
+      upsertStreamingAssistantMessage({
+        conversationId: 'conv',
+        messageId: 'agent-1',
+        content: 'partial',
+      })
     );
     state = reduce(
       {
@@ -610,9 +622,7 @@ describe('dashboardChatSlice - extraReducers (sendMessage thunk results)', () =>
       meta: { arg: { conversationId: 'conv' } },
       error: {},
     });
-    expect(state.conversations.conv.error).toBe(
-      'Unable to reach the assistant. Please try again.'
-    );
+    expect(state.conversations.conv.error).toBe('Unable to reach the assistant. Please try again.');
   });
 
   it('rejected fills an empty streaming message with the error in place', () => {
@@ -634,7 +644,11 @@ describe('dashboardChatSlice - extraReducers (sendMessage thunk results)', () =>
 
   it('rejected appends a new error message when the streaming message has content', () => {
     let state = reduce(
-      upsertStreamingAssistantMessage({ conversationId: 'conv', messageId: 'a1', content: 'has content' })
+      upsertStreamingAssistantMessage({
+        conversationId: 'conv',
+        messageId: 'a1',
+        content: 'has content',
+      })
     );
     state = reduce(
       {
@@ -743,7 +757,12 @@ describe('sendDashboardMessage thunk', () => {
 
   it('dispatches a successful streamed response and fulfills', async () => {
     mockSendMessage.mockImplementation(async (payload, opts) => {
-      opts.onChunk({ content: 'streamed answer', model: 'srv-model', id: 'backend-1', usage: { t: 1 } });
+      opts.onChunk({
+        content: 'streamed answer',
+        model: 'srv-model',
+        id: 'backend-1',
+        usage: { t: 1 },
+      });
       return { conversation_id: 'srv-conv', model: 'srv-model', streaming: true };
     });
 
@@ -790,7 +809,10 @@ describe('sendDashboardMessage thunk', () => {
       opts.onChunk({ eventType: 'voice_summary', raw: { content: 'tts summary' } });
       opts.onChunk({
         isFlowEvent: true,
-        flowEvent: { execution_id: 'exec-1', status: { flow_status: 'running', progress: { p: 1 } } },
+        flowEvent: {
+          execution_id: 'exec-1',
+          status: { flow_status: 'running', progress: { p: 1 } },
+        },
         raw: { id: 'flow-evt', status: 'running' },
       });
       opts.onChunk({ isStreamEvent: true, eventType: 'thinking', content: 'pondering' });

@@ -99,7 +99,7 @@ describe('useDiscoveryTools', () => {
     getDiscoveryToolsMock.mockReturnValue(
       new Promise((resolve) => {
         resolveFn = resolve;
-      }),
+      })
     );
 
     const { result, unmount } = renderHook(() => useDiscoveryTools());

@@ -21,18 +21,11 @@ vi.mock('recharts', () => ({
       {children}
     </div>
   ),
-  CartesianGrid: (props) => (
-    <div data-testid="cartesian-grid" data-stroke={props.stroke} />
-  ),
+  CartesianGrid: (props) => <div data-testid="cartesian-grid" data-stroke={props.stroke} />,
   XAxis: (props) => <div data-testid="x-axis" data-key={props.dataKey} />,
-  YAxis: (props) => (
-    <div data-testid="y-axis" data-formatted={props.tickFormatter?.(42)} />
-  ),
+  YAxis: (props) => <div data-testid="y-axis" data-formatted={props.tickFormatter?.(42)} />,
   Tooltip: (props) => (
-    <div
-      data-testid="tooltip"
-      data-formatted={JSON.stringify(props.formatter?.(99))}
-    />
+    <div data-testid="tooltip" data-formatted={JSON.stringify(props.formatter?.(99))} />
   ),
   Line: (props) => <div data-testid="line" data-key={props.dataKey} />,
 }));
@@ -57,9 +50,7 @@ describe('PremiumTrendChart', () => {
 
     expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
     expect(screen.getByText('Premium trend by batch')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Last 7 batches · amounts in ₹ thousands/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Last 7 batches · amounts in ₹ thousands/)).toBeInTheDocument();
   });
 
   it('passes the data array through to the LineChart', () => {
@@ -90,7 +81,7 @@ describe('PremiumTrendChart', () => {
 
     expect(screen.getByTestId('tooltip')).toHaveAttribute(
       'data-formatted',
-      JSON.stringify(['₹99k', 'Estimated premium']),
+      JSON.stringify(['₹99k', 'Estimated premium'])
     );
   });
 

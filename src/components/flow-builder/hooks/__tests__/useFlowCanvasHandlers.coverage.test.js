@@ -47,7 +47,7 @@ function setup(custom = {}) {
     setEdges: custom.setEdges ?? setEdges,
     pageMode: custom.pageMode ?? 'edit',
     setSelectedNode: custom.setSelectedNode ?? setSelectedNode,
-    clearSelectedNode: custom.hasOwnProperty('clearSelectedNode')
+    clearSelectedNode: Object.prototype.hasOwnProperty.call(custom, 'clearSelectedNode')
       ? custom.clearSelectedNode
       : clearSelectedNode,
   };
@@ -97,9 +97,7 @@ describe('useFlowCanvasHandlers', () => {
     it('adds a valid edge', () => {
       const nodes = [makeNode('a'), makeNode('b')];
       const { view, setEdges } = setup({ nodes, edges: [] });
-      act(() =>
-        view.result.current.onConnect({ source: 'a', target: 'b' })
-      );
+      act(() => view.result.current.onConnect({ source: 'a', target: 'b' }));
       expect(setEdges).toHaveBeenCalledTimes(1);
       // run the updater fn it was given
       const updater = setEdges.mock.calls[0][0];
@@ -370,12 +368,10 @@ describe('useFlowCanvasHandlers', () => {
     });
 
     it('handleAddBranchSelection inserts a node + edge then clears the branch mode', () => {
-      const rafSpy = vi
-        .spyOn(window, 'requestAnimationFrame')
-        .mockImplementation((cb) => {
-          cb();
-          return 1;
-        });
+      const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        cb();
+        return 1;
+      });
       const fitView = vi.fn();
       const source = makeNode('a', { position: { x: 100, y: 100 } });
       const { view, setNodes, setEdges } = setup({ nodes: [source] });
@@ -391,19 +387,15 @@ describe('useFlowCanvasHandlers', () => {
     });
 
     it('handleAddNodeSelection splits an edge into two around the new node', () => {
-      const rafSpy = vi
-        .spyOn(window, 'requestAnimationFrame')
-        .mockImplementation((cb) => {
-          cb();
-          return 1;
-        });
+      const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        cb();
+        return 1;
+      });
       const source = makeNode('a', { position: { x: 0, y: 0 } });
       const target = makeNode('b', { position: { x: 200, y: 0 } });
       const { view, setNodes, setEdges } = setup({ nodes: [source, target] });
       act(() => view.result.current.handleInit({ fitView: vi.fn() }));
-      act(() =>
-        view.result.current.handleOpenAddNodeModal({ id: 'e1', source: 'a', target: 'b' })
-      );
+      act(() => view.result.current.handleOpenAddNodeModal({ id: 'e1', source: 'a', target: 'b' }));
       act(() => view.result.current.handleAddNodeSelection('calculation', null));
 
       expect(setNodes).toHaveBeenCalled();

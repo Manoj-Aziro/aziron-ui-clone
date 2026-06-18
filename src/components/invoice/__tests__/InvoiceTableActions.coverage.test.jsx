@@ -14,9 +14,7 @@ vi.mock('lucide-react', () => ({
 // open-state gymnastics) and item clicks are exercised directly.
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }) => <div data-testid="dropdown-menu">{children}</div>,
-  DropdownMenuTrigger: ({ children }) => (
-    <div data-testid="dropdown-trigger">{children}</div>
-  ),
+  DropdownMenuTrigger: ({ children }) => <div data-testid="dropdown-trigger">{children}</div>,
   DropdownMenuContent: ({ children, align, className }) => (
     <div data-testid="dropdown-content" data-align={align} className={className}>
       {children}
@@ -80,11 +78,7 @@ describe('InvoiceTableActions', () => {
   it('renders the Edit item when invoice is editable and onEdit is provided', () => {
     const onEdit = vi.fn();
     render(
-      <InvoiceTableActions
-        invoice={{ id: 1, is_locked: false }}
-        onView={vi.fn()}
-        onEdit={onEdit}
-      />
+      <InvoiceTableActions invoice={{ id: 1, is_locked: false }} onView={vi.fn()} onEdit={onEdit} />
     );
 
     expect(screen.getByText('Edit')).toBeInTheDocument();
@@ -96,11 +90,7 @@ describe('InvoiceTableActions', () => {
 
   it('hides the Edit item when invoice is locked (canEditInvoice false)', () => {
     render(
-      <InvoiceTableActions
-        invoice={{ id: 1, is_locked: true }}
-        onView={vi.fn()}
-        onEdit={vi.fn()}
-      />
+      <InvoiceTableActions invoice={{ id: 1, is_locked: true }} onView={vi.fn()} onEdit={vi.fn()} />
     );
 
     expect(screen.queryByText('Edit')).not.toBeInTheDocument();

@@ -20,7 +20,11 @@ vi.mock('../CodeView', () => ({
       <span data-testid="code-error">{filesError || 'no-error'}</span>
       <span data-testid="code-selected">{selectedFilePath || 'none'}</span>
       <span data-testid="code-content">{selectedFileContent || 'none'}</span>
-      <button type="button" data-testid="code-select" onClick={() => onSelect && onSelect('foo.js')}>
+      <button
+        type="button"
+        data-testid="code-select"
+        onClick={() => onSelect && onSelect('foo.js')}
+      >
         select
       </button>
     </div>

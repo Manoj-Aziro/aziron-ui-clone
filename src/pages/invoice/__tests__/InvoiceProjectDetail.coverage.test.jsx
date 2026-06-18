@@ -320,14 +320,18 @@ describe('InvoiceProjectDetail - error states', () => {
     });
     renderPage();
     // condition-aborted should NOT produce error -> details rendered
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
   });
 });
 
 describe('InvoiceProjectDetail - details tab', () => {
   it('renders project detail fields and customer link', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
 
     expect(screen.getByText('ACM-APOLL-AB12')).toBeInTheDocument();
     // customer link rendered because customer found in allCustomers
@@ -355,7 +359,9 @@ describe('InvoiceProjectDetail - details tab', () => {
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     expect(screen.getByText('Embedded Customer')).toBeInTheDocument();
     expect(screen.getByText('Fixed Price')).toBeInTheDocument();
     expect(screen.getByText('No')).toBeInTheDocument();
@@ -364,7 +370,9 @@ describe('InvoiceProjectDetail - details tab', () => {
   it('hides admin actions for non-admin users', async () => {
     mockAuthUser = { username: 'viewer', groups: [] };
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
   });
 });
@@ -426,7 +434,9 @@ describe('InvoiceProjectDetail - documents tab', () => {
 
     // select the other doc
     fireEvent.click(screen.getByText('contract-old.pdf'));
-    await waitFor(() => expect(screen.getByTestId('metadata-viewer')).toHaveTextContent('viewer:d2'));
+    await waitFor(() =>
+      expect(screen.getByTestId('metadata-viewer')).toHaveTextContent('viewer:d2')
+    );
   });
 
   it('formats megabyte file sizes and handles camelCase fields', async () => {
@@ -496,7 +506,9 @@ describe('InvoiceProjectDetail - tab navigation', () => {
   it('handleTabChange syncs the tab to the URL', async () => {
     const user = userEvent.setup();
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     await user.click(screen.getByRole('tab', { name: /documents/i }));
     await waitFor(() => expect(mockSetSearchParams).toHaveBeenCalled());
     const [params, opts] = mockSetSearchParams.mock.calls.at(-1);
@@ -508,7 +520,9 @@ describe('InvoiceProjectDetail - tab navigation', () => {
 describe('InvoiceProjectDetail - edit dialog', () => {
   it('opens the edit dialog populated from the current project', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     expect(await screen.findByText('Edit Project')).toBeInTheDocument();
     // Time & material billing -> hourly rate field visible
@@ -519,7 +533,9 @@ describe('InvoiceProjectDetail - edit dialog', () => {
 
   it('submits the form and updates the project successfully', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -545,7 +561,9 @@ describe('InvoiceProjectDetail - edit dialog', () => {
       return defaultDispatch(action);
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -562,7 +580,9 @@ describe('InvoiceProjectDetail - edit dialog', () => {
       return defaultDispatch(action);
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -571,7 +591,9 @@ describe('InvoiceProjectDetail - edit dialog', () => {
 
   it('cancel button closes the dialog', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
@@ -604,7 +626,9 @@ describe('InvoiceProjectDetail - edit dialog interactions', () => {
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -635,7 +659,9 @@ describe('InvoiceProjectDetail - edit dialog interactions', () => {
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -655,7 +681,9 @@ describe('InvoiceProjectDetail - edit dialog interactions', () => {
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -673,7 +701,9 @@ describe('InvoiceProjectDetail - edit dialog interactions', () => {
 
   it('toggles GST off then on, hiding and re-showing the percentage field', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -699,7 +729,9 @@ describe('InvoiceProjectDetail - edit dialog interactions', () => {
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     expect(screen.queryByLabelText('Hourly Rate')).not.toBeInTheDocument();
@@ -714,7 +746,9 @@ describe('InvoiceProjectDetail - submit with no current project id', () => {
     mockState = baseState({ project: { currentProject: mutableProject } });
 
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -736,7 +770,9 @@ describe('InvoiceProjectDetail - payload + status normalization branches', () =>
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -751,7 +787,9 @@ describe('InvoiceProjectDetail - payload + status normalization branches', () =>
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -766,7 +804,9 @@ describe('InvoiceProjectDetail - payload + status normalization branches', () =>
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -786,7 +826,9 @@ describe('InvoiceProjectDetail - payload + status normalization branches', () =>
       },
     });
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
     fireEvent.submit(document.querySelector('form'));
@@ -802,7 +844,9 @@ describe('InvoiceProjectDetail - payload + status normalization branches', () =>
 describe('InvoiceProjectDetail - GST + hourly rate validation branches', () => {
   it('blocks submit when GST percentage is out of range', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -811,16 +855,16 @@ describe('InvoiceProjectDetail - GST + hourly rate validation branches', () => {
     fireEvent.submit(document.querySelector('form'));
 
     await waitFor(() =>
-      expect(
-        screen.getByText('GST percentage must be between 0.01 and 99.99')
-      ).toBeInTheDocument()
+      expect(screen.getByText('GST percentage must be between 0.01 and 99.99')).toBeInTheDocument()
     );
     expect(updateProject).not.toHaveBeenCalled();
   });
 
   it('blocks submit when GST percentage is empty', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 
@@ -828,16 +872,16 @@ describe('InvoiceProjectDetail - GST + hourly rate validation branches', () => {
     fireEvent.change(gstInput, { target: { value: '' } });
     fireEvent.submit(document.querySelector('form'));
 
-    await waitFor(() =>
-      expect(screen.getByText('GST percentage is required')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('GST percentage is required')).toBeInTheDocument());
     expect(updateProject).not.toHaveBeenCalled();
   });
 
   it('blocks submit when hourly rate is not a positive number (T&M)', async () => {
     // Default PROJECT is time_and_material, so the hourly rate field is present.
     renderPage();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Apollo Migration' })).toBeInTheDocument()
+    );
     fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit Project');
 

@@ -81,8 +81,7 @@ const nb = (over = {}) => ({
   ...over,
 });
 
-const resolveList = (rows) =>
-  mocks.listNotebooks.mockResolvedValue({ data: { notebooks: rows } });
+const resolveList = (rows) => mocks.listNotebooks.mockResolvedValue({ data: { notebooks: rows } });
 
 beforeEach(() => {
   notebookListProps = null;

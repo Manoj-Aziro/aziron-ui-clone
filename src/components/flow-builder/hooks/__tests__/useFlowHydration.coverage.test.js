@@ -145,7 +145,7 @@ describe('useFlowHydration', () => {
         () =>
           new Promise((resolve) => {
             resolveFn = resolve;
-          }),
+          })
       );
       unwrapFlowResponse.mockReturnValue({ id: 'x' });
       const props = makeProps();
@@ -238,10 +238,7 @@ describe('useFlowHydration', () => {
 
       renderHook(() => useFlowHydration(props));
 
-      expect(console.error).toHaveBeenCalledWith(
-        'Failed to load saved flow',
-        expect.any(Error),
-      );
+      expect(console.error).toHaveBeenCalledWith('Failed to load saved flow', expect.any(Error));
       expect(props.setHasHydrated).toHaveBeenCalledWith(true);
     });
   });

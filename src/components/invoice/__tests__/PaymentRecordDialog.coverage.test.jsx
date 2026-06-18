@@ -181,9 +181,7 @@ describe('PaymentRecordDialog - amount preview & sanitization', () => {
     const amountInput = screen.getByPlaceholderText('0.00');
     fireEvent.change(amountInput, { target: { value: '1000' } });
     await waitFor(() => {
-      expect(
-        screen.getByText('This payment will fully settle the invoice')
-      ).toBeInTheDocument();
+      expect(screen.getByText('This payment will fully settle the invoice')).toBeInTheDocument();
     });
   });
 
@@ -229,9 +227,7 @@ describe('PaymentRecordDialog - amount preview & sanitization', () => {
     expect(
       screen.queryByText('This payment will fully settle the invoice')
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('Amount exceeds the outstanding balance')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Amount exceeds the outstanding balance')).not.toBeInTheDocument();
   });
 
   it('edit-mode remaining label & settle message use available-balance wording', async () => {
@@ -288,10 +284,9 @@ describe('PaymentRecordDialog - submit (create mode)', () => {
     fireEvent.change(screen.getByPlaceholderText('e.g. TXN-12345'), {
       target: { value: 'TXN-77' },
     });
-    fireEvent.change(
-      screen.getByPlaceholderText('Additional notes about this payment...'),
-      { target: { value: 'partial payment' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('Additional notes about this payment...'), {
+      target: { value: 'partial payment' },
+    });
 
     await userEvent.click(screen.getByRole('button', { name: 'Record Payment' }));
 
@@ -399,9 +394,7 @@ describe('PaymentRecordDialog - validation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Record Payment' }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Amount cannot exceed available balance/)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Amount cannot exceed available balance/)).toBeInTheDocument();
     });
     expect(recordPayment).not.toHaveBeenCalled();
   });
@@ -423,9 +416,7 @@ describe('PaymentRecordDialog - validation', () => {
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } });
     await userEvent.click(screen.getByRole('button', { name: 'Record Payment' }));
     await waitFor(() => {
-      expect(
-        screen.getByText('Payment date cannot be before invoice date')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Payment date cannot be before invoice date')).toBeInTheDocument();
     });
     expect(recordPayment).not.toHaveBeenCalled();
   });
@@ -437,9 +428,7 @@ describe('PaymentRecordDialog - validation', () => {
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100' } });
     await userEvent.click(screen.getByRole('button', { name: 'Record Payment' }));
     await waitFor(() => {
-      expect(
-        screen.getByText('Payment date cannot be in the future')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Payment date cannot be in the future')).toBeInTheDocument();
     });
     expect(recordPayment).not.toHaveBeenCalled();
   });

@@ -63,12 +63,7 @@ vi.mock('@/components/LoadingScreen', () => ({
 
 // tabs-list imports many heavy components transitively; stub to a simple list.
 vi.mock('../comp/tabs-list', () => ({
-  tabsList: [
-    { val: 'upload' },
-    { val: 'files-list' },
-    { val: 'form' },
-    { val: 'edit-list' },
-  ],
+  tabsList: [{ val: 'upload' }, { val: 'files-list' }, { val: 'form' }, { val: 'edit-list' }],
 }));
 
 import FilesListTable from '../files-list-table';

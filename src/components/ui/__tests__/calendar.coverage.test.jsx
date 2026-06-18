@@ -114,9 +114,7 @@ describe('Calendar', () => {
   });
 
   it('respects showOutsideDays=false', () => {
-    const { rerender } = render(
-      <Calendar defaultMonth={FIXED_MONTH} showOutsideDays={false} />
-    );
+    const { rerender } = render(<Calendar defaultMonth={FIXED_MONTH} showOutsideDays={false} />);
     expect(document.querySelector('[data-slot="calendar"]')).toBeInTheDocument();
 
     // and the default (true) path
@@ -161,10 +159,7 @@ describe('CalendarDayButton (direct)', () => {
 
   it('renders a selected-single button when only selected modifier is set', () => {
     render(
-      <CalendarDayButton
-        day={baseDay}
-        modifiers={{ selected: true, focused: false }}
-      >
+      <CalendarDayButton day={baseDay} modifiers={{ selected: true, focused: false }}>
         10
       </CalendarDayButton>
     );
@@ -189,10 +184,7 @@ describe('CalendarDayButton (direct)', () => {
 
   it('focuses the button when modifiers.focused is true', () => {
     render(
-      <CalendarDayButton
-        day={baseDay}
-        modifiers={{ selected: false, focused: true }}
-      >
+      <CalendarDayButton day={baseDay} modifiers={{ selected: false, focused: true }}>
         10
       </CalendarDayButton>
     );

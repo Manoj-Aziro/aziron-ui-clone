@@ -93,7 +93,11 @@ vi.mock('@/components/canvas/PreviewPane', () => ({
       <div data-testid="preview-pane" data-host={props.hostStatus} data-ide={props.ideUrl || ''}>
         <span data-testid="preview-url">{props.previewUrl || 'none'}</span>
         <span data-testid="preview-spec">{props.spec ? 'has-spec' : 'no-spec'}</span>
-        <button type="button" data-testid="pp-preview-mode" onClick={() => props.onPreviewMode('code')}>
+        <button
+          type="button"
+          data-testid="pp-preview-mode"
+          onClick={() => props.onPreviewMode('code')}
+        >
           mode
         </button>
         <button type="button" data-testid="pp-device" onClick={() => props.onDeviceSize('mobile')}>
@@ -105,7 +109,11 @@ vi.mock('@/components/canvas/PreviewPane', () => ({
         <button type="button" data-testid="pp-publish" onClick={() => props.onPublish()}>
           publish
         </button>
-        <button type="button" data-testid="pp-select" onClick={() => props.onSelectFile('src/a.js')}>
+        <button
+          type="button"
+          data-testid="pp-select"
+          onClick={() => props.onSelectFile('src/a.js')}
+        >
           select
         </button>
       </div>
@@ -239,7 +247,7 @@ describe('CanvasBuilder', () => {
     render(<CanvasBuilder />);
     fireEvent.click(screen.getByTestId('pp-publish'));
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Published at https://pub.example/x'),
+      expect(toastSuccess).toHaveBeenCalledWith('Published at https://pub.example/x')
     );
   });
 
@@ -249,7 +257,7 @@ describe('CanvasBuilder', () => {
     render(<CanvasBuilder />);
     fireEvent.click(screen.getByTestId('pp-publish'));
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Published at https://state.example/y'),
+      expect(toastSuccess).toHaveBeenCalledWith('Published at https://state.example/y')
     );
   });
 

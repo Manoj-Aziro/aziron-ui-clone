@@ -50,10 +50,10 @@ vi.mock('recharts', () => {
       {children}
     </div>
   );
-  const XAxis = (props) => (
-    <div data-testid="x-axis" data-domain={JSON.stringify(props.domain)} />
+  const XAxis = (props) => <div data-testid="x-axis" data-domain={JSON.stringify(props.domain)} />;
+  const YAxis = (props) => (
+    <div data-testid="y-axis" data-key={props.dataKey} data-width={props.width} />
   );
-  const YAxis = (props) => <div data-testid="y-axis" data-key={props.dataKey} data-width={props.width} />;
   const Tooltip = ({ content }) => <div data-testid="tooltip">{content}</div>;
   const LabelList = ({ content, dataKey }) => {
     if (!isValidElement(content)) return <div data-testid={`labellist-${dataKey}`} />;
@@ -98,7 +98,7 @@ describe('LocationOverviewPanel', () => {
     expect(screen.getByText('Location overview')).toBeInTheDocument();
     expect(screen.getByText('No employees match this filter.')).toBeInTheDocument();
     expect(
-      screen.getByText('Enrollment status and premium by location · Q1 2026 Batch'),
+      screen.getByText('Enrollment status and premium by location · Q1 2026 Batch')
     ).toBeInTheDocument();
     expect(screen.queryByTestId('bar-chart')).not.toBeInTheDocument();
   });
@@ -125,12 +125,18 @@ describe('LocationOverviewPanel', () => {
     expect(screen.getByText('Location overview')).toBeInTheDocument();
     // Default subtitle in chart mode
     expect(
-      screen.getByText('Enrollment status and premium by location · Q1 2026 Batch'),
+      screen.getByText('Enrollment status and premium by location · Q1 2026 Batch')
     ).toBeInTheDocument();
 
     // All four bars wired up with the expected stack keys.
-    expect(screen.getByTestId('bar-completed')).toHaveAttribute('data-fill', STATUS_STACK.completed.fill);
-    expect(screen.getByTestId('bar-pending')).toHaveAttribute('data-fill', STATUS_STACK.pending.fill);
+    expect(screen.getByTestId('bar-completed')).toHaveAttribute(
+      'data-fill',
+      STATUS_STACK.completed.fill
+    );
+    expect(screen.getByTestId('bar-pending')).toHaveAttribute(
+      'data-fill',
+      STATUS_STACK.pending.fill
+    );
     expect(screen.getByTestId('bar-missed')).toHaveAttribute('data-fill', STATUS_STACK.missed.fill);
     expect(screen.getByTestId('bar-_trackTrail')).toBeInTheDocument();
   });

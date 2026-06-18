@@ -15,10 +15,6 @@ vi.mock('@/lib/apiClient', () => ({
 import { sendMessage } from '../searchService';
 import searchService from '../searchService';
 
-// joinBackendUrl resolves against the browser origin in jsdom, so derive the
-// expected absolute URL from window.location rather than hardcoding a host.
-const SEARCH_URL = new URL('/api/v1/search', `${window.location.origin}/`).toString();
-
 // Builds a fake fetch Response whose body.getReader() streams the provided
 // string chunks. Each chunk is encoded with TextEncoder, mirroring a real SSE
 // byte stream so the service's decoder/buffer logic is exercised.
@@ -83,13 +79,15 @@ describe('sendMessage non-streaming path', () => {
 
 describe('sendMessage streaming auth handling', () => {
   it('uses provided token without calling getValidAccessToken', async () => {
-    authFetch.mockResolvedValue(makeStreamResponse([sse({ content: 'hi', id: 'm1' }), 'data: [DONE]\n\n']));
+    authFetch.mockResolvedValue(
+      makeStreamResponse([sse({ content: 'hi', id: 'm1' }), 'data: [DONE]\n\n'])
+    );
 
     await sendMessage({ query: 'q' }, { token: 'provided-token' });
 
     expect(getValidAccessToken).not.toHaveBeenCalled();
     const [url, opts] = authFetch.mock.calls[0];
-    expect(url).toBe(SEARCH_URL);
+    expect(new URL(url).pathname).toBe('/api/v1/search');
     expect(opts.method).toBe('POST');
     expect(opts.headers.Authorization).toBe('Bearer provided-token');
     expect(opts.headers['Content-Type']).toBe('application/json');
@@ -218,7 +216,16 @@ describe('sendMessage streaming reader: content accumulation', () => {
     authFetch.mockResolvedValue(
       makeStreamResponse([
         // chunk payload object carries content/model/etc.
-        sse({ chunk: { content: 'A', id: 'c1', model: 'm1', conversation_id: 'cv', usage: { t: 1 }, metadata: { k: 1 } } }),
+        sse({
+          chunk: {
+            content: 'A',
+            id: 'c1',
+            model: 'm1',
+            conversation_id: 'cv',
+            usage: { t: 1 },
+            metadata: { k: 1 },
+          },
+        }),
         // event-level content (no chunk.content) -> resolveDeltaContent event branch
         sse({ content: 'B' }),
       ])
@@ -248,7 +255,13 @@ describe('sendMessage streaming reader: special event types', () => {
     const onChunk = vi.fn();
     authFetch.mockResolvedValue(
       makeStreamResponse([
-        sse({ event_type: 'thinking', id: 't1', content: 'pondering', metadata: { a: 1 }, timestamp: 10 }),
+        sse({
+          event_type: 'thinking',
+          id: 't1',
+          content: 'pondering',
+          metadata: { a: 1 },
+          timestamp: 10,
+        }),
         sse({ type: 'tool_execution_start', id: 't2', content: 'calling tool' }),
         sse({ event_type: 'tool_execution_complete', id: 't3' }),
         sse({ content: 'final answer', id: 'fa' }),
@@ -355,7 +368,11 @@ describe('sendMessage streaming reader: special event types', () => {
     authFetch.mockResolvedValue(
       makeStreamResponse([
         sse({ content: 'answer', id: 'a1' }),
-        sse({ event_type: 'stream_complete', id: 'sc1', metadata: { conversation_id: 'final-conv' } }),
+        sse({
+          event_type: 'stream_complete',
+          id: 'sc1',
+          metadata: { conversation_id: 'final-conv' },
+        }),
       ])
     );
 

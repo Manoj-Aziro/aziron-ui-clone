@@ -137,9 +137,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/no readable preview content/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/no readable preview content/i)).toBeInTheDocument();
     // A download link is still offered because a download URL was created.
     const link = screen.getByRole('link', { name: /download file/i });
     expect(link).toHaveAttribute('download', 'empty.docx');
@@ -158,9 +156,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/no readable preview content/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/no readable preview content/i)).toBeInTheDocument();
   });
 
   it('renders the legacy .doc error with a download link', async () => {
@@ -172,9 +168,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/legacy \.doc files cannot be previewed/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/legacy \.doc files cannot be previewed/i)).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /download file/i });
     expect(link).toHaveAttribute('href', expect.stringMatching(/^blob:mock-/));
     expect(link).toHaveAttribute('download', 'old.doc');
@@ -189,9 +183,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/in-browser preview is not supported/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/in-browser preview is not supported/i)).toBeInTheDocument();
   });
 
   it('loads the blob from storage when no File is present', async () => {
@@ -227,9 +219,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/file not found\. re-upload/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/file not found\. re-upload/i)).toBeInTheDocument();
     // No download URL was created, so no download link is shown.
     expect(screen.queryByRole('link', { name: /download file/i })).toBeNull();
   });
@@ -240,9 +230,7 @@ describe('ProjectDocumentPreviewViewer', () => {
 
     render(<ProjectDocumentPreviewViewer upload={upload} />);
 
-    expect(
-      await screen.findByText(/could not load document preview/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/could not load document preview/i)).toBeInTheDocument();
   });
 
   it('revokes any created object URLs on unmount', async () => {

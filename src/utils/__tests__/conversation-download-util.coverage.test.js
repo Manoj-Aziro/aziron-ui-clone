@@ -188,7 +188,6 @@ describe('groupIntoMsgPairs document-entry branch', () => {
   });
 });
 
-
 // ── extra branch coverage ─────────────────────────────────────────────────────
 describe('extra branch coverage', () => {
   it('expands a REASONING-group with real content into thinking events', () => {

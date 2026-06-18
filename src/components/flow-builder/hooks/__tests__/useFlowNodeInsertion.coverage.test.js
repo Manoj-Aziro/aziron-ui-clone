@@ -44,8 +44,7 @@ function makeHarness(overrides = {}) {
     nodes,
     setNodes,
     setEdges,
-    reactFlowInstance:
-      overrides.reactFlowInstance === null ? undefined : reactFlowInstance,
+    reactFlowInstance: overrides.reactFlowInstance === null ? undefined : reactFlowInstance,
   };
 
   const view = renderHook((p) => useFlowNodeInsertion(p), {
@@ -203,9 +202,7 @@ describe('useFlowNodeInsertion - handleAddBranchSelection', () => {
   it('resolves agent avatar when type=agent and no agentAvatar present', () => {
     const { view, setNodes } = makeHarness();
     act(() => view.result.current.handleAddBranchRight('a'));
-    act(() =>
-      view.result.current.handleAddBranchSelection('agent', { name: 'Bot' })
-    );
+    act(() => view.result.current.handleAddBranchSelection('agent', { name: 'Bot' }));
     const nodeUpdater = setNodes.mock.calls[0][0];
     const newNode = nodeUpdater([])[0];
     // buildNodeDataFromSelection echoes itemData; agentAvatar should be set
@@ -232,9 +229,7 @@ describe('useFlowNodeInsertion - handleAddBranchSelection', () => {
   it('does not resolve avatar for non-agent type', () => {
     const { view, setNodes } = makeHarness();
     act(() => view.result.current.handleAddBranchRight('a'));
-    act(() =>
-      view.result.current.handleAddBranchSelection('action', { name: 'Foo' })
-    );
+    act(() => view.result.current.handleAddBranchSelection('action', { name: 'Foo' }));
     const newNode = setNodes.mock.calls[0][0]([])[0];
     expect(newNode.data.itemData.agentAvatar).toBeUndefined();
   });
@@ -299,9 +294,7 @@ describe('useFlowNodeInsertion - handleAddNodeSelection', () => {
       nodes: [],
       reactFlowInstance: { getNode },
     });
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 's', target: 't' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 's', target: 't' }));
     act(() => view.result.current.handleAddNodeSelection('action', null));
 
     expect(getNode).toHaveBeenCalledWith('s');
@@ -316,9 +309,7 @@ describe('useFlowNodeInsertion - handleAddNodeSelection', () => {
       nodes: [],
       reactFlowInstance: { getNode: vi.fn(() => undefined) },
     });
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 's', target: 't' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 's', target: 't' }));
     act(() => view.result.current.handleAddNodeSelection('action', null));
     const newNode = setNodes.mock.calls[0][0]([])[0];
     expect(newNode.position).toEqual({ x: 0, y: 0 });
@@ -326,12 +317,8 @@ describe('useFlowNodeInsertion - handleAddNodeSelection', () => {
 
   it('resolves agent avatar for agent type without existing avatar', () => {
     const { view, setNodes } = makeHarness();
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' })
-    );
-    act(() =>
-      view.result.current.handleAddNodeSelection('agent', { name: 'Helper' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' }));
+    act(() => view.result.current.handleAddNodeSelection('agent', { name: 'Helper' }));
     const newNode = setNodes.mock.calls[0][0]([])[0];
     expect(newNode.data.itemData.agentAvatar).toEqual({
       type: 'icon',
@@ -342,9 +329,7 @@ describe('useFlowNodeInsertion - handleAddNodeSelection', () => {
   it('keeps existing agentAvatar untouched for agent type', () => {
     const existing = { type: 'base64', src: 'abc' };
     const { view, setNodes } = makeHarness();
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' }));
     act(() =>
       view.result.current.handleAddNodeSelection('agent', {
         name: 'Helper',
@@ -357,21 +342,15 @@ describe('useFlowNodeInsertion - handleAddNodeSelection', () => {
 
   it('does not resolve avatar for non-agent type', () => {
     const { view, setNodes } = makeHarness();
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' })
-    );
-    act(() =>
-      view.result.current.handleAddNodeSelection('tool', { name: 'X' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' }));
+    act(() => view.result.current.handleAddNodeSelection('tool', { name: 'X' }));
     const newNode = setNodes.mock.calls[0][0]([])[0];
     expect(newNode.data.itemData.agentAvatar).toBeUndefined();
   });
 
   it('does not throw when reactFlowInstance is undefined', async () => {
     const { view, setNodes } = makeHarness({ reactFlowInstance: null });
-    act(() =>
-      view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' })
-    );
+    act(() => view.result.current.handleOpenAddNodeModal({ id: 'e', source: 'a', target: 'b' }));
     expect(() =>
       act(() => view.result.current.handleAddNodeSelection('action', null))
     ).not.toThrow();

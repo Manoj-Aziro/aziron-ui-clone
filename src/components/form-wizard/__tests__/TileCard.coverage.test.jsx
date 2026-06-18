@@ -19,12 +19,8 @@ describe('TileCard (coverage)', () => {
     expect(screen.getByText('3 tools')).toBeInTheDocument();
 
     // unselected => no check badge, no edit/remove buttons
-    expect(
-      screen.queryByTestId('edit-tile-communication_tools')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('remove-tile-communication_tools')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('edit-tile-communication_tools')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('remove-tile-communication_tools')).not.toBeInTheDocument();
 
     // configure button present for unselected non-vault tile
     const configure = screen.getByTestId('configure-tile-communication_tools');
@@ -72,9 +68,7 @@ describe('TileCard (coverage)', () => {
     expect(onDeleteConfiguration).toHaveBeenCalledTimes(1);
 
     // configure button hidden when selected non-vault
-    expect(
-      screen.queryByTestId('configure-tile-communication_tools')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('configure-tile-communication_tools')).not.toBeInTheDocument();
   });
 
   it('renders vault tile with singular "vault" and select action even when selected', () => {
@@ -89,9 +83,7 @@ describe('TileCard (coverage)', () => {
     expect(screen.getByText('1 vault')).toBeInTheDocument();
 
     // even though selected, vault tile shows configure/select (not edit/remove)
-    expect(
-      screen.queryByTestId('edit-tile-secret_vaults')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('edit-tile-secret_vaults')).not.toBeInTheDocument();
 
     const configure = screen.getByTestId('configure-tile-secret_vaults');
     expect(configure).toHaveAttribute('aria-label', 'Select Secret Vaults');

@@ -1,11 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  isMac,
-  SHORTCUT_LABELS,
-  useNotebookHotkeys,
-} from '../useNotebookHotkeys';
+import { isMac, SHORTCUT_LABELS, useNotebookHotkeys } from '../useNotebookHotkeys';
 
 /**
  * In jsdom, navigator.platform is "" so isMac === false at module load,
@@ -232,9 +228,7 @@ describe('useNotebookHotkeys', () => {
 
     unmount();
 
-    const keydownRemoves = removeSpy.mock.calls.filter(
-      ([type]) => type === 'keydown',
-    );
+    const keydownRemoves = removeSpy.mock.calls.filter(([type]) => type === 'keydown');
     expect(keydownRemoves.length).toBeGreaterThanOrEqual(1);
 
     dispatchKeydownOn(window, { key: 's', ctrlKey: true });

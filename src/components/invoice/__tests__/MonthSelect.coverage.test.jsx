@@ -172,7 +172,9 @@ describe('MonthSelect', () => {
 
   it('applies invalid styling classes to triggers', () => {
     render(<MonthSelect value="" invalid />);
-    const triggers = screen.getAllByRole('button').filter((b) => b.className.includes('border-red-500'));
+    const triggers = screen
+      .getAllByRole('button')
+      .filter((b) => b.className.includes('border-red-500'));
     expect(triggers.length).toBe(2);
   });
 

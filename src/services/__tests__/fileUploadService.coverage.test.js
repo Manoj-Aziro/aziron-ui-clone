@@ -105,9 +105,7 @@ describe('checkFileStatus', () => {
 
 describe('checkMultipleFileStatus', () => {
   it('checks each id and resolves to an array of statuses', async () => {
-    get.mockImplementation((url) =>
-      Promise.resolve({ data: { url, status: 'ready' } })
-    );
+    get.mockImplementation((url) => Promise.resolve({ data: { url, status: 'ready' } }));
 
     const result = await checkMultipleFileStatus('agent-7', ['id1', 'id2', 'id3']);
 
@@ -129,9 +127,7 @@ describe('checkMultipleFileStatus', () => {
   it('rejects if any underlying status check rejects', async () => {
     get.mockRejectedValueOnce(new Error('boom'));
     get.mockResolvedValue({ data: { status: 'ready' } });
-    await expect(
-      checkMultipleFileStatus('agent-9', ['bad', 'good'])
-    ).rejects.toThrow('boom');
+    await expect(checkMultipleFileStatus('agent-9', ['bad', 'good'])).rejects.toThrow('boom');
   });
 });
 

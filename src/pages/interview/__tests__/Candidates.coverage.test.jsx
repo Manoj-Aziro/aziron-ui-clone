@@ -197,10 +197,7 @@ describe('Candidates page', () => {
     expect(within(dialog).getByText('New Candidate')).toBeInTheDocument();
     await user.type(within(dialog).getByPlaceholderText('Jane Doe'), 'New Person');
     await user.type(within(dialog).getByPlaceholderText('jane@example.com'), 'new@p.com');
-    await user.type(
-      within(dialog).getByPlaceholderText('Go, React, PostgreSQL'),
-      'A, , B , C'
-    );
+    await user.type(within(dialog).getByPlaceholderText('Go, React, PostgreSQL'), 'A, , B , C');
 
     await user.click(within(dialog).getByRole('button', { name: /^save$/i }));
 
@@ -229,9 +226,7 @@ describe('Candidates page', () => {
     expect(saveBtn).toBeDisabled();
 
     await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('edits an existing candidate, joining array skills into form and sending PUT', async () => {
@@ -313,9 +308,7 @@ describe('Candidates page', () => {
     const janeRow = screen.getByText('Jane Doe').closest('tr');
     await user.click(within(janeRow).getByRole('button', { name: /delete/i }));
 
-    await waitFor(() =>
-      expect(mocks.del).toHaveBeenCalledWith('/api/v1/ta/candidates/c1')
-    );
+    await waitFor(() => expect(mocks.del).toHaveBeenCalledWith('/api/v1/ta/candidates/c1'));
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Deleted');
   });
 
@@ -352,9 +345,7 @@ describe('Candidates page', () => {
     await user.click(within(janeRow).getByRole('button', { name: /cv/i }));
 
     await waitFor(() =>
-      expect(mocks.downloadCandidateCV).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'c1' })
-      )
+      expect(mocks.downloadCandidateCV).toHaveBeenCalledWith(expect.objectContaining({ id: 'c1' }))
     );
   });
 

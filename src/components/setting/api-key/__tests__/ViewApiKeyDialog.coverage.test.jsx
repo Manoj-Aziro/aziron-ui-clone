@@ -68,10 +68,7 @@ vi.mock('../ActivityLogsTab', () => ({
       <div data-testid="activity-logs-tab">
         <span data-testid="al-api-key-name">{props.apiKeyName ?? 'none'}</span>
         <span data-testid="al-logs-count">{props.activityLogs.length}</span>
-        <button
-          data-testid="al-sort"
-          onClick={() => props.handleActivitySort('action')}
-        >
+        <button data-testid="al-sort" onClick={() => props.handleActivitySort('action')}>
           sort
         </button>
         <button
@@ -209,7 +206,9 @@ describe('ViewApiKeyCard', () => {
 
   it('fetches the key when no initialApiKey is provided (response.data.data shape)', async () => {
     mocks.getProviderKey.mockResolvedValue({
-      data: { data: { key_name: 'Fetched Key', masked_api_key: 'sk-fetched', allow_all_models: true } },
+      data: {
+        data: { key_name: 'Fetched Key', masked_api_key: 'sk-fetched', allow_all_models: true },
+      },
     });
 
     render(<ViewApiKeyCard apiKeyName="lookup-name" />);
@@ -236,9 +235,7 @@ describe('ViewApiKeyCard', () => {
 
     render(<ViewApiKeyCard apiKeyName="flat" />);
 
-    await waitFor(() =>
-      expect(screen.getAllByText('Flat Key').length).toBeGreaterThanOrEqual(1)
-    );
+    await waitFor(() => expect(screen.getAllByText('Flat Key').length).toBeGreaterThanOrEqual(1));
     expect(screen.getByText('Restricted to 1 models')).toBeInTheDocument();
   });
 

@@ -15,10 +15,13 @@ vi.mock('@/components/app-layout', () => ({
 
 vi.mock('@/components/flow-builder/comp/FlowBuilderHeaderActions', () => ({
   FlowBuilderHeaderActions: (props) => (
-    <div data-testid="header-actions" data-props={JSON.stringify({
-      hasConfig: !!props.flowHeaderConfig,
-      isBuilderChatSidebarOpen: props.isBuilderChatSidebarOpen,
-    })} />
+    <div
+      data-testid="header-actions"
+      data-props={JSON.stringify({
+        hasConfig: !!props.flowHeaderConfig,
+        isBuilderChatSidebarOpen: props.isBuilderChatSidebarOpen,
+      })}
+    />
   ),
   FlowBuilderBreadcrumbNode: (props) => (
     <div data-testid="breadcrumb-node" data-has-config={!!props.flowHeaderConfig} />
@@ -114,17 +117,14 @@ describe('useFlowBuilderHeaderActions', () => {
   });
 
   it('re-runs effect when dependencies change (active -> inactive)', () => {
-    const { rerender } = renderHook(
-      (props) => useFlowBuilderHeaderActions(props),
-      {
-        initialProps: {
-          isBuilderView: true,
-          flowHeaderConfig: { name: 'Flow C' },
-          isBuilderChatSidebarOpen: false,
-          onToggleBuilderSidebar: vi.fn(),
-        },
-      }
-    );
+    const { rerender } = renderHook((props) => useFlowBuilderHeaderActions(props), {
+      initialProps: {
+        isBuilderView: true,
+        flowHeaderConfig: { name: 'Flow C' },
+        isBuilderChatSidebarOpen: false,
+        onToggleBuilderSidebar: vi.fn(),
+      },
+    });
 
     // Initially active -> a non-null element was set
     expect(setHeaderRightContent).toHaveBeenCalledTimes(1);

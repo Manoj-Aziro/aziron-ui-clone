@@ -29,7 +29,10 @@ const {
   normalizeExecutionDetailToFlowSnapshotMock: vi.fn(),
   buildChatMessagesFromExecutionConversationMock: vi.fn(),
   normalizeFlowStatusFromExecutionMock: vi.fn(),
-  setAgentConversationHistoryMock: vi.fn((p) => ({ type: 'setAgentConversationHistory', payload: p })),
+  setAgentConversationHistoryMock: vi.fn((p) => ({
+    type: 'setAgentConversationHistory',
+    payload: p,
+  })),
   setFlowExecutionSnapshotMock: vi.fn((p) => ({ type: 'setFlowExecutionSnapshot', payload: p })),
   setFlowExecutionsRawMock: vi.fn((p) => ({ type: 'setFlowExecutionsRaw', payload: p })),
   setExecutionHistoryReduxMock: vi.fn((p) => ({ type: 'setExecutionHistory', payload: p })),
@@ -91,9 +94,7 @@ beforeEach(() => {
   getExecutionDetailMock.mockResolvedValue({ data: { status: 'completed' } });
   getExecutionConversationMock.mockResolvedValue({ data: { messages: [] } });
   stopExecutionMock.mockResolvedValue({});
-  normalizeFlowExecutionHistoryMock.mockImplementation(
-    (payload) => payload?.items ?? []
-  );
+  normalizeFlowExecutionHistoryMock.mockImplementation((payload) => payload?.items ?? []);
   normalizeExecutionConversationPayloadMock.mockReturnValue({ messages: [] });
   normalizeExecutionDetailToFlowSnapshotMock.mockReturnValue({
     flowStatus: 'completed',
@@ -201,9 +202,7 @@ describe('useFlowExecutionHistory - fetchExecutionHistory', () => {
     const { result } = renderHistory();
 
     await waitFor(() => {
-      expect(result.current.executionHistoryError).toBe(
-        'Unable to load execution history.'
-      );
+      expect(result.current.executionHistoryError).toBe('Unable to load execution history.');
     });
     errSpy.mockRestore();
   });
@@ -281,11 +280,7 @@ describe('useFlowExecutionHistory - pagination / loadMore', () => {
       limit: 10,
       offset: 10,
     });
-    expect(result.current.executionHistory.map((e) => e.id)).toEqual([
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(result.current.executionHistory.map((e) => e.id)).toEqual(['a', 'b', 'c']);
     expect(result.current.hasMoreExecutions).toBe(false);
   });
 
@@ -503,9 +498,7 @@ describe('useFlowExecutionHistory - stop execution', () => {
     await act(async () => {
       await result.current.handleStopExecution('e1');
     });
-    expect(toastMock.error).toHaveBeenCalledWith(
-      'Failed to stop execution. Please try again.'
-    );
+    expect(toastMock.error).toHaveBeenCalledWith('Failed to stop execution. Please try again.');
     expect(result.current.stoppingExecutionId).toBeNull();
     errSpy.mockRestore();
   });
@@ -529,9 +522,7 @@ describe('useFlowExecutionHistory - active execution sync + polling', () => {
     });
 
     await waitFor(() => {
-      expect(
-        result.current.executionHistory.some((e) => e.id === 'live-1')
-      ).toBe(true);
+      expect(result.current.executionHistory.some((e) => e.id === 'live-1')).toBe(true);
     });
     const live = result.current.executionHistory.find((e) => e.id === 'live-1');
     expect(live.status).toBe('running');
@@ -586,9 +577,7 @@ describe('useFlowExecutionHistory - active execution sync + polling', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
-    expect(getExecutionDetailMock.mock.calls.length).toBeGreaterThan(
-      detailCallsBefore
-    );
+    expect(getExecutionDetailMock.mock.calls.length).toBeGreaterThan(detailCallsBefore);
     vi.useRealTimers();
   });
 });

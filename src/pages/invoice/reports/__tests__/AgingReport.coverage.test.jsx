@@ -119,11 +119,7 @@ vi.mock('@/components/ui/pagination', () => ({
       <button type="button" data-testid="next-page" onClick={() => table.nextPage()}>
         next
       </button>
-      <button
-        type="button"
-        data-testid="set-page-size"
-        onClick={() => table.setPageSize(25)}
-      >
+      <button type="button" data-testid="set-page-size" onClick={() => table.setPageSize(25)}>
         size
       </button>
     </div>
@@ -338,9 +334,7 @@ describe('AgingReport', () => {
 
     render(<AgingReport />);
 
-    await waitFor(() =>
-      expect(screen.getByText('aging.noDataAvailable')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('aging.noDataAvailable')).toBeInTheDocument());
   });
 
   it('updates customer and date filters and applies them (summary mode)', async () => {
@@ -408,8 +402,7 @@ describe('AgingReport', () => {
       if (action && action.type === 'report/fetchAging') {
         const isDetail = action.payload && action.payload.include_details === 'true';
         return {
-          unwrap: () =>
-            Promise.resolve({ data: isDetail ? detailData : summaryData }),
+          unwrap: () => Promise.resolve({ data: isDetail ? detailData : summaryData }),
         };
       }
       return action;
@@ -538,9 +531,7 @@ describe('AgingReport', () => {
     mocks.setAgingPagination.mockClear();
     fireEvent.click(screen.getByTestId('set-page-size'));
     await waitFor(() =>
-      expect(mocks.setAgingPagination).toHaveBeenCalledWith(
-        expect.objectContaining({ limit: 25 })
-      )
+      expect(mocks.setAgingPagination).toHaveBeenCalledWith(expect.objectContaining({ limit: 25 }))
     );
   });
 

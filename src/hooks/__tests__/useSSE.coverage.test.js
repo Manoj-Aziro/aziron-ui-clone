@@ -77,9 +77,7 @@ describe('useSSE additional coverage', () => {
   it('parseSseResponseBuffer handles a field line with no colon separator', () => {
     // A bare line "data" (no colon) -> field "data", empty value
     const result = parseSseResponseBuffer('data\n\n');
-    expect(result.events).toEqual([
-      { type: 'message', data: '', lastEventId: '', origin: '' },
-    ]);
+    expect(result.events).toEqual([{ type: 'message', data: '', lastEventId: '', origin: '' }]);
   });
 
   // -------------------------------------------------------------------------
@@ -228,9 +226,7 @@ describe('useSSE additional coverage', () => {
   // -------------------------------------------------------------------------
   it('treats a missing token as a fatal 401 and does not open a connection', async () => {
     const getToken = vi.fn().mockResolvedValue('');
-    const { result } = renderHook(() =>
-      useSSE('https://api.example.test/stream', { getToken })
-    );
+    const { result } = renderHook(() => useSSE('https://api.example.test/stream', { getToken }));
 
     await waitFor(() => expect(result.current.error?.status).toBe(401));
     expect(MockEventSource.instances.length).toBe(0);
@@ -244,9 +240,7 @@ describe('useSSE additional coverage', () => {
     const { result } = renderHook(() => useSSE('/api/v1/stream'));
 
     await waitFor(() =>
-      expect(result.current.error?.message).toBe(
-        'EventSource is not supported in this environment'
-      )
+      expect(result.current.error?.message).toBe('EventSource is not supported in this environment')
     );
   });
 
@@ -285,9 +279,7 @@ describe('useSSE additional coverage', () => {
         await Promise.resolve();
       });
 
-      await vi.waitFor(() =>
-        expect(result.current.error?.message).toContain('not readable')
-      );
+      await vi.waitFor(() => expect(result.current.error?.message).toContain('not readable'));
     } finally {
       vi.useRealTimers();
     }

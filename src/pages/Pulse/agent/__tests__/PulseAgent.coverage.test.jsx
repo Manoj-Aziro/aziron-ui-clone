@@ -377,7 +377,12 @@ describe('PulseAgent', () => {
     });
 
     act(() => {
-      es.emit('timeline', JSON.stringify({ events: [{ id: 'live1', event_type: 'agent.message', message: 'Streamed in' }] }));
+      es.emit(
+        'timeline',
+        JSON.stringify({
+          events: [{ id: 'live1', event_type: 'agent.message', message: 'Streamed in' }],
+        })
+      );
     });
 
     expect(await screen.findByText('Streamed in')).toBeInTheDocument();

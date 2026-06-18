@@ -89,9 +89,7 @@ describe('PremiumMatrixTable', () => {
 
     it('does not render edit inputs or delete buttons when not editing', () => {
       render(<PremiumMatrixTable {...baseProps()} />);
-      expect(
-        screen.queryByLabelText('Premium for ages 18–30, 5L')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Premium for ages 18–30, 5L')).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Delete age band 18–30' })
       ).not.toBeInTheDocument();
@@ -99,53 +97,33 @@ describe('PremiumMatrixTable', () => {
 
     it('does not show edit buttons in AgeBandCell when not globally editing', () => {
       render(<PremiumMatrixTable {...baseProps()} />);
-      expect(
-        screen.queryByRole('button', { name: 'Edit age band 18–30' })
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit age band 18–30' })).not.toBeInTheDocument();
     });
   });
 
   describe('global editing mode', () => {
     it('renders premium inputs and delete buttons for each band', () => {
       render(<PremiumMatrixTable {...baseProps({ globalEditing: true })} />);
-      expect(
-        screen.getByLabelText('Premium for ages 18–30, 5L')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByLabelText('Premium for ages 31–45, 15L')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: 'Delete age band 18–30' })
-      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Premium for ages 18–30, 5L')).toBeInTheDocument();
+      expect(screen.getByLabelText('Premium for ages 31–45, 15L')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete age band 18–30' })).toBeInTheDocument();
     });
 
     it('shows the AgeBandCell edit button when globally editing and band not active', () => {
       render(<PremiumMatrixTable {...baseProps({ globalEditing: true })} />);
-      expect(
-        screen.getByRole('button', { name: 'Edit age band 18–30' })
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit age band 18–30' })).toBeInTheDocument();
     });
 
     it('calls onAgeBandStartEdit with the band when its edit button is clicked', () => {
       const onAgeBandStartEdit = vi.fn();
-      render(
-        <PremiumMatrixTable
-          {...baseProps({ globalEditing: true, onAgeBandStartEdit })}
-        />
-      );
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Edit age band 18–30' })
-      );
+      render(<PremiumMatrixTable {...baseProps({ globalEditing: true, onAgeBandStartEdit })} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit age band 18–30' }));
       expect(onAgeBandStartEdit).toHaveBeenCalledWith(ageBands[0]);
     });
 
     it('calls onGlobalPremiumChange with band id, column id and parsed value on blur', () => {
       const onGlobalPremiumChange = vi.fn();
-      render(
-        <PremiumMatrixTable
-          {...baseProps({ globalEditing: true, onGlobalPremiumChange })}
-        />
-      );
+      render(<PremiumMatrixTable {...baseProps({ globalEditing: true, onGlobalPremiumChange })} />);
       const input = screen.getByLabelText('Premium for ages 18–30, 5L');
       fireEvent.focus(input);
       fireEvent.change(input, { target: { value: '7500' } });
@@ -155,14 +133,8 @@ describe('PremiumMatrixTable', () => {
 
     it('calls onConfirmDeleteBand with id and label when delete button is clicked', () => {
       const onConfirmDeleteBand = vi.fn();
-      render(
-        <PremiumMatrixTable
-          {...baseProps({ globalEditing: true, onConfirmDeleteBand })}
-        />
-      );
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Delete age band 31–45' })
-      );
+      render(<PremiumMatrixTable {...baseProps({ globalEditing: true, onConfirmDeleteBand })} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete age band 31–45' }));
       expect(onConfirmDeleteBand).toHaveBeenCalledWith({
         id: 'b2',
         label: '31–45',
@@ -170,11 +142,7 @@ describe('PremiumMatrixTable', () => {
     });
 
     it('disables delete buttons and shows a spinner while deleting', () => {
-      render(
-        <PremiumMatrixTable
-          {...baseProps({ globalEditing: true, isDeletingBand: true })}
-        />
-      );
+      render(<PremiumMatrixTable {...baseProps({ globalEditing: true, isDeletingBand: true })} />);
       const deleteBtn = screen.getByRole('button', {
         name: 'Delete age band 18–30',
       });
@@ -203,9 +171,7 @@ describe('PremiumMatrixTable', () => {
       expect(
         screen.queryByRole('button', { name: /Delete age band 20–28/ })
       ).not.toBeInTheDocument();
-      expect(
-        screen.getByRole('button', { name: 'Delete age band 31–45' })
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete age band 31–45' })).toBeInTheDocument();
     });
 
     it('wires AgeBandCell save/cancel/change handlers', () => {
@@ -289,18 +255,10 @@ describe('PremiumMatrixTable', () => {
 
     it('renders the new band input row with min/max age and premium inputs', () => {
       render(<PremiumMatrixTable {...addProps()} />);
-      expect(
-        screen.getByLabelText('Minimum age for new band')
-      ).toHaveValue(50);
-      expect(
-        screen.getByLabelText('Maximum age for new band')
-      ).toHaveValue(60);
-      expect(
-        screen.getByLabelText('Premium for new band, 5L')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByLabelText('Premium for new band, 15L')
-      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Minimum age for new band')).toHaveValue(50);
+      expect(screen.getByLabelText('Maximum age for new band')).toHaveValue(60);
+      expect(screen.getByLabelText('Premium for new band, 5L')).toBeInTheDocument();
+      expect(screen.getByLabelText('Premium for new band, 15L')).toBeInTheDocument();
     });
 
     it('calls onNewBandChange when min age changes', () => {
@@ -336,29 +294,21 @@ describe('PremiumMatrixTable', () => {
     it('calls onAddBand when the save button is clicked', () => {
       const onAddBand = vi.fn();
       render(<PremiumMatrixTable {...addProps({ onAddBand })} />);
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Save new age band' })
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Save new age band' }));
       expect(onAddBand).toHaveBeenCalledTimes(1);
     });
 
     it('calls onCancelAddBand when the cancel button is clicked', () => {
       const onCancelAddBand = vi.fn();
       render(<PremiumMatrixTable {...addProps({ onCancelAddBand })} />);
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Cancel new age band' })
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel new age band' }));
       expect(onCancelAddBand).toHaveBeenCalledTimes(1);
     });
 
     it('disables the save and cancel buttons while adding', () => {
       render(<PremiumMatrixTable {...addProps({ isAddingBand: true })} />);
-      expect(
-        screen.getByRole('button', { name: 'Save new age band' })
-      ).toBeDisabled();
-      expect(
-        screen.getByRole('button', { name: 'Cancel new age band' })
-      ).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Save new age band' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Cancel new age band' })).toBeDisabled();
     });
 
     it('handles a missing premium entry for a column (defaults to empty)', () => {
@@ -370,33 +320,25 @@ describe('PremiumMatrixTable', () => {
         />
       );
       // c15 has no premium -> input renders empty without crashing
-      expect(
-        screen.getByLabelText('Premium for new band, 15L')
-      ).toHaveValue('');
+      expect(screen.getByLabelText('Premium for new band, 15L')).toHaveValue('');
     });
 
     it('does not render the add band row when addBandMode is false', () => {
       render(<PremiumMatrixTable {...baseProps({ globalEditing: true })} />);
-      expect(
-        screen.queryByLabelText('Minimum age for new band')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Minimum age for new band')).not.toBeInTheDocument();
     });
   });
 
   describe('edge cases', () => {
     it('renders an empty body when there are no age bands', () => {
-      const { container } = render(
-        <PremiumMatrixTable {...baseProps({ ageBands: [] })} />
-      );
+      const { container } = render(<PremiumMatrixTable {...baseProps({ ageBands: [] })} />);
       expect(container.querySelectorAll('tbody tr')).toHaveLength(0);
       // Header still present
       expect(screen.getByText('Age band')).toBeInTheDocument();
     });
 
     it('renders with no coverage columns', () => {
-      render(
-        <PremiumMatrixTable {...baseProps({ coverageColumns: [] })} />
-      );
+      render(<PremiumMatrixTable {...baseProps({ coverageColumns: [] })} />);
       expect(screen.queryByText('5L')).not.toBeInTheDocument();
       expect(screen.getByText('18–30 yrs')).toBeInTheDocument();
     });
@@ -422,9 +364,7 @@ describe('PremiumMatrixTable', () => {
           })}
         />
       );
-      expect(
-        screen.getByLabelText('Premium for ages 0–5, 5L')
-      ).toHaveValue('');
+      expect(screen.getByLabelText('Premium for ages 0–5, 5L')).toHaveValue('');
     });
   });
 });

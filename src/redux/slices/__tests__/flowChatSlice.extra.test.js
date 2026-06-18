@@ -182,10 +182,7 @@ describe('flowChatSlice extra coverage', () => {
       state,
       setUploadingFiles({ agentId: 'a', files: [{ id: 'f1', fileRefId: refB }] })
     );
-    state = flowChatReducer(
-      state,
-      clearUploadedFiles({ agentId: 'a', preserveRegistry: true })
-    );
+    state = flowChatReducer(state, clearUploadedFiles({ agentId: 'a', preserveRegistry: true }));
     expect(state.chats.a.uploadedFiles).toEqual([]);
     expect(fileRegistry.get('ref-b')).toBeTruthy();
   });
@@ -199,10 +196,7 @@ describe('flowChatSlice extra coverage', () => {
       state,
       setUploadingFiles({
         agentId: 'a',
-        files: [
-          { id: 'f1', fileRefId: refC },
-          { id: 'f2' },
-        ],
+        files: [{ id: 'f1', fileRefId: refC }, { id: 'f2' }],
       })
     );
     state = flowChatReducer(state, removeUploadedFile({ agentId: 'a', fileId: 'f1' }));
@@ -324,8 +318,8 @@ describe('flowChatSlice extra coverage', () => {
   it('appendNodePanel creates a running card then appends panels in place', () => {
     let state = seed();
     // guard branch: missing panel -> no-op
-    let before = seed();
-    let guarded = flowChatReducer(before, appendNodePanel({ agentId: 'a', nodeId: 'n1' }));
+    const before = seed();
+    const guarded = flowChatReducer(before, appendNodePanel({ agentId: 'a', nodeId: 'n1' }));
     expect(guarded).toBe(before);
 
     state = flowChatReducer(
@@ -791,7 +785,11 @@ describe('flowChatSlice extra coverage', () => {
       watchExecutionConversationStream({ agentId: 'flow-w', executionId: 'exec-w' })
     );
     expect(action.type).toBe(`${watchExecutionConversationStream.typePrefix}/fulfilled`);
-    expect(action.payload).toMatchObject({ agentId: 'flow-w', executionId: 'exec-w', reused: false });
+    expect(action.payload).toMatchObject({
+      agentId: 'flow-w',
+      executionId: 'exec-w',
+      reused: false,
+    });
 
     const chat = store.getState().flowChat.chats['flow-w'];
     expect(chat.messages.some((m) => m.data === 'Working on it')).toBe(true);
@@ -857,7 +855,11 @@ describe('flowChatSlice extra coverage', () => {
     // pre-seed flowExecution so completeExecutionConversationStream(status:'failed')
     // matches the executionId and flips status to failed.
     store.dispatch(
-      setFlowExecutionSnapshot({ agentId: 'flow-mid', executionId: 'exec-mid', flowStatus: 'running' })
+      setFlowExecutionSnapshot({
+        agentId: 'flow-mid',
+        executionId: 'exec-mid',
+        flowStatus: 'running',
+      })
     );
 
     const action = await store.dispatch(

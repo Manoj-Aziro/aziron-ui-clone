@@ -18,9 +18,7 @@ vi.mock('recharts', () => {
     );
   const Leaf =
     (testid) =>
-    ({ dataKey, fill }) => (
-      <div data-testid={testid} data-key={dataKey} data-fill={fill} />
-    );
+    ({ dataKey, fill }) => <div data-testid={testid} data-key={dataKey} data-fill={fill} />;
   return {
     ResponsiveContainer: Passthrough('responsive-container'),
     LineChart: Passthrough('line-chart'),
@@ -154,12 +152,7 @@ describe('TabsWidget', () => {
     const widget = {
       config: { tabs: [{ label: 'NonNumeric', type: 'bar' }] },
     };
-    render(
-      <TabsWidget
-        widget={widget}
-        rows={[{ name: 'A', label2: 'foo', label3: 'bar' }]}
-      />
-    );
+    render(<TabsWidget widget={widget} rows={[{ name: 'A', label2: 'foo', label3: 'bar' }]} />);
     expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
     // keys.slice(1) -> label2, label3.
     expect(screen.getAllByTestId('bar-series')).toHaveLength(2);

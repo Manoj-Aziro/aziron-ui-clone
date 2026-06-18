@@ -133,21 +133,27 @@ beforeEach(() => {
   navigator.mediaDevices.getUserMedia = getUserMediaMock;
 
   vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
-  vi.stubGlobal('Blob', class FakeBlob {
-    constructor(parts, opts) {
-      this.parts = parts;
-      this.type = opts?.type;
-      this.size = (parts || []).length;
+  vi.stubGlobal(
+    'Blob',
+    class FakeBlob {
+      constructor(parts, opts) {
+        this.parts = parts;
+        this.type = opts?.type;
+        this.size = (parts || []).length;
+      }
     }
-  });
-  vi.stubGlobal('FormData', class FakeFormData {
-    constructor() {
-      this.entries = [];
+  );
+  vi.stubGlobal(
+    'FormData',
+    class FakeFormData {
+      constructor() {
+        this.entries = [];
+      }
+      append(k, v, name) {
+        this.entries.push([k, v, name]);
+      }
     }
-    append(k, v, name) {
-      this.entries.push([k, v, name]);
-    }
-  });
+  );
   apiClient.post.mockReset();
 });
 

@@ -178,10 +178,7 @@ describe('GeneratedImagePreview', () => {
     });
 
     render(
-      <GeneratedImagePreview
-        image={{ ...baseImage, file_name: undefined }}
-        onPreview={vi.fn()}
-      />
+      <GeneratedImagePreview image={{ ...baseImage, file_name: undefined }} onPreview={vi.fn()} />
     );
 
     expect(
@@ -236,9 +233,7 @@ describe('GeneratedImagePreview', () => {
       error: null,
     });
 
-    const { container } = render(
-      <GeneratedImagePreview image={baseImage} onPreview="nope" />
-    );
+    const { container } = render(<GeneratedImagePreview image={baseImage} onPreview="nope" />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     // The wrapper div is rendered (not a button).

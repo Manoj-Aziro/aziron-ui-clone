@@ -150,12 +150,7 @@ describe('PublishDialogs', () => {
     expect(setPublishBusy).toHaveBeenLastCalledWith(false);
 
     // verify ordering: busy(true) -> publish called -> open(false) -> busy(false)
-    expect(order).toEqual([
-      ['busy', true],
-      ['publishCalled'],
-      ['open', false],
-      ['busy', false],
-    ]);
+    expect(order).toEqual([['busy', true], ['publishCalled'], ['open', false], ['busy', false]]);
   });
 
   it('publish onConfirm: clears busy via finally even when onPublishFlow rejects (dialog stays open)', async () => {
@@ -241,12 +236,7 @@ describe('PublishDialogs', () => {
 
     expect(onUnpublishFlow).toHaveBeenCalledTimes(1);
     expect(setUnpublishOpen).toHaveBeenCalledWith(false);
-    expect(order).toEqual([
-      ['busy', true],
-      ['unpublishCalled'],
-      ['open', false],
-      ['busy', false],
-    ]);
+    expect(order).toEqual([['busy', true], ['unpublishCalled'], ['open', false], ['busy', false]]);
   });
 
   it('unpublish onConfirm: clears busy via finally even when onUnpublishFlow rejects', async () => {

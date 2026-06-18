@@ -76,11 +76,7 @@ vi.mock('@/components/invoice/MetadataKeyValueEditor', () => ({
   default: ({ value, onChange }) => (
     <div data-testid="kv-editor">
       <span data-testid="kv-value">{value}</span>
-      <button
-        type="button"
-        data-testid="kv-change"
-        onClick={() => onChange('{"form":"value"}')}
-      >
+      <button type="button" data-testid="kv-change" onClick={() => onChange('{"form":"value"}')}>
         form-change
       </button>
     </div>
@@ -476,9 +472,7 @@ describe('InvoiceProjectUpload', () => {
 
     mockFetchOnce({ ok: true, json: {} });
     fireEvent.click(saveBtn);
-    await waitFor(() =>
-      expect(mocks.toast.success).toHaveBeenCalledWith('Changes saved.')
-    );
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Changes saved.'));
   });
 
   it('handleSaveEdits shows error toast on invalid JSON', async () => {

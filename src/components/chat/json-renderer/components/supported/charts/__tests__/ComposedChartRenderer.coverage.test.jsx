@@ -11,20 +11,19 @@ import { CHART_COLORS } from '../common';
 vi.mock('recharts', () => {
   const Passthrough =
     (testid) =>
-    ({ children, dataKey, fill, stroke, strokeWidth, type, data }) =>
-      (
-        <div
-          data-testid={testid}
-          data-datakey={dataKey ?? ''}
-          data-fill={fill ?? ''}
-          data-stroke={stroke ?? ''}
-          data-strokewidth={strokeWidth ?? ''}
-          data-type={type ?? ''}
-          data-rowcount={Array.isArray(data) ? String(data.length) : ''}
-        >
-          {children}
-        </div>
-      );
+    ({ children, dataKey, fill, stroke, strokeWidth, type, data }) => (
+      <div
+        data-testid={testid}
+        data-datakey={dataKey ?? ''}
+        data-fill={fill ?? ''}
+        data-stroke={stroke ?? ''}
+        data-strokewidth={strokeWidth ?? ''}
+        data-type={type ?? ''}
+        data-rowcount={Array.isArray(data) ? String(data.length) : ''}
+      >
+        {children}
+      </div>
+    );
 
   return {
     ComposedChart: Passthrough('composed-chart'),

@@ -34,7 +34,9 @@ describe('InsuranceDetailsCard', () => {
       day: '2-digit',
       year: 'numeric',
     });
-    expect(screen.getAllByText((_, el) => el?.textContent?.includes(formatted)).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText((_, el) => el?.textContent?.includes(formatted)).length
+    ).toBeGreaterThan(0);
 
     // Stat card titles
     expect(screen.getByText('Enrollment Deadline')).toBeInTheDocument();
@@ -63,9 +65,7 @@ describe('InsuranceDetailsCard', () => {
   it('does NOT render the DeadlineInfo panel when showDeadlineInfo is false', () => {
     renderCard({ showDeadlineInfo: false });
     expect(
-      screen.queryByText(
-        'If you miss the deadline - employee-only plan applies automatically'
-      )
+      screen.queryByText('If you miss the deadline - employee-only plan applies automatically')
     ).not.toBeInTheDocument();
   });
 
@@ -73,9 +73,7 @@ describe('InsuranceDetailsCard', () => {
     renderCard({ showDeadlineInfo: true, batchName: 'batch_one' });
 
     expect(
-      screen.getByText(
-        'If you miss the deadline - employee-only plan applies automatically'
-      )
+      screen.getByText('If you miss the deadline - employee-only plan applies automatically')
     ).toBeInTheDocument();
 
     // batchName "batch_one" -> formatBatchName -> "Batch One" appears inside the panel text
@@ -132,9 +130,7 @@ describe('InsuranceDetailsCard', () => {
     // formatBatchName('') returns undefined -> the parenthesized batch label is empty,
     // but the panel still renders its heading.
     expect(
-      screen.getByText(
-        'If you miss the deadline - employee-only plan applies automatically'
-      )
+      screen.getByText('If you miss the deadline - employee-only plan applies automatically')
     ).toBeInTheDocument();
   });
 

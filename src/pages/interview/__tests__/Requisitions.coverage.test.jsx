@@ -40,11 +40,7 @@ vi.mock('sonner', () => ({
 // Mock the codemirror-backed editor with a simple textarea so onChange works.
 vi.mock('@/components/notebooks/cell/CellEditor', () => ({
   CellEditor: ({ value, onChange }) => (
-    <textarea
-      data-testid="cell-editor"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
+    <textarea data-testid="cell-editor" value={value} onChange={(e) => onChange(e.target.value)} />
   ),
 }));
 
@@ -109,9 +105,7 @@ describe('Requisitions', () => {
     // empty department/location render as em dash
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     // status label has underscore replaced by space (rendered in a span badge)
-    expect(
-      screen.getByText('on hold', { selector: 'span' })
-    ).toBeInTheDocument();
+    expect(screen.getByText('on hold', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('open', { selector: 'span' })).toBeInTheDocument();
 
     expect(mocks.iGet).toHaveBeenCalledWith(
@@ -266,9 +260,7 @@ describe('Requisitions', () => {
     const deleteButtons = screen.getAllByRole('button', { name: /^delete$/i });
     await user.click(deleteButtons[0]);
 
-    await waitFor(() =>
-      expect(mocks.iDelete).toHaveBeenCalledWith('/api/v1/ta/requisitions/r1')
-    );
+    await waitFor(() => expect(mocks.iDelete).toHaveBeenCalledWith('/api/v1/ta/requisitions/r1'));
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Deleted');
   });
 
@@ -378,9 +370,7 @@ describe('Requisitions', () => {
     await openCreateDialog(user);
 
     await user.click(screen.getByRole('button', { name: /^preview$/i }));
-    expect(
-      screen.getByText(/No description — switch to Edit to add content./)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No description — switch to Edit to add content./)).toBeInTheDocument();
   });
 
   it('CreatableCombobox filters options and selects an existing one', async () => {
@@ -415,9 +405,7 @@ describe('Requisitions', () => {
 
     // title combobox: options empty
     await user.click(screen.getByText('e.g. Senior Go Developer'));
-    expect(
-      screen.getByText('No options. Start typing to create.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('No options. Start typing to create.')).toBeInTheDocument();
   });
 
   it('cancels the dialog via the Cancel button', async () => {

@@ -238,9 +238,6 @@ const createBaseState = () => ({
       totalPages: 0,
     },
   },
-  auth: {
-    user: null,
-  },
   report: {
     revenue: {
       data: [

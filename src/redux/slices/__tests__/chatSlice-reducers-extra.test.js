@@ -109,7 +109,13 @@ describe('addFlowNodeResult / appendNodePanel', () => {
     let s = init();
     s = chatReducer(
       s,
-      appendNodePanel({ agentId: A, nodeId: 'n2', nodeName: 'Run', panel: { p: 1 }, executionId: 'e1' })
+      appendNodePanel({
+        agentId: A,
+        nodeId: 'n2',
+        nodeName: 'Run',
+        panel: { p: 1 },
+        executionId: 'e1',
+      })
     );
     expect(s.agentChats[A].messages[0].metadata.nodeOutput.panels).toEqual([{ p: 1 }]);
     s = chatReducer(

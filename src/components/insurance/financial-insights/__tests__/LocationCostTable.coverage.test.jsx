@@ -90,9 +90,7 @@ describe('LocationCostTable', () => {
   });
 
   it('renders a row with a negative delta (TrendingDown, no "+" prefix)', () => {
-    const rows = [
-      { location: 'Chennai', employees: 50, enrolled: 25, cost: 80000, prev: 100000 },
-    ];
+    const rows = [{ location: 'Chennai', employees: 50, enrolled: 25, cost: 80000, prev: 100000 }];
     render(<LocationCostTable rows={rows} />);
 
     const row = screen.getByText('Chennai').closest('tr');
@@ -108,9 +106,7 @@ describe('LocationCostTable', () => {
   });
 
   it('renders a row with prev = 0 so deltaPct is null (shows em dash for change)', () => {
-    const rows = [
-      { location: 'Pune', employees: 10, enrolled: 5, cost: 50000, prev: 0 },
-    ];
+    const rows = [{ location: 'Pune', employees: 10, enrolled: 5, cost: 50000, prev: 0 }];
     render(<LocationCostTable rows={rows} />);
 
     const row = screen.getByText('Pune').closest('tr');
@@ -123,9 +119,7 @@ describe('LocationCostTable', () => {
   });
 
   it('handles employees = 0 (enrollmentRate 0) and enrolled = 0 (avgPremium null -> em dash)', () => {
-    const rows = [
-      { location: 'Remote', employees: 0, enrolled: 0, cost: 0, prev: 0 },
-    ];
+    const rows = [{ location: 'Remote', employees: 0, enrolled: 0, cost: 0, prev: 0 }];
     render(<LocationCostTable rows={rows} />);
 
     const row = screen.getByText('Remote').closest('tr');

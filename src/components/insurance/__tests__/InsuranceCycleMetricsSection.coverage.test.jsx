@@ -80,16 +80,16 @@ describe('InsuranceCycleMetricsSection', () => {
     expect(grid).toHaveAttribute('data-count', '4');
 
     expect(within(grid).getByTestId('metric-volume')).toHaveTextContent(
-      'Current Cycle Volume|12|Submissions queued|',
+      'Current Cycle Volume|12|Submissions queued|'
     );
     expect(within(grid).getByTestId('metric-delta')).toHaveTextContent(
-      'vs Previous Cycle|18|Apr C2 submissions|33%',
+      'vs Previous Cycle|18|Apr C2 submissions|33%'
     );
     expect(within(grid).getByTestId('metric-completion')).toHaveTextContent(
-      'Cycle Completion|67%|Of expected submissions|',
+      'Cycle Completion|67%|Of expected submissions|'
     );
     expect(within(grid).getByTestId('metric-cost')).toHaveTextContent(
-      'Est. Cycle Cost|$284k|Projected insurance cost|',
+      'Est. Cycle Cost|$284k|Projected insurance cost|'
     );
   });
 
@@ -97,7 +97,7 @@ describe('InsuranceCycleMetricsSection', () => {
     render(<InsuranceCycleMetricsSection />);
     expect(screen.getByTestId('notice-title')).toHaveTextContent('Batch Processing Logic');
     expect(screen.getByTestId('notice-message')).toHaveTextContent(
-      /All submissions received between May 1 - May 15 are batched together/,
+      /All submissions received between May 1 - May 15 are batched together/
     );
   });
 
@@ -122,7 +122,7 @@ describe('InsuranceCycleMetricsSection', () => {
     expect(queue).toHaveAttribute('data-count', '5');
 
     expect(within(queue).getByTestId('emp-1')).toHaveTextContent(
-      'Carla Ruiz|Under Clarification|$610',
+      'Carla Ruiz|Under Clarification|$610'
     );
     expect(within(queue).getByTestId('emp-2')).toHaveTextContent('David Chen|Submitted|$340');
     expect(within(queue).getByTestId('emp-5')).toHaveTextContent('Olivia Nguyen|Submitted|$340');

@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  buildGeneratedImagePreview,
-  buildImagePreview,
-  createProgressCallback,
-} from '../utils';
+import { buildGeneratedImagePreview, buildImagePreview, createProgressCallback } from '../utils';
 
 // joinBackendUrl resolves backend-relative image paths. Mock it so we can assert
 // exactly which URL gets fetched for relative vs absolute sources.

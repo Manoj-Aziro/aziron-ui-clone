@@ -18,7 +18,7 @@ describe('insurance/common/api-contsants CONFIG_ENDPOINTS', () => {
 
   it('exposes exactly the expected endpoint keys', () => {
     expect(Object.keys(CONFIG_ENDPOINTS).sort()).toEqual(
-      ['ACTIVE_POLICY', 'AGE_GROUPS', 'PREMIUM_GRID', 'SUM_INSURED'].sort(),
+      ['ACTIVE_POLICY', 'AGE_GROUPS', 'PREMIUM_GRID', 'SUM_INSURED'].sort()
     );
   });
 

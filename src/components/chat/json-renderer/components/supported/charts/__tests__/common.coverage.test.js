@@ -37,7 +37,7 @@ describe('getCartesianConfig', () => {
           { month: 'Jan', sales: 10, profit: 4 },
           { month: 'Feb', sales: 20, profit: 8 },
         ],
-      }),
+      })
     );
 
     expect(config.xKey).toBe('month');
@@ -52,7 +52,7 @@ describe('getCartesianConfig', () => {
       el({
         yKeys: [null, '', undefined],
         data: [{ label: 'A', count: 5, note: 'hello' }],
-      }),
+      })
     );
 
     expect(config.xKey).toBe('label');
@@ -64,7 +64,7 @@ describe('getCartesianConfig', () => {
     const config = getCartesianConfig(
       el({
         data: [{ label: 'A', x: 1, y: 2 }],
-      }),
+      })
     );
 
     expect(config.seriesKeys).toEqual(['x', 'y']);
@@ -74,7 +74,7 @@ describe('getCartesianConfig', () => {
     const config = getCartesianConfig(
       el({
         data: [{ label: 'only-label', note: 'text' }],
-      }),
+      })
     );
 
     expect(config.seriesKeys).toEqual(['value']);
@@ -89,7 +89,7 @@ describe('getCartesianConfig', () => {
           { label: 'Revenue', data: [100] },
           { name: 'Cost', data: [40, 50] },
         ],
-      }),
+      })
     );
 
     expect(config.xKey).toBe('label');
@@ -107,7 +107,7 @@ describe('getCartesianConfig', () => {
         labels: ['A'],
         datasets: [],
         series: [{ data: [7] }],
-      }),
+      })
     );
 
     // dataset has no label/name -> "Series 1"
@@ -119,7 +119,7 @@ describe('getCartesianConfig', () => {
     const config = getCartesianConfig(
       el({
         data: [5, 'not-a-number', 9],
-      }),
+      })
     );
 
     expect(config.xKey).toBe('label');
@@ -158,11 +158,8 @@ describe('getPieConfig', () => {
   it('maps object rows with name/value', () => {
     const out = getPieConfig(
       el({
-        data: [
-          { name: 'A', value: 10 },
-          { value: 5 },
-        ],
-      }),
+        data: [{ name: 'A', value: 10 }, { value: 5 }],
+      })
     );
 
     expect(out).toEqual([
@@ -178,7 +175,7 @@ describe('getPieConfig', () => {
           { label: 'L', value: 1 },
           { category: 'C', value: 2 },
         ],
-      }),
+      })
     );
 
     expect(out[0].name).toBe('L');
@@ -190,7 +187,7 @@ describe('getPieConfig', () => {
       el({
         labels: ['One', 'Two', 'Three'],
         datasets: [{ data: [1, 2] }],
-      }),
+      })
     );
 
     expect(out).toEqual([
@@ -209,9 +206,7 @@ describe('getPieConfig', () => {
   });
 
   it('falls through to labels path when data rows are primitives', () => {
-    const out = getPieConfig(
-      el({ data: [1, 2], labels: ['x'], datasets: [{ data: [9] }] }),
-    );
+    const out = getPieConfig(el({ data: [1, 2], labels: ['x'], datasets: [{ data: [9] }] }));
     expect(out).toEqual([{ name: 'x', value: 9 }]);
   });
 });
@@ -226,7 +221,7 @@ describe('getRadarConfig', () => {
           { label: 'P1', a: 1, b: 2 },
           { label: 'P2', a: 3, b: 4 },
         ],
-      }),
+      })
     );
 
     expect(out.seriesKeys).toEqual(['a', 'b']);
@@ -244,9 +239,7 @@ describe('getRadarConfig', () => {
   });
 
   it('falls back to Item index subject when xKey value is empty', () => {
-    const out = getRadarConfig(
-      el({ xKey: 'label', yKeys: ['v'], data: [{ label: '', v: 7 }] }),
-    );
+    const out = getRadarConfig(el({ xKey: 'label', yKeys: ['v'], data: [{ label: '', v: 7 }] }));
     expect(out.data).toEqual([{ subject: 'Item 1', v: 7 }]);
   });
 });
@@ -259,7 +252,7 @@ describe('getScatterConfig', () => {
           { x: 1, y: 2 },
           { x: 3, y: 4 },
         ],
-      }),
+      })
     );
 
     expect(out).toEqual([
@@ -272,7 +265,7 @@ describe('getScatterConfig', () => {
     const out = getScatterConfig(
       el({
         points: [{ xValue: 9, value: 8 }, {}],
-      }),
+      })
     );
 
     expect(out[0]).toEqual({ x: 9, y: 8 });
@@ -281,9 +274,7 @@ describe('getScatterConfig', () => {
   });
 
   it('uses data rows when points are absent', () => {
-    const out = getScatterConfig(
-      el({ data: [{ x: 2, y: 3 }] }),
-    );
+    const out = getScatterConfig(el({ data: [{ x: 2, y: 3 }] }));
     expect(out).toEqual([{ x: 2, y: 3 }]);
   });
 
@@ -291,7 +282,7 @@ describe('getScatterConfig', () => {
     const out = getScatterConfig(
       el({
         data: [10, 20, 30],
-      }),
+      })
     );
 
     // cartesian primitive rows -> seriesKeys ['value']; x is index
@@ -313,7 +304,7 @@ describe('getScatterConfig', () => {
       el({
         labels: ['a', 'b'],
         datasets: [{ label: 'Metric', data: [5, 6] }],
-      }),
+      })
     );
 
     expect(out).toEqual([

@@ -29,18 +29,12 @@ describe('useBreadcrumbs', () => {
 
   it('returns breadcrumbs for /create-flow', () => {
     const { result } = renderAt('/create-flow');
-    expect(result.current).toEqual([
-      { title: 'Flows', href: '/flows' },
-      { title: 'Create Flow' },
-    ]);
+    expect(result.current).toEqual([{ title: 'Flows', href: '/flows' }, { title: 'Create Flow' }]);
   });
 
   it('returns the default Edit Flow breadcrumb for /flows/:flowId without referrer state', () => {
     const { result } = renderAt('/flows/abc123');
-    expect(result.current).toEqual([
-      { title: 'Flows', href: '/flows' },
-      { title: 'Edit Flow' },
-    ]);
+    expect(result.current).toEqual([{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }]);
   });
 
   it('overrides the parent crumb when navigating to /flows/:flowId from marketplace', () => {
@@ -138,9 +132,6 @@ describe('useBreadcrumbs', () => {
       pathname: '/create-flow',
       state: { from: 'marketplace' },
     });
-    expect(result.current).toEqual([
-      { title: 'Flows', href: '/flows' },
-      { title: 'Create Flow' },
-    ]);
+    expect(result.current).toEqual([{ title: 'Flows', href: '/flows' }, { title: 'Create Flow' }]);
   });
 });

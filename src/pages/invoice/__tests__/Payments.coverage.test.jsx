@@ -127,9 +127,7 @@ const paymentViaAllocations = {
   reference_number: 'REF-400',
   payment_method: 'check',
   payment_amount: 750,
-  allocations: [
-    { invoice_id: 'inv-7', invoice: { invoice_number: 'INV-ALLOC', currency: 'GBP' } },
-  ],
+  allocations: [{ invoice_id: 'inv-7', invoice: { invoice_number: 'INV-ALLOC', currency: 'GBP' } }],
 };
 
 // Payment with an invoice_id that doesn't resolve to a number anywhere -> "Unknown".
@@ -307,9 +305,7 @@ describe('Payments', () => {
     // Set a local filter (customer) so localFilters has a truthy value.
     fireEvent.click(screen.getByTestId('entity-opt-cust-1'));
 
-    expect(
-      screen.getByText('Try adjusting your filters to see more results')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Try adjusting your filters to see more results')).toBeInTheDocument();
 
     // Clear Filters resets local filters + applied filters + pagination.
     mockDispatch.mockClear();

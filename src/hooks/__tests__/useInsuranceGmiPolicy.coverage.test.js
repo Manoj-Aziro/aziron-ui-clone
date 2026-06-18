@@ -96,10 +96,9 @@ describe('useActivePolicyDetails', () => {
 
   it('does not fetch when enabled is false', () => {
     const { Wrapper } = makeWrapper();
-    const { result } = renderHook(
-      () => useActivePolicyDetails({ enabled: false }),
-      { wrapper: Wrapper },
-    );
+    const { result } = renderHook(() => useActivePolicyDetails({ enabled: false }), {
+      wrapper: Wrapper,
+    });
 
     expect(fetchActivePolicyDetails).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');
@@ -120,10 +119,9 @@ describe('useActivePolicyDetails', () => {
     transformPremiumData.mockReturnValue({});
 
     const { Wrapper } = makeWrapper();
-    const { result } = renderHook(
-      () => useActivePolicyDetails({ enabled: true, retry: 0 }),
-      { wrapper: Wrapper },
-    );
+    const { result } = renderHook(() => useActivePolicyDetails({ enabled: true, retry: 0 }), {
+      wrapper: Wrapper,
+    });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(fetchActivePolicyDetails).toHaveBeenCalled();
@@ -145,10 +143,9 @@ describe('useCoverageOptions', () => {
 
   it('defaults to an empty array before data arrives / when missing', () => {
     const { Wrapper } = makeWrapper();
-    const { result } = renderHook(
-      () => useCoverageOptions({ enabled: false }),
-      { wrapper: Wrapper },
-    );
+    const { result } = renderHook(() => useCoverageOptions({ enabled: false }), {
+      wrapper: Wrapper,
+    });
     expect(result.current.data).toEqual([]);
   });
 
@@ -179,10 +176,7 @@ describe('useAgeGroups', () => {
 
   it('defaults to an empty array when ageGroups missing', () => {
     const { Wrapper } = makeWrapper();
-    const { result } = renderHook(
-      () => useAgeGroups({ enabled: false }),
-      { wrapper: Wrapper },
-    );
+    const { result } = renderHook(() => useAgeGroups({ enabled: false }), { wrapper: Wrapper });
     expect(result.current.data).toEqual([]);
   });
 });

@@ -30,8 +30,7 @@ vi.mock('lucide-react', () => {
 
 import { pulseApi } from '@/services/pulseApiService';
 
-const renderWB = (props) =>
-  render(<PulseWorkbench {...props} />, { wrapper: MemoryRouter });
+const renderWB = (props) => render(<PulseWorkbench {...props} />, { wrapper: MemoryRouter });
 
 const inboxItem = (over = {}) => ({
   id: 'i1',
@@ -426,9 +425,7 @@ describe('PulseWorkbench', () => {
       onStart: vi.fn(),
     });
 
-    expect(
-      await screen.findByText(/Working… open the Timeline tab/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Working… open the Timeline tab/i)).toBeInTheDocument();
   });
 
   it('shows "No output recorded" for a finished session with no summary or PR', async () => {
@@ -505,7 +502,13 @@ describe('PulseWorkbench', () => {
       open: true,
       onOpenChange: vi.fn(),
       config: { kind: 'session', title: 'Sessions' },
-      rows: [sessionRow({ title: 'Resilient session', status: 'completed', summary: 'fallback summary' })],
+      rows: [
+        sessionRow({
+          title: 'Resilient session',
+          status: 'completed',
+          summary: 'fallback summary',
+        }),
+      ],
       loading: false,
       startingItem: null,
       onStart: vi.fn(),

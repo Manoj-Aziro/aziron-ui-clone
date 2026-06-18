@@ -11,9 +11,7 @@ const mocks = vi.hoisted(() => ({
   resolveAgentStreamEventType: vi.fn(
     (parsed, payload) => payload?.event_type || parsed?.event_type || parsed?.type || ''
   ),
-  resolveAgentStreamContent: vi.fn(
-    (parsed, payload) => payload?.content ?? parsed?.content ?? ''
-  ),
+  resolveAgentStreamContent: vi.fn((parsed, payload) => payload?.content ?? parsed?.content ?? ''),
   buildDocumentPreviewPayload: vi.fn((x) => ({ preview: true, ...x })),
   normalizePreviewContent: vi.fn(() => ({ documentData: null })),
   generateId: vi.fn(() => 'generated-id'),
@@ -46,7 +44,9 @@ vi.mock('@/components/flow-builder/utils', () => ({
   generateId: (...args) => mocks.generateId(...args),
 }));
 vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (...args) => mocks.joinBackendUrl(...args) }));
-vi.mock('@/utils/mergeStreamText', () => ({ default: (...args) => mocks.mergeStreamText(...args) }));
+vi.mock('@/utils/mergeStreamText', () => ({
+  default: (...args) => mocks.mergeStreamText(...args),
+}));
 vi.mock('@/constants/agents-constants', () => ({ EMPTY_RESPONSE_FALLBACK: 'fallback' }));
 vi.mock('@/redux/slices/agentChatSlice', () => ({
   addAgentStreamEvent: (...args) => mocks.addAgentStreamEvent(...args),
@@ -84,11 +84,7 @@ const baseState = (agentId, chatRoot = {}) => ({
 });
 
 function run(arg, { dispatch = vi.fn((a) => a), state } = {}) {
-  return sendAgentMessage(arg)(
-    dispatch,
-    () => state ?? baseState(arg.agentId),
-    undefined
-  );
+  return sendAgentMessage(arg)(dispatch, () => state ?? baseState(arg.agentId), undefined);
 }
 
 describe('sendAgentMessage thunk - coverage', () => {
@@ -339,11 +335,7 @@ describe('sendAgentMessage thunk - coverage', () => {
   });
 
   it('skips comment lines, non-JSON lines, and [DONE], then returns the fallback when empty', async () => {
-    const chunks = [
-      ': this is a comment\n',
-      'plain text not json\n',
-      '[DONE]\n',
-    ];
+    const chunks = [': this is a comment\n', 'plain text not json\n', '[DONE]\n'];
     global.fetch = fetchResolving(readerFromChunks(chunks));
 
     const action = await run({ agentId: 'a12', message: 'hi' });

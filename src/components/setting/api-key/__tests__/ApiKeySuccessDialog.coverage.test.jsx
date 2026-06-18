@@ -37,22 +37,14 @@ vi.mock('@/components/ui/dialog', () => ({
         >
           close-dialog
         </button>
-        <button
-          type="button"
-          data-testid="dialog-open-trigger"
-          onClick={() => onOpenChange(true)}
-        >
+        <button type="button" data-testid="dialog-open-trigger" onClick={() => onOpenChange(true)}>
           open-dialog
         </button>
         {children}
       </div>
     ) : null,
   DialogContent: ({ children, onPointerDownOutside, hideClose, ...props }) => (
-    <div
-      data-testid="dialog-content"
-      onPointerDown={(e) => onPointerDownOutside?.(e)}
-      {...props}
-    >
+    <div data-testid="dialog-content" onPointerDown={(e) => onPointerDownOutside?.(e)} {...props}>
       {children}
     </div>
   ),
@@ -78,9 +70,7 @@ describe('ApiKeySuccessDialog (complementary coverage)', () => {
   });
 
   it('renders nothing when open is false', () => {
-    render(
-      <ApiKeySuccessDialog open={false} onOpenChange={vi.fn()} apiKeyData={apiKeyData} />
-    );
+    render(<ApiKeySuccessDialog open={false} onOpenChange={vi.fn()} apiKeyData={apiKeyData} />);
 
     expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('API Key Created Successfully')).not.toBeInTheDocument();

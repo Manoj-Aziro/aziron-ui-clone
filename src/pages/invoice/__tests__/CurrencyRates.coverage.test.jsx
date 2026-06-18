@@ -348,7 +348,11 @@ describe('CurrencyRates', () => {
   it('edit submit without selected rate id surfaces save error', async () => {
     // rate with no id -> edit path hits the missing id guard
     makeDispatch({ resolve: true });
-    setState({ rates: [baseRate({ id: undefined, month: '2024-03' })], loading: false, error: null });
+    setState({
+      rates: [baseRate({ id: undefined, month: '2024-03' })],
+      loading: false,
+      error: null,
+    });
     const { container } = render(<CurrencyRates />);
 
     const editButtons = container.querySelectorAll('button.ml-3');

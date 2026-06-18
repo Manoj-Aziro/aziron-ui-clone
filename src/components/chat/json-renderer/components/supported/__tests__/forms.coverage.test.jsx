@@ -23,7 +23,7 @@ describe('FormRenderer', () => {
     const { container } = render(
       <FormRenderer>
         <span data-testid="child">hi</span>
-      </FormRenderer>,
+      </FormRenderer>
     );
     const form = container.querySelector('form');
     expect(form).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe('FieldsetRenderer', () => {
     const { container } = render(
       <FieldsetRenderer element={{ props: { legend: 'My Legend' } }}>
         <span data-testid="fs-child">content</span>
-      </FieldsetRenderer>,
+      </FieldsetRenderer>
     );
     const legend = container.querySelector('legend');
     expect(legend).toBeInTheDocument();
@@ -49,7 +49,7 @@ describe('FieldsetRenderer', () => {
     const { container } = render(
       <FieldsetRenderer element={{}}>
         <span>content</span>
-      </FieldsetRenderer>,
+      </FieldsetRenderer>
     );
     expect(container.querySelector('legend')).not.toBeInTheDocument();
     expect(container.querySelector('fieldset')).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe('SelectRenderer', () => {
             ],
           },
         }}
-      />,
+      />
     );
     const select = container.querySelector('select');
     expect(select).toBeRequired();
@@ -140,7 +140,7 @@ describe('MultiSelectRenderer', () => {
             ],
           },
         }}
-      />,
+      />
     );
     const select = container.querySelector('select');
     expect(select).toHaveAttribute('multiple');
@@ -191,7 +191,7 @@ describe('RadioRenderer', () => {
             ],
           },
         }}
-      />,
+      />
     );
     const radios = screen.getAllByRole('radio');
     expect(radios).toHaveLength(2);
@@ -209,7 +209,7 @@ describe('RadioRenderer', () => {
             options: [{ value: 'one', label: 'One' }],
           },
         }}
-      />,
+      />
     );
     expect(screen.getByRole('radio')).toBeChecked();
   });
@@ -247,7 +247,9 @@ describe('SwitchRenderer', () => {
 
 describe('SliderRenderer (aliased ProgressRenderer)', () => {
   it('renders a progress bar clamped to value', () => {
-    const { container } = render(<SliderRenderer element={{ props: { value: 50, label: 'Vol' } }} />);
+    const { container } = render(
+      <SliderRenderer element={{ props: { value: 50, label: 'Vol' } }} />
+    );
     expect(screen.getByText('Vol')).toBeInTheDocument();
     const bar = container.querySelector('.bg-primary');
     expect(bar).toHaveStyle({ width: '50%' });
@@ -265,7 +267,7 @@ describe('DatePickerRenderer', () => {
     const { container } = render(
       <DatePickerRenderer
         element={{ props: { value: '2026-06-17', placeholder: 'pick date', required: true } }}
-      />,
+      />
     );
     const input = container.querySelector('input[type="date"]');
     expect(input).toBeInTheDocument();
@@ -283,7 +285,7 @@ describe('DatePickerRenderer', () => {
 describe('TimePickerRenderer', () => {
   it('renders a time input with value and required', () => {
     const { container } = render(
-      <TimePickerRenderer element={{ props: { value: '10:30', required: true } }} />,
+      <TimePickerRenderer element={{ props: { value: '10:30', required: true } }} />
     );
     const input = container.querySelector('input[type="time"]');
     expect(input).toBeInTheDocument();
@@ -318,9 +320,7 @@ describe('ButtonRenderer', () => {
 describe('ButtonGroupRenderer', () => {
   it('renders buttons from props.items using label', () => {
     render(
-      <ButtonGroupRenderer
-        element={{ props: { items: [{ label: 'A' }, { label: 'B' }] } }}
-      />,
+      <ButtonGroupRenderer element={{ props: { items: [{ label: 'A' }, { label: 'B' }] } }} />
     );
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(2);
@@ -329,9 +329,7 @@ describe('ButtonGroupRenderer', () => {
   });
 
   it('falls back to props.buttons and item.text', () => {
-    render(
-      <ButtonGroupRenderer element={{ props: { buttons: [{ text: 'Go' }] } }} />,
-    );
+    render(<ButtonGroupRenderer element={{ props: { buttons: [{ text: 'Go' }] } }} />);
     expect(screen.getByRole('button')).toHaveTextContent('Go');
   });
 

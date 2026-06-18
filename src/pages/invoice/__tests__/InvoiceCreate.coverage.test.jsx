@@ -58,8 +58,7 @@ vi.mock('@/redux/slices/currencySlice', () => ({
 
 vi.mock('@/services/invoiceApiService', () => ({
   getProjects: vi.fn((...args) => getProjectsImpl(...args)),
-  formatCurrency: (amount, currency = 'INR') =>
-    `${currency} ${Number(amount ?? 0).toFixed(2)}`,
+  formatCurrency: (amount, currency = 'INR') => `${currency} ${Number(amount ?? 0).toFixed(2)}`,
 }));
 
 // Warmed dynamic import target — provide a trivial module so the side-effect
@@ -119,9 +118,7 @@ const renderPage = () =>
 // Resolve the currency-rate effect (runs on mount for the default INR currency)
 // so step navigation is not blocked by a pending fetch.
 const flushAsyncEffects = async () => {
-  await waitFor(() =>
-    expect(screen.getByTestId('create-invoice-heading')).toBeInTheDocument()
-  );
+  await waitFor(() => expect(screen.getByTestId('create-invoice-heading')).toBeInTheDocument());
 };
 
 // ---------------------------------------------------------------------------
@@ -142,8 +139,7 @@ const wireDispatch = () => {
 
 // Wait until step 2 (financial details) is showing — keyed on the gross
 // revenue field which only renders on step 2.
-const findStep2 = () =>
-  screen.findByPlaceholderText('create.fields.grossRevenue.placeholder');
+const findStep2 = () => screen.findByPlaceholderText('create.fields.grossRevenue.placeholder');
 
 // Fill all required step-1 fields and advance to step 2.
 const completeStep1 = async () => {
@@ -290,10 +286,9 @@ describe('InvoiceCreate - step 2 financials & conversion rate', () => {
     // GST info banner (project gst_applicable true)
     expect(screen.getByText('create.gstInfo.applied')).toBeInTheDocument();
 
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '1000' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '1000' },
+    });
 
     // Conversion rate fetched on mount of step 2 effects (INR currency -> rate 80)
     await waitFor(() => expect(fetchCurrencyRateImpl).toHaveBeenCalled());
@@ -316,16 +311,13 @@ describe('InvoiceCreate - step 2 financials & conversion rate', () => {
     await findStep2();
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/No conversion rate found for INR/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/No conversion rate found for INR/i)).toBeInTheDocument();
     });
 
     // Next button disabled due to conversionRateError; click via handler path
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '500' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '500' },
+    });
     // The Next button is disabled, so clicking does nothing; ensure still on step 2
     expect(
       screen.getByPlaceholderText('create.fields.grossRevenue.placeholder')
@@ -376,16 +368,13 @@ describe('InvoiceCreate - step 2 financials & conversion rate', () => {
     fireEvent.click(screen.getByText('create.navigation.next'));
     await findStep2();
 
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '200' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '200' },
+    });
 
     // USD path -> no extra currency/fetchRate dispatch for USD, no usd preview line
     await waitFor(() => {
-      expect(
-        screen.queryByText('create.calculationPreview.revenueInUsd')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('create.calculationPreview.revenueInUsd')).not.toBeInTheDocument();
     });
     // gst not applied -> no GST preview line
     expect(screen.queryByText('create.calculationPreview.gst')).not.toBeInTheDocument();
@@ -416,14 +405,12 @@ describe('InvoiceCreate - full flow to submit', () => {
     await completeStep1();
     fireEvent.click(screen.getByText('create.navigation.next'));
     await findStep2();
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '1000' } }
-    );
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.reimbursement.placeholder'),
-      { target: { value: '100' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '1000' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('create.fields.reimbursement.placeholder'), {
+      target: { value: '100' },
+    });
     await waitFor(() => expect(fetchCurrencyRateImpl).toHaveBeenCalled());
 
     // step 2 -> step 3 (review)
@@ -583,10 +570,9 @@ describe('InvoiceCreate - field-level validation branches', () => {
     await findStep2();
 
     // non-positive gross revenue triggers the invalid branch
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '0' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '0' },
+    });
 
     fireEvent.click(screen.getByText('create.navigation.next'));
 
@@ -608,18 +594,15 @@ describe('InvoiceCreate - field-level validation branches', () => {
     fireEvent.change(screen.getByPlaceholderText('create.fields.invoiceNumber.placeholder'), {
       target: { value: '  INV-VAL  ' },
     });
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.numResources.placeholder'),
-      { target: { value: '4' } }
-    );
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.poNumber.placeholder'),
-      { target: { value: 'PO-77' } }
-    );
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.notes.placeholder'),
-      { target: { value: 'some notes' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.numResources.placeholder'), {
+      target: { value: '4' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('create.fields.poNumber.placeholder'), {
+      target: { value: 'PO-77' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('create.fields.notes.placeholder'), {
+      target: { value: 'some notes' },
+    });
     // invoiced_until is the 2nd date input on step 1
     const dateInputs = document.querySelectorAll('input[type="date"]');
     fireEvent.change(dateInputs[1], { target: { value: '2026-06-30' } });
@@ -637,10 +620,9 @@ describe('InvoiceCreate - field-level validation branches', () => {
     fireEvent.click(screen.getByText('create.navigation.next'));
     await findStep2();
 
-    fireEvent.change(
-      screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'),
-      { target: { value: '1000' } }
-    );
+    fireEvent.change(screen.getByPlaceholderText('create.fields.grossRevenue.placeholder'), {
+      target: { value: '1000' },
+    });
     await waitFor(() => expect(fetchCurrencyRateImpl).toHaveBeenCalled());
 
     fireEvent.click(screen.getByText('create.navigation.next'));

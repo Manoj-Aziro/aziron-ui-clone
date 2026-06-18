@@ -230,10 +230,7 @@ describe('MapWidget — bubble mode (default)', () => {
       data: [{ place: 'Mexico', value: 6 }],
     };
     render(<MapWidget widget={widget} />);
-    expect(screen.getByTestId('marker')).toHaveAttribute(
-      'data-coords',
-      JSON.stringify([-102, 23])
-    );
+    expect(screen.getByTestId('marker')).toHaveAttribute('data-coords', JSON.stringify([-102, 23]));
   });
 
   it('handles empty data with no markers and no crash', () => {

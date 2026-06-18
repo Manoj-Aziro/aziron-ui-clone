@@ -59,7 +59,7 @@ describe('parseTraceback', () => {
 
   it('parses frames that use single quotes around the filename', () => {
     const text = [
-      "Traceback (most recent call last):",
+      'Traceback (most recent call last):',
       "  File '/tmp/a.py', line 3, in helper",
       'KeyError: missing',
     ].join('\n');

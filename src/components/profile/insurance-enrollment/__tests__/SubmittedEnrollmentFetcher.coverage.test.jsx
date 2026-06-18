@@ -211,10 +211,7 @@ describe('SubmittedEnrollmentFetcher', () => {
 
     render(<SubmittedEnrollmentFetcher />);
 
-    expect(screen.getByTestId('submitted-view')).toHaveAttribute(
-      'data-policy-agent-id',
-      ''
-    );
+    expect(screen.getByTestId('submitted-view')).toHaveAttribute('data-policy-agent-id', '');
   });
 
   it('passes empty object to buildSubmittedViewFromMy when myPayload is falsy on happy path', () => {

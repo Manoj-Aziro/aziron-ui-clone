@@ -400,12 +400,7 @@ describe('ExtractedMetadataForm – TagsInput', () => {
 
   it('hides the tags input and remove buttons when disabled (readOnly)', () => {
     render(
-      <ExtractedMetadataForm
-        docType="PO"
-        metadata={{ deliverables: 'X, Y' }}
-        edits={{}}
-        readOnly
-      />
+      <ExtractedMetadataForm docType="PO" metadata={{ deliverables: 'X, Y' }} edits={{}} readOnly />
     );
 
     const container = findTagsContainer('Deliverables');

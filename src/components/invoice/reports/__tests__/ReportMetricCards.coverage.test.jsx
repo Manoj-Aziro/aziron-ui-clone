@@ -4,9 +4,7 @@ import { ReportMetricCards } from '../ReportMetricCards';
 
 describe('ReportMetricCards', () => {
   it('renders a single card with grid-template-columns repeat(1, 1fr)', () => {
-    const { container } = render(
-      <ReportMetricCards items={[{ label: 'Total', value: '100' }]} />
-    );
+    const { container } = render(<ReportMetricCards items={[{ label: 'Total', value: '100' }]} />);
     const grid = container.querySelector('div.grid');
     expect(grid).toBeInTheDocument();
     expect(grid).toHaveStyle({ gridTemplateColumns: 'repeat(1, 1fr)' });
@@ -98,9 +96,7 @@ describe('ReportMetricCards', () => {
   });
 
   it('applies expected card styling classes', () => {
-    const { container } = render(
-      <ReportMetricCards items={[{ label: 'L', value: 'V' }]} />
-    );
+    const { container } = render(<ReportMetricCards items={[{ label: 'L', value: 'V' }]} />);
     const card = container.querySelector('div.grid > div');
     expect(card).toHaveClass('rounded-lg', 'border', 'bg-card', 'p-6');
   });

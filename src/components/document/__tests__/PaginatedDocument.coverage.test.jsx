@@ -379,7 +379,7 @@ describe('PaginatedDocument extraction + styling branches', () => {
     const EmptyTemplate = () => (
       <div>
         <section>
-          <p>{' '}</p>
+          <p> </p>
           <p />
           <ul className="weird-list">
             <div>not-an-li-but-has-text</div>

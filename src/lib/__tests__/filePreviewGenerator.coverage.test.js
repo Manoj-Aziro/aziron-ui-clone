@@ -99,7 +99,7 @@ describe('generateFilePreview', () => {
     const file = makeFile(
       'xlsx',
       'sheet.xlsx',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     );
     await expect(generateFilePreview(file)).resolves.toBe('excel-preview');
   });
@@ -113,7 +113,7 @@ describe('generateFilePreview', () => {
     const file = makeFile(
       'docx',
       'letter.docx',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     );
     await expect(generateFilePreview(file)).resolves.toBe('docx-preview');
   });
@@ -129,10 +129,7 @@ describe('generateFilePreview', () => {
     const file = makeFile('data', 'photo.png', 'image/png');
     const result = await generateFilePreview(file);
     expect(result).toBeNull();
-    expect(consoleSpy).toHaveBeenCalledWith(
-      'Error generating file preview:',
-      expect.any(Error),
-    );
+    expect(consoleSpy).toHaveBeenCalledWith('Error generating file preview:', expect.any(Error));
   });
 
   it('returns null and logs when reading a text file throws (error branch)', async () => {

@@ -40,18 +40,14 @@ describe('oauth vscode helpers (complementary branches)', () => {
 
   it('extractRedirectUriFromSearch supports alternate query keys', () => {
     // redirectUri (camelCase) key
-    expect(
-      extractRedirectUriFromSearch('?redirectUri=vscode%3A%2F%2Fabc%2Fcallback')
-    ).toBe('vscode://abc/callback');
+    expect(extractRedirectUriFromSearch('?redirectUri=vscode%3A%2F%2Fabc%2Fcallback')).toBe(
+      'vscode://abc/callback'
+    );
     // return_uri key
-    expect(
-      extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fxyz')
-    ).toBe('vscode://xyz');
+    expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fxyz')).toBe('vscode://xyz');
     // already-decoded vscode value that is not URI-encoded still passes the
     // post-decode branch (decodeURIComponent leaves it unchanged).
-    expect(extractRedirectUriFromSearch('?state=vscode://plain')).toBe(
-      'vscode://plain'
-    );
+    expect(extractRedirectUriFromSearch('?state=vscode://plain')).toBe('vscode://plain');
   });
 
   it('buildVscodeCallbackUrl appends / omits token via URL path', () => {
@@ -93,9 +89,7 @@ describe('oauth vscode helpers (complementary branches)', () => {
     // A value whose percent-encoding is malformed makes decodeURIComponent throw,
     // skipping the decoded branch; the raw value itself starts with vscode:// so
     // the post-catch isVscodeRedirect(firstMatch) branch returns it.
-    expect(extractRedirectUriFromSearch('?redirect_uri=vscode://a%ZZb')).toBe(
-      'vscode://a%ZZb'
-    );
+    expect(extractRedirectUriFromSearch('?redirect_uri=vscode://a%ZZb')).toBe('vscode://a%ZZb');
   });
 });
 
@@ -164,9 +158,7 @@ describe('isAllowedExternalRedirect', () => {
   });
 
   it('accepts an allowlisted https origin (with path/query ignored for origin match)', () => {
-    expect(isAllowedExternalRedirect('https://allowed.example.com/cb?x=1')).toBe(
-      true
-    );
+    expect(isAllowedExternalRedirect('https://allowed.example.com/cb?x=1')).toBe(true);
   });
 
   it('accepts an allowlisted http origin', () => {
@@ -196,16 +188,11 @@ describe('buildExternalCallbackUrl', () => {
   });
 
   it('returns empty string for non-http(s) schemes', () => {
-    expect(buildExternalCallbackUrl('vscode://allowed.example.com', 'secret')).toBe(
-      ''
-    );
+    expect(buildExternalCallbackUrl('vscode://allowed.example.com', 'secret')).toBe('');
   });
 
   it('appends the token to an allowlisted origin', () => {
-    const out = buildExternalCallbackUrl(
-      'https://allowed.example.com/cb',
-      'my-token'
-    );
+    const out = buildExternalCallbackUrl('https://allowed.example.com/cb', 'my-token');
     expect(out).toContain('https://allowed.example.com/cb');
     expect(out).toContain('token=my-token');
   });
@@ -217,10 +204,7 @@ describe('buildExternalCallbackUrl', () => {
   });
 
   it('preserves existing query params and adds token', () => {
-    const out = buildExternalCallbackUrl(
-      'https://allowed.example.com/cb?ref=1',
-      'tok'
-    );
+    const out = buildExternalCallbackUrl('https://allowed.example.com/cb?ref=1', 'tok');
     expect(out).toContain('ref=1');
     expect(out).toContain('token=tok');
   });
@@ -241,10 +225,7 @@ describe('buildExternalCallbackUrl', () => {
       return new ctor(arg);
     });
     try {
-      const out = buildExternalCallbackUrl(
-        'https://allowed.example.com/cb',
-        'secret'
-      );
+      const out = buildExternalCallbackUrl('https://allowed.example.com/cb', 'secret');
       expect(out).toBe('');
     } finally {
       spy.mockRestore();

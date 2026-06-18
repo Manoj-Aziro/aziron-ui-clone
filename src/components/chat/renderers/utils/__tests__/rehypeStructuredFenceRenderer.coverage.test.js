@@ -52,9 +52,7 @@ describe('transformFenceCodeBlock - guard branches', () => {
   it('returns null when node is not a pre element', () => {
     expect(transformFenceCodeBlock({ type: 'element', tagName: 'div' })).toBeNull();
     expect(transformFenceCodeBlock({ type: 'text', value: 'hi' })).toBeNull();
-    expect(
-      transformFenceCodeBlock({ type: 'element', tagName: 'pre', children: [] })
-    ).toBeNull();
+    expect(transformFenceCodeBlock({ type: 'element', tagName: 'pre', children: [] })).toBeNull();
   });
 
   it('returns null when pre has no element children array', () => {

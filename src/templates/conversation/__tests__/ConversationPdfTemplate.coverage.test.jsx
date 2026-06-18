@@ -12,7 +12,9 @@ vi.mock('@react-pdf/renderer', () => ({
   ),
   Page: ({ children }) => <div data-testid="pdf-page">{children}</div>,
   Text: ({ children, render: renderFn }) => (
-    <span>{typeof renderFn === 'function' ? renderFn({ pageNumber: 1, totalPages: 3 }) : children}</span>
+    <span>
+      {typeof renderFn === 'function' ? renderFn({ pageNumber: 1, totalPages: 3 }) : children}
+    </span>
   ),
   View: ({ children }) => <div>{children}</div>,
   Image: ({ src }) => <img data-testid="pdf-image" src={src} alt="" />,
@@ -58,7 +60,6 @@ describe('ConversationPdfTemplate - scaffolding', () => {
   });
 
   it('coerces a non-array conversation prop to an empty array safely', () => {
-    // eslint-disable-next-line no-undefined
     render(<ConversationPdfTemplate conversation={undefined} downloadDate="x" />);
     expect(screen.getByTestId('pdf-page')).toBeInTheDocument();
   });
@@ -192,7 +193,9 @@ describe('ConversationPdfTemplate - ToolBlock', () => {
 
   it('stringifies null content via nullish fallback to empty string', () => {
     renderTpl({
-      conversation: [{ userMessage: { text: 'q' }, toolEvents: [{ toolName: 't', content: null }] }],
+      conversation: [
+        { userMessage: { text: 'q' }, toolEvents: [{ toolName: 't', content: null }] },
+      ],
     });
     expect(screen.getByText('TOOL: t')).toBeInTheDocument();
   });
@@ -267,9 +270,7 @@ describe('ConversationPdfTemplate - AgentBlock document cards', () => {
 
   it('renders a document card with no title and no type', () => {
     renderTpl({
-      conversation: [
-        { userMessage: { text: 'q' }, agentMessages: [{ isDocument: true }] },
-      ],
+      conversation: [{ userMessage: { text: 'q' }, agentMessages: [{ isDocument: true }] }],
     });
     expect(screen.getByText('Document Generated')).toBeInTheDocument();
     expect(screen.queryByText(/Type:/)).not.toBeInTheDocument();
@@ -451,9 +452,7 @@ describe('ConversationPdfTemplate - markdown stripping edge cases', () => {
   it('breaks very long unbroken tokens so they render in chunks', () => {
     const longToken = 'a'.repeat(200);
     renderTpl({
-      conversation: [
-        { userMessage: { text: 'q' }, agentMessages: [{ text: longToken }] },
-      ],
+      conversation: [{ userMessage: { text: 'q' }, agentMessages: [{ text: longToken }] }],
     });
     // The token is split with newlines; the surrounding span still contains the chars.
     const node = screen.getByText((content) => content.replace(/\s/g, '').startsWith('aaaa'));

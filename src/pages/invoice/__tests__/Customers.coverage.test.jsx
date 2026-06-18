@@ -188,7 +188,9 @@ describe('Customers page - loading / error / empty states', () => {
     mockState = createState({ loading: true });
     const { container } = renderPage();
     // Skeletons render as divs; table should not be present
-    expect(container.querySelectorAll('[class*="animate-pulse"], [data-slot]').length).toBeGreaterThanOrEqual(0);
+    expect(
+      container.querySelectorAll('[class*="animate-pulse"], [data-slot]').length
+    ).toBeGreaterThanOrEqual(0);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
@@ -199,7 +201,10 @@ describe('Customers page - loading / error / empty states', () => {
   });
 
   it('shows empty state with add button for admins when no customers', () => {
-    mockState = createState({ customers: [], pagination: { page: 1, limit: 25, total: 0, totalPages: 0 } });
+    mockState = createState({
+      customers: [],
+      pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
+    });
     renderPage();
     expect(screen.getByText('customers.empty.title')).toBeInTheDocument();
     expect(screen.getByText('customers.empty.description')).toBeInTheDocument();
@@ -209,7 +214,10 @@ describe('Customers page - loading / error / empty states', () => {
 
   it('hides the add buttons in empty state for non-admins', () => {
     mockAuthUser = { groups: [] };
-    mockState = createState({ customers: [], pagination: { page: 1, limit: 25, total: 0, totalPages: 0 } });
+    mockState = createState({
+      customers: [],
+      pagination: { page: 1, limit: 25, total: 0, totalPages: 0 },
+    });
     renderPage();
     expect(screen.getByText('customers.empty.title')).toBeInTheDocument();
     expect(screen.queryByTestId('customer-add-button')).not.toBeInTheDocument();
@@ -448,9 +456,9 @@ describe('Customers page - edit dialog & update', () => {
     renderPage();
 
     // Click the edit (ghost) button in the actions column
-    const editButtons = screen.getAllByRole('button').filter((b) =>
-      b.classList.contains('hover:bg-accent') || b.querySelector('svg')
-    );
+    const editButtons = screen
+      .getAllByRole('button')
+      .filter((b) => b.classList.contains('hover:bg-accent') || b.querySelector('svg'));
     // The Actions cell button is the one inside the table row; find it robustly
     const row = screen.getByRole('link', { name: 'Editable Co' }).closest('tr');
     const editBtn = within(row).getByRole('button');

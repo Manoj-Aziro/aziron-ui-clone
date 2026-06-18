@@ -122,10 +122,10 @@ describe('CanvasPublished', () => {
     render(<CanvasPublished />);
 
     await waitFor(() =>
-      expect(screen.getByText(/This dashboard isn't available/i)).toBeInTheDocument(),
+      expect(screen.getByText(/This dashboard isn't available/i)).toBeInTheDocument()
     );
     expect(
-      screen.getByText(/The link may be invalid, or the dashboard may have been unpublished/i),
+      screen.getByText(/The link may be invalid, or the dashboard may have been unpublished/i)
     ).toBeInTheDocument();
     expect(screen.queryByTestId('dashboard-renderer')).not.toBeInTheDocument();
   });
@@ -137,7 +137,7 @@ describe('CanvasPublished', () => {
     render(<CanvasPublished />);
 
     await waitFor(() =>
-      expect(screen.getByText(/This dashboard isn't available/i)).toBeInTheDocument(),
+      expect(screen.getByText(/This dashboard isn't available/i)).toBeInTheDocument()
     );
   });
 
@@ -146,7 +146,7 @@ describe('CanvasPublished', () => {
     H.getPublished.mockReturnValue(
       new Promise((resolve) => {
         resolveFn = resolve;
-      }),
+      })
     );
 
     const { unmount } = render(<CanvasPublished />);

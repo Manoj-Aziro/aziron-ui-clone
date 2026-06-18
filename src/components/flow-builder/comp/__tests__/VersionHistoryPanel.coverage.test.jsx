@@ -30,9 +30,7 @@ describe('VersionHistoryPanel', () => {
 
   it('renders the empty state when versionHistory is explicitly an empty array', () => {
     render(<VersionHistoryPanel versionHistory={[]} />);
-    expect(
-      screen.getByText(/No saved revisions yet/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No saved revisions yet/i)).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
@@ -57,9 +55,7 @@ describe('VersionHistoryPanel', () => {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-    expect(
-      screen.getByText(`${expectedDate} · 4 steps`)
-    ).toBeInTheDocument();
+    expect(screen.getByText(`${expectedDate} · 4 steps`)).toBeInTheDocument();
   });
 
   it('falls back to version.date when savedAt is absent and omits step count when not a number', () => {

@@ -279,9 +279,12 @@ describe('CreateApiKeyCard - field changes & submit validation', () => {
         onChange={onChange}
       />
     );
-    fireEvent.change(screen.getByPlaceholderText('Used by backend service for production AI calls.'), {
-      target: { value: 'hello' },
-    });
+    fireEvent.change(
+      screen.getByPlaceholderText('Used by backend service for production AI calls.'),
+      {
+        target: { value: 'hello' },
+      }
+    );
     expect(onChange).toHaveBeenCalledWith({ field: 'description', value: 'hello' });
   });
 

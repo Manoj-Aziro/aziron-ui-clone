@@ -6,11 +6,7 @@ import MatrixPremiumInput from '../MatrixPremiumInput';
 function setup(props = {}) {
   const onChange = props.onChange ?? vi.fn();
   const utils = render(
-    <MatrixPremiumInput
-      ariaLabel="premium-input"
-      onChange={onChange}
-      {...props}
-    />
+    <MatrixPremiumInput ariaLabel="premium-input" onChange={onChange} {...props} />
   );
   const input = screen.getByLabelText('premium-input');
   return { input, onChange, ...utils };

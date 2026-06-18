@@ -207,9 +207,7 @@ describe('ExecutionHistoryPanel (coverage complement)', () => {
 
   // --- LiveDuration with no startedAt -> "Starting…" (lines 62, 77) ---
   it('shows "Starting…" when running execution has no start timestamp', () => {
-    mockCtx.executionHistory = [
-      { id: 'exec-run-3', status: 'running', createdAt: null },
-    ];
+    mockCtx.executionHistory = [{ id: 'exec-run-3', status: 'running', createdAt: null }];
     render(<ExecutionHistoryPanel />);
     expect(screen.getByText('Starting…')).toBeInTheDocument();
   });
@@ -354,9 +352,7 @@ describe('ExecutionHistoryPanel (coverage complement)', () => {
 
   // --- fallback id when execution has no id (lines 199-200) ---
   it('uses a fallback execution id label when id is missing', () => {
-    mockCtx.executionHistory = [
-      { status: 'completed', createdAt: '2024-01-01T10:00:00Z' },
-    ];
+    mockCtx.executionHistory = [{ status: 'completed', createdAt: '2024-01-01T10:00:00Z' }];
     render(<ExecutionHistoryPanel />);
     expect(screen.getByText('execution-1')).toBeInTheDocument();
   });

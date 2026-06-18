@@ -64,10 +64,7 @@ describe('FileUploadPreview (coverage complement)', () => {
     const input = container.querySelector('input[type="file"]');
     fireEvent.change(input, {
       target: {
-        files: [
-          makeFile('a.pdf', 'application/pdf', 1),
-          makeFile('b.pdf', 'application/pdf', 1),
-        ],
+        files: [makeFile('a.pdf', 'application/pdf', 1), makeFile('b.pdf', 'application/pdf', 1)],
       },
     });
 
@@ -80,9 +77,7 @@ describe('FileUploadPreview (coverage complement)', () => {
     expect(validateFile).not.toHaveBeenCalled();
     expect(onFileSelect).not.toHaveBeenCalled();
     // Error is shown inline as well.
-    expect(
-      screen.getByText(/You can upload a maximum of 3 files at once/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/You can upload a maximum of 3 files at once/i)).toBeInTheDocument();
   });
 
   it('shows max-files error inline even without an onValidationError callback', async () => {
@@ -91,10 +86,7 @@ describe('FileUploadPreview (coverage complement)', () => {
     const input = container.querySelector('input[type="file"]');
     fireEvent.change(input, {
       target: {
-        files: [
-          makeFile('a.pdf', 'application/pdf', 1),
-          makeFile('b.pdf', 'application/pdf', 1),
-        ],
+        files: [makeFile('a.pdf', 'application/pdf', 1), makeFile('b.pdf', 'application/pdf', 1)],
       },
     });
 

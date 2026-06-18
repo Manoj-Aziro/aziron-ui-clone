@@ -151,7 +151,10 @@ describe('paymentSlice async thunks - success paths', () => {
   it('updatePayment fulfilled replaces the matching payment', async () => {
     store = makeStore({
       ...initialPaymentState,
-      payments: [{ id: 'a', amount: 1 }, { id: 'b', amount: 2 }],
+      payments: [
+        { id: 'a', amount: 1 },
+        { id: 'b', amount: 2 },
+      ],
     });
     invoiceApi.updatePayment.mockResolvedValue({ data: { id: 'b', amount: 99 } });
 

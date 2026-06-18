@@ -302,10 +302,7 @@ describe('NotificationPanel', () => {
     setState({
       activeTab: 'all',
       totalCount: 42,
-      filtered: [
-        notif({ id: 'u1', is_read: false }),
-        notif({ id: 'r1', is_read: true }),
-      ],
+      filtered: [notif({ id: 'u1', is_read: false }), notif({ id: 'r1', is_read: true })],
     });
     render(<NotificationPanel isOpen onClose={vi.fn()} />);
     expect(screen.getByText('total:42 unread:1')).toBeInTheDocument();

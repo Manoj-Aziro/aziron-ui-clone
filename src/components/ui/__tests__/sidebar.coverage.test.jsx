@@ -475,10 +475,7 @@ describe('SidebarMenuButton', () => {
   it('renders with object tooltip', () => {
     render(
       <SidebarProvider defaultOpen={false}>
-        <SidebarMenuButton
-          tooltip={{ children: 'Obj tip' }}
-          data-testid="mb-tip-obj"
-        >
+        <SidebarMenuButton tooltip={{ children: 'Obj tip' }} data-testid="mb-tip-obj">
           Tipped Obj
         </SidebarMenuButton>
       </SidebarProvider>
@@ -490,9 +487,7 @@ describe('SidebarMenuButton', () => {
     // No tooltip here: Tooltip requires TooltipProvider which only the
     // SidebarProvider supplies. This still exercises the null-sidebar path
     // (state/isMobile via optional chaining).
-    render(
-      <SidebarMenuButton data-testid="mb-np">NoProvider</SidebarMenuButton>
-    );
+    render(<SidebarMenuButton data-testid="mb-np">NoProvider</SidebarMenuButton>);
     expect(screen.getByTestId('mb-np')).toBeInTheDocument();
   });
 });

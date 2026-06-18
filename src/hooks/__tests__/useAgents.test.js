@@ -72,10 +72,7 @@ describe('useAgents', () => {
 
     expect(result.current.error).toBeNull();
     expect(result.current.agents).toHaveLength(2);
-    expect(result.current.agents.map((a) => a.id)).toEqual([
-      'mock-input',
-      'mock-output',
-    ]);
+    expect(result.current.agents.map((a) => a.id)).toEqual(['mock-input', 'mock-output']);
   });
 
   it('uses only the mock nodes when the response is empty/undefined', async () => {
@@ -87,10 +84,7 @@ describe('useAgents', () => {
 
     expect(result.current.error).toBeNull();
     expect(result.current.agents).toHaveLength(2);
-    expect(result.current.agents.map((a) => a.id)).toEqual([
-      'mock-input',
-      'mock-output',
-    ]);
+    expect(result.current.agents.map((a) => a.id)).toEqual(['mock-input', 'mock-output']);
   });
 
   it('sets the error message from the thrown error', async () => {
@@ -121,7 +115,7 @@ describe('useAgents', () => {
       () =>
         new Promise((resolve) => {
           resolveFn = resolve;
-        }),
+        })
     );
 
     const { result, unmount } = renderHook(() => useAgents());

@@ -90,9 +90,7 @@ describe('FlowPublishDialog', () => {
     expect(screen.getByTestId('dialog')).toBeInTheDocument();
     expect(screen.getByText('Publish this flow?')).toBeInTheDocument();
     expect(screen.getByText('My Flow')).toBeInTheDocument();
-    expect(
-      screen.getByText(/will become visible to all logged-in users/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/will become visible to all logged-in users/i)).toBeInTheDocument();
   });
 
   it('falls back to default name when flowName is empty', () => {
@@ -109,9 +107,7 @@ describe('FlowPublishDialog', () => {
     setup({ versionLabel: undefined });
     expect(screen.getByTestId('icon-zap')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-save')).not.toBeInTheDocument();
-    expect(
-      screen.getByText('Latest flow configuration will be shared')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Latest flow configuration will be shared')).toBeInTheDocument();
     expect(
       screen.getByText('Users will access this flow with its current saved setup.')
     ).toBeInTheDocument();
@@ -188,14 +184,7 @@ describe('FlowPublishDialog', () => {
   });
 
   it('uses the default busy value (false) when prop omitted', () => {
-    render(
-      <FlowPublishDialog
-        open
-        onOpenChange={vi.fn()}
-        flowName="Flow"
-        onConfirm={vi.fn()}
-      />
-    );
+    render(<FlowPublishDialog open onOpenChange={vi.fn()} flowName="Flow" onConfirm={vi.fn()} />);
     // Not busy -> no loader, buttons enabled.
     expect(screen.queryByTestId('icon-loader')).not.toBeInTheDocument();
     expect(screen.getByText('Publish').closest('button')).not.toBeDisabled();

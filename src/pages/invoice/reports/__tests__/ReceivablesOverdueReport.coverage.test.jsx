@@ -248,7 +248,14 @@ describe('ReceivablesOverdueReport', () => {
 
   it('handles a plain-array data response shape', async () => {
     const rows = [
-      { id: 'a1', invoice_no: 'ARR-1', customer: 'Delta', amount: 10, outstanding: 5, currency: 'USD' },
+      {
+        id: 'a1',
+        invoice_no: 'ARR-1',
+        customer: 'Delta',
+        amount: 10,
+        outstanding: 5,
+        currency: 'USD',
+      },
     ];
     mocks.getReceivablesOverdueReport.mockResolvedValue({ data: rows });
 
@@ -266,8 +273,22 @@ describe('ReceivablesOverdueReport', () => {
       ],
     };
     const rows = [
-      { id: 'r1', invoice_no: 'S-1', customer: 'Acme', amount: 100, outstanding: 60, currency: 'USD' },
-      { id: 'r2', invoice_no: 'S-2', customer: 'Acme', amount: 50, outstanding: 20, currency: 'USD' },
+      {
+        id: 'r1',
+        invoice_no: 'S-1',
+        customer: 'Acme',
+        amount: 100,
+        outstanding: 60,
+        currency: 'USD',
+      },
+      {
+        id: 'r2',
+        invoice_no: 'S-2',
+        customer: 'Acme',
+        amount: 50,
+        outstanding: 20,
+        currency: 'USD',
+      },
     ];
     mocks.getReceivablesOverdueReport.mockResolvedValue(
       makeResponse(rows, { page: 1, limit: 25, total: 2, totalPages: 1 })
@@ -384,9 +405,7 @@ describe('ReceivablesOverdueReport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common.clear' }));
 
     await waitFor(() => {
-      expect(mocks.getReceivablesOverdueReport.mock.calls.length).toBeGreaterThan(
-        callsBeforeClear
-      );
+      expect(mocks.getReceivablesOverdueReport.mock.calls.length).toBeGreaterThan(callsBeforeClear);
     });
     const lastCall =
       mocks.getReceivablesOverdueReport.mock.calls[
@@ -486,7 +505,14 @@ describe('ReceivablesOverdueReport', () => {
 
   it('updates pagination when the table requests the next page', async () => {
     const rows = [
-      { id: 'p1', invoice_no: 'PG-1', customer: 'Acme', amount: 10, outstanding: 5, currency: 'USD' },
+      {
+        id: 'p1',
+        invoice_no: 'PG-1',
+        customer: 'Acme',
+        amount: 10,
+        outstanding: 5,
+        currency: 'USD',
+      },
     ];
     mocks.getReceivablesOverdueReport.mockResolvedValue(
       makeResponse(rows, { page: 1, limit: 25, total: 100, totalPages: 4 })
@@ -513,7 +539,14 @@ describe('ReceivablesOverdueReport', () => {
     // total small, totalPages 1, but we will be on page 1 anyway; this exercises
     // the meta normalization path with snake_case keys.
     const rows = [
-      { id: 'm1', invoice_no: 'M-1', customer: 'Acme', amount: 10, outstanding: 5, currency: 'USD' },
+      {
+        id: 'm1',
+        invoice_no: 'M-1',
+        customer: 'Acme',
+        amount: 10,
+        outstanding: 5,
+        currency: 'USD',
+      },
     ];
     mocks.getReceivablesOverdueReport.mockResolvedValue(
       makeResponse(rows, { page: 1, limit: 25, total_records: 5, total_pages: 1 })

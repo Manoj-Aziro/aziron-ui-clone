@@ -125,13 +125,19 @@ describe('updateCreditNote extraReducers', () => {
   it('fulfilled replaces matching credit note', () => {
     const start = {
       ...initialCreditNoteState,
-      creditNotes: [{ id: '1', amount: 10 }, { id: '2', amount: 20 }],
+      creditNotes: [
+        { id: '1', amount: 10 },
+        { id: '2', amount: 20 },
+      ],
     };
     const state = reducer(start, {
       type: updateCreditNote.fulfilled.type,
       payload: { data: { id: '2', amount: 99 } },
     });
-    expect(state.creditNotes).toEqual([{ id: '1', amount: 10 }, { id: '2', amount: 99 }]);
+    expect(state.creditNotes).toEqual([
+      { id: '1', amount: 10 },
+      { id: '2', amount: 99 },
+    ]);
   });
 
   it('fulfilled leaves state unchanged when id not found', () => {
@@ -157,7 +163,10 @@ describe('deleteCreditNote extraReducers', () => {
   it('fulfilled marks matching credit note as cancelled', () => {
     const start = {
       ...initialCreditNoteState,
-      creditNotes: [{ id: '1', status: 'active' }, { id: '2', status: 'active' }],
+      creditNotes: [
+        { id: '1', status: 'active' },
+        { id: '2', status: 'active' },
+      ],
     };
     const state = reducer(start, {
       type: deleteCreditNote.fulfilled.type,
@@ -230,9 +239,7 @@ describe('async thunks (dispatched through store)', () => {
       response: { data: 'create failed' },
     });
     const store = makeStore();
-    const result = await store.dispatch(
-      createCreditNote({ invoiceId: 'inv-1', data: {} })
-    );
+    const result = await store.dispatch(createCreditNote({ invoiceId: 'inv-1', data: {} }));
     expect(result.type).toBe(createCreditNote.rejected.type);
     expect(result.payload).toBe('create failed');
     expect(store.getState().creditNote.error).toBe('create failed');
@@ -241,9 +248,7 @@ describe('async thunks (dispatched through store)', () => {
   it('createCreditNote failure falls back to error.message', async () => {
     invoiceApi.createCreditNote.mockRejectedValueOnce(new Error('boom-create'));
     const store = makeStore();
-    const result = await store.dispatch(
-      createCreditNote({ invoiceId: 'inv-1', data: {} })
-    );
+    const result = await store.dispatch(createCreditNote({ invoiceId: 'inv-1', data: {} }));
     expect(result.payload).toBe('boom-create');
   });
 

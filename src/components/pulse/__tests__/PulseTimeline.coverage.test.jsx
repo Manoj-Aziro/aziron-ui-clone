@@ -196,9 +196,10 @@ describe('PulseTimeline (complementary coverage)', () => {
   it('keeps the composer disabled while a steer is in flight', async () => {
     let resolveSend;
     mocks.sendSteer.mockImplementation(
-      () => new Promise((resolve) => {
-        resolveSend = resolve;
-      })
+      () =>
+        new Promise((resolve) => {
+          resolveSend = resolve;
+        })
     );
     render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
     const box = screen.getByPlaceholderText(/Steer the agent/i);

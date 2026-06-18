@@ -15,11 +15,9 @@ describe('useCurrencyPreference', () => {
     getItemSpy = vi
       .spyOn(window.localStorage, 'getItem')
       .mockImplementation((key) => (key in store ? store[key] : null));
-    setItemSpy = vi
-      .spyOn(window.localStorage, 'setItem')
-      .mockImplementation((key, value) => {
-        store[key] = String(value);
-      });
+    setItemSpy = vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, value) => {
+      store[key] = String(value);
+    });
   });
 
   afterEach(() => {

@@ -16,17 +16,9 @@ vi.mock('@/utils/vault-cache', () => ({
   invalidateVaultCache: vi.fn(),
 }));
 
-import {
-  useVaultValue,
-  clearVaultCache,
-  invalidateVaultCache,
-} from '../use-vault-value';
+import { useVaultValue, clearVaultCache, invalidateVaultCache } from '../use-vault-value';
 import { getVaultValue } from '@/services/apiService';
-import {
-  getCachedValue,
-  setCachedValue,
-  hasCachedValue,
-} from '@/utils/vault-cache';
+import { getCachedValue, setCachedValue, hasCachedValue } from '@/utils/vault-cache';
 
 describe('useVaultValue', () => {
   beforeEach(() => {
@@ -126,10 +118,9 @@ describe('useVaultValue', () => {
   });
 
   it('only attempts the fetch once across re-renders with the same key', async () => {
-    const { result, rerender } = renderHook(
-      ({ k, e }) => useVaultValue(k, e),
-      { initialProps: { k: 'once-key', e: true } },
-    );
+    const { result, rerender } = renderHook(({ k, e }) => useVaultValue(k, e), {
+      initialProps: { k: 'once-key', e: true },
+    });
 
     await waitFor(() => {
       expect(result.current.value).toBe('secret');
@@ -146,10 +137,9 @@ describe('useVaultValue', () => {
   });
 
   it('re-attempts the fetch when the key changes', async () => {
-    const { result, rerender } = renderHook(
-      ({ k }) => useVaultValue(k, true),
-      { initialProps: { k: 'key-a' } },
-    );
+    const { result, rerender } = renderHook(({ k }) => useVaultValue(k, true), {
+      initialProps: { k: 'key-a' },
+    });
 
     await waitFor(() => {
       expect(getVaultValue).toHaveBeenCalledWith('key-a');
@@ -169,10 +159,9 @@ describe('useVaultValue', () => {
   });
 
   it('resets the fetch guard when enabled flips back to false', async () => {
-    const { result, rerender } = renderHook(
-      ({ e }) => useVaultValue('toggle-key', e),
-      { initialProps: { e: true } },
-    );
+    const { result, rerender } = renderHook(({ e }) => useVaultValue('toggle-key', e), {
+      initialProps: { e: true },
+    });
 
     await waitFor(() => {
       expect(result.current.value).toBe('secret');
@@ -199,9 +188,7 @@ describe('useVaultValue', () => {
     hasCachedValue.mockReturnValue(true);
     getCachedValue.mockReturnValue('cached-after-unmount');
 
-    const { result, unmount } = renderHook(() =>
-      useVaultValue('unmount-cache', true),
-    );
+    const { result, unmount } = renderHook(() => useVaultValue('unmount-cache', true));
 
     unmount();
     await act(async () => {
@@ -216,12 +203,10 @@ describe('useVaultValue', () => {
     getVaultValue.mockReturnValue(
       new Promise((resolve) => {
         resolveFetch = resolve;
-      }),
+      })
     );
 
-    const { result, unmount } = renderHook(() =>
-      useVaultValue('unmount-api', true),
-    );
+    const { result, unmount } = renderHook(() => useVaultValue('unmount-api', true));
 
     await act(async () => {
       await Promise.resolve();

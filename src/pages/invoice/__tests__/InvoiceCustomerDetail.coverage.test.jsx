@@ -250,16 +250,12 @@ describe('InvoiceCustomerDetail - edit dialog', () => {
     // Toggle AUD on (was not selected) -> trigger should include AUD.
     const audLabel = screen.getByText('AUD (A$)').closest('label');
     fireEvent.click(within(audLabel).getByRole('checkbox'));
-    await waitFor(() =>
-      expect(within(dialog).getByRole('combobox')).toHaveTextContent(/AUD/)
-    );
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).toHaveTextContent(/AUD/));
 
     // Toggle USD off (was selected) -> trigger should no longer include USD.
     const usdLabel = screen.getByText('USD ($)').closest('label');
     fireEvent.click(within(usdLabel).getByRole('checkbox'));
-    await waitFor(() =>
-      expect(within(dialog).getByRole('combobox')).not.toHaveTextContent('USD')
-    );
+    await waitFor(() => expect(within(dialog).getByRole('combobox')).not.toHaveTextContent('USD'));
   });
 
   it('normalizes a comma-separated currency string when opening the dialog', async () => {
@@ -328,7 +324,9 @@ describe('InvoiceCustomerDetail - submit handler', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Update' }));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Customer updated successfully'));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Customer updated successfully')
+    );
     expect(updateCustomerThunk).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'cust-1',

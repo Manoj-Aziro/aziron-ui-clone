@@ -95,10 +95,9 @@ describe('usePanZoom', () => {
   });
 
   it('handleMouseDown does nothing when disabled even if pan mode active', () => {
-    const { result, rerender } = renderHook(
-      ({ enabled }) => usePanZoom({ enabled }),
-      { initialProps: { enabled: true } }
-    );
+    const { result, rerender } = renderHook(({ enabled }) => usePanZoom({ enabled }), {
+      initialProps: { enabled: true },
+    });
     act(() => {
       result.current.handlers.onDoubleClick(evt());
     });
@@ -170,15 +169,11 @@ describe('usePanZoom', () => {
       result.current.handlers.onDoubleClick(evt());
     });
     act(() => {
-      result.current.handlers.onMouseDown(
-        evt({ button: 0, clientX: 30, clientY: 40 })
-      );
+      result.current.handlers.onMouseDown(evt({ button: 0, clientX: 30, clientY: 40 }));
     });
     // container starts at scrollLeft=100, scrollTop=200
     act(() => {
-      document.dispatchEvent(
-        new MouseEvent('mousemove', { clientX: 50, clientY: 70 })
-      );
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 70 }));
     });
     // dx = 50-30 = 20 -> scrollLeft = 100 - 20 = 80
     // dy = 70-40 = 30 -> scrollTop = 200 - 30 = 170
@@ -194,9 +189,7 @@ describe('usePanZoom', () => {
       result.current.handlers.onDoubleClick(evt());
     });
     act(() => {
-      result.current.handlers.onMouseDown(
-        evt({ button: 0, clientX: 30, clientY: 40 })
-      );
+      result.current.handlers.onMouseDown(evt({ button: 0, clientX: 30, clientY: 40 }));
     });
     expect(result.current.isPanning).toBe(true);
 
@@ -218,9 +211,7 @@ describe('usePanZoom', () => {
     // Not panning -> direct call (via handlers there is no onMouseMove, so we
     // exercise the early-return branch by dispatching when not panning).
     act(() => {
-      document.dispatchEvent(
-        new MouseEvent('mousemove', { clientX: 999, clientY: 999 })
-      );
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 999, clientY: 999 }));
     });
     // Unchanged because no listener attached while not panning.
     expect(container.scrollLeft).toBe(100);
@@ -235,9 +226,7 @@ describe('usePanZoom', () => {
       result.current.handlers.onDoubleClick(evt());
     });
     act(() => {
-      result.current.handlers.onMouseDown(
-        evt({ button: 0, clientX: 1, clientY: 1 })
-      );
+      result.current.handlers.onMouseDown(evt({ button: 0, clientX: 1, clientY: 1 }));
     });
     expect(result.current.isPanning).toBe(true);
 
@@ -288,7 +277,10 @@ describe('usePanZoom', () => {
     });
     act(() => {
       result.current.handlers.onTouchStart({
-        touches: [{ clientX: 1, clientY: 1 }, { clientX: 2, clientY: 2 }],
+        touches: [
+          { clientX: 1, clientY: 1 },
+          { clientX: 2, clientY: 2 },
+        ],
       });
     });
     expect(result.current.isPanning).toBe(false);
@@ -530,9 +522,7 @@ describe('usePanZoom', () => {
       result.current.handlers.onDoubleClick(evt());
     });
     act(() => {
-      result.current.handlers.onMouseDown(
-        evt({ button: 0, clientX: 1, clientY: 1 })
-      );
+      result.current.handlers.onMouseDown(evt({ button: 0, clientX: 1, clientY: 1 }));
     });
     unmount();
     expect(removeSpy).toHaveBeenCalledWith('mousemove', expect.any(Function));

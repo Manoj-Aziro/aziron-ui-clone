@@ -310,9 +310,7 @@ describe('sendAgentMessage — flow agent (no files)', () => {
 describe('sendAgentMessage — create-flow agent', () => {
   it('streams generation events and returns the created flow id/name', async () => {
     authFetch.mockResolvedValue(
-      sseResponse([
-        dataLine({ event: { type: 'progress' }, flow_id: 'new-flow', name: 'My Flow' }),
-      ])
+      sseResponse([dataLine({ event: { type: 'progress' }, flow_id: 'new-flow', name: 'My Flow' })])
     );
     const api = makeThunkApi();
     const res = await runThunk(
@@ -418,7 +416,11 @@ describe('resumeFlowExecution', () => {
 describe('watchExecutionConversationStream', () => {
   it('rejects when agentId or executionId is missing', async () => {
     const api = makeThunkApi();
-    const res = await runThunk(watchExecutionConversationStream, { agentId: '', executionId: '' }, api);
+    const res = await runThunk(
+      watchExecutionConversationStream,
+      { agentId: '', executionId: '' },
+      api
+    );
     expect(res.__rejected).toBe(true);
     expect(String(res.payload.error)).toContain('requires agentId and executionId');
   });
@@ -491,7 +493,11 @@ describe('convertFilesToBase64', () => {
         },
       },
     });
-    const res = await runThunk(convertFilesToBase64, { agentId: 'a', fileMetadataIds: ['m1'] }, api);
+    const res = await runThunk(
+      convertFilesToBase64,
+      { agentId: 'a', fileMetadataIds: ['m1'] },
+      api
+    );
     expect(res.convertedFiles[0].error).toBe('File not found in registry');
   });
 });
@@ -509,11 +515,7 @@ describe('uploadAgentFiles / checkFilesStatus', () => {
       checkMultipleFileStatus: vi.fn().mockRejectedValue(new Error('status boom')),
     }));
     const api = makeThunkApi();
-    const res = await runThunk(
-      checkFilesStatus,
-      { agentId: 'a', fileMetadataIds: ['m1'] },
-      api
-    );
+    const res = await runThunk(checkFilesStatus, { agentId: 'a', fileMetadataIds: ['m1'] }, api);
     expect(res.__rejected).toBe(true);
     expect(String(res.payload.error)).toContain('boom');
   });

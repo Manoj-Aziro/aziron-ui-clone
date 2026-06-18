@@ -139,9 +139,7 @@ describe('EmployeeTable', () => {
   });
 
   it('renders no body rows other than empty when data is empty but hasData false', () => {
-    const { container } = render(
-      <TableHarness data={[]} hasData={false} emptyMessage="Empty" />
-    );
+    const { container } = render(<TableHarness data={[]} hasData={false} emptyMessage="Empty" />);
     const tbody = container.querySelector('tbody');
     expect(within(tbody).getByText('Empty')).toBeInTheDocument();
   });

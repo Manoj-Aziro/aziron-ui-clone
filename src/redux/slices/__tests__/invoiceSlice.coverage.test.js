@@ -329,11 +329,10 @@ describe('invoiceSlice fetchInvoices pagination fallbacks (extra branches)', () 
 
     const state = invoiceReducer(
       initial,
-      fetchInvoices.fulfilled(
-        { data: undefined, pagination: { total: 50 } },
-        'reqid',
-        { page: 4, limit: 10 }
-      )
+      fetchInvoices.fulfilled({ data: undefined, pagination: { total: 50 } }, 'reqid', {
+        page: 4,
+        limit: 10,
+      })
     );
 
     expect(state.invoices).toEqual([]);
@@ -347,11 +346,10 @@ describe('invoiceSlice fetchInvoices pagination fallbacks (extra branches)', () 
 
     const state = invoiceReducer(
       initial,
-      fetchInvoices.fulfilled(
-        { data: [{ id: 'x' }], pagination: {} },
-        'reqid',
-        { page: 'not-a-number', limit: -3 }
-      )
+      fetchInvoices.fulfilled({ data: [{ id: 'x' }], pagination: {} }, 'reqid', {
+        page: 'not-a-number',
+        limit: -3,
+      })
     );
 
     expect(state.pagination.page).toBe(1);

@@ -100,7 +100,9 @@ describe('PremiumMatrixDialogs', () => {
 
     expect(screen.getByText('Remove coverage column?')).toBeInTheDocument();
     expect(
-      screen.getByText(/Remove 5L coverage from the matrix\? Premiums in that column will be deleted\./)
+      screen.getByText(
+        /Remove 5L coverage from the matrix\? Premiums in that column will be deleted\./
+      )
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));

@@ -24,7 +24,7 @@ import {
 describe('pulse/format constants', () => {
   it('exposes status tones for every known status', () => {
     expect(Object.keys(statusTone)).toEqual(
-      expect.arrayContaining(['completed', 'running', 'pending', 'failed', 'new', 'queued']),
+      expect.arrayContaining(['completed', 'running', 'pending', 'failed', 'new', 'queued'])
     );
     expect(statusTone.completed).toContain('emerald');
     expect(statusTone.failed).toContain('red');
@@ -297,9 +297,9 @@ describe('filterInbox', () => {
 
   it('filters by severities set', () => {
     expect(filterInbox(items, { severities: new Set(['P0']) }).map((i) => i.id)).toEqual([1]);
-    expect(filterInbox(items, { severities: new Set(['Unprioritized']) }).map((i) => i.id)).toEqual([
-      3,
-    ]);
+    expect(filterInbox(items, { severities: new Set(['Unprioritized']) }).map((i) => i.id)).toEqual(
+      [3]
+    );
   });
 
   it('filters by free-text query across title, repo and owner', () => {

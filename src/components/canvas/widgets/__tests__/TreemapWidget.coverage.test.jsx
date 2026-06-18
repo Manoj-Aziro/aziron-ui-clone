@@ -78,11 +78,7 @@ describe('TreemapWidget', () => {
   });
 
   it('colors leaves by group when groupKey is set (same group -> same fill)', () => {
-    const rows = [
-      makeRow('A1', 50, 'G1'),
-      makeRow('A2', 40, 'G1'),
-      makeRow('B1', 30, 'G2'),
-    ];
+    const rows = [makeRow('A1', 50, 'G1'), makeRow('A2', 40, 'G1'), makeRow('B1', 30, 'G2')];
     const { container } = render(
       <TreemapWidget widget={{ config: { groupKey: 'group' } }} rows={rows} />
     );
@@ -125,11 +121,7 @@ describe('TreemapWidget', () => {
   });
 
   it('colors by value rank (PALETTE) when groupKey is not set', () => {
-    const rows = [
-      makeRow('Big', 100),
-      makeRow('Mid', 50),
-      makeRow('Small', 10),
-    ];
+    const rows = [makeRow('Big', 100), makeRow('Mid', 50), makeRow('Small', 10)];
     const { container } = render(<TreemapWidget widget={{ config: {} }} rows={rows} />);
     const fills = Array.from(container.querySelectorAll('g[transform] > rect')).map((r) =>
       r.getAttribute('fill')

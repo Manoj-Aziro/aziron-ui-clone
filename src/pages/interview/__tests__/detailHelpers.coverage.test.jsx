@@ -98,7 +98,7 @@ describe('detailHelpers — components', () => {
         actions={<button type="button">Do thing</button>}
       >
         <div data-testid="shell-child">child content</div>
-      </DetailShell>,
+      </DetailShell>
     );
 
     expect(screen.getByText('Candidate One')).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('detailHelpers — components', () => {
     renderWithRouter(
       <DetailShell backTo="/x" backLabel="Back" title="No Extras">
         <span>body</span>
-      </DetailShell>,
+      </DetailShell>
     );
 
     expect(screen.getByText('No Extras')).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('detailHelpers — components', () => {
           { label: 'Name', value: 'Alice' },
           { label: 'Email', value: '' },
         ]}
-      />,
+      />
     );
     expect(screen.getByText('Name')).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('detailHelpers — components', () => {
     const { container } = render(
       <ActionButton loading icon={Icon}>
         Saving
-      </ActionButton>,
+      </ActionButton>
     );
     const button = screen.getByRole('button', { name: /Saving/i });
     expect(button).toBeDisabled();

@@ -230,9 +230,7 @@ describe('EditList - CloudAddView with connections', () => {
       account_email: 'a@x.com',
       created_at: '2024-01-01',
     });
-    expect(mocks.dispatch).toHaveBeenCalledWith(
-      mocks.setSelectedConnection.mock.results[0].value
-    );
+    expect(mocks.dispatch).toHaveBeenCalledWith(mocks.setSelectedConnection.mock.results[0].value);
   });
 
   it('connects another OneDrive account via the dashed button', async () => {

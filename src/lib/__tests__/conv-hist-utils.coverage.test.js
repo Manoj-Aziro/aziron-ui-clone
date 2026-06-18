@@ -41,11 +41,7 @@ import {
   getAndProcessConvHistory,
 } from '../conv-hist-utils';
 
-import {
-  getAgents,
-  getConversationDetail,
-  getConversationHistory,
-} from '@/services/apiService';
+import { getAgents, getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { queryClient } from '../queryUtils';
 import { toast } from 'sonner';
 import { sortTopFiveConversations } from '@/components/agent/utils';
@@ -66,18 +62,18 @@ describe('resolveHistorySelection', () => {
 
   it('throws when no conversation data is returned', async () => {
     getConversationDetail.mockResolvedValue({ data: null });
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Conversation not available for this agent.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Conversation not available for this agent.'
+    );
   });
 
   it('throws when agent id does not match', async () => {
     getConversationDetail.mockResolvedValue({
       data: { id: 'c1', agent_id: 'other' },
     });
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Conversation not available for this agent.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Conversation not available for this agent.'
+    );
   });
 
   it('uses cached agents and resolves selection successfully', async () => {
@@ -133,9 +129,9 @@ describe('resolveHistorySelection', () => {
     getAgents.mockResolvedValue({ data: null });
     normalizeConversationMessages.mockReturnValue([]);
 
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Agent associated with this conversation is not available.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Agent associated with this conversation is not available.'
+    );
     expect(queryClient.setQueryData).toHaveBeenCalledWith(['agents'], []);
   });
 
@@ -144,9 +140,9 @@ describe('resolveHistorySelection', () => {
     getConversationDetail.mockResolvedValue({ data: conversationData });
     queryClient.getQueryData.mockReturnValue([{ id: 'zzz' }]);
 
-    await expect(
-      resolveHistorySelection({ id: 'c1', agent_id: 'a1' })
-    ).rejects.toThrow('Agent associated with this conversation is not available.');
+    await expect(resolveHistorySelection({ id: 'c1', agent_id: 'a1' })).rejects.toThrow(
+      'Agent associated with this conversation is not available.'
+    );
   });
 });
 
@@ -260,10 +256,7 @@ describe('handleHistorySelect', () => {
       '/agents'
     );
 
-    expect(errSpy).toHaveBeenCalledWith(
-      'Failed to load conversation history',
-      expect.any(Error)
-    );
+    expect(errSpy).toHaveBeenCalledWith('Failed to load conversation history', expect.any(Error));
     expect(toast.error).toHaveBeenCalledWith('boom');
     errSpy.mockRestore();
   });

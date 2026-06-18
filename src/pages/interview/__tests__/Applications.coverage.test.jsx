@@ -101,9 +101,7 @@ describe('Applications', () => {
     // Precheck score shown
     expect(screen.getByText('88')).toBeInTheDocument();
     // Status badge (rendered as a styled span, not the <option> in the select)
-    const draftBadge = screen
-      .getAllByText('draft')
-      .find((el) => el.tagName === 'SPAN');
+    const draftBadge = screen.getAllByText('draft').find((el) => el.tagName === 'SPAN');
     expect(draftBadge).toBeInTheDocument();
 
     // Fallback to raw ids when candidate/requisition not in maps
@@ -258,7 +256,9 @@ describe('Applications', () => {
     await user.selectOptions(dialogSelects[0], 'c1');
     // Only "open" requisitions appear; closed one must be filtered out
     expect(within(dialog).queryByRole('option', { name: /Closed Role/ })).toBeNull();
-    expect(within(dialog).getByRole('option', { name: /Backend Engineer \(N\/A\)/ })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('option', { name: /Backend Engineer \(N\/A\)/ })
+    ).toBeInTheDocument();
     await user.selectOptions(dialogSelects[1], 'r1');
 
     expect(submitBtn).toBeEnabled();

@@ -94,10 +94,7 @@ vi.mock('@/components/ui/pagination', () => ({
       <button type="button" onClick={() => table.setPageIndex(2)}>
         go-page-3
       </button>
-      <button
-        type="button"
-        onClick={() => table.setPagination({ pageIndex: 4, pageSize: 25 })}
-      >
+      <button type="button" onClick={() => table.setPagination({ pageIndex: 4, pageSize: 25 })}>
         set-pagination-object
       </button>
     </div>

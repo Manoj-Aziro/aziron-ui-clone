@@ -19,12 +19,7 @@ vi.mock('@/components/ui/popover', () => ({
 
 vi.mock('@/components/ui/button', () => ({
   Button: ({ children, className, variant, disabled }) => (
-    <button
-      data-testid="button"
-      className={className}
-      data-variant={variant}
-      disabled={disabled}
-    >
+    <button data-testid="button" className={className} data-variant={variant} disabled={disabled}>
       {children}
     </button>
   ),

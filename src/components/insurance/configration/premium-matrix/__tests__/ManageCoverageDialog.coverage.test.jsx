@@ -218,13 +218,7 @@ describe('ManageCoveragesDialog', () => {
 
     // Close then reopen with fresh columns -> effect resets draft + error.
     rerender(<ManageCoveragesDialog {...props} open={false} />);
-    rerender(
-      <ManageCoveragesDialog
-        {...props}
-        open
-        columns={[{ id: 9, lakh: 10 }]}
-      />
-    );
+    rerender(<ManageCoveragesDialog {...props} open columns={[{ id: 9, lakh: 10 }]} />);
     expect(screen.queryByRole('alert')).toBeNull();
     const reopened = screen.getByLabelText('Sum insured in rupees for column 9');
     expect(reopened).toHaveValue(1000000);

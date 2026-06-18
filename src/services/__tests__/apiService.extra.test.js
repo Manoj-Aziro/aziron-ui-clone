@@ -55,10 +55,9 @@ describe('apiService (extra coverage)', () => {
   describe('agent endpoints not covered by base suite', () => {
     it('getAgentContexts builds url with and without conversationId', () => {
       api.getAgentContexts('a1');
-      expect(apiClientMock.get).toHaveBeenCalledWith(
-        API_ENDPOINTS.AGENTS.GET_CONTEXTS('a1'),
-        { signal: undefined }
-      );
+      expect(apiClientMock.get).toHaveBeenCalledWith(API_ENDPOINTS.AGENTS.GET_CONTEXTS('a1'), {
+        signal: undefined,
+      });
 
       const signal = new AbortController().signal;
       api.getAgentContexts('a1', 'conv 1', signal);
@@ -350,9 +349,9 @@ describe('apiService (extra coverage)', () => {
 
     it('throws when response not ok', async () => {
       globalThis.fetch = vi.fn(() => Promise.resolve(sseResponse([], { ok: false, status: 500 })));
-      await expect(
-        api.notebookAIGenerate({ token: 't' }, vi.fn(), vi.fn())
-      ).rejects.toThrow('AI generate failed: 500');
+      await expect(api.notebookAIGenerate({ token: 't' }, vi.fn(), vi.fn())).rejects.toThrow(
+        'AI generate failed: 500'
+      );
     });
   });
 
@@ -368,7 +367,11 @@ describe('apiService (extra coverage)', () => {
       );
       const onBlock = vi.fn();
       const onDone = vi.fn();
-      await api.notebookAIGenerateNotebook({ prompt: 'p', model: 'm', token: 't' }, onBlock, onDone);
+      await api.notebookAIGenerateNotebook(
+        { prompt: 'p', model: 'm', token: 't' },
+        onBlock,
+        onDone
+      );
       expect(onBlock).toHaveBeenCalledWith({ block_index: 0, type: 'code', content: 'x' });
       expect(onDone).toHaveBeenCalledWith(4);
     });
@@ -469,9 +472,7 @@ describe('apiService (extra coverage)', () => {
       await flush();
 
       const [url, opts] = globalThis.fetch.mock.calls[0];
-      expect(url).toBe(
-        `${getBackendBaseUrl()}/api/v1/notebooks/nb%201/kernel/execute/stream`
-      );
+      expect(url).toBe(`${getBackendBaseUrl()}/api/v1/notebooks/nb%201/kernel/execute/stream`);
       expect(JSON.parse(opts.body)).toEqual({
         source: 'print(1)',
         timeout_seconds: 300,
@@ -489,9 +490,7 @@ describe('apiService (extra coverage)', () => {
     });
 
     it('finishes with error status when response not ok', async () => {
-      globalThis.fetch = vi.fn(() =>
-        Promise.resolve(sseResponse([], { ok: false, status: 500 }))
-      );
+      globalThis.fetch = vi.fn(() => Promise.resolve(sseResponse([], { ok: false, status: 500 })));
       const onDone = vi.fn();
       api.kernelExecuteCell({ notebookId: 'nb', token: 't' }, vi.fn(), onDone);
       await flush();

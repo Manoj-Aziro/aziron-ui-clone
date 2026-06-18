@@ -51,12 +51,7 @@ vi.mock('@/components/ui/dialog', () => ({
 
 vi.mock('@/components/ui/button', () => ({
   Button: ({ children, onClick, disabled, type, variant }) => (
-    <button
-      type={type || 'button'}
-      onClick={onClick}
-      disabled={disabled}
-      data-variant={variant}
-    >
+    <button type={type || 'button'} onClick={onClick} disabled={disabled} data-variant={variant}>
       {children}
     </button>
   ),
@@ -87,9 +82,7 @@ describe('FlowUnpublishDialog', () => {
   it('renders title and description with the provided flowName', () => {
     setup({ flowName: 'My Cool Flow' });
     expect(screen.getByTestId('dialog')).toBeInTheDocument();
-    expect(screen.getByTestId('dialog-title')).toHaveTextContent(
-      'Unpublish "My Cool Flow"?'
-    );
+    expect(screen.getByTestId('dialog-title')).toHaveTextContent('Unpublish "My Cool Flow"?');
     expect(screen.getByTestId('dialog-description')).toHaveTextContent(
       'My Cool Flow will be hidden from other users and no longer listed as public.'
     );
@@ -98,9 +91,7 @@ describe('FlowUnpublishDialog', () => {
 
   it('falls back to default name when flowName is not provided', () => {
     setup({ flowName: undefined });
-    expect(screen.getByTestId('dialog-title')).toHaveTextContent(
-      'Unpublish "this flow"?'
-    );
+    expect(screen.getByTestId('dialog-title')).toHaveTextContent('Unpublish "this flow"?');
     expect(screen.getByTestId('dialog-description')).toHaveTextContent(
       'this flow will be hidden from other users'
     );
@@ -108,9 +99,7 @@ describe('FlowUnpublishDialog', () => {
 
   it('falls back to default name when flowName is an empty string', () => {
     setup({ flowName: '' });
-    expect(screen.getByTestId('dialog-title')).toHaveTextContent(
-      'Unpublish "this flow"?'
-    );
+    expect(screen.getByTestId('dialog-title')).toHaveTextContent('Unpublish "this flow"?');
   });
 
   it('renders both action buttons by default and confirm has no spinner', () => {

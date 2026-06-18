@@ -27,7 +27,7 @@ const makeStore = (preloadedState) =>
 const wrapperFor = (store) => {
   // JSX is disabled for .js files in this repo's transform, so build the
   // Provider element with React.createElement.
-  // eslint-disable-next-line react/display-name, react/prop-types
+
   return ({ children }) => React.createElement(Provider, { store }, children);
 };
 
@@ -75,10 +75,10 @@ describe('useChatState', () => {
     });
 
     it('handles a null/undefined agent (no id, treated as non-flow)', () => {
-      const { result } = renderChatState(
-        undefined,
-        { agentChat: { chats: {} }, flowChat: { chats: {} } }
-      );
+      const { result } = renderChatState(undefined, {
+        agentChat: { chats: {} },
+        flowChat: { chats: {} },
+      });
 
       // isFlow defaults to false, agentId undefined => undefined entry
       expect(result.current.chatState).toBeUndefined();

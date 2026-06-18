@@ -20,8 +20,7 @@ vi.mock('sonner', () => ({ toast: mocks.toast }));
 // Passthrough stubs for the dialog primitives so children render inline
 // without portal/visibility gating from Radix.
 vi.mock('@/components/ui/dialog', () => ({
-  Dialog: ({ open, children }) =>
-    open ? <div data-testid="dialog">{children}</div> : null,
+  Dialog: ({ open, children }) => (open ? <div data-testid="dialog">{children}</div> : null),
   DialogContent: ({ children }) => <div data-testid="dialog-content">{children}</div>,
   DialogDescription: ({ children }) => <p>{children}</p>,
   DialogFooter: ({ children }) => <div>{children}</div>,
@@ -79,7 +78,7 @@ function renderDialog(props = {}) {
       connections={CONNECTIONS}
       onCreated={onCreated}
       {...props}
-    />,
+    />
   );
   return { onOpenChange, onCreated, ...utils };
 }
@@ -92,9 +91,7 @@ beforeEach(() => {
 
 describe('CreateTicketDialog', () => {
   it('renders nothing when closed', () => {
-    const { container } = render(
-      <CreateTicketDialog open={false} onOpenChange={vi.fn()} />,
-    );
+    const { container } = render(<CreateTicketDialog open={false} onOpenChange={vi.fn()} />);
     expect(container.querySelector('[data-testid="dialog"]')).toBeNull();
   });
 
@@ -102,16 +99,14 @@ describe('CreateTicketDialog', () => {
     renderDialog();
     expect(screen.getByText('New ticket')).toBeInTheDocument();
     expect(
-      screen.getByText('Bind a repo so the autonomous agent has the context to fix it.'),
+      screen.getByText('Bind a repo so the autonomous agent has the context to fix it.')
     ).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Title')).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText(
-        "Describe the bug / incident — this becomes the agent's task.",
-      ),
+      screen.getByPlaceholderText("Describe the bug / incident — this becomes the agent's task.")
     ).toBeInTheDocument();
     expect(
-      screen.getByTestId('placeholder-Repository (required to launch a fix)'),
+      screen.getByTestId('placeholder-Repository (required to launch a fix)')
     ).toBeInTheDocument();
     expect(screen.getByTestId('placeholder-Priority')).toBeInTheDocument();
     expect(screen.getByTestId('placeholder-Type')).toBeInTheDocument();
@@ -123,13 +118,13 @@ describe('CreateTicketDialog', () => {
     expect(screen.getByTestId('item-conn-1')).toHaveTextContent('acme/widgets');
     expect(screen.getByTestId('item-conn-2')).toHaveTextContent('acme/gadgets');
     ['low', 'medium', 'high', 'critical'].forEach((p) =>
-      expect(screen.getByTestId(`item-${p}`)).toBeInTheDocument(),
+      expect(screen.getByTestId(`item-${p}`)).toBeInTheDocument()
     );
     ['bug', 'incident', 'task'].forEach((t) =>
-      expect(screen.getByTestId(`item-${t}`)).toBeInTheDocument(),
+      expect(screen.getByTestId(`item-${t}`)).toBeInTheDocument()
     );
-    ['claude-sonnet-4-6', 'claude-opus-4-1', 'gpt-5.4', 'gpt-4.1', 'grok-4'].forEach(
-      (m) => expect(screen.getByTestId(`item-${m}`)).toBeInTheDocument(),
+    ['claude-sonnet-4-6', 'claude-opus-4-1', 'gpt-5.4', 'gpt-4.1', 'grok-4'].forEach((m) =>
+      expect(screen.getByTestId(`item-${m}`)).toBeInTheDocument()
     );
   });
 
@@ -140,9 +135,7 @@ describe('CreateTicketDialog', () => {
 
     fireEvent.submit(title.closest('form'));
 
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('Title is required'),
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Title is required'));
     expect(mocks.pulseApi.createTicket).not.toHaveBeenCalled();
     expect(onCreated).not.toHaveBeenCalled();
   });
@@ -168,9 +161,7 @@ describe('CreateTicketDialog', () => {
       issue_type: undefined,
       llm_model: undefined,
     });
-    await waitFor(() =>
-      expect(mocks.toast.success).toHaveBeenCalledWith('Ticket created'),
-    );
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Ticket created'));
     expect(onCreated).toHaveBeenCalledTimes(1);
     expect(screen.getByPlaceholderText('Title')).toHaveValue('');
   });
@@ -183,10 +174,8 @@ describe('CreateTicketDialog', () => {
       target: { value: 'Login broken' },
     });
     fireEvent.change(
-      screen.getByPlaceholderText(
-        "Describe the bug / incident — this becomes the agent's task.",
-      ),
-      { target: { value: '  users cannot log in  ' } },
+      screen.getByPlaceholderText("Describe the bug / incident — this becomes the agent's task."),
+      { target: { value: '  users cannot log in  ' } }
     );
 
     fireEvent.click(screen.getByTestId('item-conn-2'));
@@ -218,9 +207,7 @@ describe('CreateTicketDialog', () => {
     });
     fireEvent.click(screen.getByText('Create ticket'));
 
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('boom from server'),
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('boom from server'));
     expect(mocks.toast.success).not.toHaveBeenCalled();
     expect(onCreated).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText('Title')).toHaveValue('Title here');
@@ -235,9 +222,7 @@ describe('CreateTicketDialog', () => {
     });
     fireEvent.click(screen.getByText('Create ticket'));
 
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('Failed to create ticket'),
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Failed to create ticket'));
   });
 
   it('disables the submit button and shows the saving label while in flight', async () => {
@@ -245,7 +230,7 @@ describe('CreateTicketDialog', () => {
     mocks.pulseApi.createTicket.mockReturnValue(
       new Promise((resolve) => {
         resolveCreate = resolve;
-      }),
+      })
     );
     renderDialog();
 
@@ -270,7 +255,7 @@ describe('CreateTicketDialog', () => {
   it('defaults connections to [] so it renders without a connections prop', () => {
     render(<CreateTicketDialog open onOpenChange={vi.fn()} />);
     expect(
-      screen.getByTestId('placeholder-Repository (required to launch a fix)'),
+      screen.getByTestId('placeholder-Repository (required to launch a fix)')
     ).toBeInTheDocument();
     expect(screen.queryByTestId('item-conn-1')).toBeNull();
   });
@@ -284,8 +269,6 @@ describe('CreateTicketDialog', () => {
     });
     fireEvent.click(screen.getByText('Create ticket'));
 
-    await waitFor(() =>
-      expect(mocks.toast.success).toHaveBeenCalledWith('Ticket created'),
-    );
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Ticket created'));
   });
 });

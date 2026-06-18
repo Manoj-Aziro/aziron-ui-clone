@@ -117,9 +117,7 @@ describe('ToolCategoryModalContent', () => {
         activeTile={{
           category_name: 'misc',
           // Only a tool that has properties but is NOT default-selected.
-          tools: [
-            formTool({ id: 't-add', name: 'do_thing', defaultValue: false }),
-          ],
+          tools: [formTool({ id: 't-add', name: 'do_thing', defaultValue: false })],
         }}
         onFieldChange={vi.fn()}
         onClose={vi.fn()}

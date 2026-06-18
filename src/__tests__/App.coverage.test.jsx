@@ -143,7 +143,9 @@ vi.mock('@/pages/invoice/Reports', () => pageStub('ReportsPage'));
 vi.mock('@/pages/invoice/reports/ReceivablesOverdueReport', () =>
   pageStub('ReceivablesReportPage')
 );
-vi.mock('@/pages/invoice/reports/CustomerRevenueReport', () => pageStub('CustomerRevenueReportPage'));
+vi.mock('@/pages/invoice/reports/CustomerRevenueReport', () =>
+  pageStub('CustomerRevenueReportPage')
+);
 vi.mock('@/pages/invoice/reports/ProjectRevenueReport', () => pageStub('ProjectRevenueReportPage'));
 vi.mock('@/pages/invoice/reports/PendingInvoiceReport', () => pageStub('PendingInvoiceReportPage'));
 vi.mock('@/pages/invoice/reports/CustomerMsaReport', () => pageStub('CustomerMsaReportPage'));

@@ -61,9 +61,7 @@ describe('useEmployeeTable', () => {
 
   it('setPage moves to the requested 1-based page', () => {
     const employees = makeEmployees(12);
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.setPage(3);
@@ -76,9 +74,7 @@ describe('useEmployeeTable', () => {
 
   it('handleSearchChange updates search and filters by name', () => {
     const employees = makeEmployees(12);
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.handleSearchChange('Employee 1');
@@ -92,9 +88,7 @@ describe('useEmployeeTable', () => {
 
   it('filters by department (dept branch of globalFilterFn)', () => {
     const employees = makeEmployees(12);
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.handleSearchChange('sales');
@@ -106,9 +100,7 @@ describe('useEmployeeTable', () => {
 
   it('returns no matches when search does not match any row', () => {
     const employees = makeEmployees(12);
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.handleSearchChange('zzzz-no-match');
@@ -121,9 +113,7 @@ describe('useEmployeeTable', () => {
 
   it('empty filter value returns all rows (filterValue falsy branch)', () => {
     const employees = makeEmployees(8);
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     // Search then clear -> exercises the `if (!q) return true` branch.
     act(() => {
@@ -144,9 +134,7 @@ describe('useEmployeeTable', () => {
       { id: 'a', name: 'Bob', dept: 'Finance' },
       { id: 'b', name: 'Alpha', dept: 'Ops' },
     ];
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.handleSearchChange('alpha');
@@ -165,17 +153,13 @@ describe('useEmployeeTable', () => {
       { id: 'a' }, // no name/dept
       { id: 'b', name: 'Alpha', dept: 'Ops' },
     ];
-    const { result } = renderHook(() =>
-      useEmployeeTable({ employees, filterMode: 'individual' })
-    );
+    const { result } = renderHook(() => useEmployeeTable({ employees, filterMode: 'individual' }));
 
     act(() => {
       result.current.handleSearchChange('alpha');
     });
 
-    const ids = result.current.table
-      .getRowModel()
-      .rows.map((r) => r.original.id);
+    const ids = result.current.table.getRowModel().rows.map((r) => r.original.id);
     expect(ids).toContain('b');
     expect(result.current.totalItems).toBeGreaterThanOrEqual(1);
   });
@@ -202,8 +186,7 @@ describe('useEmployeeTable', () => {
   it('resets to first page when statusFilter changes', () => {
     const employees = makeEmployees(12);
     const { result, rerender } = renderHook(
-      ({ statusFilter }) =>
-        useEmployeeTable({ employees, filterMode: 'individual', statusFilter }),
+      ({ statusFilter }) => useEmployeeTable({ employees, filterMode: 'individual', statusFilter }),
       { initialProps: { statusFilter: 'all' } }
     );
 

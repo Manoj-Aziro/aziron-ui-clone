@@ -87,7 +87,7 @@ describe('NavBarRenderer', () => {
     const { container } = render(
       <NavBarRenderer element={null}>
         <button type="button">child-btn</button>
-      </NavBarRenderer>,
+      </NavBarRenderer>
     );
     const nav = container.querySelector('nav');
     expect(within(nav).getByText('child-btn')).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('SideBarRenderer', () => {
     const { container } = render(
       <SideBarRenderer>
         <span>side-content</span>
-      </SideBarRenderer>,
+      </SideBarRenderer>
     );
     const aside = container.querySelector('aside');
     expect(aside).toBeInTheDocument();

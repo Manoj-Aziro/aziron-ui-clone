@@ -47,8 +47,7 @@ vi.mock('@/hooks/use-auth', () => ({
 }));
 
 vi.mock('@/lib/getErrorMessage', () => ({
-  getErrorMessage: (err, fallback) =>
-    (err && typeof err === 'object' && err.message) || fallback,
+  getErrorMessage: (err, fallback) => (err && typeof err === 'object' && err.message) || fallback,
 }));
 
 // Tag thunk action-creators so the dispatch mock can route / assert them.
@@ -259,9 +258,7 @@ describe('InvoiceDetail - AR admin action buttons', () => {
 
   it('hides edit/lock buttons when there are existing payments', () => {
     setup({
-      payments: [
-        { id: 'pay-1', invoice_id: 'inv-1', payment_amount: 100, payment_method: 'wire' },
-      ],
+      payments: [{ id: 'pay-1', invoice_id: 'inv-1', payment_amount: 100, payment_method: 'wire' }],
     });
     expect(screen.queryByRole('button', { name: /detail.editButton/ })).toBeNull();
   });
@@ -278,9 +275,7 @@ describe('InvoiceDetail - AR admin action buttons', () => {
 
   it('hides credit note / payment actions when invoice is voided', () => {
     setup({ invoice: { ...baseInvoice, status: 'void', outstanding_amount: 0 } });
-    expect(
-      screen.queryByRole('button', { name: /detail.creditNotes.createButton/ })
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /detail.creditNotes.createButton/ })).toBeNull();
   });
 });
 
@@ -454,9 +449,7 @@ describe('InvoiceDetail - tabs and financial display', () => {
   it('shows credit notes loading skeleton', async () => {
     setup({ creditNotesLoading: true });
     await switchTab(/detail.tabs.creditNotes/);
-    await waitFor(() =>
-      expect(screen.queryByText('No credit notes created yet')).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText('No credit notes created yet')).toBeNull());
   });
 
   it('renders credit note rows and shows credit note impact in financials', async () => {
@@ -568,7 +561,13 @@ describe('InvoiceDetail - empty-state action buttons', () => {
   it('opens payment dialog from the payments header "Record Payment" button', async () => {
     setup({
       payments: [
-        { id: 'p1', invoice_id: 'inv-1', payment_amount: 10, payment_method: 'wire', is_reversal: false },
+        {
+          id: 'p1',
+          invoice_id: 'inv-1',
+          payment_amount: 10,
+          payment_method: 'wire',
+          is_reversal: false,
+        },
       ],
     });
     await switchTab(/detail.tabs.payments/);

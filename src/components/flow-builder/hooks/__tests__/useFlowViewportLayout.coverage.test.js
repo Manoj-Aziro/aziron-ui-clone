@@ -132,9 +132,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
     const { nodes, edges } = makeWideChain(WRAP_AFTER_COLUMNS + 2);
 
     renderHook(() =>
-      useFlowViewportLayout(
-        makeProps({ nodes, edges, setNodes, runningNodeId: 'n0' })
-      )
+      useFlowViewportLayout(makeProps({ nodes, edges, setNodes, runningNodeId: 'n0' }))
     );
 
     expect(setNodes).not.toHaveBeenCalled();
@@ -144,9 +142,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
     const setNodes = vi.fn();
     const { nodes, edges } = makeWideChain(WRAP_AFTER_COLUMNS); // exactly threshold, not > threshold
 
-    renderHook(() =>
-      useFlowViewportLayout(makeProps({ nodes, edges, setNodes }))
-    );
+    renderHook(() => useFlowViewportLayout(makeProps({ nodes, edges, setNodes })));
 
     expect(setNodes).not.toHaveBeenCalled();
   });
@@ -162,9 +158,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
     const edges = [];
 
     renderHook(() =>
-      useFlowViewportLayout(
-        makeProps({ nodes, edges, setNodes, hasAppliedWideFlowWrapRef })
-      )
+      useFlowViewportLayout(makeProps({ nodes, edges, setNodes, hasAppliedWideFlowWrapRef }))
     );
 
     expect(setNodes).not.toHaveBeenCalled();
@@ -182,9 +176,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
     const edges = [];
 
     renderHook(() =>
-      useFlowViewportLayout(
-        makeProps({ nodes, edges, setNodes, hasAppliedWideFlowWrapRef })
-      )
+      useFlowViewportLayout(makeProps({ nodes, edges, setNodes, hasAppliedWideFlowWrapRef }))
     );
 
     expect(setNodes).not.toHaveBeenCalled();
@@ -280,9 +272,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
       captured = updater(nodes);
     });
 
-    renderHook(() =>
-      useFlowViewportLayout(makeProps({ nodes, edges, setNodes }))
-    );
+    renderHook(() => useFlowViewportLayout(makeProps({ nodes, edges, setNodes })));
 
     expect(setNodes).toHaveBeenCalledTimes(1);
     expect(captured).toHaveLength(nodes.length);
@@ -303,9 +293,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
       captured = updater(nodes);
     });
 
-    renderHook(() =>
-      useFlowViewportLayout(makeProps({ nodes, edges: [], setNodes }))
-    );
+    renderHook(() => useFlowViewportLayout(makeProps({ nodes, edges: [], setNodes })));
 
     expect(setNodes).toHaveBeenCalledTimes(1);
     expect(captured).toHaveLength(WRAP_AFTER_COLUMNS + 2);
@@ -338,9 +326,7 @@ describe('useFlowViewportLayout - wide flow wrap effect', () => {
     });
 
     expect(() =>
-      renderHook(() =>
-        useFlowViewportLayout(makeProps({ nodes, edges: [], setNodes }))
-      )
+      renderHook(() => useFlowViewportLayout(makeProps({ nodes, edges: [], setNodes })))
     ).not.toThrow();
 
     expect(setNodes).toHaveBeenCalledTimes(1);
@@ -473,9 +459,7 @@ describe('useFlowViewportLayout - initial fit-to-viewport effect', () => {
       vi.advanceTimersByTime(200); // total 280 >= 260
     });
     expect(instance.fitView).toHaveBeenCalledTimes(2);
-    expect(instance.fitView).toHaveBeenLastCalledWith(
-      expect.objectContaining({ duration: 260 })
-    );
+    expect(instance.fitView).toHaveBeenLastCalledWith(expect.objectContaining({ duration: 260 }));
   });
 
   it('clears pending timeouts on unmount before they fire', () => {

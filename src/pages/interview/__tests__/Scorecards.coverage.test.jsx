@@ -171,10 +171,10 @@ describe('Scorecards', () => {
     await userEvent.click(reviewBtn);
 
     await waitFor(() => {
-      expect(mocks.put).toHaveBeenCalledWith(
-        API_ENDPOINTS.INTERVIEW.EVALUATION_REVIEW('eval-1'),
-        { reviewer_status: 'reviewed', reviewer_notes: 'Initial notes' }
-      );
+      expect(mocks.put).toHaveBeenCalledWith(API_ENDPOINTS.INTERVIEW.EVALUATION_REVIEW('eval-1'), {
+        reviewer_status: 'reviewed',
+        reviewer_notes: 'Initial notes',
+      });
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Scorecard reviewed');
   });

@@ -42,7 +42,9 @@ describe('GaugeWidget', () => {
   });
 
   it('renders the value arc with a title when fraction > 0', () => {
-    render(<GaugeWidget widget={{ config: { min: 0, max: 100, unit: '%' } }} rows={[{ value: 50 }]} />);
+    render(
+      <GaugeWidget widget={{ config: { min: 0, max: 100, unit: '%' } }} rows={[{ value: 50 }]} />
+    );
     const svg = screen.getByRole('img');
     expect(svg.querySelectorAll('path').length).toBe(2);
     const title = svg.querySelector('title');
@@ -95,7 +97,12 @@ describe('GaugeWidget', () => {
   });
 
   it('uses a custom valueKey to read the value', () => {
-    render(<GaugeWidget widget={{ config: { valueKey: 'score', min: 0, max: 100 } }} rows={[{ score: 77 }]} />);
+    render(
+      <GaugeWidget
+        widget={{ config: { valueKey: 'score', min: 0, max: 100 } }}
+        rows={[{ score: 77 }]}
+      />
+    );
     const svg = screen.getByRole('img');
     expect(svg).toHaveAttribute('aria-label', 'Gauge 77');
   });
@@ -122,7 +129,10 @@ describe('GaugeWidget', () => {
 
   it('applies the fallback color when thresholds is an empty array', () => {
     render(
-      <GaugeWidget widget={{ config: { min: 0, max: 100, thresholds: [] } }} rows={[{ value: 50 }]} />,
+      <GaugeWidget
+        widget={{ config: { min: 0, max: 100, thresholds: [] } }}
+        rows={[{ value: 50 }]}
+      />
     );
     const svg = screen.getByRole('img');
     const valueArc = svg.querySelectorAll('path')[1];
@@ -139,7 +149,7 @@ describe('GaugeWidget', () => {
       { value: 30 }, // missing color - filtered
     ];
     render(
-      <GaugeWidget widget={{ config: { min: 0, max: 100, thresholds } }} rows={[{ value: 60 }]} />,
+      <GaugeWidget widget={{ config: { min: 0, max: 100, thresholds } }} rows={[{ value: 60 }]} />
     );
     const svg = screen.getByRole('img');
     const valueArc = svg.querySelectorAll('path')[1];
@@ -149,7 +159,7 @@ describe('GaugeWidget', () => {
   it('keeps the fallback color when value is below all thresholds', () => {
     const thresholds = [{ value: 90, color: '#ff0000' }];
     render(
-      <GaugeWidget widget={{ config: { min: 0, max: 100, thresholds } }} rows={[{ value: 10 }]} />,
+      <GaugeWidget widget={{ config: { min: 0, max: 100, thresholds } }} rows={[{ value: 10 }]} />
     );
     const svg = screen.getByRole('img');
     const valueArc = svg.querySelectorAll('path')[1];

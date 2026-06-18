@@ -175,7 +175,9 @@ describe('ConvertedDocumentViewer coverage (real DOM logic)', () => {
     // contentRef.current already holds the real [data-page] nodes, so
     // handlePageChange finds [data-page="2"] and scrolls the container.
     fireEvent.click(screen.getByText('goto-2'));
-    expect(container.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+    expect(container.scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: 'smooth' })
+    );
     expect(screen.getByTestId('current-page')).toHaveTextContent('2');
   });
 
@@ -396,9 +398,12 @@ describe('ConvertedDocumentViewer coverage (real DOM logic)', () => {
   it('exits the scroll handler early when there are no pages', async () => {
     pageCount = 0;
     render(<ConvertedDocumentViewer documentData={DOC} />);
-    await waitFor(() => expect(screen.getByRole('document')).toHaveAttribute('aria-busy', 'false'), {
-      timeout: 4000,
-    });
+    await waitFor(
+      () => expect(screen.getByRole('document')).toHaveAttribute('aria-busy', 'false'),
+      {
+        timeout: 4000,
+      }
+    );
 
     const container = containerRef.current;
     container.getBoundingClientRect = () => ({ top: 0 });

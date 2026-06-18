@@ -180,9 +180,7 @@ describe('ProjectTimeline', () => {
   it('shows the View project details button when an entry has changes', () => {
     render(<ProjectTimeline projectId={PROJECT} entries={makeEntries()} />);
     const field = screen.getByText('Fields edited').closest('li');
-    expect(
-      within(field).getByRole('button', { name: /View project details/ })
-    ).toBeInTheDocument();
+    expect(within(field).getByRole('button', { name: /View project details/ })).toBeInTheDocument();
     expect(within(field).getByTestId('icon-Database')).toBeInTheDocument();
   });
 
@@ -302,9 +300,7 @@ describe('ProjectTimeline', () => {
 
   it('shows empty state when no entries match', () => {
     render(<ProjectTimeline projectId="nope" entries={makeEntries()} />);
-    expect(
-      screen.getByText('No timeline entries match your filters.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('No timeline entries match your filters.')).toBeInTheDocument();
   });
 
   it('filters by user and shows / clears active filters', () => {
@@ -375,11 +371,9 @@ describe('ProjectTimeline highlighted entry and date error handling', () => {
 
   it('falls back to raw value when date formatting throws', () => {
     // Force toLocaleString to throw so formatTimelineDate hits the catch branch.
-    const spy = vi
-      .spyOn(Date.prototype, 'toLocaleString')
-      .mockImplementation(() => {
-        throw new Error('boom');
-      });
+    const spy = vi.spyOn(Date.prototype, 'toLocaleString').mockImplementation(() => {
+      throw new Error('boom');
+    });
     const entries = [
       {
         id: 'e-bad-date',

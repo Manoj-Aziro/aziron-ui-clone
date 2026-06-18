@@ -132,9 +132,7 @@ describe('config/telemetry setupTelemetry', () => {
     const result = await setupTelemetry();
 
     expect(result).toBeUndefined();
-    expect(infoSpy).toHaveBeenCalledWith(
-      '[Aziron] telemetry disabled: VITE_OTEL_URL is not set'
-    );
+    expect(infoSpy).toHaveBeenCalledWith('[Aziron] telemetry disabled: VITE_OTEL_URL is not set');
     expect(otel.WebTracerProvider).not.toHaveBeenCalled();
 
     infoSpy.mockRestore();

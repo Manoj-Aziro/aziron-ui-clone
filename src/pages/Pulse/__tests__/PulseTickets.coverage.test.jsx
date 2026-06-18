@@ -42,9 +42,7 @@ vi.mock('@/components/ui/select', () => ({
     </div>
   ),
   SelectContent: ({ children }) => <div>{children}</div>,
-  SelectItem: ({ value, children }) => (
-    <div data-testid={`select-item-${value}`}>{children}</div>
-  ),
+  SelectItem: ({ value, children }) => <div data-testid={`select-item-${value}`}>{children}</div>,
   SelectTrigger: ({ children }) => <div>{children}</div>,
   SelectValue: ({ placeholder }) => <span>{placeholder}</span>,
 }));
@@ -105,9 +103,7 @@ describe('PulseTickets', () => {
   it('uses fallback message when load error has no message', async () => {
     mocks.pulseApi.tickets.mockRejectedValueOnce({});
     render(<PulseTickets />);
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('Failed to load tickets')
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Failed to load tickets'));
   });
 
   it('renders tickets grouped into columns with counts', async () => {
@@ -202,9 +198,7 @@ describe('PulseTickets', () => {
     await waitFor(() =>
       expect(mocks.pulseApi.launchTicketFix).toHaveBeenCalledWith('launch-me', {})
     );
-    await waitFor(() =>
-      expect(mocks.toast.success).toHaveBeenCalledWith('Agent session started')
-    );
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('Agent session started'));
     expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/sess-99');
   });
 
@@ -229,9 +223,7 @@ describe('PulseTickets', () => {
     await waitFor(() => expect(screen.getByText('Fail launch 2')).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: /Launch fix/i }));
-    await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith('Failed to launch fix')
-    );
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Failed to launch fix'));
   });
 
   it('disables sync when there are no connections', async () => {
@@ -371,8 +363,6 @@ describe('PulseTickets', () => {
     await waitFor(() => expect(screen.getByText('Starting…')).toBeInTheDocument());
 
     resolveLaunch({ id: 'sess-spin' });
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/sess-spin')
-    );
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/pulse/agent/sess-spin'));
   });
 });

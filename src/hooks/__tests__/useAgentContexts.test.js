@@ -79,11 +79,7 @@ describe('useAgentContexts', () => {
 
     const [uploaded, vdb, namelessVdb] = result.current.sources;
 
-    expect(getAgentContexts).toHaveBeenCalledWith(
-      'agent-1',
-      'conv-1',
-      expect.anything(),
-    );
+    expect(getAgentContexts).toHaveBeenCalledWith('agent-1', 'conv-1', expect.anything());
 
     // Uploaded source.
     expect(uploaded).toMatchObject({

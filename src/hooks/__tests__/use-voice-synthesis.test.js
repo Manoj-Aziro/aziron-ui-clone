@@ -165,7 +165,11 @@ afterEach(() => {
 });
 
 // Flush microtasks so awaited promises in the hook settle.
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+const flush = () =>
+  act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
 
 describe('useVoiceSynthesis - speak buffering & sentence splitting', () => {
   it('ignores empty text (early return)', () => {

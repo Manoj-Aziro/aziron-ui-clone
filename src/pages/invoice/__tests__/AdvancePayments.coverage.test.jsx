@@ -276,9 +276,7 @@ describe('AdvancePayments', () => {
     await screen.findByText('Allocate Advance Payment');
     clickAddAllocation();
 
-    expect(toast.error).toHaveBeenCalledWith(
-      'Please select an invoice and enter a valid amount'
-    );
+    expect(toast.error).toHaveBeenCalledWith('Please select an invoice and enter a valid amount');
   });
 
   it('errors when amount exceeds invoice outstanding balance', async () => {

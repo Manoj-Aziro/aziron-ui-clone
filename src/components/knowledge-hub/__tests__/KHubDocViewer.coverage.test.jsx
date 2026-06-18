@@ -152,9 +152,7 @@ describe('KHubDocViewer', () => {
     expect(screen.queryByTitle('Download')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-sidebar')).not.toBeInTheDocument();
     // not loading once effect resolved
-    await waitFor(() =>
-      expect(screen.queryByText('Loading document…')).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByText('Loading document…')).not.toBeInTheDocument());
   });
 
   it('renders UnsupportedView for an unsupported extension', async () => {
@@ -203,9 +201,7 @@ describe('KHubDocViewer', () => {
     global.fetch = vi.fn(() => Promise.resolve(makeFetchResponse({ ok: false, status: 503 })));
     setViewerFile(FILE_PDF);
     render(<KHubDocViewer />);
-    await waitFor(() =>
-      expect(screen.getByText(/Failed to load: HTTP 503/)).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText(/Failed to load: HTTP 503/)).toBeInTheDocument());
     // download button present in error state too
     const downloadBtns = screen.getAllByText('Download');
     expect(downloadBtns.length).toBeGreaterThan(0);
@@ -227,9 +223,7 @@ describe('KHubDocViewer', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     setViewerFile({ id: 'd2', file_name: 'broken.docx', vector_db_id: 'vdb-1' });
     render(<KHubDocViewer />);
-    await waitFor(() =>
-      expect(screen.getByText('Failed to render document')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('Failed to render document')).toBeInTheDocument());
   });
 
   it('renders a legacy .doc via mammoth convertToHtml', async () => {
@@ -261,9 +255,7 @@ describe('KHubDocViewer', () => {
 
   it('renders markdown (.md) through ReactMarkdown', async () => {
     global.fetch = vi.fn(() =>
-      Promise.resolve(
-        makeFetchResponse({ buffer: new TextEncoder().encode('# Title').buffer })
-      )
+      Promise.resolve(makeFetchResponse({ buffer: new TextEncoder().encode('# Title').buffer }))
     );
     setViewerFile({ id: 'm1', file_name: 'readme.md', vector_db_id: 'vdb-1' });
     render(<KHubDocViewer />);
@@ -325,7 +317,12 @@ describe('KHubDocViewer', () => {
           makeFetchResponse({ buffer: new TextEncoder().encode('some content here').buffer })
         )
       );
-      setViewerFile({ id: 'sel1', file_name: 'sel.txt', vector_db_id: 'vdb-1', collection_id: 'col' });
+      setViewerFile({
+        id: 'sel1',
+        file_name: 'sel.txt',
+        vector_db_id: 'vdb-1',
+        collection_id: 'col',
+      });
       const utils = render(<KHubDocViewer />);
       await waitFor(() => expect(screen.getByText('some content here')).toBeInTheDocument());
       return utils;

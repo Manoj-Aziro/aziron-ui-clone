@@ -104,17 +104,30 @@ vi.mock('../ViewApiKeyDialog', () => ({
 }));
 
 vi.mock('../CreateApiKeyCard', () => ({
-  default: ({ apiKeyName, description, provider, mode, isSubmitting, onChange, onCancel, onCreate }) => (
+  default: ({
+    apiKeyName,
+    description,
+    provider,
+    mode,
+    isSubmitting,
+    onChange,
+    onCancel,
+    onCreate,
+  }) => (
     <div data-testid="create-card" data-mode={mode || 'none'}>
       <span data-testid="cc-name">{apiKeyName}</span>
       <span data-testid="cc-desc">{description}</span>
       <span data-testid="cc-provider">{provider}</span>
       <span data-testid="cc-submitting">{String(isSubmitting)}</span>
-      <button onClick={() => onChange({ field: 'apiKeyName', value: 'Typed Name' })}>cc-change</button>
+      <button onClick={() => onChange({ field: 'apiKeyName', value: 'Typed Name' })}>
+        cc-change
+      </button>
       <button onClick={() => onChange({ field: 'providerApiKey', value: 'sk-new-secret' })}>
         cc-set-secret
       </button>
-      <button onClick={() => onChange({ field: 'providerModels', value: ['gpt-4o', 'gpt-4o-mini'] })}>
+      <button
+        onClick={() => onChange({ field: 'providerModels', value: ['gpt-4o', 'gpt-4o-mini'] })}
+      >
         cc-set-models
       </button>
       <button onClick={onCancel}>cc-cancel</button>
@@ -300,10 +313,9 @@ describe('KeySection - table action handlers', () => {
     await waitFor(() => expect(screen.getByTestId('rows-count')).toHaveTextContent('2'));
 
     fireEvent.click(screen.getByText('do-view'));
-    expect(mocks.navigate).toHaveBeenCalledWith(
-      '/settings/api-keys/view/Primary',
-      { replace: true }
-    );
+    expect(mocks.navigate).toHaveBeenCalledWith('/settings/api-keys/view/Primary', {
+      replace: true,
+    });
     await waitFor(() => expect(screen.getByTestId('view-card')).toBeInTheDocument());
     expect(screen.getByTestId('view-has-key')).toHaveTextContent('has-key');
 

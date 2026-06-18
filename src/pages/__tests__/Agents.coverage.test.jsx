@@ -162,7 +162,13 @@ vi.mock('@/components/ui/button', () => ({
 
 vi.mock('@/components/ui/card', () => ({
   Card: ({ children, onClick, onKeyDown, role, tabIndex, 'data-testid': testId }) => (
-    <div role={role} tabIndex={tabIndex} onClick={onClick} onKeyDown={onKeyDown} data-testid={testId}>
+    <div
+      role={role}
+      tabIndex={tabIndex}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      data-testid={testId}
+    >
       {children}
     </div>
   ),

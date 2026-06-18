@@ -310,10 +310,7 @@ describe('useWakeWord', () => {
     renderHook(() => useWakeWord({ onDetected }));
     act(() => vi.advanceTimersByTime(200));
 
-    expect(errorSpy).toHaveBeenCalledWith(
-      '[WakeWord] rec.start() threw:',
-      expect.any(Error)
-    );
+    expect(errorSpy).toHaveBeenCalledWith('[WakeWord] rec.start() threw:', expect.any(Error));
     errorSpy.mockRestore();
   });
 

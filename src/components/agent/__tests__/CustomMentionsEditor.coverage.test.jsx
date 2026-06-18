@@ -296,7 +296,11 @@ vi.mock('lexical', () => {
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onOpenChange, onVaultCreated, editVault }) => (
     <div data-testid="create-vault-dialog" data-open={String(open)} data-value={editVault?.value}>
-      <button type="button" data-testid="vault-create-btn" onClick={() => onVaultCreated?.({ key: 'NEW_KEY' })}>
+      <button
+        type="button"
+        data-testid="vault-create-btn"
+        onClick={() => onVaultCreated?.({ key: 'NEW_KEY' })}
+      >
         create-vault
       </button>
       <button type="button" data-testid="vault-create-nokey" onClick={() => onVaultCreated?.({})}>
@@ -312,7 +316,8 @@ vi.mock('@/components/vault/CreateVaultDialog', () => ({
 // Controllable vault value hook
 let vaultValueState = { value: null, loading: false, error: null };
 vi.mock('@/hooks/use-vault-value', () => ({
-  useVaultValue: (value, isOpen) => (isOpen ? vaultValueState : { value: null, loading: false, error: null }),
+  useVaultValue: (value, isOpen) =>
+    isOpen ? vaultValueState : { value: null, loading: false, error: null },
 }));
 
 // pass-through debounce with a cancel method
@@ -380,7 +385,13 @@ afterEach(() => {
 
 function renderEditor(props = {}) {
   return render(
-    <CustomMentionsEditor value="" onChange={vi.fn()} placeholder="Type" mentionData={baseMention} {...props} />
+    <CustomMentionsEditor
+      value=""
+      onChange={vi.fn()}
+      placeholder="Type"
+      mentionData={baseMention}
+      {...props}
+    />
   );
 }
 
@@ -445,7 +456,9 @@ describe('CustomMentionsEditor - coverage', () => {
 describe('CustomKeyboardPlugin', () => {
   it('forwards Enter to onKeyDown and returns true (menu closed)', () => {
     const onKeyDown = vi.fn();
-    render(<CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} />);
+    render(
+      <CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} />
+    );
     const enter = commandListeners.find((l) => l.cmd === 'KEY_ENTER_COMMAND' && l.priority === 1);
     expect(enter.handler({ shiftKey: false })).toBe(true);
     expect(onKeyDown).toHaveBeenCalled();
@@ -453,7 +466,9 @@ describe('CustomKeyboardPlugin', () => {
 
   it('lets Shift+Enter through (returns false)', () => {
     const onKeyDown = vi.fn();
-    render(<CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} />);
+    render(
+      <CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} />
+    );
     const enter = commandListeners.find((l) => l.cmd === 'KEY_ENTER_COMMAND' && l.priority === 1);
     expect(enter.handler({ shiftKey: true })).toBe(false);
     expect(onKeyDown).not.toHaveBeenCalled();
@@ -563,7 +578,9 @@ describe('CustomValueSyncPlugin', () => {
     vi.useFakeTimers();
     const before = createdMentionNodes.length;
     rootText = 'plain text only';
-    render(<CustomMentionsEditor value="plain text only" onChange={vi.fn()} mentionData={baseMention} />);
+    render(
+      <CustomMentionsEditor value="plain text only" onChange={vi.fn()} mentionData={baseMention} />
+    );
     act(() => vi.runAllTimers());
     vi.useRealTimers();
     expect(createdMentionNodes.length).toBe(before);
@@ -926,11 +943,15 @@ describe('AtMentionPlugin', () => {
     act(() => {
       expect(fireCommand('KEY_ARROW_DOWN_COMMAND', e)).toBe(true);
     });
-    await waitFor(() => expect(screen.getByTestId('user-picker')).toHaveAttribute('data-active', '1'));
+    await waitFor(() =>
+      expect(screen.getByTestId('user-picker')).toHaveAttribute('data-active', '1')
+    );
     act(() => {
       expect(fireCommand('KEY_ARROW_UP_COMMAND', e)).toBe(true);
     });
-    await waitFor(() => expect(screen.getByTestId('user-picker')).toHaveAttribute('data-active', '0'));
+    await waitFor(() =>
+      expect(screen.getByTestId('user-picker')).toHaveAttribute('data-active', '0')
+    );
 
     // Enter via critical-priority handler selects active user
     nodesOfTypeResult = [];
@@ -975,7 +996,13 @@ describe('AtMentionPlugin', () => {
     renderEditor();
     await waitFor(() => expect(searchUsersImpl).toHaveBeenCalled());
     isRange = true;
-    selectionState = makeSelection({ text: '@', offset: 0, nodeKey: 'x', collapsed: false, selectedText: '@' });
+    selectionState = makeSelection({
+      text: '@',
+      offset: 0,
+      nodeKey: 'x',
+      collapsed: false,
+      selectedText: '@',
+    });
     act(() => fireUpdate());
     expect(screen.queryByTestId('user-picker')).not.toBeInTheDocument();
   });
@@ -992,7 +1019,11 @@ describe('AtMentionPlugin', () => {
 
   it('triggers debounced search for 3+ char query and supports load-more pagination', async () => {
     // First mount returns a full page so hasMore becomes true
-    const fullPage = Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, name: `N${i}`, email: `n${i}@x.com` }));
+    const fullPage = Array.from({ length: 30 }, (_, i) => ({
+      id: `f${i}`,
+      name: `N${i}`,
+      email: `n${i}@x.com`,
+    }));
     searchUsersImpl = vi.fn(() => Promise.resolve(fullPage));
     renderEditor();
     await waitFor(() => expect(searchUsersImpl).toHaveBeenCalledWith('', 30, 0));
@@ -1005,7 +1036,9 @@ describe('AtMentionPlugin', () => {
     await waitFor(() => expect(searchUsersImpl).toHaveBeenCalledWith('abc', 30, 0));
 
     // load more (hasMore true because full page)
-    await waitFor(() => expect(screen.getByTestId('user-picker')).toHaveAttribute('data-hasmore', 'true'));
+    await waitFor(() =>
+      expect(screen.getByTestId('user-picker')).toHaveAttribute('data-hasmore', 'true')
+    );
     const nextPage = [{ id: 'np1', name: 'Next', email: 'next@x.com' }];
     searchUsersImpl = vi.fn(() => Promise.resolve(nextPage));
     fireEvent.click(screen.getByTestId('load-more'));
@@ -1016,7 +1049,13 @@ describe('AtMentionPlugin', () => {
     searchUsersImpl = vi.fn(() =>
       Promise.resolve({
         items: [
-          { id: 'p1', first_name: 'Jane', last_name: 'Doe', email: 'jane@x.com', profile_picture: 'pic' },
+          {
+            id: 'p1',
+            first_name: 'Jane',
+            last_name: 'Doe',
+            email: 'jane@x.com',
+            profile_picture: 'pic',
+          },
         ],
       })
     );
@@ -1096,7 +1135,9 @@ describe('AtMentionPlugin', () => {
 
   it('load-more is ignored when there are no more pages', async () => {
     // single short page -> hasMore false
-    searchUsersImpl = vi.fn(() => Promise.resolve([{ id: 'only', name: 'Only', email: 'o@x.com' }]));
+    searchUsersImpl = vi.fn(() =>
+      Promise.resolve([{ id: 'only', name: 'Only', email: 'o@x.com' }])
+    );
     renderEditor();
     await waitFor(() => expect(searchUsersImpl).toHaveBeenCalledTimes(1));
     isRange = true;

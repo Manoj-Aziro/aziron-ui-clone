@@ -316,9 +316,7 @@ describe('CandidateDetail', () => {
     const origRevoke = URL.revokeObjectURL;
     URL.createObjectURL = createObjectURL;
     URL.revokeObjectURL = revokeObjectURL;
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     try {
       renderDetail();
@@ -328,10 +326,9 @@ describe('CandidateDetail', () => {
       await userEvent.click(downloadBtn);
 
       await waitFor(() =>
-        expect(mocks.get).toHaveBeenCalledWith(
-          `/api/v1/ta/candidates/${CAND_ID}/cv-download`,
-          { responseType: 'blob' }
-        )
+        expect(mocks.get).toHaveBeenCalledWith(`/api/v1/ta/candidates/${CAND_ID}/cv-download`, {
+          responseType: 'blob',
+        })
       );
       await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
       expect(clickSpy).toHaveBeenCalled();

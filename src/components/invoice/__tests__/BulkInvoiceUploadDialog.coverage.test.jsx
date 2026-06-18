@@ -42,7 +42,9 @@ const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMock }));
 
 const downloadMock = vi.hoisted(() => ({ downloadBlob: vi.fn() }));
-vi.mock('@/utils/download-util', () => ({ downloadBlob: (...a) => downloadMock.downloadBlob(...a) }));
+vi.mock('@/utils/download-util', () => ({
+  downloadBlob: (...a) => downloadMock.downloadBlob(...a),
+}));
 
 // Keep the real validateFile / getErrorMessage behaviour (they are simple & pure),
 // but we mock @/utils because the barrel pulls in heavy deps.
@@ -89,11 +91,7 @@ vi.mock('lucide-react', () => ({
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, onOpenChange, children }) => (
     <div data-testid="dialog">
-      <button
-        type="button"
-        data-testid="dialog-open-true"
-        onClick={() => onOpenChange(true)}
-      >
+      <button type="button" data-testid="dialog-open-true" onClick={() => onOpenChange(true)}>
         open-true
       </button>
       {open ? children : null}
@@ -154,12 +152,7 @@ function renderDialog(props = {}) {
   const onOpenChange = vi.fn();
   const onSuccess = vi.fn();
   const utils = render(
-    <BulkInvoiceUploadDialog
-      open
-      onOpenChange={onOpenChange}
-      onSuccess={onSuccess}
-      {...props}
-    />
+    <BulkInvoiceUploadDialog open onOpenChange={onOpenChange} onSuccess={onSuccess} {...props} />
   );
   return { ...utils, onOpenChange, onSuccess };
 }
@@ -175,7 +168,6 @@ async function selectFile(file) {
 // settle them all.
 async function flush(times = 8) {
   for (let i = 0; i < times; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await vi.advanceTimersByTimeAsync(0);
   }
 }
@@ -341,9 +333,7 @@ describe('BulkInvoiceUploadDialog - upload flow', () => {
     await flush();
 
     expect(apiMock.getBulkUploadStatus).toHaveBeenCalledWith('job-1');
-    expect(toastMock.success).toHaveBeenCalledWith(
-      'Bulk upload complete — 3 invoice(s) created.'
-    );
+    expect(toastMock.success).toHaveBeenCalledWith('Bulk upload complete — 3 invoice(s) created.');
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Upload successful')).toBeInTheDocument();
     expect(screen.getByText('3 invoice(s) created successfully')).toBeInTheDocument();
@@ -354,9 +344,7 @@ describe('BulkInvoiceUploadDialog - upload flow', () => {
     renderDialog();
     await selectFile(makeFile({ size: 1024 }));
     fireEvent.click(screen.getByRole('button', { name: /^Upload$/i }));
-    expect(
-      await screen.findByText('Upload failed. (Active job: busy-9)')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Upload failed. (Active job: busy-9)')).toBeInTheDocument();
     // Back to idle phase: upload button visible again
     expect(screen.getByRole('button', { name: /^Upload$/i })).toBeInTheDocument();
   });
@@ -454,9 +442,7 @@ describe('BulkInvoiceUploadDialog - completed with errors / detailed table', () 
     // Close + Try Again buttons (the Radix dialog also has a built-in sr-only
     // "Close" control, so there are two by accessible name).
     expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
-    expect(
-      screen.getAllByRole('button', { name: 'Close' }).length
-    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: 'Close' }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('parses legacy 5-column CSV (no status column) and renders dashes for empty cells', async () => {
@@ -634,9 +620,7 @@ describe('BulkInvoiceUploadDialog - system failure & try again reset', () => {
     await flush();
     await vi.advanceTimersByTimeAsync(3000);
     await flush();
-    expect(
-      screen.getByText('A system error occurred. Please try again.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('A system error occurred. Please try again.')).toBeInTheDocument();
   });
 });
 

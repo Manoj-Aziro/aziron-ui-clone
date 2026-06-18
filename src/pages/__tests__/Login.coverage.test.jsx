@@ -76,9 +76,7 @@ vi.mock('@/components/login-form', () => ({
         <button onClick={() => props.onChange({ target: { name: 'username', value: 'john_doe' } })}>
           Username
         </button>
-        <button
-          onClick={() => props.onChange({ target: { name: 'username', value: 'ab' } })}
-        >
+        <button onClick={() => props.onChange({ target: { name: 'username', value: 'ab' } })}>
           BadUsername
         </button>
         <button onClick={() => props.onChange({ target: { name: 'password', value: 'secret' } })}>
@@ -104,9 +102,19 @@ vi.mock('@/constants', () => ({
 vi.mock('@/assets/gif/aziron-logo.gif', () => ({ default: 'logo.gif' }));
 
 // import.meta.env cannot be replaced via Object.defineProperty in this runtime,
-// so use Vitest's stubEnv API. We unstub + re-stub per test for isolation.
+// so use Vitest's stubEnv API. Blank the known keys first so machine-level env
+// vars cannot leak into fallback/missing-config assertions.
+const MICROSOFT_ENV_KEYS = [
+  'VITE_MICROSOFT_CLIENT_ID',
+  'VITE_MICROSOFT_TENANT_ID',
+  'VITE_MICROSOFT_SCOPE',
+];
+
 const setEnv = (env) => {
   vi.unstubAllEnvs();
+  for (const key of MICROSOFT_ENV_KEYS) {
+    vi.stubEnv(key, '');
+  }
   for (const [key, value] of Object.entries(env)) {
     vi.stubEnv(key, value);
   }
@@ -215,9 +223,7 @@ describe('Login handleSSOLogin', () => {
 });
 
 describe('Login VS Code OAuth flow', () => {
-  const vscodeState = window.btoa(
-    JSON.stringify({ vscode: true, redirectUri: 'vscode://ext/cb' })
-  );
+  const vscodeState = window.btoa(JSON.stringify({ vscode: true, redirectUri: 'vscode://ext/cb' }));
 
   it('shows the "Finishing sign-in" loading UI while the vscode sso resolves', async () => {
     mocks.location.search = `?code=vs-code&state=${vscodeState}`;

@@ -73,7 +73,12 @@ describe('useFlowNodeSync', () => {
       const setSelectedNode = vi.fn();
       renderHook(() =>
         useFlowNodeSync(
-          makeHookProps({ flowExecution: null, chatInspectedNodeId: null, setNodes, setSelectedNode })
+          makeHookProps({
+            flowExecution: null,
+            chatInspectedNodeId: null,
+            setNodes,
+            setSelectedNode,
+          })
         )
       );
 
@@ -83,7 +88,9 @@ describe('useFlowNodeSync', () => {
       expect(setSelectedNode).not.toHaveBeenCalled();
       expect(setNodes).toHaveBeenCalledTimes(1);
       const updater = setNodes.mock.calls[0][0];
-      const nodes = [makeNode('n1', { data: { status: 'Completed', chatHighlightedFromChat: false } })];
+      const nodes = [
+        makeNode('n1', { data: { status: 'Completed', chatHighlightedFromChat: false } }),
+      ];
       // chat-highlight with null inspected id + already-unhighlighted node = no-op.
       expect(updater(nodes)).toBe(nodes);
     });
@@ -362,18 +369,13 @@ describe('useFlowNodeSync', () => {
   describe('chat-highlight effect', () => {
     it('highlights the inspected node and unhighlights the rest', () => {
       const setNodes = vi.fn();
-      renderHook(() =>
-        useFlowNodeSync(makeHookProps({ chatInspectedNodeId: 'n2', setNodes }))
-      );
+      renderHook(() => useFlowNodeSync(makeHookProps({ chatInspectedNodeId: 'n2', setNodes })));
 
       expect(setNodes).toHaveBeenCalled();
       const updater = setNodes.mock.calls.at(-1)[0];
       // n1 was previously highlighted (true) -> must be cleared to false.
       // n2 is the inspected node -> must become true.
-      const nodes = [
-        makeNode('n1', { data: { chatHighlightedFromChat: true } }),
-        makeNode('n2'),
-      ];
+      const nodes = [makeNode('n1', { data: { chatHighlightedFromChat: true } }), makeNode('n2')];
       const next = updater(nodes);
       expect(next).not.toBe(nodes);
       expect(next[0].data.chatHighlightedFromChat).toBe(false);
@@ -382,9 +384,7 @@ describe('useFlowNodeSync', () => {
 
     it('returns the same array when no highlight changes are needed', () => {
       const setNodes = vi.fn();
-      renderHook(() =>
-        useFlowNodeSync(makeHookProps({ chatInspectedNodeId: null, setNodes }))
-      );
+      renderHook(() => useFlowNodeSync(makeHookProps({ chatInspectedNodeId: null, setNodes })));
 
       const updater = setNodes.mock.calls.at(-1)[0];
       // Nodes already in the desired (unhighlighted) state -> no change.
@@ -398,9 +398,7 @@ describe('useFlowNodeSync', () => {
 
     it('trims whitespace and coerces node ids to strings when matching', () => {
       const setNodes = vi.fn();
-      renderHook(() =>
-        useFlowNodeSync(makeHookProps({ chatInspectedNodeId: '  42  ', setNodes }))
-      );
+      renderHook(() => useFlowNodeSync(makeHookProps({ chatInspectedNodeId: '  42  ', setNodes })));
 
       const updater = setNodes.mock.calls.at(-1)[0];
       const next = updater([{ id: 42, data: {} }]);

@@ -39,7 +39,11 @@ describe('useExecutionAutoCenter - reset effect (lastCenteredNodeIdRef)', () => 
     const lastCenteredNodeIdRef = { current: 'node-1' };
     renderHook(() =>
       useExecutionAutoCenter(
-        makeProps({ flowExecutionId: 'exec-123', lastCenteredNodeIdRef, flowExecutionStatus: 'running' })
+        makeProps({
+          flowExecutionId: 'exec-123',
+          lastCenteredNodeIdRef,
+          flowExecutionStatus: 'running',
+        })
       )
     );
     expect(lastCenteredNodeIdRef.current).toBeNull();

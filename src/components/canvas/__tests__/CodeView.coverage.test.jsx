@@ -24,7 +24,7 @@ describe('CodeView', () => {
         selectedFilePath={null}
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     expect(screen.getByText(/Failed to load files: boom/)).toBeInTheDocument();
@@ -44,12 +44,10 @@ describe('CodeView', () => {
         selectedFilePath={null}
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
-    expect(
-      screen.getByText(/No generated files yet/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No generated files yet/i)).toBeInTheDocument();
     expect(onSelect).not.toHaveBeenCalled();
   });
 
@@ -62,7 +60,7 @@ describe('CodeView', () => {
         selectedFilePath={null}
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     expect(screen.getByText(/No generated files yet/i)).toBeInTheDocument();
@@ -78,7 +76,7 @@ describe('CodeView', () => {
         selectedFilePath={null}
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -94,7 +92,7 @@ describe('CodeView', () => {
         selectedFilePath="src/index.css"
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     expect(onSelect).not.toHaveBeenCalled();
@@ -109,7 +107,7 @@ describe('CodeView', () => {
         selectedFilePath="src/index.css"
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     const buttons = screen.getAllByRole('button');
@@ -133,7 +131,7 @@ describe('CodeView', () => {
         selectedFilePath="src/App.jsx"
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     fireEvent.click(screen.getByText('src/index.css'));
@@ -149,7 +147,7 @@ describe('CodeView', () => {
         selectedFilePath="src/App.jsx"
         selectedFileContent="// overridden content"
         onSelect={onSelect}
-      />,
+      />
     );
 
     const code = container.querySelector('pre code');
@@ -166,7 +164,7 @@ describe('CodeView', () => {
         selectedFilePath="src/index.css"
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     const code = container.querySelector('pre code');
@@ -182,7 +180,7 @@ describe('CodeView', () => {
         selectedFilePath="does/not/exist.js"
         selectedFileContent={null}
         onSelect={onSelect}
-      />,
+      />
     );
 
     const code = container.querySelector('pre code');

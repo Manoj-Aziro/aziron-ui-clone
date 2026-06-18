@@ -34,7 +34,7 @@ describe('EditSaveActions', () => {
         onCancel={onCancel}
         onSave={onSave}
         saveDisabled={false}
-      />,
+      />
     );
 
     const cancelBtn = screen.getByRole('button', { name: /cancel/i });
@@ -55,9 +55,7 @@ describe('EditSaveActions', () => {
 
   it('disables the Save button when saveDisabled is true', () => {
     const onSave = vi.fn();
-    render(
-      <EditSaveActions editing saveDisabled onCancel={vi.fn()} onSave={onSave} />,
-    );
+    render(<EditSaveActions editing saveDisabled onCancel={vi.fn()} onSave={onSave} />);
 
     const saveBtn = screen.getByRole('button', { name: /save/i });
     expect(saveBtn).toBeDisabled();

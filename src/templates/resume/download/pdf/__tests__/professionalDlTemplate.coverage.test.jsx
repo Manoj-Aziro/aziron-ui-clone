@@ -107,9 +107,7 @@ describe('professionalDlTemplate - section type branches', () => {
     expect(screen.getByText('Acme')).toBeInTheDocument();
     expect(screen.getByText('Did engineering work')).toBeInTheDocument();
     // Date string with start and end (rendered as a single combined Text node).
-    expect(
-      screen.getByText((c) => c.includes('2020') && c.includes('- 2022'))
-    ).toBeInTheDocument();
+    expect(screen.getByText((c) => c.includes('2020') && c.includes('- 2022'))).toBeInTheDocument();
     expect(screen.getByText((c) => c.includes('Shipped X'))).toBeInTheDocument();
     expect(screen.getByText((c) => c.includes('Improved Y'))).toBeInTheDocument();
   });
@@ -124,10 +122,7 @@ describe('professionalDlTemplate - section type branches', () => {
               id: 'exp2',
               type: 'timeline',
               title: 'History',
-              data: [
-                { title: 'Intern', startDate: '2019' },
-                { title: 'NoDates' },
-              ],
+              data: [{ title: 'Intern', startDate: '2019' }, { title: 'NoDates' }],
             },
           ],
         }}
@@ -299,8 +294,20 @@ describe('professionalDlTemplate - main template branches', () => {
         documentData={{
           sections: [
             { id: 'contact', type: 'keyValue', data: { Name: 'Kim' } },
-            { id: 'hidden', type: 'paragraph', title: 'HiddenSection', data: 'secret', visible: false },
-            { id: 'shown', type: 'paragraph', title: 'ShownSection', data: 'public', visible: true },
+            {
+              id: 'hidden',
+              type: 'paragraph',
+              title: 'HiddenSection',
+              data: 'secret',
+              visible: false,
+            },
+            {
+              id: 'shown',
+              type: 'paragraph',
+              title: 'ShownSection',
+              data: 'public',
+              visible: true,
+            },
           ],
         }}
       />

@@ -531,9 +531,7 @@ describe('Marketplace coverage (precheck gate paths)', () => {
     expect(screen.getByTestId('precheck-action')).toHaveTextContent('fork');
 
     await user.click(screen.getByText('select-agent-a-1'));
-    await waitFor(() =>
-      expect(screen.getByTestId('precheck-action')).toHaveTextContent('execute')
-    );
+    await waitFor(() => expect(screen.getByTestId('precheck-action')).toHaveTextContent('execute'));
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
   });
@@ -885,7 +883,9 @@ describe('Marketplace coverage (search debounce, scroll load-more, id guards)', 
     renderMarketplace('/marketplace');
 
     await waitFor(() => expect(screen.getByText('No Id Agent')).toBeInTheDocument());
-    await user.click(screen.getByText((c, el) => el?.tagName === 'BUTTON' && c === 'select-agent-'));
+    await user.click(
+      screen.getByText((c, el) => el?.tagName === 'BUTTON' && c === 'select-agent-')
+    );
 
     await waitFor(() => expect(screen.queryByTestId('precheck-modal')).not.toBeInTheDocument());
     expect(mocks.sidebarState.selectAgent).not.toHaveBeenCalled();

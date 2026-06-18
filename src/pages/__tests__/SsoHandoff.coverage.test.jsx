@@ -70,9 +70,7 @@ describe('SsoHandoff page', () => {
     expect(screen.queryByTestId('spinner')).not.toBeInTheDocument();
 
     // allowlist gate received the value parsed from window.location.search
-    expect(mocks.isAllowedExternalRedirect).toHaveBeenCalledWith(
-      'https://evil.example.com/cb'
-    );
+    expect(mocks.isAllowedExternalRedirect).toHaveBeenCalledWith('https://evil.example.com/cb');
 
     // effect returns early — no token handoff, no login redirect
     expect(window.location.replace).not.toHaveBeenCalled();

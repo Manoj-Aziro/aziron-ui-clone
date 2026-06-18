@@ -234,9 +234,7 @@ describe('InsurerSection — save flow', () => {
     );
 
     // Drive the query/mutation while fake timers are active.
-    const editBtn = await vi.waitFor(() =>
-      screen.getByRole('button', { name: /edit/i })
-    );
+    const editBtn = await vi.waitFor(() => screen.getByRole('button', { name: /edit/i }));
     fireEvent.click(editBtn);
 
     const saveBtn = await vi.waitFor(() => screen.getByRole('button', { name: /save/i }));
@@ -247,9 +245,7 @@ describe('InsurerSection — save flow', () => {
 
     // Advance past the 2500ms timeout -> indicator removed.
     vi.advanceTimersByTime(2600);
-    await vi.waitFor(() =>
-      expect(screen.queryByText('Changes saved')).not.toBeInTheDocument()
-    );
+    await vi.waitFor(() => expect(screen.queryByText('Changes saved')).not.toBeInTheDocument());
     vi.useRealTimers();
   });
 
@@ -297,9 +293,7 @@ describe('InsurerSection — error state', () => {
 
     renderSection();
 
-    expect(
-      await screen.findByText('Failed to load insurer details.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Failed to load insurer details.')).toBeInTheDocument();
   });
 });
 

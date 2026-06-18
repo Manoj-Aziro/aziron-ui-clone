@@ -204,7 +204,9 @@ describe('PulseWorkspaceDrawer', () => {
     expect(screen.getByTestId('pulse-changes')).toBeInTheDocument();
 
     // Close then reopen -> should reset back to the initialTab (editor).
-    rerender(<PulseWorkspaceDrawer {...baseProps} initialTab="editor" state="ready" open={false} />);
+    rerender(
+      <PulseWorkspaceDrawer {...baseProps} initialTab="editor" state="ready" open={false} />
+    );
     rerender(<PulseWorkspaceDrawer {...baseProps} initialTab="editor" state="ready" open />);
     expect(screen.getByTestId('pulse-ide')).toBeInTheDocument();
   });

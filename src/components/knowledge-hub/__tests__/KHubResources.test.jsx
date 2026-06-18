@@ -128,7 +128,6 @@ describe('KHubResources', () => {
             },
             getContext: () => ({
               table: {
-                getRowModel: () => ({ rows: [] }),
                 getIsAllPageRowsSelected: () => false,
                 toggleAllPageRowsSelected: vi.fn(),
                 getRowModel: () => ({ rows: [] }),
@@ -199,14 +198,6 @@ describe('KHubResources', () => {
                 }),
                 getIsAllPageRowsSelected: () => false,
                 toggleAllPageRowsSelected: vi.fn(),
-                getRowModel: () => ({
-                  rows: data.map((row, rowIndex) => ({
-                    id: `r-${rowIndex}`,
-                    original: row,
-                    getIsSelected: () => false,
-                    toggleSelected: vi.fn(),
-                  })),
-                }),
                 getSelectedRowModel: () => ({ rows: [] }),
               },
             }),
@@ -371,7 +362,12 @@ describe('KHubResources', () => {
             id: `c-${i}-${colIndex}`,
             column: { columnDef: col, getSize: () => 1 },
             getContext: () => ({
-              row: { id: `r-${i}`, original: row, getIsSelected: () => false, toggleSelected: vi.fn() },
+              row: {
+                id: `r-${i}`,
+                original: row,
+                getIsSelected: () => false,
+                toggleSelected: vi.fn(),
+              },
               getValue: () => row[col.accessorKey],
               table: { getRowModel: () => ({ rows: data.map(makeRow) }) },
             }),

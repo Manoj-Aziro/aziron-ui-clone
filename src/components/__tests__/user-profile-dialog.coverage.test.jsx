@@ -86,7 +86,7 @@ describe('UserProfileDialog (coverage)', () => {
       () =>
         new Promise((resolve) => {
           resolveFetch = resolve;
-        }),
+        })
     );
 
     render(<UserProfileDialog open onOpenChange={vi.fn()} />);

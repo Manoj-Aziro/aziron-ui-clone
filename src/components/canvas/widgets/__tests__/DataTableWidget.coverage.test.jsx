@@ -41,9 +41,7 @@ describe('DataTableWidget', () => {
 
   it('normalizes string columns from config', () => {
     const rows = [{ name: 'Carol', amount: 1 }];
-    render(
-      <DataTableWidget widget={{ config: { columns: ['name'] } }} rows={rows} />
-    );
+    render(<DataTableWidget widget={{ config: { columns: ['name'] } }} rows={rows} />);
     expect(screen.getByText('name')).toBeInTheDocument();
     // only the name column rendered; amount header should not exist
     expect(screen.queryByText('amount')).not.toBeInTheDocument();
@@ -135,12 +133,7 @@ describe('DataTableWidget', () => {
       { name: 'Apple', amount: 1 },
       { name: 'Banana', amount: 2 },
     ];
-    render(
-      <DataTableWidget
-        widget={{ config: { searchable: true } }}
-        rows={rows}
-      />
-    );
+    render(<DataTableWidget widget={{ config: { searchable: true } }} rows={rows} />);
     const input = screen.getByLabelText('Search table');
     expect(input).toBeInTheDocument();
     expect(screen.getByText('Apple')).toBeInTheDocument();
@@ -162,9 +155,7 @@ describe('DataTableWidget', () => {
       { name: 'Apple', amount: 1 },
       { name: 'Banana', amount: 2 },
     ];
-    render(
-      <DataTableWidget widget={{ config: { searchable: true } }} rows={rows} />
-    );
+    render(<DataTableWidget widget={{ config: { searchable: true } }} rows={rows} />);
     const input = screen.getByLabelText('Search table');
     fireEvent.change(input, { target: { value: '   ' } });
     expect(screen.getByText('Apple')).toBeInTheDocument();
@@ -177,12 +168,7 @@ describe('DataTableWidget', () => {
       { name: 'Alice', amount: 10 },
       { name: 'Bob', amount: 20 },
     ];
-    render(
-      <DataTableWidget
-        widget={{ config: { sortable: true } }}
-        rows={rows}
-      />
-    );
+    render(<DataTableWidget widget={{ config: { sortable: true } }} rows={rows} />);
 
     const nameHeader = screen.getByText('name').closest('th');
     expect(nameHeader).toHaveAttribute('aria-sort', 'none');
@@ -256,9 +242,7 @@ describe('DataTableWidget', () => {
 
   it('respects a custom positive pageSize from config', () => {
     const rows = makeRows(5);
-    render(
-      <DataTableWidget widget={{ config: { pageSize: 2 } }} rows={rows} />
-    );
+    render(<DataTableWidget widget={{ config: { pageSize: 2 } }} rows={rows} />);
     expect(screen.getByText(/page 1 of 3/i)).toBeInTheDocument();
     expect(screen.getByText('Name0')).toBeInTheDocument();
     expect(screen.getByText('Name1')).toBeInTheDocument();
@@ -267,9 +251,7 @@ describe('DataTableWidget', () => {
 
   it('falls back to default page size when config.pageSize is invalid (<=0)', () => {
     const rows = makeRows(9);
-    render(
-      <DataTableWidget widget={{ config: { pageSize: 0 } }} rows={rows} />
-    );
+    render(<DataTableWidget widget={{ config: { pageSize: 0 } }} rows={rows} />);
     // 9 rows / 8 default -> 2 pages, pagination visible
     expect(screen.getByText(/page 1 of 2/i)).toBeInTheDocument();
   });
@@ -283,12 +265,7 @@ describe('DataTableWidget', () => {
 
   it('clamps page when search reduces the result set (safePage adjustment)', () => {
     const rows = makeRows(20);
-    render(
-      <DataTableWidget
-        widget={{ config: { searchable: true } }}
-        rows={rows}
-      />
-    );
+    render(<DataTableWidget widget={{ config: { searchable: true } }} rows={rows} />);
     // move to page 3
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -303,16 +280,9 @@ describe('DataTableWidget', () => {
   });
 
   it('sorts numerically vs string-naturally via compareValues', () => {
-    const rows = [
-      { val: '10' },
-      { val: '2' },
-      { val: '1' },
-    ];
+    const rows = [{ val: '10' }, { val: '2' }, { val: '1' }];
     render(
-      <DataTableWidget
-        widget={{ config: { sortable: true, columns: ['val'] } }}
-        rows={rows}
-      />
+      <DataTableWidget widget={{ config: { sortable: true, columns: ['val'] } }} rows={rows} />
     );
     fireEvent.click(screen.getByText('val').closest('th'));
     const bodyRows = screen.getAllByRole('row').slice(1);

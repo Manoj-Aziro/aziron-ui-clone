@@ -219,7 +219,11 @@ describe('UsersGroupsTab coverage', () => {
   it('removes a user and clears it from selected users', () => {
     const setAssignedUsers = vi.fn();
     const setSelectedUsers = vi.fn();
-    renderTab({ setAssignedUsers, setSelectedUsers, sortConfig: { key: 'name', direction: 'asc' } });
+    renderTab({
+      setAssignedUsers,
+      setSelectedUsers,
+      sortConfig: { key: 'name', direction: 'asc' },
+    });
 
     const removeButtons = screen.getAllByRole('button', { name: /Remove/i });
     // First sorted row is Alice (u2).

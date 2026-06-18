@@ -108,10 +108,7 @@ describe('BRANCH_SOURCE_HANDLE_MAP', () => {
   });
 
   it('only exposes the two known branch node types', () => {
-    expect(Object.keys(BRANCH_SOURCE_HANDLE_MAP).sort()).toEqual([
-      'human_approval',
-      'if_else',
-    ]);
+    expect(Object.keys(BRANCH_SOURCE_HANDLE_MAP).sort()).toEqual(['human_approval', 'if_else']);
   });
 });
 
@@ -119,7 +116,7 @@ describe('handle Sets', () => {
   it('BRANCH_SOURCE_HANDLES contains every branch outcome handle', () => {
     expect(BRANCH_SOURCE_HANDLES).toBeInstanceOf(Set);
     ['true', 'false', 'approved', 'rejected'].forEach((h) =>
-      expect(BRANCH_SOURCE_HANDLES.has(h)).toBe(true),
+      expect(BRANCH_SOURCE_HANDLES.has(h)).toBe(true)
     );
     expect(BRANCH_SOURCE_HANDLES.has('source')).toBe(false);
     expect(BRANCH_SOURCE_HANDLES.size).toBe(4);
@@ -128,7 +125,7 @@ describe('handle Sets', () => {
   it('AUTO_SOURCE_HANDLES enumerates directional source handles', () => {
     expect(AUTO_SOURCE_HANDLES).toBeInstanceOf(Set);
     ['source', 'source-left', 'source-top', 'source-bottom'].forEach((h) =>
-      expect(AUTO_SOURCE_HANDLES.has(h)).toBe(true),
+      expect(AUTO_SOURCE_HANDLES.has(h)).toBe(true)
     );
     expect(AUTO_SOURCE_HANDLES.has('target')).toBe(false);
     expect(AUTO_SOURCE_HANDLES.size).toBe(4);
@@ -137,7 +134,7 @@ describe('handle Sets', () => {
   it('AUTO_TARGET_HANDLES enumerates directional target handles', () => {
     expect(AUTO_TARGET_HANDLES).toBeInstanceOf(Set);
     ['target', 'target-right', 'target-top', 'target-bottom'].forEach((h) =>
-      expect(AUTO_TARGET_HANDLES.has(h)).toBe(true),
+      expect(AUTO_TARGET_HANDLES.has(h)).toBe(true)
     );
     expect(AUTO_TARGET_HANDLES.has('source')).toBe(false);
     expect(AUTO_TARGET_HANDLES.size).toBe(4);
@@ -174,7 +171,7 @@ describe('module surface', () => {
         'SOURCE_HANDLE_LABELS',
         'WRAP_AFTER_COLUMNS',
         'WRAP_ROW_GAP',
-      ].sort(),
+      ].sort()
     );
   });
 });

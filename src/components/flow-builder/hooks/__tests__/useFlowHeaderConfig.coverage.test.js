@@ -106,9 +106,7 @@ describe('useFlowHeaderConfig', () => {
 
   it('does not throw when onHeaderConfigChange is not a function', () => {
     const props = makeProps({ onHeaderConfigChange: undefined });
-    expect(() =>
-      renderHook(() => useFlowHeaderConfig(props))
-    ).not.toThrow();
+    expect(() => renderHook(() => useFlowHeaderConfig(props))).not.toThrow();
   });
 
   it('marks isEditMode false and isSaveVersionDisabled true when flowId is falsy', () => {

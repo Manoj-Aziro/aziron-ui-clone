@@ -12,9 +12,7 @@ function FormHarness({ defaultValues = {}, ...props }) {
 
 describe('DynamicForm', () => {
   it('returns null when x-preconfigured is falsy', () => {
-    const { container } = render(
-      <FormHarness label="api_key" valObj={{ type: 'string' }} />
-    );
+    const { container } = render(<FormHarness label="api_key" valObj={{ type: 'string' }} />);
     expect(container.querySelector('section')).toBeNull();
   });
 
@@ -58,10 +56,7 @@ describe('DynamicForm', () => {
 
   it('maps integer type to a number input', () => {
     render(
-      <FormHarness
-        label="max_tokens"
-        valObj={{ type: 'integer', 'x-preconfigured': true }}
-      />
+      <FormHarness label="max_tokens" valObj={{ type: 'integer', 'x-preconfigured': true }} />
     );
 
     const input = document.querySelector('input[name="max_tokens"]');
@@ -69,12 +64,7 @@ describe('DynamicForm', () => {
   });
 
   it('renders a boolean switch as a checkbox input', () => {
-    render(
-      <FormHarness
-        label="enabled"
-        valObj={{ type: 'boolean', 'x-preconfigured': true }}
-      />
-    );
+    render(<FormHarness label="enabled" valObj={{ type: 'boolean', 'x-preconfigured': true }} />);
 
     const input = document.querySelector('input[name="enabled"]');
     expect(input).toHaveAttribute('type', 'checkbox');
@@ -85,10 +75,7 @@ describe('DynamicForm', () => {
 
   it('falls back to a string input for unknown types', () => {
     render(
-      <FormHarness
-        label="mystery"
-        valObj={{ type: 'somethingWeird', 'x-preconfigured': true }}
-      />
+      <FormHarness label="mystery" valObj={{ type: 'somethingWeird', 'x-preconfigured': true }} />
     );
 
     const input = document.querySelector('input[name="mystery"]');
@@ -146,7 +133,6 @@ describe('DynamicForm error states', () => {
       formState: { errors: { [name]: { message } } },
       control: withControl
         ? {
-            register: vi.fn(),
             unregister: vi.fn(),
             getFieldState: vi.fn(() => ({})),
             _names: { array: new Set(), mount: new Set(), unMount: new Set(), watch: new Set() },

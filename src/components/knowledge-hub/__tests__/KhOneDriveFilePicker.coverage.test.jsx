@@ -84,8 +84,7 @@ const renderPicker = (state, props) => {
   return render(<KhOneDriveFilePicker {...props} />);
 };
 
-const dispatchedTypes = () =>
-  dispatch.mock.calls.map((c) => c[0]?.type).filter(Boolean);
+const dispatchedTypes = () => dispatch.mock.calls.map((c) => c[0]?.type).filter(Boolean);
 
 beforeEach(() => {
   dispatch.mockClear();
@@ -178,9 +177,7 @@ describe('KhOneDriveFilePicker', () => {
     renderPicker(baseState({ cloudLocation: 'shared' }));
     fireEvent.click(screen.getByText('My Files'));
     expect(setCloudLocation).toHaveBeenCalledWith('my-drive');
-    expect(fetchCloudFiles).toHaveBeenLastCalledWith(
-      expect.objectContaining({ location: '' })
-    );
+    expect(fetchCloudFiles).toHaveBeenLastCalledWith(expect.objectContaining({ location: '' }));
   });
 
   it('does nothing when clicking the already active location', () => {
@@ -241,13 +238,9 @@ describe('KhOneDriveFilePicker', () => {
   });
 
   it('navigates into a folder with no drive_id (defaults to empty)', () => {
-    renderPicker(
-      baseState({ cloudFiles: [{ id: 'f1', name: 'docs', is_folder: true }] })
-    );
+    renderPicker(baseState({ cloudFiles: [{ id: 'f1', name: 'docs', is_folder: true }] }));
     fireEvent.click(screen.getByText('docs'));
-    expect(navigateCloudFolder).toHaveBeenCalledWith(
-      expect.objectContaining({ driveId: '' })
-    );
+    expect(navigateCloudFolder).toHaveBeenCalledWith(expect.objectContaining({ driveId: '' }));
   });
 
   it('toggles file selection when clicking a file row', () => {
@@ -291,9 +284,7 @@ describe('KhOneDriveFilePicker', () => {
       { id: 'f1', name: 'a.pdf', is_folder: false, size: 1 },
       { id: 'f2', name: 'b.pdf', is_folder: false, size: 2 },
     ];
-    renderPicker(
-      baseState({ cloudFiles: files, selectedCloudItems: [{ id: 'f1' }] })
-    );
+    renderPicker(baseState({ cloudFiles: files, selectedCloudItems: [{ id: 'f1' }] }));
     // someSelected branch: select-all checkbox should not be fully checked
     expect(screen.getByLabelText('Select all files')).toBeInTheDocument();
     // footer shows the selected count
@@ -470,9 +461,7 @@ describe('KhOneDriveFilePicker', () => {
   });
 
   it('header select-all checkbox is disabled when there are no selectable files', () => {
-    renderPicker(
-      baseState({ cloudFiles: [{ id: 'f1', name: 'only-folder', is_folder: true }] })
-    );
+    renderPicker(baseState({ cloudFiles: [{ id: 'f1', name: 'only-folder', is_folder: true }] }));
     const header = screen.getByLabelText('Select all files');
     expect(header).toBeDisabled();
   });

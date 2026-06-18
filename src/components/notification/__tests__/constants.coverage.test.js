@@ -116,9 +116,7 @@ describe('getNotificationVisualType', () => {
   });
 
   it('prioritizes approval over critical', () => {
-    expect(
-      getNotificationVisualType({ type: 'approval', priority: 'critical' })
-    ).toBe('approval');
+    expect(getNotificationVisualType({ type: 'approval', priority: 'critical' })).toBe('approval');
   });
 });
 
@@ -133,11 +131,7 @@ describe('getNotificationDisplayTag', () => {
   });
 
   it('splits string tags on pipe and comma', () => {
-    expect(getNotificationDisplayTag({ tags: 'one|two, three' })).toEqual([
-      'ONE',
-      'TWO',
-      'THREE',
-    ]);
+    expect(getNotificationDisplayTag({ tags: 'one|two, three' })).toEqual(['ONE', 'TWO', 'THREE']);
   });
 
   it('dedupes explicit tags from multiple sources', () => {
@@ -165,16 +159,12 @@ describe('getNotificationDisplayTag', () => {
   });
 
   it('reads tags from action_payload and payload', () => {
-    expect(getNotificationDisplayTag({ action_payload: { tags: 'ap' } })).toEqual([
-      'AP',
-    ]);
+    expect(getNotificationDisplayTag({ action_payload: { tags: 'ap' } })).toEqual(['AP']);
     expect(getNotificationDisplayTag({ payload: { tag: 'pl' } })).toEqual(['PL']);
   });
 
   it('falls back to SECURITY tag for security category', () => {
-    expect(getNotificationDisplayTag({ category: 'security' })).toEqual([
-      'SECURITY',
-    ]);
+    expect(getNotificationDisplayTag({ category: 'security' })).toEqual(['SECURITY']);
   });
 
   it('falls back to AGENT tag for agent_event type', () => {
@@ -183,9 +173,7 @@ describe('getNotificationDisplayTag', () => {
   });
 
   it('falls back to WORKFLOW tag for flow_event type', () => {
-    expect(getNotificationDisplayTag({ type: 'flow_event' })).toEqual([
-      'WORKFLOW',
-    ]);
+    expect(getNotificationDisplayTag({ type: 'flow_event' })).toEqual(['WORKFLOW']);
   });
 
   it('falls back to CUSTOM tag for custom type', () => {
@@ -193,9 +181,7 @@ describe('getNotificationDisplayTag', () => {
   });
 
   it('falls back to PRIORITY tag for critical priority', () => {
-    expect(getNotificationDisplayTag({ priority: 'critical' })).toEqual([
-      'PRIORITY',
-    ]);
+    expect(getNotificationDisplayTag({ priority: 'critical' })).toEqual(['PRIORITY']);
   });
 
   it('combines multiple fallback tags and dedupes', () => {

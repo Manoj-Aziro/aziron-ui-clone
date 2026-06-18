@@ -58,9 +58,7 @@ describe('KhConnectionsList - empty state', () => {
   it('renders empty-state prompt and footer with hideNext', () => {
     render(<KhConnectionsList />);
 
-    expect(
-      screen.getByText('Select a OneDrive connection to browse files')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Select a OneDrive connection to browse files')).toBeInTheDocument();
     expect(screen.getByText('No OneDrive connections yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect OneDrive' })).toBeInTheDocument();
     expect(screen.getByTestId('kh-footer')).toHaveTextContent('footer:true');

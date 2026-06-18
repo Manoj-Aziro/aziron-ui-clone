@@ -29,9 +29,7 @@ vi.mock('lucide-react', () => ({
 // disabled flag so the disabled branch is exercised.
 vi.mock('@/components/ui/select', () => {
   const React = require('react');
-  const SelectItem = ({ value, children }) => (
-    <div data-select-item-value={value}>{children}</div>
-  );
+  const SelectItem = ({ value, children }) => <div data-select-item-value={value}>{children}</div>;
   return {
     Select: ({ value, onValueChange, children, disabled }) => {
       // Collect <SelectItem> values from the (possibly deeply nested) children
@@ -252,7 +250,9 @@ describe('AgentDetailsStep', () => {
 
     // no provider options rendered
     const providerSelect = screen.getAllByTestId('select-native')[0];
-    expect(within(providerSelect).queryByRole('option', { name: 'openai' })).not.toBeInTheDocument();
+    expect(
+      within(providerSelect).queryByRole('option', { name: 'openai' })
+    ).not.toBeInTheDocument();
     errorSpy.mockRestore();
   });
 
@@ -263,7 +263,9 @@ describe('AgentDetailsStep', () => {
 
     await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
     const providerSelect = screen.getAllByTestId('select-native')[0];
-    expect(within(providerSelect).queryByRole('option', { name: 'openai' })).not.toBeInTheDocument();
+    expect(
+      within(providerSelect).queryByRole('option', { name: 'openai' })
+    ).not.toBeInTheDocument();
   });
 
   it('renders the temperature value and updates it through the slider', () => {
@@ -295,9 +297,7 @@ describe('AgentDetailsStep', () => {
     fireEvent.click(addBtn);
     expect(screen.getAllByTestId(/quick-prompt-row-/)).toHaveLength(5);
 
-    const lastCall = props.onFieldChange.mock.calls
-      .filter(([f]) => f === 'quickPrompts')
-      .pop();
+    const lastCall = props.onFieldChange.mock.calls.filter(([f]) => f === 'quickPrompts').pop();
     expect(lastCall[1]).toHaveLength(5);
   });
 
@@ -401,12 +401,7 @@ describe('AgentDetailsStep', () => {
 
     expect(screen.getByLabelText('nameLabel')).toHaveValue('Original');
 
-    rerender(
-      <AgentDetailsStep
-        {...props}
-        values={{ ...props.values, name: 'Updated' }}
-      />
-    );
+    rerender(<AgentDetailsStep {...props} values={{ ...props.values, name: 'Updated' }} />);
 
     expect(screen.getByLabelText('nameLabel')).toHaveValue('Updated');
   });

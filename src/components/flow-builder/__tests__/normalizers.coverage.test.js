@@ -115,7 +115,12 @@ describe('normalizeFlowVersionOptions edge cases', () => {
   });
 
   it('filters out null/undefined/empty version entries', () => {
-    const result = normalizeFlowVersionOptions([null, undefined, { version: null }, { version: 9 }]);
+    const result = normalizeFlowVersionOptions([
+      null,
+      undefined,
+      { version: null },
+      { version: 9 },
+    ]);
     expect(result.map((entry) => entry.value)).toEqual(['9']);
   });
 });
@@ -670,9 +675,7 @@ describe('backfillCompletedAncestorEvents', () => {
   });
 
   it('synthesizes completed events for un-reported ancestors of completed nodes', () => {
-    const events = [
-      { nodeId: 'c', nodeStatus: 'Completed', timestamp: '2026-01-01T00:00:05Z' },
-    ];
+    const events = [{ nodeId: 'c', nodeStatus: 'Completed', timestamp: '2026-01-01T00:00:05Z' }];
     const result = backfillCompletedAncestorEvents({
       ...baseArgs,
       events,
@@ -763,11 +766,7 @@ describe('markAllNodesCompletedForExecution', () => {
     const events = [{ nodeId: 'a', timestamp: '2026-01-01T00:00:00Z' }];
     const result = markAllNodesCompletedForExecution({
       events,
-      nodes: [
-        { id: 'a', data: { label: 'Alpha' } },
-        { id: 'b' },
-        null,
-      ],
+      nodes: [{ id: 'a', data: { label: 'Alpha' } }, { id: 'b' }, null],
       executionId: 'exec-z',
       flowStatus: 'completed',
     });

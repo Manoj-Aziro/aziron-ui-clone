@@ -526,11 +526,9 @@ describe('Dashboard page - complementary coverage', () => {
 
     it('logs an error when persistence throws', async () => {
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const setItemSpy = vi
-        .spyOn(window.localStorage, 'setItem')
-        .mockImplementation(() => {
-          throw new Error('quota exceeded');
-        });
+      const setItemSpy = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+        throw new Error('quota exceeded');
+      });
 
       mocks.selectorState = {
         dashboardChat: {

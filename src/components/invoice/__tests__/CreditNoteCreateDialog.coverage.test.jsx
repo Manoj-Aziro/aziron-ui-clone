@@ -199,9 +199,7 @@ describe('CreditNoteCreateDialog', () => {
     // maxBaseAmount = 1180 / 1.18 = 1000 base => remaining exactly 0
     await user.type(amountInput, '1000');
     await waitFor(() =>
-      expect(
-        screen.getByText('This credit note will fully settle the invoice')
-      ).toBeInTheDocument()
+      expect(screen.getByText('This credit note will fully settle the invoice')).toBeInTheDocument()
     );
   });
 
@@ -267,9 +265,7 @@ describe('CreditNoteCreateDialog', () => {
     const amountInput = screen.getByPlaceholderText('0.00');
     await user.type(amountInput, '5000');
     await waitFor(() =>
-      expect(
-        screen.getByText(/Amount cannot exceed available balance/)
-      ).toBeInTheDocument()
+      expect(screen.getByText(/Amount cannot exceed available balance/)).toBeInTheDocument()
     );
   });
 
@@ -281,9 +277,7 @@ describe('CreditNoteCreateDialog', () => {
     await user.click(dateInput);
     fireEvent.blur(dateInput);
     await waitFor(() =>
-      expect(
-        screen.getByText('Credit date cannot be before invoice date')
-      ).toBeInTheDocument()
+      expect(screen.getByText('Credit date cannot be before invoice date')).toBeInTheDocument()
     );
   });
 
@@ -293,9 +287,7 @@ describe('CreditNoteCreateDialog', () => {
     fireEvent.change(dateInput, { target: { value: '2999-01-01' } });
     fireEvent.blur(dateInput);
     await waitFor(() =>
-      expect(
-        screen.getByText('Credit date cannot be in the future')
-      ).toBeInTheDocument()
+      expect(screen.getByText('Credit date cannot be in the future')).toBeInTheDocument()
     );
   });
 
@@ -428,9 +420,7 @@ describe('CreditNoteCreateDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Failed to update credit note')
-    );
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to update credit note'));
   });
 
   it('blocks submit and shows required field errors when fields are empty', async () => {

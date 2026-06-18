@@ -24,7 +24,7 @@ describe('FlowSettingsDialog', () => {
         setDescriptionDraft={vi.fn()}
         onClose={vi.fn()}
         onSave={vi.fn()}
-      />,
+      />
     );
     expect(container.firstChild).toBeNull();
     expect(screen.queryByText('Flow Settings')).not.toBeInTheDocument();
@@ -42,7 +42,7 @@ describe('FlowSettingsDialog', () => {
   it('renders the description textarea with the provided draft value', () => {
     setup({ descriptionDraft: 'My flow does cool stuff' });
     const textarea = screen.getByPlaceholderText(
-      'What this flow does (shown on the flow list and in the assistant overview).',
+      'What this flow does (shown on the flow list and in the assistant overview).'
     );
     expect(textarea).toBeInTheDocument();
     expect(textarea).toHaveValue('My flow does cool stuff');
@@ -61,7 +61,7 @@ describe('FlowSettingsDialog', () => {
   it('calls setDescriptionDraft with new text when typing in the textarea', () => {
     const { props } = setup({ descriptionDraft: '' });
     const textarea = screen.getByPlaceholderText(
-      'What this flow does (shown on the flow list and in the assistant overview).',
+      'What this flow does (shown on the flow list and in the assistant overview).'
     );
     fireEvent.change(textarea, { target: { value: 'hello world' } });
     expect(props.setDescriptionDraft).toHaveBeenCalledTimes(1);

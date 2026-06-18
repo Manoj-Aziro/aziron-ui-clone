@@ -50,11 +50,7 @@ vi.mock('sonner', () => ({
 vi.mock('../SearchBar', () => ({
   SearchBar: ({ value, onChange, showClearButton, onClear }) => (
     <div data-testid="search-bar" data-show-clear={!!showClearButton}>
-      <input
-        data-testid="search-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <input data-testid="search-input" value={value} onChange={(e) => onChange(e.target.value)} />
       {showClearButton && onClear ? (
         <button data-testid="clear-filter" onClick={onClear}>
           clear
@@ -130,13 +126,7 @@ describe('EmpBreakDownTable - loading state', () => {
 
 describe('EmpBreakDownTable - main render', () => {
   it('renders header, search, table and pagination', () => {
-    render(
-      <EmpBreakDownTable
-        filterMode="batch"
-        batch={validBatch}
-        employees={[{ name: 'a' }]}
-      />
-    );
+    render(<EmpBreakDownTable filterMode="batch" batch={validBatch} employees={[{ name: 'a' }]} />);
     expect(screen.getByText('Enrollments')).toBeInTheDocument();
     expect(screen.getByTestId('search-bar')).toBeInTheDocument();
     expect(screen.getByTestId('employee-table')).toBeInTheDocument();
@@ -152,13 +142,7 @@ describe('EmpBreakDownTable - main render', () => {
   });
 
   it('passes computed subtitle for date-range mode', () => {
-    render(
-      <EmpBreakDownTable
-        filterMode="dateRange"
-        fromDate="2026-01-01"
-        toDate="2026-01-31"
-      />
-    );
+    render(<EmpBreakDownTable filterMode="dateRange" fromDate="2026-01-01" toDate="2026-01-31" />);
     expect(screen.getByText('2026-01-01 – 2026-01-31')).toBeInTheDocument();
   });
 
@@ -227,16 +211,12 @@ describe('EmpBreakDownTable - download button visibility', () => {
   });
 
   it('hides the download button when not in batch mode', () => {
-    render(
-      <EmpBreakDownTable filterMode="dateRange" fromDate="a" toDate="b" />
-    );
+    render(<EmpBreakDownTable filterMode="dateRange" fromDate="a" toDate="b" />);
     expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
   });
 
   it('hides the download button when batch is missing month', () => {
-    render(
-      <EmpBreakDownTable filterMode="batch" batch={{ batchName: 'X' }} />
-    );
+    render(<EmpBreakDownTable filterMode="batch" batch={{ batchName: 'X' }} />);
     expect(screen.queryByRole('button', { name: /Download/i })).not.toBeInTheDocument();
   });
 });
@@ -251,9 +231,7 @@ describe('EmpBreakDownTable - download behavior', () => {
     revokeObjectURL = vi.fn();
     window.URL.createObjectURL = createObjectURL;
     window.URL.revokeObjectURL = revokeObjectURL;
-    clickSpy = vi
-      .spyOn(window.HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {});
+    clickSpy = vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
   it('downloads the report and derives filename from content-disposition', async () => {
@@ -324,9 +302,7 @@ describe('EmpBreakDownTable - download behavior', () => {
     fireEvent.click(screen.getByRole('button', { name: /Download/i }));
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Failed to download the report. Please try again.'
-      )
+      expect(toast.error).toHaveBeenCalledWith('Failed to download the report. Please try again.')
     );
     expect(consoleErr).toHaveBeenCalled();
     expect(clickSpy).not.toHaveBeenCalled();

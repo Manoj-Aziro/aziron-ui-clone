@@ -52,18 +52,10 @@ vi.mock('@/components/ui/popover', () => ({
   // Expose onOpenChange so tests can exercise handleOpenChange (open + close).
   Popover: ({ children, onOpenChange }) => (
     <div data-testid="popover">
-      <button
-        type="button"
-        data-testid="popover-open"
-        onClick={() => onOpenChange?.(true)}
-      >
+      <button type="button" data-testid="popover-open" onClick={() => onOpenChange?.(true)}>
         open
       </button>
-      <button
-        type="button"
-        data-testid="popover-close"
-        onClick={() => onOpenChange?.(false)}
-      >
+      <button type="button" data-testid="popover-close" onClick={() => onOpenChange?.(false)}>
         close
       </button>
       {children}
@@ -180,7 +172,9 @@ describe('ReceivablesReport - loading and initial dispatches', () => {
   });
 
   it('does not re-fetch customers when allCustomers already populated', () => {
-    setState({ customer: { allCustomers: [{ id: 'c1', name: 'Acme', billing_book: 'Aziro US' }] } });
+    setState({
+      customer: { allCustomers: [{ id: 'c1', name: 'Acme', billing_book: 'Aziro US' }] },
+    });
     render(<ReceivablesReport />);
     expect(mocks.fetchAllCustomers).not.toHaveBeenCalled();
   });
@@ -263,7 +257,10 @@ describe('ReceivablesReport - data rendering (receivables.data shape)', () => {
 
     // CSV export shows the row count
     expect(screen.getByTestId('csv-export')).toHaveAttribute('data-rows', '1');
-    expect(screen.getByTestId('csv-export')).toHaveAttribute('data-filename', 'receivables_INR.csv');
+    expect(screen.getByTestId('csv-export')).toHaveAttribute(
+      'data-filename',
+      'receivables_INR.csv'
+    );
   });
 
   it('navigates to invoice detail when invoice link is clicked (resolved id)', () => {

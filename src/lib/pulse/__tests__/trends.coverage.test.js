@@ -63,11 +63,7 @@ describe('deriveSparkline', () => {
 
   it('aggregates multiple items into the same bucket', () => {
     const sameDay = new Date(NOW - 2 * DAY_MS).toISOString();
-    const items = [
-      { created_at: sameDay },
-      { created_at: sameDay },
-      { created_at: sameDay },
-    ];
+    const items = [{ created_at: sameDay }, { created_at: sameDay }, { created_at: sameDay }];
     const result = deriveSparkline(items, { days: 10 });
     // index = 10-1-2 = 7
     expect(result[7].count).toBe(3);

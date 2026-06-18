@@ -52,7 +52,9 @@ describe('node-library NODE_LIBRARY', () => {
   });
 
   it('exposes the machine learning category nodes', () => {
-    const mlTypes = NODE_LIBRARY.filter((d) => d.category === 'Machine Learning').map((d) => d.type);
+    const mlTypes = NODE_LIBRARY.filter((d) => d.category === 'Machine Learning').map(
+      (d) => d.type
+    );
     expect(mlTypes).toEqual(
       expect.arrayContaining([
         'ml_notebook_run',
@@ -60,7 +62,7 @@ describe('node-library NODE_LIBRARY', () => {
         'ml_promote_model',
         'ml_load_registered_model',
         'ml_list_models',
-      ]),
+      ])
     );
   });
 });
@@ -79,7 +81,7 @@ describe('node-library PULSE_ROLE_NODE_TYPES', () => {
         'pulse_qa',
         'pulse_reviewer',
         'pulse_rca',
-      ]),
+      ])
     );
     expect(PULSE_ROLE_NODE_TYPES).not.toContain('input');
     expect(PULSE_ROLE_NODE_TYPES).not.toContain('agent');

@@ -90,9 +90,7 @@ describe('Models page - listing', () => {
   it('shows loading then empty state', async () => {
     render(<Models />);
     expect(screen.getByText('Loading…')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     expect(mocks.listModels).toHaveBeenCalledWith(undefined);
   });
 
@@ -163,9 +161,7 @@ describe('Models page - listing', () => {
 
   it('filters by stage via the dropdown', async () => {
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     const select = screen.getByRole('combobox');
     fireEvent.change(select, { target: { value: 'production' } });
     await waitFor(() => expect(mocks.listModels).toHaveBeenLastCalledWith('production'));
@@ -206,13 +202,9 @@ describe('PromoteDialog', () => {
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Promote' }));
     // The dialog footer's Promote button triggers handlePromote
+    await waitFor(() => expect(mocks.promoteModel).toHaveBeenCalledWith('alpha', 'dev', 'staging'));
     await waitFor(() =>
-      expect(mocks.promoteModel).toHaveBeenCalledWith('alpha', 'dev', 'staging')
-    );
-    await waitFor(() =>
-      expect(mocks.toastSuccess).toHaveBeenCalledWith(
-        'Promoted alpha from dev → staging'
-      )
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Promoted alpha from dev → staging')
     );
     // reload called again
     await waitFor(() => expect(mocks.listModels.mock.calls.length).toBeGreaterThan(1));
@@ -247,9 +239,7 @@ describe('PromoteDialog', () => {
 
     const footerPromote = within(dialog).getByRole('button', { name: 'Promote' });
     fireEvent.click(footerPromote);
-    await waitFor(() =>
-      expect(mocks.promoteModel).toHaveBeenCalledWith('alpha', 'staging', 'dev')
-    );
+    await waitFor(() => expect(mocks.promoteModel).toHaveBeenCalledWith('alpha', 'staging', 'dev'));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('nope'));
   });
 
@@ -260,9 +250,7 @@ describe('PromoteDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Promote' }));
     expect(screen.getByText('Promote model — alpha')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() =>
-      expect(screen.queryByText('Promote model — alpha')).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText('Promote model — alpha')).toBeNull());
   });
 });
 
@@ -286,16 +274,12 @@ describe('VersionHistoryRow', () => {
     await waitFor(() => expect(screen.getByText('alpha')).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'History' }));
-    await waitFor(() =>
-      expect(screen.getByText('Version history — alpha')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('Version history — alpha')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('sklearn')).toBeInTheDocument());
     expect(mocks.getModelVersions).toHaveBeenCalledWith('alpha');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() =>
-      expect(screen.queryByText('Version history — alpha')).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText('Version history — alpha')).toBeNull());
   });
 
   it('shows no versions message', async () => {
@@ -304,9 +288,7 @@ describe('VersionHistoryRow', () => {
     render(<Models />);
     await waitFor(() => expect(screen.getByText('alpha')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'History' }));
-    await waitFor(() =>
-      expect(screen.getByText('No versions found.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No versions found.')).toBeInTheDocument());
   });
 
   it('toasts on version load failure', async () => {
@@ -394,9 +376,7 @@ describe('PredictDialog', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Predict' }));
     await waitFor(() =>
-      expect(
-        screen.getByText('Input must be valid JSON for non-text types.')
-      ).toBeInTheDocument()
+      expect(screen.getByText('Input must be valid JSON for non-text types.')).toBeInTheDocument()
     );
     expect(mocks.predictModel).not.toHaveBeenCalled();
   });
@@ -417,12 +397,7 @@ describe('PredictDialog', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Predict' }));
     await waitFor(() =>
-      expect(mocks.predictModel).toHaveBeenCalledWith(
-        'alpha',
-        { a: 1 },
-        'image',
-        'staging'
-      )
+      expect(mocks.predictModel).toHaveBeenCalledWith('alpha', { a: 1 }, 'image', 'staging')
     );
   });
 
@@ -456,9 +431,7 @@ describe('PredictDialog', () => {
     await waitFor(() => expect(screen.getByText('alpha')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Predict' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() =>
-      expect(screen.queryByText('Run Prediction — alpha')).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByText('Run Prediction — alpha')).toBeNull());
   });
 });
 
@@ -475,9 +448,7 @@ describe('DeleteConfirmDialog', () => {
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(mocks.deleteModel).toHaveBeenCalledWith('alpha'));
-    await waitFor(() =>
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Model "alpha" deleted')
-    );
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Model "alpha" deleted'));
     await waitFor(() => expect(mocks.listModels.mock.calls.length).toBeGreaterThan(1));
   });
 
@@ -505,9 +476,7 @@ describe('DeleteConfirmDialog', () => {
 describe('RegisterDialog - manual mode', () => {
   it('opens, validates required name', async () => {
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     expect(screen.getByText('Register new model')).toBeInTheDocument();
 
@@ -520,9 +489,7 @@ describe('RegisterDialog - manual mode', () => {
   it('registers a manual model with all fields', async () => {
     mocks.registerModel.mockResolvedValue({});
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
 
     fireEvent.change(screen.getByPlaceholderText('e.g. sentiment-model'), {
@@ -544,18 +511,14 @@ describe('RegisterDialog - manual mode', () => {
       })
     );
     await waitFor(() =>
-      expect(mocks.toastSuccess).toHaveBeenCalledWith(
-        'Model " my-model " registered at dev stage'
-      )
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Model " my-model " registered at dev stage')
     );
   });
 
   it('registers a manual model with empty optional fields as undefined', async () => {
     mocks.registerModel.mockResolvedValue({});
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.change(screen.getByPlaceholderText('e.g. sentiment-model'), {
       target: { value: 'only-name' },
@@ -573,9 +536,7 @@ describe('RegisterDialog - manual mode', () => {
   it('surfaces registration error', async () => {
     mocks.registerModel.mockRejectedValueOnce({ response: { data: { error: 'reg err' } } });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.change(screen.getByPlaceholderText('e.g. sentiment-model'), {
       target: { value: 'n' },
@@ -586,9 +547,7 @@ describe('RegisterDialog - manual mode', () => {
 
   it('closes register dialog via Cancel', async () => {
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByText('Register new model')).toBeNull());
@@ -597,13 +556,9 @@ describe('RegisterDialog - manual mode', () => {
   it('toasts when notebooks fail to load', async () => {
     mocks.listNotebooks.mockRejectedValueOnce(new Error('x'));
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Failed to load notebooks')
-    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to load notebooks'));
   });
 });
 
@@ -625,17 +580,13 @@ describe('RegisterDialog - notebook mode', () => {
     mocks.registerModel.mockResolvedValue({});
 
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     await waitFor(() => expect(mocks.listNotebooks).toHaveBeenCalled());
 
     // switch to notebook mode
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument());
 
     // Register button disabled while no notebook selected
     expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled();
@@ -672,14 +623,10 @@ describe('RegisterDialog - notebook mode', () => {
       data: { files: [], scanned_paths: ['p1', 'p2'], selected_path: 'p1' },
     });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument());
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.change(within(dialog).getByRole('combobox'), {
       target: { value: 'NB One' },
@@ -701,14 +648,10 @@ describe('RegisterDialog - notebook mode', () => {
       data: [{ name: 'arr', artifact_path: 'model/arr.pkl' }],
     });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument());
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.change(within(dialog).getByRole('combobox'), {
       target: { value: 'NB One' },
@@ -728,14 +671,10 @@ describe('RegisterDialog - notebook mode', () => {
       response: { data: { error: 'scan err' } },
     });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument());
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.change(within(dialog).getByRole('combobox'), {
       target: { value: 'NB One' },
@@ -751,14 +690,10 @@ describe('RegisterDialog - notebook mode', () => {
       data: { files: [{ name: 'm1', artifact_path: 'model/m1.pkl' }] },
     });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole('option', { name: 'NB One' })).toBeInTheDocument());
     const dialog = screen.getByTestId('dialog-content');
     fireEvent.change(within(dialog).getByRole('combobox'), {
       target: { value: 'NB One' },
@@ -778,9 +713,7 @@ describe('RegisterDialog - notebook mode', () => {
       data: [{ id: 'n2', name: 'Direct NB' }],
     });
     render(<Models />);
-    await waitFor(() =>
-      expect(screen.getByText('No models registered yet.')).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText('No models registered yet.')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '+ Register model' }));
     fireEvent.click(screen.getByRole('button', { name: 'From notebook' }));
     await waitFor(() =>

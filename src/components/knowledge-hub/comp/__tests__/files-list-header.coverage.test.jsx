@@ -36,10 +36,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/components/drop-zone', () => ({
   default: ({ children, onDrop }) => (
-    <div
-      data-testid="drop-zone"
-      onClick={() => onDrop?.({ target: { files: ['f'] } })}
-    >
+    <div data-testid="drop-zone" onClick={() => onDrop?.({ target: { files: ['f'] } })}>
       {children}
     </div>
   ),
@@ -146,9 +143,7 @@ describe('FileListHeader (coverage)', () => {
     render(<FileListHeader />);
 
     fireEvent.click(screen.getByRole('button', { name: /Delete Selected/i }));
-    expect(
-      screen.getByText(/Delete this \{\{count\}\} file\(s\) selected\?/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Delete this \{\{count\}\} file\(s\) selected\?/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
 
@@ -239,10 +234,7 @@ describe('FileListHeader (coverage)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Delete All/i }));
 
     await waitFor(() => {
-      expect(consoleErr).toHaveBeenCalledWith(
-        'Failed deleting selected files',
-        expect.any(Error)
-      );
+      expect(consoleErr).toHaveBeenCalledWith('Failed deleting selected files', expect.any(Error));
     });
 
     // finally still runs -> back to default view

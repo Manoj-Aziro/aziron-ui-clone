@@ -29,9 +29,7 @@ describe('InsuranceCycleCard', () => {
 
     expect(screen.getByText('Q3 2026 Renewal')).toBeInTheDocument();
     // dateRange + cutoff date are rendered around static text.
-    expect(
-      screen.getByText(/Jul 1 - Sep 30 · Processing begins on cutoff:/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Jul 1 - Sep 30 · Processing begins on cutoff:/)).toBeInTheDocument();
     expect(screen.getByText('Sep 15')).toBeInTheDocument();
   });
 
@@ -46,7 +44,7 @@ describe('InsuranceCycleCard', () => {
 
   it('renders the completion percentage and sets the progress bar width', () => {
     const { container } = render(
-      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 75 }} />,
+      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 75 }} />
     );
 
     expect(screen.getByText('Cycle completion')).toBeInTheDocument();
@@ -59,7 +57,7 @@ describe('InsuranceCycleCard', () => {
 
   it('handles a zero percentage completion edge case', () => {
     const { container } = render(
-      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 0 }} />,
+      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 0 }} />
     );
 
     expect(screen.getByText('0%')).toBeInTheDocument();
@@ -69,7 +67,7 @@ describe('InsuranceCycleCard', () => {
 
   it('handles a 100 percent completion edge case', () => {
     const { container } = render(
-      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 100 }} />,
+      <InsuranceCycleCard cycle={baseCycle} completion={{ percentage: 100 }} />
     );
 
     expect(screen.getByText('100%')).toBeInTheDocument();

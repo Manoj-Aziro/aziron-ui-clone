@@ -24,7 +24,7 @@ describe('CycleTimeline', () => {
   it('renders the month label header with the processing timeline suffix', () => {
     render(<CycleTimeline monthLabel="June 2026" steps={[baseStep()]} />);
     expect(
-      screen.getByRole('heading', { name: 'June 2026 - Processing Timeline' }),
+      screen.getByRole('heading', { name: 'June 2026 - Processing Timeline' })
     ).toBeInTheDocument();
   });
 
@@ -40,7 +40,7 @@ describe('CycleTimeline', () => {
             secondarySub: 'Secondary detail',
           }),
         ]}
-      />,
+      />
     );
     expect(screen.getByText('Jun 5')).toBeInTheDocument();
     expect(screen.getByText('Adjudication')).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe('CycleTimeline', () => {
           baseStep({ id: 'c', status: 'warning', title: 'Warning' }),
           baseStep({ id: 'd', status: 'upcoming', title: 'Upcoming' }),
         ]}
-      />,
+      />
     );
     // complete -> CheckCircle2, current -> Play, warning + upcoming -> Circle
     expect(screen.getByTestId('icon-check')).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('CycleTimeline', () => {
       <CycleTimeline
         monthLabel="June"
         steps={[baseStep({ status: 'bogus-status', title: 'Unknown' })]}
-      />,
+      />
     );
     // unknown status falls back to upcoming -> Circle icon
     expect(screen.getByTestId('icon-circle')).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('CycleTimeline', () => {
           baseStep({ id: 'middle', title: 'Middle step' }),
           baseStep({ id: 'last', title: 'Last step' }),
         ]}
-      />,
+      />
     );
     // Each title's containing node wrapper carries the alignment class.
     const firstWrap = screen.getByText('First step').parentElement;
@@ -104,7 +104,7 @@ describe('CycleTimeline', () => {
   it('computes timeline min width and grid columns from the number of steps', () => {
     // With many steps the min width should scale with steps.length * 160.
     const manySteps = Array.from({ length: 8 }, (_, i) =>
-      baseStep({ id: `s-${i}`, title: `Step ${i}` }),
+      baseStep({ id: `s-${i}`, title: `Step ${i}` })
     );
     const { container } = render(<CycleTimeline monthLabel="June" steps={manySteps} />);
 
@@ -120,7 +120,7 @@ describe('CycleTimeline', () => {
 
   it('enforces the 960px minimum width floor for few steps', () => {
     const { container } = render(
-      <CycleTimeline monthLabel="June" steps={[baseStep(), baseStep({ id: 'two' })]} />,
+      <CycleTimeline monthLabel="June" steps={[baseStep(), baseStep({ id: 'two' })]} />
     );
     // 2 * 160 = 320 -> floored to 960
     const widthEl = container.querySelector('[style*="min-width"]');

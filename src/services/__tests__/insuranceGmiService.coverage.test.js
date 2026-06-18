@@ -132,9 +132,30 @@ describe('insuranceGmiService - transformPremiumData', () => {
         expiry_date: '2026-12-31',
       },
       sum_insured: [
-        { id: 'si-300', amount: 300000, name: '3L', description: '3 Lakh', is_active: true, is_default: false },
-        { id: 'si-100', amount: 100000, name: '1L', description: '1 Lakh', is_active: true, is_default: true },
-        { id: 'si-x', amount: 999999, name: 'Inactive', description: 'no', is_active: false, is_default: false },
+        {
+          id: 'si-300',
+          amount: 300000,
+          name: '3L',
+          description: '3 Lakh',
+          is_active: true,
+          is_default: false,
+        },
+        {
+          id: 'si-100',
+          amount: 100000,
+          name: '1L',
+          description: '1 Lakh',
+          is_active: true,
+          is_default: true,
+        },
+        {
+          id: 'si-x',
+          amount: 999999,
+          name: 'Inactive',
+          description: 'no',
+          is_active: false,
+          is_default: false,
+        },
       ],
       age_groups: [
         { id: 'ag-young', name: 'Young', min_age: 0, max_age: 35, is_active: true },
@@ -239,7 +260,9 @@ describe('insuranceGmiService - transformPremiumData', () => {
 
   it('handles missing policy object gracefully (undefined fields)', () => {
     const data = {
-      sum_insured: [{ id: 'si-1', amount: 100, name: 'A', description: '', is_active: true, is_default: false }],
+      sum_insured: [
+        { id: 'si-1', amount: 100, name: 'A', description: '', is_active: true, is_default: false },
+      ],
       age_groups: [{ id: 'ag-1', name: 'AG', min_age: 0, max_age: 100, is_active: true }],
       premiums: [],
     };
@@ -261,14 +284,32 @@ describe('insuranceGmiService - calculatePremiumForMembers', () => {
         'ag-young': {
           ageGroup: { id: 'ag-young', name: 'Young', minAge: 0, maxAge: 35 },
           premiums: [
-            { id: 'pr-self', dependentType: 'self', premiumAmount: 1000, companyShare: 700, employeeShare: 300 },
-            { id: 'pr-spouse', dependentType: 'spouse', premiumAmount: 800, companyShare: 400, employeeShare: 400 },
+            {
+              id: 'pr-self',
+              dependentType: 'self',
+              premiumAmount: 1000,
+              companyShare: 700,
+              employeeShare: 300,
+            },
+            {
+              id: 'pr-spouse',
+              dependentType: 'spouse',
+              premiumAmount: 800,
+              companyShare: 400,
+              employeeShare: 400,
+            },
           ],
         },
         'ag-old': {
           ageGroup: { id: 'ag-old', name: 'Old', minAge: 36, maxAge: 99 },
           premiums: [
-            { id: 'pr-child', dependentType: 'child', premiumAmount: 500, companyShare: 250, employeeShare: 250 },
+            {
+              id: 'pr-child',
+              dependentType: 'child',
+              premiumAmount: 500,
+              companyShare: 250,
+              employeeShare: 250,
+            },
           ],
         },
       },
@@ -303,7 +344,11 @@ describe('insuranceGmiService - calculatePremiumForMembers', () => {
   });
 
   it('handles unknown coverageId by defaulting to empty age-group map', () => {
-    const result = calculatePremiumForMembers('unknown', [{ age: 20, relation: 'self' }], premiumData);
+    const result = calculatePremiumForMembers(
+      'unknown',
+      [{ age: 20, relation: 'self' }],
+      premiumData
+    );
     expect(result).toEqual({
       totalPremium: 0,
       totalCompanyShare: 0,

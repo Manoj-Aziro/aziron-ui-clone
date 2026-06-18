@@ -6,9 +6,7 @@ import DependentDonutChart from '../DependentDonutChar';
 // Mock heavy children so this suite focuses on DependentDonutChart logic
 // (subtitle memo, total reduce, loading + empty/non-empty branches).
 vi.mock('../DonutChat', () => ({
-  default: ({ data }) => (
-    <div data-testid="donut-chart" data-len={data.length} />
-  ),
+  default: ({ data }) => <div data-testid="donut-chart" data-len={data.length} />,
 }));
 
 vi.mock('../DependentDonutLegend', () => ({
@@ -32,7 +30,7 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading
-      />,
+      />
     );
     // Loading branch: title text is not rendered, but skeletons are.
     expect(screen.queryByText('Dependents by type')).not.toBeInTheDocument();
@@ -50,7 +48,7 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     expect(screen.getByText('Dependents by type')).toBeInTheDocument();
     // range subtitle uses "fromDate – toDate"
@@ -74,12 +72,10 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     // formatMonthYear('2026-03-15') -> "Mar 2026"
-    expect(
-      screen.getByText(/Enrolled only · Batch A · Mar 2026/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Enrolled only · Batch A · Mar 2026/)).toBeInTheDocument();
   });
 
   it('falls back to range subtitle in batch mode when batch is missing', () => {
@@ -91,7 +87,7 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     // filterMode is batch but batch is falsy -> range subtitle branch
     expect(screen.getByText(/Enrolled only · Jan 2026 – Mar 2026/)).toBeInTheDocument();
@@ -105,12 +101,10 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     expect(screen.queryByTestId('donut-legend')).not.toBeInTheDocument();
-    expect(
-      screen.getByText('No enrolled dependents in this period.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('No enrolled dependents in this period.')).toBeInTheDocument();
   });
 
   it('shows empty state with "batch" wording when data is empty in batch mode', () => {
@@ -122,11 +116,9 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
-    expect(
-      screen.getByText('No enrolled dependents in this batch.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('No enrolled dependents in this batch.')).toBeInTheDocument();
   });
 
   it('empty subtitle when batchMonth is falsy (formatMonthYear returns empty string)', () => {
@@ -138,7 +130,7 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     // formatMonthYear('') -> '' so subtitle ends with "Batch X · "
     expect(screen.getByText(/Enrolled only · Batch X ·/)).toBeInTheDocument();
@@ -153,7 +145,7 @@ describe('DependentDonutChart', () => {
         fromDate="Jan 2026"
         toDate="Mar 2026"
         isLoading={false}
-      />,
+      />
     );
     // Number.isNaN(date.getTime()) -> true, returns String(value)
     expect(screen.getByText(/Enrolled only · Batch Y · not-a-date/)).toBeInTheDocument();

@@ -8,7 +8,11 @@ vi.mock('recharts', () => {
   const Stub =
     (name) =>
     ({ children, dataKey, data }) => (
-      <div data-testid={name} data-datakey={dataKey ?? ''} data-rows={Array.isArray(data) ? data.length : ''}>
+      <div
+        data-testid={name}
+        data-datakey={dataKey ?? ''}
+        data-rows={Array.isArray(data) ? data.length : ''}
+      >
         {children}
       </div>
     );
@@ -132,7 +136,7 @@ describe('DashboardRenderer', () => {
   it('renders the empty-state message when spec has no widgets', () => {
     render(<DashboardRenderer spec={{ widgets: [] }} />);
     expect(
-      screen.getByText(/No dashboard yet — describe one in the chat to generate it/i),
+      screen.getByText(/No dashboard yet — describe one in the chat to generate it/i)
     ).toBeInTheDocument();
   });
 
@@ -151,7 +155,7 @@ describe('DashboardRenderer', () => {
           description: 'A nice description',
           widgets: [{ id: 'w1', type: 'stat', title: 'Revenue', data: [{ value: 100 }] }],
         }}
-      />,
+      />
     );
     expect(screen.getByRole('heading', { level: 1, name: 'My Dash' })).toBeInTheDocument();
     expect(screen.getByText('A nice description')).toBeInTheDocument();
@@ -159,7 +163,7 @@ describe('DashboardRenderer', () => {
     rerender(
       <DashboardRenderer
         spec={{ widgets: [{ id: 'w1', type: 'stat', title: 'Revenue', data: [{ value: 100 }] }] }}
-      />,
+      />
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     // description omitted -> not rendered
@@ -170,8 +174,10 @@ describe('DashboardRenderer', () => {
     it('formats plain numeric value with locale separators', () => {
       render(
         <DashboardRenderer
-          spec={{ widgets: [{ id: 's', type: 'stat', title: 'Users', data: [{ value: 1234567 }] }] }}
-        />,
+          spec={{
+            widgets: [{ id: 's', type: 'stat', title: 'Users', data: [{ value: 1234567 }] }],
+          }}
+        />
       );
       expect(screen.getByText('Users')).toBeInTheDocument();
       expect(screen.getByText((1234567).toLocaleString())).toBeInTheDocument();
@@ -191,7 +197,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByText(`$${(5000).toLocaleString()}`)).toBeInTheDocument();
     });
@@ -210,7 +216,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByText(`${(42).toLocaleString()} °C`)).toBeInTheDocument();
     });
@@ -221,7 +227,7 @@ describe('DashboardRenderer', () => {
           spec={{
             widgets: [{ id: 's', type: 'stat', title: 'Code', data: [{ value: 'N/A' }] }],
           }}
-        />,
+        />
       );
       expect(screen.getByText('N/A')).toBeInTheDocument();
     });
@@ -230,14 +236,14 @@ describe('DashboardRenderer', () => {
       const { rerender } = render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 's', type: 'stat', title: 'Empty', data: [{ value: null }] }] }}
-        />,
+        />
       );
       expect(screen.getByText('—')).toBeInTheDocument();
       // no data row at all -> row defaults to {} -> value undefined -> em-dash
       rerender(
         <DashboardRenderer
           spec={{ widgets: [{ id: 's', type: 'stat', title: 'Empty', data: [] }] }}
-        />,
+        />
       );
       expect(screen.getByText('—')).toBeInTheDocument();
     });
@@ -256,7 +262,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByText((999).toLocaleString())).toBeInTheDocument();
     });
@@ -275,7 +281,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       const badge = screen.getByText(/▲/);
       expect(badge).toHaveTextContent('▲ 5%');
@@ -296,7 +302,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       const badge = screen.getByText(/▼/);
       expect(badge).toHaveTextContent('▼ 8%');
@@ -307,7 +313,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 's', type: 'stat', title: 'NoDelta', data: [{ value: 10 }] }] }}
-        />,
+        />
       );
       expect(screen.queryByText(/▲|▼/)).not.toBeInTheDocument();
     });
@@ -326,7 +332,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.queryByText(/▲|▼/)).not.toBeInTheDocument();
     });
@@ -342,7 +348,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 'b', type: 'bar', title: 'Bars', data: chartData }] }}
-        />,
+        />
       );
       expect(screen.getByRole('heading', { level: 3, name: 'Bars' })).toBeInTheDocument();
       expect(screen.getByTestId('BarChart')).toBeInTheDocument();
@@ -364,7 +370,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByTestId('LineChart')).toBeInTheDocument();
       expect(screen.getAllByTestId('Line')).toHaveLength(2);
@@ -386,7 +392,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByTestId('AreaChart')).toBeInTheDocument();
       expect(screen.getAllByTestId('Area')).toHaveLength(1);
@@ -396,7 +402,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 'b', type: 'bar', title: 'EmptyBar', data: [] }] }}
-        />,
+        />
       );
       expect(screen.getByRole('heading', { level: 3, name: 'EmptyBar' })).toBeInTheDocument();
       // yKeys ends up empty -> no Bar elements
@@ -422,7 +428,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.getByRole('heading', { level: 3, name: 'Pie' })).toBeInTheDocument();
       expect(screen.getByTestId('PieChart')).toBeInTheDocument();
@@ -447,7 +453,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       const table = screen.getByRole('table');
       expect(within(table).getByText('name')).toBeInTheDocument();
@@ -470,7 +476,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       const table = screen.getByRole('table');
       expect(within(table).getByText('name')).toBeInTheDocument();
@@ -483,7 +489,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 't', type: 'table', title: 'Empty Table', data: [] }] }}
-        />,
+        />
       );
       expect(screen.getByText('No data')).toBeInTheDocument();
       expect(screen.getByText('Empty Table')).toBeInTheDocument();
@@ -495,7 +501,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: 'k', type: 'kpi', title: 'KPI', data: [{ x: 1 }] }] }}
-        />,
+        />
       );
       const kpi = screen.getByTestId('kpi-widget');
       expect(kpi).toHaveTextContent('KPI');
@@ -517,7 +523,7 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{ widgets: [{ id: type, type, title: `T-${type}`, data: [{ a: 1 }] }] }}
-        />,
+        />
       );
       expect(screen.getByRole('heading', { level: 3, name: `T-${type}` })).toBeInTheDocument();
       const el = screen.getByTestId(testid);
@@ -528,11 +534,9 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{
-            widgets: [
-              { id: 'u', type: 'mystery', title: 'Unknown', data: [{ x: 'a', y: 1 }] },
-            ],
+            widgets: [{ id: 'u', type: 'mystery', title: 'Unknown', data: [{ x: 'a', y: 1 }] }],
           }}
-        />,
+        />
       );
       // unknown -> default chart path -> BarChart
       expect(screen.getByTestId('BarChart')).toBeInTheDocument();
@@ -636,7 +640,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       expect(screen.queryByText(/Region:/)).not.toBeInTheDocument();
     });
@@ -667,7 +671,7 @@ describe('DashboardRenderer', () => {
               },
             ],
           }}
-        />,
+        />
       );
       const seg = screen.getByTestId('segmented-widget');
       expect(seg).toHaveAttribute('data-filterkey', 'category');
@@ -678,11 +682,9 @@ describe('DashboardRenderer', () => {
       render(
         <DashboardRenderer
           spec={{
-            widgets: [
-              { id: 'seg', type: 'segmented', title: 'Seg', data: [{ region: 'N' }] },
-            ],
+            widgets: [{ id: 'seg', type: 'segmented', title: 'Seg', data: [{ region: 'N' }] }],
           }}
-        />,
+        />
       );
       expect(screen.getByTestId('segmented-widget')).toHaveAttribute('data-filterkey', 'region');
     });
@@ -697,7 +699,7 @@ describe('DashboardRenderer', () => {
       ['desktop', 'lg:grid-cols-3'],
     ])('applies the %s grid columns', (deviceSize, expectedClass) => {
       const { container } = render(
-        <DashboardRenderer spec={{ widgets: [widget] }} deviceSize={deviceSize} />,
+        <DashboardRenderer spec={{ widgets: [widget] }} deviceSize={deviceSize} />
       );
       const grid = container.querySelector('div.grid');
       expect(grid.className).toContain(expectedClass);
@@ -705,7 +707,7 @@ describe('DashboardRenderer', () => {
 
     it('falls back to desktop grid for an unknown device size', () => {
       const { container } = render(
-        <DashboardRenderer spec={{ widgets: [widget] }} deviceSize="watch" />,
+        <DashboardRenderer spec={{ widgets: [widget] }} deviceSize="watch" />
       );
       const grid = container.querySelector('div.grid');
       expect(grid.className).toContain('lg:grid-cols-3');
@@ -713,10 +715,7 @@ describe('DashboardRenderer', () => {
 
     it('applies span classes per device for spanned widgets', () => {
       const { container } = render(
-        <DashboardRenderer
-          spec={{ widgets: [{ ...widget, span: 2 }] }}
-          deviceSize="tablet"
-        />,
+        <DashboardRenderer spec={{ widgets: [{ ...widget, span: 2 }] }} deviceSize="tablet" />
       );
       // tablet DEVICE_SPAN[2] === 'col-span-2'
       expect(container.querySelector('.col-span-2')).toBeInTheDocument();
@@ -724,10 +723,7 @@ describe('DashboardRenderer', () => {
 
     it('applies lg span classes per device on desktop', () => {
       const { container } = render(
-        <DashboardRenderer
-          spec={{ widgets: [{ ...widget, span: 3 }] }}
-          deviceSize="desktop"
-        />,
+        <DashboardRenderer spec={{ widgets: [{ ...widget, span: 3 }] }} deviceSize="desktop" />
       );
       // desktop DEVICE_SPAN === SPAN_CLASS, span 3 -> lg:col-span-3
       expect(container.querySelector('.lg\\:col-span-3')).toBeInTheDocument();

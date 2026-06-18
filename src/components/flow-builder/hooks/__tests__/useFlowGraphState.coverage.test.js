@@ -130,9 +130,7 @@ describe('useFlowGraphState – initial state without flowId', () => {
     const initialNodes = [{ id: 'a', position: { x: 1, y: 1 }, data: {} }];
     const initialEdges = [{ id: 'e1', source: 'a', target: 'a' }];
 
-    const { result } = renderHook(() =>
-      useFlowGraphState({ initialNodes, initialEdges })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ initialNodes, initialEdges }));
 
     expect(result.current.nodes).toEqual(initialNodes);
     expect(result.current.edges).toEqual(initialEdges);
@@ -158,9 +156,7 @@ describe('useFlowGraphState – flowExecution selector', () => {
       flowBuilder: { selectedNode: null },
     });
 
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-1' }));
 
     expect(result.current.flowExecution).toBe(exec);
   });
@@ -170,9 +166,7 @@ describe('useFlowGraphState – flowExecution selector', () => {
       flowChat: { chats: {} },
       flowBuilder: { selectedNode: null },
     });
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-xyz' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-xyz' }));
     expect(result.current.flowExecution).toBeNull();
   });
 });
@@ -216,9 +210,7 @@ describe('useFlowGraphState – hasPreloadedFlowData', () => {
   });
 
   it('is false when no preloaded data', () => {
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-1' }));
     expect(result.current.hasPreloadedFlowData).toBe(false);
   });
 });
@@ -277,9 +269,7 @@ describe('useFlowGraphState – hydrateFlowData', () => {
   it('sets read_only and private visibility from the payload', () => {
     const { result } = renderHook(() => useFlowGraphState({}));
     act(() => {
-      result.current.hydrateFlowData(
-        makeBackendFlow({ visibility: 'private', read_only: true })
-      );
+      result.current.hydrateFlowData(makeBackendFlow({ visibility: 'private', read_only: true }));
     });
     expect(result.current.flowVisibility).toBe('private');
     expect(result.current.flowReadOnly).toBe(true);
@@ -374,9 +364,7 @@ describe('useFlowGraphState – clearSelectedNode & redux mirroring', () => {
       { id: 'a', position: { x: 0, y: 0 }, data: {}, selected: true },
       { id: 'b', position: { x: 1, y: 1 }, data: {}, selected: false },
     ];
-    const { result } = renderHook(() =>
-      useFlowGraphState({ initialNodes })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ initialNodes }));
 
     act(() => {
       result.current.setSelectedNode({ id: 'a' });
@@ -459,9 +447,7 @@ describe('useFlowGraphState – flowId presence effects', () => {
     // A subsequent hydrate to public IS preserved because the effect's only
     // dependency (flowId) has not changed, so it does not re-run.
     act(() => {
-      result.current.hydrateFlowData(
-        makeBackendFlow({ visibility: 'public', read_only: true })
-      );
+      result.current.hydrateFlowData(makeBackendFlow({ visibility: 'public', read_only: true }));
     });
     expect(result.current.flowVisibility).toBe('public');
     expect(result.current.flowReadOnly).toBe(true);
@@ -469,9 +455,7 @@ describe('useFlowGraphState – flowId presence effects', () => {
 
   it('starts in loading state when flowId is provided', () => {
     getFlowMock.mockResolvedValue({ data: makeBackendFlow() });
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-1' }));
     // initial useState(Boolean(flowId)) => true, before async fetch resolves.
     // It may flip after the effect runs; assert it was truthy initially via
     // the hydration completing eventually.
@@ -485,33 +469,21 @@ describe('useFlowGraphState – fetch hydration integration', () => {
   it('fetches and hydrates a flow when flowId is present and no preload', async () => {
     getFlowMock.mockResolvedValue({ data: makeBackendFlow({ name: 'Fetched' }) });
 
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-1' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-1' }));
 
     await waitFor(() => expect(getFlowMock).toHaveBeenCalledWith('flow-1'));
-    await waitFor(() =>
-      expect(result.current.flowMetadata.name).toBe('Fetched')
-    );
-    await waitFor(() =>
-      expect(result.current.isFlowHydrationLoading).toBe(false)
-    );
+    await waitFor(() => expect(result.current.flowMetadata.name).toBe('Fetched'));
+    await waitFor(() => expect(result.current.isFlowHydrationLoading).toBe(false));
   });
 
   it('handles fetch errors by toasting and clearing loading', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     getFlowMock.mockRejectedValue(new Error('boom'));
 
-    const { result } = renderHook(() =>
-      useFlowGraphState({ flowId: 'flow-err' })
-    );
+    const { result } = renderHook(() => useFlowGraphState({ flowId: 'flow-err' }));
 
-    await waitFor(() =>
-      expect(toastError).toHaveBeenCalledWith('Failed to load flow data')
-    );
-    await waitFor(() =>
-      expect(result.current.isFlowHydrationLoading).toBe(false)
-    );
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Failed to load flow data'));
+    await waitFor(() => expect(result.current.isFlowHydrationLoading).toBe(false));
     errSpy.mockRestore();
   });
 
@@ -525,8 +497,6 @@ describe('useFlowGraphState – fetch hydration integration', () => {
     const { result } = renderHook(() => useFlowGraphState({}));
 
     await waitFor(() => expect(result.current.hasHydrated).toBe(true));
-    await waitFor(() =>
-      expect(result.current.nodes.some((n) => n.id === 'ls1')).toBe(true)
-    );
+    await waitFor(() => expect(result.current.nodes.some((n) => n.id === 'ls1')).toBe(true));
   });
 });
