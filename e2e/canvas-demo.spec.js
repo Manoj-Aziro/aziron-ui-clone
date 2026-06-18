@@ -2,7 +2,8 @@
 // walkthrough video — the prompt-first landing page, the starter templates, "Your apps", and the
 // live agentic build timeline in the studio. Run with:
 //   DEMO_TOKEN="<jwt>" npx playwright test canvas-demo --project=chromium --headed
-import { test } from '@playwright/test';
+/* global process, window */
+import { test } from './fixtures/index.js';
 
 const TOKEN = process.env.DEMO_TOKEN || '';
 

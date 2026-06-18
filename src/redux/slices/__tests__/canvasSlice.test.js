@@ -140,6 +140,12 @@ describe('canvasSlice extraReducers', () => {
     expect(state.modelsLoaded).toBe(true);
   });
 
+  it('fetchModels.fulfilled handles non-array data payloads', () => {
+    const state = reducer(initial(), fetchModels.fulfilled({ data: {} }, 'r'));
+    expect(state.models).toEqual([]);
+    expect(state.modelsLoaded).toBe(true);
+  });
+
   it('fetchProjects pending/fulfilled/rejected', () => {
     let state = reducer(initial(), fetchProjects.pending('r'));
     expect(state.projectsLoading).toBe(true);
@@ -176,10 +182,11 @@ describe('canvasSlice extraReducers', () => {
     // generating
     state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'generating' }, 'r'));
     expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
-    // unknown -> idle, no slug keeps existing publishedUrl
+    // unknown -> idle, no slug clears stale published URL state
     state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'weird' }, 'r'));
     expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
-    expect(state.publishedUrl).toBe('/canvas/p/abc');
+    expect(state.publishedUrl).toBeNull();
+    expect(state.isPublished).toBe(false);
     state = reducer(state, fetchProject.rejected(null, 'r', undefined, 'err'));
     expect(state.error).toBe('err');
   });

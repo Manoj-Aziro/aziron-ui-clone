@@ -1,6 +1,6 @@
 // @ts-check
 /* global window, URL */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 
 // Self-seeded auth (no login dependency) + fully mocked TA APIs, mirroring the
 // pattern in talent-assurance-auth.spec.js. Runs under the `ta-mock` project.

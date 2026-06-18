@@ -1,6 +1,6 @@
 // @ts-check
 /* global window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 
 const seedAuthState = async (page, groups) => {
   const authState = {

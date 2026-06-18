@@ -1,5 +1,5 @@
 // @ts-check
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 import { LoginPage } from './pages/LoginPage.js';
 
 test.describe('Authentication', () => {
