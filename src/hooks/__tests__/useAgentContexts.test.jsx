@@ -67,6 +67,8 @@ describe('useAgentContexts', () => {
         size: 100,
         extension: 'pdf',
         sourceId: 'uploaded',
+        thumbnailContent: null,
+        thumbnailMime: 'image/jpeg',
       },
       {
         id: 'f2',
@@ -75,6 +77,8 @@ describe('useAgentContexts', () => {
         size: 50,
         extension: 'csv',
         sourceId: 'uploaded',
+        thumbnailContent: null,
+        thumbnailMime: 'image/jpeg',
       },
     ]);
   });
@@ -129,6 +133,49 @@ describe('useAgentContexts', () => {
     expect(uploadedFiles[2]).toMatchObject({ extension: 'docx' });
     // vectordb source labels default to "Vector DB" when name is missing
     expect(result.current.sources[1].label).toBe('Vector DB');
+  });
+
+  it('normalizes thumbnail_content and thumbnail_mime_type into file objects', async () => {
+    mocks.getAgentContexts.mockResolvedValue({
+      data: {
+        data: {
+          uploaded_files: [
+            {
+              id: 't1',
+              name: 'screenshot.png',
+              file_type: 'image/png',
+              size: 200,
+              thumbnail_content: 'base64data',
+              thumbnail_mime_type: 'image/png',
+            },
+            {
+              id: 't2',
+              name: 'doc.pdf',
+              file_type: 'application/pdf',
+              size: 300,
+            },
+          ],
+        },
+      },
+    });
+
+    const { result } = renderHook(() => useAgentContexts('agent-thumb'), {
+      wrapper: makeWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.sources.length).toBe(1));
+
+    const files = result.current.sources[0].files;
+    expect(files[0]).toMatchObject({
+      id: 't1',
+      thumbnailContent: 'base64data',
+      thumbnailMime: 'image/png',
+    });
+    expect(files[1]).toMatchObject({
+      id: 't2',
+      thumbnailContent: null,
+      thumbnailMime: 'image/jpeg',
+    });
   });
 
   it('returns empty sources when data is an empty object', async () => {
