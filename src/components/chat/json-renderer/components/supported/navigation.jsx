@@ -1,4 +1,4 @@
-import { arr, propsOf, str } from './helpers';
+import { arr, isRecord, propsOf, str } from './helpers';
 
 export function NavBarRenderer({ element, children }) {
   const props = propsOf(element);
@@ -11,7 +11,11 @@ export function NavBarRenderer({ element, children }) {
 
       {links.map((link, index) => {
         const href = str(link?.href || link?.url || '#');
-        const label = str(link?.label || link?.title || link?.text || link);
+        // For object links without a text key, fall back to the href rather than
+        // dumping the raw object; for primitive links, use the value itself.
+        const label = str(
+          link?.label || link?.title || link?.text || (isRecord(link) ? href : link)
+        );
 
         return (
           <a
@@ -40,7 +44,12 @@ export function BreadcrumbRenderer({ element }) {
   const items = arr(props.items);
   return (
     <div className="text-xs text-muted-foreground">
-      {items.map((item) => str(item?.label || item)).join(' / ')}
+      {items
+        .map((item) =>
+          str(item?.label || item?.title || item?.text || (isRecord(item) ? '' : item))
+        )
+        .filter(Boolean)
+        .join(' / ')}
     </div>
   );
 }
@@ -59,7 +68,7 @@ export function StepperRenderer({ element }) {
     <div className="flex flex-wrap items-center gap-2">
       {steps.map((step, index) => (
         <span key={`step-${index}`} className="rounded-full border border-border px-2 py-1 text-xs">
-          {str(step?.label || step)}
+          {str(step?.label || step?.title || step?.text || (isRecord(step) ? '' : step))}
         </span>
       ))}
     </div>

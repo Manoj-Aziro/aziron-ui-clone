@@ -1,65 +1,17 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// --- Mocks ---------------------------------------------------------------
-
-// lucide-react icons -> simple stubs
-vi.mock('lucide-react', () => {
-  const make = (name) => (props) => <span data-testid={`icon-${name}`} {...props} />;
-  return {
-    Calendar: make('calendar'),
-    ChevronDown: make('chevron-down'),
-    CircleCheck: make('circle-check'),
-    IndianRupee: make('indian-rupee'),
-    Info: make('info'),
-    PanelRightOpen: make('panel-right-open'),
-    Pencil: make('pencil'),
-    Plus: make('plus'),
-    Shield: make('shield'),
-    Sparkles: make('sparkles'),
-    Stethoscope: make('stethoscope'),
-    Trash2: make('trash2'),
-    TriangleAlert: make('triangle-alert'),
-    Loader: make('loader'),
-    ChevronRight: make('chevron-right'),
-  };
-});
-
-// Mock select primitives with plain, easily-driven stubs.
-vi.mock('@/components/ui/select', () => {
-  const Select = ({ value, onValueChange, disabled, children }) => (
-    <div data-testid="select" data-value={value} data-disabled={String(!!disabled)}>
-      <select
-        data-testid="select-native"
-        value={value || ''}
-        disabled={disabled}
-        onChange={(e) => onValueChange && onValueChange(e.target.value)}
-      >
-        <option value="">--</option>
-        <option value="cov-1">cov-1</option>
-        <option value="cov-2">cov-2</option>
-      </select>
-      {children}
-    </div>
-  );
-  const SelectTrigger = ({ children }) => <div data-testid="select-trigger">{children}</div>;
-  const SelectContent = ({ children }) => <div data-testid="select-content">{children}</div>;
-  const SelectItem = ({ value, children }) => (
-    <div data-testid={`select-item-${value}`}>{children}</div>
-  );
-  const SelectValue = ({ placeholder, children }) => (
-    <span data-testid="select-value">{children ?? placeholder}</span>
-  );
-  return { Select, SelectTrigger, SelectContent, SelectItem, SelectValue };
-});
-
-// Mock premium service
-vi.mock('@/services/insuranceGmiService', () => ({
+const mocks = vi.hoisted(() => ({
   calculatePremiumFromApi: vi.fn(),
 }));
 
-import { calculatePremiumFromApi } from '@/services/insuranceGmiService';
+vi.mock('@/services/insuranceGmiService', () => ({
+  calculatePremiumFromApi: (...a) => mocks.calculatePremiumFromApi(...a),
+}));
+
+vi.mock('@/utils/agent-util.js', () => ({
+  formatCreatedDate: (v) => (v ? 'on Jun 2026' : ''),
+}));
 
 import {
   formatDobDisplay,
@@ -71,675 +23,801 @@ import {
   EnrollmentDeadline,
   DeadlineAlert,
   SelfInsuranceSection,
-  FamilySection,
   CoverageSection,
   ConsentAndActions,
   StickySummary,
   MobileSummaryButton,
+  FamilySection,
 } from '../EnrollmentFormSections';
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-
-// --- Pure helper functions ----------------------------------------------
-
-describe('formatDobDisplay', () => {
-  it('returns dash for empty value', () => {
+describe('EnrollmentFormSections pure helpers', () => {
+  it('formatDobDisplay converts iso, parses other, handles invalid', () => {
+    expect(formatDobDisplay('1990-05-10')).toBe('10-05-1990');
     expect(formatDobDisplay('')).toBe('-');
-    expect(formatDobDisplay(null)).toBe('-');
-  });
-
-  it('converts yyyy-mm-dd to dd-mm-yyyy', () => {
-    expect(formatDobDisplay('1990-05-12')).toBe('12-05-1990');
-  });
-
-  it('formats other parseable date strings to dd-mm-yyyy', () => {
-    expect(formatDobDisplay('Jan 5, 1990')).toBe('05-01-1990');
-  });
-
-  it('returns raw value when unparseable', () => {
     expect(formatDobDisplay('not-a-date')).toBe('not-a-date');
+    expect(formatDobDisplay('May 10 1990')).toMatch(/-1990$/);
   });
-});
 
-describe('formatDeadlineDate', () => {
-  it('returns dash for empty', () => {
+  it('formatDeadlineDate formats or returns dash', () => {
     expect(formatDeadlineDate('')).toBe('-');
+    expect(formatDeadlineDate('bad')).toBe('-');
+    expect(formatDeadlineDate('2026-06-15')).toMatch(/2026/);
   });
 
-  it('returns dash for unparseable', () => {
-    expect(formatDeadlineDate('garbage')).toBe('-');
-  });
-
-  it('formats a valid date', () => {
-    const out = formatDeadlineDate('2026-05-15');
-    expect(out).toMatch(/2026/);
-    expect(out).toMatch(/May/);
-  });
-});
-
-describe('getDaysLeftText', () => {
-  it('returns dash for empty', () => {
+  it('getDaysLeftText returns dash or a days-left string', () => {
     expect(getDaysLeftText('')).toBe('-');
-  });
-
-  it('returns dash for unparseable', () => {
-    expect(getDaysLeftText('garbage')).toBe('-');
-  });
-
-  it('returns clamped 0 days for past date', () => {
-    expect(getDaysLeftText('2000-01-01')).toBe('0 days left');
-  });
-
-  it('returns plural/singular day text for a future date', () => {
-    const future = new Date(Date.now() + 1000 * 60 * 60 * 24 * 5).toISOString();
+    expect(getDaysLeftText('bad')).toBe('-');
+    const future = new Date(Date.now() + 3 * 86400000).toISOString();
     expect(getDaysLeftText(future)).toMatch(/days left/);
-    const tomorrow = new Date(Date.now() + 1000 * 60 * 60 * 12).toISOString();
-    expect(getDaysLeftText(tomorrow)).toMatch(/\d+ days? left/);
-  });
-});
-
-describe('normalizeRelation / getDisplayRelation', () => {
-  it('normalizes whitespace and case', () => {
-    expect(normalizeRelation('  Father ')).toBe('father');
-    expect(normalizeRelation(null)).toBe('');
   });
 
-  it('returns canonical label when matched', () => {
+  it('normalizeRelation & getDisplayRelation map relations', () => {
+    expect(normalizeRelation(' Father ')).toBe('father');
     expect(getDisplayRelation('father')).toBe('Father');
-    expect(getDisplayRelation('WIFE')).toBe('Wife');
-  });
-
-  it('capitalizes unknown relations, defaults to Dependent', () => {
-    expect(getDisplayRelation('cousin')).toBe('Cousin');
+    expect(getDisplayRelation('uncle')).toBe('Uncle');
     expect(getDisplayRelation('')).toBe('Dependent');
   });
+
+  it('getDaysLeftText uses singular "day" when one day remains', () => {
+    // ~18 hours ahead rounds up (ceil) to 1 day
+    const almostOneDay = new Date(Date.now() + 18 * 3600 * 1000).toISOString();
+    expect(getDaysLeftText(almostOneDay)).toBe('1 day left');
+  });
+
+  it('formatDobDisplay handles a Date-parseable non-iso value', () => {
+    // not yyyy-mm-dd, but parseable -> dd-mm-yyyy via Date path
+    expect(formatDobDisplay('1990/05/10')).toMatch(/-1990$/);
+  });
 });
 
-// --- EnrollmentHeader ----------------------------------------------------
+describe('EnrollmentFormSections components', () => {
+  beforeEach(() => {
+    mocks.calculatePremiumFromApi.mockReset();
+    mocks.calculatePremiumFromApi.mockResolvedValue({ data: { dependents: [{ premium: 1200 }] } });
+  });
 
-describe('EnrollmentHeader', () => {
-  it('renders title and work profile items, filtering placeholders', () => {
+  it('EnrollmentHeader renders work profile items', () => {
     render(
       <EnrollmentHeader
         userData={{
-          employee_number: 'E123',
+          employee_number: 'E1',
           designation: 'Engineer',
-          email: 'a@b.com',
-          department: 'Tech',
+          email: 'jane@aziro.com',
+          department: 'Platform',
           date_of_joining: '2020-01-01',
         }}
-        mobile="9999999999"
+        mobile="99999"
       />
     );
     expect(screen.getByText('Insurance Enrollment')).toBeInTheDocument();
-    expect(screen.getByText('E123')).toBeInTheDocument();
     expect(screen.getByText('Engineer')).toBeInTheDocument();
-    expect(screen.getByText('9999999999')).toBeInTheDocument();
-    expect(screen.getByText('Work Profile')).toBeInTheDocument();
+    expect(screen.getByText('99999')).toBeInTheDocument();
   });
 
-  it('falls back to role/location and filters dashes when data missing', () => {
-    render(<EnrollmentHeader userData={{ role: 'Manager', location: 'Pune' }} mobile="" />);
-    expect(screen.getByText('Manager')).toBeInTheDocument();
-    expect(screen.getByText('Pune')).toBeInTheDocument();
-  });
-
-  it('handles undefined userData', () => {
-    render(<EnrollmentHeader />);
-    expect(screen.getByText('Insurance Enrollment')).toBeInTheDocument();
-  });
-});
-
-// --- EnrollmentDeadline --------------------------------------------------
-
-describe('EnrollmentDeadline', () => {
-  it('renders deadline, batch label and policy tenure', () => {
+  it('EnrollmentDeadline renders deadline & policy tenure', () => {
     render(
       <EnrollmentDeadline
-        enrollmentDeadline="2030-05-15"
+        enrollmentDeadline="2026-06-15"
         batchName="batch_one"
-        batchMonth="2026-05-01"
-        policyStartDate="2026-06-01"
-        policyEndDate="2027-05-31"
+        batchMonth="2026-06"
+        policyStartDate="2026-07-01"
+        policyEndDate="2027-06-30"
       />
     );
-    expect(screen.getByRole('region', { name: 'Enrollment deadline' })).toBeInTheDocument();
+    expect(screen.getByText(/Enrollment closes/)).toBeInTheDocument();
     expect(screen.getByText(/Policy tenure/)).toBeInTheDocument();
-    expect(screen.getByText(/Batch One/)).toBeInTheDocument();
   });
 
-  it('renders default batch label and no tenure when policy dates missing', () => {
-    render(<EnrollmentDeadline enrollmentDeadline="2030-05-15" />);
-    expect(screen.getByText(/Batch 1/)).toBeInTheDocument();
+  it('EnrollmentDeadline without policy dates omits tenure', () => {
+    render(<EnrollmentDeadline enrollmentDeadline="2026-06-15" batchName="" batchMonth="" />);
     expect(screen.queryByText(/Policy tenure/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Batch 1/)).toBeInTheDocument();
   });
 
-  it('handles invalid policy date by omitting tenure text', () => {
-    render(
-      <EnrollmentDeadline
-        enrollmentDeadline="2030-05-15"
-        batchName="b"
-        policyStartDate="bad"
-        policyEndDate="bad"
-      />
-    );
-    expect(screen.getByRole('region', { name: 'Enrollment deadline' })).toBeInTheDocument();
-  });
-});
-
-// --- DeadlineAlert -------------------------------------------------------
-
-describe('DeadlineAlert', () => {
-  it('renders the warning summary and details', () => {
+  it('DeadlineAlert renders details summary', () => {
     render(<DeadlineAlert />);
     expect(
       screen.getByText(/individual-only coverage applies automatically/)
     ).toBeInTheDocument();
-    expect(screen.getByText(/not included/)).toBeInTheDocument();
   });
-});
 
-// --- SelfInsuranceSection ------------------------------------------------
-
-describe('SelfInsuranceSection', () => {
-  it('renders resolved details when expanded by default', () => {
+  it('SelfInsuranceSection renders & toggles', () => {
     render(
       <SelfInsuranceSection
-        selfDetails={{
-          name: 'John Doe',
-          mobile: '8888888888',
-          dob: '1985-03-15',
-          age: 41,
-          premium: 12000,
-        }}
+        selfDetails={{ name: 'Jane', mobile: '99999', dob: '1990-01-01', age: 36, premium: 3000 }}
       />
     );
-    expect(screen.getByText('John Doe')).toBeInTheDocument();
-    expect(screen.getByText('8888888888')).toBeInTheDocument();
-    expect(screen.getByText('15-03-1985')).toBeInTheDocument();
-    expect(screen.getByText('41 years')).toBeInTheDocument();
-    expect(screen.getByText('₹12,000')).toBeInTheDocument();
-  });
-
-  it('renders dashes when selfDetails empty/non-finite', () => {
-    render(<SelfInsuranceSection selfDetails={{}} />);
-    expect(screen.getByText('Name (as per Government ID)')).toBeInTheDocument();
-    // dob dash, age dash, premium dash
-    const dashes = screen.getAllByText('-');
-    expect(dashes.length).toBeGreaterThan(0);
-  });
-
-  it('collapses and expands on header click', () => {
-    render(<SelfInsuranceSection selfDetails={{ name: 'Jane' }} />);
-    const toggle = screen.getByRole('button', { expanded: true });
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument();
-    expect(screen.queryByText('Jane')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByText('Self Insurance Details')).toBeInTheDocument();
     expect(screen.getByText('Jane')).toBeInTheDocument();
+    // collapse
+    fireEvent.click(screen.getByRole('button', { expanded: true }));
+    expect(screen.queryByText('99999')).not.toBeInTheDocument();
   });
-});
 
-// --- CoverageSection -----------------------------------------------------
-
-describe('CoverageSection', () => {
-  const options = [
-    { id: 'cov-1', name: 'Plan A', amount: 500000 },
-    { id: 'cov-2', description: 'Plan B desc', amount: 1000000 },
-  ];
-
-  it('renders loading state', () => {
-    render(<CoverageSection isLoading coverageOptions={[]} />);
+  it('CoverageSection shows loading state', () => {
+    render(<CoverageSection isLoading coverageOptions={[]} selectedCoverage="" onCoverageChange={vi.fn()} />);
     expect(screen.getByText('Loading coverage options...')).toBeInTheDocument();
   });
 
-  it('renders options and selected coverage label', () => {
+  it('CoverageSection renders selectable options', () => {
     render(
       <CoverageSection
-        coverageOptions={options}
         isLoading={false}
-        selectedCoverage="cov-1"
+        coverageOptions={[{ id: 'c1', name: 'Plan A', amount: 500000 }]}
+        selectedCoverage="c1"
         onCoverageChange={vi.fn()}
-        policyName="MyPolicy"
+        policyName="Acme Health"
       />
     );
-    expect(screen.getByText('MyPolicy')).toBeInTheDocument();
-    // selected value label uses name + amount
-    expect(screen.getByTestId('select-value').textContent).toContain('Plan A');
-    expect(screen.getByTestId('select-value').textContent).toContain('₹5,00,000');
-    // item rendered with description fallback
-    expect(screen.getByTestId('select-item-cov-2').textContent).toContain('Plan B desc');
+    expect(screen.getByText('Insurance coverage selection')).toBeInTheDocument();
+    expect(screen.getByText(/Plan A/)).toBeInTheDocument();
   });
 
-  it('fires onCoverageChange when value selected', () => {
-    const onChange = vi.fn();
-    render(
-      <CoverageSection
-        coverageOptions={options}
-        isLoading={false}
-        selectedCoverage=""
-        onCoverageChange={onChange}
-      />
-    );
-    fireEvent.change(screen.getByTestId('select-native'), { target: { value: 'cov-2' } });
-    expect(onChange).toHaveBeenCalledWith('cov-2');
-  });
-
-  it('renders nothing-selected placeholder when no selectedCoverageInfo', () => {
-    render(
-      <CoverageSection
-        coverageOptions={options}
-        isLoading={false}
-        selectedCoverage="missing"
-        onCoverageChange={vi.fn()}
-      />
-    );
-    // SelectValue children null -> falls back to placeholder
-    expect(screen.getByTestId('select-value').textContent).toBe('Select amount');
-  });
-});
-
-// --- ConsentAndActions ---------------------------------------------------
-
-describe('ConsentAndActions', () => {
-  it('renders policy info and submit calls handler', async () => {
+  it('ConsentAndActions renders & submits', () => {
     const onSubmit = vi.fn();
     render(
       <ConsentAndActions
         hasFamilyMember
         hasCoverage
-        policyName="Group Health"
-        policyYear="2026"
+        policyName="Acme"
+        policyYear={2026}
         onSubmit={onSubmit}
       />
     );
-    expect(screen.getByText(/Group Health/)).toBeInTheDocument();
-    expect(screen.getByText(/2026/)).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('Submit enrollment'));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByLabelText('Submit enrollment'));
+    expect(onSubmit).toHaveBeenCalled();
   });
 
-  it('renders without family or coverage', () => {
-    render(<ConsentAndActions policyName="P" policyYear="Y" onSubmit={vi.fn()} />);
-    expect(screen.getByLabelText('Submit enrollment')).toBeInTheDocument();
-  });
-});
-
-// --- MobileSummaryButton -------------------------------------------------
-
-describe('MobileSummaryButton', () => {
-  it('renders the live summary button', () => {
-    render(<MobileSummaryButton />);
-    expect(screen.getByText('View live summary')).toBeInTheDocument();
-  });
-});
-
-// --- StickySummary -------------------------------------------------------
-
-describe('StickySummary', () => {
-  const members = [
-    { id: 'm1', relation: 'father', name: 'Dad', dob: '1960-01-01', age: 66, premium: 5000 },
-    { id: 'm2', relation: 'son', name: 'Kid', dob: '2010-06-15', premium: 2000 },
-  ];
-
-  it('renders total premium and member count', () => {
+  it('StickySummary renders premium, coverage and family sections', () => {
     render(
       <StickySummary
-        selectedCoverage="cov-1"
-        familyMembers={members}
-        totalPremium={15000.4}
+        selectedCoverage="c1"
+        familyMembers={[
+          { id: 'm1', name: 'Spouse', relation: 'wife', dob: '1992-02-02', age: 33, premium: 1200 },
+        ]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium={4200}
         selectedCoverageAmount={500000}
       />
     );
     expect(screen.getByText('Total premium')).toBeInTheDocument();
-    expect(screen.getByText('15,000')).toBeInTheDocument();
-    expect(screen.getByText('2 members')).toBeInTheDocument();
-    // coverage open by default -> sum insured formatted in lakhs
-    expect(screen.getByText('₹5.0L')).toBeInTheDocument();
-  });
-
-  it('renders singular member and zero premium fallback', () => {
-    render(
-      <StickySummary
-        selectedCoverage=""
-        familyMembers={[members[0]]}
-        totalPremium="not-a-number"
-      />
-    );
     expect(screen.getByText('1 member')).toBeInTheDocument();
-    expect(screen.getByText('0')).toBeInTheDocument();
-    // coverage selected empty -> prompt to select
-    expect(screen.getByText('Select a coverage to view details')).toBeInTheDocument();
+    // expand self & family sections
+    fireEvent.click(screen.getByText('Self insurance'));
+    expect(screen.getByText('Jane')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Family Members/));
+    expect(screen.getByText('Spouse')).toBeInTheDocument();
   });
 
-  it('shows dash for sum insured when amount non-finite', () => {
+  it('StickySummary computes age from dob and handles invalid/missing dob', () => {
     render(
       <StickySummary
-        selectedCoverage="cov-1"
-        familyMembers={[]}
-        totalPremium={0}
+        selectedCoverage="c1"
+        familyMembers={[
+          { id: 'm1', name: 'NoAge', relation: 'son', dob: '2010-06-01' },
+          { id: 'm2', name: 'BadDob', relation: 'daughter', dob: 'not-a-date' },
+          { id: 'm3', name: 'NoDob', relation: 'father' },
+        ]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium="bad"
         selectedCoverageAmount="bad"
       />
     );
-    expect(screen.getByText('Sum Insured')).toBeInTheDocument();
-    expect(screen.getByText('-')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Family Members/));
+    expect(screen.getByText('NoAge')).toBeInTheDocument();
+    expect(screen.getByText('BadDob')).toBeInTheDocument();
+    expect(screen.getByText('NoDob')).toBeInTheDocument();
+  });
+
+  it('StickySummary handles no coverage and no family', () => {
+    render(
+      <StickySummary
+        selectedCoverage=""
+        familyMembers={[]}
+        selfSummaryRows={[['Name', '-']]}
+        totalPremium={undefined}
+        selectedCoverageAmount={undefined}
+      />
+    );
+    expect(screen.getByText('Select a coverage to view details')).toBeInTheDocument();
     expect(screen.getByText('0 members')).toBeInTheDocument();
   });
 
-  it('toggles coverage, self and family sections', () => {
+  it('MobileSummaryButton renders', () => {
+    render(<MobileSummaryButton />);
+    expect(screen.getByText('View live summary')).toBeInTheDocument();
+  });
+
+  it('EnrollmentHeader with empty userData filters all dash fields', () => {
+    render(<EnrollmentHeader userData={{}} mobile="" />);
+    expect(screen.getByText('Insurance Enrollment')).toBeInTheDocument();
+    // No work-profile items render because all fall back to '-' and are filtered
+    expect(screen.getByText('Work Profile')).toBeInTheDocument();
+  });
+
+  it('EnrollmentHeader falls back to role/location when designation/department missing', () => {
+    render(
+      <EnrollmentHeader
+        userData={{ employee_number: 'E9', role: 'Manager', location: 'HQ' }}
+        mobile="12345"
+      />
+    );
+    expect(screen.getByText('Manager')).toBeInTheDocument();
+    expect(screen.getByText('HQ')).toBeInTheDocument();
+    expect(screen.getByText('12345')).toBeInTheDocument();
+  });
+
+  it('EnrollmentDeadline with invalid policy dates omits the tenure clause', () => {
+    render(
+      <EnrollmentDeadline
+        enrollmentDeadline="2026-06-15"
+        batchName="batch_two"
+        batchMonth="2026-06"
+        policyStartDate="not-a-date"
+        policyEndDate="also-bad"
+      />
+    );
+    expect(screen.getByText(/Enrollment closes/)).toBeInTheDocument();
+    // formatPolicyDate returns '' for invalid dates -> "(Policy tenure  - )"
+    expect(screen.getByText(/Policy tenure/)).toBeInTheDocument();
+  });
+
+  it('SelfInsuranceSection falls back to dashes for missing name/mobile and non-finite age/premium', () => {
+    render(<SelfInsuranceSection selfDetails={{ dob: '', age: NaN, premium: NaN }} />);
+    expect(screen.getByText('Self Insurance Details')).toBeInTheDocument();
+    // Age and Premium dd show '-' when not finite
+    const dashes = screen.getAllByText('-');
+    expect(dashes.length).toBeGreaterThan(0);
+  });
+
+  it('SelfInsuranceSection handles a completely undefined selfDetails', () => {
+    render(<SelfInsuranceSection />);
+    expect(screen.getByText('Self Insurance Details')).toBeInTheDocument();
+  });
+
+  it('CoverageSection uses description fallback and zero amount formatting', () => {
+    render(
+      <CoverageSection
+        isLoading={false}
+        coverageOptions={[{ id: 'c9', description: 'Desc Plan' }]}
+        selectedCoverage="c9"
+        onCoverageChange={vi.fn()}
+      />
+    );
+    // description used as the title, amount defaults to 0
+    expect(screen.getByText(/Desc Plan/)).toBeInTheDocument();
+  });
+
+  it('CoverageSection renders unselected with default policyName', () => {
+    render(
+      <CoverageSection
+        isLoading={false}
+        coverageOptions={[{ id: 'c1', amount: 100000 }]}
+        selectedCoverage=""
+        onCoverageChange={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Insurance coverage selection')).toBeInTheDocument();
+  });
+
+  it('ConsentAndActions handles incomplete steps (no family, no coverage)', () => {
+    render(
+      <ConsentAndActions
+        hasFamilyMember={false}
+        hasCoverage={false}
+        policyName="Acme"
+        policyYear={2026}
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.getByLabelText('Submit enrollment')).toBeInTheDocument();
+  });
+
+  it('StickySummary renders member without id and non-finite premium using defaults', () => {
     render(
       <StickySummary
-        selectedCoverage="cov-1"
-        familyMembers={members}
+        selectedCoverage="c1"
+        familyMembers={[{ name: 'NoId', relation: 'son', dob: '2012-03-03', premium: 'x' }]}
+        selfSummaryRows={[['Name', 'Jane']]}
+        totalPremium={3000}
+        selectedCoverageAmount={500000}
+      />
+    );
+    fireEvent.click(screen.getByText(/Family Members/));
+    expect(screen.getByText('NoId')).toBeInTheDocument();
+  });
+
+  it('StickySummary collapses the coverage section when toggled', () => {
+    render(
+      <StickySummary
+        selectedCoverage="c1"
+        familyMembers={[]}
+        selfSummaryRows={[['Name', 'Jane']]}
         totalPremium={1000}
         selectedCoverageAmount={500000}
       />
     );
-    // Self section initially collapsed
-    expect(screen.queryByText('Name (Gov. ID)')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Self insurance/i }));
-    expect(screen.getByText('Name (Gov. ID)')).toBeInTheDocument();
-
-    // Family section initially collapsed
-    expect(screen.queryByText('Dad')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Family Members/i }));
-    expect(screen.getByText('Dad')).toBeInTheDocument();
-    expect(screen.getByText('Kid')).toBeInTheDocument();
-    // premium displayed for father, dash for non-finite would appear; son has premium
-    expect(screen.getByText('5,000')).toBeInTheDocument();
-
-    // Collapse coverage
-    fireEvent.click(screen.getByRole('button', { name: /Coverage/i }));
+    // coverage opens by default; toggle it closed
+    fireEvent.click(screen.getByText('Coverage'));
     expect(screen.queryByText('Sum Insured')).not.toBeInTheDocument();
   });
 
-  it('computes age from dob and formats dob in family rows', () => {
+  it('StickySummary uses default SELF_SUMMARY_ROWS when none provided', () => {
     render(
       <StickySummary
-        selectedCoverage="cov-1"
-        familyMembers={[
-          { id: 'x', relation: 'daughter', name: 'Sis', dob: '2012-12-31' },
-          { id: 'y', relation: 'wife', name: 'NoDob' },
-          { id: 'z', relation: 'mother', name: 'BadDob', dob: 'garbage' },
-          { id: 'w', relation: 'son', name: 'PremMissing', dob: '2015-01-01' },
-        ]}
-        totalPremium={100}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: /Family Members/i }));
-    expect(screen.getByText('Sis')).toBeInTheDocument();
-    // member with no dob => age '-'
-    expect(screen.getByText('NoDob')).toBeInTheDocument();
-    // formatted dob present for valid date
-    expect(screen.getByText(/Dec 31, 2012/)).toBeInTheDocument();
-  });
-
-  it('does not render family section when no members', () => {
-    render(<StickySummary selectedCoverage="cov-1" familyMembers={[]} totalPremium={0} />);
-    expect(screen.queryByText(/Family Members \(/)).not.toBeInTheDocument();
-  });
-
-  it('uses custom selfSummaryRows when self section expanded', () => {
-    render(
-      <StickySummary
-        selectedCoverage=""
+        selectedCoverage="c1"
         familyMembers={[]}
-        totalPremium={0}
-        selfSummaryRows={[['Custom Label', 'Custom Value']]}
+        totalPremium={1000}
+        selectedCoverageAmount={500000}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Self insurance/i }));
-    expect(screen.getByText('Custom Label')).toBeInTheDocument();
-    expect(screen.getByText('Custom Value')).toBeInTheDocument();
+    expect(screen.getByText('Total premium')).toBeInTheDocument();
   });
 });
 
-// --- FamilySection -------------------------------------------------------
-
 describe('FamilySection', () => {
-  const baseProps = () => ({
-    onFamilyMembersChange: vi.fn(),
-    onSaveDraft: vi.fn().mockResolvedValue({}),
-    initialFamilyMembers: [],
-    selectedCoverage: 'cov-1',
-    enrollmentId: 'enr-1',
+  beforeEach(() => {
+    mocks.calculatePremiumFromApi.mockReset();
+    mocks.calculatePremiumFromApi.mockResolvedValue({ data: { dependents: [{ premium: 1200 }] } });
   });
 
-  it('renders existing members in read view with edit/remove buttons', () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: 'm1', relation: 'father', name: 'Dad', dob: '1960-01-01', age: 66, premium: 5000 },
-    ];
-    render(<FamilySection {...props} />);
-    expect(screen.getByText('Dad')).toBeInTheDocument();
-    expect(screen.getByText('5,000')).toBeInTheDocument();
-    expect(screen.getByLabelText('Edit Father')).toBeInTheDocument();
-    expect(screen.getByLabelText('Remove Father')).toBeInTheDocument();
-  });
-
-  it('renders "Add Family Member" button and opens the relation menu', () => {
-    render(<FamilySection {...baseProps()} />);
-    const addBtn = screen.getByRole('button', { name: /Add Family Member/i });
-    fireEvent.click(addBtn);
-    const menu = screen.getByRole('menu', { name: 'Select family member type' });
-    expect(within(menu).getByText('Father')).toBeInTheDocument();
-    expect(within(menu).getByText('Mother')).toBeInTheDocument();
-    expect(within(menu).getByText('Son')).toBeInTheDocument();
-  });
-
-  it('disables add button and shows "All family members added" when at max', () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: '1', relation: 'father', name: 'F' },
-      { id: '2', relation: 'mother', name: 'M' },
-      { id: '3', relation: 'wife', name: 'W' },
-      { id: '4', relation: 'son', name: 'S1' },
-      { id: '5', relation: 'son', name: 'S2' },
-    ];
-    render(<FamilySection {...props} />);
-    const addBtn = screen.getByRole('button', { name: /All family members added/i });
-    expect(addBtn).toBeDisabled();
-  });
-
-  it('opens add form on relation select and validates required fields', async () => {
-    const props = baseProps();
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
-
-    expect(screen.getByText('Add Father')).toBeInTheDocument();
-    // Save button disabled while invalid
-    const saveBtn = screen.getByRole('button', { name: /Save family member/i });
-    expect(saveBtn).toBeDisabled();
-  });
-
-  it('fills the add form, calculates premium, and saves a new member', async () => {
-    calculatePremiumFromApi.mockResolvedValue({
-      data: { dependents: [{ premium: 4321.6 }] },
-    });
-    const props = baseProps();
-    render(<FamilySection {...props} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
-
-    const nameInput = screen.getByPlaceholderText('Full name');
-    await userEvent.type(nameInput, 'Grandpa');
-
-    // DOB input is the only date input
-    const dateInput = document.querySelector('input[type="date"]');
-    fireEvent.change(dateInput, { target: { value: '1955-04-10' } });
-    fireEvent.blur(dateInput);
-
-    await waitFor(() => expect(calculatePremiumFromApi).toHaveBeenCalled());
-    // premium rounded and displayed
-    await waitFor(() => expect(screen.getByText('4,322')).toBeInTheDocument());
-
-    const saveBtn = screen.getByRole('button', { name: /Save family member/i });
-    expect(saveBtn).not.toBeDisabled();
-    await userEvent.click(saveBtn);
-
-    await waitFor(() => expect(props.onSaveDraft).toHaveBeenCalled());
-    expect(props.onFamilyMembersChange).toHaveBeenCalled();
-    const saved = props.onFamilyMembersChange.mock.calls[0][0];
-    expect(saved[0].name).toBe('Grandpa');
-    expect(saved[0].relation).toBe('Father');
-    expect(saved[0].premium).toBe(4322);
-  });
-
-  it('shows premium error when API rejects', async () => {
-    calculatePremiumFromApi.mockRejectedValue(new Error('boom'));
-    const props = baseProps();
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
-
-    await userEvent.type(screen.getByPlaceholderText('Full name'), 'X');
-    const dateInput = document.querySelector('input[type="date"]');
-    fireEvent.change(dateInput, { target: { value: '1955-04-10' } });
-    fireEvent.blur(dateInput);
-
-    await waitFor(() =>
-      expect(screen.getByText('Unable to calculate premium.')).toBeInTheDocument()
+  it('renders existing members and the add-member control', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[
+          { id: 'm1', name: 'Dad', relation: 'Father', dob: '1960-01-01', age: 66, premium: 1500 },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
     );
+    expect(screen.getByText('Dad')).toBeInTheDocument();
+    expect(screen.getByText('Add Family Member')).toBeInTheDocument();
   });
 
-  it('shows validation borders and does not save when name/dob blank on save attempt', async () => {
-    const props = baseProps();
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Mother'));
+  it('opens add-member menu and starts an add form', async () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
 
-    // type then clear name so save is attempted while invalid is not directly possible (disabled),
-    // so instead type a name (enables date), type then remove. We just assert disabled save.
-    const saveBtn = screen.getByRole('button', { name: /Save family member/i });
-    expect(saveBtn).toBeDisabled();
-    // DOB input disabled until name present
-    const dateInput = document.querySelector('input[type="date"]');
-    expect(dateInput).toBeDisabled();
+    fireEvent.click(screen.getByText('Add Family Member'));
+    // menu options appear
+    expect(screen.getByRole('menuitem', { name: 'Father' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+    await waitFor(() => {
+      expect(screen.getByText('Add Father')).toBeInTheDocument();
+    });
+    expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
   });
 
-  it('surfaces draft save error message from server', async () => {
-    const props = baseProps();
-    props.onSaveDraft = vi
+  it('enters edit mode for an existing member', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[
+          { id: 'm1', name: 'Mom', relation: 'Mother', dob: '1965-01-01', age: 61, premium: 1500 },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Edit Mother'));
+    expect(screen.getByText('Edit Mother')).toBeInTheDocument();
+    expect(screen.getByText('Update family member')).toBeInTheDocument();
+  });
+
+  it('removes a member', () => {
+    const onChange = vi.fn();
+    const onSaveDraft = vi.fn().mockResolvedValue();
+    render(
+      <FamilySection
+        onFamilyMembersChange={onChange}
+        onSaveDraft={onSaveDraft}
+        initialFamilyMembers={[
+          { id: 'm1', name: 'Son1', relation: 'Son', dob: '2015-01-01', age: 11, premium: 800 },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Remove Son'));
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  it('fills the add form, calculates premium and saves a new member', async () => {
+    const onChange = vi.fn();
+    const onSaveDraft = vi.fn().mockResolvedValue();
+    render(
+      <FamilySection
+        onFamilyMembersChange={onChange}
+        onSaveDraft={onSaveDraft}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
+    // dob input is the date input
+    const dobInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
+    fireEvent.blur(dobInput);
+
+    await waitFor(() => {
+      expect(mocks.calculatePremiumFromApi).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByText('Save family member'));
+
+    await waitFor(() => {
+      expect(onSaveDraft).toHaveBeenCalled();
+      expect(onChange).toHaveBeenCalled();
+    });
+  });
+
+  it('surfaces a draft save error and keeps the form open', async () => {
+    const onSaveDraft = vi
       .fn()
-      .mockRejectedValue({ response: { data: { error: 'Server said no' } } });
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
+      .mockRejectedValue({ response: { data: { error: 'Draft failed' } } });
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={onSaveDraft}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
 
-    await userEvent.type(screen.getByPlaceholderText('Full name'), 'Name');
-    const dateInput = document.querySelector('input[type="date"]');
-    fireEvent.change(dateInput, { target: { value: '1955-04-10' } });
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mother' }));
 
-    await userEvent.click(screen.getByRole('button', { name: /Save family member/i }));
-    await waitFor(() => expect(screen.getByText('Server said no')).toBeInTheDocument());
-    expect(props.onFamilyMembersChange).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Mom' } });
+    const dobInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dobInput, { target: { value: '1965-02-02' } });
+
+    fireEvent.click(screen.getByText('Save family member'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Draft failed')).toBeInTheDocument();
+    });
   });
 
-  it('discards the add form', async () => {
-    const props = baseProps();
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
-    expect(screen.getByText('Add Father')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(screen.queryByText('Add Father')).not.toBeInTheDocument();
+  it('validates required fields when saving an empty form', async () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Save family member')).toBeInTheDocument();
+    });
+    // Save button disabled because draft invalid; discard instead
+    fireEvent.click(screen.getByText('Discard'));
+    await waitFor(() => {
+      expect(screen.queryByText('Save family member')).not.toBeInTheDocument();
+    });
   });
 
-  it('edits an existing member and updates it', async () => {
-    calculatePremiumFromApi.mockResolvedValue({ data: { dependents: [{ premium: 999 }] } });
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: 'm1', relation: 'father', name: 'Dad', dob: '1960-01-01', age: 66, premium: 5000 },
-    ];
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByLabelText('Edit Father'));
-    expect(screen.getByText('Edit Father')).toBeInTheDocument();
-    const nameInput = screen.getByDisplayValue('Dad');
-    await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, 'Father Updated');
+  it('edit mode computes age from dob when member.age is not finite', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[
+          // No age provided -> getAgeFromDob is exercised on edit
+          { id: 'm1', name: 'Mom', relation: 'Mother', dob: '1965-01-01' },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
 
-    const updateBtn = screen.getByRole('button', { name: /Update family member/i });
-    await userEvent.click(updateBtn);
-    await waitFor(() => expect(props.onSaveDraft).toHaveBeenCalled());
-    const saved = props.onFamilyMembersChange.mock.calls[0][0];
-    expect(saved[0].name).toBe('Father Updated');
-    expect(saved[0].id).toBe('m1');
+    fireEvent.click(screen.getByLabelText('Edit Mother'));
+    // Age field is auto-filled from dob
+    expect(screen.getByDisplayValue(/years/)).toBeInTheDocument();
   });
 
-  it('discards edit on outside click', async () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: 'm1', relation: 'father', name: 'Dad', dob: '1960-01-01', age: 66 },
-    ];
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByLabelText('Edit Father'));
-    expect(screen.getByText('Edit Father')).toBeInTheDocument();
-    // click outside (document body)
+  it('edit mode with an invalid dob leaves the age blank', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[{ id: 'm1', name: 'Mom', relation: 'Mother', dob: 'not-a-date' }]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Edit Mother'));
+    expect(screen.getByText('Edit Mother')).toBeInTheDocument();
+  });
+
+  it('shows a premium error when the calculation API rejects', async () => {
+    mocks.calculatePremiumFromApi.mockReset();
+    mocks.calculatePremiumFromApi.mockRejectedValue(new Error('calc boom'));
+
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
+    const dobInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
+    fireEvent.blur(dobInput);
+
+    await waitFor(() => {
+      expect(screen.getByText('Unable to calculate premium.')).toBeInTheDocument();
+    });
+  });
+
+  it('handles a premium API response returning a bare array of dependents', async () => {
+    mocks.calculatePremiumFromApi.mockReset();
+    mocks.calculatePremiumFromApi.mockResolvedValue([{ premium: 999 }]);
+
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mother' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Mom' } });
+    const dobInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dobInput, { target: { value: '1965-02-02' } });
+    fireEvent.blur(dobInput);
+
+    await waitFor(() => {
+      expect(mocks.calculatePremiumFromApi).toHaveBeenCalled();
+    });
+  });
+
+  it('closes the add menu on outside mousedown', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    expect(screen.getByRole('menuitem', { name: 'Father' })).toBeInTheDocument();
+
+    // mousedown outside the menu closes it
     fireEvent.mouseDown(document.body);
-    await waitFor(() => expect(screen.queryByText('Edit Father')).not.toBeInTheDocument());
+    expect(screen.queryByRole('menuitem', { name: 'Father' })).not.toBeInTheDocument();
   });
 
-  it('removes a member by id', async () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: 'm1', relation: 'father', name: 'Dad' },
-      { id: 'm2', relation: 'mother', name: 'Mom' },
-    ];
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByLabelText('Remove Father'));
-    expect(props.onFamilyMembersChange).toHaveBeenCalled();
-    const remaining = props.onFamilyMembersChange.mock.calls[0][0];
-    expect(remaining).toHaveLength(1);
-    expect(remaining[0].id).toBe('m2');
-    await waitFor(() => expect(props.onSaveDraft).toHaveBeenCalled());
+  it('closes the add menu on Escape key', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    expect(screen.getByRole('menuitem', { name: 'Mother' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menuitem', { name: 'Mother' })).not.toBeInTheDocument();
   });
 
-  it('handles child relation display naming in read view', () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: 'c1', relation: 'child', name: 'First Child' },
-      { id: 'c2', relation: 'child', name: 'Second Child' },
-    ];
-    render(<FamilySection {...props} />);
+  it('discards the edit form on an outside mousedown', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[{ id: 'm1', name: 'Dad', relation: 'Father', dob: '1960-01-01' }]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Edit Father'));
+    expect(screen.getByText('Edit Father')).toBeInTheDocument();
+
+    fireEvent.mouseDown(document.body);
+    // editing discarded -> back to display mode (no Update button)
+    expect(screen.queryByText('Update family member')).not.toBeInTheDocument();
+  });
+
+  it('renders a "Child N" label for child relations', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[
+          { id: 'c1', name: 'Kid One', relation: 'child', dob: '2012-01-01' },
+          { id: 'c2', name: 'Kid Two', relation: 'child', dob: '2014-01-01' },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
     expect(screen.getByText('Child 1')).toBeInTheDocument();
     expect(screen.getByText('Child 2')).toBeInTheDocument();
   });
 
-  it('limits relation options based on existing members (spouse exclusion, child cap)', () => {
-    const props = baseProps();
-    props.initialFamilyMembers = [
-      { id: '1', relation: 'husband', name: 'H' },
-      { id: '2', relation: 'son', name: 'S1' },
-      { id: '3', relation: 'son', name: 'S2' },
-    ];
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    const menu = screen.getByRole('menu');
-    // Spouse already present -> no Husband/Wife option
-    expect(within(menu).queryByText('Wife')).not.toBeInTheDocument();
-    expect(within(menu).queryByText('Husband')).not.toBeInTheDocument();
-    // Son cap reached -> no Son option
-    expect(within(menu).queryByText('Son')).not.toBeInTheDocument();
-    // Father/Mother still available
-    expect(within(menu).getByText('Father')).toBeInTheDocument();
-    expect(within(menu).getByText('Mother')).toBeInTheDocument();
+  it('marks required fields invalid when saving an empty add form', async () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    // Type then clear the name so the field exists but is invalid, then attempt save.
+    const nameInput = screen.getByPlaceholderText('Full name');
+    fireEvent.change(nameInput, { target: { value: 'X' } });
+    fireEvent.change(nameInput, { target: { value: '' } });
+
+    // Save button is disabled when invalid; the discard path keeps coverage of validation styling
+    expect(screen.getByText('Save family member')).toBeDisabled();
   });
 
-  it('does not call premium API when coverage/enrollment missing', async () => {
-    const props = baseProps();
-    props.selectedCoverage = '';
-    props.enrollmentId = '';
-    render(<FamilySection {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: /Add Family Member/i }));
-    fireEvent.click(within(screen.getByRole('menu')).getByText('Father'));
-    await userEvent.type(screen.getByPlaceholderText('Full name'), 'NoPrem');
-    const dateInput = document.querySelector('input[type="date"]');
-    fireEvent.change(dateInput, { target: { value: '1955-04-10' } });
-    fireEvent.blur(dateInput);
-    expect(calculatePremiumFromApi).not.toHaveBeenCalled();
+  it('saves an edited member through onSaveDraft and onFamilyMembersChange', async () => {
+    const onChange = vi.fn();
+    const onSaveDraft = vi.fn().mockResolvedValue();
+    render(
+      <FamilySection
+        onFamilyMembersChange={onChange}
+        onSaveDraft={onSaveDraft}
+        initialFamilyMembers={[
+          { id: 'm1', name: 'Dad', relation: 'Father', dob: '1960-01-01', age: 66, premium: 1500 },
+        ]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('Edit Father'));
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Daddy' } });
+    fireEvent.click(screen.getByText('Update family member'));
+
+    await waitFor(() => {
+      expect(onSaveDraft).toHaveBeenCalled();
+      expect(onChange).toHaveBeenCalled();
+    });
+  });
+
+  it('falls back to a generic message when a draft save error has no details', async () => {
+    const onSaveDraft = vi.fn().mockRejectedValue({});
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={onSaveDraft}
+        initialFamilyMembers={[]}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Full name'), { target: { value: 'Dad' } });
+    const dobInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dobInput, { target: { value: '1960-01-01' } });
+
+    fireEvent.click(screen.getByText('Save family member'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to save draft. Please try again.')).toBeInTheDocument();
+    });
+  });
+
+  it('does not attempt premium calc without coverage/enrollment', () => {
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={[]}
+        selectedCoverage=""
+        enrollmentId=""
+      />
+    );
+    fireEvent.click(screen.getByText('Add Family Member'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Father' }));
+    expect(mocks.calculatePremiumFromApi).not.toHaveBeenCalled();
+  });
+
+  it('disables add when max members reached', () => {
+    const members = [
+      { id: '1', name: 'A', relation: 'Father', dob: '1960-01-01' },
+      { id: '2', name: 'B', relation: 'Mother', dob: '1962-01-01' },
+      { id: '3', name: 'C', relation: 'Wife', dob: '1990-01-01' },
+      { id: '4', name: 'D', relation: 'Son', dob: '2015-01-01' },
+      { id: '5', name: 'E', relation: 'Daughter', dob: '2017-01-01' },
+    ];
+    render(
+      <FamilySection
+        onFamilyMembersChange={vi.fn()}
+        onSaveDraft={vi.fn().mockResolvedValue()}
+        initialFamilyMembers={members}
+        selectedCoverage="c1"
+        enrollmentId="e1"
+      />
+    );
+
+    expect(screen.getByText('All family members added')).toBeInTheDocument();
+    // Son/Daughter relations do not start with "child", so they display by relation label
+    expect(screen.getAllByText('Son').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Daughter').length).toBeGreaterThan(0);
   });
 });

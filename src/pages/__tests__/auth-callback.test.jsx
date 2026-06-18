@@ -14,7 +14,12 @@ const mocks = vi.hoisted(() => ({
   isVscodeRedirect: vi.fn(),
   getVscodeCallbackUri: vi.fn(),
   buildVscodeCallbackUrl: vi.fn(),
+  joinBackendUrl: vi.fn((path) => `http://backend${path}`),
   ssoLogin: vi.fn((code) => ({ type: 'auth/ssoLogin', payload: code })),
+}));
+
+vi.mock('@/lib/backendUrl', () => ({
+  joinBackendUrl: (...args) => mocks.joinBackendUrl(...args),
 }));
 
 vi.mock('react-redux', () => ({
@@ -69,9 +74,11 @@ describe('AuthCallback page', () => {
     mocks.getVscodeCallbackUri.mockReturnValue('vscode://fallback');
     mocks.buildVscodeCallbackUrl.mockImplementation((uri, token) => `${uri}?token=${token}`);
 
+    mocks.joinBackendUrl.mockClear();
+
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { href: 'http://localhost/auth/callback' },
+      value: { href: 'http://localhost/auth/callback', replace: vi.fn() },
     });
   });
 
@@ -161,5 +168,79 @@ describe('AuthCallback page', () => {
 
     expect(window.location.href).toBe('vscode://once?token=token-once');
     expect(mocks.buildVscodeCallbackUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats already-authenticated users with no code as success without erroring', async () => {
+    mocks.useAuth.mockReturnValue({ isAuthenticated: true, token: 'tok' });
+    mocks.location.search = '?foo=bar';
+
+    render(<AuthCallback />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Authenticating...')).toBeInTheDocument();
+    });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.ssoLogin).not.toHaveBeenCalled();
+  });
+
+  it('hands off to backend for an app-connection oauth state', async () => {
+    const stateObj = { p: 'github' };
+    const encoded = btoa(JSON.stringify(stateObj)).replace(/\+/g, '-').replace(/\//g, '_');
+    const state = `${encoded}.sig`;
+    mocks.location.search = `?code=xyz&state=${encodeURIComponent(state)}`;
+
+    render(<AuthCallback />);
+
+    await waitFor(() => {
+      expect(mocks.joinBackendUrl).toHaveBeenCalled();
+    });
+    expect(window.location.replace).toHaveBeenCalled();
+    const calledWith = mocks.joinBackendUrl.mock.calls[0][0];
+    expect(calledWith).toContain('/api/v1/app-connections/github/callback');
+    expect(mocks.ssoLogin).not.toHaveBeenCalled();
+  });
+
+  it('falls through to sso login when state is not an app-connect state', async () => {
+    mocks.location.search = '?code=plaincode&state=not-a-valid.state';
+
+    render(<AuthCallback />);
+
+    await waitFor(() => {
+      expect(mocks.ssoLogin).toHaveBeenCalledWith('plaincode');
+    });
+    expect(mocks.joinBackendUrl).not.toHaveBeenCalled();
+  });
+
+  it('renders the vscode spinner while finishing sign-in when not yet authenticated', () => {
+    mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: null });
+    mocks.extractRedirectUriFromSearch.mockReturnValue('vscode://pending');
+    mocks.isVscodeRedirect.mockReturnValue(true);
+
+    render(<AuthCallback />);
+
+    expect(screen.getByText('Finishing sign-in...')).toBeInTheDocument();
+  });
+
+  it('open vscode button does nothing when there is no token', async () => {
+    const user = userEvent.setup();
+    mocks.useAuth.mockReturnValue({ isAuthenticated: true, token: null });
+    mocks.extractRedirectUriFromSearch.mockReturnValue('vscode://notoken');
+    mocks.isVscodeRedirect.mockReturnValue(true);
+
+    render(<AuthCallback />);
+
+    const initialHref = window.location.href;
+    await user.click(screen.getByRole('button', { name: 'Open VS Code' }));
+
+    expect(window.location.href).toBe(initialHref);
+  });
+
+  it('uses the fallback vscode callback uri when not a vscode flow', () => {
+    mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: null });
+    mocks.isVscodeRedirect.mockReturnValue(false);
+
+    render(<AuthCallback />);
+
+    expect(mocks.getVscodeCallbackUri).toHaveBeenCalled();
   });
 });

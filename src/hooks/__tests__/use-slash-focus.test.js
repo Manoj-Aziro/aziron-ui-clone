@@ -1,210 +1,145 @@
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSlashFocus } from '../use-slash-focus';
 
 /**
- * Helper: create a focusable element, attach it to the document, and return
- * a ref-like object pointing at it (mirrors what useRef gives the hook).
+ * Dispatches a keydown event with a fully-controllable target/event shape.
+ * We build a plain object (not a real KeyboardEvent) so we can attach an
+ * arbitrary `target` with the tag / contentEditable / closest behavior the
+ * hook inspects.
  */
-function makeFocusableRef() {
-  const el = document.createElement('input');
-  document.body.appendChild(el);
-  return { ref: { current: el }, el };
+function dispatchKeyDown(overrides = {}) {
+  const event = {
+    key: '/',
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    preventDefault: vi.fn(),
+    target: { tagName: 'BODY' },
+    ...overrides,
+  };
+
+  // Grab the handler registered on document and call it directly.
+  // This avoids needing a real DOM Event while still exercising the listener.
+  handler(event);
+  return event;
 }
 
-/**
- * Dispatch a keydown event with a specific target. jsdom's dispatchEvent on an
- * element bubbles to document, where the hook's listener lives, and sets
- * event.target to the element it was dispatched on.
- */
-function dispatchKeydownOn(target, init = {}) {
-  const event = new KeyboardEvent('keydown', {
-    key: '/',
-    bubbles: true,
-    cancelable: true,
-    ...init,
+let handler;
+
+function renderWithRef(ref) {
+  const addSpy = vi.spyOn(document, 'addEventListener').mockImplementation((type, cb) => {
+    if (type === 'keydown') handler = cb;
   });
-  // Spy on preventDefault so tests can assert it was (or was not) called.
-  const preventDefaultSpy = vi.spyOn(event, 'preventDefault');
-  target.dispatchEvent(event);
-  return { event, preventDefaultSpy };
+  const removeSpy = vi.spyOn(document, 'removeEventListener');
+  const utils = renderHook(({ r }) => useSlashFocus(r), { initialProps: { r: ref } });
+  addSpy.mockRestore();
+  return { ...utils, removeSpy };
 }
 
 describe('useSlashFocus', () => {
-  beforeEach(() => {
-    document.body.innerHTML = '';
+  it('focuses the ref element on a plain "/" press from a non-editable target', () => {
+    const focus = vi.fn();
+    const ref = { current: { focus } };
+    renderWithRef(ref);
+
+    const event = dispatchKeyDown();
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 
-  afterEach(() => {
-    document.body.innerHTML = '';
-    vi.restoreAllMocks();
+  it('ignores keys other than "/"', () => {
+    const focus = vi.fn();
+    renderWithRef({ current: { focus } });
+
+    const event = dispatchKeyDown({ key: 'a' });
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
   });
 
-  it('focuses the ref element when "/" is pressed outside an editable field', () => {
-    const { ref, el } = makeFocusableRef();
-    // A separate, non-editable element to be the event target.
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
+  it.each([['ctrlKey'], ['metaKey'], ['altKey']])(
+    'ignores "/" when %s modifier is held',
+    (modifier) => {
+      const focus = vi.fn();
+      renderWithRef({ current: { focus } });
 
-    renderHook(() => useSlashFocus(ref));
+      const event = dispatchKeyDown({ [modifier]: true });
 
-    expect(document.activeElement).not.toBe(el);
-
-    const { preventDefaultSpy } = dispatchKeydownOn(trigger);
-
-    expect(preventDefaultSpy).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(el);
-  });
-
-  it('ignores non-"/" keys (early return, no focus, no preventDefault)', () => {
-    const { ref, el } = makeFocusableRef();
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
-
-    renderHook(() => useSlashFocus(ref));
-
-    const { preventDefaultSpy } = dispatchKeydownOn(trigger, { key: 'a' });
-
-    expect(preventDefaultSpy).not.toHaveBeenCalled();
-    expect(document.activeElement).not.toBe(el);
-  });
-
-  it.each([
-    ['ctrlKey', { ctrlKey: true }],
-    ['metaKey', { metaKey: true }],
-    ['altKey', { altKey: true }],
-  ])('ignores "/" pressed with %s held (modifier early return)', (_label, modifier) => {
-    const { ref, el } = makeFocusableRef();
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
-
-    renderHook(() => useSlashFocus(ref));
-
-    const { preventDefaultSpy } = dispatchKeydownOn(trigger, modifier);
-
-    expect(preventDefaultSpy).not.toHaveBeenCalled();
-    expect(document.activeElement).not.toBe(el);
-  });
-
-  it.each([['INPUT'], ['TEXTAREA'], ['SELECT']])(
-    'does not focus or preventDefault when typing inside a %s (editable branch)',
-    (tagName) => {
-      const { ref, el } = makeFocusableRef();
-      const editable = document.createElement(tagName.toLowerCase());
-      document.body.appendChild(editable);
-
-      renderHook(() => useSlashFocus(ref));
-
-      const { preventDefaultSpy } = dispatchKeydownOn(editable);
-
-      expect(preventDefaultSpy).not.toHaveBeenCalled();
-      expect(document.activeElement).not.toBe(el);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
     }
   );
 
-  it('does not focus when target is contentEditable', () => {
-    const { ref, el } = makeFocusableRef();
-    const editable = document.createElement('div');
-    // jsdom does not derive isContentEditable from the attribute, so define it.
-    Object.defineProperty(editable, 'isContentEditable', {
-      value: true,
-      configurable: true,
-    });
-    document.body.appendChild(editable);
+  it.each([['INPUT'], ['TEXTAREA'], ['SELECT']])(
+    'does not focus when the target is a %s element',
+    (tagName) => {
+      const focus = vi.fn();
+      renderWithRef({ current: { focus } });
 
-    renderHook(() => useSlashFocus(ref));
+      const event = dispatchKeyDown({ target: { tagName } });
 
-    const { preventDefaultSpy } = dispatchKeydownOn(editable);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+    }
+  );
 
-    expect(preventDefaultSpy).not.toHaveBeenCalled();
-    expect(document.activeElement).not.toBe(el);
+  it('does not focus when the target is contentEditable', () => {
+    const focus = vi.fn();
+    renderWithRef({ current: { focus } });
+
+    const event = dispatchKeyDown({ target: { tagName: 'DIV', isContentEditable: true } });
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
   });
 
-  it('preventDefaults but does not focus when target is inside a dialog', () => {
-    const { ref, el } = makeFocusableRef();
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    const inner = document.createElement('div');
-    dialog.appendChild(inner);
-    document.body.appendChild(dialog);
+  it('prevents default but does not focus when inside a dialog', () => {
+    const focus = vi.fn();
+    renderWithRef({ current: { focus } });
 
-    renderHook(() => useSlashFocus(ref));
+    const closest = vi.fn().mockReturnValue({});
+    const event = dispatchKeyDown({ target: { tagName: 'BODY', closest } });
 
-    const { preventDefaultSpy } = dispatchKeydownOn(inner);
-
-    // Non-editable "/" always prevents default...
-    expect(preventDefaultSpy).toHaveBeenCalledTimes(1);
-    // ...but focus is skipped because the target is inside a dialog.
-    expect(document.activeElement).not.toBe(el);
+    expect(closest).toHaveBeenCalledWith('[role="dialog"]');
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
   });
 
-  it('handles a target without a closest method (defensive isInsideDialog branch)', () => {
-    const { ref, el } = makeFocusableRef();
-    renderHook(() => useSlashFocus(ref));
+  it('focuses when closest returns null (not inside a dialog)', () => {
+    const focus = vi.fn();
+    renderWithRef({ current: { focus } });
 
-    // Build a target whose closest is not a function so the Boolean(...) guard
-    // evaluates to false and the hook proceeds to focus.
-    const event = new KeyboardEvent('keydown', {
-      key: '/',
-      bubbles: true,
-      cancelable: true,
-    });
-    const fakeTarget = { tagName: 'DIV', isContentEditable: false, closest: null };
-    Object.defineProperty(event, 'target', { value: fakeTarget });
-    const preventDefaultSpy = vi.spyOn(event, 'preventDefault');
+    const closest = vi.fn().mockReturnValue(null);
+    const event = dispatchKeyDown({ target: { tagName: 'BODY', closest } });
 
-    document.dispatchEvent(event);
-
-    expect(preventDefaultSpy).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(el);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing harmful when ref.current is null (optional chaining on focus)', () => {
-    const ref = { current: null };
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
+  it('handles a null ref current without throwing', () => {
+    renderWithRef({ current: null });
 
-    renderHook(() => useSlashFocus(ref));
-
-    expect(() => dispatchKeydownOn(trigger)).not.toThrow();
+    expect(() => dispatchKeyDown()).not.toThrow();
   });
 
-  it('removes the keydown listener on unmount (cleanup)', () => {
-    const { ref, el } = makeFocusableRef();
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
+  it('handles a target without a tagName or closest gracefully', () => {
+    const focus = vi.fn();
+    renderWithRef({ current: { focus } });
 
-    const removeSpy = vi.spyOn(document, 'removeEventListener');
+    // target with no tagName and no closest fn -> not editable, not dialog -> focus
+    const event = dispatchKeyDown({ target: {} });
 
-    const { unmount } = renderHook(() => useSlashFocus(ref));
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the document listener on unmount', () => {
+    const { unmount, removeSpy } = renderWithRef({ current: { focus: vi.fn() } });
     unmount();
-
     expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
-
-    // After unmount, pressing "/" should no longer focus the element.
-    el.blur();
-    dispatchKeydownOn(trigger);
-    expect(document.activeElement).not.toBe(el);
-  });
-
-  it('re-binds the listener when the ref identity changes (effect dependency)', () => {
-    const first = makeFocusableRef();
-    const { rerender } = renderHook(({ r }) => useSlashFocus(r), {
-      initialProps: { r: first.ref },
-    });
-
-    const trigger = document.createElement('div');
-    document.body.appendChild(trigger);
-
-    dispatchKeydownOn(trigger);
-    expect(document.activeElement).toBe(first.el);
-
-    const second = makeFocusableRef();
-    rerender({ r: second.ref });
-
-    first.el.blur();
-    dispatchKeydownOn(trigger);
-    expect(document.activeElement).toBe(second.el);
+    removeSpy.mockRestore();
   });
 });

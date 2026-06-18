@@ -120,6 +120,79 @@ describe('PaginatedDocument extra coverage', () => {
     });
   });
 
+  it('splits an oversized single paragraph and styles tag containers', async () => {
+    const ParagraphTemplate = ({ documentData }) => (
+      <div>
+        <section>
+          <h1>{documentData.header?.name}</h1>
+          {/* Oversized paragraph: height alone exceeds the available page height,
+              forcing splitLargeElement's non-list/non-table/non-multi-child branch. */}
+          <p>{'word '.repeat(400)}</p>
+          {/* Tag container: a div whose >3 children are all spans triggers
+              applyTagContainerStyles. */}
+          <div>
+            <span>tag-a</span>
+            <span>tag-b</span>
+            <span>tag-c</span>
+            <span>tag-d</span>
+            <span>tag-e</span>
+          </div>
+        </section>
+      </div>
+    );
+
+    render(
+      <PaginatedDocument
+        Template={ParagraphTemplate}
+        documentData={{ header: { name: 'Morgan' } }}
+        styleConfig={styleConfig}
+        pageHeight={200}
+        pageWidth={595}
+      />
+    );
+
+    await waitFor(() => {
+      const pages = document.querySelectorAll('[data-page]');
+      expect(pages.length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Tag spans should have received inline-block / nowrap styling on the rendered page.
+    await waitFor(() => {
+      const spans = document.querySelectorAll('[data-paginated-content] span');
+      expect(spans.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('paginates list items across pages when a list overflows', async () => {
+    const ListTemplate = ({ documentData }) => (
+      <div>
+        <section>
+          <h1>{documentData.header?.name}</h1>
+          <ul className="skills">
+            {Array.from({ length: 12 }, (_, i) => (
+              <li key={i}>{`Skill number ${i} with some descriptive text to add height`}</li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    );
+
+    render(
+      <PaginatedDocument
+        Template={ListTemplate}
+        documentData={{ header: { name: 'Riley' } }}
+        styleConfig={styleConfig}
+        pageHeight={160}
+        pageWidth={595}
+      />
+    );
+
+    await waitFor(() => {
+      const lists = document.querySelectorAll('[data-paginated-content] ul');
+      expect(lists.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
   it('uses fallback logo and sanitizes generated page html', async () => {
     render(
       <PaginatedDocument

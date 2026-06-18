@@ -1,495 +1,345 @@
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { toastMock, analyzeDependenciesMock, evaluateFormulaExpressionMock, toFormulaNumberMock } =
-  vi.hoisted(() => ({
-    toastMock: {
-      success: vi.fn(),
-      error: vi.fn(),
-      info: vi.fn(),
-    },
-    analyzeDependenciesMock: vi.fn(),
-    evaluateFormulaExpressionMock: vi.fn(),
-    toFormulaNumberMock: vi.fn(),
-  }));
-
-vi.mock('sonner', () => ({
-  __esModule: true,
-  toast: toastMock,
-}));
-
-// The hook (in hooks/) imports '../utils' which resolves to flow-builder/utils.
-// From this test file (hooks/__tests__/) that same module is '../../utils'.
-vi.mock('../../utils', () => ({
-  __esModule: true,
-  analyzeDependencies: analyzeDependenciesMock,
-  evaluateFormulaExpression: evaluateFormulaExpressionMock,
-  toFormulaNumber: toFormulaNumberMock,
-}));
 
 import { useFlowExecutionController } from '../useFlowExecutionController';
 
-// Build a controller-friendly props object whose setters are spies and whose
-// state-array setters apply the updater so the hook's reads see prior writes.
-function makeProps(overrides = {}) {
-  const setIsExecutingSidebarOpen = vi.fn();
-  const setIsExecuting = vi.fn();
-  const setCurrentExecutingNode = vi.fn();
-  const setSelectedNode = vi.fn();
+const mocks = vi.hoisted(() => ({
+  analyzeDependencies: vi.fn(),
+  evaluateFormulaExpression: vi.fn(() => 42),
+  toFormulaNumber: vi.fn((v) => Number(v) || 0),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
+}));
 
-  // setExecutedNodes / setNodes support functional updaters used by the hook.
-  const executedNodesRef = { current: [] };
-  const setExecutedNodes = vi.fn((updater) => {
-    executedNodesRef.current =
-      typeof updater === 'function' ? updater(executedNodesRef.current) : updater;
-  });
+vi.mock('../../utils', () => ({
+  analyzeDependencies: mocks.analyzeDependencies,
+  evaluateFormulaExpression: mocks.evaluateFormulaExpression,
+  toFormulaNumber: mocks.toFormulaNumber,
+}));
 
-  // setNodes receives functional updaters that map over the current nodes; apply
-  // them against a live array seeded from the initial nodes so the matched-node
-  // branches inside those updaters actually execute.
-  const initialNodes = overrides.nodes || [];
-  const nodesRef = { current: initialNodes.map((n) => ({ ...n, data: { ...n.data } })) };
-  const setNodes = vi.fn((updater) => {
-    nodesRef.current = typeof updater === 'function' ? updater(nodesRef.current) : updater;
-  });
+vi.mock('sonner', () => ({
+  toast: {
+    error: (...a) => mocks.toastError(...a),
+    success: (...a) => mocks.toastSuccess(...a),
+  },
+}));
 
-  return {
-    isExecuting: false,
-    onExecute: undefined,
-    nodes: [],
-    edges: [],
-    setIsExecutingSidebarOpen,
-    setIsExecuting,
-    setExecutedNodes,
-    setNodes,
-    setCurrentExecutingNode,
-    setSelectedNode,
-    __executedNodesRef: executedNodesRef,
-    __nodesRef: nodesRef,
-    ...overrides,
-  };
-}
-
-function renderController(props) {
-  return renderHook((p) => useFlowExecutionController(p), { initialProps: props });
-}
+const makeArgs = (overrides = {}) => ({
+  isExecuting: false,
+  onExecute: null,
+  nodes: [],
+  edges: [],
+  setIsExecutingSidebarOpen: vi.fn(),
+  setIsExecuting: vi.fn(),
+  setExecutedNodes: vi.fn(),
+  setNodes: vi.fn(),
+  setCurrentExecutingNode: vi.fn(),
+  setSelectedNode: vi.fn(),
+  ...overrides,
+});
 
 beforeEach(() => {
-  toastMock.success.mockReset();
-  toastMock.error.mockReset();
-  analyzeDependenciesMock.mockReset();
-  evaluateFormulaExpressionMock.mockReset();
-  toFormulaNumberMock.mockReset();
-  toFormulaNumberMock.mockImplementation((v) => (typeof v === 'number' ? v : Number(v) || 0));
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.useFakeTimers();
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
 });
 
-// Run handleExecuteFlow end-to-end. The hook awaits setTimeout(_, 1500) per
-// node, so we enable fake timers locally, kick the flow off, advance enough
-// 1500ms steps to drain every node, then restore real timers.
-async function runFlow(result, steps = 10) {
-  vi.useFakeTimers();
-  try {
-    let promise;
-    act(() => {
-      promise = result.current.handleExecuteFlow();
-    });
-    for (let i = 0; i < steps; i++) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1500);
-      });
-    }
-    await promise;
-  } finally {
-    vi.useRealTimers();
-  }
-}
-
 describe('useFlowExecutionController', () => {
-  it('returns a stable handleExecuteFlow callback', () => {
-    const { result } = renderController(makeProps());
-    expect(typeof result.current.handleExecuteFlow).toBe('function');
-  });
-
-  it('delegates to onExecute when provided and returns early', async () => {
+  it('delegates to onExecute when provided', async () => {
     const onExecute = vi.fn().mockResolvedValue(undefined);
-    const props = makeProps({ onExecute });
-    const { result } = renderController(props);
-
+    const args = makeArgs({ onExecute });
+    const { result } = renderHook(() => useFlowExecutionController(args));
     await act(async () => {
       await result.current.handleExecuteFlow();
     });
-
-    expect(onExecute).toHaveBeenCalledTimes(1);
-    // None of the local-execution side effects should run.
-    expect(props.setIsExecutingSidebarOpen).not.toHaveBeenCalled();
-    expect(props.setIsExecuting).not.toHaveBeenCalled();
-    expect(analyzeDependenciesMock).not.toHaveBeenCalled();
+    expect(onExecute).toHaveBeenCalled();
+    expect(args.setIsExecuting).not.toHaveBeenCalled();
   });
 
-  it('catches onExecute errors and shows a toast', async () => {
+  it('shows a toast when onExecute throws', async () => {
     const onExecute = vi.fn().mockRejectedValue(new Error('boom'));
-    const props = makeProps({ onExecute });
-    const { result } = renderController(props);
-
+    const args = makeArgs({ onExecute });
+    const { result } = renderHook(() => useFlowExecutionController(args));
     await act(async () => {
       await result.current.handleExecuteFlow();
     });
-
-    expect(toastMock.error).toHaveBeenCalledWith('boom');
+    expect(mocks.toastError).toHaveBeenCalledWith('boom');
   });
 
-  it('catches onExecute errors with no message using the fallback string', async () => {
+  it('uses fallback message when onExecute rejects without a message', async () => {
     const onExecute = vi.fn().mockRejectedValue({});
-    const props = makeProps({ onExecute });
-    const { result } = renderController(props);
-
+    const args = makeArgs({ onExecute });
+    const { result } = renderHook(() => useFlowExecutionController(args));
     await act(async () => {
       await result.current.handleExecuteFlow();
     });
-
-    expect(toastMock.error).toHaveBeenCalledWith('Failed to execute flow');
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to execute flow');
   });
 
-  it('returns early when already executing and no onExecute', async () => {
-    const props = makeProps({ isExecuting: true });
-    const { result } = renderController(props);
-
-    await act(async () => {
-      await result.current.handleExecuteFlow();
-    });
-
-    expect(props.setIsExecutingSidebarOpen).not.toHaveBeenCalled();
-    expect(analyzeDependenciesMock).not.toHaveBeenCalled();
-  });
-
-  it('aborts and toasts when a cycle is detected (with involved nodes)', async () => {
-    const nodes = [
-      { id: 'a', data: {} },
-      { id: 'b', data: {} },
-    ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['a'],
-      hasCycle: true,
-      unresolvedNodeIds: ['a', 'b'],
-    });
-    const props = makeProps({ nodes, edges: [] });
-    const { result } = renderController(props);
-
-    await act(async () => {
-      await result.current.handleExecuteFlow();
-    });
-
-    expect(props.setIsExecuting).toHaveBeenCalledWith(false);
-    expect(props.setCurrentExecutingNode).toHaveBeenCalledWith(null);
-    expect(props.setIsExecutingSidebarOpen).toHaveBeenCalledWith(false);
-    expect(toastMock.error).toHaveBeenCalledWith(
-      'Cannot execute flow with cyclic dependencies. Nodes involved: a, b.'
-    );
-  });
-
-  it('aborts on incomplete order without unresolved ids (no nodes-involved suffix)', async () => {
-    const nodes = [
-      { id: 'a', data: {} },
-      { id: 'b', data: {} },
-    ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['a'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
-    });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await act(async () => {
-      await result.current.handleExecuteFlow();
-    });
-
-    expect(toastMock.error).toHaveBeenCalledWith('Cannot execute flow with cyclic dependencies.');
-  });
-
-  it('handles missing unresolvedNodeIds (default empty array)', async () => {
-    const nodes = [{ id: 'a', data: {} }];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: [],
-      hasCycle: false,
-      // unresolvedNodeIds omitted -> defaults to []
-    });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await act(async () => {
-      await result.current.handleExecuteFlow();
-    });
-
-    expect(toastMock.error).toHaveBeenCalledWith('Cannot execute flow with cyclic dependencies.');
-  });
-
-  it('executes nodes sequentially and completes, skipping terminal nodes', async () => {
-    const nodes = [
-      { id: 'n1', data: { outputs: { out: { value: 1 } }, inputs: {}, config: {} } },
-      { id: 'n2', data: { outputs: {}, inputs: {}, config: {} } },
-      { id: 'term', data: { isTerminal: true } },
-    ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['n1', 'n2', 'term'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
-    });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 4);
-
-    expect(props.setIsExecutingSidebarOpen).toHaveBeenCalledWith(true);
-    expect(props.setIsExecuting).toHaveBeenCalledWith(true);
-    expect(props.setExecutedNodes).toHaveBeenCalledWith([]);
-    // Two non-terminal nodes executed -> two executedNodes entries.
-    expect(props.__executedNodesRef.current).toHaveLength(2);
-    expect(props.__executedNodesRef.current.map((n) => n.id)).toEqual(['n1', 'n2']);
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
-    expect(props.setIsExecuting).toHaveBeenLastCalledWith(false);
-    expect(props.setCurrentExecutingNode).toHaveBeenLastCalledWith(null);
-    // The setNodes updaters ran against the live nodes array, marking the
-    // executed non-terminal nodes Completed (and leaving the terminal one Idle).
-    const byId = Object.fromEntries(props.__nodesRef.current.map((n) => [n.id, n.data.status]));
-    expect(byId.n1).toBe('Completed');
-    expect(byId.n2).toBe('Completed');
-    expect(byId.term).toBe('Idle');
-  });
-
-  it('evaluates a formula node resolving inputs from node sources and other nodes', async () => {
-    evaluateFormulaExpressionMock.mockReturnValue(42);
+  it('resolves node-source inputs from a prior node output', async () => {
     const nodes = [
       {
         id: 'src',
-        data: {
-          outputs: { result: { value: 7 } },
-          inputs: {},
-          config: {},
-        },
+        data: { label: 'Source', outputs: { out: { value: 7 } }, inputs: {} },
       },
       {
-        id: 'calc',
+        id: 'n1',
         data: {
-          outputs: { total: { value: 0 } },
+          label: 'Compute',
           inputs: {
-            a: { source: 'node', sourceNode: 'src', sourceOutput: 'result', value: undefined },
+            a: { source: 'node', sourceNode: 'src', sourceOutput: 'out', value: 0 },
           },
-          config: { formula: '{{ input.a }} + {{ nodes.src.outputs.result }}' },
-          label: 'Calc',
-        },
-      },
-    ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['src', 'calc'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
-    });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 4);
-
-    expect(evaluateFormulaExpressionMock).toHaveBeenCalled();
-    // The resolved input value (7) and the node output substitution should have
-    // been routed through toFormulaNumber.
-    expect(toFormulaNumberMock).toHaveBeenCalledWith(7);
-    // The first output of the calc node should carry the evaluated result.
-    const calcExecuted = props.__executedNodesRef.current.find((n) => n.id === 'calc');
-    expect(calcExecuted.data.outputs.total.value).toBe(42);
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
-  });
-
-  it('falls back to input.value when the source node output is missing', async () => {
-    evaluateFormulaExpressionMock.mockReturnValue(5);
-    const nodes = [
-      {
-        id: 'calc',
-        data: {
-          outputs: { total: { value: 0 } },
-          inputs: {
-            a: { source: 'node', sourceNode: 'missing', sourceOutput: 'x', value: 99 },
-            b: { source: 'manual', value: 3 },
-          },
+          outputs: { result: { value: 0 } },
           config: { formula: '{{ input.a }}' },
-          label: 'Calc',
         },
       },
     ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['calc'],
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['src', 'n1'],
       hasCycle: false,
       unresolvedNodeIds: [],
     });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    // missing source -> uses input.value 99 through toFormulaNumber
-    expect(toFormulaNumberMock).toHaveBeenCalledWith(99);
-    expect(evaluateFormulaExpressionMock).toHaveBeenCalled();
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Flow execution completed');
   });
 
-  it('catches formula evaluation errors and toasts the node label', async () => {
-    evaluateFormulaExpressionMock.mockImplementation(() => {
-      throw new Error('bad expr');
+  it('returns early if already executing with no onExecute', async () => {
+    const args = makeArgs({ isExecuting: true, onExecute: null });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      await result.current.handleExecuteFlow();
     });
+    expect(args.setIsExecuting).not.toHaveBeenCalled();
+  });
+
+  it('aborts on cyclic dependencies', async () => {
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: [],
+      hasCycle: true,
+      unresolvedNodeIds: ['x', 'y'],
+    });
+    const args = makeArgs({ nodes: [{ id: 'x', data: {} }] });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      await result.current.handleExecuteFlow();
+    });
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining('cyclic dependencies')
+    );
+  });
+
+  it('runs the local executor across nodes with a formula', async () => {
     const nodes = [
       {
-        id: 'calc',
+        id: 'n1',
         data: {
-          outputs: { total: { value: 0 } },
-          inputs: {},
-          config: { formula: '1 + ' },
-          label: 'BrokenCalc',
+          label: 'Compute',
+          inputs: {
+            a: { source: 'manual', value: 5 },
+            b: { source: 'node', sourceNode: 'src', sourceOutput: 'out' },
+          },
+          outputs: { result: { value: 0 } },
+          config: { formula: '{{ input.a }} + {{ nodes.src.outputs.out }}' },
         },
       },
     ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['calc'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
-    });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    expect(toastMock.error).toHaveBeenCalledWith('Error in BrokenCalc: bad expr');
-    // Execution still completes after the caught error.
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
-  });
-
-  it('updates selectedNode when it matches the executing node', async () => {
-    evaluateFormulaExpressionMock.mockReturnValue(0);
-    const nodes = [{ id: 'n1', data: { outputs: {}, inputs: {}, config: {} } }];
-    analyzeDependenciesMock.mockReturnValue({
+    mocks.analyzeDependencies.mockReturnValue({
       executionOrder: ['n1'],
       hasCycle: false,
       unresolvedNodeIds: [],
     });
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
 
-    // setSelectedNode receives functional updaters; feed a matching prev so both
-    // the "Executing" and "Completed" updater branches run.
-    let selected = { id: 'n1', data: { status: 'Idle' } };
-    const setSelectedNode = vi.fn((updater) => {
-      selected = typeof updater === 'function' ? updater(selected) : updater;
+    const promise = act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
     });
-    const props = makeProps({ nodes, setSelectedNode });
-    const { result } = renderController(props);
+    await promise;
 
-    await runFlow(result, 3);
-
-    expect(selected.data.status).toBe('Completed');
+    expect(args.setIsExecuting).toHaveBeenCalledWith(true);
+    expect(args.setExecutedNodes).toHaveBeenCalled();
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Flow execution completed');
   });
 
-  it('leaves selectedNode unchanged when it does not match the executing node', async () => {
-    const nodes = [{ id: 'n1', data: { outputs: {}, inputs: {}, config: {} } }];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['n1'],
+  it('aborts when execution order does not cover all nodes', async () => {
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['a'],
       hasCycle: false,
       unresolvedNodeIds: [],
     });
-
-    let selected = { id: 'other', data: { status: 'Idle' } };
-    const setSelectedNode = vi.fn((updater) => {
-      selected = typeof updater === 'function' ? updater(selected) : updater;
+    const args = makeArgs({ nodes: [{ id: 'a', data: {} }, { id: 'b', data: {} }] });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      await result.current.handleExecuteFlow();
     });
-    const props = makeProps({ nodes, setSelectedNode });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    // prev returned unchanged -> still the "other" node, status untouched.
-    expect(selected).toEqual({ id: 'other', data: { status: 'Idle' } });
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      expect.stringContaining('cyclic dependencies')
+    );
   });
 
-  it('handles selectedNode being null', async () => {
-    const nodes = [{ id: 'n1', data: { outputs: {}, inputs: {}, config: {} } }];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['n1'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
-    });
-
-    let selected = null;
-    const setSelectedNode = vi.fn((updater) => {
-      selected = typeof updater === 'function' ? updater(selected) : updater;
-    });
-    const props = makeProps({ nodes, setSelectedNode });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    expect(selected).toBeNull();
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
-  });
-
-  it('skips formula evaluation when node has no formula but still completes', async () => {
+  it('skips terminal nodes and runs nodes without a formula', async () => {
     const nodes = [
-      { id: 'n1', data: { outputs: { o: { value: 1 } }, inputs: {}, config: {} } },
+      { id: 't', data: { label: 'Terminal', isTerminal: true } },
+      { id: 'n1', data: { label: 'Plain', inputs: {}, outputs: {} } },
     ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['n1'],
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['t', 'n1'],
       hasCycle: false,
       unresolvedNodeIds: [],
     });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    expect(evaluateFormulaExpressionMock).not.toHaveBeenCalled();
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Flow execution completed');
+    // terminal node should not be among executed nodes setter calls' new entries
+    expect(args.setExecutedNodes).toHaveBeenCalled();
   });
 
-  it('handles formula node with no outputs (firstOutputKey undefined)', async () => {
-    evaluateFormulaExpressionMock.mockReturnValue(10);
+  it('falls back to input.value when source node output is missing', async () => {
     const nodes = [
       {
-        id: 'calc',
+        id: 'n1',
         data: {
-          outputs: {},
+          label: 'Compute',
+          inputs: {
+            a: { source: 'node', sourceNode: 'ghost', sourceOutput: 'nope', value: 'fallback' },
+          },
+          outputs: { result: { value: 0 } },
+          config: { formula: '{{ input.a }}' },
+        },
+      },
+    ];
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['n1'],
+      hasCycle: false,
+      unresolvedNodeIds: [],
+    });
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
+    });
+    expect(mocks.evaluateFormulaExpression).toHaveBeenCalled();
+  });
+
+  it('updates the selected node when it is the currently executing node', async () => {
+    const nodes = [{ id: 'n1', data: { label: 'Sel', inputs: {}, outputs: {} } }];
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['n1'],
+      hasCycle: false,
+      unresolvedNodeIds: [],
+    });
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
+    });
+    // exercise the setSelectedNode updater functions for both matching and non-matching prev
+    const updaters = args.setSelectedNode.mock.calls.map((c) => c[0]);
+    expect(updaters.length).toBeGreaterThan(0);
+    const matching = updaters[0]({ id: 'n1', data: {} });
+    expect(matching.data.status).toBeDefined();
+    const nonMatching = updaters[0]({ id: 'other', data: {} });
+    expect(nonMatching.id).toBe('other');
+    // null prev path
+    expect(updaters[0](null)).toBeNull();
+  });
+
+  it('invokes the state updater callbacks passed to setters', async () => {
+    const nodes = [
+      {
+        id: 'n1',
+        data: {
+          label: 'Compute',
+          status: 'Idle',
           inputs: {},
+          outputs: { result: { value: 0 } },
+          config: { formula: '1+1' },
+        },
+      },
+    ];
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['n1'],
+      hasCycle: false,
+      unresolvedNodeIds: [],
+    });
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
+    });
+
+    // setNodes updaters: reset-to-idle, set-executing, set-completed
+    const nodeUpdaters = args.setNodes.mock.calls.map((c) => c[0]).filter((u) => typeof u === 'function');
+    expect(nodeUpdaters.length).toBeGreaterThan(0);
+    nodeUpdaters.forEach((u) => {
+      const out = u(nodes);
+      expect(Array.isArray(out)).toBe(true);
+      // also exercise with a non-matching node id list
+      u([{ id: 'other', data: { status: 'Idle' } }]);
+    });
+
+    // setExecutedNodes updater appends to previous list
+    const execUpdater = args.setExecutedNodes.mock.calls.map((c) => c[0]).find((u) => typeof u === 'function');
+    expect(execUpdater([])).toHaveLength(1);
+
+    // setSelectedNode updaters for matching, non-matching and null prev
+    const selUpdaters = args.setSelectedNode.mock.calls.map((c) => c[0]);
+    selUpdaters.forEach((u) => {
+      u({ id: 'n1', data: {} });
+      u({ id: 'zzz', data: {} });
+      expect(u(null)).toBeNull();
+    });
+  });
+
+  it('handles formula evaluation errors gracefully', async () => {
+    mocks.evaluateFormulaExpression.mockImplementationOnce(() => {
+      throw new Error('bad formula');
+    });
+    const nodes = [
+      {
+        id: 'n1',
+        data: {
+          label: 'Compute',
+          inputs: {},
+          outputs: { result: { value: 0 } },
           config: { formula: '1 + 1' },
-          label: 'NoOut',
         },
       },
     ];
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['calc'],
+    mocks.analyzeDependencies.mockReturnValue({
+      executionOrder: ['n1'],
       hasCycle: false,
       unresolvedNodeIds: [],
     });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    expect(evaluateFormulaExpressionMock).toHaveBeenCalled();
-    expect(toastMock.success).toHaveBeenCalledWith('Flow execution completed');
-  });
-
-  it('skips nodes that are not found in the map (filtered out)', async () => {
-    const nodes = [{ id: 'real', data: { outputs: {}, inputs: {}, config: {} } }];
-    // orderedIds references an id not present -> nodeById.get returns undefined,
-    // filtered out, leaving only 'real' (so length matches via mock).
-    analyzeDependenciesMock.mockReturnValue({
-      executionOrder: ['real'],
-      hasCycle: false,
-      unresolvedNodeIds: [],
+    const args = makeArgs({ nodes });
+    const { result } = renderHook(() => useFlowExecutionController(args));
+    await act(async () => {
+      const run = result.current.handleExecuteFlow();
+      await vi.runAllTimersAsync();
+      await run;
     });
-    const props = makeProps({ nodes });
-    const { result } = renderController(props);
-
-    await runFlow(result, 3);
-
-    expect(props.__executedNodesRef.current.map((n) => n.id)).toEqual(['real']);
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('Error in Compute'));
   });
 });

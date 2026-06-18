@@ -47,12 +47,30 @@ vi.mock('@/components/ui/table', () => ({
   TableRow: ({ children, onClick }) => <tr onClick={onClick}>{children}</tr>,
 }));
 
-vi.mock('./PanelEmptyState', () => ({
+vi.mock('../PanelEmptyState', () => ({
   PanelEmptyState: ({ title }) => <div data-testid="empty-state">{title}</div>,
 }));
 
-vi.mock('./StopExecutionDialog', () => ({
-  StopExecutionDialog: ({ open }) => (open ? <div data-testid="stop-dialog" /> : null),
+vi.mock('../StopExecutionDialog', () => ({
+  StopExecutionDialog: ({ open, onClose, onConfirm, loading }) =>
+    open ? (
+      <div data-testid="stop-dialog">
+        <button onClick={onClose}>dialog-close</button>
+        <button onClick={onConfirm} disabled={loading}>
+          dialog-confirm
+        </button>
+      </div>
+    ) : null,
+}));
+
+const mockToast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast: mockToast }));
+
+vi.mock('@/components/ui/tooltip', () => ({
+  Tooltip: ({ children }) => <span>{children}</span>,
+  TooltipContent: ({ children }) => <span>{children}</span>,
+  TooltipTrigger: ({ children }) => <span>{children}</span>,
+  TooltipProvider: ({ children }) => <span>{children}</span>,
 }));
 
 describe('ExecutionHistoryPanel', () => {
@@ -267,5 +285,141 @@ describe('ExecutionHistoryPanel', () => {
     expect(
       container.querySelector('.flow-builder__execution-status-chip--idle')
     ).toBeInTheDocument();
+  });
+
+  it('shows succeeded chip class as completed', () => {
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'succeeded', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    const { container } = render(<ExecutionHistoryPanel />);
+    expect(
+      container.querySelector('.flow-builder__execution-status-chip--completed')
+    ).toBeInTheDocument();
+  });
+
+  it('falls back to "execution-N" label when id is missing', () => {
+    mockCtx.executionHistory = [{ status: 'completed', createdAt: '2024-01-01T10:00:00Z' }];
+    render(<ExecutionHistoryPanel />);
+    expect(screen.getByText('execution-1')).toBeInTheDocument();
+  });
+
+  it('does not select a row while a conversation is loading', () => {
+    const execution = { id: 'exec-1', status: 'completed', createdAt: '2024-01-01T10:00:00Z' };
+    mockCtx.executionHistory = [execution];
+    mockCtx.isExecutionConversationLoading = true;
+    render(<ExecutionHistoryPanel />);
+    fireEvent.click(screen.getByText('Completed'));
+    expect(mockCtx.handleExecutionSelect).not.toHaveBeenCalled();
+  });
+
+  // --- copy ID ---
+
+  it('copies the execution id to the clipboard', async () => {
+    const writeText = vi.fn().mockResolvedValue();
+    Object.assign(navigator, { clipboard: { writeText } });
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'completed', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    render(<ExecutionHistoryPanel />);
+    fireEvent.click(screen.getByLabelText('Copy execution ID'));
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith('exec-1');
+  });
+
+  it('toasts when the clipboard write rejects', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.assign(navigator, { clipboard: { writeText } });
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'completed', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    render(<ExecutionHistoryPanel />);
+    fireEvent.click(screen.getByLabelText('Copy execution ID'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockToast.error).toHaveBeenCalledWith('Unable to copy ID');
+  });
+
+  it('does nothing on copy when clipboard API is unavailable', () => {
+    Object.assign(navigator, { clipboard: undefined });
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'completed', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    render(<ExecutionHistoryPanel />);
+    // Should not throw
+    fireEvent.click(screen.getByLabelText('Copy execution ID'));
+    expect(mockToast.error).not.toHaveBeenCalled();
+  });
+
+  // --- LiveDuration ---
+
+  it('renders a live duration for running executions with a startedAt', () => {
+    mockCtx.executionHistory = [
+      {
+        id: 'exec-1',
+        status: 'running',
+        createdAt: '2024-01-01T10:00:00Z',
+        startedAt: new Date(Date.now() - 5000).toISOString(),
+      },
+    ];
+    render(<ExecutionHistoryPanel />);
+    // LiveDuration renders elapsed seconds
+    expect(screen.getByText(/\ds/)).toBeInTheDocument();
+  });
+
+  it('renders "Starting…" for running executions without a valid startedAt', () => {
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'running', createdAt: 'not-a-date' },
+    ];
+    render(<ExecutionHistoryPanel />);
+    expect(screen.getByText(/Starting/)).toBeInTheDocument();
+  });
+
+  it('renders minutes in live duration when elapsed exceeds 60s', () => {
+    mockCtx.executionHistory = [
+      {
+        id: 'exec-1',
+        status: 'running',
+        createdAt: '2024-01-01T10:00:00Z',
+        started_at: new Date(Date.now() - 125000).toISOString(),
+      },
+    ];
+    render(<ExecutionHistoryPanel />);
+    expect(screen.getByText(/\dm /)).toBeInTheDocument();
+  });
+
+  // --- Stop dialog ---
+
+  it('opens the stop dialog and confirms the stop', async () => {
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'running', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    mockCtx.handleStopExecution = vi.fn().mockResolvedValue();
+    render(<ExecutionHistoryPanel />);
+
+    fireEvent.click(screen.getByLabelText('Stop execution'));
+    expect(screen.getByTestId('stop-dialog')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('dialog-confirm'));
+    await Promise.resolve();
+    expect(mockCtx.handleStopExecution).toHaveBeenCalledWith('exec-1');
+  });
+
+  it('closes the stop dialog without stopping', () => {
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'running', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    render(<ExecutionHistoryPanel />);
+    fireEvent.click(screen.getByLabelText('Stop execution'));
+    fireEvent.click(screen.getByText('dialog-close'));
+    expect(screen.queryByTestId('stop-dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the spinner on the stop button while stopping', () => {
+    mockCtx.executionHistory = [
+      { id: 'exec-1', status: 'running', createdAt: '2024-01-01T10:00:00Z' },
+    ];
+    mockCtx.stoppingExecutionId = 'exec-1';
+    render(<ExecutionHistoryPanel />);
+    expect(screen.getByLabelText('Stop execution')).toBeDisabled();
   });
 });

@@ -1,32 +1,9 @@
-export const PREMIUM_MATRIX_STORAGE_KEY = 'insurance-premium-matrix-v1';
-
 export function clonePremiumMatrix(matrix) {
   return JSON.parse(JSON.stringify(matrix));
 }
 
 export function premiumMatricesEqual(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
-}
-
-export function loadPremiumMatrixFromStorage() {
-  try {
-    const raw = window.localStorage.getItem(PREMIUM_MATRIX_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed?.coverageColumns?.length || !parsed?.ageBands?.length) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function savePremiumMatrixToStorage(matrix) {
-  try {
-    window.localStorage.setItem(PREMIUM_MATRIX_STORAGE_KEY, JSON.stringify(matrix));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Display premium in grid (₹1,27,096). */
@@ -46,25 +23,6 @@ export function parseMatrixPremiumInput(raw) {
   if (!cleaned) return '';
   const n = Number(cleaned);
   return Number.isNaN(n) ? '' : Math.round(n);
-}
-
-/** Employee annual base premium from matrix (before dependent load). */
-export function lookupPremiumFromMatrix(matrix, age, coverageLakh) {
-  const ageN = Number(age);
-  const lakh = Number(coverageLakh);
-  if (!matrix || Number.isNaN(ageN) || !lakh || Number.isNaN(lakh)) return null;
-
-  const band = (matrix.ageBands ?? []).find(
-    (b) => ageN >= Number(b.ageFrom) && ageN <= Number(b.ageTo)
-  );
-  if (!band) return null;
-
-  const col = (matrix.coverageColumns ?? []).find((c) => Number(c.lakh) === lakh);
-  if (!col) return null;
-
-  const premium = Number(band.premiums?.[col.id]);
-  if (!premium || Number.isNaN(premium)) return null;
-  return premium;
 }
 
 export function ageBandsValidationError(ageBands) {
@@ -124,7 +82,7 @@ export function premiumMatrixValidationError(matrix) {
     for (const col of coverageColumns) {
       const amount = Number(band.premiums?.[col.id]);
       if (!amount || Number.isNaN(amount) || amount <= 0) {
-        return `Enter a premium greater than ?0 for ${band.ageFrom}-${band.ageTo} at ${coverageColumnLabel(col.lakh)}.`;
+        return `Enter a premium greater than ₹0 for ${band.ageFrom}-${band.ageTo} at ${coverageColumnLabel(col.lakh)}.`;
       }
     }
   }
@@ -138,12 +96,6 @@ export function getPremiumMatrixStatus(matrix) {
   return { ok: !error, error };
 }
 
-export function lakhToRupees(lakh) {
-  const n = Number(lakh);
-  if (!n || Number.isNaN(n)) return '';
-  return String(Math.round(n * 100000));
-}
-
 export function rupeesToLakh(rupees) {
   const n = Number(String(rupees ?? '').replace(/[₹,\s]/g, ''));
   if (!n || Number.isNaN(n)) return NaN;
@@ -151,7 +103,7 @@ export function rupeesToLakh(rupees) {
   return n;
 }
 
-export const DEFAULT_COVERAGE_LAKHS = [1, 2, 3, 4, 5, 7, 10];
+const DEFAULT_COVERAGE_LAKHS = [1, 2, 3, 4, 5, 7, 10];
 
 /** Production premium table — age band × sum insured (₹ annual premium). */
 const PRODUCTION_PREMIUM_ROWS = [
@@ -165,7 +117,7 @@ const PRODUCTION_PREMIUM_ROWS = [
   { ageFrom: 81, ageTo: 100, premiums: [21300, 39300, 47300, 51300, 81300, 95300, 132300] },
 ];
 
-export function buildDefaultPremiumMatrix() {
+function buildDefaultPremiumMatrix() {
   const coverageColumns = DEFAULT_COVERAGE_LAKHS.map((lakh, i) => ({
     id: i + 1,
     lakh,
@@ -205,7 +157,7 @@ export function defaultNewAgeBand(ageBands, coverageColumns) {
   return { ageFrom: String(ageFrom), ageTo: String(ageTo), premiums };
 }
 
-export const SUGGESTED_COVERAGE_LAKHS = DEFAULT_COVERAGE_LAKHS;
+const SUGGESTED_COVERAGE_LAKHS = DEFAULT_COVERAGE_LAKHS;
 
 export function nextCoverageLakh(columns) {
   const used = new Set((columns ?? []).map((c) => Number(c.lakh)));
@@ -226,7 +178,8 @@ export function premiumMatrixCsvTemplate(matrix) {
   });
   return [header, ...rows].join('\n');
 }
-export function parseAgeBandCells(cell0, cell1) {
+
+function parseAgeBandCells(cell0, cell1) {
   const combined = String(cell0 ?? '').trim();
   const rangeMatch = combined.match(/^(\d+)\s*[-–]\s*(\d+)$/);
   if (rangeMatch) {
@@ -238,7 +191,7 @@ export function parseAgeBandCells(cell0, cell1) {
   return { ageFrom, ageTo };
 }
 
-export function parseCoverageHeaderToLakh(header) {
+function parseCoverageHeaderToLakh(header) {
   const raw = String(header ?? '')
     .trim()
     .replace(/[₹,\s]/g, '');
@@ -333,10 +286,6 @@ export function parsePremiumMatrixCsv(text, existingColumnIds) {
   if (err) return { error: err };
 
   return { matrix };
-}
-
-export function coverageColumnHeader(lakh) {
-  return `${coverageColumnLabel(lakh)} coverage`;
 }
 
 /** Full sum insured for tooltips and secondary labels (e.g. ₹10,00,000). */

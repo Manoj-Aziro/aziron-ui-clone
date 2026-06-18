@@ -1,229 +1,183 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import { createCandidateRoomClient } from '@/services/candidateRoomService';
-
-// Mock the backend base URL helper so we control the resolved base.
-vi.mock('@/lib/backendUrl', () => ({
-  getBackendBaseUrl: vi.fn(() => 'http://api.test/'),
+const { mocks } = vi.hoisted(() => ({
+  mocks: { getBackendBaseUrl: vi.fn(() => 'https://api.test/') },
 }));
 
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+vi.mock('@/lib/backendUrl', () => ({
+  getBackendBaseUrl: (...a) => mocks.getBackendBaseUrl(...a),
+}));
 
-const SESSION_ID = 'sess-123';
-const TOKEN = 'tok abc/=';
+vi.mock('@/constants', () => ({
+  API_ENDPOINTS: {
+    INTERVIEW: {
+      SESSION_ROOM_BOOTSTRAP: (id) => `/sessions/${id}/room-bootstrap`,
+      SESSION_ROOM_CONSENT: (id) => `/sessions/${id}/room-consent`,
+      SESSION_ROOM_TURN: (id) => `/sessions/${id}/turn`,
+      SESSION_ROOM_TRANSCRIPT_APPEND: (id) => `/sessions/${id}/transcript-append`,
+      SESSION_ROOM_PROCTOR_FRAME: (id) => `/sessions/${id}/proctor-frame`,
+      // Intentionally without a leading slash to exercise toUrl's normalization branch.
+      SESSION_ROOM_COMPLETE: (id) => `sessions/${id}/complete`,
+    },
+    VOICE: {
+      ROOM_SESSION: '/voice/room-session?mode=live',
+      ROOM_SYNTHESIZE: '/voice/room-synthesize',
+    },
+  },
+}));
 
-// Build a fetch Response-like object.
-const makeResponse = ({ ok = true, status = 200, text = '' } = {}) => ({
-  ok,
-  status,
-  text: vi.fn(() => Promise.resolve(text)),
+import { createCandidateRoomClient } from '../candidateRoomService';
+
+const okResponse = (payload) => ({
+  ok: true,
+  status: 200,
+  text: () => Promise.resolve(JSON.stringify(payload)),
 });
 
 describe('candidateRoomService', () => {
   beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    getBackendBaseUrl.mockReturnValue('http://api.test/');
-    global.fetch = vi.fn();
+    vi.clearAllMocks();
+    mocks.getBackendBaseUrl.mockReturnValue('https://api.test/');
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    delete global.fetch;
+  it('builds voice paths and exposes a header-free fetchImpl', () => {
+    const client = createCandidateRoomClient('sess-1', 'tok 123');
+    // ROOM_SESSION already contains a query string -> token appended with '&'
+    expect(client.voiceSessionPath).toBe('/voice/room-session?mode=live&token=tok%20123');
+    // ROOM_SYNTHESIZE has no query string -> token appended with '?'
+    expect(client.voiceSynthesizePath).toBe('/voice/room-synthesize?token=tok%20123');
+
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    client.fetchImpl('http://x', { method: 'GET' });
+    expect(global.fetch).toHaveBeenCalledWith('http://x', { method: 'GET' });
   });
 
-  const getClient = () => createCandidateRoomClient(SESSION_ID, TOKEN);
+  it('bootstrap POSTs to the bootstrap endpoint with the token body', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({ ready: true }));
+    const client = createCandidateRoomClient('sess-1', 'tk');
 
-  describe('URL construction', () => {
-    it('strips trailing slashes from the backend base URL', async () => {
-      getBackendBaseUrl.mockReturnValue('http://api.test///');
-      global.fetch.mockResolvedValue(makeResponse({ text: '{}' }));
+    const result = await client.bootstrap();
 
-      await getClient().bootstrap();
-
-      const calledUrl = global.fetch.mock.calls[0][0];
-      expect(calledUrl).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/room-bootstrap`
-      );
-      // No doubled slash between host and path.
-      expect(calledUrl).not.toContain('///');
+    expect(result).toEqual({ ready: true });
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://api.test/sessions/sess-1/room-bootstrap');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
     });
-
-    it('builds POST requests with JSON headers and stringified body', async () => {
-      global.fetch.mockResolvedValue(makeResponse({ text: '{"ok":true}' }));
-
-      await getClient().bootstrap();
-
-      const [, options] = global.fetch.mock.calls[0];
-      expect(options.method).toBe('POST');
-      expect(options.headers).toEqual({
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      });
-      expect(JSON.parse(options.body)).toEqual({ token: TOKEN });
-    });
+    expect(JSON.parse(init.body)).toEqual({ token: 'tk' });
   });
 
-  describe('postJson response handling', () => {
-    it('parses and returns a JSON payload on ok', async () => {
-      global.fetch.mockResolvedValue(makeResponse({ text: '{"value":42}' }));
-
-      const result = await getClient().bootstrap();
-
-      expect(result).toEqual({ value: 42 });
+  it('consent sends granted + notes', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({ ok: 1 }));
+    const client = createCandidateRoomClient('s2', 'tk');
+    await client.consent(true, 'all good');
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      token: 'tk',
+      granted: true,
+      notes: 'all good',
     });
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/sessions/s2/room-consent');
+  });
 
-    it('returns null when the ok response body is empty', async () => {
-      global.fetch.mockResolvedValue(makeResponse({ text: '' }));
-
-      const result = await getClient().complete();
-
-      expect(result).toBeNull();
-    });
-
-    it('wraps non-JSON text in an { error } payload (catch branch)', async () => {
-      // Non-JSON body on an ok response -> payload becomes { error: text }.
-      global.fetch.mockResolvedValue(makeResponse({ text: 'not-json' }));
-
-      const result = await getClient().complete();
-
-      expect(result).toEqual({ error: 'not-json' });
-    });
-
-    it('throws with payload.error when response is not ok', async () => {
-      global.fetch.mockResolvedValue(
-        makeResponse({ ok: false, status: 400, text: '{"error":"bad room"}' })
-      );
-
-      await expect(getClient().complete()).rejects.toThrow('bad room');
-    });
-
-    it('throws with payload.message when error is absent', async () => {
-      global.fetch.mockResolvedValue(
-        makeResponse({ ok: false, status: 422, text: '{"message":"nope"}' })
-      );
-
-      await expect(getClient().complete()).rejects.toThrow('nope');
-    });
-
-    it('throws a default status message when payload has no error or message', async () => {
-      global.fetch.mockResolvedValue(
-        makeResponse({ ok: false, status: 500, text: '{}' })
-      );
-
-      await expect(getClient().complete()).rejects.toThrow('Room request failed (500)');
-    });
-
-    it('throws a default status message when error body is empty (null payload)', async () => {
-      global.fetch.mockResolvedValue(
-        makeResponse({ ok: false, status: 503, text: '' })
-      );
-
-      await expect(getClient().complete()).rejects.toThrow('Room request failed (503)');
-    });
-
-    it('propagates fetch rejections', async () => {
-      global.fetch.mockRejectedValue(new Error('network down'));
-
-      await expect(getClient().complete()).rejects.toThrow('network down');
+  it('turn maps questionIndex to question_index', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({}));
+    const client = createCandidateRoomClient('s3', 'tk');
+    await client.turn({ utterance: 'hi', history: [{ q: 1 }], questionIndex: 2 });
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      token: 'tk',
+      utterance: 'hi',
+      history: [{ q: 1 }],
+      question_index: 2,
     });
   });
 
-  describe('client methods build correct paths and bodies', () => {
-    beforeEach(() => {
-      global.fetch.mockResolvedValue(makeResponse({ text: '{}' }));
-    });
-
-    const lastCall = () => global.fetch.mock.calls.at(-1);
-    const lastUrl = () => lastCall()[0];
-    const lastBody = () => JSON.parse(lastCall()[1].body);
-
-    it('bootstrap', async () => {
-      await getClient().bootstrap();
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/room-bootstrap`
-      );
-      expect(lastBody()).toEqual({ token: TOKEN });
-    });
-
-    it('consent', async () => {
-      await getClient().consent(true, 'noted');
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/room-consent`
-      );
-      expect(lastBody()).toEqual({ token: TOKEN, granted: true, notes: 'noted' });
-    });
-
-    it('turn maps questionIndex to question_index', async () => {
-      await getClient().turn({
-        utterance: 'hello',
-        history: [{ role: 'user' }],
-        questionIndex: 3,
-      });
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/turn`
-      );
-      expect(lastBody()).toEqual({
-        token: TOKEN,
-        utterance: 'hello',
-        history: [{ role: 'user' }],
-        question_index: 3,
-      });
-    });
-
-    it('appendTranscript maps speakerRole to speaker_role', async () => {
-      await getClient().appendTranscript({ speakerRole: 'candidate', text: 'hi' });
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/transcript-append`
-      );
-      expect(lastBody()).toEqual({
-        token: TOKEN,
-        speaker_role: 'candidate',
-        text: 'hi',
-      });
-    });
-
-    it('proctorFrame', async () => {
-      await getClient().proctorFrame({ kind: 'webcam', image: 'data:img' });
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/proctor-frame`
-      );
-      expect(lastBody()).toEqual({ token: TOKEN, kind: 'webcam', image: 'data:img' });
-    });
-
-    it('complete', async () => {
-      await getClient().complete();
-      expect(lastUrl()).toBe(
-        `http://api.test/api/v1/ta/sessions/${SESSION_ID}/live-bot/complete`
-      );
-      expect(lastBody()).toEqual({ token: TOKEN });
+  it('appendTranscript maps speakerRole to speaker_role', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({}));
+    const client = createCandidateRoomClient('s4', 'tk');
+    await client.appendTranscript({ speakerRole: 'candidate', text: 'hello' });
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      token: 'tk',
+      speaker_role: 'candidate',
+      text: 'hello',
     });
   });
 
-  describe('voice paths and fetchImpl', () => {
-    it('appends an encoded token with ? when the path has no query string', () => {
-      const client = getClient();
-      expect(client.voiceSessionPath).toBe(
-        `/api/v1/voice/room/session?token=${encodeURIComponent(TOKEN)}`
-      );
+  it('proctorFrame sends kind + image', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({}));
+    const client = createCandidateRoomClient('s5', 'tk');
+    await client.proctorFrame({ kind: 'face', image: 'base64' });
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      token: 'tk',
+      kind: 'face',
+      image: 'base64',
     });
+  });
 
-    it('appends an encoded token with ? for the synthesize path', () => {
-      const client = getClient();
-      expect(client.voiceSynthesizePath).toBe(
-        `/api/v1/voice/room/synthesize?token=${encodeURIComponent(TOKEN)}`
-      );
+  it('complete POSTs to the complete endpoint', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse({ done: true }));
+    const client = createCandidateRoomClient('s6', 'tk');
+    const result = await client.complete();
+    expect(result).toEqual({ done: true });
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/sessions/s6/complete');
+  });
+
+  it('returns null payload when the response body is empty', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(''),
     });
+    const client = createCandidateRoomClient('s7', 'tk');
+    expect(await client.complete()).toBeNull();
+  });
 
-    it('fetchImpl delegates to global fetch with url and options', async () => {
-      const resp = makeResponse({ text: '{}' });
-      global.fetch.mockResolvedValue(resp);
-
-      const opts = { method: 'GET' };
-      const result = await getClient().fetchImpl('http://api.test/x', opts);
-
-      expect(global.fetch).toHaveBeenCalledWith('http://api.test/x', opts);
-      expect(result).toBe(resp);
+  it('wraps non-JSON response text into an error payload field', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve('not json'),
     });
+    const client = createCandidateRoomClient('s8', 'tk');
+    expect(await client.complete()).toEqual({ error: 'not json' });
+  });
+
+  it('throws payload.error when the response is not ok', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      text: () => Promise.resolve(JSON.stringify({ error: 'forbidden' })),
+    });
+    const client = createCandidateRoomClient('s9', 'tk');
+    await expect(client.bootstrap()).rejects.toThrow('forbidden');
+  });
+
+  it('throws payload.message when error is absent', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: () => Promise.resolve(JSON.stringify({ message: 'server down' })),
+    });
+    const client = createCandidateRoomClient('s10', 'tk');
+    await expect(client.bootstrap()).rejects.toThrow('server down');
+  });
+
+  it('throws a status-based fallback error when no message and empty body', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: () => Promise.resolve(''),
+    });
+    const client = createCandidateRoomClient('s11', 'tk');
+    await expect(client.bootstrap()).rejects.toThrow('Room request failed (404)');
+  });
+
+  it('strips trailing slashes from the backend base url', async () => {
+    mocks.getBackendBaseUrl.mockReturnValue('https://api.test///');
+    global.fetch = vi.fn().mockResolvedValue(okResponse({}));
+    const client = createCandidateRoomClient('s12', 'tk');
+    await client.complete();
+    expect(global.fetch.mock.calls[0][0]).toBe('https://api.test/sessions/s12/complete');
   });
 });

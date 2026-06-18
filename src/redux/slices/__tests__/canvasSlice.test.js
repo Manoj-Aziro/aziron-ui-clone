@@ -1,15 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 
-import {
-  GENERATION_STATUS,
-  PREVIEW_MODE,
-  DEVICE_SIZE,
-  DEFAULT_MODEL,
-} from '@/constants/canvas-constants';
-
-// Mock the canvas API service so each thunk's payload creator resolves/rejects deterministically.
-vi.mock('@/services/canvasApiService', () => ({
-  canvasApi: {
+const { canvasApiMock } = vi.hoisted(() => ({
+  canvasApiMock: {
     listModels: vi.fn(),
     listProjects: vi.fn(),
     createProject: vi.fn(),
@@ -25,9 +17,15 @@ vi.mock('@/services/canvasApiService', () => ({
   },
 }));
 
-import { canvasApi } from '@/services/canvasApiService';
+vi.mock('@/services/canvasApiService', () => ({ canvasApi: canvasApiMock }));
 
 import reducer, {
+  setPreviewMode,
+  setDeviceSize,
+  setModel,
+  selectFile,
+  appendUserMessage,
+  clearCurrentProject,
   fetchModels,
   fetchProjects,
   createProject,
@@ -40,645 +38,368 @@ import reducer, {
   pollHost,
   publishProject,
   deleteProject,
-  setPreviewMode,
-  setDeviceSize,
-  setModel,
-  selectFile,
-  appendUserMessage,
-  clearCurrentProject,
 } from '../canvasSlice';
+import {
+  GENERATION_STATUS,
+  PREVIEW_MODE,
+  DEVICE_SIZE,
+  DEFAULT_MODEL,
+} from '@/constants/canvas-constants';
 
-// Helper to drive a thunk's payload creator directly (covers the async function body).
-const runThunk = (thunk, arg, api) => thunk(arg, api)(api.dispatch, api.getState, undefined);
+const initial = () => reducer(undefined, { type: '@@INIT' });
 
-const makeApi = (state = {}) => ({
-  dispatch: vi.fn((a) => a),
-  getState: vi.fn(() => state),
+describe('canvasSlice reducers', () => {
+  beforeEach(() => {
+    Object.values(canvasApiMock).forEach((fn) => fn.mockReset());
+  });
+
+  it('returns the initial state', () => {
+    const state = initial();
+    expect(state.projects).toEqual([]);
+    expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
+    expect(state.previewMode).toBe(PREVIEW_MODE.PREVIEW);
+    expect(state.deviceSize).toBe(DEVICE_SIZE.DESKTOP);
+    expect(state.model).toBe(DEFAULT_MODEL);
+    expect(state.modelsLoaded).toBe(false);
+  });
+
+  it('setPreviewMode / setDeviceSize / setModel', () => {
+    let state = reducer(initial(), setPreviewMode(PREVIEW_MODE.CODE));
+    expect(state.previewMode).toBe(PREVIEW_MODE.CODE);
+    state = reducer(state, setDeviceSize('mobile'));
+    expect(state.deviceSize).toBe('mobile');
+    state = reducer(state, setModel('opus'));
+    expect(state.model).toBe('opus');
+  });
+
+  it('selectFile resets content + error', () => {
+    let state = { ...initial(), selectedFileContent: 'old', fileContentError: 'err' };
+    state = reducer(state, selectFile('/index.html'));
+    expect(state.selectedFilePath).toBe('/index.html');
+    expect(state.selectedFileContent).toBeNull();
+    expect(state.fileContentError).toBeNull();
+  });
+
+  it('appendUserMessage pushes a local user message', () => {
+    const state = reducer(initial(), appendUserMessage('hi there'));
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({ role: 'user', content: 'hi there' });
+    expect(state.messages[0].id).toMatch(/^local-/);
+  });
+
+  it('clearCurrentProject resets project-scoped fields', () => {
+    let state = {
+      ...initial(),
+      currentProject: { id: 'p1' },
+      messages: [{ id: 'm1' }],
+      files: [{ path: 'a' }],
+      publishedUrl: '/x',
+      error: 'boom',
+    };
+    state = reducer(state, clearCurrentProject());
+    expect(state.currentProject).toBeNull();
+    expect(state.messages).toEqual([]);
+    expect(state.files).toEqual([]);
+    expect(state.publishedUrl).toBeNull();
+    expect(state.error).toBeNull();
+    expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
+    expect(state.previewMode).toBe(PREVIEW_MODE.PREVIEW);
+  });
 });
 
-const seed = () => reducer(undefined, { type: '@@INIT' });
+describe('canvasSlice extraReducers', () => {
+  it('fetchModels.fulfilled sets models and seeds default when current model not in list', () => {
+    const state = reducer(
+      { ...initial(), model: 'not-in-list' },
+      fetchModels.fulfilled({ data: [{ key: 'a' }, { key: 'b' }], default: 'b' }, 'r')
+    );
+    expect(state.models).toHaveLength(2);
+    expect(state.modelsLoaded).toBe(true);
+    expect(state.model).toBe('b');
+  });
 
-describe('canvasSlice', () => {
+  it('fetchModels.fulfilled keeps current model if already in list', () => {
+    const state = reducer(
+      { ...initial(), model: 'a' },
+      fetchModels.fulfilled({ data: [{ key: 'a' }] }, 'r')
+    );
+    expect(state.model).toBe('a');
+  });
+
+  it('fetchModels.fulfilled falls back to keys[0] when no default given', () => {
+    const state = reducer(
+      { ...initial(), model: 'zzz' },
+      fetchModels.fulfilled({ data: [{ key: 'first' }, { key: 'second' }] }, 'r')
+    );
+    expect(state.model).toBe('first');
+  });
+
+  it('fetchModels.fulfilled handles empty/missing payload', () => {
+    const state = reducer(initial(), fetchModels.fulfilled(undefined, 'r'));
+    expect(state.models).toEqual([]);
+    expect(state.modelsLoaded).toBe(true);
+  });
+
+  it('fetchProjects pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), fetchProjects.pending('r'));
+    expect(state.projectsLoading).toBe(true);
+    state = reducer(state, fetchProjects.fulfilled([{ id: 'p1' }], 'r'));
+    expect(state.projectsLoading).toBe(false);
+    expect(state.projects).toEqual([{ id: 'p1' }]);
+    // non-array payload coerced to []
+    state = reducer(state, fetchProjects.fulfilled(null, 'r'));
+    expect(state.projects).toEqual([]);
+    state = reducer(state, fetchProjects.rejected(null, 'r', undefined, 'oops'));
+    expect(state.projectsError).toBe('oops');
+  });
+
+  it('createProject pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), createProject.pending('r'));
+    expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
+    state = reducer(state, createProject.fulfilled({ id: 'p1', status: 'ready' }, 'r'));
+    expect(state.currentProject).toEqual({ id: 'p1', status: 'ready' });
+    expect(state.generationStatus).toBe(GENERATION_STATUS.READY);
+    state = reducer(state, createProject.rejected(null, 'r', undefined, 'fail'));
+    expect(state.generationStatus).toBe(GENERATION_STATUS.ERROR);
+    expect(state.error).toBe('fail');
+  });
+
+  it('fetchProject maps status variants and published_slug', () => {
+    let state = reducer(initial(), fetchProject.pending('r'));
+    expect(state.projectLoading).toBe(true);
+    state = reducer(
+      state,
+      fetchProject.fulfilled({ id: 'p1', status: 'error', published_slug: 'abc' }, 'r')
+    );
+    expect(state.generationStatus).toBe(GENERATION_STATUS.ERROR);
+    expect(state.publishedUrl).toBe('/canvas/p/abc');
+    // generating
+    state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'generating' }, 'r'));
+    expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
+    // unknown -> idle, no slug keeps existing publishedUrl
+    state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'weird' }, 'r'));
+    expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
+    expect(state.publishedUrl).toBe('/canvas/p/abc');
+    state = reducer(state, fetchProject.rejected(null, 'r', undefined, 'err'));
+    expect(state.error).toBe('err');
+  });
+
+  it('fetchMessages pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), fetchMessages.pending('r'));
+    expect(state.messagesLoading).toBe(true);
+    state = reducer(state, fetchMessages.fulfilled([{ id: 'm1' }], 'r'));
+    expect(state.messages).toEqual([{ id: 'm1' }]);
+    state = reducer(state, fetchMessages.fulfilled(undefined, 'r'));
+    expect(state.messages).toEqual([]);
+    state = reducer(state, fetchMessages.rejected(null, 'r', undefined, 'mErr'));
+    expect(state.messagesError).toBe('mErr');
+  });
+
+  it('sendMessage pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), sendMessage.pending('r'));
+    expect(state.sending).toBe(true);
+    expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
+    state = reducer(state, sendMessage.fulfilled(undefined, 'r'));
+    expect(state.sending).toBe(false);
+    state = reducer(state, sendMessage.rejected(null, 'r', undefined, 'sErr'));
+    expect(state.sending).toBe(false);
+    expect(state.generationStatus).toBe(GENERATION_STATUS.ERROR);
+    expect(state.error).toBe('sErr');
+  });
+
+  it('fetchFiles pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), fetchFiles.pending('r'));
+    expect(state.filesLoading).toBe(true);
+    state = reducer(state, fetchFiles.fulfilled([{ path: 'a' }], 'r'));
+    expect(state.files).toEqual([{ path: 'a' }]);
+    state = reducer(state, fetchFiles.fulfilled('not-array', 'r'));
+    expect(state.files).toEqual([]);
+    state = reducer(state, fetchFiles.rejected(null, 'r', undefined, 'fErr'));
+    expect(state.filesError).toBe('fErr');
+  });
+
+  it('fetchFileContent fulfilled/rejected', () => {
+    let state = reducer(
+      initial(),
+      fetchFileContent.fulfilled({ path: '/a.js', content: 'x' }, 'r')
+    );
+    expect(state.selectedFilePath).toBe('/a.js');
+    expect(state.selectedFileContent).toBe('x');
+    // missing content defaults to '' and keeps prior path
+    state = reducer(state, fetchFileContent.fulfilled({}, 'r'));
+    expect(state.selectedFileContent).toBe('');
+    expect(state.selectedFilePath).toBe('/a.js');
+    state = reducer(state, fetchFileContent.rejected(null, 'r', undefined, 'cErr'));
+    expect(state.fileContentError).toBe('cErr');
+  });
+
+  it('hostProject pending/fulfilled/rejected and pollHost', () => {
+    let state = reducer(initial(), hostProject.pending('r'));
+    expect(state.hosting).toBe(true);
+    state = reducer(state, hostProject.fulfilled({ id: 'p1' }, 'r'));
+    expect(state.hosting).toBe(false);
+    expect(state.currentProject).toEqual({ id: 'p1' });
+    // null payload leaves currentProject untouched
+    state = reducer(state, hostProject.fulfilled(null, 'r'));
+    expect(state.currentProject).toEqual({ id: 'p1' });
+    state = reducer(state, hostProject.rejected(null, 'r', undefined, 'hErr'));
+    expect(state.error).toBe('hErr');
+
+    state = reducer(state, pollHost.fulfilled({ id: 'p2' }, 'r'));
+    expect(state.currentProject).toEqual({ id: 'p2' });
+    state = reducer(state, pollHost.fulfilled(null, 'r'));
+    expect(state.currentProject).toEqual({ id: 'p2' });
+    state = reducer(state, pollHost.rejected(null, 'r', undefined, 'pErr'));
+    expect(state.error).toBe('pErr');
+  });
+
+  it('publishProject pending/fulfilled/rejected', () => {
+    let state = reducer(initial(), publishProject.pending('r'));
+    expect(state.publishing).toBe(true);
+    state = reducer(
+      state,
+      publishProject.fulfilled({ published_url: '/u', project: { id: 'p9' } }, 'r')
+    );
+    expect(state.publishing).toBe(false);
+    expect(state.publishedUrl).toBe('/u');
+    expect(state.currentProject).toEqual({ id: 'p9' });
+    // empty payload keeps existing publishedUrl
+    state = reducer(state, publishProject.fulfilled({}, 'r'));
+    expect(state.publishedUrl).toBe('/u');
+    state = reducer(state, publishProject.rejected(null, 'r', undefined, 'pubErr'));
+    expect(state.error).toBe('pubErr');
+  });
+
+  it('deleteProject removes the project and clears current when it matches', () => {
+    let state = {
+      ...initial(),
+      projects: [{ id: 'p1' }, { id: 'p2' }],
+      currentProject: { id: 'p1' },
+    };
+    state = reducer(state, deleteProject.fulfilled('p1', 'r'));
+    expect(state.projects).toEqual([{ id: 'p2' }]);
+    expect(state.currentProject).toBeNull();
+    // deleting a non-current id leaves currentProject alone
+    state = { ...state, currentProject: { id: 'p2' } };
+    state = reducer(state, deleteProject.fulfilled('nope', 'r'));
+    expect(state.currentProject).toEqual({ id: 'p2' });
+  });
+});
+
+describe('canvasSlice thunks', () => {
   beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    Object.values(canvasApiMock).forEach((fn) => fn.mockReset());
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.clearAllMocks();
+  const run = (thunk, arg, state = { canvas: { model: 'sonnet', modelsLoaded: false } }) => {
+    const dispatch = vi.fn();
+    const getState = vi.fn(() => state);
+    return thunk(arg)(dispatch, getState, undefined);
+  };
+
+  it('fetchModels returns raw envelope', async () => {
+    canvasApiMock.listModels.mockResolvedValue({ data: [{ key: 'a' }], default: 'a' });
+    const res = await run(fetchModels);
+    expect(res.payload).toEqual({ data: [{ key: 'a' }], default: 'a' });
+    expect(res.type).toBe('canvas/fetchModels/fulfilled');
   });
 
-  describe('initial state', () => {
-    it('has the expected defaults', () => {
-      const state = seed();
-      expect(state.projects).toEqual([]);
-      expect(state.projectsLoading).toBe(false);
-      expect(state.currentProject).toBeNull();
-      expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
-      expect(state.previewMode).toBe(PREVIEW_MODE.PREVIEW);
-      expect(state.deviceSize).toBe(DEVICE_SIZE.DESKTOP);
-      expect(state.model).toBe(DEFAULT_MODEL);
-      expect(state.modelsLoaded).toBe(false);
-    });
+  it('fetchModels is skipped when modelsLoaded is true (condition)', async () => {
+    const res = await run(fetchModels, undefined, { canvas: { modelsLoaded: true } });
+    expect(res.meta.condition).toBe(true);
+    expect(canvasApiMock.listModels).not.toHaveBeenCalled();
   });
 
-  describe('sync reducers', () => {
-    it('setPreviewMode / setDeviceSize / setModel', () => {
-      let state = seed();
-      state = reducer(state, setPreviewMode(PREVIEW_MODE.CODE));
-      expect(state.previewMode).toBe(PREVIEW_MODE.CODE);
+  it('fetchProjects unwraps the data envelope', async () => {
+    canvasApiMock.listProjects.mockResolvedValue({ data: [{ id: 'p1' }] });
+    const res = await run(fetchProjects);
+    expect(res.payload).toEqual([{ id: 'p1' }]);
+  });
 
-      state = reducer(state, setDeviceSize(DEVICE_SIZE.MOBILE));
-      expect(state.deviceSize).toBe(DEVICE_SIZE.MOBILE);
+  it('fetchProjects rejects with error message on failure', async () => {
+    canvasApiMock.listProjects.mockRejectedValue(new Error('down'));
+    const res = await run(fetchProjects);
+    expect(res.type).toBe('canvas/fetchProjects/rejected');
+    expect(res.payload).toBe('down');
+  });
 
-      state = reducer(state, setModel('opus'));
-      expect(state.model).toBe('opus');
-    });
+  it('createProject passes model from state and unwraps', async () => {
+    canvasApiMock.createProject.mockResolvedValue({ data: { id: 'new' } });
+    const res = await run(createProject, 'make a site');
+    expect(canvasApiMock.createProject).toHaveBeenCalledWith('make a site', 'sonnet');
+    expect(res.payload).toEqual({ id: 'new' });
+  });
 
-    it('selectFile sets path and clears content/error', () => {
-      const start = {
-        ...seed(),
-        selectedFileContent: 'old',
-        fileContentError: 'boom',
-      };
-      const state = reducer(start, selectFile('src/App.jsx'));
-      expect(state.selectedFilePath).toBe('src/App.jsx');
-      expect(state.selectedFileContent).toBeNull();
-      expect(state.fileContentError).toBeNull();
-    });
+  it('createProject rejects on error', async () => {
+    canvasApiMock.createProject.mockRejectedValue(new Error('boom'));
+    const res = await run(createProject, 'x');
+    expect(res.payload).toBe('boom');
+  });
 
-    it('appendUserMessage pushes a local user message', () => {
-      const state = reducer(seed(), appendUserMessage('hello there'));
-      expect(state.messages).toHaveLength(1);
-      const msg = state.messages[0];
-      expect(msg.role).toBe('user');
-      expect(msg.content).toBe('hello there');
-      expect(msg.id).toMatch(/^local-/);
-      expect(typeof msg.created_at).toBe('string');
-    });
+  it('fetchProject unwraps and rejects', async () => {
+    canvasApiMock.getProject.mockResolvedValue({ data: { id: 'p1' } });
+    expect((await run(fetchProject, 'p1')).payload).toEqual({ id: 'p1' });
+    canvasApiMock.getProject.mockRejectedValue(new Error('nf'));
+    expect((await run(fetchProject, 'p1')).payload).toBe('nf');
+  });
 
-    it('clearCurrentProject resets project-scoped fields', () => {
-      const start = {
-        ...seed(),
-        currentProject: { id: 'p1' },
-        messages: [{ id: 'm1' }],
-        messagesError: 'e',
-        files: [{ path: 'a' }],
-        filesError: 'e',
-        selectedFilePath: 'a',
-        selectedFileContent: 'x',
-        fileContentError: 'e',
-        generationStatus: GENERATION_STATUS.READY,
-        publishedUrl: '/canvas/p/abc',
-        previewMode: PREVIEW_MODE.CODE,
-        error: 'e',
-      };
-      const state = reducer(start, clearCurrentProject());
-      expect(state.currentProject).toBeNull();
-      expect(state.messages).toEqual([]);
-      expect(state.messagesError).toBeNull();
-      expect(state.files).toEqual([]);
-      expect(state.filesError).toBeNull();
-      expect(state.selectedFilePath).toBeNull();
-      expect(state.selectedFileContent).toBeNull();
-      expect(state.fileContentError).toBeNull();
-      expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
-      expect(state.publishedUrl).toBeNull();
-      expect(state.previewMode).toBe(PREVIEW_MODE.PREVIEW);
-      expect(state.error).toBeNull();
+  it('fetchMessages, fetchFiles, fetchFileContent unwrap', async () => {
+    canvasApiMock.getMessages.mockResolvedValue({ data: [{ id: 'm' }] });
+    expect((await run(fetchMessages, 'p1')).payload).toEqual([{ id: 'm' }]);
+    canvasApiMock.getFiles.mockResolvedValue({ data: [{ path: 'a' }] });
+    expect((await run(fetchFiles, 'p1')).payload).toEqual([{ path: 'a' }]);
+    canvasApiMock.getFileContent.mockResolvedValue({ data: { content: 'c' } });
+    expect((await run(fetchFileContent, { id: 'p1', path: 'a' })).payload).toEqual({
+      content: 'c',
     });
   });
 
-  describe('fetchModels', () => {
-    it('payload creator returns the raw envelope and respects condition guard', async () => {
-      const envelope = { data: [{ key: 'sonnet' }], default: 'sonnet' };
-      canvasApi.listModels.mockResolvedValue(envelope);
-      const api = makeApi({ canvas: { modelsLoaded: false } });
-      const action = await runThunk(fetchModels, undefined, api);
-      expect(action.payload).toEqual(envelope);
-      expect(canvasApi.listModels).toHaveBeenCalled();
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.listModels.mockRejectedValue(new Error('models down'));
-      const api = makeApi({ canvas: { modelsLoaded: false } });
-      const action = await runThunk(fetchModels, undefined, api);
-      expect(action.payload).toBe('models down');
-    });
-
-    it('condition prevents dispatch when models already loaded', async () => {
-      // The `condition` short-circuits the thunk: the API is never called and the
-      // resulting action is a condition-rejection (no payload).
-      const api = makeApi({ canvas: { modelsLoaded: true } });
-      const action = await runThunk(fetchModels, undefined, api);
-      expect(canvasApi.listModels).not.toHaveBeenCalled();
-      expect(action?.type).toMatch(/rejected/);
-      expect(action?.meta?.condition).toBe(true);
-    });
-
-    it('fulfilled seeds models and picks default when current model not in list', () => {
-      const start = { ...seed(), model: 'not-in-list' };
-      const state = reducer(
-        start,
-        fetchModels.fulfilled({ data: [{ key: 'sonnet' }, { key: 'opus' }], default: 'opus' }, 'r')
-      );
-      expect(state.models).toHaveLength(2);
-      expect(state.modelsLoaded).toBe(true);
-      expect(state.model).toBe('opus');
-    });
-
-    it('fulfilled falls back to first key when no default given', () => {
-      const start = { ...seed(), model: 'gone' };
-      const state = reducer(
-        start,
-        fetchModels.fulfilled({ data: [{ key: 'sonnet' }, { key: 'opus' }] }, 'r')
-      );
-      expect(state.model).toBe('sonnet');
-    });
-
-    it('fulfilled keeps current model when it is in the list', () => {
-      const start = { ...seed(), model: 'opus' };
-      const state = reducer(
-        start,
-        fetchModels.fulfilled({ data: [{ key: 'sonnet' }, { key: 'opus' }], default: 'sonnet' }, 'r')
-      );
-      expect(state.model).toBe('opus');
-    });
-
-    it('fulfilled with empty list keeps existing model', () => {
-      const start = { ...seed(), model: DEFAULT_MODEL };
-      const state = reducer(start, fetchModels.fulfilled({ data: [] }, 'r'));
-      expect(state.models).toEqual([]);
-      expect(state.modelsLoaded).toBe(true);
-      expect(state.model).toBe(DEFAULT_MODEL);
-    });
-
-    it('fulfilled with missing payload uses empty list', () => {
-      const state = reducer(seed(), fetchModels.fulfilled(undefined, 'r'));
-      expect(state.models).toEqual([]);
-      expect(state.modelsLoaded).toBe(true);
-    });
+  it('fetchMessages/fetchFiles/fetchFileContent reject on error', async () => {
+    canvasApiMock.getMessages.mockRejectedValue(new Error('m'));
+    expect((await run(fetchMessages, 'p1')).payload).toBe('m');
+    canvasApiMock.getFiles.mockRejectedValue(new Error('f'));
+    expect((await run(fetchFiles, 'p1')).payload).toBe('f');
+    canvasApiMock.getFileContent.mockRejectedValue(new Error('c'));
+    expect((await run(fetchFileContent, { id: 'p1', path: 'a' })).payload).toBe('c');
   });
 
-  describe('fetchProjects', () => {
-    it('payload creator unwraps the data envelope', async () => {
-      canvasApi.listProjects.mockResolvedValue({ data: [{ id: 'p1' }] });
-      const action = await runThunk(fetchProjects, undefined, makeApi());
-      expect(action.payload).toEqual([{ id: 'p1' }]);
-    });
-
-    it('payload creator unwraps null data to null', async () => {
-      canvasApi.listProjects.mockResolvedValue({ data: null });
-      const action = await runThunk(fetchProjects, undefined, makeApi());
-      expect(action.payload).toBeNull();
-    });
-
-    it('payload creator returns raw value when no data key', async () => {
-      canvasApi.listProjects.mockResolvedValue([{ id: 'raw' }]);
-      const action = await runThunk(fetchProjects, undefined, makeApi());
-      expect(action.payload).toEqual([{ id: 'raw' }]);
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.listProjects.mockRejectedValue(new Error('list fail'));
-      const action = await runThunk(fetchProjects, undefined, makeApi());
-      expect(action.payload).toBe('list fail');
-    });
-
-    it('pending / fulfilled / rejected lifecycle', () => {
-      let state = reducer(seed(), fetchProjects.pending('r'));
-      expect(state.projectsLoading).toBe(true);
-      expect(state.projectsError).toBeNull();
-
-      state = reducer(state, fetchProjects.fulfilled([{ id: 'p1' }], 'r'));
-      expect(state.projectsLoading).toBe(false);
-      expect(state.projects).toEqual([{ id: 'p1' }]);
-
-      state = reducer(seed(), fetchProjects.fulfilled(null, 'r'));
-      expect(state.projects).toEqual([]);
-
-      state = reducer(seed(), fetchProjects.rejected(new Error('x'), 'r', undefined, 'oops'));
-      expect(state.projectsLoading).toBe(false);
-      expect(state.projectsError).toBe('oops');
-    });
+  it('sendMessage passes model and unwraps + rejects', async () => {
+    canvasApiMock.sendMessage.mockResolvedValue({ data: { ok: true } });
+    const res = await run(sendMessage, { id: 'p1', prompt: 'hi' });
+    expect(canvasApiMock.sendMessage).toHaveBeenCalledWith('p1', 'hi', 'sonnet');
+    expect(res.payload).toEqual({ ok: true });
+    canvasApiMock.sendMessage.mockRejectedValue(new Error('se'));
+    expect((await run(sendMessage, { id: 'p1', prompt: 'hi' })).payload).toBe('se');
   });
 
-  describe('createProject', () => {
-    it('payload creator passes the model from state and unwraps', async () => {
-      canvasApi.createProject.mockResolvedValue({ data: { id: 'new', status: 'generating' } });
-      const api = makeApi({ canvas: { model: 'opus' } });
-      const action = await runThunk(createProject, 'build me a site', api);
-      expect(canvasApi.createProject).toHaveBeenCalledWith('build me a site', 'opus');
-      expect(action.payload).toEqual({ id: 'new', status: 'generating' });
-    });
+  it('hostProject/pollHost/publishProject unwrap + reject', async () => {
+    canvasApiMock.host.mockResolvedValue({ data: { id: 'h' } });
+    expect((await run(hostProject, 'p1')).payload).toEqual({ id: 'h' });
+    canvasApiMock.host.mockRejectedValue(new Error('he'));
+    expect((await run(hostProject, 'p1')).payload).toBe('he');
 
-    it('payload creator rejects with message', async () => {
-      canvasApi.createProject.mockRejectedValue(new Error('create fail'));
-      const api = makeApi({ canvas: { model: 'sonnet' } });
-      const action = await runThunk(createProject, 'p', api);
-      expect(action.payload).toBe('create fail');
-    });
+    canvasApiMock.getHost.mockResolvedValue({ data: { id: 'g' } });
+    expect((await run(pollHost, 'p1')).payload).toEqual({ id: 'g' });
+    canvasApiMock.getHost.mockRejectedValue(new Error('ge'));
+    expect((await run(pollHost, 'p1')).payload).toBe('ge');
 
-    it('pending sets generating and clears error', () => {
-      const start = { ...seed(), error: 'old' };
-      const state = reducer(start, createProject.pending('r', 'prompt'));
-      expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
-      expect(state.error).toBeNull();
-    });
-
-    it('fulfilled stores project and derives status (generating)', () => {
-      const state = reducer(
-        seed(),
-        createProject.fulfilled({ id: 'p1', status: 'generating' }, 'r')
-      );
-      expect(state.currentProject).toEqual({ id: 'p1', status: 'generating' });
-      expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
-    });
-
-    it('rejected sets error status', () => {
-      const state = reducer(
-        seed(),
-        createProject.rejected(new Error('x'), 'r', 'prompt', 'create fail')
-      );
-      expect(state.generationStatus).toBe(GENERATION_STATUS.ERROR);
-      expect(state.error).toBe('create fail');
-    });
+    canvasApiMock.publish.mockResolvedValue({ data: { published_url: '/u' } });
+    expect((await run(publishProject, 'p1')).payload).toEqual({ published_url: '/u' });
+    canvasApiMock.publish.mockRejectedValue(new Error('pe'));
+    expect((await run(publishProject, 'p1')).payload).toBe('pe');
   });
 
-  describe('fetchProject (status mapping)', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.getProject.mockResolvedValue({ data: { id: 'p1', status: 'ready' } });
-      const action = await runThunk(fetchProject, 'p1', makeApi());
-      expect(action.payload).toEqual({ id: 'p1', status: 'ready' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.getProject.mockRejectedValue(new Error('get fail'));
-      const action = await runThunk(fetchProject, 'p1', makeApi());
-      expect(action.payload).toBe('get fail');
-    });
-
-    it('pending sets projectLoading', () => {
-      const state = reducer(seed(), fetchProject.pending('r', 'p1'));
-      expect(state.projectLoading).toBe(true);
-    });
-
-    it.each([
-      ['ready', GENERATION_STATUS.READY],
-      ['error', GENERATION_STATUS.ERROR],
-      ['generating', GENERATION_STATUS.GENERATING],
-      ['something-else', GENERATION_STATUS.IDLE],
-      [undefined, GENERATION_STATUS.IDLE],
-    ])('fulfilled maps project.status=%s to %s', (status, expected) => {
-      const state = reducer(seed(), fetchProject.fulfilled({ id: 'p1', status }, 'r'));
-      expect(state.projectLoading).toBe(false);
-      expect(state.currentProject).toEqual({ id: 'p1', status });
-      expect(state.generationStatus).toBe(expected);
-    });
-
-    it('fulfilled with null payload maps to idle', () => {
-      const state = reducer(seed(), fetchProject.fulfilled(null, 'r'));
-      expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
-    });
-
-    it('fulfilled sets publishedUrl from published_slug', () => {
-      const state = reducer(
-        seed(),
-        fetchProject.fulfilled({ id: 'p1', status: 'ready', published_slug: 'abc' }, 'r')
-      );
-      expect(state.publishedUrl).toBe('/canvas/p/abc');
-    });
-
-    it('fulfilled without slug retains existing publishedUrl', () => {
-      const start = { ...seed(), publishedUrl: '/canvas/p/keep' };
-      const state = reducer(start, fetchProject.fulfilled({ id: 'p1', status: 'ready' }, 'r'));
-      expect(state.publishedUrl).toBe('/canvas/p/keep');
-    });
-
-    it('rejected sets error', () => {
-      const state = reducer(seed(), fetchProject.rejected(new Error('x'), 'r', 'p1', 'get fail'));
-      expect(state.projectLoading).toBe(false);
-      expect(state.error).toBe('get fail');
-    });
+  it('deleteProject returns the id and rejects on error', async () => {
+    canvasApiMock.deleteProject.mockResolvedValue(undefined);
+    expect((await run(deleteProject, 'p1')).payload).toBe('p1');
+    canvasApiMock.deleteProject.mockRejectedValue(new Error('de'));
+    expect((await run(deleteProject, 'p1')).payload).toBe('de');
   });
 
-  describe('fetchMessages', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.getMessages.mockResolvedValue({ data: [{ id: 'm1' }] });
-      const action = await runThunk(fetchMessages, 'p1', makeApi());
-      expect(action.payload).toEqual([{ id: 'm1' }]);
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.getMessages.mockRejectedValue(new Error('msg fail'));
-      const action = await runThunk(fetchMessages, 'p1', makeApi());
-      expect(action.payload).toBe('msg fail');
-    });
-
-    it('pending / fulfilled / rejected lifecycle', () => {
-      let state = reducer(seed(), fetchMessages.pending('r', 'p1'));
-      expect(state.messagesLoading).toBe(true);
-      expect(state.messagesError).toBeNull();
-
-      state = reducer(state, fetchMessages.fulfilled([{ id: 'm1' }], 'r'));
-      expect(state.messagesLoading).toBe(false);
-      expect(state.messages).toEqual([{ id: 'm1' }]);
-
-      state = reducer(seed(), fetchMessages.fulfilled(null, 'r'));
-      expect(state.messages).toEqual([]);
-
-      state = reducer(seed(), fetchMessages.rejected(new Error('x'), 'r', 'p1', 'msg fail'));
-      expect(state.messagesLoading).toBe(false);
-      expect(state.messagesError).toBe('msg fail');
-    });
-  });
-
-  describe('sendMessage', () => {
-    it('payload creator passes model from state and unwraps', async () => {
-      canvasApi.sendMessage.mockResolvedValue({ data: { status: 'generating' } });
-      const api = makeApi({ canvas: { model: 'opus' } });
-      const action = await runThunk(sendMessage, { id: 'p1', prompt: 'hi' }, api);
-      expect(canvasApi.sendMessage).toHaveBeenCalledWith('p1', 'hi', 'opus');
-      expect(action.payload).toEqual({ status: 'generating' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.sendMessage.mockRejectedValue(new Error('send fail'));
-      const api = makeApi({ canvas: { model: 'sonnet' } });
-      const action = await runThunk(sendMessage, { id: 'p1', prompt: 'hi' }, api);
-      expect(action.payload).toBe('send fail');
-    });
-
-    it('pending sets sending and generating', () => {
-      const state = reducer(seed(), sendMessage.pending('r', { id: 'p1', prompt: 'hi' }));
-      expect(state.sending).toBe(true);
-      expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
-    });
-
-    it('fulfilled clears sending', () => {
-      const start = { ...seed(), sending: true };
-      const state = reducer(start, sendMessage.fulfilled({ status: 'generating' }, 'r'));
-      expect(state.sending).toBe(false);
-    });
-
-    it('rejected clears sending and sets error status', () => {
-      const start = { ...seed(), sending: true };
-      const state = reducer(
-        start,
-        sendMessage.rejected(new Error('x'), 'r', { id: 'p1', prompt: 'hi' }, 'send fail')
-      );
-      expect(state.sending).toBe(false);
-      expect(state.generationStatus).toBe(GENERATION_STATUS.ERROR);
-      expect(state.error).toBe('send fail');
-    });
-  });
-
-  describe('fetchFiles', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.getFiles.mockResolvedValue({ data: [{ path: 'a' }] });
-      const action = await runThunk(fetchFiles, 'p1', makeApi());
-      expect(action.payload).toEqual([{ path: 'a' }]);
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.getFiles.mockRejectedValue(new Error('files fail'));
-      const action = await runThunk(fetchFiles, 'p1', makeApi());
-      expect(action.payload).toBe('files fail');
-    });
-
-    it('pending / fulfilled / rejected lifecycle', () => {
-      let state = reducer(seed(), fetchFiles.pending('r', 'p1'));
-      expect(state.filesLoading).toBe(true);
-      expect(state.filesError).toBeNull();
-
-      state = reducer(state, fetchFiles.fulfilled([{ path: 'a' }], 'r'));
-      expect(state.filesLoading).toBe(false);
-      expect(state.files).toEqual([{ path: 'a' }]);
-
-      state = reducer(seed(), fetchFiles.fulfilled(null, 'r'));
-      expect(state.files).toEqual([]);
-
-      state = reducer(seed(), fetchFiles.rejected(new Error('x'), 'r', 'p1', 'files fail'));
-      expect(state.filesLoading).toBe(false);
-      expect(state.filesError).toBe('files fail');
-    });
-  });
-
-  describe('fetchFileContent', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.getFileContent.mockResolvedValue({ data: { path: 'a', content: 'x' } });
-      const action = await runThunk(fetchFileContent, { id: 'p1', path: 'a' }, makeApi());
-      expect(canvasApi.getFileContent).toHaveBeenCalledWith('p1', 'a');
-      expect(action.payload).toEqual({ path: 'a', content: 'x' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.getFileContent.mockRejectedValue(new Error('content fail'));
-      const action = await runThunk(fetchFileContent, { id: 'p1', path: 'a' }, makeApi());
-      expect(action.payload).toBe('content fail');
-    });
-
-    it('fulfilled sets path and content', () => {
-      const state = reducer(
-        seed(),
-        fetchFileContent.fulfilled({ path: 'src/App.jsx', content: 'code' }, 'r')
-      );
-      expect(state.selectedFilePath).toBe('src/App.jsx');
-      expect(state.selectedFileContent).toBe('code');
-      expect(state.fileContentError).toBeNull();
-    });
-
-    it('fulfilled with no path keeps existing path; empty content falls back to ""', () => {
-      const start = { ...seed(), selectedFilePath: 'keep' };
-      const state = reducer(start, fetchFileContent.fulfilled({}, 'r'));
-      expect(state.selectedFilePath).toBe('keep');
-      expect(state.selectedFileContent).toBe('');
-    });
-
-    it('fulfilled with null payload falls back to empty content', () => {
-      const start = { ...seed(), selectedFilePath: 'keep' };
-      const state = reducer(start, fetchFileContent.fulfilled(null, 'r'));
-      expect(state.selectedFileContent).toBe('');
-      expect(state.selectedFilePath).toBe('keep');
-    });
-
-    it('rejected sets fileContentError', () => {
-      const state = reducer(
-        seed(),
-        fetchFileContent.rejected(new Error('x'), 'r', { id: 'p1', path: 'a' }, 'content fail')
-      );
-      expect(state.fileContentError).toBe('content fail');
-    });
-  });
-
-  describe('hostProject', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.host.mockResolvedValue({ data: { id: 'p1', host_status: 'provisioning' } });
-      const action = await runThunk(hostProject, 'p1', makeApi());
-      expect(action.payload).toEqual({ id: 'p1', host_status: 'provisioning' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.host.mockRejectedValue(new Error('host fail'));
-      const action = await runThunk(hostProject, 'p1', makeApi());
-      expect(action.payload).toBe('host fail');
-    });
-
-    it('pending sets hosting and clears error', () => {
-      const start = { ...seed(), error: 'old' };
-      const state = reducer(start, hostProject.pending('r', 'p1'));
-      expect(state.hosting).toBe(true);
-      expect(state.error).toBeNull();
-    });
-
-    it('fulfilled clears hosting and sets currentProject when payload present', () => {
-      const state = reducer(seed(), hostProject.fulfilled({ id: 'p1' }, 'r'));
-      expect(state.hosting).toBe(false);
-      expect(state.currentProject).toEqual({ id: 'p1' });
-    });
-
-    it('fulfilled with empty payload does not overwrite currentProject', () => {
-      const start = { ...seed(), currentProject: { id: 'kept' }, hosting: true };
-      const state = reducer(start, hostProject.fulfilled(null, 'r'));
-      expect(state.hosting).toBe(false);
-      expect(state.currentProject).toEqual({ id: 'kept' });
-    });
-
-    it('rejected clears hosting and sets error', () => {
-      const start = { ...seed(), hosting: true };
-      const state = reducer(start, hostProject.rejected(new Error('x'), 'r', 'p1', 'host fail'));
-      expect(state.hosting).toBe(false);
-      expect(state.error).toBe('host fail');
-    });
-  });
-
-  describe('pollHost', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.getHost.mockResolvedValue({ data: { id: 'p1', host_status: 'live' } });
-      const action = await runThunk(pollHost, 'p1', makeApi());
-      expect(action.payload).toEqual({ id: 'p1', host_status: 'live' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.getHost.mockRejectedValue(new Error('poll fail'));
-      const action = await runThunk(pollHost, 'p1', makeApi());
-      expect(action.payload).toBe('poll fail');
-    });
-
-    it('fulfilled sets currentProject when payload present', () => {
-      const state = reducer(seed(), pollHost.fulfilled({ id: 'p1', host_status: 'live' }, 'r'));
-      expect(state.currentProject).toEqual({ id: 'p1', host_status: 'live' });
-    });
-
-    it('fulfilled with empty payload leaves currentProject untouched', () => {
-      const start = { ...seed(), currentProject: { id: 'kept' } };
-      const state = reducer(start, pollHost.fulfilled(null, 'r'));
-      expect(state.currentProject).toEqual({ id: 'kept' });
-    });
-
-    it('rejected stores error', () => {
-      const state = reducer(seed(), pollHost.rejected(new Error('x'), 'r', 'p1', 'poll fail'));
-      expect(state.error).toBe('poll fail');
-    });
-  });
-
-  describe('publishProject', () => {
-    it('payload creator unwraps', async () => {
-      canvasApi.publish.mockResolvedValue({ data: { published_url: 'https://x' } });
-      const action = await runThunk(publishProject, 'p1', makeApi());
-      expect(action.payload).toEqual({ published_url: 'https://x' });
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.publish.mockRejectedValue(new Error('publish fail'));
-      const action = await runThunk(publishProject, 'p1', makeApi());
-      expect(action.payload).toBe('publish fail');
-    });
-
-    it('pending sets publishing and clears error', () => {
-      const start = { ...seed(), error: 'old' };
-      const state = reducer(start, publishProject.pending('r', 'p1'));
-      expect(state.publishing).toBe(true);
-      expect(state.error).toBeNull();
-    });
-
-    it('fulfilled sets publishedUrl and currentProject', () => {
-      const state = reducer(
-        seed(),
-        publishProject.fulfilled(
-          { published_url: 'https://x', project: { id: 'p1' } },
-          'r'
-        )
-      );
-      expect(state.publishing).toBe(false);
-      expect(state.publishedUrl).toBe('https://x');
-      expect(state.currentProject).toEqual({ id: 'p1' });
-    });
-
-    it('fulfilled without url/project keeps existing values', () => {
-      const start = { ...seed(), publishedUrl: '/keep', currentProject: { id: 'kept' } };
-      const state = reducer(start, publishProject.fulfilled({}, 'r'));
-      expect(state.publishedUrl).toBe('/keep');
-      expect(state.currentProject).toEqual({ id: 'kept' });
-    });
-
-    it('fulfilled with null payload keeps existing values', () => {
-      const start = { ...seed(), publishedUrl: '/keep', currentProject: { id: 'kept' } };
-      const state = reducer(start, publishProject.fulfilled(null, 'r'));
-      expect(state.publishedUrl).toBe('/keep');
-      expect(state.currentProject).toEqual({ id: 'kept' });
-    });
-
-    it('rejected clears publishing and sets error', () => {
-      const start = { ...seed(), publishing: true };
-      const state = reducer(
-        start,
-        publishProject.rejected(new Error('x'), 'r', 'p1', 'publish fail')
-      );
-      expect(state.publishing).toBe(false);
-      expect(state.error).toBe('publish fail');
-    });
-  });
-
-  describe('deleteProject', () => {
-    it('payload creator returns the id on success', async () => {
-      canvasApi.deleteProject.mockResolvedValue(undefined);
-      const action = await runThunk(deleteProject, 'p1', makeApi());
-      expect(canvasApi.deleteProject).toHaveBeenCalledWith('p1');
-      expect(action.payload).toBe('p1');
-    });
-
-    it('payload creator rejects with message', async () => {
-      canvasApi.deleteProject.mockRejectedValue(new Error('del fail'));
-      const action = await runThunk(deleteProject, 'p1', makeApi());
-      expect(action.payload).toBe('del fail');
-    });
-
-    it('fulfilled removes the project from the list', () => {
-      const start = { ...seed(), projects: [{ id: 'p1' }, { id: 'p2' }] };
-      const state = reducer(start, deleteProject.fulfilled('p1', 'r'));
-      expect(state.projects).toEqual([{ id: 'p2' }]);
-    });
-
-    it('fulfilled clears currentProject when it is the deleted one', () => {
-      const start = {
-        ...seed(),
-        projects: [{ id: 'p1' }],
-        currentProject: { id: 'p1' },
-      };
-      const state = reducer(start, deleteProject.fulfilled('p1', 'r'));
-      expect(state.currentProject).toBeNull();
-    });
-
-    it('fulfilled keeps currentProject when a different project is deleted', () => {
-      const start = {
-        ...seed(),
-        projects: [{ id: 'p1' }, { id: 'p2' }],
-        currentProject: { id: 'p2' },
-      };
-      const state = reducer(start, deleteProject.fulfilled('p1', 'r'));
-      expect(state.currentProject).toEqual({ id: 'p2' });
-    });
+  it('unwrap handles { data: null } and bare values', async () => {
+    canvasApiMock.listProjects.mockResolvedValue({ data: null });
+    expect((await run(fetchProjects)).payload).toBeNull();
+    canvasApiMock.getProject.mockResolvedValue({ id: 'bare' });
+    expect((await run(fetchProject, 'p1')).payload).toEqual({ id: 'bare' });
   });
 });

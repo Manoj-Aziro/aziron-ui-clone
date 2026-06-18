@@ -37,4 +37,42 @@ describe('EditableTextarea', () => {
     expect(onKeyDown).toHaveBeenCalled();
     expect(textarea).toHaveAttribute('readonly');
   });
+
+  it('calls custom onChange and fires blur', () => {
+    const onChange = vi.fn();
+    renderWithForm(
+      <EditableTextarea id="editable-textarea-3" name="description" onChange={onChange} />
+    );
+
+    const textarea = screen.getByLabelText('description');
+    fireEvent.click(textarea);
+    fireEvent.change(textarea, { target: { value: 'Updated' } });
+    fireEvent.blur(textarea);
+
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('displays an external error message and marks invalid', () => {
+    renderWithForm(
+      <EditableTextarea
+        id="editable-textarea-4"
+        name="description"
+        error={{ message: 'Description required' }}
+      />
+    );
+
+    const textarea = screen.getByLabelText('description');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Description required')).toBeInTheDocument();
+  });
+
+  it('does not end editing on a non-Tab key', () => {
+    renderWithForm(<EditableTextarea id="editable-textarea-5" name="description" />);
+
+    const textarea = screen.getByLabelText('description');
+    fireEvent.click(textarea);
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    expect(textarea).not.toHaveAttribute('readonly');
+  });
 });

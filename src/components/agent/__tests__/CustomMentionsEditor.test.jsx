@@ -98,9 +98,6 @@ vi.mock('lexical', () => {
       return 'node-1';
     }
   }
-  // DecoratorNode is subclassed by UserMentionNode at module load time, so the
-  // mock must be a real class. Its constructor takes a key and it exposes
-  // exportJSON() because UserMentionNode.exportJSON() calls super.exportJSON().
   class DecoratorNode {
     constructor(key) {
       this.__key = key;
@@ -127,6 +124,10 @@ vi.mock('lexical', () => {
     $createParagraphNode: () => ({ append: vi.fn(), selectEnd: vi.fn(), getChildren: () => [] }),
   };
 });
+
+vi.mock('@/services/userService', () => ({
+  searchUsers: vi.fn().mockResolvedValue([]),
+}));
 
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onVaultCreated }) => (

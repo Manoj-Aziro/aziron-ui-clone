@@ -24,6 +24,12 @@ import {
   normalizeDatabaseOptions,
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
+import {
+  composeEnhancePayload,
+  databasePart,
+  modelPart,
+  webSearchPart,
+} from '@/lib/promptEnhancement';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
@@ -519,6 +525,35 @@ export default function Dashboard() {
     ]
   );
 
+  // Prompt enhancement metadata for the dashboard chat.
+  // Tools are intentionally NOT sent here — to include them, add
+  // `toolsPart({ toolCategories: ..., allowedTools: ... })` to the compose call.
+  const getEnhanceMetadata = useCallback(() => {
+    const provider =
+      modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
+      modelSections[0]?.provider ??
+      '';
+
+    return composeEnhancePayload(
+      modelPart({ provider, model: selectedModel }),
+      webSearchPart(webSearchEnabled),
+      databasePart({
+        databaseId: selectedDatabase || '',
+        vectordbCollections: selectedDatabaseCollections,
+      })
+    );
+  }, [
+    modelSections,
+    selectedModel,
+    webSearchEnabled,
+    selectedDatabase,
+    selectedDatabaseCollections,
+  ]);
+
+  const handleEnhancedPrompt = useCallback((text) => {
+    setInputValue(text);
+  }, []);
+
   const handleSend = useCallback(
     async (eventOrMessage) => {
       let messageToSend = inputValue;
@@ -674,16 +709,22 @@ export default function Dashboard() {
         onSelectDatabase={handleSelectDatabase}
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
+        onEnhancePrompt={handleEnhancedPrompt}
+        getEnhanceMetadata={getEnhanceMetadata}
         fullName={fullName}
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
         isVoiceActive={voice.isVoiceActive}
+        isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
         onVoiceDeactivate={voice.deactivateVoice}
         isVoiceListening={voice.isListening}
         isVoiceSpeaking={voice.isSpeaking}
         voiceTranscript={voice.transcript}
         voiceInterimTranscript={voice.interimTranscript}
+        voiceNoiseGateStatus={voice.noiseGateStatus}
+        voicePreferences={voice.voicePreferences}
+        onVoicePreferencesChange={voice.setVoicePreferences}
       />
     );
   }
@@ -710,6 +751,8 @@ export default function Dashboard() {
       onSelectDatabase={handleSelectDatabase}
       databaseOptions={databaseOptions}
       isDatabaseLoading={isDatabaseLoading}
+      onEnhancePrompt={handleEnhancedPrompt}
+      getEnhanceMetadata={getEnhanceMetadata}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
       onEditMessage={handleEditMessage}
@@ -718,12 +761,16 @@ export default function Dashboard() {
       onDownloadConversation={handleDownloadConversation}
       isDownloadingConversation={isDownloadingConversation}
       isVoiceActive={voice.isVoiceActive}
+      isVoiceConnecting={voice.isVoiceConnecting}
       onVoiceActivate={voice.activateVoice}
       onVoiceDeactivate={voice.deactivateVoice}
       isVoiceListening={voice.isListening}
       isVoiceSpeaking={voice.isSpeaking}
       voiceTranscript={voice.transcript}
       voiceInterimTranscript={voice.interimTranscript}
+      voiceNoiseGateStatus={voice.noiseGateStatus}
+      voicePreferences={voice.voicePreferences}
+      onVoicePreferencesChange={voice.setVoicePreferences}
     />
   );
 }

@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 
 import { canvasApi } from '@/services/canvasApiService';
+import { getDiscoveryModels } from '@/services/apiService';
 import {
   GENERATION_STATUS,
   PREVIEW_MODE,
@@ -15,15 +16,68 @@ const unwrap = (res) => (res && typeof res === 'object' && 'data' in res ? res.d
 
 const asArray = (v) => (Array.isArray(v) ? v : []);
 
-// Loads the selectable model catalog from the backend (once). Returns the raw
-// { data: [...], default } envelope so we can seed the default selection.
+// Discovery provider key -> { llm: provider string pulse/FusionX expects, label: group heading }.
+// The model "key" sent to pulse is `${llm}/${modelId}` so the backend can resolve the real model
+// without a hardcoded map (pulse canvas_models.lookupModel parses the provider/model key).
+const PROVIDER_META = {
+  anthropic: { llm: 'anthropic', label: 'Anthropic' },
+  openai: { llm: 'openai', label: 'OpenAI' },
+  grok: { llm: 'xai', label: 'xAI' },
+};
+// Stable render order so the default (first entry) is a Claude model and the groups don't
+// reshuffle between loads (Go encodes maps in randomized key order).
+const PROVIDER_ORDER = ['anthropic', 'openai', 'grok'];
+
+const prettyModelLabel = (id) =>
+  String(id || '')
+    .replace(/[-_]/g, ' ')
+    .replace(/\bgpt\b/gi, 'GPT')
+    .replace(/\bclaude\b/gi, 'Claude')
+    .replace(/\bgrok\b/gi, 'Grok')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Build the picker catalog from the user's REAL accessible models
+// (GET /api/v1/search/discovery/models — per-user filtered; body.data keyed by provider,
+// each value `[{ provider, models: [...] }]`).
+const catalogFromDiscovery = (body) => {
+  const groups = body?.data || {};
+  const order = Object.keys(groups).sort((a, b) => {
+    const ia = PROVIDER_ORDER.indexOf(a);
+    const ib = PROVIDER_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  const out = [];
+  for (const prov of order) {
+    const meta = PROVIDER_META[prov] || { llm: prov, label: prov };
+    const models = groups[prov]?.[0]?.models || [];
+    for (const m of models) {
+      out.push({ key: `${meta.llm}/${m}`, label: prettyModelLabel(m), group: meta.label });
+    }
+  }
+  return out;
+};
+
+// Loads the selectable model catalog (once). Primary source is the user's REAL accessible
+// models from the Aziron discovery API; if that is empty/unavailable we fall back to the
+// pulse-baked /canvas/models catalog so the picker is never empty. Returns the
+// { data: [...], default } envelope fetchModels.fulfilled expects.
 export const fetchModels = createAsyncThunk(
   'canvas/fetchModels',
   async (_, { rejectWithValue }) => {
     try {
-      return await canvasApi.listModels();
+      const res = await getDiscoveryModels(); // axios response; res.data is the JSON body
+      const list = catalogFromDiscovery(res?.data);
+      if (list.length > 0) {
+        return { data: list, default: list[0].key };
+      }
+      return await canvasApi.listModels(); // discovery returned nothing -> baked fallback
     } catch (error) {
-      return rejectWithValue(error.message);
+      try {
+        return await canvasApi.listModels(); // discovery unreachable -> baked fallback
+      } catch {
+        return rejectWithValue(error.message);
+      }
     }
   },
   {
@@ -36,6 +90,18 @@ export const fetchProjects = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       return unwrap(await canvasApi.listProjects());
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
+// Published apps shared to the user (org-wide / targeted) but not owned by them.
+export const fetchAccessible = createAsyncThunk(
+  'canvas/fetchAccessible',
+  async (_, { rejectWithValue }) => {
+    try {
+      return unwrap(await canvasApi.listAccessible());
     } catch (error) {
       return rejectWithValue(error.message);
     }
@@ -139,6 +205,17 @@ export const publishProject = createAsyncThunk(
   }
 );
 
+export const unpublishProject = createAsyncThunk(
+  'canvas/unpublishProject',
+  async (id, { rejectWithValue }) => {
+    try {
+      return unwrap(await canvasApi.unpublish(id));
+    } catch (error) {
+      return rejectWithValue(error.message);
+    }
+  }
+);
+
 export const deleteProject = createAsyncThunk(
   'canvas/deleteProject',
   async (id, { rejectWithValue }) => {
@@ -168,6 +245,8 @@ const initialState = {
   projects: [],
   projectsLoading: false,
   projectsError: null,
+  accessible: [],
+  accessibleLoading: false,
 
   currentProject: null,
   projectLoading: false,
@@ -195,6 +274,7 @@ const initialState = {
   hosting: false,
   publishing: false,
   publishedUrl: null,
+  isPublished: false,
 
   error: null,
 };
@@ -236,6 +316,7 @@ const canvasSlice = createSlice({
       state.fileContentError = null;
       state.generationStatus = GENERATION_STATUS.IDLE;
       state.publishedUrl = null;
+      state.isPublished = false;
       state.previewMode = PREVIEW_MODE.PREVIEW;
       state.error = null;
     },
@@ -267,6 +348,19 @@ const canvasSlice = createSlice({
         state.projectsError = action.payload;
       })
 
+      // ── accessible (shared/published) apps ───────────────────────────────
+      .addCase(fetchAccessible.pending, (state) => {
+        state.accessibleLoading = true;
+      })
+      .addCase(fetchAccessible.fulfilled, (state, action) => {
+        state.accessibleLoading = false;
+        state.accessible = asArray(action.payload);
+      })
+      .addCase(fetchAccessible.rejected, (state) => {
+        state.accessibleLoading = false;
+        state.accessible = [];
+      })
+
       // ── create (returns immediately; status=generating; UI polls) ────────
       .addCase(createProject.pending, (state) => {
         state.generationStatus = GENERATION_STATUS.GENERATING;
@@ -290,9 +384,10 @@ const canvasSlice = createSlice({
         state.currentProject = action.payload;
         const newStatus = statusFromProject(action.payload);
         state.generationStatus = newStatus;
+        state.isPublished = Boolean(action.payload?.published_slug);
         state.publishedUrl = action.payload?.published_slug
           ? `/canvas/p/${action.payload.published_slug}`
-          : state.publishedUrl;
+          : null;
       })
       .addCase(fetchProject.rejected, (state, action) => {
         state.projectLoading = false;
@@ -379,10 +474,27 @@ const canvasSlice = createSlice({
       })
       .addCase(publishProject.fulfilled, (state, action) => {
         state.publishing = false;
+        state.isPublished = true;
         state.publishedUrl = action.payload?.published_url || state.publishedUrl;
         if (action.payload?.project) state.currentProject = action.payload.project;
       })
       .addCase(publishProject.rejected, (state, action) => {
+        state.publishing = false;
+        state.error = action.payload;
+      })
+
+      // ── unpublish ─────────────────────────────────────────────────────────
+      .addCase(unpublishProject.pending, (state) => {
+        state.publishing = true;
+        state.error = null;
+      })
+      .addCase(unpublishProject.fulfilled, (state) => {
+        state.publishing = false;
+        state.isPublished = false;
+        state.publishedUrl = null;
+        if (state.currentProject) state.currentProject.published_slug = null;
+      })
+      .addCase(unpublishProject.rejected, (state, action) => {
         state.publishing = false;
         state.error = action.payload;
       })

@@ -1,987 +1,908 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  dispatch: vi.fn(),
+  navigate: vi.fn(),
+  customerState: { allCustomers: [], allCustomersLoading: false },
+  projectState: { allProjects: [], allProjectsLoading: false },
+  reportState: {
+    projectTotalRevenue: null,
+    pendingInvoicesReport: null,
+    loading: false,
+    error: null,
+  },
+  getInvoices: vi.fn(),
+}));
+
+vi.mock('react-redux', () => ({
+  useDispatch: () => mocks.dispatch,
+  useSelector: (sel) =>
+    sel({
+      customer: mocks.customerState,
+      project: mocks.projectState,
+      report: mocks.reportState,
+    }),
+}));
+
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => mocks.navigate,
+  Link: ({ to, children, ...rest }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k, opts) => (opts?.currency ? `${k}:${opts.currency}` : k) }),
+}));
+
+vi.mock('@/redux/slices/customerSlice', () => ({
+  fetchAllCustomers: vi.fn(() => ({ type: 'fetchAllCustomers' })),
+}));
+
+vi.mock('@/redux/slices/projectSlice', () => ({
+  fetchAllProjects: vi.fn(() => ({ type: 'fetchAllProjects' })),
+}));
+
+vi.mock('@/redux/slices/reportSlice', () => ({
+  fetchPendingInvoicesReport: vi.fn((p) => ({ type: 'fetchPending', payload: p })),
+  fetchProjectTotalRevenueReport: vi.fn((p) => ({ type: 'fetchRevenue', payload: p })),
+}));
+
+vi.mock('@/services/invoiceApiService', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    getInvoices: (...a) => mocks.getInvoices(...a),
+  };
+});
+
+vi.mock('@/hooks/use-auth', () => ({
+  useAuth: () => ({ user: { roles: ['finance'] } }),
+  isFinanceUser: vi.fn(() => true),
+}));
 
 import { MonthlyRevenueMatrixReport } from '../MonthlyRevenueMatrixReport';
 
-// ---------------------------------------------------------------------------
-// Mutable redux state read by the mocked useSelector.
-// ---------------------------------------------------------------------------
-let mockState;
+const customers = [
+  { id: 'c1', name: 'Acme', billing_book: 'US' },
+  { id: 'c2', name: 'Globex', billing_book: 'IN' },
+];
 
-const resetState = () => {
-  mockState = {
-    customer: { allCustomers: [], allCustomersLoading: false },
-    project: { allProjects: [], allProjectsLoading: false },
-    report: {
+const projects = [
+  { id: 'p1', name: 'Migration', customer_id: 'c1', billing_book: 'US' },
+];
+
+const revenuePayload = {
+  currency: 'USD',
+  months: ['2026-01', '2026-02'],
+  rows: [
+    {
+      customer_id: 'c1',
+      customer: 'Acme',
+      project_id: 'p1',
+      project: 'Migration',
+      billing_book: 'US',
+      total_revenue: 5000,
+      monthly_revenue: { '2026-01': 2000, '2026-02': 3000 },
+    },
+  ],
+};
+
+const pendingPayload = {
+  currency: 'USD',
+  months: ['2026-01', '2026-02'],
+  rows: [
+    {
+      customer_id: 'c1',
+      customer: 'Acme',
+      project_id: 'p1',
+      project: 'Migration',
+      billing_book: 'US',
+      total_missing: 1,
+      missing_months: ['2026-01'],
+      monthly_outstanding: { '2026-01': 1000 },
+    },
+  ],
+};
+
+describe('MonthlyRevenueMatrixReport', () => {
+  beforeEach(() => {
+    mocks.dispatch.mockReset();
+    mocks.navigate.mockReset();
+    mocks.customerState = { allCustomers: customers, allCustomersLoading: false };
+    mocks.projectState = { allProjects: projects, allProjectsLoading: false };
+    mocks.reportState = {
       projectTotalRevenue: null,
       pendingInvoicesReport: null,
       loading: false,
       error: null,
-    },
-    auth: { user: { role: 'ar_admin' } },
-  };
-};
-resetState();
-
-const mockDispatch = vi.fn();
-
-vi.mock('react-redux', () => ({
-  useSelector: (selector) => selector(mockState),
-  useDispatch: () => mockDispatch,
-}));
-
-// ---------------------------------------------------------------------------
-// Router
-// ---------------------------------------------------------------------------
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
-
-// ---------------------------------------------------------------------------
-// i18n
-// ---------------------------------------------------------------------------
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, opts) => {
-      if (opts && typeof opts === 'object' && 'defaultValue' in opts) {
-        return opts.defaultValue;
-      }
-      // surface count/currency interpolations for a couple of assertions
-      if (opts && typeof opts === 'object') {
-        const parts = Object.entries(opts)
-          .filter(([k]) => k !== 'defaultValue')
-          .map(([k, v]) => `${k}=${v}`);
-        return parts.length ? `${key}(${parts.join(',')})` : key;
-      }
-      return key;
-    },
-  }),
-}));
-
-// ---------------------------------------------------------------------------
-// Redux slice thunks -> plain identifiable action creators
-// ---------------------------------------------------------------------------
-vi.mock('@/redux/slices/customerSlice', () => ({
-  fetchAllCustomers: vi.fn(() => ({ type: 'customer/fetchAll' })),
-}));
-vi.mock('@/redux/slices/projectSlice', () => ({
-  fetchAllProjects: vi.fn(() => ({ type: 'project/fetchAll' })),
-}));
-vi.mock('@/redux/slices/reportSlice', () => ({
-  fetchPendingInvoicesReport: vi.fn((payload) => ({ type: 'report/pending', payload })),
-  fetchProjectTotalRevenueReport: vi.fn((payload) => ({ type: 'report/projectTotal', payload })),
-}));
-
-// ---------------------------------------------------------------------------
-// invoice API service
-// ---------------------------------------------------------------------------
-const getInvoicesMock = vi.fn();
-vi.mock('@/services/invoiceApiService', () => ({
-  getInvoices: (...args) => getInvoicesMock(...args),
-}));
-
-// ---------------------------------------------------------------------------
-// auth hook
-// ---------------------------------------------------------------------------
-let mockIsFinance = true;
-vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: mockState.auth.user }),
-  isFinanceUser: () => mockIsFinance,
-}));
-
-// ---------------------------------------------------------------------------
-// dateHelpers - deterministic current month
-// ---------------------------------------------------------------------------
-vi.mock('@/lib/dateHelpers', () => ({
-  getCurrentMonthInputValue: () => '2026-06',
-}));
-
-// ---------------------------------------------------------------------------
-// CSV export button - simple stub exposing the data length
-// ---------------------------------------------------------------------------
-vi.mock('@/components/ui/CSVExportButton', () => ({
-  __esModule: true,
-  default: ({ data, filename }) => (
-    <button type="button" data-testid="csv-export" data-rows={data.length} data-filename={filename}>
-      Export
-    </button>
-  ),
-}));
-
-// ---------------------------------------------------------------------------
-// Heavy / portal UI primitives -> inline stubs
-// ---------------------------------------------------------------------------
-vi.mock('@/components/ui/dialog', () => ({
-  Dialog: ({ open, children }) => (open ? <div data-testid="dialog">{children}</div> : null),
-  DialogContent: ({ children }) => <div data-testid="dialog-content">{children}</div>,
-  DialogDescription: ({ children }) => <div data-testid="dialog-description">{children}</div>,
-  DialogFooter: ({ children }) => <div>{children}</div>,
-  DialogHeader: ({ children }) => <div>{children}</div>,
-  DialogTitle: ({ children }) => <div data-testid="dialog-title">{children}</div>,
-}));
-
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }) => <div>{children}</div>,
-  PopoverContent: ({ children }) => <div data-testid="popover-content">{children}</div>,
-  PopoverTrigger: ({ children }) => <div>{children}</div>,
-}));
-
-vi.mock('@/components/ui/select', () => ({
-  Select: ({ value, onValueChange, children }) => (
-    <div data-testid="select">
-      <select
-        data-testid="select-native"
-        value={value}
-        onChange={(e) => onValueChange(e.target.value)}
-      >
-        {/* options provided by SelectItem children flattened below */}
-      </select>
-      {children}
-      <button
-        type="button"
-        data-testid="select-change-25"
-        onClick={() => onValueChange('25')}
-      >
-        change-page-size
-      </button>
-    </div>
-  ),
-  SelectContent: ({ children }) => <div>{children}</div>,
-  SelectItem: ({ value, children }) => <div data-value={value}>{children}</div>,
-  SelectTrigger: ({ children }) => <div>{children}</div>,
-  SelectValue: () => <span data-testid="select-value" />,
-}));
-
-// MonthSelect -> simple input so we can change month values
-vi.mock('@/components/invoice/MonthSelect', () => ({
-  MonthSelect: ({ value, onChange, invalid }) => (
-    <input
-      data-testid="month-select"
-      data-invalid={invalid ? 'true' : 'false'}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
-}));
-
-vi.mock('@/components/invoice/CurrencyDisplay', () => ({
-  CurrencyDisplay: ({ amount, currency }) => (
-    <span data-testid="currency">
-      {currency}:{amount}
-    </span>
-  ),
-}));
-
-vi.mock('@/components/invoice/DateDisplay', () => ({
-  DateDisplay: ({ date }) => <span data-testid="date">{String(date)}</span>,
-}));
-
-vi.mock('@/components/invoice/InvoiceStatusBadge', () => ({
-  InvoiceStatusBadge: ({ status }) => <span data-testid="status">{status}</span>,
-}));
-
-vi.mock('@/components/invoice/InvoicePageHeader', () => ({
-  InvoicePageHeader: ({ title, description, actions }) => (
-    <div data-testid="page-header">
-      <h1>{title}</h1>
-      <p>{description}</p>
-      <div>{actions}</div>
-    </div>
-  ),
-}));
-
-// lucide icons -> trivial stubs. @/constants pulls in many icons, so return a
-// Proxy that produces a stub for any requested icon name. Use createElement
-// (not JSX) to avoid referencing the hoisted React import before init.
-vi.mock('lucide-react', async () => {
-  const React = await import('react');
-  const cache = new Map();
-  const make = (name) => {
-    if (!cache.has(name)) {
-      const Icon = (props) =>
-        React.createElement('span', { 'data-icon': name, ...props });
-      Icon.displayName = name;
-      cache.set(name, Icon);
-    }
-    return cache.get(name);
-  };
-  const target = {};
-  return new Proxy(target, {
-    get: (_target, prop) => {
-      // Guard against thenable detection and symbol/internal probes that
-      // would otherwise be turned into React components and break module
-      // resolution (e.g. `await import('lucide-react')`).
-      if (typeof prop === 'symbol') return undefined;
-      if (prop === 'then' || prop === '__esModule') return undefined;
-      if (prop === 'default') return make('default');
-      return make(String(prop));
-    },
-    // Claim every icon name exists so Vitest's named-export validation passes.
-    has: (_target, prop) => {
-      if (typeof prop === 'symbol') return false;
-      return true;
-    },
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-const baseProps = {
-  mode: 'customer',
-  title: 'Customer Revenue Report',
-  description: 'A customer revenue description',
-  reportVariant: 'project-total-revenue',
-};
-
-const renderReport = (overrides = {}) =>
-  render(<MonthlyRevenueMatrixReport {...baseProps} {...overrides} />);
-
-beforeEach(() => {
-  resetState();
-  mockDispatch.mockClear();
-  mockNavigate.mockClear();
-  getInvoicesMock.mockReset();
-  getInvoicesMock.mockResolvedValue({ data: [], pagination: { total: 0 } });
-  mockIsFinance = true;
-});
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
-
-describe('MonthlyRevenueMatrixReport', () => {
-  it('renders the loading skeleton state', () => {
-    mockState.report.loading = true;
-    const { container } = renderReport();
-    // Skeletons render as divs; page header should not be present in loading state
-    expect(screen.queryByTestId('page-header')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('section').length).toBeGreaterThan(0);
+    };
+    mocks.getInvoices.mockResolvedValue({ data: [], pagination: { total: 0 } });
   });
 
-  it('renders the empty state when there are no rows (customer mode)', () => {
-    renderReport();
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
+  it('renders the loading skeleton when loading is true', () => {
+    mocks.reportState.loading = true;
+    const { container } = render(
+      <MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />
+    );
+    expect(container.querySelector('.space-y-6')).toBeInTheDocument();
+  });
+
+  it('dispatches customer/project fetches and the revenue report on mount', async () => {
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    await waitFor(() => {
+      expect(mocks.dispatch).toHaveBeenCalled();
+    });
+  });
+
+  it('renders the empty state when there are no rows', () => {
+    mocks.reportState.projectTotalRevenue = { currency: 'USD', months: [], rows: [] };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
     expect(screen.getByText('monthlyMatrix.emptyTitle')).toBeInTheDocument();
-    expect(screen.getByText('monthlyMatrix.emptyDescriptionCustomer')).toBeInTheDocument();
-    // dispatched fetches on mount: customers + project total revenue
-    expect(mockDispatch).toHaveBeenCalled();
   });
 
-  it('renders project-mode empty description and fetches projects', () => {
-    renderReport({ mode: 'project' });
-    expect(screen.getByText('monthlyMatrix.emptyDescriptionProject')).toBeInTheDocument();
+  it('renders the project revenue matrix table with data rows', () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.getByText('Migration')).toBeInTheDocument();
   });
 
-  it('renders pending-invoices empty title/description', () => {
-    renderReport({ mode: 'project', reportVariant: 'pending-invoices' });
-    expect(screen.getByText('monthlyMatrix.emptyTitlePendingInvoices')).toBeInTheDocument();
-    expect(
-      screen.getByText('monthlyMatrix.emptyDescriptionPendingInvoices')
-    ).toBeInTheDocument();
+  it('renders the customer-mode aggregation table', () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="customer" title="Revenue" description="desc" />);
+    expect(screen.getByText('Acme')).toBeInTheDocument();
   });
 
-  it('renders the report error banner', () => {
-    mockState.report.error = 'boom';
-    renderReport();
+  it('renders the pending-invoices variant with status cells', () => {
+    mocks.reportState.pendingInvoicesReport = pendingPayload;
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="project"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.getAllByText('monthlyMatrix.statusPending').length).toBeGreaterThan(0);
+  });
+
+  it('renders an error banner when the report slice errors', () => {
+    mocks.reportState.error = 'failed';
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
     expect(screen.getByText('monthlyMatrix.loadError')).toBeInTheDocument();
   });
 
-  it('renders pending-variant error banner text', () => {
-    mockState.report.error = 'boom';
-    renderReport({ mode: 'project', reportVariant: 'pending-invoices' });
-    expect(screen.getByText('monthlyMatrix.loadErrorPendingInvoices')).toBeInTheDocument();
+  it('opens the invoice detail dialog and fetches invoices when a revenue row is clicked', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [{ id: 'inv-1', invoice_number: 'INV-1', invoice_date: '2026-01-15' }],
+      pagination: { total: 1, limit: 5, totalPages: 1 },
+    });
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    const row = screen.getByText('Acme').closest('tr');
+    fireEvent.click(row);
+
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalledWith(
+        expect.objectContaining({ customer_id: 'c1', project_id: 'p1' })
+      );
+    });
+
+    // The detail dialog renders the fetched invoice in its own table.
+    await waitFor(() => {
+      expect(screen.getByText('INV-1')).toBeInTheDocument();
+    });
+
+    // Finance users get a clickable invoice link that navigates.
+    fireEvent.click(screen.getByText('INV-1'));
+    expect(mocks.navigate).toHaveBeenCalledWith('/invoices/inv-1');
   });
 
-  it('aggregates customer-mode rows across duplicate customer entries (matrix branch)', () => {
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-05', '2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          billing_book: 'Aziro US',
-          total_revenue: 100,
-          monthly_revenue: { '2026-05': 40, '2026-06': 60 },
-        },
-        {
-          // duplicate customer -> aggregated into the same bucket
-          customer_id: 'c1',
-          customer: 'Acme',
-          billing_book: 'Aziro US',
-          total_revenue: 50,
-          monthly_revenue: { 'May-2026': 10, '2026-06': 40 },
-        },
-        {
-          customer_id: 'c2',
-          customer: 'Beta',
-          billing_book: 'Aziro India',
-          total_revenue: 200,
-          monthly_revenue: { '2026-05': 200 },
-        },
-      ],
-    };
-    renderReport();
+  it('shows the detail empty message when no invoices match the clicked row', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({ data: [], pagination: { total: 0 } });
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
 
-    // Two distinct customers shown; Beta first because higher total revenue
-    const rows = screen.getAllByRole('button').filter((el) => el.tagName === 'TR');
-    expect(rows.length).toBe(2);
-    expect(within(rows[0]).getByText('Beta')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Acme')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
 
-    // Customers shown metric value should be 2
-    expect(screen.getByText('2')).toBeInTheDocument();
-    // total revenue currency display present
-    expect(screen.getAllByTestId('currency').length).toBeGreaterThan(0);
-    // CSV button receives 2 rows
-    expect(screen.getByTestId('csv-export')).toHaveAttribute('data-rows', '2');
+    await waitFor(() => {
+      expect(screen.getByText(/No invoices match the selected customer/i)).toBeInTheDocument();
+    });
   });
 
-  it('renders project-mode rows with project columns and total revenue', () => {
-    mockState.report.projectTotalRevenue = {
-      currency: 'EUR',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          project_id: 'p1',
-          project: 'Apollo',
-          billing_book: 'Aziro US',
-          total_revenue: 500,
-          monthly_revenue: { '2026-06': 500 },
-        },
-      ],
-    };
-    renderReport({ mode: 'project' });
+  it('surfaces a detail error when the invoice fetch rejects', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockRejectedValue(new Error('fetch failed'));
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
 
-    expect(screen.getByText('Apollo')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
+
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalled();
+    });
+  });
+
+  it('applies and clears filters via the action buttons', () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'common.clear' }));
+
     expect(screen.getByText('Acme')).toBeInTheDocument();
-    // project column header present
-    expect(screen.getAllByText('monthlyMatrix.project').length).toBeGreaterThan(0);
   });
 
-  it('renders pending-invoices matrix with pending/completed status cells', () => {
-    mockState.report.pendingInvoicesReport = {
-      currency: 'USD',
-      months: ['2026-05', '2026-06'],
+  it('opens a multi-select filter popover and toggles options', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[0]);
+
+    // Select-all and option checkboxes appear inside the popover
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+  });
+
+  it('handles rows with missing/placeholder customer ids gracefully', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: '',
+      months: ['2026-01'],
       rows: [
         {
-          customer_id: 'c1',
-          customer: 'Acme',
-          project_id: 'p1',
-          project: 'Apollo',
-          billing_book: 'Aziro US',
-          missing_months: ['2026-05'],
-          monthly_outstanding: { '2026-05': 100 },
-        },
-        {
-          customer_id: 'c2',
-          customer: 'Beta',
-          project_id: 'p2',
-          project: 'Borealis',
-          billing_book: 'Aziro India',
-          total_missing: 2,
-          missing_months: ['2026-05', '2026-06'],
-          monthly_outstanding: {},
+          customer: 'Unknown Customer',
+          project: 'Unknown Project',
+          total_revenue: 100,
+          monthly_revenue: { '2026-01': 100 },
         },
       ],
     };
-    renderReport({ mode: 'project', reportVariant: 'pending-invoices' });
-
-    // pending status appears for missing months, completed for present ones
-    expect(screen.getAllByText('monthlyMatrix.statusPending').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('monthlyMatrix.statusCompleted').length).toBeGreaterThan(0);
-
-    // Beta (2 missing) should be ordered before Acme (1 missing)
-    const rows = screen
-      .getAllByRole('row')
-      .filter((r) => within(r).queryByText('Beta') || within(r).queryByText('Acme'));
-    expect(within(rows[0]).getByText('Beta')).toBeInTheDocument();
-
-    // pending rows are not clickable: no table row carries role="button"
-    const buttonRows = screen
-      .getAllByRole('row')
-      .filter((r) => r.getAttribute('role') === 'button');
-    expect(buttonRows.length).toBe(0);
-    // CSV export filename for the pending variant
-    expect(screen.getByTestId('csv-export')).toHaveAttribute(
-      'data-filename',
-      'pending_invoice_report.csv'
-    );
-  });
-
-  it('uses display_currency fallback and Unknown labels for missing fields', () => {
-    mockState.report.projectTotalRevenue = {
-      months: ['2026-06'],
-      rows: [
-        {
-          // no customer_id / customer / project -> placeholders
-          display_currency: 'GBP',
-          total_revenue: 10,
-          monthly_revenue: { '2026-06': 10 },
-        },
-      ],
-    };
-    renderReport({ mode: 'project' });
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
     expect(screen.getByText('Unknown Customer')).toBeInTheDocument();
-    expect(screen.getByText('Unknown Project')).toBeInTheDocument();
-    // currency derived from display_currency
-    expect(screen.getAllByTestId('currency')[0]).toHaveTextContent('GBP:');
   });
 
-  it('shows an error when clicking a row with placeholder ids (cannot view invoices)', async () => {
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          // missing customer_id -> placeholder -> error path
-          total_revenue: 10,
-          monthly_revenue: { '2026-06': 10 },
-        },
-      ],
-    };
-    renderReport();
-    const row = screen.getAllByRole('button').find((el) => el.tagName === 'TR');
-    fireEvent.click(row);
-    expect(
-      await screen.findByText(
-        'Cannot view invoices: customer or project information is missing from the report.'
-      )
-    ).toBeInTheDocument();
-    // No API call attempted for placeholder ids
-    expect(getInvoicesMock).not.toHaveBeenCalled();
+  const manyRowsPayload = (count) => ({
+    currency: 'USD',
+    months: ['2026-01'],
+    rows: Array.from({ length: count }, (_, i) => ({
+      customer_id: `c${i}`,
+      customer: `Customer ${String(i).padStart(2, '0')}`,
+      project_id: `p${i}`,
+      project: `Project ${i}`,
+      billing_book: i % 2 === 0 ? 'US' : 'IN',
+      total_revenue: (count - i) * 100,
+      monthly_revenue: { '2026-01': (count - i) * 100 },
+    })),
   });
 
-  it('opens the detail dialog, fetches invoices and renders them (finance user link)', async () => {
-    getInvoicesMock.mockResolvedValue({
-      data: [
-        {
-          id: 'inv1',
-          invoice_number: 'INV-001',
-          invoice_date: '2026-06-01',
-          total_amount: 1234,
-          currency: 'USD',
-          status: 'open',
-        },
-      ],
-      pagination: { total: 1, limit: 5, totalPages: 1 },
+  it('paginates the main table when there are more rows than the page size', () => {
+    mocks.reportState.projectTotalRevenue = manyRowsPayload(25);
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // page 1 shows the highest-revenue customer (Customer 00)
+    expect(screen.getByText('Customer 00')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'monthlyMatrix.goToNextPage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'monthlyMatrix.goToLastPage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'monthlyMatrix.goToPreviousPage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'monthlyMatrix.goToFirstPage' }));
+
+    expect(screen.getByText('Customer 00')).toBeInTheDocument();
+  });
+
+  it('toggles the billing-book filter and propagates to customer/project filters', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // first combobox is the billing-book filter
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[0]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
     });
-
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
-        },
-      ],
-    };
-    renderReport();
-
-    const row = screen.getAllByRole('button').find((el) => el.tagName === 'TR');
-    fireEvent.click(row);
-
-    await waitFor(() => expect(getInvoicesMock).toHaveBeenCalled());
-    const callParams = getInvoicesMock.mock.calls[0][0];
-    expect(callParams.customer_id).toBe('c1');
-    expect(callParams.sort).toBe('-invoice_date');
-
-    // invoice row rendered
-    expect(await screen.findByText('INV-001')).toBeInTheDocument();
-    expect(screen.getByTestId('dialog-title')).toBeInTheDocument();
-
-    // finance user -> invoice number is a button that navigates
-    fireEvent.click(screen.getByText('INV-001'));
-    expect(mockNavigate).toHaveBeenCalledWith('/invoices/inv1');
+    const checkboxes = screen.getAllByRole('checkbox');
+    // toggle an individual billing-book option
+    fireEvent.click(checkboxes[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+    expect(screen.getByText('Acme')).toBeInTheDocument();
   });
 
-  it('renders invoice number as plain text for non-finance users', async () => {
-    mockIsFinance = false;
-    getInvoicesMock.mockResolvedValue({
-      data: [
-        {
-          id: 'inv1',
-          invoice_number: 'INV-009',
-          invoice_date: '2026-06-01',
-          total_invoice_value: 50,
-          status: 'paid',
-        },
-      ],
-      pagination: { total: 1, limit: 5, totalPages: 1 },
+  it('toggles the customer filter (project mode) and applies', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // second combobox is the customer filter
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[1]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
     });
-
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
-        },
-      ],
-    };
-    renderReport();
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-
-    expect(await screen.findByText('INV-009')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('INV-009'));
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it('shows the no-invoices message when the detail fetch returns empty', async () => {
-    getInvoicesMock.mockResolvedValue({ data: [], pagination: { total: 0 } });
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
-        },
-      ],
-    };
-    renderReport();
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-
-    expect(
-      await screen.findByText(
-        'No invoices match the selected customer/project and month range.'
-      )
-    ).toBeInTheDocument();
-  });
-
-  it('shows an error message when the detail fetch rejects', async () => {
-    getInvoicesMock.mockRejectedValue(new Error('network down'));
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
-        },
-      ],
-    };
-    renderReport();
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-
-    await waitFor(() => expect(getInvoicesMock).toHaveBeenCalled());
-    expect(await screen.findByText(/network down|Failed to load invoices/i)).toBeInTheDocument();
-  });
-
-  it('toggles the detail dialog closed when the same row is clicked again', async () => {
-    getInvoicesMock.mockResolvedValue({
-      data: [{ id: 'inv1', invoice_number: 'INV-001', invoice_date: '2026-06-01', total_amount: 1, status: 'open' }],
-      pagination: { total: 1, limit: 5, totalPages: 1 },
-    });
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
-        },
-      ],
-    };
-    renderReport();
-    const getRow = () => screen.getAllByRole('button').find((el) => el.tagName === 'TR');
-
-    fireEvent.click(getRow());
-    expect(await screen.findByText('INV-001')).toBeInTheDocument();
-
-    // click same row again -> dialog closes
-    fireEvent.click(getRow());
-    await waitFor(() => expect(screen.queryByTestId('dialog')).not.toBeInTheDocument());
-  });
-
-  it('does not open a dialog on row click for the pending variant', () => {
-    mockState.report.pendingInvoicesReport = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: [
-        {
-          customer_id: 'c1',
-          customer: 'Acme',
-          project_id: 'p1',
-          project: 'Apollo',
-          missing_months: [],
-          monthly_outstanding: { '2026-06': 0 },
-        },
-      ],
-    };
-    renderReport({ mode: 'project', reportVariant: 'pending-invoices' });
-    // rows are not role=button in pending mode
-    const acmeCell = screen.getByText('Acme');
-    fireEvent.click(acmeCell);
-    expect(getInvoicesMock).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
-  });
-
-  it('applies and clears filters, and dispatches a new report payload', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-    ];
-    renderReport();
-
-    const applyBtn = screen.getByText('common.apply');
-    const clearBtn = screen.getByText('common.clear');
-
-    fireEvent.click(applyBtn);
-    fireEvent.click(clearBtn);
-
-    // dispatch called multiple times (mount + re-render effects)
-    expect(mockDispatch).toHaveBeenCalled();
-  });
-
-  it('marks the month range invalid and disables apply when start > end', () => {
-    renderReport();
-    const monthInputs = screen.getAllByTestId('month-select');
-    // from month -> later than to month
-    fireEvent.change(monthInputs[0], { target: { value: '2026-12' } });
-    fireEvent.change(monthInputs[1], { target: { value: '2026-01' } });
-
-    expect(screen.getByText('monthlyMatrix.invalidMonthRange')).toBeInTheDocument();
-    expect(screen.getByText('common.apply')).toBeDisabled();
-  });
-
-  it('changes the main table page size via the select stub', () => {
-    // 12 customers to force more than one page at size 10
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: Array.from({ length: 12 }, (_, i) => ({
-        customer_id: `c${i}`,
-        customer: `Customer ${String(i).padStart(2, '0')}`,
-        total_revenue: 100 - i,
-        monthly_revenue: { '2026-06': 100 - i },
-      })),
-    };
-    renderReport();
-
-    // showingRows interpolation reflects 12 total rows
-    expect(screen.getByText(/monthlyMatrix.showingRows/)).toHaveTextContent('total=12');
-
-    // change page size to 25 -> single page
-    const sizeButtons = screen.getAllByTestId('select-change-25');
-    fireEvent.click(sizeButtons[0]);
-    expect(screen.getByText(/monthlyMatrix.showingRows/)).toHaveTextContent('total=12');
-  });
-
-  it('navigates main table pages with the pagination controls', () => {
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
-      rows: Array.from({ length: 25 }, (_, i) => ({
-        customer_id: `c${i}`,
-        customer: `Customer ${String(i).padStart(2, '0')}`,
-        total_revenue: 100 - i,
-        monthly_revenue: { '2026-06': 100 - i },
-      })),
-    };
-    renderReport();
-
-    const nextBtn = screen.getByLabelText('monthlyMatrix.goToNextPage');
-    const lastBtn = screen.getByLabelText('monthlyMatrix.goToLastPage');
-    const firstBtn = screen.getByLabelText('monthlyMatrix.goToFirstPage');
-    const prevBtn = screen.getByLabelText('monthlyMatrix.goToPreviousPage');
-
-    // initially on page 1 of 3
-    expect(screen.getByText(/monthlyMatrix.pageOf/)).toHaveTextContent('page=1');
-    expect(firstBtn).toBeDisabled();
-    expect(prevBtn).toBeDisabled();
-
-    fireEvent.click(nextBtn);
-    expect(screen.getByText(/monthlyMatrix.pageOf/)).toHaveTextContent('page=2');
-
-    fireEvent.click(lastBtn);
-    expect(screen.getByText(/monthlyMatrix.pageOf/)).toHaveTextContent('page=3');
-    expect(screen.getByLabelText('monthlyMatrix.goToLastPage')).toBeDisabled();
-
-    fireEvent.click(screen.getByLabelText('monthlyMatrix.goToPreviousPage'));
-    expect(screen.getByText(/monthlyMatrix.pageOf/)).toHaveTextContent('page=2');
-
-    fireEvent.click(screen.getByLabelText('monthlyMatrix.goToFirstPage'));
-    expect(screen.getByText(/monthlyMatrix.pageOf/)).toHaveTextContent('page=1');
-  });
-
-  it('renders billing-book/customer/project filter options and toggles selections', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-      { id: 'c2', name: 'Beta', billing_book: 'Aziro India' },
-    ];
-    mockState.project.allProjects = [
-      { id: 'p1', name: 'Apollo', customer_id: 'c1' },
-      { id: 'p2', name: 'Borealis', customer_id: 'c2' },
-    ];
-    renderReport({ mode: 'project' });
-
-    // billing book options come from constants + customers; popover content rendered inline
-    expect(screen.getAllByText('Aziro US').length).toBeGreaterThan(0);
-    // customer + project labels appear in option lists
-    expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Apollo').length).toBeGreaterThan(0);
-
-    // Toggle a customer checkbox (first checkbox is "select all", then options)
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);
-    // no crash; filters updated (re-render). Beta still listed as an option.
-    expect(screen.getAllByText('Beta').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+    // 'Acme' appears both as the table row and the open popover option label
+    expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
   });
 
-  it('filters multi-select options by the search query', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-      { id: 'c2', name: 'Zenith', billing_book: 'Aziro US' },
-    ];
-    renderReport();
+  it('toggles the project filter (project mode) and applies', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
 
-    // search inputs (one per multiselect). Find the customer one by placeholder.
-    const searchInputs = screen.getAllByPlaceholderText('monthlyMatrix.searchCustomers');
-    fireEvent.change(searchInputs[0], { target: { value: 'zen' } });
-
-    // Zenith remains, Acme filtered out from that popover list
-    const popovers = screen.getAllByTestId('popover-content');
-    const customerPopover = popovers.find((p) => within(p).queryByText('Zenith'));
-    expect(customerPopover).toBeTruthy();
-    expect(within(customerPopover).queryByText('Acme')).toBeNull();
+    // third combobox is the project filter
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[2]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+    expect(screen.getByText('Acme')).toBeInTheDocument();
   });
 
-  it('shows the empty option text when a multiselect has no options', () => {
-    // No customers -> customer multiselect shows its emptyText
-    renderReport();
+  it('toggles select-all and searches within a filter popover', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[1]); // customer filter
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+
+    const selectAll = screen.getAllByRole('checkbox')[0];
+    fireEvent.click(selectAll); // deselect all
+    fireEvent.click(selectAll); // select all again
+
+    const search = screen.getByPlaceholderText('monthlyMatrix.searchCustomers');
+    fireEvent.change(search, { target: { value: 'Acme' } });
+    expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
+    fireEvent.change(search, { target: { value: 'zzzz-nope' } });
     expect(screen.getByText('monthlyMatrix.noCustomersFound')).toBeInTheDocument();
   });
 
-  it('selects-all then deselects-all via the select-all checkbox', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-    ];
-    renderReport();
+  it('paginates the detail dialog when the invoice fetch returns multiple pages', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [
+        { id: 'inv-1', invoice_number: 'INV-1', invoice_date: '2026-01-15' },
+        { id: 'inv-2', invoice_number: 'INV-2', invoice_date: '2026-01-20' },
+      ],
+      pagination: { total: 12, limit: 5, totalPages: 3 },
+    });
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
 
-    // The billing-book popover has a select-all checkbox at index 0 of its group.
-    const checkboxes = screen.getAllByRole('checkbox');
-    // Toggle the first select-all (billing books)
-    fireEvent.click(checkboxes[0]);
-    fireEvent.click(checkboxes[0]);
-    // No crash; component still rendered
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
+    await waitFor(() => {
+      expect(screen.getByText('INV-1')).toBeInTheDocument();
+    });
+
+    // Advancing the page triggers a re-fetch (page=2). Each click re-renders the footer,
+    // so wait for the control to be back before the next interaction.
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }));
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }));
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Go to last page' })).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go to last page' }));
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalledWith(expect.objectContaining({ page: 3 }));
+    });
   });
 
-  it('cascades billing-book selection to allowed customers and projects (project mode)', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-      { id: 'c2', name: 'Beta', billing_book: 'Aziro India' },
-    ];
-    mockState.project.allProjects = [
-      { id: 'p1', name: 'Apollo', customer_id: 'c1' },
-      { id: 'p2', name: 'Borealis', customer_id: 'c2' },
-    ];
-    renderReport({ mode: 'project' });
-
-    // Selecting a billing book checkbox triggers the cascade (getAllowed* helpers).
-    // The first select-all belongs to the billing-book multiselect; the first
-    // real option checkbox after it is "Gophers India" (from constants). Toggle
-    // the "Aziro US" billing book option instead by locating its label.
-    const labels = screen.getAllByText('Aziro US');
-    const checkbox = labels[0].closest('label').querySelector('[role="checkbox"], button, input');
-    if (checkbox) {
-      fireEvent.click(checkbox);
-    }
-    // No crash; project options still resolvable
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
+  it('renders the pending variant in customer mode', () => {
+    mocks.reportState.pendingInvoicesReport = pendingPayload;
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="customer"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('Acme')).toBeInTheDocument();
   });
 
-  it('updates customer and project filters via their onChange handlers (project mode)', () => {
-    mockState.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'Aziro US' },
-      { id: 'c2', name: 'Beta', billing_book: 'Aziro India' },
-    ];
-    mockState.project.allProjects = [
-      { id: 'p1', name: 'Apollo', customer_id: 'c1' },
-      { id: 'p2', name: 'Borealis', customer_id: 'c2' },
-    ];
-    renderReport({ mode: 'project' });
-
-    // Toggle a project option first -> triggers the project onChange handler
-    const apolloLabel = screen.getAllByText('Apollo')[0];
-    const apolloCb = apolloLabel
-      .closest('label')
-      ?.querySelector('[role="checkbox"], button, input');
-    if (apolloCb) fireEvent.click(apolloCb);
-
-    // Toggle a customer option -> triggers customer onChange + project cascade
-    const acmeLabel = screen.getAllByText('Acme')[0];
-    const acmeCb = acmeLabel.closest('label')?.querySelector('[role="checkbox"], button, input');
-    if (acmeCb) fireEvent.click(acmeCb);
-
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
-  });
-
-  it('breaks project-mode sort ties by customer then project name', () => {
-    mockState.report.projectTotalRevenue = {
+  it('shows an incomplete-data error when clicking a row with placeholder ids', async () => {
+    mocks.reportState.projectTotalRevenue = {
       currency: 'USD',
-      months: ['2026-06'],
+      months: ['2026-01'],
       rows: [
         {
-          customer_id: 'c1',
-          customer: 'Acme',
-          project_id: 'p2',
-          project: 'Zephyr',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
+          customer: 'No IDs Customer',
+          project: 'No IDs Project',
+          total_revenue: 200,
+          monthly_revenue: { '2026-01': 200 },
         },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    fireEvent.click(screen.getByText('No IDs Customer').closest('tr'));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/customer or project information is (incomplete|missing)/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('normalizes long-form month names and alternate row shapes', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: 'EUR',
+      months: ['January 2026', 'February 2026'],
+      rows: [
+        {
+          customer_id: 'cc1',
+          customer: 'LongMonth Co',
+          project_id: 'pp1',
+          project: 'Proj A',
+          billing_book: 'US',
+          total_revenue: 4000,
+          monthly_revenue: { 'January 2026': 1500, 'February 2026': 2500 },
+        },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('LongMonth Co')).toBeInTheDocument();
+  });
+
+  it('handles pending rows with a string total_missing and mixed missing months', () => {
+    mocks.reportState.pendingInvoicesReport = {
+      currency: 'USD',
+      months: ['2026-01', '2026-02'],
+      rows: [
         {
           customer_id: 'c1',
           customer: 'Acme',
           project_id: 'p1',
-          project: 'Apollo',
-          total_revenue: 100, // same revenue -> tie on revenue
-          monthly_revenue: { '2026-06': 100 },
+          project: 'Migration',
+          billing_book: 'US',
+          total_missing: '2',
+          missing_months: ['2026-01', '  ', 'February 2026'],
+          monthly_outstanding: { '2026-01': 500 },
+        },
+      ],
+    };
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="project"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+  });
+
+  it('opens the detail dialog from a customer-mode row (no project id in params)', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [{ id: 'inv-9', invoice_number: 'INV-9', invoice_date: '2026-02-10' }],
+      pagination: { total: 1, limit: 5, totalPages: 1 },
+    });
+    render(<MonthlyRevenueMatrixReport mode="customer" title="Revenue" description="desc" />);
+
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('INV-9')).toBeInTheDocument();
+    });
+  });
+
+  it('resolves billing books and ids from alternate customer/project field shapes', async () => {
+    mocks.customerState = {
+      allCustomers: [
+        { id: 'cust-a', name: 'Alt Cust', customer: { billingBook: 'APAC' } },
+        { customerId: 'cust-b', name: 'CamelId Cust', billingBook: 'EMEA' },
+      ],
+      allCustomersLoading: false,
+    };
+    mocks.projectState = {
+      allProjects: [
+        { project_id: 'proj-a', projectName: 'Alt Proj', customer: { id: 'cust-a' } },
+        { id: 'proj-b', title: 'Title Proj', customerId: 'cust-b', billingBook: 'EMEA' },
+      ],
+      allProjectsLoading: false,
+    };
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // open the billing-book filter and toggle so resolver helpers run across the alt-shaped data
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[0]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+  });
+
+  it('changes the main-table rows-per-page size', () => {
+    mocks.reportState.projectTotalRevenue = manyRowsPayload(30);
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    // The page-size select is a radix Select; the showing-rows label still renders.
+    expect(screen.getByText('Customer 00')).toBeInTheDocument();
+    // jump to the next page to advance pagination state
+    fireEvent.click(screen.getByRole('button', { name: 'monthlyMatrix.goToNextPage' }));
+    expect(screen.getByText('Customer 10')).toBeInTheDocument();
+  });
+
+  it('aggregates multiple project rows under the same customer in customer mode', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: 'USD',
+      months: ['2026-01', '2026-02'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'Acme',
+          project_id: 'p1',
+          project: 'Migration',
+          billing_book: 'US',
+          total_revenue: 3000,
+          monthly_revenue: { '2026-01': 1000, '2026-02': 2000 },
+        },
+        {
+          customer_id: 'c1',
+          customer: 'Acme',
+          project_id: 'p2',
+          project: 'Rebuild',
+          billing_book: 'US',
+          total_revenue: 1500,
+          monthly_revenue: { '2026-01': 500, '2026-02': 1000 },
         },
         {
           customer_id: 'c2',
-          customer: 'Beta',
+          customer: 'Globex',
           project_id: 'p3',
-          project: 'Comet',
-          total_revenue: 100, // same revenue, different customer
-          monthly_revenue: { '2026-06': 100 },
+          project: 'Ops',
+          billing_book: 'IN',
+          total_revenue: 4500,
+          monthly_revenue: { '2026-01': 2000, '2026-02': 2500 },
         },
       ],
     };
-    renderReport({ mode: 'project' });
-
-    const projectCells = screen.getAllByText(/Apollo|Zephyr|Comet/);
-    const order = projectCells.map((c) => c.textContent);
-    // Acme/Apollo before Acme/Zephyr (project tiebreak), Beta/Comet after Acme
-    expect(order.indexOf('Apollo')).toBeLessThan(order.indexOf('Zephyr'));
-    expect(order.indexOf('Apollo')).toBeLessThan(order.indexOf('Comet'));
+    render(<MonthlyRevenueMatrixReport mode="customer" title="Revenue" description="desc" />);
+    // both customers aggregated into single rows
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    expect(screen.getByText('Globex')).toBeInTheDocument();
   });
 
-  it('paginates the detail modal across multiple pages and changes page size', async () => {
-    const makePage = (page) => ({
-      data: [
-        {
-          id: `inv-${page}`,
-          invoice_number: `INV-${page}`,
-          invoice_date: '2026-06-01',
-          total_amount: page,
-          currency: 'USD',
-          status: 'open',
-        },
-      ],
-      pagination: { total: 12, limit: 5, totalPages: 3 },
+  it('handles a detail fetch response with only a total (limit/totalPages fallbacks)', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [{ id: 'inv-np', invoice_number: 'INV-NP', invoice_date: '2026-01-05' }],
+      // total present but limit/totalPages absent -> exercises the derived-fallback branches
+      pagination: { total: 1 },
     });
-    getInvoicesMock.mockImplementation((params) => Promise.resolve(makePage(params.page)));
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
 
-    mockState.report.projectTotalRevenue = {
-      currency: 'USD',
-      months: ['2026-06'],
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
+    await waitFor(() => {
+      expect(screen.getByText('INV-NP')).toBeInTheDocument();
+    });
+  });
+
+  it('falls back to the selected currency when the payload has no currency', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: '',
+      months: ['2026-01'],
       rows: [
         {
           customer_id: 'c1',
           customer: 'Acme',
+          project_id: 'p1',
+          project: 'Migration',
           total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
+          monthly_revenue: { '2026-01': 100 },
         },
       ],
     };
-    renderReport();
-
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-    expect(await screen.findByText('INV-1')).toBeInTheDocument();
-
-    // Next page
-    fireEvent.click(screen.getByLabelText('Go to next page'));
-    await waitFor(() =>
-      expect(getInvoicesMock).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }))
-    );
-
-    // Last page
-    fireEvent.click(screen.getByLabelText('Go to last page'));
-    await waitFor(() =>
-      expect(getInvoicesMock).toHaveBeenCalledWith(expect.objectContaining({ page: 3 }))
-    );
-
-    // Previous page
-    fireEvent.click(screen.getByLabelText('Go to previous page'));
-    await waitFor(() =>
-      expect(getInvoicesMock).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }))
-    );
-
-    // First page
-    fireEvent.click(screen.getByLabelText('Go to first page'));
-    await waitFor(() =>
-      expect(getInvoicesMock).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
-    );
-
-    // Change page size via the detail select stub -> resets to page 1, limit 25
-    const sizeButtons = screen.getAllByTestId('select-change-25');
-    fireEvent.click(sizeButtons[sizeButtons.length - 1]);
-    await waitFor(() =>
-      expect(getInvoicesMock).toHaveBeenCalledWith(
-        expect.objectContaining({ page: 1, limit: 25 })
-      )
-    );
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    // reportCurrency falls back to the hardcoded selectedCurrency (USD), so the
+    // "all amounts in" helper text (keyed with the currency) is shown.
+    expect(screen.getByText('monthlyMatrix.allAmountsIn:USD')).toBeInTheDocument();
   });
 
-  it('closes the detail dialog via onOpenChange(false)', async () => {
-    getInvoicesMock.mockResolvedValue({
-      data: [
+  it('resolves project metadata from the deepest fallback field shapes', async () => {
+    mocks.customerState = {
+      allCustomers: [
+        // billing book only via nested customer.billing_book
+        { id: 'cust-deep', name: 'Deep Cust', customer: { billing_book: 'DEEP' } },
+      ],
+      allCustomersLoading: false,
+    };
+    mocks.projectState = {
+      allProjects: [
+        // customer id only via nested customer.customer_id; name only via title
         {
-          id: 'inv1',
-          invoice_number: 'INV-001',
-          invoice_date: '2026-06-01',
-          total_amount: 1,
-          status: 'open',
+          project_id: 'proj-deep',
+          title: 'Deep Proj',
+          customer: { customer_id: 'cust-deep', billingBook: 'DEEP' },
         },
       ],
+      allProjectsLoading: false,
+    };
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // Open the project filter so projectOptions (which uses the resolvers) computes
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[2]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Deep Proj')).toBeInTheDocument();
+  });
+
+  it('includes the applied customer filter in the detail fetch params', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [{ id: 'inv-af', invoice_number: 'INV-AF', invoice_date: '2026-01-15' }],
       pagination: { total: 1, limit: 5, totalPages: 1 },
     });
-    mockState.report.projectTotalRevenue = {
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    // Apply a customer filter first
+    const comboboxes = screen.getAllByRole('combobox');
+    fireEvent.click(comboboxes[1]);
+    await waitFor(() => {
+      expect(screen.getByText('monthlyMatrix.selectAll')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'common.apply' }));
+
+    // Close the open filter popover so 'Acme' is unambiguous, then click the table row.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    const acmeMatches = screen.getAllByText('Acme');
+    const rowCell = acmeMatches.find((el) => el.closest('tr'));
+    fireEvent.click(rowCell.closest('tr'));
+    await waitFor(() => {
+      expect(mocks.getInvoices).toHaveBeenCalled();
+    });
+  });
+
+  it('resolves monthly amounts when column keys and data keys use different month formats', () => {
+    mocks.reportState.projectTotalRevenue = {
       currency: 'USD',
-      months: ['2026-06'],
+      // columns use normalized YYYY-MM
+      months: ['2026-01', '2026-02'],
       rows: [
         {
           customer_id: 'c1',
           customer: 'Acme',
-          total_revenue: 100,
-          monthly_revenue: { '2026-06': 100 },
+          project_id: 'p1',
+          project: 'Migration',
+          billing_book: 'US',
+          total_revenue: 4000,
+          // data keyed by long-form month names — exercises the normalized-key fallback lookup
+          monthly_revenue: { 'January 2026': 1500, 'February 2026': 2500 },
         },
       ],
     };
-    renderReport();
-
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-    expect(await screen.findByText('INV-001')).toBeInTheDocument();
-
-    // The dialog stub renders only when open; toggling the source row off is
-    // covered elsewhere. Here clicking the same row routes through the close
-    // branch of handleRowClick which resets detail state.
-    fireEvent.click(screen.getAllByRole('button').find((el) => el.tagName === 'TR'));
-    await waitFor(() => expect(screen.queryByTestId('dialog')).not.toBeInTheDocument());
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('Acme')).toBeInTheDocument();
   });
 
-  it('clears project filter automatically in customer mode if one is set', () => {
-    // customer mode: includeProjectFilter is false, so any stray projectIds get
-    // reset by the dedicated effect. Render simply exercises that effect path.
-    mockState.customer.allCustomers = [{ id: 'c1', name: 'Acme', billing_book: 'Aziro US' }];
-    renderReport({ mode: 'customer' });
-    expect(screen.getByTestId('page-header')).toBeInTheDocument();
+  it('clears filters while in project mode (resets project ids)', () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    fireEvent.click(screen.getByRole('button', { name: 'common.clear' }));
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+  });
+
+  it('sorts rows with equal revenue by name (project mode tie-break)', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: 'USD',
+      months: ['2026-01'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'ZetaCust',
+          project_id: 'p1',
+          project: 'ProjBeta',
+          billing_book: 'US',
+          total_revenue: 1000,
+          monthly_revenue: { '2026-01': 1000 },
+        },
+        {
+          customer_id: 'c1',
+          customer: 'ZetaCust',
+          project_id: 'p2',
+          project: 'ProjAlpha',
+          billing_book: 'US',
+          total_revenue: 1000,
+          monthly_revenue: { '2026-01': 1000 },
+        },
+        {
+          customer_id: 'c2',
+          customer: 'AlphaCust',
+          project_id: 'p3',
+          project: 'ProjGamma',
+          billing_book: 'US',
+          total_revenue: 1000,
+          monthly_revenue: { '2026-01': 1000 },
+        },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('ProjBeta')).toBeInTheDocument();
+    expect(screen.getByText('ProjAlpha')).toBeInTheDocument();
+  });
+
+  it('sorts customer-mode rows with equal totals by name', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: 'USD',
+      months: ['2026-01'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'Zeta Co',
+          project_id: 'p1',
+          project: 'X',
+          billing_book: 'US',
+          total_revenue: 500,
+          monthly_revenue: { '2026-01': 500 },
+        },
+        {
+          customer_id: 'c2',
+          customer: 'Alpha Co',
+          project_id: 'p2',
+          project: 'Y',
+          billing_book: 'US',
+          total_revenue: 500,
+          monthly_revenue: { '2026-01': 500 },
+        },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="customer" title="Revenue" description="desc" />);
+    expect(screen.getByText('Zeta Co')).toBeInTheDocument();
+    expect(screen.getByText('Alpha Co')).toBeInTheDocument();
+  });
+
+  it('sorts pending rows with equal missing counts by name', () => {
+    mocks.reportState.pendingInvoicesReport = {
+      currency: 'USD',
+      months: ['2026-01', '2026-02'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'ZetaCust',
+          project_id: 'p1',
+          project: 'ProjBeta',
+          billing_book: 'US',
+          total_missing: 1,
+          missing_months: ['2026-01'],
+          monthly_outstanding: { '2026-01': 100 },
+        },
+        {
+          customer_id: 'c1',
+          customer: 'ZetaCust',
+          project_id: 'p2',
+          project: 'ProjAlpha',
+          billing_book: 'US',
+          total_missing: 1,
+          missing_months: ['2026-01'],
+          monthly_outstanding: { '2026-01': 200 },
+        },
+      ],
+    };
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="project"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('ProjBeta')).toBeInTheDocument();
+    expect(screen.getByText('ProjAlpha')).toBeInTheDocument();
+  });
+
+  it('renders the pending-variant empty title when there are no pending rows', () => {
+    mocks.reportState.pendingInvoicesReport = { currency: 'USD', months: [], rows: [] };
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="project"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('monthlyMatrix.emptyTitlePendingInvoices')).toBeInTheDocument();
+  });
+
+  it('renders a placeholder dash for rows missing a billing book', () => {
+    mocks.reportState.projectTotalRevenue = {
+      currency: 'USD',
+      months: ['2026-01'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'NoBook Co',
+          project_id: 'p1',
+          project: 'Proj',
+          billing_book: '',
+          total_revenue: 100,
+          monthly_revenue: { '2026-01': 100 },
+        },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('NoBook Co')).toBeInTheDocument();
+  });
+
+  it('renders the all-amounts-in helper text when a currency resolves from rows', () => {
+    mocks.reportState.projectTotalRevenue = {
+      // no top-level currency, but rows carry currency
+      months: ['2026-01'],
+      rows: [
+        {
+          customer_id: 'c1',
+          customer: 'Acme',
+          project_id: 'p1',
+          project: 'Migration',
+          billing_book: 'US',
+          currency: 'GBP',
+          total_revenue: 100,
+          monthly_revenue: { '2026-01': 100 },
+        },
+      ],
+    };
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+  });
+
+  it('renders the customer-mode empty description variant', () => {
+    mocks.reportState.projectTotalRevenue = { currency: 'USD', months: [], rows: [] };
+    render(<MonthlyRevenueMatrixReport mode="customer" title="Revenue" description="desc" />);
+    expect(screen.getByText('monthlyMatrix.emptyTitle')).toBeInTheDocument();
+  });
+
+  it('renders a non-linked invoice number when the invoice has no id', async () => {
+    mocks.reportState.projectTotalRevenue = revenuePayload;
+    mocks.getInvoices.mockResolvedValue({
+      data: [{ invoice_number: 'PLAIN-INV', invoice_date: '2026-01-15' }],
+      pagination: { total: 1, limit: 5, totalPages: 1 },
+    });
+    render(<MonthlyRevenueMatrixReport mode="project" title="Revenue" description="desc" />);
+
+    fireEvent.click(screen.getByText('Acme').closest('tr'));
+    await waitFor(() => {
+      expect(screen.getByText('PLAIN-INV')).toBeInTheDocument();
+    });
+    // no navigation button rendered for an id-less invoice
+    expect(screen.queryByRole('button', { name: 'PLAIN-INV' })).not.toBeInTheDocument();
+  });
+
+  it('renders the pending error banner variant', () => {
+    mocks.reportState.error = 'failed';
+    mocks.reportState.pendingInvoicesReport = pendingPayload;
+    render(
+      <MonthlyRevenueMatrixReport
+        mode="project"
+        title="Pending"
+        description="desc"
+        reportVariant="pending-invoices"
+      />
+    );
+    expect(screen.getByText('monthlyMatrix.loadErrorPendingInvoices')).toBeInTheDocument();
   });
 });

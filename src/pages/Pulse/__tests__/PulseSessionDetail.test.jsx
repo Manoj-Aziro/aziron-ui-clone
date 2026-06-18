@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
     sessionEvidence: vi.fn(),
     startFindingFix: vi.fn(),
     getChanges: vi.fn(),
+    getBranches: vi.fn(),
     sendSteer: vi.fn(),
+    retriggerSession: vi.fn(),
+    cancelSession: vi.fn(),
   },
   pulseEventsUrl: vi.fn(),
   toastError: vi.fn(),
@@ -47,6 +50,8 @@ describe('PulseSessionDetail', () => {
     vi.clearAllMocks();
     import.meta.env.VITE_BACKEND_BASE_URL = 'http://localhost:8080';
     mocks.pulseEventsUrl.mockResolvedValue('http://localhost:8080/events');
+    mocks.pulseApi.getBranches.mockResolvedValue({ branches: [] });
+    mocks.pulseApi.getChanges.mockResolvedValue({ files: [], diffs: [] });
     window.EventSource = vi.fn(function MockEventSource() {
       return {
         addEventListener: vi.fn(),
@@ -283,5 +288,231 @@ describe('PulseSessionDetail', () => {
     expect(screen.getAllByText(/Provisioning PR review sandbox/).length).toBeGreaterThan(0);
     // the swallowed 404 must not surface as an error toast
     expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  const renderDetail = () =>
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('shows the loading state then the not-found state', async () => {
+    mocks.pulseApi.session.mockResolvedValue(null);
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    renderDetail();
+    // initial synchronous render shows the loading placeholder
+    expect(screen.getByText(/Loading Pulse session/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Session not found.')).toBeInTheDocument();
+    });
+  });
+
+  it('surfaces a load failure with an error toast', async () => {
+    mocks.pulseApi.session.mockRejectedValue(new Error('detail boom'));
+    renderDetail();
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('detail boom');
+    });
+  });
+
+  it('renders an RCA session output, meta chips, and the source URL link', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'rca',
+      status: 'failed',
+      title: 'RCA run',
+      pr_url: '',
+      metadata: { incident_url: 'https://github.com/org/repo/issues/3', model: 'gpt-x', runner_pod: 'pod-7' },
+      created_at: '2026-06-01T00:00:00Z',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.rca.mockResolvedValue({
+      impact_summary: 'Users could not log in',
+      root_cause: 'Token expiry misconfig',
+      recommended_fix: 'Bump TTL',
+      approval_status: 'pending',
+      evidence_refs: { logs: ['a', 'b'] },
+      branch_name: 'ai/rca',
+    });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByText('Users could not log in')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Token expiry misconfig')).toBeInTheDocument();
+    expect(screen.getByText('Bump TTL')).toBeInTheDocument();
+    // source URL link from metadata.incident_url
+    expect(screen.getByTitle(/Open the source issue\/PR on GitHub/i)).toBeInTheDocument();
+    // meta chips: runner pod + model + branch
+    expect(screen.getByText('pod-7')).toBeInTheDocument();
+    expect(screen.getByText('gpt-x')).toBeInTheDocument();
+    // failed status badge renders
+    expect(screen.getAllByText('failed').length).toBeGreaterThan(0);
+    // Re-run RCA button is present for rca sessions
+    expect(screen.getByRole('button', { name: /Re-run RCA/i })).toBeInTheDocument();
+  });
+
+  it('re-runs an RCA session and navigates to the new session', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'rca',
+      status: 'completed',
+      title: 'RCA run',
+      completed_at: '2026-06-02T00:00:00Z',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.rca.mockResolvedValue({ root_cause: 'x', approval_status: 'approved' });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.retriggerSession.mockResolvedValue({ id: 'session-2' });
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Re-run RCA/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Re-run RCA/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.retriggerSession).toHaveBeenCalledWith('session-1');
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('RCA re-run started');
+  });
+
+  it('surfaces a re-run failure for a PR review session', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'pr_review',
+      status: 'completed',
+      title: 'Review PR',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.prReview.mockResolvedValue({ verdict: 'approve', findings: { comments: [] } });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.retriggerSession.mockRejectedValue(new Error('rerun boom'));
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Re-run review/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Re-run review/i }));
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('rerun boom');
+    });
+  });
+
+  it('stops an active session and surfaces a stop failure', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'fix',
+      status: 'running',
+      title: 'Fix run',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.fix.mockResolvedValue({ branch_name: 'ai/fix' });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.cancelSession.mockRejectedValue(new Error('stop boom'));
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Stop$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Stop$/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.cancelSession).toHaveBeenCalledWith('session-1');
+    });
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('stop boom');
+    });
+  });
+
+  it('renders a fix session output with workspace + context bundles + evidence items', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'fix',
+      status: 'completed',
+      title: 'Fix run',
+      pr_url: 'https://github.com/org/repo/pull/5',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.fix.mockResolvedValue({
+      branch_name: 'ai/fix-99',
+      tests_status: 'passed',
+      approval_status: 'approved',
+      metadata: {
+        workspace: {
+          pulse_id: 'pulse-99',
+          runtime: 'vscode.dev+fusionx',
+          branch_name: 'ai/fix-99',
+        },
+      },
+    });
+    mocks.pulseApi.sessionContext.mockResolvedValue({
+      bundles: [
+        {
+          id: 'b1',
+          bundle_type: 'retrieval',
+          token_estimate: 1200,
+          file_paths: ['src/a.js', 'src/b.js'],
+          dependencies: { deps: ['x'] },
+        },
+      ],
+    });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({
+      evidence: [
+        {
+          id: 'ev1',
+          title: 'Reproduced failure',
+          evidence_type: 'log',
+          source: 'pytest',
+          confidence: 'high',
+          summary: 'Test fails deterministically',
+        },
+      ],
+    });
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getAllByText('ai/fix-99').length).toBeGreaterThan(0);
+    });
+    // fix output fields
+    expect(screen.getByText('passed')).toBeInTheDocument();
+    expect(screen.getByText('approved')).toBeInTheDocument();
+    // context bundle row
+    expect(screen.getByText(/retrieval · 1200 tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/src\/a\.js, src\/b\.js/)).toBeInTheDocument();
+    // evidence item row
+    expect(screen.getByText('Reproduced failure')).toBeInTheDocument();
+    expect(screen.getByText('Test fails deterministically')).toBeInTheDocument();
+    // Open PR button uses session.pr_url
+    expect(screen.getByRole('link', { name: /Open PR/i })).toBeInTheDocument();
+    // Workspace buttons present for fix sessions
+    expect(screen.getByRole('button', { name: /Review changes/i })).toBeInTheDocument();
+  });
+
+  it('opens the workspace drawer from the Workspace header button', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'session-1',
+      session_type: 'fix',
+      status: 'completed',
+      title: 'Fix run',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.fix.mockResolvedValue({
+      branch_name: 'ai/fix',
+      metadata: { workspace: { pulse_id: 'pulse-1', branch_name: 'ai/fix' } },
+    });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    renderDetail();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Workspace$/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Workspace$/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Workspace')).toBeInTheDocument();
+    });
   });
 });

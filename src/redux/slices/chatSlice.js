@@ -6,6 +6,12 @@ import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sanitizeFileName } from '@/utils';
 import { mergeStreamText } from '@/utils/mergeStreamText';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import {
+  buildFlowCompletionResponse,
+  extractFlowEventState,
+  FLOW_COMPLETION_MESSAGES,
+} from '@/utils/flow-completion';
+import { resolveFlowEventType } from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
 
@@ -1308,6 +1314,8 @@ export const sendAgentMessage = createAsyncThunk(
           try {
             let awaitingApprovalState = null;
             let pendingInputNodeConfig = null; // saved from node_started when node_type === 'input'
+            let lastFlowStatus = null;
+            let lastFlowError = null;
             const pendingNodeInputs = {}; // node_id -> node_input from node_started
             while (true) {
               const { done, value } = await reader.read();
@@ -1337,6 +1345,30 @@ export const sendAgentMessage = createAsyncThunk(
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
                     dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                    const flowEventType = resolveFlowEventType(parsed);
+                    const flowEventState = extractFlowEventState(parsed, flowEventType);
+                    if (flowEventState.flowStatus) {
+                      lastFlowStatus = flowEventState.flowStatus;
+                    }
+                    if (flowEventState.errorMessage) {
+                      lastFlowError = flowEventState.errorMessage;
+                    }
+
+                    if (
+                      flowEventType === 'flow_failed' ||
+                      flowEventType === 'flow_error' ||
+                      parsed.status?.flow_status === 'failed'
+                    ) {
+                      return {
+                        agentId,
+                        response: buildFlowCompletionResponse({
+                          flowStatus: 'failed',
+                          errorMessage: lastFlowError,
+                          data: parsed,
+                        }),
+                        conversationId: existingConversationId,
+                      };
+                    }
 
                     // Handle resume_json_preview event specifically
                     if (parsed.event?.type === 'resume_json_preview') {
@@ -1527,14 +1559,12 @@ export const sendAgentMessage = createAsyncThunk(
                         }
                       }
                     } else if (parsed.type === 'complete' || parsed.status === 'completed') {
-                      // Flow completed
                       return {
                         agentId,
-                        response: {
-                          content: '✅ Flow execution completed',
-                          model: 'flow',
+                        response: buildFlowCompletionResponse({
+                          flowStatus: lastFlowStatus || 'completed',
                           data: parsed,
-                        },
+                        }),
                         conversationId: existingConversationId,
                       };
                     } else if (parsed.type === 'error') {
@@ -1562,12 +1592,11 @@ export const sendAgentMessage = createAsyncThunk(
             }
             return {
               agentId,
-              response: {
-                content: hasReceivedData
-                  ? '✅ Flow execution completed'
-                  : '⚠️ Flow execution completed without notifications',
-                model: 'flow',
-              },
+              response: buildFlowCompletionResponse({
+                flowStatus: lastFlowStatus,
+                hasReceivedData,
+                errorMessage: lastFlowError,
+              }),
               conversationId: existingConversationId,
             };
           } catch (error) {
@@ -1577,7 +1606,11 @@ export const sendAgentMessage = createAsyncThunk(
             }
             return {
               agentId,
-              response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+              response: {
+                ...buildFlowCompletionResponse({ flowStatus: 'error' }),
+                content: FLOW_COMPLETION_MESSAGES.withErrors,
+                metadata: { flowStatus: 'error' },
+              },
               conversationId: existingConversationId,
             };
           }
@@ -2905,14 +2938,22 @@ const chatSlice = createSlice({
           agentState.status = 'succeeded';
           agentState.error = null;
         } else {
+          const resolvedFlowStatus = String(response?.metadata?.flowStatus || '').trim();
+          if (agentState.flowExecution && resolvedFlowStatus) {
+            agentState.flowExecution.flowStatus = resolvedFlowStatus;
+            if (resolvedFlowStatus !== 'running') {
+              agentState.flowExecution.currentNode = '';
+            }
+          }
           agentState.messages.push({
             id: response?.id ?? generateId(),
             sender: 'agent',
             data: response?.content ?? '',
             model: response?.model ?? undefined,
             error: false,
+            metadata: response?.metadata ?? undefined,
           });
-          agentState.status = 'succeeded';
+          agentState.status = resolvedFlowStatus === 'failed' ? 'failed' : 'succeeded';
           agentState.error = null;
         }
 

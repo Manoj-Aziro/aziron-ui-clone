@@ -85,10 +85,14 @@ vi.mock('../FlowBadges', () => ({
 }));
 
 vi.mock('lucide-react', () => ({
+  ArrowRight: () => <span data-testid="icon-arrow-right" />,
   Clock: () => <span data-testid="icon-clock" />,
+  Globe: () => <span data-testid="icon-globe" />,
   ListOrdered: () => <span data-testid="icon-list" />,
+  Lock: () => <span data-testid="icon-lock" />,
   Pencil: () => <span data-testid="icon-pencil" />,
   Trash2: () => <span data-testid="icon-trash" />,
+  Workflow: () => <span data-testid="icon-workflow" />,
   Zap: () => <span data-testid="icon-zap" />,
 }));
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   DownloadCloud,
+  GitMerge,
   GitPullRequest,
   History,
   Play,
@@ -30,6 +31,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
@@ -93,7 +95,12 @@ const RECENT_TONE = {
   },
 };
 
-function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark }) {
+function formatMetricDetailValue(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value.toLocaleString();
+  return value ?? 0;
+}
+
+function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark, details }) {
   const t = KPI_TONE[tone] || KPI_TONE.neutral;
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -101,7 +108,7 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={cn(
-        'flex flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
+        'flex h-full min-h-[13rem] flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
         t.card,
         onClick && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
       )}
@@ -112,7 +119,21 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
       </div>
       <div className="mt-2 text-[27px] font-bold leading-none tracking-tight">{value ?? 0}</div>
       {sublabel ? <div className="mt-1 text-[11px] text-muted-foreground">{sublabel}</div> : null}
-      {spark ? <KpiSparkline data={spark.data} color={t.spark} /> : null}
+      {spark ? <KpiSparkline data={spark.data} color={t.spark} height={36} /> : null}
+      {details?.length ? (
+        <div className="mt-3 grid grid-cols-3 gap-1.5 border-t pt-3">
+          {details.map((detail) => (
+            <div key={detail.label} className="min-w-0 rounded-lg bg-muted/40 px-2 py-1.5">
+              <div className="truncate text-[10px] font-medium text-muted-foreground">
+                {detail.label}
+              </div>
+              <div className="mt-0.5 truncate text-sm font-semibold leading-none">
+                {formatMetricDetailValue(detail.value)}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </Tag>
   );
 }
@@ -253,6 +274,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
   const rcaing = startingItem === `${item.id}:rca`;
   const fixing = startingItem === `${item.id}:fix`;
   const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
+  const isPR = item.item_type === 'pull_request';
   return (
     <div className="flex flex-col gap-3 p-4 md:flex-row md:items-start md:justify-between">
       <div className="min-w-0 flex-1">
@@ -285,7 +307,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {item.item_type === 'pull_request' && (
+        {isPR ? (
           <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
             {reviewing ? (
               <RefreshCcw className="h-4 w-4 animate-spin" />
@@ -294,23 +316,36 @@ function InboxItemRow({ item, startingItem, onStart }) {
             )}
             {reviewing ? 'Starting…' : 'Review'}
           </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'rca')}
+            >
+              {rcaing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+              {rcaing ? 'Starting…' : 'RCA'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'fix')}
+            >
+              {fixing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <Wrench className="h-4 w-4" />
+              )}
+              {fixing ? 'Starting…' : 'Fix'}
+            </Button>
+          </>
         )}
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'rca')}>
-          {rcaing ? (
-            <RefreshCcw className="h-4 w-4 animate-spin" />
-          ) : (
-            <ShieldCheck className="h-4 w-4" />
-          )}
-          {rcaing ? 'Starting…' : 'RCA'}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(item, 'fix')}>
-          {fixing ? (
-            <RefreshCcw className="h-4 w-4 animate-spin" />
-          ) : (
-            <Wrench className="h-4 w-4" />
-          )}
-          {fixing ? 'Starting…' : 'Fix'}
-        </Button>
       </div>
     </div>
   );
@@ -318,23 +353,75 @@ function InboxItemRow({ item, startingItem, onStart }) {
 
 function SessionRow({ session }) {
   const tone = RECENT_TONE[session.session_type] || RECENT_TONE.pr_review;
+  const rowTitle =
+    session.status === 'failed' && session.error_message
+      ? `${session.title || 'Session'} - ${session.error_message}`
+      : session.title;
   return (
     <Link
       to={`/pulse/sessions/${session.id}`}
-      className="flex items-center gap-3 p-4 hover:bg-muted/40"
+      title={rowTitle}
+      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
     >
       <IconChip icon={tone.icon} className={tone.chip} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 overflow-hidden">
         <div className="truncate text-sm font-medium">{session.title}</div>
         <div className="text-xs text-muted-foreground">
           {session.session_type}
           {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
         </div>
-        {session.status === 'failed' && session.error_message ? (
-          <div className="mt-1 truncate text-xs text-red-600">{session.error_message}</div>
-        ) : null}
       </div>
       <StatusPill value={session.status} />
+      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  );
+}
+
+// ONE recent-activity row per FLOW RUN (its ~8 stage sessions are hidden from the rail) with the
+// pipeline miniature: dots fill as stages complete, the current stage pulses while running.
+function FlowRunRow({ run }) {
+  const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
+  const running = run.status === 'running' || run.status === 'queued';
+  const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
+    run.repo_full_name ? ` - ${run.repo_full_name}` : ''
+  }`;
+  const rowTitle =
+    run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title;
+  return (
+    <Link
+      to={`/pulse/flows/${run.flow_definition_id}/runs/${run.id}`}
+      title={rowTitle}
+      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
+    >
+      <IconChip icon={GitMerge} className="bg-primary/10 text-primary" />
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-primary">
+            FIX FLOW
+          </span>
+          <span className="truncate text-sm font-medium">
+            {issue ? `issue #${issue}` : 'manual trigger'}
+            {run.repo_full_name ? ` · ${run.repo_full_name}` : ''}
+          </span>
+        </div>
+        <div className="mt-1 flex items-center gap-2">
+          <PulsePipelineStepper
+            size="mini"
+            runStatus={run.status}
+            currentNodeId={run.current_node_id || ''}
+            cycleCount={run.cycle_count || 0}
+          />
+          <span className="truncate text-xs text-muted-foreground">
+            {running && run.current_node_id
+              ? `${run.current_node_id} running`
+              : run.pr_url
+                ? `PR ${String(run.pr_url).match(/(\d+)\s*$/)?.[1] ? `#${String(run.pr_url).match(/(\d+)\s*$/)[1]} ` : ''}opened`
+                : run.status}
+            {run.created_at ? ` · ${relativeTime(run.created_at)}` : ''}
+          </span>
+        </div>
+      </div>
+      <StatusPill value={run.status} />
       <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
     </Link>
   );
@@ -348,12 +435,15 @@ export default function PulseDashboard() {
   const [repoIntelligence, setRepoIntelligence] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [sessions, setSessions] = useState([]);
+  const [flowRuns, setFlowRuns] = useState([]);
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
+  // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
+  const [activityFilter, setActivityFilter] = useState('all');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [filters, setFilters] = useState(() => emptyFilters());
   const [view, setView] = useState('board');
@@ -369,7 +459,7 @@ export default function PulseDashboard() {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes] =
+      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes, flowRunsRes] =
         await Promise.all([
           pulseApi.dashboard(),
           // Load every inbox item (not just new/queued) so the client-side Status
@@ -379,10 +469,12 @@ export default function PulseDashboard() {
           pulseApi.gitConnections(),
           pulseApi.repoIntelligence(),
           pulseApi.autonomy().catch(() => null),
+          pulseApi.recentFlowRuns(20).catch(() => null),
         ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
+      setFlowRuns(flowRunsRes?.runs || []);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
       if (autonomyRes) setAutonomy(autonomyRes);
@@ -505,6 +597,21 @@ export default function PulseDashboard() {
     const activeSessions = dashboard.active_sessions || 0;
     const prSessions = sessions.filter((s) => s.session_type === 'pr_review');
     const rcaSessions = sessions.filter((s) => s.session_type === 'rca');
+    const repoStats = repoIntelligence.reduce(
+      (acc, repo) => {
+        const status = String(repo.status || '').toLowerCase();
+        if (status === 'ready') acc.ready += 1;
+        if (status.includes('running') || status.includes('indexing')) acc.indexing += 1;
+        acc.files += Number(repo.file_count || 0);
+        acc.symbols += Number(repo.symbol_count || 0);
+        acc.edges += Number(repo.edge_count || 0);
+        return acc;
+      },
+      { ready: 0, indexing: 0, files: 0, symbols: 0, edges: 0 }
+    );
+    const indexedRepos = dashboard.indexed_repos ?? repoStats.ready;
+    const totalRepos = dashboard.repositories ?? repoIntelligence.length;
+    const indexedSymbols = dashboard.indexed_symbols ?? repoStats.symbols;
     return [
       {
         label: 'Open Inbox',
@@ -514,6 +621,11 @@ export default function PulseDashboard() {
         sublabel: 'PRs · issues · incidents',
         onClick: () => openDrilldown('open_inbox'),
         spark: { data: deriveSparkline(inbox) },
+        details: [
+          { label: 'Repos', value: totalRepos },
+          { label: 'Indexed', value: indexedRepos },
+          { label: 'Links', value: dashboard.repo_links },
+        ],
       },
       {
         label: 'PR Reviews',
@@ -523,6 +635,11 @@ export default function PulseDashboard() {
         sublabel: 'all time',
         onClick: () => openDrilldown('pr_reviews'),
         spark: { data: deriveSparkline(prSessions) },
+        details: [
+          { label: 'Completed', value: dashboard.completed_sessions },
+          { label: 'Failed', value: dashboard.failed_sessions },
+          { label: 'Fixes', value: dashboard.fix_sessions },
+        ],
       },
       {
         label: 'In Progress',
@@ -532,6 +649,11 @@ export default function PulseDashboard() {
         sublabel: 'pending or running',
         onClick: () => openDrilldown('in_progress'),
         spark: { data: deriveSparkline(sessions) },
+        details: [
+          { label: 'Active', value: activeSessions },
+          { label: 'Ready', value: repoStats.ready || indexedRepos },
+          { label: 'Indexing', value: repoStats.indexing },
+        ],
       },
       {
         label: 'RCAs',
@@ -541,9 +663,14 @@ export default function PulseDashboard() {
         sublabel: 'completed',
         onClick: () => openDrilldown('rcas'),
         spark: { data: deriveSparkline(rcaSessions) },
+        details: [
+          { label: 'Symbols', value: indexedSymbols },
+          { label: 'Files', value: repoStats.files },
+          { label: 'Edges', value: repoStats.edges },
+        ],
       },
     ];
-  }, [dashboard, inbox, sessions, openDrilldown]);
+  }, [dashboard, inbox, repoIntelligence, sessions, openDrilldown]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -557,10 +684,34 @@ export default function PulseDashboard() {
     return [...set].sort();
   }, [connections, inbox]);
 
+  const repoFilterOptions = useMemo(
+    () =>
+      repoOptions.map((repo) => {
+        const status = repoStatusByName.get(repo.toLowerCase())?.status;
+        return {
+          value: repo,
+          label: repo,
+          meta: status && status !== 'ready' ? status : null,
+        };
+      }),
+    [repoOptions, repoStatusByName]
+  );
+
   const filteredInbox = useMemo(() => filterInbox(inbox, filters), [inbox, filters]);
+  const boardRepoNames = useMemo(() => {
+    if (!filters.repos.size) return repoOptions;
+    return repoOptions.filter((repo) => filters.repos.has(repo));
+  }, [filters.repos, repoOptions]);
+  const boardConnections = useMemo(() => {
+    if (!filters.repos.size) return connections;
+    const selectedRepos = new Set([...filters.repos].map((repo) => String(repo).toLowerCase()));
+    return connections.filter((connection) =>
+      selectedRepos.has(String(connection?.repo_full_name || '').toLowerCase())
+    );
+  }, [connections, filters.repos]);
   const groups = useMemo(
-    () => groupByRepo(filteredInbox, connections),
-    [filteredInbox, connections]
+    () => groupByRepo(filteredInbox, boardConnections, boardRepoNames),
+    [filteredInbox, boardConnections, boardRepoNames]
   );
   const sortedFiltered = useMemo(() => sortInbox(filteredInbox), [filteredInbox]);
   // Latest session per inbox item, so a card can link to its running/finished
@@ -596,8 +747,15 @@ export default function PulseDashboard() {
                 repo_url: item.repo_url,
                 provision_pod: Boolean(item.git_connection_id),
               });
-      toast.success('Pulse session created');
-      navigate(`/pulse/sessions/${session.id}`);
+      // A Fix may return a multi-mode FLOW run (architect→rca→coder→qa→reviewer) instead of a single
+      // session — land on the flow-run view (per-stage conversation), else the session page.
+      if (session?.flow_run_id) {
+        toast.success('Multi-mode fix flow started');
+        navigate(`/pulse/flows/${session.flow_definition_id}/runs/${session.flow_run_id}`);
+      } else {
+        toast.success('Pulse session created');
+        navigate(`/pulse/sessions/${session.id}`);
+      }
     } catch (error) {
       toast.error(error.message || 'Failed to start session');
     } finally {
@@ -680,101 +838,168 @@ export default function PulseDashboard() {
         </div>
       </div>
 
-      {/* KPI strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => (
-          <Metric key={metric.label} {...metric} />
-        ))}
+      {/* KPI strip + compact recent activity */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.58fr)] xl:items-center">
+        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          {metrics.map((metric) => (
+            <Metric key={metric.label} {...metric} />
+          ))}
+        </div>
+
+        {/* Recent activity, compact top-right rail */}
+        <section className="flex h-full min-h-[13rem] flex-col overflow-hidden rounded-xl border bg-background">
+          {(() => {
+            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
+            // fix flow does not flood the compact activity panel.
+            const bucketOf = (status) => {
+              const s = String(status || '').toLowerCase();
+              if (['running', 'queued', 'pending', 'dispatched'].includes(s)) return 'running';
+              if (s === 'cancelled' || s === 'failed') return 'cancelled';
+              return 'completed';
+            };
+            const all = [
+              ...flowRuns.map((r) => ({
+                key: `flow-${r.id}`,
+                at: r.created_at,
+                bucket: bucketOf(r.status),
+                run: r,
+              })),
+              ...sessions
+                .filter((s) => !s.flow_run_id)
+                .map((s) => ({
+                  key: s.id,
+                  at: s.created_at,
+                  bucket: bucketOf(s.status),
+                  session: s,
+                })),
+            ].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+            const counts = all.reduce(
+              (acc, row) => ({ ...acc, [row.bucket]: (acc[row.bucket] || 0) + 1 }),
+              {}
+            );
+            const filterChips = [
+              { id: 'all', label: 'All', count: all.length },
+              { id: 'running', label: 'Running', count: counts.running || 0 },
+              { id: 'completed', label: 'Completed', count: counts.completed || 0 },
+              { id: 'cancelled', label: 'Cancelled', count: counts.cancelled || 0 },
+            ];
+            const rows = all
+              .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
+              .slice(0, 20);
+            return (
+              <>
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+                  <History className="h-4 w-4 text-muted-foreground" />
+                  <h2 className="mr-1 text-base font-semibold">Recent activity</h2>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {filterChips.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setActivityFilter(chip.id)}
+                        title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                          activityFilter === chip.id
+                            ? 'border-primary/50 bg-primary/10 text-primary'
+                            : 'border-border text-muted-foreground hover:bg-muted/50'
+                        )}
+                      >
+                        {chip.label}
+                        <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                    <LiveDot size="h-1.5 w-1.5" />
+                    live
+                  </span>
+                  {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={stopAllSessions}
+                      disabled={stoppingAll}
+                      title="Stop all running and queued sessions"
+                    >
+                      <StopCircle className="h-3.5 w-3.5" />
+                      {stoppingAll ? 'Stopping...' : 'Stop all'}
+                    </Button>
+                  )}
+                </div>
+                <div className="h-[10.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
+                  {rows.length === 0 ? (
+                    <div className="p-6 text-sm text-muted-foreground">
+                      {all.length === 0
+                        ? 'No sessions yet - start one from an inbox item.'
+                        : `No ${activityFilter} jobs right now.`}
+                    </div>
+                  ) : (
+                    rows.map((row) =>
+                      row.run ? (
+                        <FlowRunRow key={row.key} run={row.run} />
+                      ) : (
+                        <SessionRow key={row.key} session={row.session} />
+                      )
+                    )
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </section>
       </div>
 
-      {/* Inbox (hero) + Recent-activity rail — mission-control 2-column layout */}
-      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        {/* Inbox / PR board — the hero */}
-        <section className="flex flex-col h-screen rounded-xl border bg-background">
-          <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold">Pulse Inbox</h2>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                PRs, issues &amp; incidents across linked repos
-              </span>
-            </div>
-            <PulseFilterBar
-              filters={filters}
-              setFilters={setFilters}
-              repoOptions={repoOptions}
-              view={view}
-              onViewChange={setView}
-              shown={filteredInbox.length}
-              total={inbox.length}
-            />
-          </div>
-          <div className="flex-1 overflow-y-auto p-3">
-            {filteredInbox.length === 0 ? (
-              <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-                {inbox.length === 0
-                  ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
-                  : 'No items match your filters.'}
-              </div>
-            ) : view === 'board' ? (
-              <PulseRepoBoard
-                groups={groups}
-                startingItem={startingItem}
-                onStart={startFromInbox}
-                repoStatusByName={repoStatusByName}
-                sessionByItemId={sessionByItemId}
-                onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
-              />
-            ) : (
-              <div className="divide-y rounded-lg border bg-card">
-                {sortedFiltered.map((item) => (
-                  <InboxItemRow
-                    key={item.id}
-                    item={item}
-                    startingItem={startingItem}
-                    onStart={startFromInbox}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Recent activity rail */}
-        <section className="flex flex-col rounded-xl border bg-background lg:sticky lg:top-4 lg:h-screen">
-          <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
-            <History className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Recent activity</h2>
-            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-              <LiveDot size="h-1.5 w-1.5" />
-              live
+      {/* Inbox / PR board — full-width work surface */}
+      <section className="flex min-h-[60vh] flex-col rounded-xl border bg-background lg:min-h-[calc(100vh-21rem)]">
+        <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold">Pulse Inbox</h2>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              PRs, issues &amp; incidents across linked repos
             </span>
-            {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={stopAllSessions}
-                disabled={stoppingAll}
-                title="Stop all running and queued sessions"
-              >
-                <StopCircle className="h-3.5 w-3.5" />
-                {stoppingAll ? 'Stopping…' : 'Stop all'}
-              </Button>
-            )}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto divide-y">
-            {sessions.length === 0 ? (
-              <div className="p-6 text-sm text-muted-foreground">
-                No sessions yet — start one from an inbox item.
-              </div>
-            ) : (
-              sessions
-                .slice(0, 20)
-                .map((session) => <SessionRow key={session.id} session={session} />)
-            )}
-          </div>
-        </section>
-      </div>
+          <PulseFilterBar
+            filters={filters}
+            setFilters={setFilters}
+            repoOptions={repoFilterOptions}
+            view={view}
+            onViewChange={setView}
+            shown={filteredInbox.length}
+            total={inbox.length}
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
+          {view === 'board' && groups.length > 0 ? (
+            <PulseRepoBoard
+              groups={groups}
+              startingItem={startingItem}
+              onStart={startFromInbox}
+              repoStatusByName={repoStatusByName}
+              sessionByItemId={sessionByItemId}
+              onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
+            />
+          ) : filteredInbox.length === 0 ? (
+            <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+              {inbox.length === 0
+                ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
+                : 'No items match your filters.'}
+            </div>
+          ) : (
+            <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
+              {sortedFiltered.map((item) => (
+                <InboxItemRow
+                  key={item.id}
+                  item={item}
+                  startingItem={startingItem}
+                  onStart={startFromInbox}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">

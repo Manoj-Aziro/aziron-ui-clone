@@ -1,0 +1,36 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+const generateCsv = vi.fn(() => 'csv-data');
+const downloadCsv = vi.fn();
+
+vi.mock('@/utils/csvHelper', () => ({
+  generateCsv: (...args) => generateCsv(...args),
+  downloadCsv: (...args) => downloadCsv(...args),
+}));
+
+import CsvExportButton from '../CSVExportButton';
+
+const ROWS = [{ a: 1, b: 2 }];
+const HEADER_MAP = { a: 'A', b: 'B' };
+
+describe('CsvExportButton', () => {
+  it('renders the export button', () => {
+    render(<CsvExportButton data={ROWS} />);
+    expect(screen.getByRole('button', { name: /Export CSV/i })).toBeInTheDocument();
+  });
+
+  it('generates and downloads CSV on click with provided props', () => {
+    render(<CsvExportButton data={ROWS} filename="out.csv" headerMap={HEADER_MAP} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(generateCsv).toHaveBeenCalledWith(ROWS, HEADER_MAP);
+    expect(downloadCsv).toHaveBeenCalledWith('csv-data', 'out.csv');
+  });
+
+  it('uses defaults when no props passed', () => {
+    render(<CsvExportButton />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(generateCsv).toHaveBeenCalledWith([], {});
+    expect(downloadCsv).toHaveBeenCalledWith('csv-data', 'data.csv');
+  });
+});

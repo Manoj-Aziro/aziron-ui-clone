@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Local workspace</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        display: grid; place-items: center; min-height: 100vh;
+        background: linear-gradient(180deg, rgba(99,102,241,0.06), transparent); }
+      .card { text-align: center; padding: 2rem 2.5rem; }
+      .dot { width: 10px; height: 10px; border-radius: 999px; background: #10b981; display: inline-block; margin-right: 8px; box-shadow: 0 0 0 4px rgba(16,185,129,0.15); }
+      h1 { font-size: 1.25rem; margin: 0.75rem 0 0.25rem; }
+      p { color: #6b7280; font-size: 0.875rem; margin: 0.25rem 0; }
+      code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8rem; color: #4f46e5; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div><span class="dot"></span><strong>Local workspace ready</strong></div>
+      <h1>Served by the Aziron local bridge</h1>
+      <p>This preview is coming from <code>127.0.0.1</code>, not a remote pod.</p>
+      <p>P1 walking skeleton — real <code>vite build → canvas-runtime</code> lands in P2.</p>
+    </div>
+  </body>
+</html>

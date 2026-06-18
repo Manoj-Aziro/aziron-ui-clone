@@ -8,6 +8,16 @@ const navigateMock = vi.fn();
 const logoutMock = vi.fn();
 const toastSuccessMock = vi.fn();
 
+const roleFlags = {
+  isAdmin: false,
+  isFinance: false,
+  isStakeholder: false,
+  isInterviewAdmin: false,
+  isPulse: false,
+};
+
+const apiGetMock = vi.fn(() => Promise.resolve({ data: { data: [] } }));
+
 const sidebarContext = {
   state: 'expanded',
   isMobile: false,
@@ -31,11 +41,15 @@ vi.mock('@/hooks/use-auth', () => ({
     role: 'user',
   }),
   useAuthActions: () => ({ logout: logoutMock }),
-  isAdminUser: () => false,
-  isFinanceUser: () => false,
-  isStakeholdersUser: () => false,
-  isInterviewAdminUser: () => false,
-  isPulseUser: () => false,
+  isAdminUser: () => roleFlags.isAdmin,
+  isFinanceUser: () => roleFlags.isFinance,
+  isStakeholdersUser: () => roleFlags.isStakeholder,
+  isInterviewAdminUser: () => roleFlags.isInterviewAdmin,
+  isPulseUser: () => roleFlags.isPulse,
+}));
+
+vi.mock('@/lib/apiClient', () => ({
+  default: { get: (...args) => apiGetMock(...args) },
 }));
 
 vi.mock('@/components/ui/sidebar', () => ({
@@ -69,8 +83,27 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   ),
 }));
 
+const flattenTitles = (groups = []) => {
+  const titles = [];
+  const walk = (items = []) => {
+    items.forEach((item) => {
+      if (item?.label) titles.push(item.label);
+      if (item?.title) titles.push(item.title);
+      if (Array.isArray(item?.items)) walk(item.items);
+    });
+  };
+  walk(groups);
+  return titles;
+};
+
 vi.mock('../nav-main', () => ({
-  NavMain: () => <div data-testid="nav-main">Nav Main</div>,
+  NavMain: ({ items }) => (
+    <div data-testid="nav-main">
+      {flattenTitles(items).map((title) => (
+        <span key={title}>{title}</span>
+      ))}
+    </div>
+  ),
 }));
 
 vi.mock('../team-switcher', () => ({
@@ -101,6 +134,16 @@ describe('SidebarLeft', () => {
     logoutMock.mockClear();
     toastSuccessMock.mockClear();
     sidebarContext.setOpen.mockClear();
+    sidebarContext.setOpenMobile.mockClear();
+    sidebarContext.state = 'expanded';
+    sidebarContext.isMobile = false;
+    roleFlags.isAdmin = false;
+    roleFlags.isFinance = false;
+    roleFlags.isStakeholder = false;
+    roleFlags.isInterviewAdmin = false;
+    roleFlags.isPulse = false;
+    apiGetMock.mockReset();
+    apiGetMock.mockResolvedValue({ data: { data: [] } });
   });
 
   it('renders user details in the footer', () => {
@@ -122,5 +165,129 @@ describe('SidebarLeft', () => {
     expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(toastSuccessMock).toHaveBeenCalled();
     expect(navigateMock).toHaveBeenCalledWith('/login', { replace: true });
+  });
+
+  it('navigates to the profile page from the menu', async () => {
+    const user = userEvent.setup();
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /my profile/i }));
+    expect(navigateMock).toHaveBeenCalledWith('/profile');
+  });
+
+  it('navigates to settings and closes the sidebar on desktop', async () => {
+    const user = userEvent.setup();
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /^settings$/i }));
+    expect(navigateMock).toHaveBeenCalledWith('/settings');
+    expect(sidebarContext.setOpen).toHaveBeenCalledWith(false);
+  });
+
+  it('closes the mobile sheet when opening settings on mobile', async () => {
+    sidebarContext.isMobile = true;
+    const user = userEvent.setup();
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /^settings$/i }));
+    expect(sidebarContext.setOpenMobile).toHaveBeenCalledWith(false);
+  });
+
+  it('closes the mobile sheet when initiating logout on mobile', async () => {
+    sidebarContext.isMobile = true;
+    const user = userEvent.setup();
+    render(<SidebarLeft />);
+
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
+    expect(sidebarContext.setOpenMobile).toHaveBeenCalledWith(false);
+  });
+
+  it('hides user details when collapsed on desktop', () => {
+    sidebarContext.state = 'collapsed';
+    render(<SidebarLeft />);
+
+    // Collapsed (and not mobile) hides the email/name block
+    expect(screen.queryByText('jane@example.com')).not.toBeInTheDocument();
+  });
+
+  it('shows the admin section only for admin users', () => {
+    roleFlags.isAdmin = true;
+    render(<SidebarLeft />);
+
+    expect(screen.getAllByText('Insurance').length).toBeGreaterThan(0);
+    expect(screen.getByText('ADMIN')).toBeInTheDocument();
+  });
+
+  it('shows finance/invoice items for finance users', () => {
+    roleFlags.isFinance = true;
+    render(<SidebarLeft />);
+
+    expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+  });
+
+  it('shows invoice management for stakeholders too', () => {
+    roleFlags.isStakeholder = true;
+    render(<SidebarLeft />);
+
+    expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+  });
+
+  it('shows talent acquisition items for interview admins', () => {
+    roleFlags.isInterviewAdmin = true;
+    render(<SidebarLeft />);
+
+    expect(screen.getByText('Talent Assurance')).toBeInTheDocument();
+  });
+
+  it('shows pulse and canvas when an active pulse app is registered for all users', async () => {
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', slug: 'pulse-service', access_mode: 'all_users' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Pulse')).toBeInTheDocument();
+    expect(screen.getByText('Canvas')).toBeInTheDocument();
+  });
+
+  it('shows pulse for pulse users when the app is restricted', async () => {
+    roleFlags.isPulse = true;
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', route_prefix: '/pulse', access_mode: 'restricted' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Pulse')).toBeInTheDocument();
+  });
+
+  it('handles the apps request failing gracefully', async () => {
+    apiGetMock.mockRejectedValue(new Error('network error'));
+
+    render(<SidebarLeft />);
+
+    // Pulse is not shown when the registered apps request fails
+    expect(screen.queryByText('Pulse')).not.toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  });
+
+  it('renders with explicitly provided data instead of the translated default', () => {
+    const customData = {
+      navMain: [
+        {
+          label: 'CUSTOM',
+          items: [{ title: 'Custom Item', url: '/custom', icon: () => null }],
+        },
+      ],
+      user: { name: 'Custom User', email: 'custom@example.com', first_name: 'C', last_name: 'U' },
+    };
+
+    render(<SidebarLeft data={customData} />);
+
+    expect(screen.getByText('Custom Item')).toBeInTheDocument();
   });
 });

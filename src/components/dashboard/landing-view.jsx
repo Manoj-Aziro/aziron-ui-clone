@@ -1,4 +1,4 @@
-import { Send, Square } from 'lucide-react';
+import { ChevronDown, Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,8 +6,10 @@ import { useTranslation } from 'react-i18next';
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -15,7 +17,9 @@ import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 import WebSearchToggle from './web-search-toggle';
 import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
-import VoiceOrbImp from '../voice/VoiceOrbImp';
+import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
+import { VoiceSessionCompact } from '@/components/voice/VoiceSessionCompact';
+import { LIVE_VOICE_DEFAULT_PREFERENCES } from '@/lib/live-voice-config';
 
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
 
@@ -53,17 +57,24 @@ function LandingView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
   isVoiceActive,
+  isVoiceConnecting,
   onVoiceActivate,
   onVoiceDeactivate,
   isVoiceListening,
   isVoiceSpeaking,
   voiceTranscript,
   voiceInterimTranscript,
+  voiceNoiseGateStatus,
+  voicePreferences,
+  onVoicePreferencesChange,
 }) {
   const { t } = useTranslation('dashboard');
+  const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
     value: vault.key,
@@ -73,6 +84,18 @@ function LandingView({
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
   );
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
+  const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+
+  const handleKeyDown = (event) => {
+    if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      return;
+    }
+    onKeyDown?.(event);
+  };
 
   const handleBackgroundImageError = () => {
     if (backgroundImageSrc !== cityIllustration) {
@@ -104,7 +127,7 @@ function LandingView({
                   <CustomMentionsEditor
                     value={inputValue}
                     onChange={onInputChange}
-                    onKeyDown={onKeyDown}
+                    onKeyDown={handleKeyDown}
                     placeholder={t('landingPlaceholder')}
                     testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
@@ -142,58 +165,72 @@ function LandingView({
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
-                    {isVoiceActive ? (
-                      /* ── Voice-active controls ── */
-                      <Button
-                        type="button"
-                        onClick={onVoiceDeactivate}
-                        className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-10 sm:h-8 text-primary-foreground hover:bg-primary/90"
-                        aria-label="End voice session"
-                      >
-                        {/* Animated sound bars */}
-                        <span className="flex items-end gap-px h-3.5">
-                          {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
-                            <span
-                              key={i}
-                              style={{
-                                animationDelay: `${i * 80}ms`,
-                                height: `${Math.round(h * 14)}px`,
-                              }}
-                              className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
-                            />
-                          ))}
-                        </span>
-                        <span className="text-sm font-medium">End</span>
-                      </Button>
-                    ) : (
-                      /* ── Normal mic + send controls ── */
-                      <>
-                        <VoiceMicButton
-                          isActive={isVoiceActive}
-                          isListening={isVoiceListening}
-                          isProcessing={isVoiceSpeaking}
-                          onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
-                          className="h-10 w-10 sm:h-8 sm:w-8"
-                        />
-                        <Button
-                          type={isSubmitting ? 'button' : 'submit'}
-                          onClick={isSubmitting ? onStopMessage : undefined}
-                          variant="primary"
-                          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                          disabled={!isSubmitting && !inputValue.trim()}
-                          aria-label={
-                            isSubmitting ? t('landingStopMessage') : t('landingSendMessage')
-                          }
-                          data-testid="send-button"
-                        >
-                          {isSubmitting ? (
-                            <Square className="h-4 w-4" fill="currentColor" />
-                          ) : (
-                            <Send className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </>
+                    {typeof onEnhancePrompt === 'function' && (
+                      <PromptEnhanceButton
+                        getValue={() => inputValue}
+                        onEnhanced={onEnhancePrompt}
+                        getMetadata={getEnhanceMetadata}
+                        onLoadingChange={setIsEnhancing}
+                        disabled={isSubmitting || !inputValue.trim()}
+                        label={t('chatEnhancePrompt')}
+                        className="h-10 w-10 sm:h-8 sm:w-8"
+                      />
                     )}
+                    <VoiceMicButton
+                      isActive={isVoiceActive}
+                      isListening={isVoiceListening}
+                      isProcessing={isVoiceConnecting || isVoiceSpeaking}
+                      onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
+                      disabled={isEnhancing}
+                      className="h-10 w-10 sm:h-8 sm:w-8"
+                    />
+                    <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-10 w-10 sm:h-8 sm:w-8"
+                          aria-label="Voice options"
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="end"
+                        side="top"
+                        className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                      >
+                        <VoiceSettingsControl
+                          languageMode={resolvedVoicePreferences.languageMode}
+                          suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                          onLanguageModeChange={(languageMode) =>
+                            onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
+                          }
+                          onSuppressionProfileChange={(suppressionProfile) =>
+                            onVoicePreferencesChange?.((current) => ({
+                              ...current,
+                              suppressionProfile,
+                            }))
+                          }
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    <Button
+                      type={isSubmitting ? 'button' : 'submit'}
+                      onClick={isSubmitting ? onStopMessage : undefined}
+                      variant="primary"
+                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
+                      data-testid="send-button"
+                    >
+                      {isSubmitting ? (
+                        <Square className="h-4 w-4" fill="currentColor" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -201,14 +238,17 @@ function LandingView({
           )}
 
           {isVoiceActive && (
-            <VoiceOrbImp
-              voiceState={isVoiceActive}
-              stopVoiceInput={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
-              isVoiceListening={isVoiceListening}
-              isVoiceSpeaking={isVoiceSpeaking}
-              voiceTranscript={voiceTranscript}
-              voiceInterimTranscript={voiceInterimTranscript}
-            />
+            <div className="p-4">
+              <VoiceSessionCompact
+                isConnecting={isVoiceConnecting}
+                isListening={isVoiceListening}
+                isSpeaking={isVoiceSpeaking}
+                transcript={voiceTranscript}
+                interimTranscript={voiceInterimTranscript}
+                noiseGateStatus={voiceNoiseGateStatus}
+                onEnd={onVoiceDeactivate}
+              />
+            </div>
           )}
         </div>
       </div>
@@ -235,12 +275,20 @@ LandingView.propTypes = {
   isSubmitting: PropTypes.bool.isRequired,
   onStopMessage: PropTypes.func.isRequired,
   isVoiceActive: PropTypes.bool,
+  isVoiceConnecting: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,
   isVoiceListening: PropTypes.bool,
   isVoiceSpeaking: PropTypes.bool,
   voiceTranscript: PropTypes.string,
   voiceInterimTranscript: PropTypes.string,
+  voiceNoiseGateStatus: PropTypes.string,
+  voicePreferences: PropTypes.shape({
+    languageMode: PropTypes.string.isRequired,
+    language: PropTypes.string.isRequired,
+    suppressionProfile: PropTypes.string.isRequired,
+  }),
+  onVoicePreferencesChange: PropTypes.func,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
@@ -261,6 +309,8 @@ LandingView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
   fullName: PropTypes.string,
   vaultVariables: PropTypes.arrayOf(
     PropTypes.shape({
@@ -277,12 +327,16 @@ LandingView.defaultProps = {
   onVaultCreated: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
+  isVoiceConnecting: false,
   onVoiceActivate: undefined,
   onVoiceDeactivate: undefined,
   isVoiceListening: false,
   isVoiceSpeaking: false,
   voiceTranscript: '',
   voiceInterimTranscript: '',
+  voiceNoiseGateStatus: '',
+  voicePreferences: undefined,
+  onVoicePreferencesChange: undefined,
 };
 
 export default LandingView;

@@ -9,6 +9,73 @@ export class AgentsPage {
     this.heading = page.getByTestId('agents-heading');
     this.createButton = page.getByTestId('create-agent-button');
     this.emptyTitle = page.getByText('No agents found');
+
+    // ── List-view controls ──────────────────────────────────────────────────
+    this.searchInput = page.getByTestId('agents-search-input');
+    this.clearSearchButton = page.getByRole('button', { name: 'Clear search' });
+    this.gridViewButton = page.getByTestId('agents-view-grid');
+    this.listViewButton = page.getByTestId('agents-view-list');
+    this.filterToolbar = page.getByRole('toolbar', {
+      name: 'Filter agents by status and visibility',
+    });
+    this.filterAll = page.getByTestId('agents-filter-all');
+    this.filterActive = page.getByTestId('agents-filter-active');
+    this.filterDisabled = page.getByTestId('agents-filter-disabled');
+    this.filterPublic = page.getByTestId('agents-filter-public');
+    this.filterPrivate = page.getByTestId('agents-filter-private');
+    this.noMatchesTitle = page.getByText('No agents found');
+  }
+
+  /** All rendered grid cards. */
+  get cards() {
+    return this.page.locator('[data-testid^="agent-card-"]');
+  }
+
+  /** All rendered list rows. */
+  get rows() {
+    return this.page.locator('[data-testid^="agent-row-"]');
+  }
+
+  /** @param {string} agentId */
+  card(agentId) {
+    return this.page.getByTestId(`agent-card-${agentId}`);
+  }
+
+  /** @param {string} agentId */
+  row(agentId) {
+    return this.page.getByTestId(`agent-row-${agentId}`);
+  }
+
+  /**
+   * The visibility badge ("Public"/"Private") inside a given agent's card.
+   * Targeted by testid because the agent name/description text may also contain
+   * the words "Public"/"Private".
+   * @param {string} agentId
+   */
+  visibilityBadge(agentId) {
+    return this.card(agentId).getByTestId('agent-visibility-badge');
+  }
+
+  /**
+   * Waits for the agents list (cards or rows) to finish loading.
+   * @param {{ timeout?: number }} [opts]
+   */
+  async waitForList(opts = {}) {
+    await this.cards
+      .first()
+      .or(this.rows.first())
+      .waitFor({ state: 'attached', timeout: opts.timeout ?? 30000 });
+  }
+
+  /** @param {string} agentId */
+  async openOptionsMenu(agentId) {
+    await this.page.getByTestId(`agent-options-${agentId}`).click();
+  }
+
+  /** @param {string} agentId */
+  async clickPublishForAgent(agentId) {
+    await this.openOptionsMenu(agentId);
+    await this.page.getByTestId(`agent-publish-${agentId}`).click();
   }
 
   async goto() {

@@ -169,6 +169,38 @@ Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
 });
 
+// jsdom has no layout engine, so Range/Element layout-measurement APIs that editors
+// like CodeMirror call during their measure pass (getClientRects / getBoundingClientRect)
+// are missing and surface as unhandled "textRange(...).getClientRects is not a function"
+// errors that fail the run even when the test itself passes. Provide inert stubs.
+
+const emptyRect = () => ({
+  top: 0,
+  left: 0,
+  bottom: 0,
+  right: 0,
+  width: 0,
+  height: 0,
+  x: 0,
+  y: 0,
+  toJSON: () => ({}),
+});
+
+if (typeof Range !== 'undefined') {
+  Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} });
+  Range.prototype.getBoundingClientRect = emptyRect;
+}
+
+if (typeof document !== 'undefined' && typeof document.createRange === 'function') {
+  const originalCreateRange = document.createRange.bind(document);
+  document.createRange = () => {
+    const range = originalCreateRange();
+    range.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} });
+    range.getBoundingClientRect = emptyRect;
+    return range;
+  };
+}
+
 // Suppress console errors in tests (optional)
 
 window.console = {

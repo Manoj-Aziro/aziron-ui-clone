@@ -7,6 +7,7 @@
   "landingVaultVariables": "ボールト変数",
   "chatPlaceholder": "次のメッセージを入力してください...",
   "chatSendMessage": "メッセージを送信",
+  "chatEnhancePrompt": "プロンプトを強化",
   "chatStopMessage": "メッセージを停止",
   "chatVaultVariables": "ボールト変数",
   "retryingMessage": "元の設定でメッセージを再試行しています...",

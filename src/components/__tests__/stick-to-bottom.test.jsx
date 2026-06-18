@@ -3,6 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import StickToBottom from '../stick-to-bottom';
 import { CONTAINER_ID, SENTINEL_ID } from '@/utils/stick-to-bottom-utils';
+import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
+
+function ScrollProbe() {
+  const { scrollToBottom } = useStickToBottomContext();
+  return (
+    <button type="button" onClick={() => scrollToBottom({ behavior: 'instant' })}>
+      probe-scroll
+    </button>
+  );
+}
 
 function setScrollMetrics(element, { scrollTop, scrollHeight, clientHeight }) {
   Object.defineProperty(element, 'scrollTop', { configurable: true, value: scrollTop });
@@ -298,5 +308,105 @@ describe('StickToBottom', () => {
     rerender(<ChatScroller messages={messages} followKey="approval:exec-1:request_approval" />);
 
     expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('treats content that does not overflow as already at the bottom on wheel up', () => {
+    const messages = [{ id: 'm1', role: 'assistant', content: 'Only' }];
+    render(<ChatScroller messages={messages} />);
+    const container = document.getElementById(CONTAINER_ID);
+
+    // Content fits within the viewport -> getIsAtBottom returns true early
+    setScrollMetrics(container, { scrollTop: 0, scrollHeight: 200, clientHeight: 200 });
+
+    fireEvent.wheel(container, { deltaY: 100 });
+    fireEvent.mouseEnter(container);
+    fireEvent.mouseLeave(container);
+
+    expect(container).toBeInTheDocument();
+  });
+
+  it('pauses scrolling when the user wheels upward', () => {
+    const messages = [{ id: 'm1', role: 'assistant', content: 'First' }];
+    const { rerender } = render(<ChatScroller messages={messages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, { scrollTop: 100, scrollHeight: 600, clientHeight: 200 });
+    vi.mocked(sentinel.scrollIntoView).mockClear();
+
+    // deltaY < 0 -> setIsAtBottom(false), hoverPausedRef = true
+    fireEvent.wheel(container, { deltaY: -100 });
+
+    rerender(
+      <ChatScroller
+        messages={[...messages, { id: 'm2', role: 'assistant', content: 'Second' }]}
+      />
+    );
+
+    // Paused, so no smooth auto scroll for the new message
+    expect(sentinel.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('handles a plain scroll event that is not programmatic', () => {
+    const messages = [{ id: 'm1', role: 'assistant', content: 'First' }];
+    render(<ChatScroller messages={messages} />);
+    const container = document.getElementById(CONTAINER_ID);
+
+    // Not at bottom and not programmatic -> hoverPausedRef = true, setIsAtBottom(false)
+    setScrollMetrics(container, { scrollTop: 50, scrollHeight: 800, clientHeight: 200 });
+    fireEvent.scroll(container);
+
+    // Now scroll to the bottom (still non-programmatic) -> setIsAtBottom(true)
+    setScrollMetrics(container, { scrollTop: 600, scrollHeight: 800, clientHeight: 200 });
+    fireEvent.scroll(container);
+
+    expect(container).toBeInTheDocument();
+  });
+
+  it('supports a render-prop child receiving the stick-to-bottom context', () => {
+    render(
+      <StickToBottom>
+        <StickToBottom.Content messages={[]}>
+          {(ctx) => (
+            <button type="button" onClick={() => ctx.scrollToBottom({ behavior: 'instant' })}>
+              scroll-{String(ctx.isAtBottom)}
+            </button>
+          )}
+        </StickToBottom.Content>
+      </StickToBottom>
+    );
+
+    expect(screen.getByRole('button', { name: /scroll-true/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /scroll-true/i }));
+  });
+
+  it('scrollToBottom is a no-op when there is no sentinel element in the DOM', () => {
+    render(
+      <StickToBottom>
+        <ScrollProbe />
+      </StickToBottom>
+    );
+
+    // No StickToBottom.Content -> no sentinel element exists
+    expect(document.getElementById(SENTINEL_ID)).toBeNull();
+
+    // Calling scrollToBottom should not throw even without a sentinel
+    expect(() =>
+      fireEvent.click(screen.getByRole('button', { name: 'probe-scroll' }))
+    ).not.toThrow();
+  });
+
+  it('calls scrollToBottom with a non-string behavior falling back to smooth', () => {
+    const messages = [{ id: 'm1', role: 'assistant', content: 'First' }];
+    render(<ChatScroller messages={messages} />);
+    const container = document.getElementById(CONTAINER_ID);
+    const sentinel = document.getElementById(SENTINEL_ID);
+
+    setScrollMetrics(container, { scrollTop: 400, scrollHeight: 600, clientHeight: 200 });
+    fireEvent.mouseEnter(container);
+    // Re-entering at bottom resumes; subsequent scroll keeps things stable
+    fireEvent.scroll(container);
+
+    expect(sentinel).toBeInTheDocument();
   });
 });

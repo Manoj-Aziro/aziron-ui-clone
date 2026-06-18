@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Database,
   Download,
   ChevronDown,
   Eye,
@@ -27,10 +28,12 @@ import { AgentContextCard } from '@/components/agent/AgentContextCard';
 import { useAgentContexts } from '@/hooks/useAgentContexts';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
@@ -53,6 +56,7 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import { composeEnhancePayload, modelPart } from '@/lib/promptEnhancement';
 import { downloadPdf } from '@/utils/download-util';
 import {
   downloadConversation,
@@ -86,7 +90,10 @@ import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
-import VoiceOrbImp from '../voice/VoiceOrbImp';
+import { VoiceSettingsControl } from '../voice/VoiceSettingsControl';
+import { VoiceSessionCompact } from '../voice/VoiceSessionCompact';
+import WebSearchToggle from '@/components/dashboard/web-search-toggle';
+import apiClient from '@/lib/apiClient';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
@@ -546,6 +553,9 @@ export function AgentChatSidebar({
   const [isDragging, setIsDragging] = useState(false);
   const [editorExtraHeight, setEditorExtraHeight] = useState(0);
   const [isResizing, setIsResizing] = useState(false);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const chatSectionRef = useRef(null);
   const footerWrapperRef = useRef(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -564,7 +574,11 @@ export function AgentChatSidebar({
   const [downloadingHistoryId, setDownloadingHistoryId] = useState(null);
 
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
-  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
+  const [chatWebSearchEnabled, setChatWebSearchEnabled] = useState(false);
+  const [availableVectorDatabases, setAvailableVectorDatabases] = useState([]);
+  const [isLoadingVectorDatabases, setIsLoadingVectorDatabases] = useState(false);
+  const [selectedChatDatabaseIds, setSelectedChatDatabaseIds] = useState([]);
   const prevVoiceActiveRef = useRef(false);
 
   const quickPrompts = useMemo(
@@ -677,6 +691,64 @@ export function AgentChatSidebar({
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+  const configuredDatabaseIds = useMemo(
+    () =>
+      activeConversationAgent?.database_ids ||
+      (activeConversationAgent?.database_id ? [activeConversationAgent.database_id] : []),
+    [activeConversationAgent?.database_id, activeConversationAgent?.database_ids]
+  );
+  const allowedCollectionIds = useMemo(
+    () =>
+      Array.isArray(activeConversationAgent?.vectordb_collections)
+        ? activeConversationAgent.vectordb_collections
+        : [],
+    [activeConversationAgent?.vectordb_collections]
+  );
+  const scopedVectorDatabases = useMemo(() => {
+    if (configuredDatabaseIds.length === 0) {
+      return [];
+    }
+
+    const configuredSet = new Set(configuredDatabaseIds);
+    return availableVectorDatabases.filter((database) => configuredSet.has(database.id));
+  }, [availableVectorDatabases, configuredDatabaseIds]);
+  const selectedChatCollectionIds = useMemo(() => {
+    if (selectedChatDatabaseIds.length === 0) {
+      return [];
+    }
+
+    const selectedSet = new Set(selectedChatDatabaseIds);
+    const allowedSet = allowedCollectionIds.length > 0 ? new Set(allowedCollectionIds) : null;
+
+    return scopedVectorDatabases
+      .filter((database) => selectedSet.has(database.id))
+      .flatMap((database) => (Array.isArray(database.collections) ? database.collections : []))
+      .map((collection) => collection?.id)
+      .filter((collectionId) => {
+        if (!collectionId) {
+          return false;
+        }
+        return allowedSet ? allowedSet.has(collectionId) : true;
+      });
+  }, [allowedCollectionIds, scopedVectorDatabases, selectedChatDatabaseIds]);
+  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent, {
+    webSearchEnabled: chatWebSearchEnabled,
+    databaseIds: selectedChatDatabaseIds,
+    vectordbCollections: selectedChatCollectionIds,
+  });
+  const hasVectorDbSelector = configuredDatabaseIds.length > 0;
+  const selectedVectorDbLabel = useMemo(() => {
+    if (!hasVectorDbSelector) {
+      return 'Data sources';
+    }
+    if (selectedChatDatabaseIds.length === 0) {
+      return 'No data source';
+    }
+    if (selectedChatDatabaseIds.length === configuredDatabaseIds.length) {
+      return `All sources (${selectedChatDatabaseIds.length})`;
+    }
+    return `Sources (${selectedChatDatabaseIds.length})`;
+  }, [configuredDatabaseIds.length, hasVectorDbSelector, selectedChatDatabaseIds.length]);
 
   useEffect(() => {
     if (voice?.error) {
@@ -693,6 +765,55 @@ export function AgentChatSidebar({
     // Track previous active state
     prevVoiceActiveRef.current = voice.isActive;
   }, [voice.isActive, voicePanelOpen]);
+
+  useEffect(() => {
+    setChatWebSearchEnabled(false);
+    setSelectedChatDatabaseIds(configuredDatabaseIds);
+  }, [activeConversationAgent?.id, configuredDatabaseIds]);
+
+  useEffect(() => {
+    let ignore = false;
+
+    if (configuredDatabaseIds.length === 0) {
+      setAvailableVectorDatabases([]);
+      setIsLoadingVectorDatabases(false);
+      return undefined;
+    }
+
+    const loadVectorDatabases = async () => {
+      setIsLoadingVectorDatabases(true);
+      try {
+        const response = await apiClient.get('/api/v1/vectordb');
+        if (ignore) {
+          return;
+        }
+        setAvailableVectorDatabases(Array.isArray(response?.data?.data) ? response.data.data : []);
+      } catch (error) {
+        if (!ignore) {
+          console.warn('Failed to load vector databases for chat controls', error);
+          setAvailableVectorDatabases([]);
+        }
+      } finally {
+        if (!ignore) {
+          setIsLoadingVectorDatabases(false);
+        }
+      }
+    };
+
+    loadVectorDatabases();
+
+    return () => {
+      ignore = true;
+    };
+  }, [configuredDatabaseIds]);
+
+  const handleToggleChatDatabase = useCallback((databaseId) => {
+    setSelectedChatDatabaseIds((current) =>
+      current.includes(databaseId)
+        ? current.filter((id) => id !== databaseId)
+        : [...current, databaseId]
+    );
+  }, []);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -1104,6 +1225,9 @@ export function AgentChatSidebar({
               agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
+              webSearchEnabled: chatWebSearchEnabled,
+              databaseIds: selectedChatDatabaseIds,
+              vectordbCollections: selectedChatCollectionIds,
               files,
               fileAttachments: hasFiles ? fileAttachments : null,
               ...(activeConversationAgent?.isFlow && {
@@ -1123,7 +1247,10 @@ export function AgentChatSidebar({
       messages,
       dispatch,
       allVaults,
+      chatWebSearchEnabled,
       conversationId,
+      selectedChatCollectionIds,
+      selectedChatDatabaseIds,
       resolvedFlowContext?.selectedNode,
       resolvedFlowVariables,
     ]
@@ -1288,6 +1415,9 @@ export function AgentChatSidebar({
             // Uploaded-file IDs + selected context-file IDs for the backend
             fileMetadataIds: [...fileMetadataIds, ...contextMetadataIds],
             vaultKeys: allVaults.map((v) => v.key),
+            webSearchEnabled: chatWebSearchEnabled,
+            databaseIds: selectedChatDatabaseIds,
+            vectordbCollections: selectedChatCollectionIds,
             ...(activeConversationAgent?.isFlow && {
               selectedNode: resolvedFlowContext?.selectedNode || null,
               flowVariables: resolvedFlowVariables,
@@ -1341,6 +1471,9 @@ export function AgentChatSidebar({
           agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
+          webSearchEnabled: chatWebSearchEnabled,
+          databaseIds: selectedChatDatabaseIds,
+          vectordbCollections: selectedChatCollectionIds,
           ...(activeConversationAgent?.isFlow && {
             selectedNode: resolvedFlowContext?.selectedNode || null,
             flowVariables: resolvedFlowVariables,
@@ -1366,8 +1499,9 @@ export function AgentChatSidebar({
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      // Prevent sending if a request is already in progress
-      if (!isSending && !isHumanApprovalPending) {
+      // Prevent sending if a request is already in progress or a prompt
+      // enhancement is in flight.
+      if (!isSending && !isHumanApprovalPending && !isEnhancing) {
         handleSend();
       }
     }
@@ -2124,6 +2258,7 @@ export function AgentChatSidebar({
                                 <button
                                   key={`${activeConversationAgent.id}-${prompt.label}`}
                                   onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                  data-testid="agent-quick-prompt"
                                   className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
                                 >
                                   {prompt.label}
@@ -2161,6 +2296,7 @@ export function AgentChatSidebar({
                     <ScrollToBottom status={status} messages={messages} />
                     {/* Upload error message */}
                     <SidebarFooter
+                      data-testid="chat-drop-zone"
                       className={cn(
                         classes.footer,
                         'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
@@ -2182,7 +2318,6 @@ export function AgentChatSidebar({
                               sources={contextSources}
                               activeSourceId={activeContextSourceId}
                               selectedFileIds={selectedContextFileIds}
-                              loading={contextsLoading}
                               onSourceChange={(sourceId) =>
                                 actions.setActiveContextSource({
                                   agentId: activeConversationAgent.id,
@@ -2369,8 +2504,8 @@ export function AgentChatSidebar({
                               />
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1 pl-2 pr-4 justify-between py-2 flex-shrink-0">
-                              <div>
+                            <div className="flex flex-wrap items-center gap-2 pl-2 pr-4 justify-between py-2 flex-shrink-0">
+                              <div className="flex items-center gap-1">
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -2429,14 +2564,145 @@ export function AgentChatSidebar({
                                 )}
                               </div>
 
+                              <div className="flex items-center gap-2">
+                                <WebSearchToggle
+                                  enabled={chatWebSearchEnabled}
+                                  onToggle={setChatWebSearchEnabled}
+                                />
+
+                                {hasVectorDbSelector && (
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 gap-2 rounded-full px-3"
+                                        aria-label="Select chat data sources"
+                                      >
+                                        <Database className="h-4 w-4" />
+                                        <span className="text-xs sm:text-sm">
+                                          {selectedVectorDbLabel}
+                                        </span>
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      align="center"
+                                      side="top"
+                                      className="w-[280px] p-3"
+                                    >
+                                      <div className="space-y-3">
+                                        <div>
+                                          <div className="text-sm font-medium">
+                                            Vector databases
+                                          </div>
+                                          <p className="text-xs text-muted-foreground">
+                                            Choose which attached knowledge sources this chat can
+                                            use.
+                                          </p>
+                                        </div>
+
+                                        {isLoadingVectorDatabases ? (
+                                          <div className="text-xs text-muted-foreground">
+                                            Loading data sources...
+                                          </div>
+                                        ) : scopedVectorDatabases.length === 0 ? (
+                                          <div className="text-xs text-muted-foreground">
+                                            No attached vector databases available for this agent.
+                                          </div>
+                                        ) : (
+                                          <div className="space-y-2">
+                                            {scopedVectorDatabases.map((database) => {
+                                              const checked = selectedChatDatabaseIds.includes(
+                                                database.id
+                                              );
+                                              const collectionCount = Array.isArray(
+                                                database.collections
+                                              )
+                                                ? database.collections.length
+                                                : 0;
+
+                                              return (
+                                                <label
+                                                  key={database.id}
+                                                  className="flex cursor-pointer items-start gap-3 rounded-md border border-border/60 px-3 py-2"
+                                                >
+                                                  <Checkbox
+                                                    checked={checked}
+                                                    onCheckedChange={() =>
+                                                      handleToggleChatDatabase(database.id)
+                                                    }
+                                                  />
+                                                  <span className="min-w-0 flex-1">
+                                                    <span className="block text-sm font-medium">
+                                                      {database.name}
+                                                    </span>
+                                                    <span className="block text-xs text-muted-foreground">
+                                                      {collectionCount} collection
+                                                      {collectionCount === 1 ? '' : 's'}
+                                                    </span>
+                                                  </span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                )}
+                              </div>
+
                               {voicePanelOpen && voice.isActive ? (
                                 <div className="flex items-center gap-2">
                                   <VoiceMicButton
                                     isActive={voice.isActive}
                                     isListening={voice.isListening}
-                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    isProcessing={
+                                      voice.isConnecting || (voice.isSpeaking && !voice.isListening)
+                                    }
                                     onClick={handleVoiceToggle}
                                   />
+                                  <Popover
+                                    open={voiceSettingsOpen}
+                                    onOpenChange={setVoiceSettingsOpen}
+                                  >
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8"
+                                        aria-label="Voice options"
+                                      >
+                                        <ChevronDown className="h-4 w-4" />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      align="end"
+                                      side="top"
+                                      className="w-[340px] p-0 border-0 bg-transparent shadow-none"
+                                    >
+                                      <VoiceSettingsControl
+                                        languageMode={voice.voicePreferences.languageMode}
+                                        suppressionProfile={
+                                          voice.voicePreferences.suppressionProfile
+                                        }
+                                        onLanguageModeChange={(languageMode) =>
+                                          voice.setVoicePreferences((current) => ({
+                                            ...current,
+                                            languageMode,
+                                          }))
+                                        }
+                                        onSuppressionProfileChange={(suppressionProfile) =>
+                                          voice.setVoicePreferences((current) => ({
+                                            ...current,
+                                            suppressionProfile,
+                                          }))
+                                        }
+                                      />
+                                    </PopoverContent>
+                                  </Popover>
                                   <Button
                                     onClick={() => {
                                       voice.deactivate();
@@ -2462,20 +2728,98 @@ export function AgentChatSidebar({
                                 </div>
                               ) : (
                                 <div className="flex gap-2">
-                                  <VoiceMicButton
-                                    isActive={voice.isActive}
-                                    isListening={voice.isListening}
-                                    isProcessing={voice.isSpeaking && !voice.isListening}
-                                    onClick={() => {
-                                      if (voice.isActive) {
-                                        voice.deactivate();
-                                        setVoicePanelOpen(false);
-                                      } else {
-                                        voice.activate();
-                                        setVoicePanelOpen(true);
-                                      }
-                                    }}
+                                  <PromptEnhanceButton
+                                    getValue={() => message}
+                                    onLoadingChange={setIsEnhancing}
+                                    onEnhanced={(text) =>
+                                      actions.setCurrentQuery({
+                                        agentId: activeConversationAgent.id,
+                                        query: text,
+                                      })
+                                    }
+                                    getMetadata={() =>
+                                      composeEnhancePayload(
+                                        modelPart({
+                                          provider: activeConversationAgent?.provider,
+                                          model: activeConversationAgent?.model,
+                                        })
+                                      )
+                                    }
+                                    disabled={
+                                      isSending ||
+                                      isUploading ||
+                                      Boolean(awaitingApproval) ||
+                                      isHumanApprovalPending ||
+                                      !message.trim()
+                                    }
+                                    label={t('enhancePrompt')}
+                                    className="h-8 w-8"
                                   />
+                                  <div className="flex items-center gap-1">
+                                    <VoiceMicButton
+                                      isActive={voice.isActive}
+                                      isListening={voice.isListening}
+                                      isProcessing={
+                                        voice.isConnecting ||
+                                        (voice.isSpeaking && !voice.isListening)
+                                      }
+                                      disabled={isEnhancing}
+                                      onClick={() => {
+                                        if (voice.isActive) {
+                                          voice.deactivate();
+                                          setVoicePanelOpen(false);
+                                        } else {
+                                          voice.activate();
+                                          setVoicePanelOpen(true);
+                                        }
+                                      }}
+                                    />
+                                    <Popover
+                                      open={voiceSettingsOpen}
+                                      onOpenChange={setVoiceSettingsOpen}
+                                    >
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <PopoverTrigger asChild>
+                                            <Button
+                                              type="button"
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-8 w-8"
+                                              aria-label="Voice options"
+                                            >
+                                              <ChevronDown className="h-4 w-4" />
+                                            </Button>
+                                          </PopoverTrigger>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Voice options</TooltipContent>
+                                      </Tooltip>
+                                      <PopoverContent
+                                        align="start"
+                                        side="top"
+                                        className="w-[340px] p-0 border-0 bg-transparent shadow-none"
+                                      >
+                                        <VoiceSettingsControl
+                                          languageMode={voice.voicePreferences.languageMode}
+                                          suppressionProfile={
+                                            voice.voicePreferences.suppressionProfile
+                                          }
+                                          onLanguageModeChange={(languageMode) =>
+                                            voice.setVoicePreferences((current) => ({
+                                              ...current,
+                                              languageMode,
+                                            }))
+                                          }
+                                          onSuppressionProfileChange={(suppressionProfile) =>
+                                            voice.setVoicePreferences((current) => ({
+                                              ...current,
+                                              suppressionProfile,
+                                            }))
+                                          }
+                                        />
+                                      </PopoverContent>
+                                    </Popover>
+                                  </div>
                                   <FileUploadPreview
                                     uploadedFiles={uploadedFiles}
                                     onFileSelect={handleFileSelect}
@@ -2512,16 +2856,17 @@ export function AgentChatSidebar({
                                     disabled={
                                       !isSending &&
                                       !isUploading &&
-                                      (isHumanApprovalPending
-                                        ? true
-                                        : awaitingApproval
-                                          ? !message.trim() || isApprovalActionPending
-                                          : (kbEnabled &&
-                                              selectedKbFileIds.size > 0 &&
-                                              !kbSelectedHubId) ||
-                                            (!message.trim() &&
-                                              uploadedFiles.length === 0 &&
-                                              selectedContextFiles.length === 0))
+                                      (isEnhancing ||
+                                        (isHumanApprovalPending
+                                          ? true
+                                          : awaitingApproval
+                                            ? !message.trim() || isApprovalActionPending
+                                            : (kbEnabled &&
+                                                selectedKbFileIds.size > 0 &&
+                                                !kbSelectedHubId) ||
+                                              (!message.trim() &&
+                                                uploadedFiles.length === 0 &&
+                                                selectedContextFiles.length === 0)))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
@@ -2545,14 +2890,20 @@ export function AgentChatSidebar({
 
                       <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
                         <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
-                          <VoiceOrbImp
-                            voiceState={voice.isActive}
-                            stopVoiceInput={handleVoiceToggle}
-                            isVoiceListening={voice.isListening}
-                            isVoiceSpeaking={voice.isSpeaking}
-                            voiceTranscript={voice.transcript}
-                            voiceInterimTranscript={voice.interimTranscript}
-                          />
+                          <div className="w-full max-w-[520px]">
+                            <VoiceSessionCompact
+                              isConnecting={voice.isConnecting}
+                              isListening={voice.isListening}
+                              isSpeaking={voice.isSpeaking}
+                              transcript={voice.transcript}
+                              interimTranscript={voice.interimTranscript}
+                              noiseGateStatus={voice.noiseGateStatus}
+                              onEnd={() => {
+                                voice.deactivate();
+                                setVoicePanelOpen(false);
+                              }}
+                            />
+                          </div>
                         </div>
                       </Activity>
                       {/* Drag and drop overlay */}

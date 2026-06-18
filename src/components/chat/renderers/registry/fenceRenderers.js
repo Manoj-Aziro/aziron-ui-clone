@@ -11,7 +11,7 @@ import JsonRendererSchema from '../schemas/jsonRendererSchema';
  * 4) Matching component is rendered through a guarded boundary.
  * 5) Any failure falls back to raw code block rendering.
  */
-export const FENCE_RENDERERS = {
+const FENCE_RENDERERS = {
   'json-renderer': {
     component: JsonRenderer,
     schema: JsonRendererSchema,

@@ -7,6 +7,7 @@
   "landingVaultVariables": "Vault Variables",
   "chatPlaceholder": "Type your next message...",
   "chatSendMessage": "Send message",
+  "chatEnhancePrompt": "Enhance prompt",
   "chatStopMessage": "Stop message",
   "chatVaultVariables": "Vault Variables",
   "retryingMessage": "Retrying message with original settings...",

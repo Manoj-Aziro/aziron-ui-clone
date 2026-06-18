@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   anyTrue,
+  buildGeneratedImagePreview,
+  buildImagePreview,
   calculateTotalFileSize,
   createFileAttachmentInfo,
   createFileObject,
@@ -28,6 +30,21 @@ vi.mock('@/redux/slices/chat/fileRegistry', () => ({
     get: hoisted.fileRegistryGetMock,
   },
 }));
+
+vi.mock('@/lib/backendUrl', () => ({
+  joinBackendUrl: (path) => `https://backend.test${path}`,
+}));
+
+class StubReader {
+  readAsDataURL() {
+    this.result = 'data:image/png;base64,AAAA';
+    this.onload();
+  }
+}
+
+function makeBlob(size = 12, type = 'image/png') {
+  return { size, type };
+}
 
 describe('agent utils', () => {
   beforeEach(() => {
@@ -363,6 +380,170 @@ describe('agent utils', () => {
 
     logSpy.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  describe('buildGeneratedImagePreview', () => {
+    let OriginalReader;
+    beforeEach(() => {
+      OriginalReader = global.FileReader;
+      global.FileReader = StubReader;
+    });
+    afterEach(() => {
+      global.FileReader = OriginalReader;
+      vi.unstubAllGlobals?.();
+    });
+
+    it('uses the provided blob without fetching', async () => {
+      const result = await buildGeneratedImagePreview({
+        image: { file_name: 'gen.png', mime_type: 'image/png' },
+        blob: makeBlob(99, 'image/png'),
+      });
+      expect(result.success).toBe(true);
+      expect(result.data.originalFile).toMatchObject({
+        name: 'gen.png',
+        type: 'image/png',
+        size: 99,
+      });
+    });
+
+    it('fetches the stream_url with auth header when no blob is given', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(makeBlob(50, 'image/jpeg')),
+      });
+      global.fetch = fetchMock;
+
+      const result = await buildGeneratedImagePreview({
+        image: { stream_url: '/stream/1' },
+        token: 'tok-123',
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith('https://backend.test/stream/1', {
+        headers: { Authorization: 'Bearer tok-123' },
+      });
+      expect(result.success).toBe(true);
+      // falls back to default name and blob.type
+      expect(result.data.originalFile.name).toBe('generated-image');
+      expect(result.data.originalFile.type).toBe('image/jpeg');
+    });
+
+    it('fetches without auth header when no token is provided', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(makeBlob()),
+      });
+      global.fetch = fetchMock;
+
+      await buildGeneratedImagePreview({ image: { stream_url: '/s' } });
+      expect(fetchMock).toHaveBeenCalledWith('https://backend.test/s', { headers: {} });
+    });
+
+    it('returns failure when there is no stream_url and no blob', async () => {
+      const result = await buildGeneratedImagePreview({ image: { file_name: 'x.png' } });
+      expect(result.success).toBe(false);
+      expect(result.error.title).toContain('x.png');
+    });
+
+    it('returns failure and logs in dev when the fetch is not ok', async () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
+
+      const result = await buildGeneratedImagePreview({
+        image: { stream_url: '/bad', file_name: 'bad.png' },
+        isDev: true,
+      });
+      expect(result.success).toBe(false);
+      expect(consoleSpy).toHaveBeenCalledWith('Generated image preview failed:', expect.anything());
+      consoleSpy.mockRestore();
+    });
+
+    it('returns failure using default title when called with no args', async () => {
+      const result = await buildGeneratedImagePreview();
+      expect(result.success).toBe(false);
+      expect(result.error.title).toContain('generated image');
+    });
+  });
+
+  describe('buildImagePreview', () => {
+    let OriginalReader;
+    beforeEach(() => {
+      OriginalReader = global.FileReader;
+      global.FileReader = StubReader;
+    });
+    afterEach(() => {
+      global.FileReader = OriginalReader;
+    });
+
+    it('uses the provided blob and alt text for the file name', async () => {
+      const result = await buildImagePreview({
+        alt: 'My Picture',
+        mimeType: 'image/webp',
+        blob: makeBlob(7, 'image/webp'),
+      });
+      expect(result.success).toBe(true);
+      expect(result.data.originalFile).toMatchObject({
+        name: 'My Picture',
+        type: 'image/webp',
+        size: 7,
+      });
+    });
+
+    it('fetches a backend-relative src with the auth header', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(makeBlob(20, 'image/png')),
+      });
+      global.fetch = fetchMock;
+
+      const result = await buildImagePreview({ src: '/media/pic.png', token: 'abc' });
+      expect(fetchMock).toHaveBeenCalledWith('https://backend.test/media/pic.png', {
+        headers: { Authorization: 'Bearer abc' },
+      });
+      // name derived from src path
+      expect(result.data.originalFile.name).toBe('pic.png');
+    });
+
+    it('fetches an absolute (direct) src without the auth header', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(makeBlob()),
+      });
+      global.fetch = fetchMock;
+
+      await buildImagePreview({ src: 'https://cdn.example.com/a.png', token: 'should-not-leak' });
+      expect(fetchMock).toHaveBeenCalledWith('https://cdn.example.com/a.png', { headers: {} });
+    });
+
+    it('falls back to the generic image name when src has no filename', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(makeBlob()),
+      });
+      const result = await buildImagePreview({ src: 'https://cdn.example.com/no-extension' });
+      expect(result.data.originalFile.name).toBe('image');
+    });
+
+    it('returns failure when no src and no blob are provided', async () => {
+      const result = await buildImagePreview({ alt: 'pic' });
+      expect(result.success).toBe(false);
+      expect(result.error.title).toContain('pic');
+    });
+
+    it('returns failure and logs in dev when fetch fails', async () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+
+      const result = await buildImagePreview({ src: '/media/missing.png', isDev: true });
+      expect(result.success).toBe(false);
+      expect(consoleSpy).toHaveBeenCalledWith('Image preview failed:', expect.anything());
+      consoleSpy.mockRestore();
+    });
+
+    it('returns failure with default title when called with no args', async () => {
+      const result = await buildImagePreview();
+      expect(result.success).toBe(false);
+      expect(result.error.title).toContain('image');
+    });
   });
 
   describe('anyTrue', () => {

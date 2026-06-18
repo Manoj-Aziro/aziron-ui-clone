@@ -55,9 +55,24 @@ export default function PolicyAssistantChat({ agent }) {
 
   return (
     <StickToBottom className="flex h-full flex-col">
+      <style>{`
+        .policy-chat-scroll::-webkit-scrollbar {
+          width: 6px;
+        }
+        .policy-chat-scroll::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .policy-chat-scroll::-webkit-scrollbar-thumb {
+          background: transparent;
+        }
+        .policy-chat-scroll {
+          scrollbar-width: thin;
+          scrollbar-color: transparent transparent;
+        }
+      `}</style>
       <StickToBottom.Content
         className={cn(
-          'flex-1 overflow-y-auto p-3',
+          'flex-1 overflow-y-auto p-3 dark policy-chat-scroll',
           messages.length === 0 && 'flex flex-col items-center justify-center'
         )}
         status={status}

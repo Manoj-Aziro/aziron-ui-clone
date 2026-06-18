@@ -1,234 +1,234 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 
-const { authFetch, getValidAccessToken, getBackendBaseUrl } = vi.hoisted(() => ({
+const mocks = vi.hoisted(() => ({
   authFetch: vi.fn(),
   getValidAccessToken: vi.fn(),
-  getBackendBaseUrl: vi.fn(),
+  getBackendBaseUrl: vi.fn(() => 'https://api.example.test/'),
 }));
 
 vi.mock('@/lib/apiClient', () => ({
-  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
-  authFetch: (...a) => authFetch(...a),
-  getValidAccessToken: (...a) => getValidAccessToken(...a),
+  authFetch: (...args) => mocks.authFetch(...args),
+  getValidAccessToken: (...args) => mocks.getValidAccessToken(...args),
 }));
 
 vi.mock('@/lib/backendUrl', () => ({
-  getBackendBaseUrl: (...a) => getBackendBaseUrl(...a),
+  getBackendBaseUrl: (...args) => mocks.getBackendBaseUrl(...args),
+}));
+
+vi.mock('@/constants/canvas-constants', () => ({
+  CANVAS_API_BASE: '/api/v1/pulse/canvas',
 }));
 
 import { canvasApi, canvasPreviewUrl, studioAppUrl, studioIdeUrl } from '../canvasApiService';
 
-const BASE = 'https://api.example.com';
-const CANVAS = '/api/v1/pulse/canvas';
-const PROJECTS = `${CANVAS}/projects`;
-
-// Build a Response-like object for authFetch (uses .text(), .ok, .status).
-function textResponse(body, { ok = true, status = 200 } = {}) {
-  const text = typeof body === 'string' ? body : JSON.stringify(body);
-  return { ok, status, text: () => Promise.resolve(text) };
-}
+const makeResponse = ({ ok = true, status = 200, text = '', json } = {}) => ({
+  ok,
+  status,
+  text: vi.fn().mockResolvedValue(text),
+  json: vi.fn().mockResolvedValue(json),
+});
 
 describe('canvasApiService', () => {
   beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    getBackendBaseUrl.mockReturnValue(`${BASE}/`); // trailing slash to exercise the strip regex
-    getValidAccessToken.mockReset();
-    authFetch.mockReset();
+    vi.clearAllMocks();
+    mocks.getBackendBaseUrl.mockReturnValue('https://api.example.test/');
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const lastUrl = () => authFetch.mock.calls.at(-1)[0];
-  const lastOpts = () => authFetch.mock.calls.at(-1)[1];
-
-  describe('request (via canvasApi) — URL building + ok branch', () => {
-    it('strips trailing slash from base and builds the models URL', async () => {
-      authFetch.mockResolvedValue(textResponse({ models: ['sonnet'] }));
-      const res = await canvasApi.listModels();
-      expect(res).toEqual({ models: ['sonnet'] });
-      expect(lastUrl()).toBe(`${BASE}${CANVAS}/models`);
-      expect(lastOpts().headers['Content-Type']).toBe('application/json');
-    });
-
-    it('prefixes a leading slash when the path lacks one', async () => {
-      authFetch.mockResolvedValue(textResponse({ ready: true }));
-      await canvasApi.getAppStatus('sess-1');
-      expect(lastUrl()).toBe(`${BASE}/api/v1/pulse/sessions/sess-1/app/status`);
-    });
-
-    it('returns null payload when response body is empty', async () => {
-      authFetch.mockResolvedValue(textResponse('', { ok: true }));
-      const res = await canvasApi.listProjects();
-      expect(res).toBeNull();
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}`);
-    });
-
-    it('wraps non-JSON body as { error: text } and throws it on non-ok', async () => {
-      authFetch.mockResolvedValue(textResponse('boom plain text', { ok: false, status: 500 }));
-      await expect(canvasApi.listProjects()).rejects.toThrow('boom plain text');
-    });
-
-    it('throws the JSON error field on non-ok', async () => {
-      authFetch.mockResolvedValue(
-        textResponse({ error: 'no access' }, { ok: false, status: 403 })
+  describe('canvasApi.request based methods', () => {
+    it('listModels GETs the models endpoint and parses JSON', async () => {
+      mocks.authFetch.mockResolvedValue(
+        makeResponse({ text: JSON.stringify({ models: ['a'] }) })
       );
-      await expect(canvasApi.listProjects()).rejects.toThrow('no access');
+
+      const result = await canvasApi.listModels();
+
+      expect(result).toEqual({ models: ['a'] });
+      const [url, options] = mocks.authFetch.mock.calls[0];
+      // base url trailing slash stripped + path
+      expect(url).toBe('https://api.example.test/api/v1/pulse/canvas/models');
+      expect(options.headers['Content-Type']).toBe('application/json');
     });
 
-    it('throws a generic status message when non-ok body has no error field', async () => {
-      authFetch.mockResolvedValue(textResponse({ detail: 'x' }, { ok: false, status: 404 }));
-      await expect(canvasApi.listProjects()).rejects.toThrow('Canvas request failed (404)');
-    });
-  });
-
-  describe('canvasApi methods', () => {
-    beforeEach(() => {
-      authFetch.mockResolvedValue(textResponse({ ok: true }));
+    it('listProjects hits the projects endpoint', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '[]' }));
+      const result = await canvasApi.listProjects();
+      expect(result).toEqual([]);
+      expect(mocks.authFetch.mock.calls[0][0]).toBe(
+        'https://api.example.test/api/v1/pulse/canvas/projects'
+      );
     });
 
-    it('createProject POSTs prompt + model', async () => {
-      await canvasApi.createProject('make a site', 'opus');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}`);
-      expect(lastOpts().method).toBe('POST');
-      expect(JSON.parse(lastOpts().body)).toEqual({ prompt: 'make a site', model: 'opus' });
+    it('createProject POSTs prompt and model', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{"id":"p1"}' }));
+      const result = await canvasApi.createProject('build me', 'sonnet');
+      expect(result).toEqual({ id: 'p1' });
+      const [, options] = mocks.authFetch.mock.calls[0];
+      expect(options.method).toBe('POST');
+      expect(JSON.parse(options.body)).toEqual({ prompt: 'build me', model: 'sonnet' });
     });
 
-    it('getProject builds the id URL', async () => {
-      await canvasApi.getProject('p1');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1`);
+    it('getProject / getMessages / getFiles build per-id urls', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.getProject('p9');
+      expect(mocks.authFetch.mock.calls[0][0]).toContain('/projects/p9');
+
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.getMessages('p9');
+      expect(mocks.authFetch.mock.calls[1][0]).toContain('/projects/p9/messages');
+
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.getFiles('p9');
+      expect(mocks.authFetch.mock.calls[2][0]).toContain('/projects/p9/files');
     });
 
-    it('getMessages and sendMessage hit the messages endpoint', async () => {
-      await canvasApi.getMessages('p1');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/messages`);
-
-      await canvasApi.sendMessage('p1', 'hi', 'sonnet');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/messages`);
-      expect(lastOpts().method).toBe('POST');
-      expect(JSON.parse(lastOpts().body)).toEqual({ prompt: 'hi', model: 'sonnet' });
+    it('sendMessage POSTs prompt and model to the messages endpoint', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.sendMessage('p1', 'hello', 'opus');
+      const [url, options] = mocks.authFetch.mock.calls[0];
+      expect(url).toContain('/projects/p1/messages');
+      expect(options.method).toBe('POST');
+      expect(JSON.parse(options.body)).toEqual({ prompt: 'hello', model: 'opus' });
     });
 
-    it('getFiles and getFileContent encode the path query', async () => {
-      await canvasApi.getFiles('p1');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/files`);
-
+    it('getFileContent URL-encodes the path query param', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.getFileContent('p1', 'src/a b.js');
-      expect(lastUrl()).toBe(
-        `${BASE}${PROJECTS}/p1/files/content?path=${encodeURIComponent('src/a b.js')}`
+      expect(mocks.authFetch.mock.calls[0][0]).toContain(
+        '/files/content?path=src%2Fa%20b.js'
       );
     });
 
-    it('host POSTs and getHost GETs', async () => {
+    it('host / getHost / publish / deleteProject use correct methods', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.host('p1');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/host`);
-      expect(lastOpts().method).toBe('POST');
+      expect(mocks.authFetch.mock.calls[0][1].method).toBe('POST');
 
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.getHost('p1');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/host`);
-      expect(lastOpts().method).toBeUndefined();
-    });
+      // getHost has no method override (defaults to GET)
+      expect(mocks.authFetch.mock.calls[1][1].method).toBeUndefined();
 
-    it('publish POSTs and deleteProject DELETEs', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.publish('p1');
-      expect(lastOpts().method).toBe('POST');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/publish`);
+      expect(mocks.authFetch.mock.calls[2][1].method).toBe('POST');
 
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
       await canvasApi.deleteProject('p1');
-      expect(lastOpts().method).toBe('DELETE');
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1`);
+      expect(mocks.authFetch.mock.calls[3][1].method).toBe('DELETE');
     });
 
-    it('startStudioSession omits model when not provided', async () => {
-      await canvasApi.startStudioSession('p1', { task: 'build' });
-      expect(lastUrl()).toBe(`${BASE}${PROJECTS}/p1/sessions`);
-      expect(lastOpts().method).toBe('POST');
-      expect(JSON.parse(lastOpts().body)).toEqual({ task: 'build' });
+    it('startStudioSession includes model only when provided', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.startStudioSession('p1', { task: 'do it', model: 'm1' });
+      expect(JSON.parse(mocks.authFetch.mock.calls[0][1].body)).toEqual({
+        task: 'do it',
+        model: 'm1',
+      });
+
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.startStudioSession('p1', { task: 'only task' });
+      expect(JSON.parse(mocks.authFetch.mock.calls[1][1].body)).toEqual({ task: 'only task' });
+
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.startStudioSession('p1');
+      expect(JSON.parse(mocks.authFetch.mock.calls[2][1].body)).toEqual({ task: undefined });
     });
 
-    it('startStudioSession includes model when provided and defaults options to {}', async () => {
-      await canvasApi.startStudioSession('p1', { task: 'build', model: 'opus' });
-      expect(JSON.parse(lastOpts().body)).toEqual({ task: 'build', model: 'opus' });
+    it('getAppStatus hits the session app status path', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '{}' }));
+      await canvasApi.getAppStatus('sess-1');
+      expect(mocks.authFetch.mock.calls[0][0]).toContain(
+        '/api/v1/pulse/sessions/sess-1/app/status'
+      );
+    });
 
-      // exercise the default `{}` destructure (no second arg)
-      await canvasApi.startStudioSession('p2');
-      expect(JSON.parse(lastOpts().body)).toEqual({ task: undefined });
+    it('returns null payload when the response body is empty', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: '' }));
+      const result = await canvasApi.listModels();
+      expect(result).toBeNull();
+    });
+
+    it('wraps non-JSON body text as an error payload', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ text: 'not-json' }));
+      const result = await canvasApi.listModels();
+      expect(result).toEqual({ error: 'not-json' });
+    });
+
+    it('throws using the payload error when response is not ok', async () => {
+      mocks.authFetch.mockResolvedValue(
+        makeResponse({ ok: false, status: 500, text: '{"error":"server boom"}' })
+      );
+      await expect(canvasApi.listModels()).rejects.toThrow('server boom');
+    });
+
+    it('throws a generic message when not ok and no payload error', async () => {
+      mocks.authFetch.mockResolvedValue(makeResponse({ ok: false, status: 404, text: '' }));
+      await expect(canvasApi.listModels()).rejects.toThrow('Canvas request failed (404)');
     });
   });
 
-  describe('publicRequest (getPublished)', () => {
-    let fetchSpy;
-    afterEach(() => {
-      fetchSpy?.mockRestore();
+  describe('getPublished (publicRequest)', () => {
+    let originalFetch;
+    beforeEach(() => {
+      originalFetch = global.fetch;
     });
 
-    it('uses plain fetch with Accept header and returns JSON on ok', async () => {
-      fetchSpy = vi
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({ ok: true, json: () => Promise.resolve({ slug: 'my-app' }) });
-      const res = await canvasApi.getPublished('my app');
-      expect(res).toEqual({ slug: 'my-app' });
-      const [url, opts] = fetchSpy.mock.calls[0];
-      expect(url).toBe(`${BASE}${PROJECTS}/by-slug/${encodeURIComponent('my app')}`);
-      expect(opts.headers.Accept).toBe('application/json');
+    it('uses unauthenticated fetch and returns parsed json', async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        makeResponse({ ok: true, json: { slug: 'demo' } })
+      );
+      const result = await canvasApi.getPublished('demo dash');
+      expect(result).toEqual({ slug: 'demo' });
+      expect(global.fetch.mock.calls[0][0]).toContain('/by-slug/demo%20dash');
+      global.fetch = originalFetch;
     });
 
-    it('throws a status message on non-ok', async () => {
-      fetchSpy = vi
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue({ ok: false, status: 410, json: () => Promise.resolve({}) });
-      await expect(canvasApi.getPublished('gone')).rejects.toThrow('Canvas request failed (410)');
+    it('throws when the public response is not ok', async () => {
+      global.fetch = vi.fn().mockResolvedValue(makeResponse({ ok: false, status: 503 }));
+      await expect(canvasApi.getPublished('demo')).rejects.toThrow(
+        'Canvas request failed (503)'
+      );
+      global.fetch = originalFetch;
     });
   });
 
   describe('canvasPreviewUrl', () => {
-    it('returns null when previewPath is falsy', async () => {
+    it('returns null when previewPath is empty', async () => {
       expect(await canvasPreviewUrl('')).toBeNull();
-      expect(await canvasPreviewUrl(undefined)).toBeNull();
+      expect(await canvasPreviewUrl(null)).toBeNull();
     });
 
-    it('appends ?token= when the URL has no query string', async () => {
-      getValidAccessToken.mockResolvedValue('tok 123');
-      const url = await canvasPreviewUrl('/api/v1/pulse/sessions/s1/app/');
-      expect(url).toBe(
-        `${BASE}/api/v1/pulse/sessions/s1/app/?token=${encodeURIComponent('tok 123')}`
-      );
+    it('appends a token query param using ? separator', async () => {
+      mocks.getValidAccessToken.mockResolvedValue('tok 123');
+      const result = await canvasPreviewUrl('/preview/path');
+      expect(result).toBe('https://api.example.test/preview/path?token=tok%20123');
     });
 
-    it('appends &token= when the URL already has a query string', async () => {
-      getValidAccessToken.mockResolvedValue('abc');
-      const url = await canvasPreviewUrl('/api/v1/pulse/x?foo=1');
-      expect(url).toBe(`${BASE}/api/v1/pulse/x?foo=1&token=abc`);
+    it('uses & separator when base already has a query string', async () => {
+      mocks.getValidAccessToken.mockResolvedValue('tok');
+      const result = await canvasPreviewUrl('/preview/path?x=1');
+      expect(result).toBe('https://api.example.test/preview/path?x=1&token=tok');
     });
 
-    it('returns the bare URL when token retrieval fails', async () => {
-      getValidAccessToken.mockRejectedValue(new Error('logged out'));
-      const url = await canvasPreviewUrl('/api/v1/pulse/x');
-      expect(url).toBe(`${BASE}/api/v1/pulse/x`);
+    it('falls back to bare url when token retrieval fails', async () => {
+      mocks.getValidAccessToken.mockRejectedValue(new Error('logged out'));
+      const result = await canvasPreviewUrl('/preview/path');
+      expect(result).toBe('https://api.example.test/preview/path');
     });
   });
 
   describe('studioAppUrl / studioIdeUrl', () => {
-    it('studioAppUrl resolves null without a sessionId', async () => {
-      expect(await studioAppUrl()).toBeNull();
+    it('resolve to null without a sessionId', async () => {
+      expect(await studioAppUrl(null)).toBeNull();
+      expect(await studioIdeUrl(undefined)).toBeNull();
     });
 
-    it('studioAppUrl builds the authed app URL', async () => {
-      getValidAccessToken.mockResolvedValue('tok');
-      const url = await studioAppUrl('s9');
-      expect(url).toBe(`${BASE}/api/v1/pulse/sessions/s9/app/?token=tok`);
-    });
-
-    it('studioIdeUrl resolves null without a sessionId', async () => {
-      expect(await studioIdeUrl('')).toBeNull();
-    });
-
-    it('studioIdeUrl builds the authed ide URL', async () => {
-      getValidAccessToken.mockResolvedValue('tok');
-      const url = await studioIdeUrl('s9');
-      expect(url).toBe(`${BASE}/api/v1/pulse/sessions/s9/ide/?token=tok`);
+    it('build authed app and ide urls from sessionId', async () => {
+      mocks.getValidAccessToken.mockResolvedValue('tok');
+      const appUrl = await studioAppUrl('sess-1');
+      const ideUrl = await studioIdeUrl('sess-1');
+      expect(appUrl).toContain('/api/v1/pulse/sessions/sess-1/app/?token=tok');
+      expect(ideUrl).toContain('/api/v1/pulse/sessions/sess-1/ide/?token=tok');
     });
   });
 });

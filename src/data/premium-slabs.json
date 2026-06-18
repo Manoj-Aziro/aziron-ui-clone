@@ -1,9 +1,0 @@
-[
-  { "id": 1, "ageFrom": 18, "ageTo": 25, "premium": 12000 },
-  { "id": 2, "ageFrom": 26, "ageTo": 35, "premium": 18000 },
-  { "id": 3, "ageFrom": 36, "ageTo": 45, "premium": 26000 },
-  { "id": 4, "ageFrom": 46, "ageTo": 55, "premium": 38000 },
-  { "id": 5, "ageFrom": 56, "ageTo": 65, "premium": 54000 },
-  { "id": 6, "ageFrom": 66, "ageTo": 75, "premium": 78000 },
-  { "id": 7, "ageFrom": 76, "ageTo": 99, "premium": 112000 }
-]

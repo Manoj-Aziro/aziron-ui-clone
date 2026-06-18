@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as PreviewRenderers from '../index';
@@ -14,14 +15,27 @@ const mockXlsxRead = vi.fn();
 const mockSheetToJson = vi.fn();
 
 vi.mock('react-pdf', () => ({
-  Document: ({ children, file, onLoadError }) => (
-    <div data-testid="pdf-document" data-file={String(file)}>
-      <button type="button" onClick={() => onLoadError?.(new Error('pdf-failed'))}>
-        trigger-pdf-error
-      </button>
-      {children}
-    </div>
-  ),
+  // Mirrors react-pdf's declarative error handling: when the document fails to
+  // load it renders the `error` prop instead of `children`. The current
+  // PdfPreview relies on this prop (it no longer passes onLoadError), so the
+  // mock drives the failure through internal state to match real behaviour.
+  Document: ({ children, file, error, onLoadError }) => {
+    const [hasError, setHasError] = useState(false);
+    return (
+      <div data-testid="pdf-document" data-file={String(file)}>
+        <button
+          type="button"
+          onClick={() => {
+            onLoadError?.(new Error('pdf-failed'));
+            setHasError(true);
+          }}
+        >
+          trigger-pdf-error
+        </button>
+        {hasError ? error : children}
+      </div>
+    );
+  },
   Page: ({ pageNumber }) => <div data-testid="pdf-page">Page {pageNumber}</div>,
   pdfjs: { GlobalWorkerOptions: {} },
 }));
@@ -315,5 +329,186 @@ describe('preview renderers', () => {
   it('shows pdf missing-file fallback', () => {
     render(<PdfPreview file={null} fileObj={{ name: 'missing.pdf' }} />);
     expect(screen.getByText('PDF')).toBeInTheDocument();
+  });
+
+  // --- Additional branch coverage for batch-7 target files ---
+
+  it('renders text preview from fileObj.preview (plain text) truncated to 15 lines', () => {
+    const preview = Array.from({ length: 20 }, (_, index) => `pre-${index + 1}`).join('\n');
+    render(<TextPreview file={null} fileObj={{ preview, name: 'preview.txt' }} />);
+
+    expect(screen.getByText(/pre-1/)).toBeInTheDocument();
+    expect(screen.getByText(/pre-15/)).toBeInTheDocument();
+    expect(screen.queryByText(/pre-16/)).not.toBeInTheDocument();
+  });
+
+  it('renders text preview from fileObj.data base64 data URL', () => {
+    const decoded = 'alpha\nbeta\ngamma';
+    const base64 = btoa(decoded);
+    render(
+      <TextPreview
+        file={null}
+        fileObj={{ data: `data:text/plain;base64,${base64}`, name: 'b64.txt' }}
+      />
+    );
+
+    expect(screen.getByText(/alpha/)).toBeInTheDocument();
+    expect(screen.getByText(/gamma/)).toBeInTheDocument();
+  });
+
+  it('falls back when text preview base64 decoding throws', () => {
+    // Invalid base64 payload forces atob to throw, hitting the catch -> null branch.
+    render(
+      <TextPreview
+        file={null}
+        fileObj={{ data: 'data:text/plain;base64,@@@notbase64@@@', name: 'broken.txt' }}
+      />
+    );
+
+    // externalContent resolves to null and no file -> missing-file message.
+    expect(screen.getByText('No file provided')).toBeInTheDocument();
+  });
+
+  it('handles text preview FileReader result that cannot be split', async () => {
+    // A non-string result makes text.split throw inside the onload try/catch.
+    MockFileReader.textResult = 12345;
+    render(
+      <TextPreview
+        file={new File(['x'], 'num.txt', { type: 'text/plain' })}
+        fileObj={{ name: 'num.txt' }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to read text file')).toBeInTheDocument();
+    });
+  });
+
+  it('shows text preview loading spinner while reading a file', () => {
+    // Never invoke onload/onerror so component stays in loading state.
+    class SilentReader {
+      readAsText() {}
+    }
+    const original = global.FileReader;
+    global.FileReader = SilentReader;
+    const { container } = render(
+      <TextPreview
+        file={new File(['x'], 'pending.txt', { type: 'text/plain' })}
+        fileObj={{ name: 'pending.txt' }}
+      />
+    );
+    expect(container.querySelector('.animate-spin')).toBeInTheDocument();
+    global.FileReader = original;
+  });
+
+  it('renders image preview from fileObj.preview fallback when data is absent', () => {
+    render(
+      <ImagePreview
+        file={null}
+        fileObj={{ preview: 'data:image/png;base64,PREVIEWONLY=', name: 'p.png' }}
+      />
+    );
+    expect(screen.getByAltText('Preview')).toHaveAttribute(
+      'src',
+      'data:image/png;base64,PREVIEWONLY='
+    );
+  });
+
+  it('shows image preview missing-file error state', () => {
+    render(<ImagePreview file={null} fileObj={{ name: 'none.png' }} />);
+    expect(screen.getByText('Failed to load image')).toBeInTheDocument();
+  });
+
+  it('shows image preview loading spinner while reading a file', () => {
+    class SilentReader {
+      readAsDataURL() {}
+    }
+    const original = global.FileReader;
+    global.FileReader = SilentReader;
+    const { container } = render(
+      <ImagePreview
+        file={new File(['img'], 'pending.png', { type: 'image/png' })}
+        fileObj={{ name: 'pending.png' }}
+      />
+    );
+    expect(container.querySelector('.animate-spin')).toBeInTheDocument();
+    global.FileReader = original;
+  });
+
+  it('shows excel read-error state when FileReader fails', async () => {
+    MockFileReader.failArrayBuffer = true;
+    render(
+      <ExcelPreview
+        file={new File(['x'], 'err.xlsx')}
+        fileObj={{ name: 'err.xlsx' }}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Failed to read Excel file')).toBeInTheDocument();
+    });
+  });
+
+  it('renders excel preview with non-array rows treated as empty', async () => {
+    mockSheetToJson.mockReturnValueOnce([
+      ['H1', 'H2'],
+      'not-an-array',
+      ['v1', 'v2'],
+    ]);
+    render(
+      <ExcelPreview
+        file={new File(['x'], 'mixed.xlsx')}
+        fileObj={{ name: 'mixed.xlsx' }}
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByText('H1')).toBeInTheDocument();
+      expect(screen.getByText('v1')).toBeInTheDocument();
+    });
+  });
+
+  it('renders docx preview from base64 without a data-url prefix', async () => {
+    mockRenderAsync.mockReset();
+    mockRenderAsync.mockImplementation(async (_buffer, container) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'docx-wrapper';
+      wrapper.append(document.createElement('section'));
+      container.append(wrapper);
+    });
+
+    // No comma in data -> split(',')[1] is undefined, falls back to fileObj.data.
+    render(<DocxPreview file={null} fileObj={{ data: 'QQ==', name: 'raw.docx' }} />);
+
+    await waitFor(() => {
+      expect(mockRenderAsync).toHaveBeenCalled();
+    });
+  });
+
+  it('renders docx preview with a single section (no hidden pages)', async () => {
+    // Reset any leftover once-queued behaviour from prior docx tests.
+    mockRenderAsync.mockReset();
+    mockRenderAsync.mockImplementationOnce(async (_buffer, container) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'docx-wrapper';
+      const only = document.createElement('section');
+      only.textContent = 'single-page';
+      wrapper.append(only);
+      container.append(wrapper);
+    });
+
+    const file = new File(['docx'], 'single.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    file.arrayBuffer = vi.fn().mockResolvedValue(new ArrayBuffer(8));
+
+    const { container } = render(
+      <DocxPreview file={file} fileObj={{ name: 'single.docx' }} />
+    );
+
+    await waitFor(() => {
+      expect(mockRenderAsync).toHaveBeenCalled();
+      const sections = container.querySelectorAll('.docx-wrapper > section');
+      expect(sections).toHaveLength(1);
+      expect(sections[0].style.display).toBe('');
+    });
   });
 });

@@ -7,6 +7,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
+import { setUserBackendUrl } from '@/lib/backendUrl';
 import {
   buildVscodeCallbackUrl,
   extractRedirectUriFromSearch,
@@ -15,6 +16,8 @@ import {
 } from '@/utils/oauth';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
+
+const isElectron = /electron/i.test(navigator?.userAgent ?? '');
 
 const createOAuthStateNonce = () =>
   window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -48,6 +51,7 @@ export default function Login() {
     }
   }, [stateParam]);
   const hasProcessedRef = useRef(false);
+  const vscodeTimerRef = useRef(null);
   const [vscodeDone, setVscodeDone] = useState(false);
 
   // -----------------------------
@@ -66,14 +70,17 @@ export default function Login() {
     }
     window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
 
+    let cancelled = false;
+
     dispatch(ssoLogin(authCode))
       .unwrap()
       .then((res) => {
+        if (cancelled) return;
         const finalToken = res?.token;
 
         if (isVscodeFlow && finalToken) {
           setVscodeDone(true);
-          setTimeout(() => {
+          vscodeTimerRef.current = setTimeout(() => {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
@@ -81,18 +88,33 @@ export default function Login() {
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         toast.error(
           err?.message ||
             'SSO Login failed. Please try again or contact support if the issue persists.'
         );
         navigate('/login', { replace: true });
       });
+
+    return () => {
+      cancelled = true;
+      if (vscodeTimerRef.current) {
+        clearTimeout(vscodeTimerRef.current);
+        vscodeTimerRef.current = null;
+      }
+    };
   }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
 
   // -----------------------------
   // Normal username/password form
   // -----------------------------
-  const initialValues = { username: '', password: '' };
+  const initialValues = isElectron
+    ? {
+        serverUrl: '',
+        username: '',
+        password: '',
+      }
+    : { username: '', password: '' };
   const [values, setValues] = useState(initialValues);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
@@ -100,6 +122,17 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validationRules = {
+    serverUrl: [
+      (value) => (!value?.trim() ? 'Server URL is required' : ''),
+      (value) => {
+        try {
+          new URL(value?.trim() ?? '');
+          return '';
+        } catch {
+          return 'Enter a valid URL (e.g. https://api.example.com)';
+        }
+      },
+    ],
     username: [
       (value) => (!value?.trim() ? 'Username is required' : ''),
       (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
@@ -122,6 +155,7 @@ export default function Login() {
   };
 
   const runValidation = (fieldName, value) => {
+    if (fieldName === 'serverUrl' && !isElectron) return '';
     const rules = validationRules[fieldName] ?? [];
 
     for (const validate of rules) {
@@ -151,7 +185,7 @@ export default function Login() {
 
     const errs = validateAll(values);
     setErrors(errs);
-    setTouched({ username: true, password: true });
+    setTouched(isElectron ? { serverUrl: true, username: true, password: true } : { username: true, password: true });
 
     if (Object.values(errs).some(Boolean)) return;
 
@@ -159,6 +193,9 @@ export default function Login() {
 
     setIsSubmitting(true);
     try {
+      if (isElectron) {
+        setUserBackendUrl(values.serverUrl);
+      }
       const result = await dispatch(
         login({ username: values.username.trim(), password: values.password })
       );
@@ -298,6 +335,7 @@ export default function Login() {
       onChange={handleOnChange}
       onBlur={handleOnBlur}
       onSSOLogin={handleSSOLogin}
+      showUrlField={isElectron}
     />
   );
 }

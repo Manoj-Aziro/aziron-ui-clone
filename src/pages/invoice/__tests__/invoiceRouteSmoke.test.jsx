@@ -238,6 +238,9 @@ const createBaseState = () => ({
       totalPages: 0,
     },
   },
+  auth: {
+    user: null,
+  },
   report: {
     revenue: {
       data: [
@@ -274,6 +277,7 @@ describe('invoice route smoke tests', () => {
     mockNavigate.mockClear();
     mockState = createBaseState();
     mockAuthUser = { groups: ['ar_admin'] };
+    mockState.auth.user = mockAuthUser;
     window.localStorage.setItem(INVOICE_CURRENCY_PREFERENCE_KEY, 'USD');
   });
 

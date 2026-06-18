@@ -59,6 +59,15 @@ export function createCandidateRoomClient(sessionId, token) {
       }),
     proctorFrame: ({ kind, image }) =>
       postJson(I.SESSION_ROOM_PROCTOR_FRAME(sessionId), { token, kind, image }),
+    // LiveKit voice: mint the candidate's participant token. The AI interview
+    // agent worker joins the same room and runs the conductor.
+    livekitSession: () => postJson(I.SESSION_ROOM_LIVEKIT_SESSION(sessionId), { token }),
+    // Client-side proctoring signals: gaze/attention, presence and enforcement
+    // pauses (camera/screen dropped). `events` is an array of {type, detail,
+    // at_offset_seconds, attention_pct}; `summary` is an optional rolling
+    // {attention_pct, glances, warnings, pauses} kept on the session row.
+    integrityEvent: ({ kind, events, summary }) =>
+      postJson(I.SESSION_ROOM_INTEGRITY_EVENT(sessionId), { token, kind, events, summary }),
     complete: () => postJson(I.SESSION_ROOM_COMPLETE(sessionId), { token }),
     // Paths (token in query) for useLiveVoice endpoint overrides.
     voiceSessionPath: withToken(API_ENDPOINTS.VOICE.ROOM_SESSION, token),

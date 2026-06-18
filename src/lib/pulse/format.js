@@ -19,6 +19,8 @@ export const statusTone = {
   new: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
   queued:
     'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30',
+  cancelled:
+    'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30',
 };
 
 export const severityTone = {
@@ -131,9 +133,13 @@ export const findingTone = (severity) =>
 // severities:Set, q }.
 export function filterInbox(items, filters = {}) {
   const q = (filters.q || '').toLowerCase().trim();
+  const repoFilters = filters.repos?.size
+    ? new Set([...filters.repos].map((repo) => String(repo || '').toLowerCase()))
+    : null;
   return (items || []).filter((item) => {
     if (filters.type && filters.type !== 'all' && item.item_type !== filters.type) return false;
-    if (filters.repos?.size && !filters.repos.has(item.repo_full_name || 'Other')) return false;
+    if (repoFilters && !repoFilters.has(String(item.repo_full_name || 'Other').toLowerCase()))
+      return false;
     if (filters.statuses?.size && !filters.statuses.has(item.status || 'new')) return false;
     if (filters.severities?.size && !filters.severities.has(deriveSeverity(item).key)) return false;
     if (q) {
@@ -146,20 +152,38 @@ export function filterInbox(items, filters = {}) {
 }
 
 // Group filtered items into repo lanes, ordered by linked-connection order first, then by
-// size. Lanes with no items are dropped.
-export function groupByRepo(items, connections = []) {
+// size. Linked repos are included even when they currently have no matching inbox items so
+// the board stays anchored to the user's connected-repo set instead of disappearing quiet repos.
+export function groupByRepo(items, connections = [], repoNames = []) {
   const byRepo = new Map();
+  const ensureRepo = (repoName) => {
+    const repo = repoName || 'Other';
+    const key = repo.toLowerCase();
+    if (!byRepo.has(key)) byRepo.set(key, { repo, items: [] });
+    return byRepo.get(key);
+  };
+  (connections || []).forEach((connection) => {
+    if (connection?.repo_full_name) ensureRepo(connection.repo_full_name);
+  });
+  (repoNames || []).forEach((repo) => {
+    if (repo) ensureRepo(repo);
+  });
   (items || []).forEach((item) => {
     const repo = item.repo_full_name || 'Other';
-    if (!byRepo.has(repo)) byRepo.set(repo, []);
-    byRepo.get(repo).push(item);
+    ensureRepo(repo).items.push(item);
   });
-  const connOrder = new Map((connections || []).map((c, i) => [c.repo_full_name, i]));
-  return [...byRepo.entries()]
-    .map(([repo, laneItems]) => ({ repo, items: sortInbox(laneItems) }))
+  const connOrder = new Map(
+    (connections || [])
+      .filter((c) => c.repo_full_name)
+      .map((c, i) => [c.repo_full_name.toLowerCase(), i])
+  );
+  return [...byRepo.values()]
+    .map((lane) => ({ ...lane, items: sortInbox(lane.items) }))
     .sort((a, b) => {
-      const ai = connOrder.has(a.repo) ? connOrder.get(a.repo) : 1e6;
-      const bi = connOrder.has(b.repo) ? connOrder.get(b.repo) : 1e6;
+      const aKey = a.repo.toLowerCase();
+      const bKey = b.repo.toLowerCase();
+      const ai = connOrder.has(aKey) ? connOrder.get(aKey) : 1e6;
+      const bi = connOrder.has(bKey) ? connOrder.get(bKey) : 1e6;
       if (ai !== bi) return ai - bi;
       return b.items.length - a.items.length;
     });

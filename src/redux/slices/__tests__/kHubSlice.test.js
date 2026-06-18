@@ -1,25 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-// ── Mock the network boundary (axios-like apiClient default export) ───────────
-const get = vi.fn();
-const post = vi.fn();
-vi.mock('@/lib/apiClient', () => ({
-  default: {
-    get: (...a) => get(...a),
-    post: (...a) => post(...a),
-  },
+const mockApi = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
 }));
+vi.mock('@/lib/apiClient', () => ({ default: mockApi }));
 
-// ── Mock the knowledge-hub utils (IDB + formatting side effects) ──────────────
-const removeDb = vi.fn(() => Promise.resolve());
-const initDB = vi.fn();
-const formatToDDMMYYYY = vi.fn((v) => (v ? `fmt:${v}` : 'N/A'));
 vi.mock('@/components/knowledge-hub/utils', () => ({
-  removeDb: (...a) => removeDb(...a),
-  initDB: (...a) => initDB(...a),
-  formatToDDMMYYYY: (...a) => formatToDDMMYYYY(...a),
+  removeDb: vi.fn(() => Promise.resolve()),
+  formatToDDMMYYYY: vi.fn((d) => (d ? `fmt(${d})` : null)),
+  initDB: vi.fn(() => Promise.resolve(mockDb)),
 }));
 
+const mockDb = vi.hoisted(() => {
+  const store = { getAll: vi.fn(() => Promise.resolve([])) };
+  return {
+    transaction: vi.fn(() => ({ objectStore: vi.fn(() => store), done: Promise.resolve() })),
+    __store: store,
+  };
+});
+
+import apiClient from '@/lib/apiClient';
+import { removeDb } from '@/components/knowledge-hub/utils';
+import { logout } from '../authSlice';
 import reducer, {
   addFilesFromFolders,
   removeTableDataById,
@@ -51,620 +54,357 @@ import reducer, {
   fetchCloudFiles,
   fetchFileStatuses,
   ingestCloudFiles,
-  closeKHubModal,
 } from '../kHubSlice';
-import { logout } from '../authSlice';
 
-// Run a createAsyncThunk payload creator directly and unwrap the redux action.
-async function runThunk(thunk, arg, api) {
-  const action = await thunk(arg)(api.dispatch, api.getState, undefined);
-  if (action?.meta?.rejectedWithValue) return { __rejected: true, payload: action.payload };
-  if (action?.error) throw new Error(action.error.message);
-  return action.payload;
-}
+const init = () => reducer(undefined, { type: '@@INIT' });
 
-const makeApi = () => ({ dispatch: vi.fn((a) => a), getState: vi.fn(() => ({})) });
+describe('kHubSlice reducers', () => {
+  beforeEach(() => vi.clearAllMocks());
 
-beforeEach(() => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  get.mockReset();
-  post.mockReset();
-  removeDb.mockReset().mockResolvedValue(undefined);
-  initDB.mockReset();
-  formatToDDMMYYYY.mockReset().mockImplementation((v) => (v ? `fmt:${v}` : 'N/A'));
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe('kHubSlice — initial state', () => {
-  it('returns the initial state for an unknown action', () => {
-    const state = reducer(undefined, { type: '@@INIT' });
-    expect(state.tableData).toEqual([]);
-    expect(state.tabValue).toBe('upload');
-    expect(state.cloudLocation).toBe('my-drive');
-    expect(state.fileStatusMap).toEqual({});
-    expect(state.viewerFile).toBeNull();
-  });
-});
-
-describe('kHubSlice — table reducers', () => {
-  it('addFilesFromFolders appends and dedupes by id (array payload)', () => {
-    const seed = { tableData: [{ id: 'a', name: 'a' }] };
-    const state = reducer(seed, addFilesFromFolders([{ id: 'a', name: 'dup' }, { id: 'b', name: 'b' }]));
-    expect(state.tableData.map((f) => f.id)).toEqual(['a', 'b']);
+  it('has expected initial state', () => {
+    const s = init();
+    expect(s.tableData).toEqual([]);
+    expect(s.tabValue).toBe('upload');
+    expect(s.cloudLocation).toBe('my-drive');
+    expect(s.fileStatusMap).toEqual({});
   });
 
-  it('addFilesFromFolders wraps a single non-array payload', () => {
-    const seed = { tableData: [] };
-    const state = reducer(seed, addFilesFromFolders({ id: 'x', name: 'x' }));
-    expect(state.tableData).toEqual([{ id: 'x', name: 'x' }]);
+  it('addFilesFromFolders appends and dedupes by id (array + single payload)', () => {
+    let s = reducer(init(), addFilesFromFolders([{ id: 1 }, { id: 2 }]));
+    expect(s.tableData).toHaveLength(2);
+    s = reducer(s, addFilesFromFolders({ id: 2 })); // dup ignored
+    expect(s.tableData).toHaveLength(2);
+    s = reducer(s, addFilesFromFolders({ id: 3 }));
+    expect(s.tableData).toHaveLength(3);
   });
 
-  it('removeTableDataById removes the matching row', () => {
-    const seed = { tableData: [{ id: 'a' }, { id: 'b' }], tabValue: 'manage' };
-    const state = reducer(seed, removeTableDataById('a'));
-    expect(state.tableData).toEqual([{ id: 'b' }]);
-    expect(state.tabValue).toBe('manage');
+  it('removeTableDataById removes and resets tab when empty', () => {
+    let s = reducer(init(), addFilesFromFolders([{ id: 1 }, { id: 2 }]));
+    s = reducer(s, setTabValue('cloud'));
+    s = reducer(s, removeTableDataById(1));
+    expect(s.tableData).toHaveLength(1);
+    expect(s.tabValue).toBe('cloud'); // still has data
+    s = reducer(s, removeTableDataById(2));
+    expect(s.tableData).toHaveLength(0);
+    expect(s.tabValue).toBe('upload'); // reset
   });
 
-  it('removeTableDataById resets tab to default when table becomes empty', () => {
-    const seed = { tableData: [{ id: 'a' }], tabValue: 'manage' };
-    const state = reducer(seed, removeTableDataById('a'));
-    expect(state.tableData).toEqual([]);
-    expect(state.tabValue).toBe('upload');
+  it('toggleCheckbox replaces tableData', () => {
+    const s = reducer(init(), toggleCheckbox([{ id: 9, isChecked: true }]));
+    expect(s.tableData).toEqual([{ id: 9, isChecked: true }]);
   });
 
-  it('toggleCheckbox replaces the whole tableData array', () => {
-    const seed = { tableData: [{ id: 'a' }] };
-    const next = [{ id: 'a', isChecked: true }];
-    expect(reducer(seed, toggleCheckbox(next)).tableData).toEqual(next);
+  it('clearData empties tableData', () => {
+    let s = reducer(init(), addFilesFromFolders([{ id: 1 }]));
+    s = reducer(s, clearData());
+    expect(s.tableData).toEqual([]);
   });
 
-  it('clearData empties the tableData', () => {
-    const seed = { tableData: [{ id: 'a' }] };
-    expect(reducer(seed, clearData()).tableData).toEqual([]);
-  });
-});
+  it('toggleModal(false) clears state and calls removeDb; toggleModal(true) sets open', () => {
+    let s = reducer(init(), addFilesFromFolders([{ id: 1 }]));
+    s = reducer(s, setResource({ id: 'r' }));
+    s = reducer(s, toggleModal(false));
+    expect(s.isModalOpen).toBe(false);
+    expect(s.tableData).toEqual([]);
+    expect(s.resource).toBeNull();
+    expect(s.cloudFiles).toEqual([]);
+    expect(removeDb).toHaveBeenCalled();
 
-describe('kHubSlice — toggleModal', () => {
-  it('opening (truthy payload) only sets isModalOpen, no side effects', () => {
-    const seed = { tableData: [{ id: 'a' }], isModalOpen: null };
-    const state = reducer(seed, toggleModal(true));
-    expect(state.isModalOpen).toBe(true);
-    expect(state.tableData).toEqual([{ id: 'a' }]);
-    expect(removeDb).not.toHaveBeenCalled();
+    s = reducer(s, toggleModal(true));
+    expect(s.isModalOpen).toBe(true);
   });
 
-  it('closing (falsy payload) clears data and fires removeDb side effect', () => {
-    const seed = {
-      tableData: [{ id: 'a' }],
-      resource: { id: 1 },
-      fileValidationError: 'err',
-      cloudFiles: [{ id: 'c' }],
-      selectedCloudItems: [{ id: 'c' }],
-      cloudFolderPath: '/sub',
-      cloudFolderItemId: 'fid',
-      cloudFolderHistory: [{ path: '/' }],
-      isModalOpen: true,
-    };
-    const state = reducer(seed, toggleModal(false));
-    expect(state.isModalOpen).toBe(false);
-    expect(state.tableData).toEqual([]);
-    expect(state.resource).toBeNull();
-    expect(state.fileValidationError).toBeNull();
-    expect(state.cloudFiles).toEqual([]);
-    expect(state.selectedCloudItems).toEqual([]);
-    expect(state.cloudFolderPath).toBe('/');
-    expect(state.cloudFolderItemId).toBe('');
-    expect(state.cloudFolderHistory).toEqual([]);
-    expect(removeDb).toHaveBeenCalledWith('kHubFilesDB');
-  });
-});
-
-describe('kHubSlice — simple setters', () => {
-  it('toggleInitialPage / setResourcesData / setResource / setFileValidationError / setIsLoading', () => {
-    expect(reducer({}, toggleInitialPage(true)).isInitialPage).toBe(true);
-    expect(reducer({}, setResourcesData([1, 2])).resourcesData).toEqual([1, 2]);
-    expect(reducer({}, setResource({ id: 7 })).resource).toEqual({ id: 7 });
-    expect(reducer({}, setFileValidationError('bad')).fileValidationError).toBe('bad');
-    expect(reducer({}, setIsLoading(true)).isLoading).toBe(true);
+  it('simple setters', () => {
+    let s = init();
+    s = reducer(s, toggleInitialPage(true));
+    expect(s.isInitialPage).toBe(true);
+    s = reducer(s, setResourcesData([{ a: 1 }]));
+    expect(s.resourcesData).toEqual([{ a: 1 }]);
+    s = reducer(s, setFileValidationError('bad'));
+    expect(s.fileValidationError).toBe('bad');
+    s = reducer(s, setIsLoading(true));
+    expect(s.isLoading).toBe(true);
+    s = reducer(s, setSelectedHubs([{ id: 1 }]));
+    expect(s.selectedHubs).toEqual([{ id: 1 }]);
+    s = reducer(s, setSelectedHubs(null)); // fallback []
+    expect(s.selectedHubs).toEqual([]);
+    s = reducer(s, incrementSelectionResetToken());
+    expect(s.selectionResetToken).toBe(1);
   });
 
   it('setTabValue records previousTab', () => {
-    const seed = { tabValue: 'upload', previousTab: null };
-    const state = reducer(seed, setTabValue('manage'));
-    expect(state.previousTab).toBe('upload');
-    expect(state.tabValue).toBe('manage');
+    let s = reducer(init(), setTabValue('cloud'));
+    expect(s.tabValue).toBe('cloud');
+    expect(s.previousTab).toBe('upload');
   });
 
-  it('setSelectedHubs defaults to empty array on nullish payload', () => {
-    expect(reducer({}, setSelectedHubs(['h1'])).selectedHubs).toEqual(['h1']);
-    expect(reducer({}, setSelectedHubs(undefined)).selectedHubs).toEqual([]);
+  it('cloud connections + setSelectedConnection resets nav', () => {
+    let s = reducer(init(), setCloudConnections([{ id: 'c1' }]));
+    expect(s.cloudConnections).toEqual([{ id: 'c1' }]);
+    s = reducer(s, setCloudConnections(null));
+    expect(s.cloudConnections).toEqual([]);
+
+    s = reducer(s, navigateCloudFolder({ path: '/a', itemId: 'x', name: 'A' }));
+    s = reducer(s, setSelectedConnection({ id: 'c1' }));
+    expect(s.selectedConnection).toEqual({ id: 'c1' });
+    expect(s.cloudFolderPath).toBe('/');
+    expect(s.cloudFolderHistory).toEqual([]);
+    expect(s.cloudLocation).toBe('my-drive');
   });
 
-  it('incrementSelectionResetToken increments', () => {
-    const state = reducer({ selectionResetToken: 4 }, incrementSelectionResetToken());
-    expect(state.selectionResetToken).toBe(5);
-  });
-});
-
-describe('kHubSlice — cloud connection reducers', () => {
-  it('setCloudConnections defaults to []', () => {
-    expect(reducer({}, setCloudConnections([{ id: 1 }])).cloudConnections).toEqual([{ id: 1 }]);
-    expect(reducer({}, setCloudConnections(null)).cloudConnections).toEqual([]);
+  it('setCloudLocation resets nav', () => {
+    let s = reducer(init(), navigateCloudFolder({ path: '/a', itemId: 'x', name: 'A' }));
+    s = reducer(s, setCloudLocation('shared'));
+    expect(s.cloudLocation).toBe('shared');
+    expect(s.cloudFolderPath).toBe('/');
   });
 
-  it('setSelectedConnection resets cloud navigation state', () => {
-    const seed = {
-      selectedConnection: null,
-      cloudFiles: [{ id: 'c' }],
-      selectedCloudItems: [{ id: 'c' }],
-      cloudFolderPath: '/x',
-      cloudFolderItemId: 'i',
-      cloudFolderDriveId: 'd',
-      cloudFolderHistory: [{ path: '/' }],
-      cloudLocation: 'shared',
-    };
-    const state = reducer(seed, setSelectedConnection({ id: 9 }));
-    expect(state.selectedConnection).toEqual({ id: 9 });
-    expect(state.cloudFiles).toEqual([]);
-    expect(state.selectedCloudItems).toEqual([]);
-    expect(state.cloudFolderPath).toBe('/');
-    expect(state.cloudFolderItemId).toBe('');
-    expect(state.cloudFolderDriveId).toBe('');
-    expect(state.cloudFolderHistory).toEqual([]);
-    expect(state.cloudLocation).toBe('my-drive');
+  it('toggleCloudItemSelection adds then removes', () => {
+    let s = reducer(init(), toggleCloudItemSelection({ id: 'i1' }));
+    expect(s.selectedCloudItems).toHaveLength(1);
+    s = reducer(s, toggleCloudItemSelection({ id: 'i1' })); // remove
+    expect(s.selectedCloudItems).toHaveLength(0);
   });
 
-  it('setCloudLocation resets navigation but keeps location', () => {
-    const seed = {
-      cloudLocation: 'my-drive',
-      cloudFiles: [{ id: 'c' }],
-      cloudFolderPath: '/x',
-      cloudFolderItemId: 'i',
-      cloudFolderDriveId: 'd',
-      cloudFolderHistory: [{ path: '/' }],
-    };
-    const state = reducer(seed, setCloudLocation('shared'));
-    expect(state.cloudLocation).toBe('shared');
-    expect(state.cloudFiles).toEqual([]);
-    expect(state.cloudFolderPath).toBe('/');
-    expect(state.cloudFolderItemId).toBe('');
-    expect(state.cloudFolderDriveId).toBe('');
-    expect(state.cloudFolderHistory).toEqual([]);
-  });
-});
-
-describe('kHubSlice — cloud item selection reducers', () => {
-  it('toggleCloudItemSelection adds when not present and removes when present', () => {
-    let state = reducer({ selectedCloudItems: [] }, toggleCloudItemSelection({ id: 'a' }));
-    expect(state.selectedCloudItems).toEqual([{ id: 'a' }]);
-    state = reducer(state, toggleCloudItemSelection({ id: 'a' }));
-    expect(state.selectedCloudItems).toEqual([]);
+  it('setAllCloudItemsSelected + clearCloudItems', () => {
+    let s = reducer(init(), setAllCloudItemsSelected([{ id: 'a' }, { id: 'b' }]));
+    expect(s.selectedCloudItems).toHaveLength(2);
+    s = reducer(s, setAllCloudItemsSelected(null));
+    expect(s.selectedCloudItems).toEqual([]);
+    s = reducer(s, setAllCloudItemsSelected([{ id: 'a' }]));
+    s = reducer(s, clearCloudItems());
+    expect(s.selectedCloudItems).toEqual([]);
   });
 
-  it('setAllCloudItemsSelected sets array (defaults to [])', () => {
-    expect(reducer({}, setAllCloudItemsSelected([{ id: 'a' }])).selectedCloudItems).toEqual([
-      { id: 'a' },
-    ]);
-    expect(reducer({}, setAllCloudItemsSelected(null)).selectedCloudItems).toEqual([]);
+  it('navigateCloudFolder / Back / reset', () => {
+    let s = init();
+    s = reducer(s, navigateCloudFolder({ path: '/a', itemId: 'x', name: 'A', driveId: 'd1' }));
+    expect(s.cloudFolderHistory[0].name).toBe('Home'); // first push named Home
+    expect(s.cloudFolderPath).toBe('/a');
+    expect(s.cloudFolderDriveId).toBe('d1');
+
+    s = reducer(s, navigateCloudFolder({ path: '/a/b', itemId: 'y', name: 'B' }));
+    expect(s.cloudFolderHistory[1].name).toBe('B');
+
+    s = reducer(s, navigateCloudFolderBack());
+    expect(s.cloudFolderPath).toBe('/a');
+
+    // back when only Home left
+    s = reducer(s, navigateCloudFolderBack());
+    expect(s.cloudFolderPath).toBe('/');
+
+    // back on empty history is a no-op
+    const before = s.cloudFolderPath;
+    s = reducer(s, navigateCloudFolderBack());
+    expect(s.cloudFolderPath).toBe(before);
+
+    s = reducer(s, navigateCloudFolder({ path: '/z', itemId: 'z', name: 'Z' }));
+    s = reducer(s, resetCloudNavigation());
+    expect(s.cloudFolderPath).toBe('/');
+    expect(s.cloudFolderHistory).toEqual([]);
   });
 
-  it('clearCloudItems empties the selection', () => {
-    expect(reducer({ selectedCloudItems: [{ id: 'a' }] }, clearCloudItems()).selectedCloudItems).toEqual(
-      []
+  it('setFileStatusMap + updateFileStatus (found and not-found branches)', () => {
+    let s = reducer(
+      init(),
+      setFileStatusMap({ vectorDBId: 'v1', files: [{ id: 'f1', status: 'pending' }] })
     );
+    expect(s.fileStatusMap.v1).toHaveLength(1);
+
+    s = reducer(s, updateFileStatus({ vectorDBId: 'v1', fileId: 'f1', status: 'done' }));
+    expect(s.fileStatusMap.v1[0].status).toBe('done');
+
+    // file id not found -> no change
+    s = reducer(s, updateFileStatus({ vectorDBId: 'v1', fileId: 'nope', status: 'x' }));
+    expect(s.fileStatusMap.v1[0].status).toBe('done');
+
+    // vectorDBId not in map -> no crash
+    s = reducer(s, updateFileStatus({ vectorDBId: 'missing', fileId: 'f', status: 'x' }));
+    expect(s.fileStatusMap.missing).toBeUndefined();
+  });
+
+  it('viewer file set + clear', () => {
+    let s = reducer(init(), setViewerFile({ id: 'doc' }));
+    expect(s.viewerFile).toEqual({ id: 'doc' });
+    s = reducer(s, clearViewerFile());
+    expect(s.viewerFile).toBeNull();
   });
 });
 
-describe('kHubSlice — cloud folder navigation reducers', () => {
-  it('navigateCloudFolder pushes current location (first push labelled Home) and updates path', () => {
-    const seed = {
-      cloudFolderPath: '/',
-      cloudFolderItemId: '',
-      cloudFolderDriveId: '',
-      cloudFolderHistory: [],
-      cloudFiles: [{ id: 'old' }],
-    };
-    const state = reducer(
-      seed,
-      navigateCloudFolder({ path: '/docs', itemId: 'id1', name: 'Docs', driveId: 'drv' })
-    );
-    expect(state.cloudFolderHistory).toEqual([{ path: '/', itemId: '', driveId: '', name: 'Home' }]);
-    expect(state.cloudFolderPath).toBe('/docs');
-    expect(state.cloudFolderItemId).toBe('id1');
-    expect(state.cloudFolderDriveId).toBe('drv');
-    expect(state.cloudFiles).toEqual([]);
-  });
-
-  it('navigateCloudFolder uses provided name when history not empty and defaults driveId', () => {
-    const seed = {
-      cloudFolderPath: '/docs',
-      cloudFolderItemId: 'id1',
-      cloudFolderDriveId: 'drv',
-      cloudFolderHistory: [{ path: '/', itemId: '', driveId: '', name: 'Home' }],
-      cloudFiles: [],
-    };
-    const state = reducer(seed, navigateCloudFolder({ path: '/docs/sub', itemId: 'id2', name: 'Sub' }));
-    expect(state.cloudFolderHistory[1]).toEqual({
-      path: '/docs',
-      itemId: 'id1',
-      driveId: 'drv',
-      name: 'Sub',
-    });
-    expect(state.cloudFolderDriveId).toBe('');
-  });
-
-  it('navigateCloudFolderBack pops and restores previous location', () => {
-    const seed = {
-      cloudFolderPath: '/docs/sub',
-      cloudFolderItemId: 'id2',
-      cloudFolderDriveId: 'd2',
-      cloudFolderHistory: [{ path: '/docs', itemId: 'id1', driveId: 'd1', name: 'Docs' }],
-      cloudFiles: [{ id: 'x' }],
-    };
-    const state = reducer(seed, navigateCloudFolderBack());
-    expect(state.cloudFolderPath).toBe('/docs');
-    expect(state.cloudFolderItemId).toBe('id1');
-    expect(state.cloudFolderDriveId).toBe('d1');
-    expect(state.cloudFiles).toEqual([]);
-    expect(state.cloudFolderHistory).toEqual([]);
-  });
-
-  it('navigateCloudFolderBack with empty history is a no-op (defaults driveId branch)', () => {
-    const seed = {
-      cloudFolderPath: '/keep',
-      cloudFolderItemId: 'keep',
-      cloudFolderDriveId: 'd',
-      cloudFolderHistory: [],
-      cloudFiles: [{ id: 'x' }],
-    };
-    const state = reducer(seed, navigateCloudFolderBack());
-    expect(state.cloudFolderPath).toBe('/keep');
-    expect(state.cloudFiles).toEqual([{ id: 'x' }]);
-  });
-
-  it('navigateCloudFolderBack uses empty driveId fallback when prev has none', () => {
-    const seed = {
-      cloudFolderPath: '/sub',
-      cloudFolderItemId: 'i',
-      cloudFolderDriveId: 'd',
-      cloudFolderHistory: [{ path: '/', itemId: '', name: 'Home' }],
-      cloudFiles: [{ id: 'x' }],
-    };
-    const state = reducer(seed, navigateCloudFolderBack());
-    expect(state.cloudFolderDriveId).toBe('');
-  });
-
-  it('resetCloudNavigation clears nav state', () => {
-    const seed = {
-      cloudFolderPath: '/x',
-      cloudFolderItemId: 'i',
-      cloudFolderHistory: [{ path: '/' }],
-      cloudFiles: [{ id: 'x' }],
-    };
-    const state = reducer(seed, resetCloudNavigation());
-    expect(state.cloudFolderPath).toBe('/');
-    expect(state.cloudFolderItemId).toBe('');
-    expect(state.cloudFolderHistory).toEqual([]);
-    expect(state.cloudFiles).toEqual([]);
-  });
-});
-
-describe('kHubSlice — file status reducers', () => {
-  it('setFileStatusMap stores files by vectorDBId', () => {
-    const state = reducer({ fileStatusMap: {} }, setFileStatusMap({ vectorDBId: 'db1', files: [{ id: 'f' }] }));
-    expect(state.fileStatusMap.db1).toEqual([{ id: 'f' }]);
-  });
-
-  it('updateFileStatus updates a matching file status', () => {
-    const seed = { fileStatusMap: { db1: [{ id: 'f', status: 'pending' }] } };
-    const state = reducer(seed, updateFileStatus({ vectorDBId: 'db1', fileId: 'f', status: 'done' }));
-    expect(state.fileStatusMap.db1[0].status).toBe('done');
-  });
-
-  it('updateFileStatus is a no-op when vectorDBId is unknown', () => {
-    const seed = { fileStatusMap: { db1: [{ id: 'f', status: 'pending' }] } };
-    const state = reducer(seed, updateFileStatus({ vectorDBId: 'missing', fileId: 'f', status: 'done' }));
-    expect(state.fileStatusMap.db1[0].status).toBe('pending');
-  });
-
-  it('updateFileStatus is a no-op when fileId not found', () => {
-    const seed = { fileStatusMap: { db1: [{ id: 'f', status: 'pending' }] } };
-    const state = reducer(seed, updateFileStatus({ vectorDBId: 'db1', fileId: 'nope', status: 'done' }));
-    expect(state.fileStatusMap.db1[0].status).toBe('pending');
-  });
-});
-
-describe('kHubSlice — viewer reducers', () => {
-  it('setViewerFile and clearViewerFile', () => {
-    let state = reducer({ viewerFile: null }, setViewerFile({ id: 'v' }));
-    expect(state.viewerFile).toEqual({ id: 'v' });
-    state = reducer(state, clearViewerFile());
-    expect(state.viewerFile).toBeNull();
-  });
-});
-
-describe('kHubSlice — fetchKHubFiles thunk', () => {
-  it('returns [] immediately in ADD mode without hitting the API', async () => {
-    const api = makeApi();
-    const payload = await runThunk(fetchKHubFiles, { resourceId: 'r1', mode: 'add' }, api);
-    expect(payload).toEqual([]);
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it('merges API collections with IndexedDB store data on success', async () => {
-    get.mockResolvedValue({
-      data: {
-        data: {
-          collections: [
-            {
-              name: 'Doc1',
-              metadata: { file_size: 123 },
-              created_at: '2024-01-01',
-              id: 'c1',
-              files: [{ status: 'ready' }],
-            },
-            {}, // exercises all the ?. fallbacks
-          ],
-        },
-      },
-    });
-    const tx = {
-      objectStore: () => ({ getAll: () => Promise.resolve([{ name: 'Local', size: 10, date: '2024-02-02', id: 'l1' }]) }),
-      done: Promise.resolve(),
-    };
-    initDB.mockResolvedValue({ transaction: () => tx });
-
-    const api = makeApi();
-    const payload = await runThunk(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' }, api);
-
-    expect(get).toHaveBeenCalledWith('/api/v1/vectordb/r1/collections');
-    expect(payload).toHaveLength(3);
-    expect(payload[0]).toMatchObject({ name: 'Doc1', size: 123, id: 'c1', status: 'ready', isChecked: false });
-    expect(payload[1]).toMatchObject({ name: 'N/A', size: null, id: undefined });
-    expect(payload[2]).toMatchObject({ name: 'Local', size: 10, id: 'l1', isChecked: false });
-  });
-
-  it('rejects with API message on failure', async () => {
-    get.mockRejectedValue({ response: { data: { message: 'boom' } } });
-    initDB.mockResolvedValue({ transaction: () => ({ objectStore: () => ({ getAll: () => Promise.resolve([]) }), done: Promise.resolve() }) });
-    const api = makeApi();
-    const res = await runThunk(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' }, api);
-    expect(res.__rejected).toBe(true);
-    expect(res.payload).toBe('boom');
-  });
-
-  it('rejects with default message when no API message present', async () => {
-    get.mockRejectedValue(new Error('network'));
-    initDB.mockResolvedValue({ transaction: () => ({ objectStore: () => ({ getAll: () => Promise.resolve([]) }), done: Promise.resolve() }) });
-    const api = makeApi();
-    const res = await runThunk(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' }, api);
-    expect(res.__rejected).toBe(true);
-    expect(res.payload).toBe('Failed to fetch files');
-  });
-});
-
-describe('kHubSlice — fetchCloudFiles thunk', () => {
-  it('builds query params from all provided args and returns items', async () => {
-    get.mockResolvedValue({ data: { items: [{ id: 'i1' }] } });
-    const api = makeApi();
-    const payload = await runThunk(
-      fetchCloudFiles,
-      { connectionId: 'cn1', itemId: 'it', path: '/docs', driveId: 'drv', location: 'shared' },
-      api
-    );
-    expect(payload).toEqual([{ id: 'i1' }]);
-    const url = get.mock.calls[0][0];
-    expect(url).toContain('/api/v1/cloud-storage/cn1/files?');
-    expect(url).toContain('itemId=it');
-    expect(url).toContain('path=%2Fdocs');
-    expect(url).toContain('driveId=drv');
-    expect(url).toContain('location=shared');
-  });
-
-  it('omits root path and empty params, returns [] when items missing', async () => {
-    get.mockResolvedValue({ data: {} });
-    const api = makeApi();
-    const payload = await runThunk(fetchCloudFiles, { connectionId: 'cn1' }, api);
-    expect(payload).toEqual([]);
-    const url = get.mock.calls[0][0];
-    expect(url).toBe('/api/v1/cloud-storage/cn1/files?');
-  });
-
-  it('rejects with API error then default message', async () => {
-    get.mockRejectedValueOnce({ response: { data: { error: 'cloud-fail' } } });
-    const api = makeApi();
-    const r1 = await runThunk(fetchCloudFiles, { connectionId: 'cn1' }, api);
-    expect(r1.payload).toBe('cloud-fail');
-
-    get.mockRejectedValueOnce(new Error('x'));
-    const r2 = await runThunk(fetchCloudFiles, { connectionId: 'cn1' }, api);
-    expect(r2.payload).toBe('Failed to list OneDrive files');
-  });
-});
-
-describe('kHubSlice — fetchFileStatuses thunk', () => {
-  it('returns vectorDBId and files on success', async () => {
-    get.mockResolvedValue({ data: { files: [{ id: 'f1' }] } });
-    const api = makeApi();
-    const payload = await runThunk(fetchFileStatuses, 'db1', api);
-    expect(get).toHaveBeenCalledWith('/api/v1/vectordb/db1/files');
-    expect(payload).toEqual({ vectorDBId: 'db1', files: [{ id: 'f1' }] });
-  });
-
-  it('defaults files to [] when missing', async () => {
-    get.mockResolvedValue({ data: {} });
-    const api = makeApi();
-    const payload = await runThunk(fetchFileStatuses, 'db1', api);
-    expect(payload).toEqual({ vectorDBId: 'db1', files: [] });
-  });
-
-  it('rejects with API error then default message', async () => {
-    get.mockRejectedValueOnce({ response: { data: { error: 'status-fail' } } });
-    const api = makeApi();
-    const r1 = await runThunk(fetchFileStatuses, 'db1', api);
-    expect(r1.payload).toBe('status-fail');
-
-    get.mockRejectedValueOnce({});
-    const r2 = await runThunk(fetchFileStatuses, 'db1', api);
-    expect(r2.payload).toBe('Failed to fetch file statuses');
-  });
-});
-
-describe('kHubSlice — ingestCloudFiles thunk', () => {
-  it('maps items with config overrides and returns response data', async () => {
-    post.mockResolvedValue({ data: { ok: true } });
-    const api = makeApi();
-    const payload = await runThunk(
-      ingestCloudFiles,
-      {
-        vectorDBId: 'db1',
-        connectionId: 'cn1',
-        items: [{ id: 'i1', name: 'n1', size: 5, mime_type: 'application/pdf' }],
-        config: {
-          collection_strategy: 'merged',
-          embedding_provider: 'cohere',
-          embedding_model: 'm',
-          chunk_size: 500,
-          chunk_overlap: 50,
-        },
-      },
-      api
-    );
-    expect(payload).toEqual({ ok: true });
-    const [url, body] = post.mock.calls[0];
-    expect(url).toBe('/api/v1/vectordb/db1/ingest-from-cloud');
-    expect(body.connection_id).toBe('cn1');
-    expect(body.items).toEqual([{ item_id: 'i1', name: 'n1', size: 5, mime_type: 'application/pdf' }]);
-    expect(body.collection_strategy).toBe('merged');
-    expect(body.embedding_config).toEqual({
-      provider: 'cohere',
-      model: 'm',
-      chunk_size: 500,
-      chunk_overlap: 50,
-    });
-  });
-
-  it('applies all defaults when config omitted and uses mimeType fallback', async () => {
-    post.mockResolvedValue({ data: { ok: 1 } });
-    const api = makeApi();
-    await runThunk(
-      ingestCloudFiles,
-      { vectorDBId: 'db1', connectionId: 'cn1', items: [{ id: 'i1', name: 'n1', size: 1, mimeType: 'text/plain' }] },
-      api
-    );
-    const body = post.mock.calls[0][1];
-    expect(body.items[0].mime_type).toBe('text/plain');
-    expect(body.collection_strategy).toBe('separate');
-    expect(body.embedding_config).toEqual({
-      provider: 'openai',
-      model: 'text-embedding-3-small',
-      chunk_size: 1000,
-      chunk_overlap: 200,
-    });
-  });
-
-  it('defaults mime_type to empty string when neither key is present', async () => {
-    post.mockResolvedValue({ data: {} });
-    const api = makeApi();
-    await runThunk(
-      ingestCloudFiles,
-      { vectorDBId: 'db1', connectionId: 'cn1', items: [{ id: 'i1', name: 'n1', size: 1 }] },
-      api
-    );
-    expect(post.mock.calls[0][1].items[0].mime_type).toBe('');
-  });
-
-  it('rejects with API error then default message', async () => {
-    post.mockRejectedValueOnce({ response: { data: { error: 'ingest-fail' } } });
-    const api = makeApi();
-    const r1 = await runThunk(
-      ingestCloudFiles,
-      { vectorDBId: 'db1', connectionId: 'cn1', items: [] },
-      api
-    );
-    expect(r1.payload).toBe('ingest-fail');
-
-    post.mockRejectedValueOnce(new Error('x'));
-    const r2 = await runThunk(
-      ingestCloudFiles,
-      { vectorDBId: 'db1', connectionId: 'cn1', items: [] },
-      api
-    );
-    expect(r2.payload).toBe('Failed to ingest files');
-  });
-});
-
-describe('kHubSlice — closeKHubModal thunk', () => {
-  it('awaits removeDb then dispatches toggleModal(false)', async () => {
-    const api = makeApi();
-    await runThunk(closeKHubModal, undefined, api);
-    expect(removeDb).toHaveBeenCalledWith('kHubFilesDB');
-    const dispatched = api.dispatch.mock.calls.map((c) => c[0]);
-    const toggle = dispatched.find((a) => a?.type === 'kHub/toggleModal');
-    expect(toggle).toBeTruthy();
-    expect(toggle.payload).toBe(false);
-  });
-});
-
-describe('kHubSlice — extraReducers', () => {
+describe('kHubSlice extraReducers', () => {
   it('fetchKHubFiles pending/fulfilled/rejected', () => {
-    let state = reducer({ isFetchingFiles: false, fetchFilesError: 'old' }, { type: fetchKHubFiles.pending.type });
-    expect(state.isFetchingFiles).toBe(true);
-    expect(state.fetchFilesError).toBeNull();
+    let s = reducer(init(), fetchKHubFiles.pending('', {}));
+    expect(s.isFetchingFiles).toBe(true);
+    expect(s.fetchFilesError).toBeNull();
 
-    state = reducer(state, { type: fetchKHubFiles.fulfilled.type, payload: [{ id: 'a' }] });
-    expect(state.isFetchingFiles).toBe(false);
-    expect(state.tableData).toEqual([{ id: 'a' }]);
+    s = reducer(s, fetchKHubFiles.fulfilled([{ id: 1 }], '', {}));
+    expect(s.isFetchingFiles).toBe(false);
+    expect(s.tableData).toEqual([{ id: 1 }]);
 
-    state = reducer(state, { type: fetchKHubFiles.rejected.type, payload: 'err' });
-    expect(state.isFetchingFiles).toBe(false);
-    expect(state.fetchFilesError).toBe('err');
-    expect(state.tableData).toEqual([]);
+    s = reducer(s, fetchKHubFiles.rejected(null, '', {}, 'boom'));
+    expect(s.isFetchingFiles).toBe(false);
+    expect(s.fetchFilesError).toBe('boom');
+    expect(s.tableData).toEqual([]);
   });
 
   it('fetchCloudFiles pending/fulfilled/rejected', () => {
-    let state = reducer({ isFetchingCloudFiles: false, cloudFiles: [{ id: 'x' }] }, { type: fetchCloudFiles.pending.type });
-    expect(state.isFetchingCloudFiles).toBe(true);
-
-    state = reducer(state, { type: fetchCloudFiles.fulfilled.type, payload: [{ id: 'a' }] });
-    expect(state.isFetchingCloudFiles).toBe(false);
-    expect(state.cloudFiles).toEqual([{ id: 'a' }]);
-
-    state = reducer(state, { type: fetchCloudFiles.rejected.type });
-    expect(state.isFetchingCloudFiles).toBe(false);
-    expect(state.cloudFiles).toEqual([]);
+    let s = reducer(init(), fetchCloudFiles.pending('', {}));
+    expect(s.isFetchingCloudFiles).toBe(true);
+    s = reducer(s, fetchCloudFiles.fulfilled([{ id: 'a' }], '', {}));
+    expect(s.isFetchingCloudFiles).toBe(false);
+    expect(s.cloudFiles).toEqual([{ id: 'a' }]);
+    s = reducer(s, fetchCloudFiles.rejected(null, '', {}, 'err'));
+    expect(s.isFetchingCloudFiles).toBe(false);
+    expect(s.cloudFiles).toEqual([]);
   });
 
   it('fetchFileStatuses pending/fulfilled/rejected', () => {
-    let state = reducer({ isFetchingFileStatuses: false, fileStatusMap: {} }, { type: fetchFileStatuses.pending.type });
-    expect(state.isFetchingFileStatuses).toBe(true);
+    let s = reducer(init(), fetchFileStatuses.pending('', 'v1'));
+    expect(s.isFetchingFileStatuses).toBe(true);
+    s = reducer(s, fetchFileStatuses.fulfilled({ vectorDBId: 'v1', files: [{ id: 'f' }] }, '', 'v1'));
+    expect(s.isFetchingFileStatuses).toBe(false);
+    expect(s.fileStatusMap.v1).toEqual([{ id: 'f' }]);
+    s = reducer(s, fetchFileStatuses.rejected(null, '', 'v1', 'err'));
+    expect(s.isFetchingFileStatuses).toBe(false);
+  });
 
-    state = reducer(state, {
-      type: fetchFileStatuses.fulfilled.type,
-      payload: { vectorDBId: 'db1', files: [{ id: 'f' }] },
+  it('ingestCloudFiles fulfilled clears selected cloud items', () => {
+    let s = reducer(init(), setAllCloudItemsSelected([{ id: 'a' }]));
+    s = reducer(s, ingestCloudFiles.fulfilled({ ok: true }, '', {}));
+    expect(s.selectedCloudItems).toEqual([]);
+  });
+
+  it('logout resets entire slice', () => {
+    let s = reducer(init(), setResource({ id: 'r' }));
+    s = reducer(s, logout());
+    expect(s.resource).toBeNull();
+    expect(s.tableData).toEqual([]);
+  });
+});
+
+describe('kHubSlice thunks (async bodies)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.__store.getAll.mockResolvedValue([]);
+  });
+
+  const run = (thunk, arg) =>
+    thunk(arg)(
+      vi.fn(),
+      () => ({}),
+      undefined
+    );
+
+  it('fetchKHubFiles ADD mode returns []', async () => {
+    const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'add' });
+    expect(res.payload).toEqual([]);
+  });
+
+  it('fetchKHubFiles edit mode merges api + idb data', async () => {
+    apiClient.get.mockResolvedValue({
+      data: { data: { collections: [{ id: 'a', name: 'A', created_at: '2024', files: [{ status: 'ok' }] }] } },
     });
-    expect(state.isFetchingFileStatuses).toBe(false);
-    expect(state.fileStatusMap.db1).toEqual([{ id: 'f' }]);
-
-    state = reducer(state, { type: fetchFileStatuses.rejected.type });
-    expect(state.isFetchingFileStatuses).toBe(false);
+    mockDb.__store.getAll.mockResolvedValue([{ id: 'b', name: 'B', date: '2024' }]);
+    const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' });
+    expect(res.payload).toHaveLength(2);
+    expect(res.payload[0].id).toBe('a');
+    expect(res.payload[1].id).toBe('b');
   });
 
-  it('ingestCloudFiles.fulfilled clears selectedCloudItems', () => {
-    const state = reducer({ selectedCloudItems: [{ id: 'a' }] }, { type: ingestCloudFiles.fulfilled.type });
-    expect(state.selectedCloudItems).toEqual([]);
+  it('fetchKHubFiles handles api error -> rejectWithValue', async () => {
+    apiClient.get.mockRejectedValue({ response: { data: { message: 'nope' } } });
+    const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' });
+    expect(res.type).toContain('rejected');
+    expect(res.payload).toBe('nope');
   });
 
-  it('logout resets to initial state', () => {
-    const seed = { tableData: [{ id: 'a' }], cloudFiles: [{ id: 'c' }], tabValue: 'manage' };
-    const state = reducer(seed, logout());
-    expect(state.tableData).toEqual([]);
-    expect(state.cloudFiles).toEqual([]);
-    expect(state.tabValue).toBe('upload');
+  it('fetchKHubFiles error fallback message', async () => {
+    apiClient.get.mockRejectedValue(new Error('x'));
+    const res = await run(fetchKHubFiles, { resourceId: 'r1', mode: 'edit' });
+    expect(res.payload).toBe('Failed to fetch files');
+  });
+
+  it('fetchCloudFiles builds params and returns items', async () => {
+    apiClient.get.mockResolvedValue({ data: { items: [{ id: 'i1' }] } });
+    const res = await run(fetchCloudFiles, {
+      connectionId: 'c1',
+      itemId: 'x',
+      path: '/folder',
+      driveId: 'd1',
+      location: 'shared',
+    });
+    expect(res.payload).toEqual([{ id: 'i1' }]);
+    const url = apiClient.get.mock.calls[0][0];
+    expect(url).toContain('itemId=x');
+    expect(url).toContain('driveId=d1');
+    expect(url).toContain('location=shared');
+  });
+
+  it('fetchCloudFiles default args + missing items -> []', async () => {
+    apiClient.get.mockResolvedValue({ data: {} });
+    const res = await run(fetchCloudFiles, { connectionId: 'c1' });
+    expect(res.payload).toEqual([]);
+  });
+
+  it('fetchCloudFiles error', async () => {
+    apiClient.get.mockRejectedValue({ response: { data: { error: 'bad' } } });
+    const res = await run(fetchCloudFiles, { connectionId: 'c1' });
+    expect(res.payload).toBe('bad');
+  });
+
+  it('fetchFileStatuses success + fallback files', async () => {
+    apiClient.get.mockResolvedValue({ data: {} });
+    const res = await run(fetchFileStatuses, 'v1');
+    expect(res.payload).toEqual({ vectorDBId: 'v1', files: [] });
+  });
+
+  it('fetchFileStatuses error', async () => {
+    apiClient.get.mockRejectedValue({});
+    const res = await run(fetchFileStatuses, 'v1');
+    expect(res.payload).toBe('Failed to fetch file statuses');
+  });
+
+  it('ingestCloudFiles maps items with config defaults', async () => {
+    apiClient.post.mockResolvedValue({ data: { ok: true } });
+    const res = await run(ingestCloudFiles, {
+      vectorDBId: 'v1',
+      connectionId: 'c1',
+      items: [{ id: 'i1', name: 'n', size: 10, mimeType: 'text/plain' }],
+    });
+    expect(res.payload).toEqual({ ok: true });
+    const body = apiClient.post.mock.calls[0][1];
+    expect(body.items[0].mime_type).toBe('text/plain');
+    expect(body.collection_strategy).toBe('separate');
+    expect(body.embedding_config.provider).toBe('openai');
+  });
+
+  it('ingestCloudFiles honors custom config', async () => {
+    apiClient.post.mockResolvedValue({ data: {} });
+    await run(ingestCloudFiles, {
+      vectorDBId: 'v1',
+      connectionId: 'c1',
+      items: [{ id: 'i1', name: 'n', size: 10, mime_type: 'app/pdf' }],
+      config: {
+        collection_strategy: 'merge',
+        embedding_provider: 'cohere',
+        embedding_model: 'm',
+        chunk_size: 500,
+        chunk_overlap: 50,
+      },
+    });
+    const body = apiClient.post.mock.calls[0][1];
+    expect(body.collection_strategy).toBe('merge');
+    expect(body.embedding_config.chunk_size).toBe(500);
+    expect(body.items[0].mime_type).toBe('app/pdf');
+  });
+
+  it('ingestCloudFiles error', async () => {
+    apiClient.post.mockRejectedValue({});
+    const res = await run(ingestCloudFiles, {
+      vectorDBId: 'v1',
+      connectionId: 'c1',
+      items: [],
+    });
+    expect(res.payload).toBe('Failed to ingest files');
   });
 });

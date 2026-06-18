@@ -22,12 +22,8 @@ import {
   Database,
 } from 'lucide-react';
 
-import {
-  ConnectorsIcon,
-  StorageIcon,
-  TextFileIcon,
-  WorkflowIcon,
-} from '@/components/icons/sidebar-icons';
+import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
@@ -98,7 +94,7 @@ const DEFAULT_DATA = {
         {
           title: 'Flows',
           url: '/flows',
-          icon: WorkflowIcon,
+          icon: FlowTileIcon,
           description: 'Create and manage your flows, run history and run issues',
         },
         {
@@ -341,7 +337,7 @@ export function SidebarLeft({ data, ...props }) {
           {
             title: t('navigation:sidebar.items.flows.label', 'Flows'),
             url: '/flows',
-            icon: WorkflowIcon,
+            icon: FlowTileIcon,
             description: t(
               'navigation:sidebar.items.flows.description',
               'Create and manage your flows, run history and run issues'
@@ -529,6 +525,11 @@ export function SidebarLeft({ data, ...props }) {
               {
                 title: 'Scorecards',
                 url: '/interview/scorecards',
+                interviewAccessOnly: true,
+              },
+              {
+                title: 'Audit log',
+                url: '/interview/audit',
                 interviewAccessOnly: true,
               },
               {

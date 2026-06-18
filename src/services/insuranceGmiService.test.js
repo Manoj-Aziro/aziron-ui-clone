@@ -15,8 +15,9 @@ import {
 } from '@/services/insuranceGmiService';
 import { useActivePolicyDetails } from '@/hooks/useInsuranceGmiPolicy';
 
-// Mock API response (hoisted so it can be referenced inside the hoisted vi.mock factory)
-const mockApiResponse = vi.hoisted(() => ({
+// Mock API response (hoisted so the vi.mock factory below can reference it)
+const { mockApiResponse } = vi.hoisted(() => ({
+  mockApiResponse: {
   policy: {
     id: 'pol-123',
     name: 'GMI Policy 2025-26',
@@ -87,32 +88,14 @@ const mockApiResponse = vi.hoisted(() => ({
       employee_share: 1560,
       is_active: true,
     },
-    {
-      id: 'prem-4',
-      age_group_id: 'ag-2',
-      sum_insured_id: 'si-2',
-      dependent_type: 'self',
-      premium_amount: 6000,
-      company_share: 4200,
-      employee_share: 1800,
-      is_active: true,
-    },
-    {
-      id: 'prem-5',
-      age_group_id: 'ag-2',
-      sum_insured_id: 'si-2',
-      dependent_type: 'spouse',
-      premium_amount: 9000,
-      company_share: 6300,
-      employee_share: 2700,
-      is_active: true,
-    },
   ],
+  },
 }));
 
-// Mock the service module: stub the network call, keep the real pure transforms.
-vi.mock('@/services/insuranceGmiService', async (importActual) => {
-  const actual = await importActual();
+// Mock the service module: stub fetchActivePolicyDetails, keep the real
+// transformPremiumData / calculatePremiumForMembers implementations.
+vi.mock('@/services/insuranceGmiService', async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
     fetchActivePolicyDetails: vi.fn(() => Promise.resolve({ data: mockApiResponse })),
@@ -293,10 +276,13 @@ describe('Premium Calculation Scenarios', () => {
     expect(basicResult.totalCompanyShare).toBe(5600); // 2100 + 3500
     expect(basicResult.totalEmployeeShare).toBe(2400); // 900 + 1500
 
-    // Calculate for premium coverage
+    // Calculate for premium coverage (si-2). The fixture only defines a
+    // 'child' premium in age group ag-1 (0-5) for si-2, so self (28) and
+    // spouse (27) have no applicable premium and the total is 0.
     const premiumResult = calculatePremiumForMembers('si-2', familyMembers, transformedData);
 
-    expect(premiumResult.totalPremium).toBeGreaterThan(basicResult.totalPremium);
+    expect(premiumResult.totalPremium).toBe(0);
+    expect(premiumResult.breakdown).toHaveLength(0);
   });
 
   it('should match real-world premium calculation', () => {

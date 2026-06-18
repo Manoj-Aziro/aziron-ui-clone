@@ -10,10 +10,8 @@ import {
   Pencil,
   Plus,
   Shield,
-  Sparkles,
   Stethoscope,
   Trash2,
-  TriangleAlert,
   Loader,
 } from 'lucide-react';
 import {
@@ -205,39 +203,6 @@ export function EnrollmentDeadline({
   );
 }
 
-export function DeadlineAlert() {
-  return (
-    <details className="group rounded-2xl border border-warning/30 bg-warning/5">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 select-none">
-        <TriangleAlert className="size-[13px] shrink-0 text-warning" aria-hidden="true" />
-        <span className="flex-1 text-xs font-medium text-foreground">
-          If you miss the deadline - individual-only coverage applies automatically
-        </span>
-        <ChevronDown
-          className="size-[13px] shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-          aria-hidden="true"
-        />
-      </summary>
-      <div className="space-y-1 border-t border-warning/30 px-4 pb-3 pt-0 text-xs leading-relaxed text-muted-foreground">
-        <p className="mt-2">
-          After <strong className="text-foreground">May 15, 2026</strong>, if you haven&apos;t
-          submitted, the company assigns you individual-only coverage and notifies you by email.
-        </p>
-        <ul className="mt-1.5 ml-3 list-outside list-disc space-y-0.5">
-          <li>
-            Family members are <strong className="text-foreground">not included</strong> in the
-            automatic plan
-          </li>
-          <li>
-            Your cost is <strong className="text-foreground">Rs 0</strong> for individual coverage
-          </li>
-          <li>You can update your coverage during the next enrollment batch</li>
-        </ul>
-      </div>
-    </details>
-  );
-}
-
 export function SelfInsuranceSection({ selfDetails }) {
   const [isExpanded, setIsExpanded] = useState(true);
   const resolvedName = selfDetails?.name || '-';
@@ -354,11 +319,16 @@ export const getDisplayRelation = (relation) => {
   return String(relation || 'Dependent').replace(/^./, (c) => c.toUpperCase());
 };
 
-const getAvailableRelations = (members) => {
+const getAvailableRelations = (members, pendingRelation = '') => {
   // Enforce max 5 members
   if (members.length >= MAX_FAMILY_MEMBERS) return [];
 
   const normalized = members.map((m) => normalizeRelation(m.relation));
+  const pendingNormalized = normalizeRelation(pendingRelation);
+  if (pendingNormalized) {
+    normalized.push(pendingNormalized);
+  }
+
   const hasFather = normalized.includes('father');
   const hasMother = normalized.includes('mother');
   const hasHusband = normalized.includes('husband');
@@ -411,6 +381,7 @@ export function FamilySection({
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const editSectionRef = useRef(null);
+  const familyMenuRef = useRef(null);
 
   const getAgeFromDob = (dobValue) => {
     if (!dobValue) {
@@ -542,6 +513,29 @@ export function FamilySection({
     };
   }, [editingMemberId]);
 
+  useEffect(() => {
+    if (!showFamilyMenu) return;
+
+    const handleClickOutside = (event) => {
+      if (familyMenuRef.current && !familyMenuRef.current.contains(event.target)) {
+        setShowFamilyMenu(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setShowFamilyMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showFamilyMenu]);
+
   const handleSaveFamilyMember = async () => {
     setValidationAttempted(true);
     if (!isDraftValid) {
@@ -625,7 +619,7 @@ export function FamilySection({
     return getDisplayRelation(member.relation);
   };
 
-  const renderFamilyForm = (isEdit, relationLabel) => (
+  const renderFamilyForm = () => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div className="space-y-1.5">
         <label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -862,17 +856,17 @@ export function FamilySection({
         </section>
       ) : null}
 
-      <div className="relative">
+      <div className="relative" ref={familyMenuRef}>
         <button
           type="button"
           aria-haspopup="menu"
           aria-expanded={showFamilyMenu}
-          disabled={getAvailableRelations(familyMembers).length === 0}
+          disabled={getAvailableRelations(familyMembers, selectedRelation).length === 0}
           onClick={() => setShowFamilyMenu((prev) => !prev)}
           className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-card py-3.5 text-sm font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus className="size-[18px]" aria-hidden="true" />
-          {getAvailableRelations(familyMembers).length === 0
+          {getAvailableRelations(familyMembers, selectedRelation).length === 0
             ? 'All family members added'
             : 'Add Family Member'}
           <ChevronDown
@@ -889,7 +883,7 @@ export function FamilySection({
             aria-label="Select family member type"
             className="absolute left-0 right-0 z-20 mt-2 rounded-xl border border-border bg-card p-1.5 shadow-lg"
           >
-            {getAvailableRelations(familyMembers).map((option) => (
+            {getAvailableRelations(familyMembers, selectedRelation).map((option) => (
               <button
                 key={option}
                 type="button"
@@ -900,7 +894,7 @@ export function FamilySection({
                 {option}
               </button>
             ))}
-            {getAvailableRelations(familyMembers).length === 0 && (
+            {getAvailableRelations(familyMembers, selectedRelation).length === 0 && (
               <p className="px-3 py-2.5 text-sm text-muted-foreground">
                 All family member slots filled
               </p>
@@ -1000,15 +994,7 @@ export function CoverageSection({
   );
 }
 
-export function ConsentAndActions({
-  hasFamilyMember,
-  hasCoverage,
-  policyName,
-  policyYear,
-  onSubmit,
-}) {
-  const completedSteps = (hasFamilyMember ? 1 : 0) + (hasCoverage ? 1 : 0) + 1;
-
+export function ConsentAndActions({ policyName, policyYear, onSubmit }) {
   return (
     <>
       <div className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary/10 p-3.5">
@@ -1194,7 +1180,7 @@ export function StickySummary({
           ) : null}
         </div>
 
-        <div className="overflow-auto max-h-[70cqh]">
+        <div className="overflow-auto max-h-[70cqh] flex flex-col gap-3">
           <div className="rounded-xl border border-border/80 bg-muted/30 transition-all duration-200">
             <button
               type="button"

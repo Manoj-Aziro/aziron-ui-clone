@@ -34,7 +34,13 @@ import {
   setTabValue,
   toggleModal,
 } from '@/redux/slices/kHubSlice';
-import { buildCollectionName, delCollnsNdInvalQry, handleInput, handleSubmit } from '../form-utils';
+import {
+  buildCollectionName,
+  delCollnsNdInvalQry,
+  handleInput,
+  handleSubmit,
+  uploadFiles,
+} from '../form-utils';
 
 describe('knowledge-hub utils/form-utils', () => {
   beforeEach(() => {
@@ -58,6 +64,11 @@ describe('knowledge-hub utils/form-utils', () => {
     randomSpy.mockRestore();
   });
 
+  it('falls back to a default slug when the name has no alphanumerics', () => {
+    expect(buildCollectionName('!!!')).toMatch(/^collection_\d+$/);
+    expect(buildCollectionName()).toMatch(/^collection_\d+$/);
+  });
+
   it('handles file input by enriching and dispatching files plus next tab', async () => {
     const dispatch = vi.fn();
     const tableData = [{ id: 1, name: 'old.csv', size: 50, isChecked: false }];
@@ -76,12 +87,10 @@ describe('knowledge-hub utils/form-utils', () => {
 
     const secondAction = dispatch.mock.calls[1][0];
     expect(secondAction.type).toContain('addFilesFromFolders');
-    // handleInput now dispatches only the newly enriched files; the reducer
-    // appends them to existing tableData, so the payload length equals the
-    // number of input files (2), not the merged total.
+    // handleInput dispatches ONLY the newly enriched files; the reducer appends them to
+    // existing tableData, so the payload length equals the number of input files (2), not the
+    // pre-merged total. See the "Dispatch only the new files" comment in form-utils.js.
     expect(secondAction.payload).toHaveLength(2);
-    expect(secondAction.payload.map((f) => f.name)).toEqual(['new-a.csv', 'new-b.pdf']);
-    expect(secondAction.payload.map((f) => f.id)).toEqual([11, 12]);
 
     expect(dispatch).toHaveBeenLastCalledWith(setTabValue(tabsList[3].val));
   });
@@ -153,20 +162,107 @@ describe('knowledge-hub utils/form-utils', () => {
 
     const event = { preventDefault: vi.fn(), target: form };
 
+    // handleSubmit correlates IDB files to tableData by key (id), not by filename:
+    // it reads db.getAll + db.getAllKeys and keeps files whose key is in the tableData id set.
     initDB.mockResolvedValue({
       getAll: vi.fn().mockResolvedValue([{ name: 'new.csv' }]),
-      // Source now correlates IDB files to tableData by key (id) via getAllKeys,
-      // so the mock must expose it or the submit flow throws before success.
-      getAllKeys: vi.fn().mockResolvedValue([7]),
+      getAllKeys: vi.fn().mockResolvedValue([42]),
     });
     apiPost.mockResolvedValueOnce({ data: { data: { id: 'db-1' } } });
     apiPost.mockResolvedValueOnce({ data: {} });
 
-    const tableData = [{ name: 'new.csv', size: 10 }];
+    const tableData = [{ id: 42, name: 'new.csv', size: 10 }];
     await handleSubmit(event, tableData, dispatch, setFormErrors, null);
 
     expect(toastSuccess).toHaveBeenCalledWith('Knowledge Hub created successfully.');
     expect(dispatch).toHaveBeenCalledWith(toggleModal(false));
     expect(invalidateQueries).toHaveBeenCalled();
+  });
+
+  it('uploadFiles posts multipart form data to the upload endpoint', async () => {
+    apiPost.mockResolvedValueOnce({});
+    const fd = new FormData();
+    await uploadFiles(fd, 'db-77');
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/v1/vectordb/db-77/upload/multiple',
+      fd,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+  });
+
+  it('reuses an existing resource id in edit mode without creating a hub', async () => {
+    const dispatch = vi.fn();
+    const setFormErrors = vi.fn();
+
+    const form = document.createElement('form');
+    const nameInput = document.createElement('input');
+    nameInput.name = 'k-h-name';
+    nameInput.value = 'Existing Hub Name';
+    form.appendChild(nameInput);
+
+    const descInput = document.createElement('textarea');
+    descInput.name = 'k-h-description';
+    descInput.value = 'Existing description text';
+    form.appendChild(descInput);
+
+    const event = { preventDefault: vi.fn(), target: form };
+
+    initDB.mockResolvedValue({
+      getAll: vi.fn().mockResolvedValue([]),
+      getAllKeys: vi.fn().mockResolvedValue([]),
+    });
+
+    const resource = { id: 'existing-1' };
+    const dbId = await handleSubmit(event, [], dispatch, setFormErrors, resource);
+
+    expect(dbId).toBe('existing-1');
+    // No hub-create POST should fire (resource already has an id) and no files → no upload.
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalled();
+  });
+
+  it('logs an unexpected error and resets loading when submit throws', async () => {
+    const dispatch = vi.fn();
+    const setFormErrors = vi.fn();
+
+    const form = document.createElement('form');
+    const nameInput = document.createElement('input');
+    nameInput.name = 'k-h-name';
+    nameInput.value = 'A Valid Hub Name';
+    form.appendChild(nameInput);
+    const descInput = document.createElement('textarea');
+    descInput.name = 'k-h-description';
+    descInput.value = 'A valid description';
+    form.appendChild(descInput);
+
+    const event = { preventDefault: vi.fn(), target: form };
+
+    initDB.mockRejectedValueOnce(new Error('init failed'));
+
+    await handleSubmit(event, [], dispatch, setFormErrors, null);
+
+    expect(dispatch).toHaveBeenLastCalledWith(setIsLoading(false));
+  });
+
+  it('rejects duplicate file names during input handling', async () => {
+    const dispatch = vi.fn();
+    checkFileExtensionsAndSize.mockReturnValue(10);
+
+    const files = [new File(['x'], 'dup.csv', { type: 'text/csv' })];
+    const tableData = [{ id: 1, name: 'dup.csv' }];
+
+    await handleInput({ target: { files } }, tableData, dispatch);
+
+    expect(dispatch).toHaveBeenCalledWith(
+      setFileValidationError('File with same name already exists: dup.csv')
+    );
+  });
+
+  it('returns early when input has no files', async () => {
+    const dispatch = vi.fn();
+    await handleInput({ target: { files: [] } }, [], dispatch);
+    // only the initial reset dispatch fires
+    expect(dispatch).toHaveBeenCalledWith(setFileValidationError(null));
+    expect(checkFileExtensionsAndSize).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,4 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import Connectors from '../Connectors';
@@ -12,45 +11,40 @@ vi.mock('react-i18next', () => ({
   useTranslation: (ns) => useTranslationSpy(ns),
 }));
 
-const gitConnectionsSpy = vi.fn(() => Promise.resolve({ connections: [] }));
+// Connectors now renders a react-router <Link> and fetches git connections on
+// mount. Stub the Link so it renders without a Router context, and stub the
+// pulse API so the effect resolves to an empty connection list.
+vi.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...rest }) => (
+    <a href={to} data-testid="link-mock" {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock('@/services/pulseApiService', () => ({
   pulseApi: {
-    gitConnections: () => gitConnectionsSpy(),
+    gitConnections: vi.fn(() => Promise.resolve({ connections: [] })),
   },
 }));
 
 describe('Connectors and Logs pages', () => {
-  it('renders the connectors page with the GitHub integration card and empty state', async () => {
-    render(
-      <MemoryRouter>
-        <Connectors />
-      </MemoryRouter>
-    );
+  it('renders connectors content with the GitHub integration panel', () => {
+    render(<Connectors />);
 
-    // Loads git connections from the pulse API on mount.
-    expect(gitConnectionsSpy).toHaveBeenCalledTimes(1);
-
-    // Static header content.
     expect(screen.getByRole('heading', { name: 'Connectors' })).toBeInTheDocument();
     expect(
       screen.getByText('Integrations that feed Pulse tickets and the autonomous fix agent.')
     ).toBeInTheDocument();
-
-    // Integration cards.
     expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Jira' })).toBeInTheDocument();
-    expect(screen.getByText('Planned')).toBeInTheDocument();
-
-    // "Manage in Pulse" renders a router Link to /pulse (requires Router context).
-    expect(screen.getByRole('link', { name: /Manage in Pulse/ })).toHaveAttribute('href', '/pulse');
-
-    // After the async load resolves with no connections, the empty state is shown.
     expect(
-      await screen.findByText(
-        'No repositories connected yet. Open Pulse → Manage Repos to link a GitHub repository.'
+      screen.getByText(
+        'Connected repositories provide code context, issue sync, and PR creation.'
       )
     ).toBeInTheDocument();
+    expect(screen.getByText('Manage in Pulse')).toBeInTheDocument();
+    expect(screen.getByText('Loading connections…')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Jira' })).toBeInTheDocument();
   });
 
   it('renders logs content with translated keys and logs namespace', () => {

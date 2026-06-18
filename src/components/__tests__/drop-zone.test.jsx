@@ -148,5 +148,65 @@ describe('DropZone', () => {
       fireEvent.dragOver(zone);
       expect(zone).not.toHaveClass('ring-2');
     });
+
+    it('does NOT change drag state on dragLeave when disabled', () => {
+      const { container } = render(<DropZone onDrop={onDrop} disabled />);
+      const zone = container.firstChild;
+      fireEvent.dragLeave(zone);
+      expect(zone).not.toHaveClass('ring-2');
+    });
+  });
+
+  describe('dataTransfer edge cases', () => {
+    it('sets dropEffect to copy on dragEnter when dataTransfer is present', () => {
+      const { container } = render(<DropZone onDrop={onDrop} />);
+      const zone = container.firstChild;
+      const event = createEvent.dragEnter(zone);
+      const dataTransfer = { dropEffect: '' };
+      Object.defineProperty(event, 'dataTransfer', {
+        value: dataTransfer,
+        configurable: true,
+      });
+      fireEvent(zone, event);
+      expect(dataTransfer.dropEffect).toBe('copy');
+      expect(zone).toHaveClass('ring-2');
+    });
+
+    it('sets dropEffect to copy on dragOver when dataTransfer is present', () => {
+      const { container } = render(<DropZone onDrop={onDrop} />);
+      const zone = container.firstChild;
+      const event = createEvent.dragOver(zone);
+      const dataTransfer = { dropEffect: '' };
+      Object.defineProperty(event, 'dataTransfer', {
+        value: dataTransfer,
+        configurable: true,
+      });
+      fireEvent(zone, event);
+      expect(dataTransfer.dropEffect).toBe('copy');
+    });
+
+    it('does NOT call onDrop when the drop event has no dataTransfer', () => {
+      const { container } = render(<DropZone onDrop={onDrop} />);
+      const zone = container.firstChild;
+      const event = createEvent.drop(zone);
+      Object.defineProperty(event, 'dataTransfer', {
+        value: null,
+        configurable: true,
+      });
+      fireEvent(zone, event);
+      expect(onDrop).not.toHaveBeenCalled();
+    });
+
+    it('calls onDrop with an empty array when dataTransfer.files is nullish', () => {
+      const { container } = render(<DropZone onDrop={onDrop} />);
+      const zone = container.firstChild;
+      const event = createEvent.drop(zone);
+      Object.defineProperty(event, 'dataTransfer', {
+        value: { files: undefined },
+        configurable: true,
+      });
+      fireEvent(zone, event);
+      expect(onDrop).toHaveBeenCalledWith([]);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import EditList from '../edit-list';
@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
   handleSubmitFn: null,
   toggleModal: vi.fn((payload) => ({ type: 'kHub/toggleModal', payload })),
+  setSelectedConnection: vi.fn((c) => ({ type: 'setSelectedConnection', payload: c })),
+  startMicrosoftConnection: vi.fn(),
+  toastError: vi.fn(),
+  formatToDDMMYYYY: vi.fn(() => '01/01/2026'),
 }));
 
 vi.mock('react-redux', () => ({
@@ -51,10 +55,23 @@ vi.mock('@/lib/apiClient', () => ({
 
 vi.mock('../utils', () => ({
   initDB: (...args) => mocks.initDB(...args),
+  formatToDDMMYYYY: (...args) => mocks.formatToDDMMYYYY(...args),
 }));
 
 vi.mock('../utils/form-utils', () => ({
   uploadFiles: (...args) => mocks.uploadFiles(...args),
+}));
+
+vi.mock('@/lib/appConnections', () => ({
+  startMicrosoftConnection: (...args) => mocks.startMicrosoftConnection(...args),
+}));
+
+vi.mock('sonner', () => ({
+  toast: { error: (...args) => mocks.toastError(...args) },
+}));
+
+vi.mock('../KhOneDriveFilePicker', () => ({
+  default: () => <div data-testid="onedrive-picker" />,
 }));
 
 vi.mock('@/lib/queryUtils', () => ({
@@ -83,6 +100,11 @@ vi.mock('../comp/files-list-header', () => ({ default: () => <div>HeaderMock</di
 vi.mock('../files-list-table', () => ({ default: () => <div>TableMock</div> }));
 vi.mock('../kh-footer', () => ({ default: () => <div>FooterMock</div> }));
 
+vi.mock('../../ui/dialog', () => ({
+  DialogTitle: ({ children }) => <h2>{children}</h2>,
+  DialogDescription: ({ children }) => <p>{children}</p>,
+}));
+
 describe('EditList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -91,6 +113,8 @@ describe('EditList', () => {
       tableData: [],
       isLoading: false,
       isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [],
     };
     mocks.initDB.mockResolvedValue({
       transaction: () => ({
@@ -114,5 +138,141 @@ describe('EditList', () => {
     fireEvent.submit(container.querySelector('form'));
 
     expect(mocks.initDB).toHaveBeenCalled();
+  });
+
+  it('submits with stored files: puts resource and uploads files', async () => {
+    mocks.apiPut.mockResolvedValue({});
+    mocks.uploadFiles.mockResolvedValue({});
+    mocks.initDB.mockResolvedValue({
+      transaction: () => ({
+        objectStore: () => ({ getAll: vi.fn().mockResolvedValue([{ name: 'f.csv' }]) }),
+        done: Promise.resolve(),
+      }),
+    });
+    mocks.selectorState = {
+      resource: {
+        id: 'r1',
+        name: 'Hub Edit',
+        description: 'Desc',
+        collection: 'col-x',
+      },
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [],
+    };
+
+    const { container } = render(<EditList />);
+    fireEvent.submit(container.querySelector('form'));
+
+    await waitFor(() => {
+      expect(mocks.apiPut).toHaveBeenCalledWith(
+        '/api/v1/vectordb/r1',
+        expect.objectContaining({ name: 'Hub Edit' })
+      );
+      expect(mocks.uploadFiles).toHaveBeenCalled();
+      expect(mocks.invalidateQueries).toHaveBeenCalled();
+    });
+  });
+
+  it('renders ADD mode title and description', () => {
+    mocks.selectorState = {
+      resource: null,
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'add',
+      selectedConnection: null,
+      cloudConnections: [],
+    };
+    render(<EditList />);
+    expect(screen.getByText('Create Knowledge Hub')).toBeInTheDocument();
+  });
+
+  it('shows the attached-files count badge when files exist', () => {
+    mocks.selectorState = {
+      resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [{ id: 1 }, { id: 2 }],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [],
+    };
+    render(<EditList />);
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('switches to the cloud view and shows the connection picker', () => {
+    mocks.selectorState = {
+      resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [{ id: 'c1', account_email: 'a@x.com', created_at: '2026-01-01' }],
+    };
+    render(<EditList />);
+
+    fireEvent.click(screen.getByText('Add from Cloud'));
+    expect(screen.getByText(/Choose an OneDrive connection/)).toBeInTheDocument();
+    expect(screen.getByText('a@x.com')).toBeInTheDocument();
+  });
+
+  it('selects a cloud connection from the picker', () => {
+    mocks.selectorState = {
+      resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [{ id: 'c1', account_email: 'a@x.com', created_at: '2026-01-01' }],
+    };
+    render(<EditList />);
+
+    fireEvent.click(screen.getByText('Add from Cloud'));
+    fireEvent.click(screen.getByText('a@x.com'));
+    expect(mocks.dispatch).toHaveBeenCalled();
+  });
+
+  it('shows the empty-connections state and connects a new account', async () => {
+    mocks.startMicrosoftConnection.mockResolvedValue('https://login');
+    delete window.location;
+    window.location = { href: '' };
+    mocks.selectorState = {
+      resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: null,
+      cloudConnections: [],
+    };
+    render(<EditList />);
+
+    fireEvent.click(screen.getByText('Add from Cloud'));
+    expect(screen.getByText('No OneDrive connections yet')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Connect OneDrive'));
+    await waitFor(() => {
+      expect(mocks.startMicrosoftConnection).toHaveBeenCalled();
+    });
+  });
+
+  it('renders the file picker when a connection is selected', () => {
+    mocks.selectorState = {
+      resource: { id: 'r1', name: 'Hub Edit', description: 'Desc' },
+      tableData: [],
+      isLoading: false,
+      isModalOpen: 'edit',
+      selectedConnection: { id: 'c1', account_email: 'a@x.com' },
+      cloudConnections: [{ id: 'c1', account_email: 'a@x.com', created_at: '2026-01-01' }],
+    };
+    render(<EditList />);
+
+    fireEvent.click(screen.getByText('Add from Cloud'));
+    expect(screen.getByTestId('onedrive-picker')).toBeInTheDocument();
+
+    // "Change" button clears the selected connection
+    fireEvent.click(screen.getByText('Change'));
+    expect(mocks.dispatch).toHaveBeenCalled();
   });
 });
