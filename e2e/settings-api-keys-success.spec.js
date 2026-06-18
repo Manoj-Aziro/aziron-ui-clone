@@ -26,12 +26,16 @@ test.describe('Settings — API Keys — Success Dialog', () => {
     const apiKeyInput = page.locator('#provider-api-key');
     await apiKeyInput.click();
     await page.evaluate(() => {
-      const el = document.getElementById('provider-api-key');
+      const el = globalThis.document.getElementById('provider-api-key');
       if (!el) return;
-      const dt = new DataTransfer();
+      const dt = new globalThis.DataTransfer();
       dt.setData('text/plain', 'sk-e2e-valid-test-key');
       el.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
+        new globalThis.ClipboardEvent('paste', {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        })
       );
     });
 

@@ -18,7 +18,7 @@ test.describe('Settings — Appearance', () => {
     const colorButtons = page.getByText('Theme Color').locator('..').locator('button');
     await colorButtons.nth(1).click();
     await expect
-      .poll(async () => page.evaluate(() => localStorage.getItem('aziron-ui-theme')))
+      .poll(async () => page.evaluate(() => globalThis.localStorage.getItem('aziron-ui-theme')))
       .toMatch(/graphite/);
   });
 
@@ -26,7 +26,7 @@ test.describe('Settings — Appearance', () => {
     const colorButtons = page.getByText('Theme Color').locator('..').locator('button');
     await colorButtons.nth(2).click();
     await expect
-      .poll(async () => page.evaluate(() => localStorage.getItem('aziron-ui-theme')))
+      .poll(async () => page.evaluate(() => globalThis.localStorage.getItem('aziron-ui-theme')))
       .toMatch(/orange/);
   });
 
@@ -34,7 +34,7 @@ test.describe('Settings — Appearance', () => {
     const colorButtons = page.getByText('Theme Color').locator('..').locator('button');
     await colorButtons.nth(3).click();
     await expect
-      .poll(async () => page.evaluate(() => localStorage.getItem('aziron-ui-theme')))
+      .poll(async () => page.evaluate(() => globalThis.localStorage.getItem('aziron-ui-theme')))
       .toMatch(/amethyst/);
   });
 
