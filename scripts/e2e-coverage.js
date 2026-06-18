@@ -5,6 +5,15 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { createConnection } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
+import { loadEnv } from 'vite';
+
+// Load .env before deciding whether to run the authenticated suite or the
+// offline probe. Playwright config also loads these vars, but that happens after
+// this wrapper has already built the Playwright command.
+const fileEnv = loadEnv('test', process.cwd(), '');
+for (const [key, value] of Object.entries(fileEnv)) {
+  if (!(key in process.env)) process.env[key] = value;
+}
 
 const AUTH_STATE_PATH = path.join('e2e', '.auth', 'user.json');
 const NYC_OUTPUT_DIR = '.nyc_output';
