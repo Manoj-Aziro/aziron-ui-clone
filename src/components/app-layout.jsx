@@ -217,7 +217,7 @@ export function AppLayout({ children }) {
 
   const content = children ?? <Outlet />;
   const rightSidebarContainerClassName = isRightSidebarVisible
-    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'absolute inset-y-0 right-0 z-30 lg:relative lg:flex-1' : undefined)
     : 'hidden';
 
   return (
@@ -227,7 +227,7 @@ export function AppLayout({ children }) {
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isRightSidebarVisible ? (isRightSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
+            isRightSidebarVisible ? 'hidden lg:flex' : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
