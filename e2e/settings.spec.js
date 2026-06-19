@@ -7,14 +7,15 @@ test.describe('Settings', () => {
     await settingsPage.expectLoaded();
   });
 
-  test('Account tab is active by default', async ({ settingsPage }) => {
+  test('Appearance tab is active by default', async ({ settingsPage }) => {
     await settingsPage.goto();
     await settingsPage.expectLoaded();
-    await expect(settingsPage.accountTab).toHaveAttribute('data-state', 'active');
+    await expect(settingsPage.appearanceTab).toHaveAttribute('data-state', 'active');
   });
 
   test('Appearance tab is navigable', async ({ settingsPage }) => {
-    await settingsPage.goto();
+    await settingsPage.goto('api-keys');
+    await settingsPage.expectLoaded();
     await settingsPage.goToTab('appearance');
     await expect(settingsPage.appearanceTab).toHaveAttribute('data-state', 'active');
   });
@@ -38,6 +39,28 @@ test.describe('Settings', () => {
     await expect(settingsPage.notificationTab).toHaveAttribute('data-state', 'active');
   });
 
+  test('Integration tab is navigable', async ({ settingsPage }) => {
+    await settingsPage.goto();
+    await settingsPage.expectLoaded();
+    if (!(await settingsPage.integrationTab.isVisible())) {
+      test.skip(true, 'Integration tab hidden — feature flag / VITE_ENV');
+      return;
+    }
+    await settingsPage.goToTab('integration');
+    await expect(settingsPage.integrationTab).toHaveAttribute('data-state', 'active');
+  });
+
+  test('API Keys tab is navigable', async ({ settingsPage }) => {
+    await settingsPage.goto();
+    await settingsPage.expectLoaded();
+    if (!(await settingsPage.apiKeysTab.isVisible())) {
+      test.skip(true, 'API Keys tab hidden — VITE_ENV');
+      return;
+    }
+    await settingsPage.goToTab('apiKeys');
+    await expect(settingsPage.apiKeysTab).toHaveAttribute('data-state', 'active');
+  });
+
   test('Support tab is navigable', async ({ settingsPage }) => {
     await settingsPage.goto();
     await settingsPage.goToTab('support');
@@ -48,6 +71,17 @@ test.describe('Settings', () => {
     await settingsPage.goto();
     await settingsPage.goToTab('support');
     await expect(page.getByText('Documentation').first()).toBeVisible();
+  });
+
+  test('Account tab is navigable when enabled', async ({ settingsPage }) => {
+    await settingsPage.goto();
+    await settingsPage.expectLoaded();
+    if (!(await settingsPage.accountTab.isVisible())) {
+      test.skip(true, 'Account tab is commented out in PROFILE_TABS');
+      return;
+    }
+    await settingsPage.goToTab('account');
+    await expect(settingsPage.accountTab).toHaveAttribute('data-state', 'active');
   });
 });
 
@@ -68,7 +102,7 @@ test.describe('Settings Appearance', () => {
     await expect(page.locator('html')).not.toHaveClass(/dark/);
   });
 
-  test('theme buttons have accessible labels', async ({ settingsPage, page }) => {
+  test('theme buttons have accessible labels', async ({ settingsPage }) => {
     await settingsPage.goto();
     await settingsPage.goToTab('appearance');
     await expect(settingsPage.lightThemeButton).toHaveAccessibleName(/light/i);
