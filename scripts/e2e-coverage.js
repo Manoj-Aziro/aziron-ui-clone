@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from 'child_process';
 import console from 'node:console';
-import { createConnection } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import process from 'node:process';
 
-// Pre-flight: make sure port 3000 is free.
 // vite-plugin-istanbul only instruments the bundle when VITE_E2E_COVERAGE=true is
-// set at Vite startup. If a dev server is already running on port 3000, Playwright
-// cannot start a fresh instrumented server on the same port, so coverage collection
-// would silently produce nothing. Detect early and tell the user how to recover.
+// set at Vite startup, so coverage requires Playwright to boot a *fresh* instrumented
+// Vite server (see E2E_FRESH_SERVER below). That server needs a port nothing else is
+// listening on.
 async function checkPort(port) {
   return new Promise((resolve) => {
     const socket = createConnection({ port, host: '127.0.0.1' });
@@ -20,18 +19,31 @@ async function checkPort(port) {
   });
 }
 
-// Pre-flight: coverage requires a fresh Vite server instrumented with Istanbul.
-// If port 3000 is busy (dev server already running), Playwright cannot start a
-// fresh instrumented server on the same port — stop `npm run dev` first.
-const portBusy = await checkPort(3000);
-if (portBusy) {
-  console.error(
-    '\n[e2e-coverage] Port 3000 is already in use.\n' +
-    '  Coverage collection requires Playwright to start a fresh Vite server with\n' +
-    '  VITE_E2E_COVERAGE=true. Stop your local `npm run dev` (Ctrl+C) and re-run\n' +
-    '  `npm run test:e2e:coverage`.\n'
+// Ask the kernel for an unused port (listen on 0 → it assigns a free one).
+async function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+// Pick the port for the instrumented coverage server. Default 3000 (matches the dev
+// server), but if it's busy — your own `npm run dev`, or on a shared machine another
+// user's server — fall back to an OS-assigned free port so coverage still runs end to
+// end instead of dead-ending. The chosen port is propagated to Playwright and Vite via
+// E2E_PORT below.
+let coveragePort = Number(process.env.E2E_PORT) || 3000;
+if (await checkPort(coveragePort)) {
+  const freePort = await findFreePort();
+  console.warn(
+    `\n[e2e-coverage] Port ${coveragePort} is in use; starting the instrumented ` +
+    `coverage server on free port ${freePort} instead.\n`
   );
-  process.exit(1);
+  coveragePort = freePort;
 }
 
 // Step 1: Clear previous coverage artifacts before running tests.
@@ -48,6 +60,7 @@ const testResult = spawnSync('npx', ['playwright', 'test'], {
     ...process.env,
     VITE_E2E_COVERAGE: 'true',
     E2E_FRESH_SERVER: 'true',
+    E2E_PORT: String(coveragePort),
   },
 });
 

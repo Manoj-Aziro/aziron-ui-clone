@@ -143,7 +143,12 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_APP_RELEASE': JSON.stringify(appRelease),
     },
     server: {
-      port: 3000,
+      // E2E_PORT lets the coverage runner relocate the dev server when 3000 is busy
+      // (scripts/e2e-coverage.js); defaults to 3000 for normal dev. strictPort so Vite
+      // fails fast instead of silently drifting to another port that Playwright isn't
+      // waiting on.
+      port: Number(process.env.E2E_PORT) || 3000,
+      strictPort: Boolean(process.env.E2E_PORT),
       host: true,
     },
     resolve: {
