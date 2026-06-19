@@ -23,7 +23,8 @@ import {
 
 import { cn } from '@/lib/utils';
 import { sectionHeadline } from '@/lib/pulse/flowMemory';
-import { formatDuration } from '@/lib/pulse/flowStats';
+import { formatDuration, computeStageStats } from '@/lib/pulse/flowStats';
+import { partitionEventsByStageNode } from '@/lib/pulseTimeline';
 import PulseStageConversation from '@/components/pulse/PulseStageConversation';
 
 // Per-mode presentation: glyph, role caption, theme-aware accent (light + dark), handoff target.
@@ -214,8 +215,63 @@ const CANVAS_NODE = {
 
 // Resolve a stage's presentation: prefer its node_id (distinct per Canvas stage), then its mode
 // (fix-flow nodes have node_id === mode, e.g. 'coder'), then the generic fallback.
-const visualFor = (nodeId, mode) =>
+export const visualFor = (nodeId, mode) =>
   CANVAS_NODE[nodeId] || FLOW_MODE[nodeId] || FLOW_MODE[mode] || FALLBACK_MODE;
+
+// Icon-dot tone (a `text-*` class) per Canvas node, derived from the same palette family as the
+// CANVAS_NODE badge above so the horizontal PulsePipelineStepper reads as one component family with
+// the nested timeline below it. Falls back to a muted tone for unknown nodes.
+const CANVAS_NODE_TONE = {
+  canvas_intent: 'text-indigo-500',
+  canvas_datasource: 'text-amber-500',
+  canvas_dq_profiler: 'text-orange-500',
+  canvas_metric_semantics: 'text-cyan-500',
+  canvas_data: 'text-teal-500',
+  canvas_viz_chartpick: 'text-fuchsia-500',
+  canvas_ux_layout: 'text-pink-500',
+  canvas_coder: 'text-sky-500',
+  canvas_qa_smoke: 'text-emerald-500',
+  canvas_data_validator: 'text-green-500',
+  canvas_review_data: 'text-violet-500',
+  canvas_review_spec: 'text-violet-500',
+  canvas_rca: 'text-amber-500',
+  canvas_selfheal: 'text-sky-500',
+};
+const canvasTone = (nodeId, mode) =>
+  CANVAS_NODE_TONE[nodeId] ||
+  (mode === 'coder' || mode === 'canvas_coder'
+    ? 'text-sky-500'
+    : mode === 'qa'
+      ? 'text-emerald-500'
+      : mode === 'reviewer'
+        ? 'text-violet-500'
+        : 'text-muted-foreground');
+
+// Loop edges in the Canvas flow that mean "go back to the Builder": each verdict/test node that
+// can REQUEST_CHANGES or FAIL maps to the human label the stepper's dashed return arc shows.
+export const CANVAS_LOOP_EDGE_LABEL = {
+  canvas_review_spec: 'request changes',
+  canvas_review_data: 'data changes',
+  canvas_qa_smoke: 'qa fail',
+  canvas_data_validator: 'data fail',
+};
+
+// buildCanvasPipeline — turn the run's graph_nodes into the ordered pipeline the PulsePipelineStepper
+// consumes ({ mode, label, sub, Icon, tone }). Identity (`mode`) is the NODE id so distinct Canvas
+// stages sharing a baked FusionX mode stay separate; labels/icons come from the same visualFor map the
+// nested timeline uses, so both steppers share one source of truth. Pair with matchKey="node_id".
+export function buildCanvasPipeline(graphNodes = []) {
+  return graphNodes.map((n) => {
+    const v = visualFor(n.id, n.mode);
+    return {
+      mode: n.id,
+      label: v.label,
+      sub: v.role,
+      Icon: v.Icon,
+      tone: canvasTone(n.id, n.mode),
+    };
+  });
+}
 
 const ACTIVE = new Set(['running', 'dispatched', 'queued']);
 const isActive = (s) => ACTIVE.has(String(s || '').toLowerCase());
@@ -550,6 +606,45 @@ export default function PulseFlowTimeline({
   // order), so the whole pipeline is visible like the prototype.
   const ordered = useMemo(() => buildOrderedStages(stages, graphNodes), [stages, graphNodes]);
 
+  // Canvas one-runner mode streams every stage of a run on ONE session, so a stage card keyed only by
+  // session_id would render the WHOLE run's events (e.g. the Layout & UX directive under the Datasource
+  // card). Partition each session's events into per-node slices keyed by node_id, cutting at each
+  // `agent.flowStage` boundary. We only need this when ≥2 stage rows share a session_id (one-runner);
+  // legacy per-stage sessions have one node each, so the partition is a no-op and stage cards fall back
+  // to the full session list. Keyed by `${session_id}::${node_id}`.
+  const eventsByStageNode = useMemo(() => {
+    const sharedSessions = new Map(); // session_id -> entry node_id (first stage on that session)
+    const counts = new Map();
+    for (const s of ordered) {
+      if (!s.session_id) continue;
+      counts.set(s.session_id, (counts.get(s.session_id) || 0) + 1);
+      if (!sharedSessions.has(s.session_id)) sharedSessions.set(s.session_id, s.node_id);
+    }
+    const out = {};
+    for (const [sid, entryNode] of sharedSessions) {
+      if ((counts.get(sid) || 0) < 2) continue; // not shared → no need to partition
+      const partitioned = partitionEventsByStageNode(eventsByStage[sid] || [], entryNode);
+      for (const [nodeId, evs] of Object.entries(partitioned)) {
+        out[`${sid}::${nodeId}`] = evs;
+      }
+    }
+    return out;
+  }, [ordered, eventsByStage]);
+  // stageEvents picks the events a single stage card should render: its per-node slice in one-runner
+  // mode, else the whole session's events (legacy one-session-per-stage). Returns { events, sliced }
+  // so the caller knows whether to recompute stats from the slice (one-runner) or reuse the
+  // session-level stats (legacy).
+  const stageEvents = (stage) => {
+    if (!stage.session_id) return { events: [], sliced: false };
+    const slice = eventsByStageNode[`${stage.session_id}::${stage.node_id}`];
+    if (slice) return { events: slice, sliced: true };
+    return { events: eventsByStage[stage.session_id] || [], sliced: false };
+  };
+  // stageStats: in one-runner mode the session-level statsByStage[session_id] is the WHOLE run's stats,
+  // so recompute from the stage's own event slice; legacy single-session stages reuse the session stat.
+  const stageStats = (stage, ev) =>
+    ev.sliced ? computeStageStats(ev.events) : statsByStage[stage.session_id] || null;
+
   // Living spine: measure the last completed stage's node and fill the spine up to it
   // (indigo→emerald), mirroring the approved prototype's progress fill. Re-measures when the
   // pipeline, any open accordion, streamed events, or the duration tick shift node offsets.
@@ -595,6 +690,7 @@ export default function PulseFlowTimeline({
         const key = stage.id || `pending-${stage.node_id}`;
         const open = key in openByKey ? openByKey[key] : isActive(stage.status);
         const prev = ordered[i - 1];
+        const ev = stageEvents(stage);
         // A real loopback occurrence: a repeat coder run directly after a qa/reviewer run (fix flow
         // uses node_id 'coder'; Canvas uses 'canvas_coder' after a qa/validator/review verdict).
         const isLoopback =
@@ -631,9 +727,9 @@ export default function PulseFlowTimeline({
                 if (node) nodeRefs.current[key] = node;
                 else delete nodeRefs.current[key];
               }}
-              events={stage.session_id ? eventsByStage[stage.session_id] || [] : []}
+              events={ev.events}
               memorySection={memory[stage.mode]}
-              stats={stage.session_id ? statsByStage[stage.session_id] : null}
+              stats={stage.session_id ? stageStats(stage, ev) : null}
               now={now}
             />
             {/* Static pipeline-shape hints (prototype): the loop edges, shown only while the stage

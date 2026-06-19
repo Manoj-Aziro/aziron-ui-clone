@@ -634,6 +634,13 @@ export default function CanvasProjects() {
   }, []);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      dispatch(fetchProjects());
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [dispatch]);
+
+  useEffect(() => {
     imageAttachmentsRef.current = imageAttachments;
   }, [imageAttachments]);
 
@@ -692,6 +699,8 @@ export default function CanvasProjects() {
 
   const recentOwned = useMemo(() => sortProjects(ownedApps, 'recent'), [ownedApps]);
 
+  // SourceCatalogSheet emits a source cfg ({ kind, connRef, provider, name, ... }). Dedup by name,
+  // mirroring the backend AddSource (idempotent replace-by-name).
   const addPickedSource = (cfg) => {
     setPickedSources((prev) => [...prev.filter((source) => source.name !== cfg.name), cfg]);
     setCatalogOpen(false);

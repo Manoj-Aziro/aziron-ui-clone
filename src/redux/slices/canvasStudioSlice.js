@@ -73,6 +73,7 @@ const initialState = {
   // single flat session. We track the run id (+ status) so the studio renders the nested
   // flow timeline + the shared flow-memory panel. Null on the classic single-session path.
   flowRunId: null,
+  flowRuns: [],
   flowStatus: null,
   agentState: 'idle', // running | idle
   layoutMode: STUDIO_LAYOUT.CHAT, // chat | split | preview
@@ -130,6 +131,16 @@ const canvasStudioSlice = createSlice({
         if (payload.kind === 'flow') {
           state.flowRunId = payload.flow_run_id || null;
           state.flowStatus = payload.status || 'queued';
+          state.flowRuns = state.flowRunId
+            ? [
+                {
+                  flow_run_id: state.flowRunId,
+                  status: state.flowStatus,
+                  title: payload.title || null,
+                  created_at: new Date().toISOString(),
+                },
+              ]
+            : [];
           // The flow's stage sessions are spawned by the orchestrator — there is no top-level
           // session id to attach to (the flow timeline reads per-stage session ids itself).
           state.sessionId = null;
@@ -161,6 +172,15 @@ const canvasStudioSlice = createSlice({
         if (payload?.flow_run_id) {
           state.flowRunId = payload.flow_run_id;
           state.flowStatus = payload.status || 'queued';
+          state.flowRuns = Array.isArray(payload.runs)
+            ? payload.runs
+            : [
+                {
+                  flow_run_id: payload.flow_run_id,
+                  status: payload.status || 'queued',
+                  title: payload.title || null,
+                },
+              ];
         }
       })
       .addCase(fetchAppStatus.fulfilled, (state, action) => {

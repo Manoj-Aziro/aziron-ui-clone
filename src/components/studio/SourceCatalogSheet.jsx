@@ -11,6 +11,7 @@ import {
   Loader2,
   Plug,
   Settings,
+  ShieldCheck,
   SquareKanban,
 } from 'lucide-react';
 
@@ -28,6 +29,7 @@ const ICONS = {
   'book-open': BookOpen,
   'square-kanban': SquareKanban,
   github: Github,
+  'shield-check': ShieldCheck,
 };
 
 const SQL_DRIVER = { PostgreSQL: 'postgres', MySQL: 'mysql', Oracle: 'oracle' };
@@ -41,6 +43,14 @@ const KIND_PROVIDERS = {
   sql: ['postgres', 'mysql', 'oracle'],
   rest: ['rest_api', 'github', 'jira', 'confluence', 'servicenow', 'mongodb'],
   kb: ['knowledge_hub'],
+  mcp: ['aws', 'azure_service_principal', 'jira', 'confluence', 'github'],
+};
+
+const providersForConnector = (connector) => {
+  const explicit = Array.isArray(connector?.providers) ? connector.providers : [];
+  if (explicit.length > 0) return explicit.map((p) => String(p).toLowerCase());
+  if (connector?.provider) return [String(connector.provider).toLowerCase()];
+  return KIND_PROVIDERS[connector?.kind] || [];
 };
 
 const slug = (s) =>
@@ -84,6 +94,7 @@ function initialForm(connector) {
   // canvas.routes.json during the build, so no query is entered here.
   if (connector.kind === 'sql') return { name, driver: SQL_DRIVER[connector.name] || 'postgres' };
   if (connector.kind === 'kb') return { name, query: '' };
+  if (connector.kind === 'mcp') return { name };
   return { name, path: '', rowsPath: '' }; // rest
 }
 
@@ -132,7 +143,7 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
     let cancelled = false;
     setAccountsLoading(true);
     setAccount(null);
-    const allowed = KIND_PROVIDERS[selected.kind] || [];
+    const allowed = providersForConnector(selected);
     fetchAppConnections()
       .then((rows) => {
         if (cancelled) return;
@@ -165,6 +176,12 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
     setSaving(true);
     try {
       const cfg = { kind: selected.kind, connRef: account.id, provider: account.provider };
+      if (selected.kind === 'mcp') {
+        cfg.mcpProvider = selected.mcpProvider || selected.provider || account.provider;
+        if (selected.toolCategory) cfg.toolCategory = selected.toolCategory;
+        if (Array.isArray(selected.toolCategories)) cfg.toolCategories = selected.toolCategories;
+        if (Array.isArray(selected.tools)) cfg.tools = selected.tools.map((t) => t.name).filter(Boolean);
+      }
       Object.entries(form).forEach(([k, v]) => {
         if (String(v ?? '').trim() !== '') cfg[k] = v;
       });
@@ -315,6 +332,27 @@ export default function SourceCatalogSheet({ open, onOpenChange, onSave }) {
                   The agent writes the SQL into your app from your prompt — just name the connection
                   here.
                 </p>
+              ) : selected.kind === 'mcp' ? (
+                <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-[10.5px] leading-relaxed text-muted-foreground">
+                  <p>
+                    Canvas stores only this vault reference. Aziron resolves credentials internally
+                    when the agent or runtime calls the MCP tool.
+                  </p>
+                  {Array.isArray(selected.tools) && selected.tools.length > 0 ? (
+                    <div className="space-y-1">
+                      <span className="block font-medium text-foreground">Available tools</span>
+                      <div className="flex flex-wrap gap-1">
+                        {selected.tools.slice(0, 8).map((tool) => (
+                          <Badge key={tool.name} variant="secondary" className="text-[10px]">
+                            {tool.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p>MCP tool discovery is unavailable or no tools were reported for this provider.</p>
+                  )}
+                </div>
               ) : selected.kind === 'kb' ? (
                 <Field label="Search query">
                   <input
