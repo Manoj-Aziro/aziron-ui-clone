@@ -146,7 +146,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   });
 
   const isError = isAgentMessage && Boolean(message?.error);
-  const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
+  const rawFileAttachments = message?.fileAttachments;
+  const fileAttachments = useMemo(
+    () => (Array.isArray(rawFileAttachments) ? rawFileAttachments : []),
+    [rawFileAttachments]
+  );
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
   const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
 
