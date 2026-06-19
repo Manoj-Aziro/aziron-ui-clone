@@ -129,8 +129,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   const previewType = useMemo(() => {
     if (!fileType && !fileName) return null;
 
-    // Handle images
-    if (fileType.startsWith('image/')) {
+    // Handle images — also match by filename extension when the MIME type is absent or wrong
+    // (e.g. the context-files API may return file_type: 'unknown' or a bare extension).
+    if (
+      fileType.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|tiff?)$/.test(fileName)
+    ) {
       return 'image';
     }
     // Handle PDFs
@@ -181,6 +185,13 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
 
   const renderPreview = () => {
     if (previewType === 'image') {
+      if (fileObj.fetchError) {
+        return (
+          <div className="flex items-center justify-center w-full h-full bg-muted p-2">
+            <p className="text-[8px] text-destructive text-center">Failed to load preview</p>
+          </div>
+        );
+      }
       return <ImagePreview file={file} fileObj={fileObj} alt={fileObj.name} />;
     }
 
@@ -373,6 +384,7 @@ FilePreviewThumbnail.propTypes = {
     error: PropTypes.string,
     fileRefId: PropTypes.string,
     data: PropTypes.string,
+    fetchError: PropTypes.bool,
   }).isRequired,
   onRemove: PropTypes.func,
   className: PropTypes.string,
