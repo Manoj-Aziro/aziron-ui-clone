@@ -160,7 +160,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       fetchedData.size
         ? fileAttachments.map((att) =>
             fetchedData.has(att.fileMetadataId)
-              ? { ...att, data: fetchedData.get(att.fileMetadataId) }
+              ? { ...att, ...fetchedData.get(att.fileMetadataId) }
               : att
           )
         : fileAttachments,
@@ -184,10 +184,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       const dataMap = new Map();
       results.forEach((r) => {
         if (r.status === 'fulfilled' && r.value.res?.base64_content && r.value.res?.content_type) {
-          dataMap.set(
-            r.value.fileMetadataId,
-            `data:${r.value.res.content_type};base64,${r.value.res.base64_content}`
-          );
+          const { content_type, base64_content } = r.value.res;
+          dataMap.set(r.value.fileMetadataId, {
+            data: `data:${content_type};base64,${base64_content}`,
+            type: content_type,
+          });
         }
       });
       if (dataMap.size > 0) setFetchedData(dataMap);

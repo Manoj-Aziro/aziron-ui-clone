@@ -129,8 +129,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   const previewType = useMemo(() => {
     if (!fileType && !fileName) return null;
 
-    // Handle images
-    if (fileType.startsWith('image/')) {
+    // Handle images — also match by filename extension when the MIME type is absent or wrong
+    // (e.g. the context-files API may return file_type: 'unknown' or a bare extension).
+    if (
+      fileType.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|tiff?)$/i.test(fileName)
+    ) {
       return 'image';
     }
     // Handle PDFs
