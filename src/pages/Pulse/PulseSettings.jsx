@@ -1,0 +1,1187 @@
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Archive,
+  Bell,
+  BookLock,
+  Bug,
+  Cable,
+  Check,
+  CheckCircle2,
+  CircleDashed,
+  Cpu,
+  Database,
+  Flame,
+  FolderGit2,
+  Gauge,
+  GitCompare,
+  GitMerge,
+  Github,
+  KeyRound,
+  Lock,
+  PackageCheck,
+  Plug,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Server,
+  ServerCog,
+  ShieldCheck,
+  SlidersHorizontal,
+  Target,
+  ToggleRight,
+  UserPlus,
+  Users,
+  Webhook,
+  Workflow,
+  Wrench,
+} from 'lucide-react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
+
+const TABS = [
+  { id: 'connections', label: 'Connections', icon: Plug },
+  { id: 'projects', label: 'Projects', icon: FolderGit2 },
+  { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
+  { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
+  { id: 'runtime', label: 'Runtime', icon: ServerCog },
+  { id: 'pipeline', label: 'Pipeline', icon: Workflow },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'governance', label: 'Governance', icon: ShieldCheck },
+  { id: 'team', label: 'Team & access', icon: KeyRound },
+];
+
+const CONNECTIONS = [
+  {
+    name: 'GitHub',
+    icon: Github,
+    status: 'connected',
+    tone: 'emerald',
+    detail: 'org/MsysTechnologies - 16 repos - checks + PR identity - diff base..head',
+    meta: 'App Connect connected-app token - no PAT - OAuth auto-refresh',
+  },
+  {
+    name: 'Jenkins',
+    icon: Server,
+    status: 'connected - read',
+    tone: 'emerald',
+    detail: 'Aziron/PR_Pipelines/aziron-ui - v2.541.2 - Generic Webhook Trigger',
+    meta: 'wfapi/describe + artifact API - correlate by SHA',
+  },
+  {
+    name: 'Jira',
+    icon: GitMerge,
+    status: 'connected',
+    tone: 'emerald',
+    detail: 'project SIG - flake quarantine + regression links',
+    meta: 'App Connect service token',
+  },
+  {
+    name: 'Bug tracker',
+    icon: Bug,
+    status: 'not configured',
+    tone: 'amber',
+    detail: 'Escaped-defect ledger sink',
+    meta: 'optional',
+  },
+];
+
+const PROJECTS = [
+  {
+    name: 'aziron-ui',
+    lang: 'TS - Vite',
+    ci: 'Aziron/PR_Pipelines/aziron-ui',
+    suite: '3,014 tests - 325 files',
+    mode: 'enforce-candidate',
+    key: 'enforce',
+  },
+  {
+    name: 'Aziron (server)',
+    lang: 'Go',
+    ci: 'Aziron/PR_Pipelines/server',
+    suite: '~311 _test.go pkgs',
+    mode: 'enforce',
+    key: 'enforce',
+  },
+  {
+    name: 'aziron-pulse',
+    lang: 'Go',
+    ci: 'Aziron/PR_Pipelines/pulse',
+    suite: '430 tests',
+    mode: 'advisory',
+    key: 'advisory',
+  },
+  {
+    name: 'aziron-mcp',
+    lang: 'Go',
+    ci: 'Aziron/PR_Pipelines/mcp',
+    suite: '312 tests',
+    mode: 'shadow',
+    key: 'shadow',
+  },
+  {
+    name: 'aziron-canvas',
+    lang: 'Go',
+    ci: 'Aziron/PR_Pipelines/canvas',
+    suite: 'warming',
+    mode: 'warming',
+    key: 'warming',
+  },
+];
+
+const MODE_TONE = {
+  enforce: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'enforce-candidate': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  advisory: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  shadow: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  warming: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+};
+
+const STATUS_TONE = {
+  emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  blue: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  slate: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+};
+
+function ToneBadge({ tone = 'slate', children }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+        STATUS_TONE[tone] || STATUS_TONE.slate
+      )}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {children}
+    </span>
+  );
+}
+
+function PanelCard({ icon: Icon, title, action, children, className }) {
+  return (
+    <section className={cn('overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex items-center gap-2">
+          {Icon ? <Icon className="h-4 w-4 text-muted-foreground" /> : null}
+          <h2 className="text-base font-semibold">{title}</h2>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function DataTile({ icon: Icon, label, value, detail, tone }) {
+  return (
+    <div className="rounded-lg border bg-background p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+        <Icon className={cn('h-4 w-4', tone)} />
+        {label}
+      </div>
+      <div className="mt-2 text-xl font-bold tracking-tight">{value}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
+    </div>
+  );
+}
+
+function DisabledAction({ children, variant = 'outline', size = 'sm', title, className }) {
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      disabled
+      title={title || 'Pending backend integration'}
+      className={cn('cursor-not-allowed opacity-45', className)}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function ConnectionsPanel() {
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={Plug}
+        title="Connections"
+        action={
+          <DisabledAction title="App Connect creation flow is not integrated in this UI slice.">
+            <Plus className="h-4 w-4" />
+            Add connection
+          </DisabledAction>
+        }
+      >
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Credentials resolve through Aziron App Connect using the pulse-service M2M token. Pulse
+          stores no raw secrets. GitHub is the source of truth; Jenkins and GitHub Actions are
+          optional trigger and artifact bridges. Selected tests execute on Pulse-leased k8s runtime.
+        </div>
+        <div className="divide-y">
+          {CONNECTIONS.map((connection) => {
+            const Icon = connection.icon;
+            return (
+              <div key={connection.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="grid h-10 w-10 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{connection.name}</span>
+                    <ToneBadge tone={connection.tone}>{connection.status}</ToneBadge>
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{connection.detail}</div>
+                  <div className="mt-1 font-mono text-[11px] text-muted-foreground/75">
+                    {connection.meta}
+                  </div>
+                </div>
+                <DisabledAction title="Connection management needs the App Connect settings API.">
+                  {connection.status === 'not configured' ? 'Connect' : 'Manage'}
+                </DisabledAction>
+              </div>
+            );
+          })}
+        </div>
+      </PanelCard>
+
+      <PanelCard
+        icon={GitCompare}
+        title="Code intelligence"
+        action={
+          <Badge variant="secondary" className="gap-1">
+            shared with Pulse
+          </Badge>
+        }
+      >
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Symbol-level diff and impact analysis come from the aziron-pulse code-intelligence engine.
+          One AST snapshot per repo and commit SHA is built once and reused by review, RCA, and test
+          selection.
+        </div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            [Cpu, 'Engine', 'aziron-pulse - IndexRepository()'],
+            [GitCompare, 'Impact API', 'GET /repos/{id}/code/impact?symbols='],
+            [Database, 'Snapshot', '1 per repo/commit SHA - cached + reused'],
+            [Target, 'Returns', 'ImpactedFiles - CallerSymbols - RiskLevel'],
+            [KeyRound, 'Diff token', 'App Connect connected-app - M2M - no PAT'],
+            [Check, 'Method', 'pure-Go AST / tree-sitter - delta indexed'],
+          ].map(([Icon, label, value]) => (
+            <div key={label} className="border-b border-r p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
+                <Icon className="h-4 w-4" />
+                {label}
+              </div>
+              <div className="mt-2 text-sm font-semibold">{value}</div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function ProjectsPanel() {
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return PROJECTS.filter((project) => {
+      if (filter !== 'all' && project.key !== filter) return false;
+      if (!q) return true;
+      return `${project.name} ${project.lang} ${project.ci}`.toLowerCase().includes(q);
+    });
+  }, [filter, query]);
+
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={FolderGit2}
+        title="Projects"
+        action={
+          <div className="flex items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter projects"
+                className="h-9 w-56 pl-8"
+              />
+            </div>
+            <DisabledAction
+              variant="default"
+              title="Project onboarding is pending the Pulse project configuration API."
+            >
+              <Plus className="h-4 w-4" />
+              Add project
+            </DisabledAction>
+          </div>
+        }
+      >
+        <div className="flex flex-wrap gap-1.5 border-b px-4 py-3">
+          {[
+            ['all', 'All'],
+            ['enforce', 'Enforce'],
+            ['advisory', 'Advisory'],
+            ['shadow', 'Shadow'],
+            ['warming', 'Warming'],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setFilter(value)}
+              className={cn(
+                'rounded-md px-2.5 py-1 text-xs font-semibold transition',
+                filter === value
+                  ? 'bg-muted text-foreground'
+                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+              )}
+            >
+              {label}
+              <span className="ml-1 rounded-full bg-muted-foreground/15 px-1.5 font-mono text-[10px]">
+                {value === 'all' ? PROJECTS.length : PROJECTS.filter((p) => p.key === value).length}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                <th className="px-4 py-2">Project</th>
+                <th className="px-4 py-2">Lang</th>
+                <th className="px-4 py-2">CI job</th>
+                <th className="px-4 py-2">Suite</th>
+                <th className="px-4 py-2">Mode</th>
+                <th className="px-4 py-2 text-right" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((project) => (
+                <tr key={project.name} className="border-b last:border-0 hover:bg-muted/40">
+                  <td className="px-4 py-3 font-mono font-semibold">{project.name}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{project.lang}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                    {project.ci}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{project.suite}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-xs font-semibold',
+                        MODE_TONE[project.mode] || MODE_TONE[project.key]
+                      )}
+                    >
+                      {project.mode}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <DisabledAction title="Per-project configuration is read-only until the project settings API lands.">
+                      Configure
+                    </DisabledAction>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t px-4 py-3 text-xs text-muted-foreground">
+          {rows.length} of 16 repos onboarded - 11 not yet configured
+        </div>
+      </PanelCard>
+
+      <PanelCard icon={Plus} title="Add project">
+        <div className="grid gap-4 p-4 md:grid-cols-3">
+          {[
+            ['1 - Repository', 'aziron-keka', '11 repos not yet onboarded'],
+            ['2 - CI job', 'Aziron/PR_Pipelines/...', 'Auto-discovered from Jenkins on save'],
+            ['3 - Initial mode', 'shadow (observe only)', 'Recommended: start in shadow'],
+          ].map(([label, value, help]) => (
+            <label key={label} className="grid gap-1.5">
+              <span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>
+              <Input value={value} readOnly />
+              <span className="text-xs text-muted-foreground">{help}</span>
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end gap-2 border-t px-4 py-3">
+          <DisabledAction title="No draft project form is active in the integrated UI yet.">
+            Cancel
+          </DisabledAction>
+          <DisabledAction
+            variant="default"
+            title="Project onboarding is pending the Pulse project configuration API."
+          >
+            <Check className="h-4 w-4" />
+            Onboard project
+          </DisabledAction>
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function RiskPanel() {
+  const [cut, setCut] = useState(8);
+  const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
+  const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
+  const skipped = Math.max(0, 100 - selected - tia);
+
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={SlidersHorizontal}
+        title="Risk budget"
+        action={<span className="text-xs text-muted-foreground">Risk Oracle P(fail) cut-line</span>}
+      >
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
+          so the Sonar new-code coverage gate remains satisfied.
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                <th className="px-4 py-2">Branch class</th>
+                <th className="px-4 py-2">Cut-line</th>
+                <th className="px-4 py-2">Time budget</th>
+                <th className="px-4 py-2">Max select</th>
+                <th className="px-4 py-2">Coverage stitch</th>
+                <th className="px-4 py-2 text-right">Median select</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
+                ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
+                ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
+              ].map(([branch, pFail, budget, max, stitch, median]) => (
+                <tr key={branch} className="border-b last:border-0">
+                  <td className="px-4 py-3 font-mono font-semibold">{branch}</td>
+                  <td className="px-4 py-3 font-mono">{pFail}</td>
+                  <td className="px-4 py-3 font-mono text-muted-foreground">{budget}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{max}</td>
+                  <td className="px-4 py-3">{stitch}</td>
+                  <td className="px-4 py-3 text-right font-mono text-muted-foreground">{median}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </PanelCard>
+
+      <PanelCard icon={Gauge} title="merge-gate cut-line">
+        <div className="space-y-4 p-4">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">P(fail) threshold</span>
+            <span className="font-mono font-semibold">{(cut / 100).toFixed(2)}</span>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="50"
+            value={cut}
+            onChange={(event) => setCut(Number(event.target.value))}
+            className="w-full accent-primary"
+          />
+          <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+            <span className="bg-primary" style={{ width: `${selected}%` }} />
+            <span className="bg-blue-500" style={{ width: `${tia}%` }} />
+            <span className="bg-muted-foreground/30" style={{ width: `${skipped}%` }} />
+          </div>
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span>{selected}% selected</span>
+            <span>{tia}% file-TIA reach</span>
+            <span>{skipped}% skipped</span>
+          </div>
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function RolloutPanel() {
+  const modes = {
+    'aziron-ui': 'shadow',
+    'Aziron (server)': 'enforce',
+    'aziron-pulse': 'advisory',
+    'aziron-mcp': 'shadow',
+    'aziron-canvas': 'shadow',
+  };
+  const rows = [
+    ['aziron-ui', 'enforce-candidate - awaiting 23 standing failures + 31 e2e collection fixes'],
+    ['Aziron (server)', 'Go - go test - gate green 14 builds'],
+    ['aziron-pulse', 'selection posted, full suite still runs'],
+    ['aziron-mcp', 'observe only'],
+    ['aziron-canvas', 'warming - no baseline yet'],
+  ];
+  const checklist = [
+    ['Standing-failure cleanup', '23 unit suites fail every run', false],
+    ['e2e collection fix', '31 Playwright specs mis-collected under vitest', false],
+    [
+      'Sonar gate passing on selected set',
+      'coverage stitch keeps new-code coverage satisfied',
+      true,
+    ],
+    ['Faulty-change recall >= 99.9%', 'shadow replay - 100 merge window', true],
+    ['30-day advisory soak', 'selection vs full-suite agreement tracked', false],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={ToggleRight}
+        title="Rollout mode"
+        action={
+          <span className="text-xs text-muted-foreground">shadow to advisory to enforce</span>
+        }
+      >
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          shadow observes, advisory posts selection while full suite still runs, and enforce makes
+          Pulse selection the build source of truth.
+        </div>
+        <div className="divide-y">
+          {rows.map(([repo, note]) => (
+            <div key={repo} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-sm font-semibold">{repo}</div>
+                <div className="text-xs text-muted-foreground">{note}</div>
+              </div>
+              <div className="inline-flex rounded-lg border bg-muted/30 p-1">
+                {['shadow', 'advisory', 'enforce'].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled
+                    title="Rollout mode changes need governance/audit-log persistence before they can be edited here."
+                    className={cn(
+                      'cursor-not-allowed rounded-md px-2.5 py-1 text-xs font-semibold transition',
+                      modes[repo] === mode
+                        ? mode === 'enforce'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : mode === 'advisory'
+                            ? 'bg-blue-500/15 text-blue-700'
+                            : 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground/45'
+                    )}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+
+      <PanelCard
+        icon={CheckCircle2}
+        title="enforce promotion checklist - aziron-ui"
+        action={<span className="text-xs text-muted-foreground">2/5 ready</span>}
+      >
+        <div className="divide-y">
+          {checklist.map(([title, detail, ok]) => (
+            <div key={title} className="flex items-start gap-3 px-4 py-3">
+              {ok ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" />
+              ) : (
+                <CircleDashed className="mt-0.5 h-4 w-4 text-amber-600" />
+              )}
+              <div>
+                <div className="text-sm font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{detail}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function RuntimePanel() {
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={ServerCog}
+        title="k8s runtime"
+        action={<ToneBadge tone="emerald">cluster 172.30.38.241 - healthy</ToneBadge>}
+      >
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Pulse owns the test run: it leases a pod from the warm pool, checks out the ref, runs the
+          selected suites, captures artifacts, and signs the report. Jenkins and GitHub Actions can
+          trigger or forward artifacts, but they are not the execution source of truth.
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <DataTile
+            icon={Flame}
+            label="Warm pool"
+            value="6 ready"
+            detail="2 leased - lease in ~3s"
+          />
+          <DataTile
+            icon={RefreshCw}
+            label="Lease recovery"
+            value="on"
+            detail="orphan reclaim - 300s TTL"
+          />
+          <DataTile
+            icon={Cpu}
+            label="Runner budget"
+            value="8 / run"
+            detail="max shards - 20m cap"
+          />
+          <DataTile
+            icon={PackageCheck}
+            label="Concurrency"
+            value="12 runs"
+            detail="org-wide ceiling"
+          />
+        </div>
+      </PanelCard>
+
+      <PanelCard icon={PackageCheck} title="Artifact capture">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            ['JUnit XML', 'per-suite results - 30d retention'],
+            ['Coverage', 'LCOV + Cobertura - stitched'],
+            ['Playwright traces', 'on retry only - 7d retention'],
+            ['Screenshots', 'on failure - 7d retention'],
+            ['Raw logs', 'per-stage - streamed live'],
+            ['Signed report', 'Auditor attestation - immutable'],
+          ].map(([name, detail]) => (
+            <div key={name} className="border-b border-r p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold">{name}</span>
+                <ToneBadge tone="emerald">on</ToneBadge>
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+
+      <PanelCard
+        icon={Cable}
+        title="Execution bridges"
+        action={
+          <span className="text-xs text-muted-foreground">optional - Pulse still owns the run</span>
+        }
+      >
+        <div className="divide-y">
+          {[
+            [
+              Server,
+              'Jenkins - Aziron/PR_Pipelines',
+              'Generic Webhook Trigger starts a Pulse run; Pulse correlates by SHA and pulls artifacts via wfapi',
+            ],
+            [
+              Github,
+              'GitHub Actions - go.yml',
+              'workflow_run can trigger a Pulse run; check-run is written back with the Pulse verdict',
+            ],
+          ].map(([Icon, title, detail]) => (
+            <div key={title} className="flex items-center gap-3 px-4 py-3">
+              <Icon className="h-5 w-5 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{detail}</div>
+              </div>
+              <ToneBadge tone="blue">trigger bridge</ToneBadge>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function PipelinePanel() {
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={Workflow}
+        title="SignalChain"
+        action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
+      >
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          Runs through warm-pool/FusionX runners. Model per stage is configurable.
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                <th className="px-4 py-2">#</th>
+                <th className="px-4 py-2">Stage</th>
+                <th className="px-4 py-2">Role</th>
+                <th className="px-4 py-2">Model</th>
+                <th className="px-4 py-2 text-right" />
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                [1, 'Impact Analyst', 'symbol diff -> impacted modules', 'claude-haiku-4-5'],
+                [2, 'Risk Oracle', 'predict P(fail) per candidate test', 'gpt-5.4'],
+                [3, 'Selector / Runner', 'cut-line + risk budget + cache', 'gpt-5-mini'],
+                [4, 'Flake Judge', 'classify failures and quarantine flakes', 'claude-sonnet-4-6'],
+                [5, 'Auditor', 'attest retained coverage and sign run', 'gpt-5.4'],
+              ].map(([number, stage, role, model]) => (
+                <tr key={stage} className="border-b last:border-0">
+                  <td className="px-4 py-3">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                      {number}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-semibold">{stage}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{role}</td>
+                  <td className="px-4 py-3 font-mono text-xs">{model}</td>
+                  <td className="px-4 py-3 text-right">
+                    <DisabledAction title="Pipeline model changes need persisted SignalChain configuration.">
+                      Change
+                    </DisabledAction>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </PanelCard>
+
+      <PanelCard icon={Target} title="Selection engine">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            [GitCompare, 'Selection signal', 'symbol diff + P(fail)'],
+            [Database, 'Cache', 'content-addressed'],
+            [Target, 'file-TIA baseline', '~28% of suite'],
+            [SlidersHorizontal, 'Pulse selection', '~2-3% of suite'],
+            [ShieldCheck, 'Coverage stitch', 'keeps Sonar gate satisfied'],
+            [Cpu, 'Runner', 'warm-pool / FusionX'],
+          ].map(([Icon, label, value]) => (
+            <div key={label} className="border-b border-r p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
+                <Icon className="h-4 w-4" />
+                {label}
+              </div>
+              <div className="mt-2 text-sm font-semibold">{value}</div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function NotificationsPanel() {
+  const [notifications, setNotifications] = useState([
+    ['Real regression blocked', 'Jira SIG - GitHub PR comment', true],
+    ['Flake quarantined', 'Jira SIG', true],
+    ['Quality gate red >= 3 builds', 'GitHub PR comment', true],
+    ['Cross-repo contract pull-in', 'GitHub PR comment', true],
+    ['Selection summary every build', 'shadow log only', false],
+  ]);
+
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={Webhook}
+        title="Webhooks"
+        action={
+          <span className="text-xs text-muted-foreground">inbound builds - outbound status</span>
+        }
+      >
+        <div className="divide-y">
+          {[
+            [
+              Webhook,
+              'Jenkins -> Pulse',
+              'POST /api/v1/pulse/webhooks/jenkins - Generic Webhook Trigger',
+              'receiving',
+            ],
+            [Github, 'GitHub checks', 'selection summary posted as a PR check', 'shadow'],
+          ].map(([Icon, title, detail, status]) => (
+            <div key={title} className="flex items-center gap-3 px-4 py-3">
+              <Icon className="h-5 w-5 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{detail}</div>
+              </div>
+              <ToneBadge tone={status === 'receiving' ? 'emerald' : 'amber'}>{status}</ToneBadge>
+              <DisabledAction title="Webhook bridge configuration needs backend settings persistence.">
+                Configure
+              </DisabledAction>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+
+      <PanelCard
+        icon={Bell}
+        title="Notification routing"
+        action={
+          <span className="text-xs text-muted-foreground">
+            {notifications.filter((item) => item[2]).length} of {notifications.length} enabled
+          </span>
+        }
+      >
+        <div className="divide-y">
+          {notifications.map(([event, channel, enabled], index) => (
+            <div key={event} className="flex items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <div className="font-semibold">{event}</div>
+                <div className="font-mono text-xs text-muted-foreground">{channel}</div>
+              </div>
+              <Switch
+                checked={enabled}
+                disabled
+                title="Notification routing persistence is not integrated yet."
+                onCheckedChange={(checked) =>
+                  setNotifications((current) =>
+                    current.map((item, itemIndex) =>
+                      itemIndex === index ? [item[0], item[1], checked] : item
+                    )
+                  )
+                }
+              />
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function GovernancePanel() {
+  const [openAudit, setOpenAudit] = useState(null);
+  const audit = [
+    [
+      '#173 selection attested',
+      '0 selected - coverage stitched - gate satisfied',
+      'Auditor - gpt-5.4',
+      'Diff touched nginx/default.conf only. Run signed by Auditor.',
+    ],
+    [
+      '#158 real regression blocked',
+      'InterviewSettings.test.jsx via detailHelpers.jsx import edge',
+      'Selector - gpt-5-mini',
+      'Deterministic change-induced failure reached through the impact graph.',
+    ],
+    [
+      'aziron-ui mode unchanged: shadow',
+      'enforce gated on standing failures + mis-collected specs',
+      'Dominic',
+      'Promotion held pending cleanup and e2e collection fix.',
+    ],
+    [
+      'merge-gate cut-line set to 0.08',
+      'risk budget 90s - max ~3%',
+      'Dominic',
+      'Median selection dropped to roughly 2 files.',
+    ],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <DataTile
+          icon={ShieldCheck}
+          label="Days clean"
+          value="142"
+          detail="no escaped defect"
+          tone="text-emerald-600"
+        />
+        <DataTile
+          icon={Lock}
+          label="Escaped to prod"
+          value="0"
+          detail="last 100 merges"
+          tone="text-emerald-600"
+        />
+        <DataTile icon={Target} label="Faulty-change recall" value="99.9%" detail="shadow replay" />
+        <DataTile
+          icon={CheckCircle2}
+          label="Coverage retained"
+          value="+/-0.0%"
+          detail="gate satisfied"
+        />
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <PanelCard
+          icon={Archive}
+          title="Audit log"
+          action={
+            <DisabledAction variant="ghost" title="Audit export needs the governance audit API.">
+              Export
+            </DisabledAction>
+          }
+        >
+          <div className="divide-y">
+            {audit.map(([title, summary, actor, detail], index) => (
+              <div key={title} className="px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setOpenAudit(openAudit === index ? null : index)}
+                  className="flex w-full items-start gap-3 text-left"
+                >
+                  <CircleDashed
+                    className={cn(
+                      'mt-1 h-4 w-4 text-muted-foreground',
+                      openAudit === index && 'text-primary'
+                    )}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{title}</span>
+                    <span className="block text-xs text-muted-foreground">{summary}</span>
+                    <span className="mt-1 block font-mono text-[11px] text-muted-foreground">
+                      {actor}
+                    </span>
+                  </span>
+                </button>
+                {openAudit === index ? (
+                  <div className="ml-7 mt-2 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
+                    {detail}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </PanelCard>
+
+        <div className="space-y-4">
+          <PanelCard icon={CheckCircle2} title="Retained-coverage attestation">
+            <div className="space-y-3 p-4 text-sm">
+              {[
+                ['Sonar new-code coverage', 'satisfied'],
+                ['Coverage delta vs full run', '+/-0.0%'],
+                ['Attested by', 'Auditor - gpt-5.4'],
+                ['Last attestation', '#173 - 2026-06-15 09:41'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span className="font-mono font-semibold">{value}</span>
+                </div>
+              ))}
+            </div>
+          </PanelCard>
+          <PanelCard icon={Bug} title="Escaped-defect ledger">
+            <div className="flex items-center gap-3 p-4">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              <div>
+                <div className="font-semibold">No escaped defects on record</div>
+                <div className="text-xs text-muted-foreground">
+                  142 days - 100-merge shadow replay window
+                </div>
+              </div>
+            </div>
+          </PanelCard>
+        </div>
+      </div>
+      <PanelCard icon={BookLock} title="Policy">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            [SlidersHorizontal, 'Selection auto-applies', 'enforce mode only'],
+            [ShieldCheck, 'Flake auto-quarantine', 'Flake Judge >= 0.7'],
+            [Wrench, 'Flake auto-fix', 'FusionX warm-pool'],
+            [GitMerge, 'Contract pull-in', 'cross-repo import edges'],
+            [Archive, 'Audit retention', '365 days'],
+            [Target, 'Coverage gate', 'never lowered by selection'],
+          ].map(([Icon, label, value]) => (
+            <div key={label} className="border-b border-r p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
+                <Icon className="h-4 w-4" />
+                {label}
+              </div>
+              <div className="mt-2 font-semibold">{value}</div>
+            </div>
+          ))}
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function TeamPanel() {
+  return (
+    <div className="space-y-4">
+      <PanelCard
+        icon={KeyRound}
+        title="Service principal"
+        action={<ToneBadge tone="emerald">active</ToneBadge>}
+      >
+        <div className="grid gap-4 p-4 md:grid-cols-2">
+          <div className="space-y-3 text-sm">
+            {[
+              ['Principal', 'pulse-service (IsService)'],
+              ['Org binding', 'MsysTechnologies'],
+              ['Proxy slug -> route', 'aziron-pulse -> /pulse'],
+              ['Token scope', 'org - run-only'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-mono text-xs">{value}</span>
+              </div>
+            ))}
+          </div>
+          <div className="space-y-3 text-sm">
+            {[
+              ['Last rotated', '2026-06-12'],
+              ['Resolved creds', 'Jenkins - GitHub - Jira'],
+              ['Runner claim', 'pulse-fleet-ut'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-mono text-xs">{value}</span>
+              </div>
+            ))}
+            <DisabledAction title="Service-principal rotation needs secure credential workflow integration.">
+              <RefreshCw className="h-4 w-4" />
+              Rotate token
+            </DisabledAction>
+          </div>
+        </div>
+      </PanelCard>
+
+      <PanelCard
+        icon={Users}
+        title="Team & access"
+        action={
+          <DisabledAction title="Team invitation management is not connected to the access API yet.">
+            <UserPlus className="h-4 w-4" />
+            Invite
+          </DisabledAction>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                <th className="px-4 py-2">Member</th>
+                <th className="px-4 py-2">Email</th>
+                <th className="px-4 py-2">Role</th>
+                <th className="px-4 py-2 text-right">Last active</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ['Dominic', 'aziron@aziro.com', 'Owner', 'now'],
+                ['pulse-service', 'M2M - IsService', 'Service', '2026-06-15 09:41'],
+                ['CI bot', 'ci@aziro.com', 'Reader', '2026-06-15 09:38'],
+              ].map(([name, email, role, last]) => (
+                <tr key={name} className="border-b last:border-0">
+                  <td className="px-4 py-3 font-semibold">{name}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{email}</td>
+                  <td className="px-4 py-3">{role}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
+                    {last}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </PanelCard>
+    </div>
+  );
+}
+
+function CurrentPanel({ active }) {
+  switch (active) {
+    case 'projects':
+      return <ProjectsPanel />;
+    case 'risk':
+      return <RiskPanel />;
+    case 'rollout':
+      return <RolloutPanel />;
+    case 'runtime':
+      return <RuntimePanel />;
+    case 'pipeline':
+      return <PipelinePanel />;
+    case 'notifications':
+      return <NotificationsPanel />;
+    case 'governance':
+      return <GovernancePanel />;
+    case 'team':
+      return <TeamPanel />;
+    default:
+      return <ConnectionsPanel />;
+  }
+}
+
+export default function PulseSettings() {
+  const { section } = useParams();
+  const navigate = useNavigate();
+  const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
+
+  return (
+    <div className="flex min-h-full flex-col gap-5 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="mb-2 text-sm text-muted-foreground">
+            Aziron / <span className="text-primary">Pulse</span> / Settings
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            org/MsysTechnologies - 5 projects - 3 connected - 1 pending - M2M service principal
+            pulse-service
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <DisabledAction
+            size="default"
+            title="Settings re-sync needs live Pulse configuration APIs."
+          >
+            <RefreshCw className="h-4 w-4" />
+            Re-sync
+          </DisabledAction>
+          <DisabledAction
+            variant="default"
+            size="default"
+            title="Settings save is disabled until backend configuration persistence lands."
+          >
+            <Save className="h-4 w-4" />
+            Save changes
+          </DisabledAction>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
+        Settings are shown as the complete v2.6 control surface, but mutating actions are disabled
+        until the Pulse configuration, governance, and credential APIs are wired.
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]">
+        <nav className="h-fit rounded-xl border bg-card p-2 shadow-sm xl:sticky xl:top-6">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const selected = active === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => navigate(`/pulse/settings/${tab.id}`)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition',
+                  selected
+                    ? 'bg-muted font-semibold text-foreground'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="min-w-0">
+          <CurrentPanel active={active} />
+        </div>
+      </div>
+    </div>
+  );
+}

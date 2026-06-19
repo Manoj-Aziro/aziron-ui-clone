@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { setInterviewApiClientStore } from '@/lib/interviewApiClient';
+import { setRumAccessTokenProvider, setupRumTelemetry } from '@/lib/rumClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
 import { THEME_STORAGE_KEY } from '@/constants';
 import {
@@ -24,6 +25,7 @@ import { ENV_VALUE } from './constants';
 
 setApiClientStore(store);
 setInterviewApiClientStore(store);
+setRumAccessTokenProvider(() => store.getState()?.auth?.token ?? null);
 
 const releaseInfo = getAppReleaseInfo();
 console.info(
@@ -33,6 +35,7 @@ if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
   stripChunkRecoverySearchParam();
   installChunkLoadRecoveryListeners();
+  setupRumTelemetry();
 }
 
 if (import.meta.env.PROD) {
