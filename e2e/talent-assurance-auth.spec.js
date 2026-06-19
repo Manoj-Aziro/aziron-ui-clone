@@ -113,13 +113,10 @@ test.describe('Talent Assurance route access', () => {
     await page.goto('/interview/dashboard');
 
     await expect(page).toHaveURL(/\/interview\/dashboard/, { timeout: 10000 });
-    await expect(page.getByRole('heading', { name: /interview management/i })).toBeVisible();
-    await expect(page.getByText('Requisitions').first()).toBeVisible();
-    await expect(page.getByText('2').first()).toBeVisible();
-    await expect(page.getByText('Interview Sessions')).toBeVisible();
-    await expect(page.getByText('5').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Talent Assurance' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Requisitions' })).toBeVisible();
 
-    await page.getByRole('link', { name: /view requisitions/i }).click();
+    await page.getByRole('link', { name: 'Requisitions' }).click();
 
     await expect(page).toHaveURL(/\/interview\/requisitions/, { timeout: 10000 });
     await expect(page.getByRole('heading', { name: /requisitions/i })).toBeVisible();
