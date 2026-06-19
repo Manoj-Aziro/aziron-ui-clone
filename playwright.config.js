@@ -51,7 +51,8 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       testIgnore: [
-        /auth\.spec\.js/,
+        /(^|\/)auth\.spec\.js$/,
+        /talent-assurance-auth\.spec\.js/,
         /pulse-pipelines\.spec\.js/,
         /canvas-.*\.spec\.js/,
         /ta-.*\.spec\.js/,
@@ -82,14 +83,14 @@ export default defineConfig({
         },
         permissions: ['camera', 'microphone'],
       },
-      testMatch: /ta-.*\.spec\.js/,
+      testMatch: /(ta-.*|talent-assurance-auth)\.spec\.js/,
     },
 
     // Unauthenticated tests (login page, redirect guards)
     {
       name: 'chromium-unauth',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /auth\.spec\.js/,
+      testMatch: /(^|\/)auth\.spec\.js$/,
     },
 
     // Live Pulse pipeline tests (real agent runs): fix flow / RCA / PR review. No login dependency —
