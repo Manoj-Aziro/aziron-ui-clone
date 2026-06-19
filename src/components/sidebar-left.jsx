@@ -310,7 +310,7 @@ export function SidebarLeft({ data, ...props }) {
             ],
           },
         ],
-        hidden: true,
+        hidden: false,
       },
       {
         label: 'TALENT ACQUISITION',
@@ -382,7 +382,7 @@ export function SidebarLeft({ data, ...props }) {
       {
         label: t('navigation:sidebar.groups.admin', 'ADMIN'),
         adminOnly: true,
-        hidden: true,
+        hidden: false,
         items: [
           {
             title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
