@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { memo } from 'react';
+import { memo, useState, useEffect, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import flowCompleteSvg from '@/assets/svg/complete.svg';
@@ -20,6 +20,7 @@ import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import fileUploadService from '@/services/fileUploadService';
 import { STREAMDOWN_COMPONENTS, STREAMDOWN_REHYPE_PLUGINS } from './renderers/streamdownConfig';
 import { GeneratedImagePreview } from './generated-image/GeneratedImagePreview';
 import { ImagePreviewProvider } from './generated-image/ImagePreviewContext';
@@ -145,9 +146,68 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   });
 
   const isError = isAgentMessage && Boolean(message?.error);
-  const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
+  const rawFileAttachments = message?.fileAttachments;
+  const fileAttachments = useMemo(
+    () => (Array.isArray(rawFileAttachments) ? rawFileAttachments : []),
+    [rawFileAttachments]
+  );
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
   const generatedImage = isAgentMessage ? message?.metadata?.generated_image : null;
+
+  // Context files (sent via file_metadata_ids) have no local data. Fetch it lazily from the
+  // server so thumbnails can render and click-to-preview works without a separate roundtrip.
+  // Only the fetched base64 payloads live in state; resolvedAttachments is derived via useMemo
+  // so it stays in sync with fileAttachments automatically (no synchronous setState in effect).
+  const [fetchedData, setFetchedData] = useState(() => new Map());
+  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
+  const resolvedAttachments = useMemo(() => {
+    if (!fetchedData.size && !fetchFailedIds.size) return fileAttachments;
+    return fileAttachments.map((att) => {
+      if (fetchedData.has(att.fileMetadataId)) {
+        return { ...att, ...fetchedData.get(att.fileMetadataId) };
+      }
+      if (fetchFailedIds.has(att.fileMetadataId)) {
+        return { ...att, fetchError: true };
+      }
+      return att;
+    });
+  }, [fileAttachments, fetchedData, fetchFailedIds]);
+  useEffect(() => {
+    if (!fileAttachments.length || isAgentMessage) return;
+    const toFetch = fileAttachments.filter((f) => f.isContext && !f.data && f.fileMetadataId);
+    if (toFetch.length === 0) return;
+
+    let cancelled = false;
+    Promise.allSettled(
+      toFetch.map((f) =>
+        fileUploadService
+          .getFileContent(f.fileMetadataId)
+          .then((res) => ({ fileMetadataId: f.fileMetadataId, res }))
+          .catch(() => ({ fileMetadataId: f.fileMetadataId, res: null }))
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      const dataMap = new Map();
+      const failedSet = new Set();
+      results.forEach((r) => {
+        const { fileMetadataId, res } = r.value;
+        if (res?.base64_content && res?.content_type) {
+          const { content_type, base64_content } = res;
+          dataMap.set(fileMetadataId, {
+            data: `data:${content_type};base64,${base64_content}`,
+            type: content_type,
+          });
+        } else {
+          failedSet.add(fileMetadataId);
+        }
+      });
+      if (dataMap.size > 0) setFetchedData(dataMap);
+      if (failedSet.size > 0) setFetchFailedIds(failedSet);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fileAttachments, isAgentMessage]);
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
@@ -315,7 +375,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           ) : hasFileAttachments ? (
             <div className="flex flex-col gap-2 w-full items-end">
               <div className="flex flex-wrap gap-2 justify-end">
-                {fileAttachments.map((fileAttachment, index) => {
+                {resolvedAttachments.map((fileAttachment, index) => {
                   // Get File object from registry if available
                   const file = fileAttachment.fileRefId
                     ? fileRegistry.get(fileAttachment.fileRefId)
@@ -331,7 +391,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     progress: fileAttachment.uploadProgress || 100,
                     error: fileAttachment.error,
                     fileRefId: fileAttachment.fileRefId,
-                    data: fileAttachment.data, // Include base64 data for preview when file not in registry
+                    data: fileAttachment.data,
                   };
 
                   return (
