@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -91,7 +92,7 @@ test.describe('E2E browser component coverage exerciser', () => {
     test(`renders and interacts with ${group} source modules`, async ({ page }) => {
       test.setTimeout(240000);
       await installRoutes(page);
-      await page.goto('/');
+      await gotoCoverageHarness(page);
 
       const summary = await page.evaluate(async (groupName) => {
         const { exerciseComponentAndHookModules } = await import(

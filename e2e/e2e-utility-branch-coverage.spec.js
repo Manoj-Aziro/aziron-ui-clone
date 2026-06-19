@@ -1,6 +1,7 @@
 // @ts-check
 /* global window */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -24,7 +25,7 @@ test.describe('E2E utility branch coverage exerciser', () => {
         })
       );
     });
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseUtilityBranchCoverage } = await import(

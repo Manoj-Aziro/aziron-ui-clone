@@ -2,6 +2,7 @@
 /* global URL, window */
 import { Buffer } from 'node:buffer';
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const now = '2026-06-18T09:00:00.000Z';
 
@@ -796,7 +797,7 @@ test.describe('Pulse and interview deep browser coverage exerciser', () => {
     test.setTimeout(180000);
     await seedAuth(page);
     await installRoutes(page);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exercisePulseInterviewDeepCoverage } = await import(

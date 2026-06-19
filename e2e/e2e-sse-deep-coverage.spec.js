@@ -1,12 +1,13 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
 test.describe('E2E SSE hook deep coverage exerciser', () => {
   test('executes fetch and EventSource SSE lifecycle branches in browser', async ({ page }) => {
     test.setTimeout(180000);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseSseDeepCoverage } = await import(

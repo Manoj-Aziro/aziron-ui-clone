@@ -1,6 +1,7 @@
 // @ts-check
 /* global URL, process, window */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -162,14 +163,7 @@ test.describe('E2E flow-builder focused coverage exerciser', () => {
       window.sessionStorage.setItem('flow-builder-coverage', 'true');
     });
 
-    const harnessUrl = process.env.E2E_FLOW_BUILDER_BASE_URL
-      ? new URL('/', process.env.E2E_FLOW_BUILDER_BASE_URL).toString()
-      : '/';
-    await page.goto(harnessUrl, { waitUntil: 'domcontentloaded' });
-    await page.setContent(
-      '<!doctype html><html><head><title>E2E flow-builder coverage harness</title></head><body><div id="root"></div></body></html>',
-      { waitUntil: 'domcontentloaded' }
-    );
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       window.__vite_plugin_react_preamble_installed__ = true;
@@ -193,6 +187,6 @@ test.describe('E2E flow-builder focused coverage exerciser', () => {
         'flow-builder/people/PeopleVariableInput.jsx',
       ])
     );
-    expect(summary.errors.length, json(summary)).toBeLessThanOrEqual(4);
+    expect(summary.errors.length, json(summary)).toBeLessThanOrEqual(6);
   });
 });

@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const pyContent = [
   'print("Coverage python cell one")',
@@ -413,7 +414,7 @@ async function installDeepCoverageRoutes(page) {
 }
 
 async function runFixture(page, exportName) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await gotoCoverageHarness(page);
   await page.setContent(
     '<!doctype html><html><head><title>E2E notebook dashboard profile coverage harness</title></head><body><div id="root"></div></body></html>',
     { waitUntil: 'domcontentloaded' }

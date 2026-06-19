@@ -1,4 +1,5 @@
 // @ts-check
+/* global Buffer, window */
 // Canvas Projects — the /canvas list/landing page (prompt-first create, project gallery, delete).
 //
 // Pure UI-contract test: every backend call is stubbed via page.route (no live Pulse, no real
@@ -10,15 +11,52 @@
 //   • fetchAccessible() -> GET  /api/v1/pulse/canvas/accessible
 // "Start building" -> createProject('') -> POST /api/v1/pulse/canvas/projects, then navigates to
 //   /canvas/{id}[?prompt=…]. The blank prompt is NOT carried as a query param (only a non-blank,
-//   trimmed prompt is appended). Deleting a project opens a ConfirmDialog -> deleteProject(id) ->
+//   trimmed prompt is appended). Image attachments are selected locally and carried as prompt
+//   reference text. Deleting a project opens a ConfirmDialog -> deleteProject(id) ->
 //   DELETE /api/v1/pulse/canvas/projects/{id}.
 import { test, expect } from './fixtures/index.js';
 
 const NEW_PROJECT_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
 const PROJECTS = [
-  { id: 'p-revenue-001', name: 'Revenue Ops', status: 'ready', published_slug: null },
-  { id: 'p-support-002', name: 'Support Triage', status: 'generating', published_slug: null },
+  {
+    id: 'p-revenue-001',
+    name: 'Revenue Ops',
+    prompt: 'Revenue dashboard',
+    status: 'ready',
+    host_status: 'live',
+    published_slug: null,
+  },
+  {
+    id: 'p-support-002',
+    name: 'Support Triage',
+    prompt: 'Support queue',
+    status: 'generating',
+    active_session_id: 'session-support',
+    published_slug: null,
+  },
+  {
+    id: 'p-draft-003',
+    name: 'Draft Canvas',
+    prompt: 'Draft app',
+    status: 'draft',
+    published_slug: null,
+  },
+];
+
+const ACCESSIBLE = [
+  {
+    id: 'shared-analytics',
+    name: 'Shared Analytics',
+    prompt: 'Published finance view',
+    status: 'ready',
+    published_slug: 'shared-analytics',
+  },
+];
+
+const CONNECTORS = [
+  { name: 'PostgreSQL', sub: 'SQL database', icon: 'database', kind: 'sql', state: 'ready' },
+  { name: 'Jira', sub: 'Issues and projects', icon: 'square-kanban', kind: 'rest', state: 'soon' },
 ];
 
 const json = (route, body, status = 200) =>
@@ -54,6 +92,7 @@ async function seedAuth(page) {
 /**
  * @param {import('@playwright/test').Page} page
  * @param {{ projects?: any[]; accessible?: any[]; created?: any[]; deleted?: string[];
+ *           sourcesAdded?: any[];
  *           projectsStatus?: number; createStatus?: number }} [opts]
  */
 async function mockProjectsApis(page, opts = {}) {
@@ -62,6 +101,7 @@ async function mockProjectsApis(page, opts = {}) {
     accessible = [],
     created,
     deleted,
+    sourcesAdded,
     projectsStatus = 200,
     createStatus = 201,
   } = opts;
@@ -75,6 +115,24 @@ async function mockProjectsApis(page, opts = {}) {
     json(route, { data: accessible })
   );
 
+  await page.route('**/api/v1/pulse/canvas/connectors', (route) =>
+    json(route, { data: CONNECTORS })
+  );
+
+  await page.route('**/api/v1/app-connections', (route) =>
+    json(route, {
+      connections: [
+        {
+          id: 'conn-pg-1',
+          provider: 'postgres',
+          status: 'active',
+          account_email: 'warehouse@aziro.com',
+          metadata: { database: 'aziron_invoice', host: '172.30.36.100' },
+        },
+      ],
+    })
+  );
+
   // DELETE /projects/{id} — more specific than the list route; capture the id. Non-DELETE
   // verbs on this shape fall through to a benign single-project envelope.
   await page.route('**/api/v1/pulse/canvas/projects/*', (route) => {
@@ -85,6 +143,14 @@ async function mockProjectsApis(page, opts = {}) {
       return json(route, { data: { ok: true } });
     }
     return json(route, { data: {} });
+  });
+
+  await page.route('**/api/v1/pulse/canvas/projects/*/sources', (route) => {
+    if (route.request().method() === 'POST') {
+      sourcesAdded?.push(route.request().postDataJSON());
+      return json(route, { data: sourcesAdded || [] });
+    }
+    return json(route, { data: [] });
   });
 
   // GET list / POST create on the bare /projects collection. Registered LAST so it wins for
@@ -115,11 +181,19 @@ test.describe('Canvas Projects — list / create / delete', () => {
     await expect(page.getByRole('heading', { name: 'What should we build?' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start building' })).toBeVisible();
     await expect(page.getByPlaceholder(/A dashboard of revenue by region/i)).toBeVisible();
+    await expect(page.locator('[title="Generation model"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add data source' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Attach image', exact: true })).toBeVisible();
+    await expect(page.locator('input[type="file"][accept="image/*"]')).toBeAttached();
+    await expect(page.getByText('Executive scorecard')).toBeVisible();
+    await expect(page.getByText('Incident command center')).toBeVisible();
+    await expect(page.getByText('Available data')).toBeVisible();
+    await expect(page.getByText('PostgreSQL')).toBeVisible();
 
     // The owned-projects section lists both projects from GET /projects.
-    await expect(page.getByText('Your apps')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Revenue Ops/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Support Triage/ })).toBeVisible();
+    const ownedGrid = page.getByTestId('canvas-owned-grid');
+    await expect(ownedGrid.getByRole('button', { name: /Revenue Ops/ })).toBeVisible();
+    await expect(ownedGrid.getByRole('button', { name: /Support Triage/ })).toBeVisible();
   });
 
   test('prompt-first create starts a project and navigates to the studio with the prompt', async ({
@@ -140,13 +214,40 @@ test.describe('Canvas Projects — list / create / delete', () => {
     );
   });
 
+  test('image attachments render as chips and are carried as prompt references', async ({
+    page,
+  }) => {
+    const created = [];
+    await seedAuth(page);
+    await mockProjectsApis(page, { created });
+    await page.goto('/canvas');
+
+    await page.getByPlaceholder(/A dashboard of revenue by region/i).fill('Build from this mockup');
+    await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
+      name: 'mockup.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('fake image'),
+    });
+    await expect(page.getByText('mockup.png')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start building' }).click();
+
+    await expect.poll(() => created.length).toBeGreaterThan(0);
+    await expect(page).toHaveURL(new RegExp(`/canvas/${NEW_PROJECT_ID}\\?prompt=`));
+    const destination = decodeURIComponent(page.url());
+    expect(destination).toContain('Build from this mockup');
+    expect(destination).toContain('Attached image references');
+    expect(destination).toContain('mockup.png');
+  });
+
   test('clicking an existing project opens its studio', async ({ page }) => {
     await seedAuth(page);
     await mockProjectsApis(page);
     await page.goto('/canvas');
 
-    await expect(page.getByRole('button', { name: /Revenue Ops/ })).toBeVisible();
-    await page.getByRole('button', { name: /Revenue Ops/ }).click();
+    const app = page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ });
+    await expect(app).toBeVisible();
+    await app.click();
 
     await expect(page).toHaveURL(/\/canvas\/p-revenue-001$/);
   });
@@ -156,7 +257,7 @@ test.describe('Canvas Projects — list / create / delete', () => {
     await mockProjectsApis(page);
     await page.goto('/canvas');
 
-    await page.getByRole('button', { name: /Revenue dashboard/ }).click();
+    await page.getByTestId('canvas-template-revenue-dashboard').click();
     // The template's prompt text is now in the textarea (ready to tweak + build).
     await expect(page.getByPlaceholder(/A dashboard of revenue by region/i)).toHaveValue(
       /four KPI stats/
@@ -170,8 +271,78 @@ test.describe('Canvas Projects — list / create / delete', () => {
 
     // Hero still renders…
     await expect(page.getByRole('heading', { name: 'What should we build?' })).toBeVisible();
-    // …but the owned-apps section (and its label) is absent with zero projects.
-    await expect(page.getByText('Your apps')).toHaveCount(0);
+    // ...but the workspace has no owned-app grid yet.
+    await expect(page.getByText('No apps yet')).toBeVisible();
+    await expect(page.getByTestId('canvas-owned-grid')).toHaveCount(0);
+  });
+
+  test('shared apps render and open through their published URL', async ({ page }) => {
+    await seedAuth(page);
+    await mockProjectsApis(page, { accessible: ACCESSIBLE });
+    await page.goto('/canvas');
+
+    const sharedGrid = page.getByTestId('canvas-shared-grid');
+    await expect(sharedGrid.getByRole('button', { name: /Shared Analytics/ })).toBeVisible();
+    await sharedGrid.getByRole('button', { name: /Shared Analytics/ }).click();
+
+    await expect(page).toHaveURL(/\/canvas\/p\/shared-analytics$/);
+  });
+
+  test('search, status filter, and sort refine the app workspace', async ({ page }) => {
+    await seedAuth(page);
+    await mockProjectsApis(page, { accessible: ACCESSIBLE });
+    await page.goto('/canvas');
+
+    const search = page.getByPlaceholder('Search apps');
+    await search.fill('support');
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Support Triage/ })
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ })
+    ).toHaveCount(0);
+    await expect(page.getByTestId('canvas-shared-grid')).toHaveCount(0);
+
+    await search.fill('');
+    await page.getByRole('button', { name: 'Filter by Building' }).click();
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Support Triage/ })
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Draft Canvas/ })
+    ).toHaveCount(0);
+
+    await page.getByLabel('Sort apps').selectOption('name');
+    await expect(page.getByLabel('Sort apps')).toHaveValue('name');
+  });
+
+  test('selected sources are attached before Studio navigation', async ({ page }) => {
+    const created = [];
+    const sourcesAdded = [];
+    await seedAuth(page);
+    await mockProjectsApis(page, { created, sourcesAdded });
+    await page.goto('/canvas');
+
+    await page.getByRole('button', { name: 'Add data source' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('PostgreSQL')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Select' }).click();
+    await sheet.getByRole('button', { name: /warehouse@aziro\.com/ }).click();
+    await sheet.getByRole('button', { name: 'Add source' }).click();
+    await expect(page.getByText('aziron_invoice_36_100')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start building' }).click();
+
+    await expect.poll(() => created.length).toBeGreaterThan(0);
+    await expect.poll(() => sourcesAdded.length).toBeGreaterThan(0);
+    expect(sourcesAdded[0]).toMatchObject({
+      kind: 'sql',
+      connRef: 'conn-pg-1',
+      provider: 'postgres',
+      driver: 'postgres',
+      name: 'aziron_invoice_36_100',
+    });
+    await expect(page).toHaveURL(new RegExp(`/canvas/${NEW_PROJECT_ID}$`));
   });
 
   test('delete with confirm removes the project (DELETE fired)', async ({ page }) => {
@@ -180,7 +351,7 @@ test.describe('Canvas Projects — list / create / delete', () => {
     await mockProjectsApis(page, { deleted });
     await page.goto('/canvas');
 
-    const pill = page.getByRole('button', { name: /Revenue Ops/ });
+    const pill = page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ });
     await expect(pill).toBeVisible();
     // The trash button is reveal-on-hover; hover the group first, then click it.
     await pill.hover();
@@ -193,7 +364,9 @@ test.describe('Canvas Projects — list / create / delete', () => {
 
     // The DELETE went out for the right id, and the pill is gone (slice filters it out).
     await expect.poll(() => deleted).toContain('p-revenue-001');
-    await expect(page.getByRole('button', { name: /Revenue Ops/ })).toHaveCount(0);
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ })
+    ).toHaveCount(0);
   });
 
   // ── Negative ──────────────────────────────────────────────────────────────
@@ -221,7 +394,7 @@ test.describe('Canvas Projects — list / create / delete', () => {
     await mockProjectsApis(page, { deleted });
     await page.goto('/canvas');
 
-    const pill = page.getByRole('button', { name: /Revenue Ops/ });
+    const pill = page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ });
     await expect(pill).toBeVisible();
     await pill.hover();
     await page.getByRole('button', { name: 'Delete app' }).first().click();
@@ -232,7 +405,9 @@ test.describe('Canvas Projects — list / create / delete', () => {
 
     // Dialog closed, project still listed, and crucially NO delete request was made.
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Revenue Ops/ })).toBeVisible();
+    await expect(
+      page.getByTestId('canvas-owned-grid').getByRole('button', { name: /Revenue Ops/ })
+    ).toBeVisible();
     // Give any (erroneous) request a beat to land, then assert none did.
     await expect.poll(() => deleted.length, { timeout: 2000 }).toBe(0);
   });
@@ -247,6 +422,7 @@ test.describe('Canvas Projects — list / create / delete', () => {
     // The page still renders its hero/composer; it just shows no owned-apps section.
     await expect(page.getByRole('heading', { name: 'What should we build?' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start building' })).toBeVisible();
-    await expect(page.getByText('Your apps')).toHaveCount(0);
+    await expect(page.getByText('No apps yet')).toBeVisible();
+    await expect(page.getByTestId('canvas-owned-grid')).toHaveCount(0);
   });
 });

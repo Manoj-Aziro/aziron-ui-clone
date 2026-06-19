@@ -1,12 +1,13 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
 test.describe('E2E flow execution history hook deep coverage exerciser', () => {
   test('executes history fetch, pagination, selection, stop and polling branches', async ({ page }) => {
     test.setTimeout(180000);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseFlowHistoryDeepCoverage } = await import(

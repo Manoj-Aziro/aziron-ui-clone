@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const PROJECT_ID = 'gap-project-1111-4222-8333-444444444444';
 const SESSION_ID = 'gap-session-1111-4222-8333-444444444444';
@@ -244,7 +245,7 @@ test.describe('E2E dashboard canvas notebook gap coverage', () => {
   test('drives targeted gap files through deterministic browser imports', async ({ page }) => {
     test.setTimeout(180000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseDashboardCanvasNotebookGapCoverage } = await import(

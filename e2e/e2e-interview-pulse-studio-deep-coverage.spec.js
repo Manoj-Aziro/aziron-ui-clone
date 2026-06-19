@@ -2,6 +2,7 @@
 /* global URL, window */
 import { Buffer } from 'node:buffer';
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const now = '2026-06-18T09:00:00.000Z';
 
@@ -884,7 +885,7 @@ test.describe('Interview, pulse, studio, and settings deep browser coverage', ()
     test.setTimeout(180000);
     await seedAuth(page);
     await installRoutes(page);
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await gotoCoverageHarness(page);
     await page.setContent(
       '<!doctype html><html><head><title>E2E coverage harness</title></head><body><div id="root"></div></body></html>',
       { waitUntil: 'domcontentloaded' }

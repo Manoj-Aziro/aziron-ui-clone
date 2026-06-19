@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -21,7 +22,7 @@ test.describe('E2E canvas widgets deep coverage', () => {
   test('renders and interacts with canvas widgets plus canvas utility branches', async ({ page }) => {
     test.setTimeout(180000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseCanvasWidgetsDeepCoverage } = await import(

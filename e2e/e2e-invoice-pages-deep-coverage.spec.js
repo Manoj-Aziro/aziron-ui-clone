@@ -1,6 +1,7 @@
 // @ts-check
 /* global URL */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (route, body, status = 200) =>
   route.fulfill({
@@ -564,7 +565,7 @@ test.describe('Invoice pages deep browser coverage', () => {
   test('exercises invoice pages and components with deterministic browser data', async ({ page }) => {
     test.setTimeout(240000);
     await installInvoiceRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
     await page.waitForLoadState('domcontentloaded');
 
     const summary = await page.evaluate(async () => {

@@ -681,6 +681,7 @@ async function exercisePureHelpers() {
 
 export async function exercisePulseInterviewDeepCoverage() {
   installBrowserMocks();
+  setApiClientStore(createCoverageStore());
   const helperCalls = await exercisePureHelpers();
 
   const scenarios = [

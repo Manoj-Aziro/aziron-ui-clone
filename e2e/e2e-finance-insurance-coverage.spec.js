@@ -1,6 +1,7 @@
 // @ts-check
 /* global URL, window */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (route, body, status = 200, headers = {}) =>
   route.fulfill({
@@ -593,7 +594,7 @@ test.describe('E2E finance invoice insurance profile coverage', () => {
 
   test('exercises invoice project upload/detail and monthly revenue matrices', async ({ page }) => {
     test.setTimeout(180000);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const result = await page.evaluate(async () => {
       const { exerciseInvoiceFinanceCoverage } = await import(
@@ -612,7 +613,7 @@ test.describe('E2E finance invoice insurance profile coverage', () => {
     page,
   }) => {
     test.setTimeout(180000);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const result = await page.evaluate(async () => {
       const { exerciseInsuranceAdminCoverage } = await import(
@@ -631,7 +632,7 @@ test.describe('E2E finance invoice insurance profile coverage', () => {
     page,
   }) => {
     test.setTimeout(180000);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const result = await page.evaluate(async () => {
       const { exerciseProfileInsuranceCoverage } = await import(

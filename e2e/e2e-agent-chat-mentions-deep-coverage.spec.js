@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -284,7 +285,7 @@ test.describe('Agent chat mentions deep E2E coverage exerciser', () => {
   test('drives real mentions editor and agent sidebar paths', async ({ page }) => {
     test.setTimeout(180000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseAgentChatMentionsDeepCoverage } = await import(

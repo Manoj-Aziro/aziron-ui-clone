@@ -1,6 +1,7 @@
 // @ts-check
 /* global Buffer, URL */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -415,14 +416,37 @@ test.describe('E2E docs and settings coverage exerciser', () => {
   test('executes high-yield docs, settings, model, profile and login modules', async ({ page }) => {
     test.setTimeout(180000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
-    const summary = await page.evaluate(async () => {
-      const { exerciseDocsSettingsCoverage } = await import(
-        '/e2e/fixtures/docs-settings-coverage-exerciser.jsx'
-      );
-      return exerciseDocsSettingsCoverage();
+    const navigations = [];
+    const progress = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) {
+        navigations.push(frame.url());
+      }
     });
+    page.on('console', (message) => {
+      const text = message.text();
+      if (text.includes('[docs-settings-coverage]')) {
+        progress.push(text);
+      }
+    });
+
+    let summary;
+    try {
+      summary = await page.evaluate(async () => {
+        const { exerciseDocsSettingsCoverage } = await import(
+          '/e2e/fixtures/docs-settings-coverage-exerciser.jsx'
+        );
+        return exerciseDocsSettingsCoverage();
+      });
+    } catch (error) {
+      throw new Error(
+        `${error?.message || error}\nMain-frame navigations:\n${navigations.join(
+          '\n'
+        )}\nProgress:\n${progress.join('\n')}`
+      );
+    }
 
     expect(summary.modules.models, json(summary)).toBeGreaterThanOrEqual(0);
     expect(summary.modules.settings, json(summary)).toBeGreaterThan(8);

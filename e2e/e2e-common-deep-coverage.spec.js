@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -87,7 +88,7 @@ test.describe('E2E common source deep coverage', () => {
   }) => {
     test.setTimeout(240000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseCommonDeepCoverage } = await import(

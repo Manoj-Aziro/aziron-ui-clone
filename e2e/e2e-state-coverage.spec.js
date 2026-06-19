@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -420,7 +421,7 @@ test.describe('E2E Redux state and thunk coverage exerciser', () => {
       });
     });
 
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const result = await page.evaluate(async () => {
       const { exerciseReduxStateAndThunkCoverage } = await import(

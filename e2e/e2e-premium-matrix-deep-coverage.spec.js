@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -23,7 +24,7 @@ test.describe('E2E premium matrix deep coverage exerciser', () => {
         })
       );
     });
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exercisePremiumMatrixDeepCoverage } = await import(

@@ -1,6 +1,7 @@
 // @ts-check
 /* global URL */
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const json = (value) => JSON.stringify(value, null, 2);
 
@@ -197,7 +198,7 @@ test.describe('E2E helper and template coverage exerciser', () => {
   test('executes high-yield helper, template, service, hook and dialog modules', async ({ page }) => {
     test.setTimeout(180000);
     await installRoutes(page);
-    await page.goto('/');
+    await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
       const { exerciseHelperTemplateCoverage } = await import(
