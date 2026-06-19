@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { memo, useState, useEffect } from 'react';
+import { memo, useState, useEffect, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import flowCompleteSvg from '@/assets/svg/complete.svg';
@@ -152,7 +152,20 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   // Context files (sent via file_metadata_ids) have no local data. Fetch it lazily from the
   // server so thumbnails can render and click-to-preview works without a separate roundtrip.
-  const [resolvedAttachments, setResolvedAttachments] = useState(() => fileAttachments);
+  // Only the fetched base64 payloads live in state; resolvedAttachments is derived via useMemo
+  // so it stays in sync with fileAttachments automatically (no synchronous setState in effect).
+  const [fetchedData, setFetchedData] = useState(() => new Map());
+  const resolvedAttachments = useMemo(
+    () =>
+      fetchedData.size
+        ? fileAttachments.map((att) =>
+            fetchedData.has(att.fileMetadataId)
+              ? { ...att, data: fetchedData.get(att.fileMetadataId) }
+              : att
+          )
+        : fileAttachments,
+    [fileAttachments, fetchedData]
+  );
   useEffect(() => {
     const attachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
     if (!attachments.length || isAgentMessage) return;
@@ -170,24 +183,14 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       if (cancelled) return;
       const dataMap = new Map();
       results.forEach((r) => {
-        if (
-          r.status === 'fulfilled' &&
-          r.value.res?.base64_content &&
-          r.value.res?.content_type
-        ) {
+        if (r.status === 'fulfilled' && r.value.res?.base64_content && r.value.res?.content_type) {
           dataMap.set(
             r.value.fileMetadataId,
             `data:${r.value.res.content_type};base64,${r.value.res.base64_content}`
           );
         }
       });
-      if (dataMap.size > 0) {
-        setResolvedAttachments((prev) =>
-          prev.map((att) =>
-            dataMap.has(att.fileMetadataId) ? { ...att, data: dataMap.get(att.fileMetadataId) } : att
-          )
-        );
-      }
+      if (dataMap.size > 0) setFetchedData(dataMap);
     });
     return () => {
       cancelled = true;
