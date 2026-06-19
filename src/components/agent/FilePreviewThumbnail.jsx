@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPopoverContent';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { ensureFileNameExtension } from '@/utils';
 import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/lib/queryUtils';
 import {
@@ -100,7 +101,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       const url = URL.createObjectURL(fileToDownload);
       const a = document.createElement('a');
       a.href = url;
-      a.download = fileObj.name;
+      a.download = ensureFileNameExtension(fileObj.name, fileToDownload.type || fileObj.type);
       a.click();
       URL.revokeObjectURL(url);
       return;
@@ -108,12 +109,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
     if (fileObj.data && fileObj.data.startsWith('data:')) {
       const a = document.createElement('a');
       a.href = fileObj.data;
-      a.download = fileObj.name;
+      a.download = ensureFileNameExtension(fileObj.name, fileObj.type, fileObj.data);
       a.click();
       return;
     }
     toast.error('File is no longer available for download');
-  }, [file, fileObj.fileRefId, fileObj.name, fileObj.data]);
+  }, [file, fileObj.fileRefId, fileObj.name, fileObj.data, fileObj.type]);
 
   // Memoize file type and name to prevent recalculation
   const { fileType, fileName } = useMemo(
@@ -128,8 +129,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   const previewType = useMemo(() => {
     if (!fileType && !fileName) return null;
 
-    // Handle images
-    if (fileType.startsWith('image/')) {
+    // Handle images — also match by filename extension when the MIME type is absent or wrong
+    // (e.g. the context-files API may return file_type: 'unknown' or a bare extension).
+    if (
+      fileType.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg|bmp|ico|tiff?)$/.test(fileName)
+    ) {
       return 'image';
     }
     // Handle PDFs
@@ -180,6 +185,13 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
 
   const renderPreview = () => {
     if (previewType === 'image') {
+      if (fileObj.fetchError) {
+        return (
+          <div className="flex items-center justify-center w-full h-full bg-muted p-2">
+            <p className="text-[8px] text-destructive text-center">Failed to load preview</p>
+          </div>
+        );
+      }
       return <ImagePreview file={file} fileObj={fileObj} alt={fileObj.name} />;
     }
 
@@ -372,6 +384,7 @@ FilePreviewThumbnail.propTypes = {
     error: PropTypes.string,
     fileRefId: PropTypes.string,
     data: PropTypes.string,
+    fetchError: PropTypes.bool,
   }).isRequired,
   onRemove: PropTypes.func,
   className: PropTypes.string,

@@ -8,31 +8,34 @@ import OriginalDocumentViewer from '../OriginalDocumentViewer';
 
 // Mock react-pdf
 
-vi.mock('react-pdf', () => ({
-  Document: ({ children, onLoadSuccess }) => {
-    // Simulate successful load after a short delay
+vi.mock('react-pdf', async () => {
+  const { useEffect } = await import('react');
+  return {
+    Document: ({ children, onLoadSuccess }) => {
+      // Simulate a successful load via an effect (not a dangling setTimeout):
+      // a bare setTimeout(...,100) could fire onLoadSuccess -> setState AFTER
+      // the test/jsdom teardown, throwing "window is not defined" as an
+      // unhandled error and intermittently failing the whole run.
+      useEffect(() => {
+        onLoadSuccess?.({ numPages: 3 });
+      }, [onLoadSuccess]);
 
-    setTimeout(() => {
-      if (onLoadSuccess) {
-        onLoadSuccess({ numPages: 3 });
-      }
-    }, 100);
-
-    return <div data-testid="pdf-document">{children}</div>;
-  },
-
-  Page: ({ pageNumber, width }) => (
-    <div data-testid={`pdf-page-${pageNumber}`} data-width={width}>
-      Page {pageNumber}
-    </div>
-  ),
-
-  pdfjs: {
-    GlobalWorkerOptions: {
-      workerSrc: '',
+      return <div data-testid="pdf-document">{children}</div>;
     },
-  },
-}));
+
+    Page: ({ pageNumber, width }) => (
+      <div data-testid={`pdf-page-${pageNumber}`} data-width={width}>
+        Page {pageNumber}
+      </div>
+    ),
+
+    pdfjs: {
+      GlobalWorkerOptions: {
+        workerSrc: '',
+      },
+    },
+  };
+});
 
 // Mock docx-preview
 

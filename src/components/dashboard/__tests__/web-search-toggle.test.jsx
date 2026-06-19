@@ -12,7 +12,7 @@ vi.mock('@/components/ui/tooltip', () => ({
 }));
 
 vi.mock('lucide-react', () => ({
-  Globe2: (props) => <svg data-testid="globe-icon" {...props} />,
+  Globe: (props) => <svg data-testid="globe-icon" {...props} />,
 }));
 
 import WebSearchToggle from '../web-search-toggle';

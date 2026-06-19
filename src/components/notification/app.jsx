@@ -18,6 +18,7 @@ export function AppNotifications() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className="relative flex size-9 items-center justify-center rounded-full text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#334155] dark:hover:text-[#f8fafc]"
         aria-label={t('panel.ariaLabel', { defaultValue: 'Toggle notifications panel' })}

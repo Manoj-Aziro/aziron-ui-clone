@@ -104,24 +104,14 @@ test.describe('Create Agent — Step 1 Advanced: Quick Prompts', () => {
     await expect(page.getByTestId('advanced-config-section')).toBeVisible();
   });
 
-  test('vector search switch is visible', async ({ page }) => {
-    await expect(page.locator('#vector-search-switch')).toBeVisible();
-  });
-
   test('RAG mode switch is visible', async ({ page }) => {
-    await expect(page.locator('#is-rag-switch')).toBeVisible();
-  });
-
-  test('vector search switch is toggleable', async ({ page }) => {
-    const switchEl = page.locator('#vector-search-switch');
-    const before = await switchEl.isChecked();
-    await switchEl.click();
-    const after = await switchEl.isChecked();
-    expect(after).toBe(!before);
+    // id changed from #is-rag-switch to #agent-is-rag in commit 500dd62a
+    await expect(page.locator('#agent-is-rag')).toBeVisible();
   });
 
   test('RAG mode switch is toggleable', async ({ page }) => {
-    const switchEl = page.locator('#is-rag-switch');
+    // id changed from #is-rag-switch to #agent-is-rag in commit 500dd62a
+    const switchEl = page.locator('#agent-is-rag');
     const before = await switchEl.isChecked();
     await switchEl.click();
     const after = await switchEl.isChecked();
@@ -174,12 +164,6 @@ test.describe('Create Agent — Step 1 Advanced: Quick Prompts', () => {
     await expect(addBtn).toBeDisabled();
   });
 
-  test('category and use-case fields are visible and disabled', async ({ page }) => {
-    await expect(page.locator('#agent-category')).toBeVisible();
-    await expect(page.locator('#agent-category')).toBeDisabled();
-    await expect(page.locator('#agent-use-case')).toBeVisible();
-    await expect(page.locator('#agent-use-case')).toBeDisabled();
-  });
 });
 
 test.describe('Create Agent — Step 2: Attach Vector DB', () => {

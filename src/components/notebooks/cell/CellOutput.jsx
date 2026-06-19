@@ -13,6 +13,7 @@ function ErrorBanner({ traceback, onJumpToLine, onFixWithAI }) {
     <div className="rounded border border-red-500/40 bg-red-950/30 mb-2">
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-red-500/30">
         <button
+          type="button"
           onClick={() => setExpanded((v) => !v)}
           className="text-red-300 hover:text-red-100 transition-colors"
           title={expanded ? 'Collapse' : 'Expand'}
@@ -29,6 +30,7 @@ function ErrorBanner({ traceback, onJumpToLine, onFixWithAI }) {
         </span>
         {onFixWithAI && (
           <button
+            type="button"
             onClick={onFixWithAI}
             className="flex items-center gap-1 px-2 py-0.5 text-[11px] rounded bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 transition-colors"
             title="Ask AI to fix this error"
@@ -46,6 +48,7 @@ function ErrorBanner({ traceback, onJumpToLine, onFixWithAI }) {
                 return (
                   <button
                     key={i}
+                    type="button"
                     onClick={isUserFrame && onJumpToLine ? () => onJumpToLine(f.line) : undefined}
                     disabled={!isUserFrame || !onJumpToLine}
                     className={`block text-left text-[11px] font-mono w-full truncate ${

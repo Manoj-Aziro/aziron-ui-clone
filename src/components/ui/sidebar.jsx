@@ -266,6 +266,7 @@ SidebarTrigger.displayName = 'SidebarTrigger';
 function SidebarRail({ ref, className, ...props }) {
   return (
     <button
+      type="button"
       ref={ref}
       data-sidebar="rail"
       aria-hidden="true"

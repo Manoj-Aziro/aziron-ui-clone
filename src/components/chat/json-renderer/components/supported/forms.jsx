@@ -82,7 +82,7 @@ export function CheckboxRenderer({ element }) {
   const props = propsOf(element);
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={!!props.checked || !!props.defaultChecked} />
+      <input type="checkbox" defaultChecked={!!props.checked || !!props.defaultChecked} />
       {str(props.label)}
     </label>
   );
@@ -98,7 +98,7 @@ export function RadioRenderer({ element }) {
             type="radio"
             name={props.name}
             value={opt?.value}
-            checked={props.value === opt?.value || props.defaultValue === opt?.value}
+            defaultChecked={props.value === opt?.value || props.defaultValue === opt?.value}
           />
           {str(opt?.label)}
         </label>
@@ -111,7 +111,7 @@ export function SwitchRenderer({ element }) {
   const props = propsOf(element);
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" role="switch" checked={!!props.checked || !!props.defaultChecked} />
+      <input type="checkbox" role="switch" defaultChecked={!!props.checked || !!props.defaultChecked} />
       {str(props.label)}
     </label>
   );

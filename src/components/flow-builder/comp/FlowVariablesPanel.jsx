@@ -571,5 +571,3 @@ FlowVariablesPanel.defaultProps = {
   className: '',
   defaultOpen: true,
 };
-
-export const MemoFlowVariablesPanel = memo(FlowVariablesPanel);

@@ -63,186 +63,6 @@ import { toast } from 'sonner';
 import apiClient from '@/lib/apiClient';
 
 const DEFAULT_DATA = {
-  teams: [
-    {
-      name: APP_NAME,
-      logo: Command,
-      plan: 'Product',
-    },
-    {
-      name: 'Internal Tools',
-      logo: Sparkles,
-      plan: 'Preview',
-    },
-  ],
-  navMain: [
-    {
-      label: 'HOME',
-      items: [
-        {
-          title: 'Dashboard',
-          url: '/dashboard',
-          icon: Sparkles,
-          description: 'Overview of your automations and quick actions.',
-        },
-        {
-          title: 'Agents',
-          url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
-          icon: Bot,
-          description: 'Create and oversee your team of virtual professionals.',
-        },
-        {
-          title: 'Flows',
-          url: '/flows',
-          icon: FlowTileIcon,
-          description: 'Create and manage your flows, run history and run issues',
-        },
-        {
-          title: 'Marketplace',
-          url: '/marketplace',
-          icon: Store,
-          description: 'Discover, search, and fork public agents and flows.',
-        },
-      ],
-    },
-    {
-      label: 'PLATFORM',
-      items: [
-        {
-          title: 'Workspace',
-          url: '/workspace',
-          icon: Code2,
-          description: 'Launch your development environment with VS Code',
-          featureKey: 'workspace',
-        },
-        {
-          title: 'Pulse',
-          url: '/pulse',
-          icon: RadioTower,
-          description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
-          pulseOnly: true,
-          items: [
-            { title: 'Overview', url: '/pulse' },
-            { title: 'Tickets', url: '/pulse/tickets' },
-            { title: 'Flows', url: '/pulse/flows' },
-          ],
-        },
-        {
-          title: 'Canvas',
-          url: '/canvas',
-          icon: LayoutDashboard,
-          description: 'Build dashboards from a prompt — live preview and publish.',
-          canvasOnly: true,
-        },
-        {
-          title: 'Knowledge Hub',
-          url: '/knowledge-hub',
-          icon: StorageIcon,
-        },
-        {
-          title: 'Logs',
-          url: '/logs',
-          icon: TextFileIcon,
-          featureKey: 'logs',
-        },
-        {
-          title: 'Vaults',
-          url: '/vaults',
-          icon: Vault,
-        },
-        {
-          title: 'Connectors',
-          url: '/connectors',
-          icon: ConnectorsIcon,
-          featureKey: 'connectors',
-        },
-      ],
-    },
-    {
-      label: 'FINANCE',
-      financeOnly: true,
-      items: [
-        {
-          title: 'Invoice Management',
-          url: '/invoice-reports',
-          icon: BookText,
-          description: 'Manage invoices, payments, and financial reports',
-          financeOnly: true,
-          items: [
-            {
-              title: 'Customers',
-              url: '/invoice-customers',
-            },
-            {
-              title: 'Projects',
-              url: '/invoice-projects',
-            },
-            {
-              title: 'Currency Rates',
-              url: '/currency-rates',
-            },
-            {
-              title: 'Invoices',
-              url: '/invoices/list',
-            },
-            {
-              title: 'Payments',
-              url: '/payments',
-            },
-            {
-              title: 'Reports',
-              url: '/invoice-reports',
-            },
-          ],
-        },
-      ],
-    },
-    {
-      label: 'SUPPORT',
-      items: [
-        {
-          title: 'Support',
-          url: 'https://teams.microsoft.com/l/channel/19%3Ar1LqoCg5VAqUsV02yJKWDLrOrLDkQYb0S96OjSE3Xss1%40thread.tacv2/aziron?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
-          icon: LifeBuoy,
-          external: true,
-          featureKey: 'support_team',
-        },
-      ],
-    },
-    {
-      label: 'HISTORY',
-      items: [
-        {
-          type: 'conv-history',
-        },
-      ],
-    },
-    {
-      label: 'ADMIN',
-      adminOnly: true,
-      items: [
-        {
-          title: 'Insurance',
-          url: '/insurance/overview',
-          icon: Shield,
-          description: 'Manage insurance enrollment and financial insights.',
-          adminOnly: true,
-        },
-      ],
-    },
-  ],
-  navSecondary: [
-    {
-      title: 'Settings',
-      url: '#settings',
-      icon: Settings2,
-    },
-    {
-      title: 'Support',
-      url: '#support',
-      icon: LifeBuoy,
-    },
-  ],
   user: {
     name: 'Hey User',
     email: 'user@aziron.com',
@@ -366,6 +186,7 @@ export function SidebarLeft({ data, ...props }) {
               'Launch your development environment with VS Code'
             ),
             featureKey: 'workspace',
+            hidden: true,
           },
           {
             title: t('navigation:sidebar.items.notebooks.label', 'Notebooks'),
@@ -375,6 +196,7 @@ export function SidebarLeft({ data, ...props }) {
               'navigation:sidebar.items.notebooks.description',
               'Author and run ML notebooks with marimo'
             ),
+            hidden: true,
           },
           {
             title: t('navigation:sidebar.items.models.label', 'Model Registry'),
@@ -384,6 +206,7 @@ export function SidebarLeft({ data, ...props }) {
               'navigation:sidebar.items.models.description',
               'View and promote registered ML models'
             ),
+            hidden: true,
           },
           {
             title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),
@@ -407,6 +230,7 @@ export function SidebarLeft({ data, ...props }) {
             icon: RadioTower,
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
+            hidden: true,
           },
           {
             title: 'Canvas',
@@ -414,6 +238,7 @@ export function SidebarLeft({ data, ...props }) {
             icon: LayoutDashboard,
             description: 'Build dashboards from a prompt — live preview and publish.',
             canvasOnly: true,
+            hidden: true,
           },
           // {
           //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
@@ -485,10 +310,12 @@ export function SidebarLeft({ data, ...props }) {
             ],
           },
         ],
+        hidden: false,
       },
       {
         label: 'TALENT ACQUISITION',
         interviewAccessOnly: true,
+        hidden: true,
         items: [
           {
             title: 'Talent Assurance',
@@ -555,6 +382,7 @@ export function SidebarLeft({ data, ...props }) {
       {
         label: t('navigation:sidebar.groups.admin', 'ADMIN'),
         adminOnly: true,
+        hidden: false,
         items: [
           {
             title: t('navigation:sidebar.items.insurance.label', 'Insurance'),
@@ -640,6 +468,7 @@ export function SidebarLeft({ data, ...props }) {
   };
 
   const hasAccess = (entry) => {
+    if (entry.hidden) return false;
     if (entry.featureKey && !isFeatureEnabled(entry.featureKey)) return false;
     if (entry.adminOnly) return isAdmin;
     if (entry.financeOnly) return isFinance;

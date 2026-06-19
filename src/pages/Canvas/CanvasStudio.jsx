@@ -23,7 +23,11 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ModelSelector from '@/components/canvas/ModelSelector';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
-import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
+import {
+  STUDIO_LAYOUT,
+  canvasImageAttachmentsStorageKey,
+  studioLayoutStorageKey,
+} from '@/constants/canvas-constants';
 import {
   fetchProject,
   clearCurrentProject,
@@ -56,6 +60,53 @@ const LAYOUTS = [
 
 const STOP_SENTINEL = '__pulse_stop__';
 const FLOW_STAGE_ACTIVE = new Set(['queued', 'dispatched', 'running']);
+
+const formatAttachmentSize = (bytes = 0) => {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 10 ? 0 : 1)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
+};
+
+const validStoredImageAttachment = (attachment) =>
+  attachment &&
+  typeof attachment.name === 'string' &&
+  typeof attachment.dataUrl === 'string' &&
+  attachment.dataUrl.startsWith('data:image/');
+
+const readStoredImageAttachments = (token) => {
+  if (!token || typeof sessionStorage === 'undefined') return [];
+  const key = canvasImageAttachmentsStorageKey(token);
+  try {
+    const raw = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(validStoredImageAttachment) : [];
+  } catch {
+    return [];
+  }
+};
+
+const promptWithImageAttachmentContent = (text, attachments) => {
+  if (!attachments.length) return text;
+  const imageBlocks = attachments.map((attachment, index) => {
+    const details = [attachment.type || 'image', formatAttachmentSize(attachment.size)]
+      .filter(Boolean)
+      .join(', ');
+    return [
+      `Image ${index + 1}: ${attachment.name}${details ? ` (${details})` : ''}`,
+      attachment.dataUrl,
+    ].join('\n');
+  });
+  return [
+    text,
+    '',
+    'Attached image content is provided as data URLs. Use these images as visual references for the build:',
+    imageBlocks.join('\n\n'),
+  ].join('\n');
+};
 
 const stageTimestamp = (stage) => {
   const raw = stage?.started_at || stage?.created_at;
@@ -323,10 +374,12 @@ export default function CanvasStudio() {
   const autoPromptRef = useRef(false);
   useEffect(() => {
     const initial = searchParams.get('prompt');
-    if (!initial || autoPromptRef.current || !projectReady || sessionId) return;
+    const imageToken = searchParams.get('imageToken');
+    if ((!initial && !imageToken) || autoPromptRef.current || !projectReady || sessionId) return;
     autoPromptRef.current = true;
+    const imageAttachments = readStoredImageAttachments(imageToken);
     setSearchParams({}, { replace: true });
-    handleSend(initial);
+    handleSend(promptWithImageAttachmentContent(initial || '', imageAttachments));
   }, [searchParams, setSearchParams, projectReady, sessionId, handleSend]);
 
   const handleAgentState = useCallback(
