@@ -1,5 +1,6 @@
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { joinBackendUrl } from '@/lib/backendUrl';
+import fileUploadService from '@/services/fileUploadService';
 
 /**
  * Utility functions for Agent Chat Sidebar
@@ -264,6 +265,20 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
             description: 'Try re-uploading the file or contact support if the issue persists.',
           },
         };
+      }
+    }
+  }
+
+  // Last resort: fetch from server when the file was sent via file_metadata_id (context files).
+  if (!fileData && fileAttachment.fileMetadataId) {
+    try {
+      const res = await fileUploadService.getFileContent(fileAttachment.fileMetadataId);
+      if (res?.base64_content && res?.content_type) {
+        fileData = `data:${res.content_type};base64,${res.base64_content}`;
+      }
+    } catch (error) {
+      if (isDev) {
+        console.error('Server file fetch failed for preview:', error);
       }
     }
   }

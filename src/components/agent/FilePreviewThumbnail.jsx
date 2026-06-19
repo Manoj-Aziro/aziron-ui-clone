@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPopoverContent';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { ensureFileNameExtension } from '@/utils';
 import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/lib/queryUtils';
 import {
@@ -100,7 +101,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       const url = URL.createObjectURL(fileToDownload);
       const a = document.createElement('a');
       a.href = url;
-      a.download = fileObj.name;
+      a.download = ensureFileNameExtension(fileObj.name, fileToDownload.type || fileObj.type);
       a.click();
       URL.revokeObjectURL(url);
       return;
@@ -108,12 +109,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
     if (fileObj.data && fileObj.data.startsWith('data:')) {
       const a = document.createElement('a');
       a.href = fileObj.data;
-      a.download = fileObj.name;
+      a.download = ensureFileNameExtension(fileObj.name, fileObj.type, fileObj.data);
       a.click();
       return;
     }
     toast.error('File is no longer available for download');
-  }, [file, fileObj.fileRefId, fileObj.name, fileObj.data]);
+  }, [file, fileObj.fileRefId, fileObj.name, fileObj.data, fileObj.type]);
 
   // Memoize file type and name to prevent recalculation
   const { fileType, fileName } = useMemo(
