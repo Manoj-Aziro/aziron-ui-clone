@@ -34,6 +34,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ModelSelector from '@/components/canvas/ModelSelector';
 import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
 import { canvasApi } from '@/services/canvasApiService';
+import { canvasImageAttachmentsStorageKey } from '@/constants/canvas-constants';
 import {
   fetchProjects,
   fetchAccessible,
@@ -249,22 +250,67 @@ const revokePreviewUrl = (url) => {
 const isImageFile = (file) =>
   file.type?.startsWith('image/') || /\.(avif|gif|jpe?g|png|svg|webp)$/i.test(file.name);
 
-const imagePromptNote = (attachments) => {
-  if (!attachments.length) return '';
-  const lines = attachments.map((attachment, index) => {
-    const details = [attachment.type || 'image', formatFileSize(attachment.size)]
-      .filter(Boolean)
-      .join(', ');
-    return `${index + 1}. ${attachment.name}${details ? ` (${details})` : ''}`;
-  });
-  return `Attached image references:\n${lines.join('\n')}`;
+const createImageAttachmentToken = () =>
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+const arrayBufferToBase64 = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  if (typeof btoa === 'function') return btoa(binary);
+  if (typeof Buffer !== 'undefined') return Buffer.from(bytes).toString('base64');
+  throw new Error('Image attachments are not supported in this browser.');
 };
 
-const promptWithImageAttachments = (text, attachments) => {
-  const base = (text || '').trim();
-  const note = imagePromptNote(attachments);
-  if (!note) return base;
-  return base ? `${base}\n\n${note}` : note;
+const stringToBase64 = (text) => {
+  if (typeof btoa === 'function') return btoa(text);
+  if (typeof Buffer !== 'undefined') return Buffer.from(text).toString('base64');
+  throw new Error('Image attachments are not supported in this browser.');
+};
+
+const readFileAsDataUrl = async (file) => {
+  if (typeof file?.arrayBuffer === 'function') {
+    const base64 = arrayBufferToBase64(await file.arrayBuffer());
+    return `data:${file.type || 'application/octet-stream'};base64,${base64}`;
+  }
+  if (typeof file?.text === 'function') {
+    const base64 = stringToBase64(await file.text());
+    return `data:${file.type || 'application/octet-stream'};base64,${base64}`;
+  }
+
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader === 'undefined') {
+      reject(new Error('Image attachments are not supported in this browser.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve(String(reader.result || '')));
+    reader.addEventListener('error', () => reject(new Error('Failed to read image attachment.')));
+    reader.readAsDataURL(file);
+  });
+};
+
+const serializeImageAttachments = async (attachments) =>
+  Promise.all(
+    attachments.map(async (attachment) => ({
+      name: attachment.name,
+      size: attachment.size,
+      type: attachment.type || 'image',
+      dataUrl: await readFileAsDataUrl(attachment.file),
+    }))
+  );
+
+const storeImageAttachmentsForStudio = async (attachments) => {
+  if (!attachments.length) return null;
+  if (typeof sessionStorage === 'undefined') {
+    throw new Error('Image attachments are not supported in this browser.');
+  }
+  const token = createImageAttachmentToken();
+  const serialized = await serializeImageAttachments(attachments);
+  sessionStorage.setItem(canvasImageAttachmentsStorageKey(token), JSON.stringify(serialized));
+  return token;
 };
 
 function StatusBadge({ stage }) {
@@ -679,6 +725,7 @@ export default function CanvasProjects() {
         name: file.name,
         size: file.size,
         type: file.type || 'image',
+        file,
         previewUrl: createPreviewUrl(file),
       }));
       setImageAttachments((prev) => [...prev, ...nextAttachments]);
@@ -694,10 +741,12 @@ export default function CanvasProjects() {
   };
 
   const startBuilding = async (text) => {
-    const p = promptWithImageAttachments(text ?? prompt, imageAttachments);
+    const p = ((text ?? prompt) || '').trim();
     if (starting) return;
     setStarting(true);
+    let imageToken = null;
     try {
+      imageToken = await storeImageAttachmentsForStudio(imageAttachments);
       const project = await dispatch(createProject('')).unwrap();
       const failed = [];
       for (const src of pickedSources) {
@@ -712,8 +761,15 @@ export default function CanvasProjects() {
           `Couldn't attach ${failed.join(', ')} - you can add it from the studio once inside.`
         );
       }
-      navigate(`/canvas/${project.id}${p ? `?prompt=${encodeURIComponent(p)}` : ''}`);
+      const params = [];
+      if (p) params.push(`prompt=${encodeURIComponent(p)}`);
+      if (imageToken) params.push(`imageToken=${encodeURIComponent(imageToken)}`);
+      const queryString = params.join('&');
+      navigate(`/canvas/${project.id}${queryString ? `?${queryString}` : ''}`);
     } catch (err) {
+      if (imageToken) {
+        sessionStorage.removeItem(canvasImageAttachmentsStorageKey(imageToken));
+      }
       toast.error(typeof err === 'string' ? err : 'Failed to create canvas');
       setStarting(false);
     }

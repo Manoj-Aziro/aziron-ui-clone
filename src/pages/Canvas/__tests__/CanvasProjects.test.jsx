@@ -79,6 +79,7 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 import CanvasProjects from '../CanvasProjects';
+import { canvasImageAttachmentsStorageKey } from '@/constants/canvas-constants';
 
 const PROJECTS = [
   {
@@ -120,6 +121,7 @@ describe('CanvasProjects', () => {
     mocks.toast.error.mockReset();
     mocks.toast.success.mockReset();
     mocks.toast.warning.mockReset();
+    sessionStorage.clear();
     mocks.state = {
       canvas: { projects: [], projectsLoading: false, accessible: [], accessibleLoading: false },
     };
@@ -247,7 +249,7 @@ describe('CanvasProjects', () => {
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/canvas/blank-1'));
   });
 
-  it('attaches image references to the prompt before navigation', async () => {
+  it('stores image content for Studio before navigation', async () => {
     mocks.createProject.mockReturnValue({ unwrap: () => Promise.resolve({ id: 'image-1' }) });
     const { getByLabelText, getByPlaceholderText, getByRole, getByText } = render(
       <CanvasProjects />
@@ -256,8 +258,12 @@ describe('CanvasProjects', () => {
     fireEvent.change(getByPlaceholderText(/A dashboard of revenue by region/i), {
       target: { value: 'Build this screen' },
     });
+    const imageFile = new File(['mock'], 'mockup.png', { type: 'image/png' });
+    Object.defineProperty(imageFile, 'arrayBuffer', {
+      value: () => Promise.resolve(Uint8Array.from([109, 111, 99, 107]).buffer),
+    });
     fireEvent.change(getByLabelText('Attach images'), {
-      target: { files: [new File(['mock'], 'mockup.png', { type: 'image/png' })] },
+      target: { files: [imageFile] },
     });
 
     expect(getByText('mockup.png')).toBeInTheDocument();
@@ -266,13 +272,23 @@ describe('CanvasProjects', () => {
 
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith(
-        expect.stringMatching(/^\/canvas\/image-1\?prompt=/)
+        expect.stringMatching(/^\/canvas\/image-1\?prompt=.*imageToken=/)
       )
     );
     const destination = decodeURIComponent(mocks.navigate.mock.calls[0][0]);
-    expect(destination).toContain('Build this screen');
-    expect(destination).toContain('Attached image references');
-    expect(destination).toContain('mockup.png');
+    const url = new URL(destination, 'http://localhost');
+    expect(url.searchParams.get('prompt')).toBe('Build this screen');
+
+    const imageToken = url.searchParams.get('imageToken');
+    expect(imageToken).toBeTruthy();
+    const stored = JSON.parse(sessionStorage.getItem(canvasImageAttachmentsStorageKey(imageToken)));
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      name: 'mockup.png',
+      size: 4,
+      type: 'image/png',
+    });
+    expect(stored[0].dataUrl).toMatch(/^data:image\/png;base64,/);
   });
 
   it('submits via Cmd/Ctrl+Enter from the textarea', async () => {

@@ -1,5 +1,3 @@
-/* global AbortController, Blob, File, FormData, ReadableStream, Response, TextEncoder, localStorage, sessionStorage, window */
-
 const modules = {
   ...import.meta.glob('/src/redux/**/*.js'),
   ...import.meta.glob('/src/services/**/*.js'),
@@ -479,7 +477,7 @@ async function configureApiClient() {
 
 function reducerActionsFromModule(mod) {
   const actions = [];
-  for (const [name, value] of Object.entries(mod)) {
+  for (const [_name, value] of Object.entries(mod)) {
     if (typeof value === 'function' && typeof value.type === 'string') {
       for (const payload of candidatePayloads) {
         try {

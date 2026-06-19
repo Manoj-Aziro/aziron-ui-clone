@@ -1,5 +1,3 @@
-/* global Blob, File, FormData, Headers, ReadableStream, Response, TextDecoder, TextEncoder, XMLHttpRequest, crypto, window */
-
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 
 import { setApiClientStore } from '/src/lib/apiClient.js';

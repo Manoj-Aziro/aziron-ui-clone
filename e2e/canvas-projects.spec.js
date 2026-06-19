@@ -1,5 +1,4 @@
 // @ts-check
-/* global Buffer, window */
 // Canvas Projects — the /canvas list/landing page (prompt-first create, project gallery, delete).
 //
 // Pure UI-contract test: every backend call is stubbed via page.route (no live Pulse, no real
@@ -11,8 +10,8 @@
 //   • fetchAccessible() -> GET  /api/v1/pulse/canvas/accessible
 // "Start building" -> createProject('') -> POST /api/v1/pulse/canvas/projects, then navigates to
 //   /canvas/{id}[?prompt=…]. The blank prompt is NOT carried as a query param (only a non-blank,
-//   trimmed prompt is appended). Image attachments are selected locally and carried as prompt
-//   reference text. Deleting a project opens a ConfirmDialog -> deleteProject(id) ->
+//   trimmed prompt is appended). Image attachments are selected locally and passed to Studio through
+//   a short sessionStorage token. Deleting a project opens a ConfirmDialog -> deleteProject(id) ->
 //   DELETE /api/v1/pulse/canvas/projects/{id}.
 import { test, expect } from './fixtures/index.js';
 
@@ -214,7 +213,7 @@ test.describe('Canvas Projects — list / create / delete', () => {
     );
   });
 
-  test('image attachments render as chips and are carried as prompt references', async ({
+  test('image attachments render as chips and are handed to Studio through an image token', async ({
     page,
   }) => {
     const created = [];
@@ -236,8 +235,8 @@ test.describe('Canvas Projects — list / create / delete', () => {
     await expect(page).toHaveURL(new RegExp(`/canvas/${NEW_PROJECT_ID}\\?prompt=`));
     const destination = decodeURIComponent(page.url());
     expect(destination).toContain('Build from this mockup');
-    expect(destination).toContain('Attached image references');
-    expect(destination).toContain('mockup.png');
+    expect(destination).toContain('imageToken=');
+    expect(destination).not.toContain('Attached image references');
   });
 
   test('clicking an existing project opens its studio', async ({ page }) => {
