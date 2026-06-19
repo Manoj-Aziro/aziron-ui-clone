@@ -160,11 +160,11 @@ function LandingView({
                       categories={toolCategories}
                       isLoading={isToolLoading}
                     />
-
-                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-2">
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
                     {typeof onEnhancePrompt === 'function' && (
                       <PromptEnhanceButton
                         getValue={() => inputValue}
