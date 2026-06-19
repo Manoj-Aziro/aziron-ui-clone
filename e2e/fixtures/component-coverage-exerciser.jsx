@@ -1,4 +1,4 @@
-/* global Blob, File, EventSource, FormData, Headers, IntersectionObserver, ResizeObserver, Response, URL, document, localStorage, navigator, sessionStorage, window */
+/* global Blob, DataTransfer, File, EventSource, FormData, Headers, IntersectionObserver, ResizeObserver, Response, URL, document, localStorage, navigator, sessionStorage, window */
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -48,6 +48,7 @@ const PATH_GROUPS = {
     '/src/pages/interview/',
     '/src/components/setting/',
     '/src/components/profile/',
+    '/src/components/vault/',
   ],
   canvas: ['/src/components/canvas/', '/src/components/studio/', '/src/pages/Canvas/'],
   shell: ['/src/components/app-layout/', '/src/components/ui/', '/src/layouts/', '/src/pages/'],
@@ -63,9 +64,30 @@ const BRANCH_SWEEP_PATH_PARTS = [
   '/src/components/marketplace/',
   '/src/components/notebooks/',
   '/src/components/profile/',
+  '/src/components/preview-renderers/',
   '/src/components/setting/',
   '/src/components/studio/',
+  '/src/components/vault/',
   '/src/components/voice/',
+  '/src/components/EmptyState.jsx',
+  '/src/components/LoadingMessage.jsx',
+  '/src/components/PwaInstallPrompt.jsx',
+  '/src/components/SidebarCollapseToggle.jsx',
+  '/src/components/conv-history.jsx',
+  '/src/components/file-upload-preview.jsx',
+  '/src/components/layout.jsx',
+  '/src/components/login-form.jsx',
+  '/src/components/nav-favorites.jsx',
+  '/src/components/nav-main.jsx',
+  '/src/components/nav-secondary.jsx',
+  '/src/components/nav-user.jsx',
+  '/src/components/nav-workspaces.jsx',
+  '/src/components/sidebar-left.jsx',
+  '/src/components/state-renderer.jsx',
+  '/src/components/stick-to-bottom.jsx',
+  '/src/components/suspense-with-err-bry.jsx',
+  '/src/components/team-switcher.jsx',
+  '/src/components/user-profile-dialog.jsx',
   '/src/pages/Canvas/',
   '/src/pages/Dashboard.jsx',
   '/src/pages/Marketplace.jsx',
@@ -80,6 +102,20 @@ const BRANCH_SWEEP_VARIANTS = ['empty', 'loading', 'error', 'restricted', 'dense
 const futureExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 const sampleFile = new File(['e2e coverage'], 'coverage.pdf', { type: 'application/pdf' });
 const sampleTextFile = new File(['hello'], 'coverage.txt', { type: 'text/plain' });
+const sampleCsvFile = new File(['name,status\n"Coverage, Inc",active\nSecond,pending'], 'coverage.csv', {
+  type: 'text/csv',
+});
+const sampleDocxFile = new File(['not a docx but enough for error paths'], 'coverage.docx', {
+  type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+});
+const sampleExcelFile = new File(['name,value\nCoverage,42'], 'coverage.xlsx', {
+  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+});
+const sampleImageFile = new File(['coverage image bytes'], 'coverage.png', { type: 'image/png' });
+const sampleImageDataUri =
+  'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+const sampleTextDataUri = 'data:text/plain;base64,Q292ZXJhZ2UgbGluZSAxCkNvdmVyYWdlIGxpbmUgMg==';
+const samplePdfDataUri = 'data:application/pdf;base64,JVBERi0xLjQKJSBlMmUgY292ZXJhZ2UK';
 
 const sampleAgent = {
   id: 'agent-1',
@@ -202,6 +238,83 @@ const sampleRows = [
     date: '2026-06-19',
   },
 ];
+
+const sampleVaults = [
+  {
+    id: 'vault-1',
+    key: 'SECRET_ONE',
+    value: '********',
+    type: 'workspace',
+    category: 'workspace',
+    created_at: '2026-06-18T00:00:00.000Z',
+  },
+  {
+    id: 'vault-2',
+    key: 'API_TOKEN',
+    value: '',
+    type: 'credential',
+    category: 'credential',
+    created_at: '2026-06-19T00:00:00.000Z',
+  },
+];
+
+const sampleNavGroups = [
+  {
+    label: 'PLATFORM',
+    items: [
+      {
+        title: 'Dashboard',
+        url: '/dashboard',
+        icon: sampleImageDataUri,
+        isActive: false,
+      },
+      {
+        title: 'Agents',
+        url: '/agents',
+        icon: sampleImageDataUri,
+        items: [
+          { title: 'All agents', url: '/agents' },
+          { title: 'Coverage Agent', url: '/agents/agent-1' },
+        ],
+      },
+      {
+        title: 'Docs',
+        url: 'https://example.com/docs',
+        external: true,
+        icon: sampleImageDataUri,
+      },
+    ],
+  },
+  {
+    label: 'HISTORY',
+    items: [{ type: 'conv-history' }],
+  },
+];
+
+const sampleWorkspaces = [
+  {
+    name: 'Coverage Workspace',
+    emoji: 'C',
+    pages: [
+      { name: 'Overview', emoji: 'O' },
+      { name: 'Runbook', emoji: 'R' },
+    ],
+  },
+];
+
+const sampleProfileUser = {
+  id: 'coverage-user',
+  user_id: 'coverage-user',
+  first_name: 'Coverage',
+  last_name: 'User',
+  username: 'coverage.user',
+  name: 'Coverage User',
+  email: 'coverage@example.com',
+  role: 'admin',
+  avatar: '',
+  super_user: true,
+  groups: ['admin', 'ar_admin', 'az_pulse_admin'],
+};
 
 const samplePremiums = [
   {
@@ -403,6 +516,7 @@ function createCoverageStore(variant = 'rich') {
   const maybeLoading = isLoading;
   const user = isRestricted
     ? {
+        ...sampleProfileUser,
         id: 'restricted-user',
         email: 'restricted@example.com',
         name: 'Restricted User',
@@ -411,6 +525,7 @@ function createCoverageStore(variant = 'rich') {
         groups: ['viewer'],
       }
     : {
+        ...sampleProfileUser,
         id: 'coverage-user',
         email: 'coverage@example.com',
         name: 'Coverage User',
@@ -622,6 +737,292 @@ function createCoverageStore(variant = 'rich') {
   });
 }
 
+function getJsonRendererElement(name, variant = 'rich') {
+  const isEmpty = variant === 'empty';
+  const isError = variant === 'error';
+  const isDense = variant === 'dense';
+  const lowerName = name.toLowerCase();
+  const chartData = isEmpty
+    ? []
+    : [
+        { label: 'Q1', value: 12, amount: 120, count: 3 },
+        { label: 'Q2', value: isError ? 'bad' : 24, amount: 240, count: 5 },
+      ];
+  const datasetProps = {
+    labels: ['North', 'South', 'West'],
+    datasets: [
+      { label: 'Actual', data: [10, 20, 30] },
+      { name: 'Plan', data: [12, 18, 28] },
+    ],
+    series: [{ label: 'Legacy', data: [7, 9, 11] }],
+  };
+  const chartProps = isDense
+    ? datasetProps
+    : {
+        data: lowerName.includes('scatter')
+          ? [
+              { x: 1, y: 2 },
+              { xValue: 3, value: 4 },
+            ]
+          : chartData,
+        points: lowerName.includes('scatter') ? [{ x: 2, y: 8 }, { xValue: 4, value: 10 }] : [],
+        xKey: 'label',
+        yKeys: isError ? [] : ['value', 'amount'],
+        ...datasetProps,
+      };
+
+  return {
+    type: name,
+    props: {
+      ...chartProps,
+      text: isEmpty ? '' : 'Coverage renderer text',
+      title: isError ? null : 'Coverage Renderer',
+      label: 'Coverage Label',
+      value: isError ? { nested: true } : 'coverage value',
+      content: 'Coverage content',
+      children: 'Coverage children',
+      markdown: '# Coverage\n\nRenderer markdown',
+      code: '<section><a href="/api/coverage">Coverage</a><img src="/api/coverage/image" /></section>',
+      language: isDense ? 'javascript' : 'html',
+      lang: isDense ? 'js' : 'html',
+      html: '<article><a href="/api/profile">Profile</a><img src="/api/avatar" /></article>',
+      href: isEmpty ? '' : '/coverage-link',
+      url: isEmpty ? '' : sampleImageDataUri,
+      src: isEmpty ? '' : sampleImageDataUri,
+      alt: 'Coverage image',
+      name: 'Coverage Icon',
+      icon: 'sparkles',
+      headers: isDense
+        ? []
+        : [
+            { key: 'name', label: 'Name' },
+            { key: 'status', title: 'Status' },
+          ],
+      columns: [
+        { accessor: 'name', label: 'Name' },
+        { id: 'amount', label: 'Amount' },
+      ],
+      rows: isDense
+        ? [
+            ['Dense', 'active'],
+            ['Compact', 'pending'],
+          ]
+        : chartData,
+      items: [
+        { title: 'Started', label: 'Started', content: 'Coverage started', description: 'Ready' },
+        { title: 'Finished', label: 'Finished', content: 'Coverage finished' },
+      ],
+      events: [{ title: 'Event', description: 'Coverage event' }],
+      tabs: [
+        { label: 'Summary', content: 'Coverage summary' },
+        { title: 'Details', content: 'Coverage details' },
+      ],
+      nodes: [{ id: 'node-1', label: 'Root', children: [{ id: 'node-2', label: 'Leaf' }] }],
+      tree: { label: 'Root', children: [{ label: 'Leaf' }] },
+      style: { color: 'rgb(15, 23, 42)' },
+    },
+  };
+}
+
+function getPreviewProps(name, variant = 'rich') {
+  const lowerName = name.toLowerCase();
+
+  if (variant === 'empty') {
+    return {
+      file: null,
+      fileObj: null,
+      alt: 'No preview',
+    };
+  }
+
+  if (lowerName.includes('csv')) {
+    return {
+      file: variant === 'error' ? new File(['"unterminated'], 'broken.csv', { type: 'text/csv' }) : sampleCsvFile,
+      fileObj: { name: 'coverage.csv', type: 'text/csv' },
+    };
+  }
+
+  if (lowerName.includes('docx')) {
+    return {
+      file: variant === 'loading' ? sampleDocxFile : null,
+      fileObj:
+        variant === 'error'
+          ? { name: 'broken.docx', data: 'not-base64', type: sampleDocxFile.type }
+          : { name: 'coverage.docx', data: 'bm90IGEgZG9jeA==', type: sampleDocxFile.type },
+    };
+  }
+
+  if (lowerName.includes('excel')) {
+    return {
+      file: variant === 'error' ? new File(['not excel'], 'broken.xlsx', { type: sampleExcelFile.type }) : sampleExcelFile,
+      fileObj: { name: 'coverage.xlsx', type: sampleExcelFile.type },
+    };
+  }
+
+  if (lowerName.includes('image')) {
+    return {
+      file: variant === 'loading' ? sampleImageFile : null,
+      fileObj:
+        variant === 'error'
+          ? { name: 'missing.png', preview: '', type: 'image/png' }
+          : { name: 'coverage.png', preview: sampleImageDataUri, data: sampleImageDataUri, type: 'image/png' },
+      alt: 'Coverage preview image',
+    };
+  }
+
+  if (lowerName.includes('pdf')) {
+    return {
+      file: variant === 'loading' ? sampleFile : null,
+      fileObj:
+        variant === 'error'
+          ? { name: 'missing.pdf', preview: 'pdf-preview', type: 'application/pdf' }
+          : { name: 'coverage.pdf', data: samplePdfDataUri, preview: 'pdf-preview', type: 'application/pdf' },
+    };
+  }
+
+  if (lowerName.includes('text')) {
+    return {
+      file: variant === 'loading' ? sampleTextFile : null,
+      fileObj:
+        variant === 'error'
+          ? { name: 'broken.txt', data: 'data:text/plain;base64,%%%%', type: 'text/plain' }
+          : {
+              name: 'coverage.txt',
+              preview: 'Coverage text preview\nSecond line',
+              data: sampleTextDataUri,
+              type: 'text/plain',
+            },
+    };
+  }
+
+  return {};
+}
+
+function getPathSpecificProps(name, path, variant = 'rich') {
+  const lowerName = name.toLowerCase();
+  const isEmpty = variant === 'empty';
+  const isLoading = variant === 'loading';
+  const isError = variant === 'error';
+  const isRestricted = variant === 'restricted';
+  const isDense = variant === 'dense';
+
+  if (path.includes('/src/components/preview-renderers/')) {
+    return getPreviewProps(name, variant);
+  }
+
+  if (path.includes('/src/components/vault/')) {
+    return {
+      vaults: isEmpty || isError ? [] : sampleVaults,
+      loading: isLoading,
+      triggerReset: variant,
+      editKey: isDense || isRestricted ? 'SECRET_ONE' : null,
+      editVault:
+        isDense || isRestricted
+          ? { key: 'SECRET_ONE', value: 'prefilled secret', category: 'credential' }
+          : isError
+            ? { value: 'selected text secret' }
+            : null,
+      onSecretCreated: asyncNoop,
+      onVaultCreated: asyncNoop,
+    };
+  }
+
+  if (path.includes('/src/components/voice/')) {
+    return {
+      languageMode: isRestricted ? 'auto' : 'english',
+      suppressionProfile: isDense ? 'standard' : 'aggressive',
+      onLanguageModeChange: noop,
+      onSuppressionProfileChange: noop,
+      voicePreferences: {
+        languageMode: isRestricted ? 'auto' : 'english',
+        suppressionProfile: isDense ? 'standard' : 'aggressive',
+      },
+      transcript: isEmpty ? '' : 'Coverage voice transcript',
+      status: isError ? 'error' : isLoading ? 'listening' : isRestricted ? 'muted' : 'idle',
+      isListening: isLoading,
+      isSpeaking: isDense,
+      isMuted: isRestricted,
+    };
+  }
+
+  if (path.endsWith('/nav-main.jsx')) {
+    return {
+      items: isEmpty ? [] : isDense ? sampleNavGroups : sampleNavGroups[0].items,
+      route: isDense ? '/agents/agent-1' : '/dashboard',
+    };
+  }
+
+  if (path.endsWith('/nav-workspaces.jsx')) {
+    return { workspaces: isEmpty ? [] : sampleWorkspaces };
+  }
+
+  if (path.endsWith('/nav-user.jsx') || path.endsWith('/user-profile-dialog.jsx')) {
+    return {
+      user: isEmpty ? { name: '', email: '', avatar: '' } : sampleProfileUser,
+      open: !isEmpty,
+      route: '/dashboard',
+    };
+  }
+
+  if (path.endsWith('/file-upload-preview.jsx')) {
+    return {
+      uploadedFiles: isDense ? [sampleTextFile, sampleCsvFile] : [],
+      acceptedFileTypes: '.txt,.csv,.png,.pdf',
+      allowedMimeTypes: ['text/plain', 'text/csv', 'image/png', 'application/pdf'],
+      maxFileSizeMB: isError ? 0.0001 : 5,
+      maxFiles: isRestricted ? 1 : 3,
+      hidePreview: isRestricted,
+      children: isDense
+        ? ({ onClick, disabled }) => (
+            <button type="button" onClick={onClick} disabled={disabled}>
+              Custom upload
+            </button>
+          )
+        : undefined,
+      onFileSelect: noop,
+      onFileRemove: noop,
+      onValidationError: noop,
+    };
+  }
+
+  if (path.endsWith('/login-form.jsx')) {
+    return {
+      values: {
+        username: isEmpty ? '' : 'coverage@example.com',
+        password: isEmpty ? '' : 'coverage-password',
+        serverUrl: isEmpty ? '' : 'https://api.example.com',
+      },
+      errors: isError
+        ? { username: 'Email required', password: 'Password required', serverUrl: 'URL required' }
+        : {},
+      touched: isError
+        ? { username: true, password: true, serverUrl: true }
+        : { username: false, password: false, serverUrl: false },
+      formError: isError ? 'login failed' : '',
+      isSubmitting: isLoading,
+      isValid: !isError,
+      showUrlField: isDense || isRestricted || isError,
+      onSSOLogin: noop,
+    };
+  }
+
+  if (path.endsWith('/state-renderer.jsx')) {
+    return {
+      isLoading,
+      error: isError ? new Error('Coverage branch error') : false,
+      emptyComponent: <div>Coverage empty state</div>,
+      loadingComponent: <div>Coverage loading state</div>,
+      errorComponent: isRestricted ? <div>Restricted error component</div> : undefined,
+    };
+  }
+
+  if (path.endsWith('/PwaInstallPrompt.jsx')) {
+    return { route: '/dashboard' };
+  }
+
+  return {};
+}
+
 function getCandidateProps(name, path, variant = 'rich') {
   const lowerName = name.toLowerCase();
   const isAgent = path.includes('/agent/') || lowerName.includes('agent');
@@ -658,6 +1059,12 @@ function getCandidateProps(name, path, variant = 'rich') {
     : isError
       ? { ...sampleInvoice, status: 'overdue', outstanding_amount: 99999 }
       : sampleInvoice;
+  const activeUser = isEmpty
+    ? { ...sampleProfileUser, id: '', name: '', email: '', first_name: '', last_name: '' }
+    : isRestricted
+      ? { ...sampleProfileUser, id: 'restricted-user', role: 'viewer', groups: ['viewer'] }
+      : sampleProfileUser;
+  const pathSpecificProps = getPathSpecificProps(name, path, variant);
 
   return {
     id: 'coverage-id',
@@ -682,6 +1089,7 @@ function getCandidateProps(name, path, variant = 'rich') {
     searchValue: isEmpty ? '' : 'coverage',
     query: isEmpty ? '' : 'coverage',
     prompt: isEmpty ? '' : 'coverage prompt',
+    element: getJsonRendererElement(name, variant),
     selected: rows[0] || null,
     selectedId: isEmpty ? null : 'coverage-id',
     selectedIds: isEmpty ? [] : ['coverage-id'],
@@ -701,8 +1109,16 @@ function getCandidateProps(name, path, variant = 'rich') {
       ? []
       : [sampleMessage, { ...sampleMessage, id: 'message-2', sender: 'user', role: 'user' }],
     message: isEmpty ? null : sampleMessage,
-    files: isEmpty ? [] : [sampleFile, sampleTextFile],
+    files: isEmpty ? [] : [sampleFile, sampleTextFile, sampleCsvFile, sampleImageFile],
     file: isEmpty ? null : sampleFile,
+    fileObj: isEmpty
+      ? null
+      : {
+          name: 'coverage.txt',
+          type: 'text/plain',
+          preview: 'Coverage preview',
+          data: sampleTextDataUri,
+        },
     uploadedFiles: isEmpty ? [] : [sampleFile],
     attachments: isEmpty ? [] : [sampleFile],
     rows,
@@ -717,6 +1133,9 @@ function getCandidateProps(name, path, variant = 'rich') {
     customer: isEmpty ? null : sampleCustomer,
     customers: isEmpty ? [] : [sampleCustomer],
     allCustomers: isEmpty ? [] : [sampleCustomer],
+    user: activeUser,
+    users: isEmpty ? [] : [activeUser],
+    authUser: activeUser,
     project: isEmpty ? null : sampleProject,
     projects: isEmpty ? [] : [sampleProject],
     allProjects: isEmpty ? [] : [sampleProject],
@@ -787,6 +1206,7 @@ function getCandidateProps(name, path, variant = 'rich') {
     refetch: asyncNoop,
     reload: asyncNoop,
     t: (key) => key,
+    ...pathSpecificProps,
   };
 }
 
@@ -799,8 +1219,12 @@ function shouldImportPath(path, group) {
 function getExportsToRender(mod, path) {
   const exports = [];
   for (const [name, value] of Object.entries(mod)) {
-    if (typeof value !== 'function') continue;
-    if (name === 'default' || /^[A-Z]/.test(name) || /^use[A-Z]/.test(name)) {
+    const isHook = typeof value === 'function' && /^use[A-Z]/.test(name);
+    const isComponentExport =
+      typeof value === 'function' ||
+      (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, '$$typeof'));
+    if (!isComponentExport) continue;
+    if (name === 'default' || /^[A-Z]/.test(name) || isHook) {
       exports.push({ name, value, path });
     }
   }
@@ -817,7 +1241,7 @@ function isClassComponent(candidate) {
 
 function buildCandidateElement(candidate, variant = 'rich') {
   const Component = candidate.value;
-  if (/^use[A-Z]/.test(candidate.name)) {
+  if (typeof Component === 'function' && /^use[A-Z]/.test(candidate.name)) {
     return <HookProbe hook={Component} hookName={candidate.name} />;
   }
 
@@ -836,7 +1260,22 @@ async function interact(container) {
   const fields = Array.from(container.querySelectorAll('input, textarea, select')).slice(0, 20);
   for (const field of fields) {
     try {
-      if (field.type === 'checkbox' || field.type === 'radio') {
+      if (field.type === 'file') {
+        const files = [sampleTextFile, sampleCsvFile];
+        if (typeof DataTransfer !== 'undefined') {
+          const transfer = new DataTransfer();
+          files.forEach((file) => transfer.items.add(file));
+          Object.defineProperty(field, 'files', {
+            configurable: true,
+            value: transfer.files,
+          });
+        } else {
+          Object.defineProperty(field, 'files', {
+            configurable: true,
+            value: files,
+          });
+        }
+      } else if (field.type === 'checkbox' || field.type === 'radio') {
         field.click();
       } else if (field.tagName === 'SELECT') {
         field.value = field.options?.[1]?.value || field.options?.[0]?.value || '';
@@ -859,11 +1298,42 @@ async function interact(container) {
     try {
       element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
       element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      element.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+      element.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
       element.click();
       await wait(0);
+      element.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
     } catch {
       // Best-effort interaction.
     }
+  }
+}
+
+function getSettleDelay(candidate) {
+  if (candidate.path.includes('/preview-renderers/')) return 35;
+  if (candidate.path.includes('/src/components/vault/')) return 20;
+  if (candidate.path.includes('/src/components/chat/json-renderer/')) return 20;
+  return 5;
+}
+
+function dispatchPwaInstallPrompt() {
+  const event = new Event('beforeinstallprompt', { cancelable: true });
+  Object.defineProperty(event, 'prompt', {
+    configurable: true,
+    value: asyncNoop,
+  });
+  Object.defineProperty(event, 'userChoice', {
+    configurable: true,
+    value: Promise.resolve({ outcome: 'dismissed' }),
+  });
+  window.dispatchEvent(event);
+}
+
+async function postRenderCandidateInteractions(candidate, host) {
+  if (candidate.path.endsWith('/PwaInstallPrompt.jsx')) {
+    dispatchPwaInstallPrompt();
+    await wait(20);
+    await interact(host);
   }
 }
 
@@ -882,9 +1352,11 @@ async function renderCandidate(candidate, index, variant = 'rich') {
         {buildCandidateElement(candidate, variant)}
       </CoverageProviders>
     );
-    await wait(5);
+    const settleDelay = getSettleDelay(candidate);
+    await wait(settleDelay);
+    await postRenderCandidateInteractions(candidate, host);
     await interact(host);
-    await wait(5);
+    await wait(settleDelay);
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error?.message || String(error) };
@@ -906,6 +1378,7 @@ function installBrowserMocks() {
   };
 
   window.scrollTo = window.scrollTo || (() => {});
+  window.open = window.open || (() => null);
   Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
   Element.prototype.setPointerCapture = Element.prototype.setPointerCapture || (() => {});
   Element.prototype.releasePointerCapture = Element.prototype.releasePointerCapture || (() => {});
@@ -1004,6 +1477,12 @@ function installBrowserMocks() {
       },
     });
   }
+  if (typeof navigator.standalone === 'undefined') {
+    Object.defineProperty(navigator, 'standalone', {
+      configurable: true,
+      value: false,
+    });
+  }
 
   window.EventSource =
     window.EventSource ||
@@ -1046,6 +1525,25 @@ function installBrowserMocks() {
 function responseBodyFor(url) {
   const lower = url.toLowerCase();
   if (lower.includes('premium')) return { premiums: samplePremiums, data: { premiums: samplePremiums } };
+  if (lower.includes('vault')) {
+    return {
+      data: {
+        data: { value: 'decrypted-secret', vaults: sampleVaults },
+        value: 'decrypted-secret',
+      },
+      vaults: sampleVaults,
+      items: sampleVaults,
+    };
+  }
+  if (lower.includes('profile') || lower.includes('user')) return { data: sampleProfileUser, ...sampleProfileUser };
+  if (lower.includes('conversation') || lower.includes('history')) {
+    return {
+      data: [
+        { id: 'conversation-1', title: 'Coverage conversation', agent_id: sampleAgent.id },
+        { id: 'conversation-2', title: 'Archived conversation', agent_id: sampleAgent.id },
+      ],
+    };
+  }
   if (lower.includes('agents')) return { data: [sampleAgent], agents: [sampleAgent] };
   if (lower.includes('flows')) return { data: [sampleFlow], flows: [sampleFlow], ...sampleFlow };
   if (lower.includes('invoice')) {

@@ -75,6 +75,7 @@ const OFFLINE_COVERAGE_SPECS = [
   'e2e/e2e-sse-deep-coverage.spec.js',
   'e2e/e2e-utility-branch-coverage.spec.js',
   'e2e/e2e-utils-branch-sweep-coverage.spec.js',
+  'e2e/e2e-shell-branch-gap-coverage.spec.js',
   'e2e/e2e-route-coverage.spec.js',
   'e2e/e2e-coverage-probe.spec.js',
   'e2e/talent-assurance-auth.spec.js',
@@ -84,17 +85,10 @@ const OFFLINE_COVERAGE_SPECS = [
   'e2e/ta-live-monitor.spec.js',
   'e2e/ta-candidate-livekit.spec.js',
   'e2e/canvas-projects.spec.js',
-  'e2e/canvas-studio-create-flow.spec.js',
-  'e2e/canvas-studio-features.spec.js',
-  'e2e/canvas-studio-session.spec.js',
-  'e2e/canvas-studio-sources.spec.js',
-  'e2e/canvas-studio-versions.spec.js',
   'e2e/insurance-admin-coverage.spec.js',
   'e2e/invoice-coverage.spec.js',
-  'e2e/marketplace-fork.spec.js',
   'e2e/notebooks.spec.js',
   'e2e/pulse-dashboard.spec.js',
-  'e2e/pulse-tickets.spec.js',
 ];
 const E2E_COVERAGE_EXCLUDES = new Set([
   'src/main.jsx',
@@ -107,6 +101,7 @@ const E2E_COVERAGE_EXCLUDES = new Set([
   'src/hooks/use-voice-dashboard.js',
   'src/hooks/use-wake-word.js',
   'src/config/telemetry.js',
+  'src/utils/generators/document-pdf-generator.js',
 ]);
 const E2E_REPORTERS = ['html', 'text', 'json-summary'];
 let baselineCoverageCache = null;

@@ -409,7 +409,10 @@ const createFetchMock = (stats) => {
 
     if (lower.includes('/resume/') && lower.includes('/stream')) {
       if (lower.includes('resume-error')) {
-        return jsonResponse({ message: 'resume failed' }, { status: 500, statusText: 'Resume Bad' });
+        return jsonResponse(
+          { message: 'resume failed' },
+          { status: 500, statusText: 'Resume Bad' }
+        );
       }
       return sseResponse(
         [
@@ -752,7 +755,8 @@ const createXhrMock = (stats) => {
         this.readyState = 4;
         this.responseText =
           typeof next.body === 'string' ? next.body : JSON.stringify(next.body ?? {});
-        this.response = this.responseType === 'json' ? safeParseJson(this.responseText) : this.responseText;
+        this.response =
+          this.responseType === 'json' ? safeParseJson(this.responseText) : this.responseText;
         this.dispatchUpload(
           'progress',
           next.progressEvent || { lengthComputable: true, loaded: 8, total: 16 }
@@ -841,13 +845,34 @@ const executionMessage = (overrides = {}) => ({
 
 const sweepSharedChatReducers = (store, slice, rootKey, agentId, stats) => {
   const { entry } = registerFile(store, slice, rootKey, agentId, `${agentId}.txt`, stats);
-  dispatchPlain(store, slice.addUserMessage, { agentId, message: 'Hello', fileAttachments: [] }, stats);
+  dispatchPlain(
+    store,
+    slice.addUserMessage,
+    { agentId, message: 'Hello', fileAttachments: [{ name: entry.name }] },
+    stats
+  );
   dispatchPlain(
     store,
     slice.updateFileUploadProgress,
     { agentId, fileAttachments: [{ name: entry.name, uploadProgress: 55 }] },
     stats
   );
+  dispatchPlain(
+    store,
+    slice.addAgentMessage,
+    {
+      agentId,
+      response: {
+        id: `${agentId}-agent-message`,
+        content: 'Agent branch reply',
+        model: 'branch-model',
+        metadata: { branch: 'explicit-response' },
+        conversationId: `${agentId}-conversation-camel`,
+      },
+    },
+    stats
+  );
+  dispatchPlain(store, slice.addAgentMessage, { agentId, response: null }, stats);
   dispatchPlain(
     store,
     slice.addAgentStreamEvent,
@@ -878,6 +903,47 @@ const sweepSharedChatReducers = (store, slice, rootKey, agentId, stats) => {
     slice.addAgentStreamEvent,
     {
       agentId,
+      event: {
+        event_type: 'agent_thinking',
+        content: '```json\n{not-valid-json}\n```',
+        visual_status: 'thinking',
+      },
+    },
+    stats
+  );
+  dispatchPlain(
+    store,
+    slice.addAgentStreamEvent,
+    {
+      agentId,
+      event: {
+        event_type: 'tool_execution_complete',
+        content: '{"tool_name":"direct_content_tool"}',
+        tool_name: 'direct_tool',
+      },
+    },
+    stats
+  );
+  dispatchPlain(
+    store,
+    slice.addAgentStreamEvent,
+    {
+      agentId,
+      event: {
+        event_type: 'vector_search_complete',
+        content: 'Vector search complete',
+        progress_pct: 100,
+        event_context: { source: 'branch-sweep' },
+        card_id: `${agentId}-vector-card`,
+      },
+    },
+    stats
+  );
+  dispatchPlain(
+    store,
+    slice.addAgentStreamEvent,
+    {
+      agentId,
       requestId: 'stale-request',
       event: { event_type: 'tool_execution_complete', content: 'stale' },
     },
@@ -898,7 +964,12 @@ const sweepSharedChatReducers = (store, slice, rootKey, agentId, stats) => {
   dispatchPlain(store, slice.addErrorMessage, { agentId, error: null }, stats);
   dispatchPlain(store, slice.setCurrentQuery, { agentId, query: 'next query' }, stats);
   dispatchPlain(store, slice.setFileUploadError, { agentId, error: 'file branch' }, stats);
-  dispatchPlain(store, slice.setAgentConversationId, { agentId, conversationId: 'conversation-a' }, stats);
+  dispatchPlain(
+    store,
+    slice.setAgentConversationId,
+    { agentId, conversationId: 'conversation-a' },
+    stats
+  );
   dispatchPlain(store, slice.setVoiceSummary, { agentId, summary: 'voice branch' }, stats);
   dispatchPlain(
     store,
@@ -908,6 +979,10 @@ const sweepSharedChatReducers = (store, slice, rootKey, agentId, stats) => {
   );
   dispatchPlain(store, slice.removeUploadedFile, { agentId, fileId: 'missing' }, stats);
   dispatchPlain(store, slice.clearUploadedFiles, { agentId, preserveRegistry: true }, stats);
+  const removable = registerFile(store, slice, rootKey, agentId, `${agentId}-remove.txt`, stats);
+  dispatchPlain(store, slice.removeUploadedFile, { agentId, fileId: removable.entry.id }, stats);
+  registerFile(store, slice, rootKey, agentId, `${agentId}-clear.txt`, stats);
+  dispatchPlain(store, slice.clearUploadedFiles, { agentId, preserveRegistry: false }, stats);
 };
 
 const exerciseChatReducers = async (store, stats) => {
@@ -945,6 +1020,29 @@ const exerciseChatReducers = async (store, stats) => {
         event: {
           type: 'event',
           execution_id: 'exec-chat-b',
+          event_id: 'chat-event-output',
+          event: {
+            type: 'node_completed',
+            node_id: 'chat-node-output',
+            node_name: 'Chat Output',
+            node_type: 'ml_notebook',
+            prev_node_id: 'chat-node-a',
+          },
+          node_output: { artifact_path: '/tmp/chat-output.json' },
+          message: 'Completed with string message',
+          status: { flow_status: 'completed' },
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.recordFlowExecutionEvent,
+      {
+        agentId: CHAT_ID,
+        event: {
+          type: 'event',
+          execution_id: 'exec-chat-b',
           event_id: 'chat-event-b',
           event: { type: 'flow_completed' },
           status: { flow_status: 'running' },
@@ -953,6 +1051,38 @@ const exerciseChatReducers = async (store, stats) => {
       stats
     );
     dispatchPlain(store, chatSlice.addExecutionConversationMessage, { agentId: CHAT_ID }, stats);
+    dispatchPlain(
+      store,
+      chatSlice.addExecutionConversationMessage,
+      {
+        agentId: CHAT_ID,
+        message: {
+          id: 'chat-plain-message',
+          event_type: 'message',
+          execution_id: 'exec-chat-b',
+          node_id: 'chat-node-message',
+          message: 'Plain execution message',
+          created_at: '2026-06-19T00:00:00.500Z',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addExecutionConversationMessage,
+      {
+        agentId: CHAT_ID,
+        message: {
+          id: 'chat-plain-message',
+          event_type: 'message',
+          execution_id: 'exec-chat-b',
+          node_id: 'chat-node-message',
+          message: 'Plain execution message',
+          created_at: '2026-06-19T00:00:00.500Z',
+        },
+      },
+      stats
+    );
     const progressMessage = executionMessage({
       id: 'chat-progress-panel',
       event_type: 'node_progress',
@@ -988,6 +1118,28 @@ const exerciseChatReducers = async (store, stats) => {
       {
         agentId: CHAT_ID,
         message: {
+          id: 'chat-rich-new-complete',
+          event_type: 'node_completed',
+          execution_id: 'exec-chat-b',
+          node_id: 'chat-rich-new',
+          node_name: 'Chat Rich New',
+          message: 'New rich node completed',
+          node_output: {
+            metrics: { accuracy: 0.91 },
+            artifact_path: '/tmp/chat-rich-new.json',
+            panels: [panel],
+          },
+          created_at: '2026-06-19T00:00:00.750Z',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addExecutionConversationMessage,
+      {
+        agentId: CHAT_ID,
+        message: {
           id: 'chat-input',
           event_type: 'input_required',
           execution_id: 'exec-chat-b',
@@ -1007,6 +1159,17 @@ const exerciseChatReducers = async (store, stats) => {
         agentId: CHAT_ID,
         executionId: 'exec-chat-b',
         nodeId: 'chat-approval',
+        actionType: 'maybe_flow',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.setFlowApprovalActionPending,
+      {
+        agentId: CHAT_ID,
+        executionId: 'exec-chat-b',
+        nodeId: 'chat-approval',
         actionType: 'reject_flow',
         source: '',
       },
@@ -1015,7 +1178,25 @@ const exerciseChatReducers = async (store, stats) => {
     dispatchPlain(
       store,
       chatSlice.clearFlowApprovalActionPending,
+      { agentId: CHAT_ID, executionId: 'exec-chat-b', nodeId: 'wrong-node' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.clearFlowApprovalActionPending,
       { agentId: CHAT_ID, executionId: 'wrong-exec', nodeId: 'chat-approval' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.syncFlowApprovalFromNotification,
+      {
+        agentId: CHAT_ID,
+        executionId: 'exec-chat-b',
+        nodeId: 'chat-approval',
+        actionType: 'approve_flow',
+        notificationId: 'chat-notification',
+      },
       stats
     );
     dispatchPlain(
@@ -1058,6 +1239,15 @@ const exerciseChatReducers = async (store, stats) => {
       chatSlice.addFlowNotification,
       {
         agentId: CHAT_ID,
+        notification: { type: 'resume_json_preview', message: { content: 'hidden preview' } },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addFlowNotification,
+      {
+        agentId: CHAT_ID,
         notification: {
           id: 'chat-note',
           type: 'notification',
@@ -1066,6 +1256,27 @@ const exerciseChatReducers = async (store, stats) => {
           execution_id: 'exec-chat-b',
         },
       },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addFlowNotification,
+      {
+        agentId: CHAT_ID,
+        notification: {
+          id: 'chat-note',
+          type: 'notification',
+          event: { type: 'notification', node_id: 'chat-note-node', node_name: 'Note Node' },
+          message: { content: 'Duplicate visible note' },
+          execution_id: 'exec-chat-b',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.appendNodePanel,
+      { agentId: CHAT_ID, nodeId: '', panel: null },
       stats
     );
     dispatchPlain(
@@ -1083,6 +1294,19 @@ const exerciseChatReducers = async (store, stats) => {
     );
     dispatchPlain(
       store,
+      chatSlice.appendNodePanel,
+      {
+        agentId: CHAT_ID,
+        nodeId: 'chat-panel',
+        nodeName: 'Panel Node',
+        nodeType: 'ml_notebook',
+        panel: { ...panel, title: 'Second panel' },
+        executionId: 'exec-chat-b',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
       chatSlice.addFlowNodeResult,
       {
         agentId: CHAT_ID,
@@ -1091,6 +1315,19 @@ const exerciseChatReducers = async (store, stats) => {
         nodeType: 'ml_notebook',
         nodeOutput: JSON.stringify(richOutput),
         executionId: 'exec-chat-b',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.addFlowNodeResult,
+      {
+        agentId: CHAT_ID,
+        nodeId: 'chat-new-result',
+        nodeName: '',
+        nodeType: '',
+        nodeOutput: null,
+        executionId: null,
       },
       stats
     );
@@ -1112,6 +1349,12 @@ const exerciseChatReducers = async (store, stats) => {
     dispatchPlain(
       store,
       chatSlice.completeExecutionConversationStream,
+      { agentId: CHAT_ID, executionId: 'wrong-snapshot', status: 'completed' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      chatSlice.completeExecutionConversationStream,
       { agentId: CHAT_ID, executionId: 'snapshot-chat', status: 'failed' },
       stats
     );
@@ -1122,6 +1365,7 @@ const exerciseChatReducers = async (store, stats) => {
       stats
     );
     dispatchPlain(store, chatSlice.stopMessage, { agentId: CHAT_ID }, stats);
+    dispatchPlain(store, chatSlice.resetChat, { agentId: 'chat-reset-empty' }, stats);
 
     const file = makeFile('convert-me.txt');
     const fileRefId = fileRegistry.register(file, 'convert-me');
@@ -1205,6 +1449,23 @@ const exerciseFlowReducers = async (store, stats) => {
         agentId: FLOW_ID,
         event: {
           type: 'event',
+          execution_id: 'exec-branch',
+          event_id: 'flow-input-top-level',
+          event: { type: 'execution_resumed', node_id: 'flow-resumed' },
+          node_input: { value: 'top-level-input' },
+          message: 'Execution resumed',
+          status: { currentNode: 'flow-resumed', flow_status: 'running' },
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.recordFlowExecutionEvent,
+      {
+        agentId: FLOW_ID,
+        event: {
+          type: 'event',
           execution_id: 'exec-flow-next',
           event_id: 'flow-next',
           event: { type: 'node_error', node_id: 'flow-node-error', prevNodeId: 'flow-node-a' },
@@ -1231,6 +1492,19 @@ const exerciseFlowReducers = async (store, stats) => {
         stats
       );
     });
+    dispatchPlain(store, flowChatSlice.upsertFlowProgressEvent, {}, stats);
+    dispatchPlain(
+      store,
+      flowChatSlice.upsertFlowProgressEvent,
+      {
+        agentId: FLOW_ID,
+        displayEvent: { title: 'Generated id step', status: 'mystery' },
+        executionId: '',
+        flowStatus: '',
+        progress: null,
+      },
+      stats
+    );
     dispatchPlain(
       store,
       flowChatSlice.addFlowNotification,
@@ -1248,6 +1522,45 @@ const exerciseFlowReducers = async (store, stats) => {
     );
     dispatchPlain(
       store,
+      flowChatSlice.addFlowNotification,
+      {
+        agentId: FLOW_ID,
+        notification: {
+          id: 'flow-visible-note',
+          type: 'notification',
+          event: { type: 'notification', node_id: 'flow-visible-node' },
+          message: { content: 'Visible flow note' },
+          execution_id: 'exec-flow-visible',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addFlowNotification,
+      {
+        agentId: FLOW_ID,
+        notification: {
+          id: 'flow-visible-note',
+          type: 'notification',
+          event: { type: 'notification', node_id: 'flow-visible-node' },
+          message: { content: 'Duplicate flow note' },
+          execution_id: 'exec-flow-visible',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addFlowNotification,
+      {
+        agentId: FLOW_ID,
+        notification: { type: 'resume_json_preview', message: { content: 'preview hidden' } },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
       flowChatSlice.addExecutionConversationMessage,
       {
         agentId: FLOW_ID,
@@ -1258,6 +1571,40 @@ const exerciseFlowReducers = async (store, stats) => {
           node_id: 'flow-user-node',
           message: { nested: 'user prompt' },
           created_at: '2026-06-19T00:00:02.000Z',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addExecutionConversationMessage,
+      {
+        agentId: FLOW_ID,
+        message: {
+          id: 'flow-content-fallback',
+          eventType: 'message',
+          executionId: 'exec-flow-progress',
+          nodeId: 'flow-content-node',
+          content: 'Content fallback message',
+          metadata: { eventType: 'message' },
+          createdAt: '2026-06-19T00:00:02.500Z',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addExecutionConversationMessage,
+      {
+        agentId: FLOW_ID,
+        message: {
+          id: 'flow-content-fallback',
+          eventType: 'message',
+          executionId: 'exec-flow-progress',
+          nodeId: 'flow-content-node',
+          content: 'Content fallback message',
+          metadata: { eventType: 'message' },
+          createdAt: '2026-06-19T00:00:02.500Z',
         },
       },
       stats
@@ -1289,6 +1636,30 @@ const exerciseFlowReducers = async (store, stats) => {
       {
         agentId: FLOW_ID,
         message: {
+          id: 'flow-media-conversation',
+          event_type: 'node_completed',
+          execution_id: 'exec-flow-progress',
+          node_id: 'flow-media',
+          node_name: 'Flow Media',
+          message: 'Media node completed',
+          metadata: {
+            node_type: 'video',
+            node_output: JSON.stringify({
+              media_type: 'video/mp4',
+              artifact_url: 'https://example.test/flow-media.mp4',
+            }),
+          },
+          created_at: '2026-06-19T00:00:03.000Z',
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addExecutionConversationMessage,
+      {
+        agentId: FLOW_ID,
+        message: {
           id: 'flow-input',
           eventType: 'input_required',
           executionId: 'exec-flow-progress',
@@ -1307,6 +1678,18 @@ const exerciseFlowReducers = async (store, stats) => {
       },
       stats
     );
+    dispatchPlain(store, flowChatSlice.setFlowApprovalActionPending, { agentId: FLOW_ID }, stats);
+    dispatchPlain(
+      store,
+      flowChatSlice.setFlowApprovalActionPending,
+      {
+        agentId: FLOW_ID,
+        executionId: 'exec-flow-progress',
+        nodeId: 'flow-approval',
+        actionType: 'decline',
+      },
+      stats
+    );
     dispatchPlain(
       store,
       flowChatSlice.setFlowApprovalActionPending,
@@ -1319,6 +1702,12 @@ const exerciseFlowReducers = async (store, stats) => {
       },
       stats
     );
+    dispatchPlain(
+      store,
+      flowChatSlice.clearFlowApprovalActionPending,
+      { agentId: FLOW_ID, executionId: 'exec-flow-progress', nodeId: 'wrong-flow-node' },
+      stats
+    );
     dispatchPlain(store, flowChatSlice.clearFlowApprovalActionPending, { agentId: FLOW_ID }, stats);
     dispatchPlain(
       store,
@@ -1327,7 +1716,87 @@ const exerciseFlowReducers = async (store, stats) => {
         agentId: FLOW_ID,
         executionId: 'exec-flow-progress',
         nodeId: 'flow-approval',
+        actionType: 'unknown_flow',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.syncFlowApprovalFromNotification,
+      {
+        agentId: FLOW_ID,
+        executionId: 'exec-flow-progress',
+        nodeId: 'flow-approval',
         actionType: 'reject_flow',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.syncFlowApprovalFromNotification,
+      {
+        agentId: FLOW_ID,
+        executionId: 'exec-flow-progress',
+        nodeId: 'flow-approval',
+        actionType: 'reject_flow',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.appendNodePanel,
+      { agentId: FLOW_ID, nodeId: '', panel: null },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.appendNodePanel,
+      {
+        agentId: FLOW_ID,
+        nodeId: 'flow-panel',
+        nodeName: 'Flow Panel',
+        nodeType: 'ml_notebook',
+        panel,
+        executionId: 'exec-flow-progress',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.appendNodePanel,
+      {
+        agentId: FLOW_ID,
+        nodeId: 'flow-panel',
+        nodeName: 'Flow Panel',
+        nodeType: 'ml_notebook',
+        panel: { ...panel, title: 'Flow panel update' },
+        executionId: 'exec-flow-progress',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addFlowNodeResult,
+      {
+        agentId: FLOW_ID,
+        nodeId: 'flow-panel',
+        nodeName: 'Flow Panel',
+        nodeType: 'ml_notebook',
+        nodeOutput: JSON.stringify({ output: { panels: [{ title: 'final panel' }] } }),
+        executionId: 'exec-flow-progress',
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.addFlowNodeResult,
+      {
+        agentId: FLOW_ID,
+        nodeId: 'flow-new-result',
+        nodeName: '',
+        nodeType: '',
+        nodeOutput: 'not-json',
+        executionId: null,
       },
       stats
     );
@@ -1363,12 +1832,60 @@ const exerciseFlowReducers = async (store, stats) => {
     dispatchPlain(
       store,
       flowChatSlice.completeExecutionConversationStream,
+      { agentId: FLOW_ID, executionId: 'wrong-flow-snapshot', status: 'completed' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.completeExecutionConversationStream,
       { agentId: FLOW_ID, executionId: 'exec-flow-snapshot', status: 'cancelled' },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.setFlowExecutionSnapshot,
+      {
+        agentId: FLOW_ID,
+        executionId: 'exec-flow-awaiting',
+        awaitingApproval: {
+          executionId: 'exec-flow-awaiting',
+          nodeId: 'flow-awaiting',
+          inputRequest: null,
+        },
+      },
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.completeExecutionConversationStream,
+      { agentId: FLOW_ID, executionId: 'exec-flow-awaiting', status: 'completed' },
+      stats
+    );
+    dispatchPlain(store, flowChatSlice.setFlowExecutionSnapshot, {}, stats);
+    dispatchPlain(
+      store,
+      flowChatSlice.setAgentConversationHistory,
+      {
+        agentId: FLOW_ID,
+        messages: [{ id: 'flow-history', data: 'history' }],
+        conversationId: null,
+      },
       stats
     );
     dispatchManual(
       store,
-      { type: 'agentChat/updateFilesUploadProgress', payload: { agentId: FLOW_ID, fileIds: [], progress: 88 } },
+      {
+        type: 'agentChat/updateFilesUploadProgress',
+        payload: { agentId: FLOW_ID, fileIds: [], progress: 88 },
+      },
+      stats
+    );
+    dispatchManual(
+      store,
+      {
+        type: 'agentChat/updateFilesUploadProgress',
+        payload: { agentId: 'missing-flow-chat', fileIds: [], progress: 33 },
+      },
       stats
     );
 
@@ -1645,12 +2162,9 @@ const exerciseAuthBranches = async (store, stats) => {
     );
     dispatchManual(
       store,
-      authSlice.ssoLogin.rejected(
-        new Error('sso bad'),
-        'manual-sso-bad',
-        'code',
-        { message: 'sso rejected' }
-      ),
+      authSlice.ssoLogin.rejected(new Error('sso bad'), 'manual-sso-bad', 'code', {
+        message: 'sso rejected',
+      }),
       stats
     );
     await dispatchThunk(
@@ -1690,16 +2204,36 @@ const exerciseAuthBranches = async (store, stats) => {
     );
     await dispatchThunk(store, authSlice.logoutSession({}), stats, 'auth-logout-empty');
 
-    assert(authSlice.selectValidUser({ auth: { token: validToken, user: authUser } }), 'valid token selects user', stats);
-    assert(authSlice.selectValidUser({ auth: { token: expiredToken, user: authUser } }) === null, 'expired token returns null', stats);
-    assert(authSlice.selectValidUser({ auth: { token: 'not-a-jwt', user: authUser } }) === null, 'invalid token returns null', stats);
+    assert(
+      authSlice.selectValidUser({ auth: { token: validToken, user: authUser } }),
+      'valid token selects user',
+      stats
+    );
+    assert(
+      authSlice.selectValidUser({ auth: { token: expiredToken, user: authUser } }) === null,
+      'expired token returns null',
+      stats
+    );
+    assert(
+      authSlice.selectValidUser({ auth: { token: 'not-a-jwt', user: authUser } }) === null,
+      'invalid token returns null',
+      stats
+    );
 
     dispatchPlain(store, authSlice.logout, undefined, stats);
-    assert(window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark', 'theme survives logout', stats);
+    assert(
+      window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark',
+      'theme survives logout',
+      stats
+    );
     window.localStorage.removeItem(THEME_STORAGE_KEY);
     window.localStorage.setItem('temporary-auth-key', 'remove-me-again');
     dispatchPlain(store, authSlice.resetAuth, undefined, stats);
-    assert(window.localStorage.getItem('temporary-auth-key') === null, 'reset clears storage', stats);
+    assert(
+      window.localStorage.getItem('temporary-auth-key') === null,
+      'reset clears storage',
+      stats
+    );
   });
 };
 
@@ -1764,6 +2298,118 @@ const exerciseManualLifecycleActions = async (store, stats) => {
       ),
       stats
     );
+    dispatchPlain(
+      store,
+      chatSlice.setAgentConversationId,
+      { agentId: CHAT_ID, conversationId: 'chat-current-conversation' },
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.pending('chat-request-c', {
+        agentId: CHAT_ID,
+        message: 'manual chat mismatch',
+        agent: { id: CHAT_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.fulfilled(
+        {
+          agentId: CHAT_ID,
+          response: { id: 'chat-mismatch-response', content: 'mismatch' },
+          conversationId: 'chat-other-conversation',
+        },
+        'chat-request-c',
+        { agentId: CHAT_ID, message: 'manual chat mismatch', agent: { id: CHAT_ID } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.pending('chat-request-d', {
+        agentId: CHAT_ID,
+        message: 'manual chat approval',
+        agent: { id: CHAT_ID, isFlow: true },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.fulfilled(
+        {
+          agentId: CHAT_ID,
+          response: {
+            awaitingApproval: {
+              executionId: 'exec-chat-manual',
+              nodeId: 'chat-manual-approval',
+            },
+          },
+          conversationId: null,
+        },
+        'chat-request-d',
+        { agentId: CHAT_ID, message: 'manual chat approval', agent: { id: CHAT_ID, isFlow: true } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.pending('chat-request-e', {
+        agentId: CHAT_ID,
+        message: 'manual chat flow failed status',
+        agent: { id: CHAT_ID, isFlow: true },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.fulfilled(
+        {
+          agentId: CHAT_ID,
+          response: {
+            id: 'chat-flow-failed-status',
+            content: 'failed status',
+            metadata: { flowStatus: 'failed' },
+          },
+          conversationId: null,
+        },
+        'chat-request-e',
+        {
+          agentId: CHAT_ID,
+          message: 'manual chat flow failed status',
+          agent: { id: CHAT_ID, isFlow: true },
+        }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.pending('chat-request-f', {
+        agentId: CHAT_ID,
+        message: 'manual chat plain failure',
+        agent: { id: CHAT_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.rejected(new Error('plain failed'), 'chat-request-f', {
+        agentId: CHAT_ID,
+        message: 'manual chat plain failure',
+        agent: { id: CHAT_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.sendAgentMessage.rejected(new Error('stale ignored'), 'chat-stale-request', {
+        agentId: CHAT_ID,
+        message: 'stale chat',
+        agent: { id: CHAT_ID },
+      }),
+      stats
+    );
     dispatchManual(
       store,
       chatSlice.uploadAgentFiles.pending('chat-upload', { agentId: CHAT_ID, files: [file] }),
@@ -1793,6 +2439,14 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
+      chatSlice.uploadAgentFiles.rejected(new Error('upload default'), 'chat-upload-default', {
+        agentId: CHAT_ID,
+        files: [file],
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
       chatSlice.checkFilesStatus.fulfilled(
         {
           agentId: CHAT_ID,
@@ -1803,6 +2457,70 @@ const exerciseManualLifecycleActions = async (store, stats) => {
         },
         'chat-status',
         { agentId: CHAT_ID, fileMetadataIds: ['uploaded-meta'] }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.checkFilesStatus.fulfilled(
+        {
+          agentId: CHAT_ID,
+          statusResults: [
+            {
+              file_metadata_id: 'uploaded-meta',
+              status: 'processing',
+              error_message: 'still processing',
+            },
+          ],
+        },
+        'chat-status-processing',
+        { agentId: CHAT_ID, fileMetadataIds: ['uploaded-meta'] }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.resumeFlowExecution.pending('chat-resume-manual-a', {
+        agentId: CHAT_ID,
+        executionId: 'exec-chat-manual',
+        nodeId: 'chat-manual-approval',
+        inputValue: 'approve it',
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.resumeFlowExecution.fulfilled(
+        {
+          agentId: CHAT_ID,
+          awaitingApproval: {
+            executionId: 'exec-chat-manual-next',
+            nodeId: 'chat-manual-next',
+          },
+        },
+        'chat-resume-manual-a',
+        {
+          agentId: CHAT_ID,
+          executionId: 'exec-chat-manual',
+          nodeId: 'chat-manual-approval',
+          inputValue: 'approve it',
+        }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      chatSlice.resumeFlowExecution.rejected(
+        new Error('chat resume aborted'),
+        'chat-resume-manual-b',
+        {
+          agentId: CHAT_ID,
+          executionId: 'exec-chat-manual',
+          nodeId: 'chat-manual-approval',
+          inputValue: 'approve it',
+        },
+        undefined,
+        { aborted: true }
       ),
       stats
     );
@@ -1849,6 +2567,152 @@ const exerciseManualLifecycleActions = async (store, stats) => {
       ),
       stats
     );
+    dispatchPlain(
+      store,
+      flowChatSlice.setAgentConversationId,
+      { agentId: FLOW_ID, conversationId: 'flow-current-conversation' },
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.pending('flow-request-c', {
+        agentId: FLOW_ID,
+        message: 'manual flow mismatch',
+        agent: { id: FLOW_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.fulfilled(
+        {
+          agentId: FLOW_ID,
+          response: { id: 'flow-mismatch-response', content: 'mismatch' },
+          conversationId: 'flow-other-conversation',
+        },
+        'flow-request-c',
+        { agentId: FLOW_ID, message: 'manual flow mismatch', agent: { id: FLOW_ID } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.pending('flow-request-d', {
+        agentId: FLOW_ID,
+        message: 'manual flow approval',
+        agent: { id: FLOW_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.fulfilled(
+        {
+          agentId: FLOW_ID,
+          response: {
+            awaitingApproval: {
+              executionId: 'exec-flow-manual',
+              nodeId: 'flow-manual-approval',
+            },
+          },
+          conversationId: null,
+        },
+        'flow-request-d',
+        { agentId: FLOW_ID, message: 'manual flow approval', agent: { id: FLOW_ID } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.pending('flow-request-e', {
+        agentId: FLOW_ID,
+        message: 'manual flow failed status',
+        agent: { id: FLOW_ID },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.fulfilled(
+        {
+          agentId: FLOW_ID,
+          response: {
+            id: 'flow-failed-status',
+            content: 'failed status',
+            metadata: { flowStatus: 'failed' },
+          },
+          conversationId: null,
+        },
+        'flow-request-e',
+        { agentId: FLOW_ID, message: 'manual flow failed status', agent: { id: FLOW_ID } }
+      ),
+      stats
+    );
+    registerFile(store, flowChatSlice, 'flowChat', FLOW_ID, 'flow-abort-restore.txt', stats);
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.pending('flow-request-abort', {
+        agentId: FLOW_ID,
+        message: 'manual flow abort',
+        agent: { id: FLOW_ID },
+      }),
+      stats
+    );
+    dispatchPlain(
+      store,
+      flowChatSlice.setFlowExecutionSnapshot,
+      {
+        agentId: FLOW_ID,
+        executionId: 'exec-flow-abort',
+        flowStatus: 'running',
+        currentNode: 'flow-abort-node',
+        nodeStatuses: { 'flow-abort-node': 'Executing' },
+      },
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.rejected(
+        new Error('flow aborted'),
+        'flow-request-abort',
+        { agentId: FLOW_ID, message: 'manual flow abort', agent: { id: FLOW_ID } },
+        undefined,
+        { aborted: true }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.pending('flow-request-create-error', {
+        agentId: FLOW_ID,
+        message: 'manual create error',
+        agent: { id: FLOW_ID, flowChatMode: 'create' },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.rejected(
+        new Error('create flow generation failed'),
+        'flow-request-create-error',
+        {
+          agentId: FLOW_ID,
+          message: 'manual create error',
+          agent: { id: FLOW_ID, flowChatMode: 'create' },
+        },
+        { agentId: FLOW_ID, error: 'create flow failed', isFlowGenerationError: true }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatThunk.sendFlowMessage.rejected(
+        new Error('flow stale ignored'),
+        'flow-stale-request',
+        { agentId: FLOW_ID, message: 'stale flow', agent: { id: FLOW_ID } }
+      ),
+      stats
+    );
     dispatchManual(
       store,
       flowChatSlice.resumeFlowExecution.pending('flow-resume-a', {
@@ -1875,15 +2739,88 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
+      flowChatSlice.resumeFlowExecution.rejected(new Error('resume rejected'), 'flow-resume-b', {
+        agentId: FLOW_ID,
+        executionId: 'exec-resume',
+        nodeId: 'node-resume',
+        inputValue: 'approve it',
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatSlice.resumeFlowExecution.pending('flow-resume-empty', {
+        agentId: FLOW_ID,
+        executionId: 'exec-resume-empty',
+        nodeId: 'node-resume-empty',
+        inputValue: '',
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      flowChatSlice.resumeFlowExecution.fulfilled(
+        {
+          agentId: FLOW_ID,
+          awaitingApproval: {
+            executionId: 'exec-resume-next',
+            nodeId: 'node-resume-next',
+          },
+        },
+        'flow-resume-empty',
+        {
+          agentId: FLOW_ID,
+          executionId: 'exec-resume-empty',
+          nodeId: 'node-resume-empty',
+          inputValue: '',
+        }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
       flowChatSlice.resumeFlowExecution.rejected(
-        new Error('resume rejected'),
-        'flow-resume-b',
+        new Error('resume aborted'),
+        'flow-resume-aborted',
         {
           agentId: FLOW_ID,
           executionId: 'exec-resume',
           nodeId: 'node-resume',
           inputValue: 'approve it',
-        }
+        },
+        undefined,
+        { aborted: true }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.uploadAgentFiles.pending('flow-upload-non-flow', {
+        agentId: FLOW_ID,
+        files: [file],
+        agent: { isFlow: false },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.uploadAgentFiles.fulfilled(
+        {
+          agentId: FLOW_ID,
+          files: [{ name: file.name, status: 'uploaded', fileMetadataId: 'ignored-meta' }],
+        },
+        'flow-upload-non-flow',
+        { agentId: FLOW_ID, files: [file], agent: { isFlow: false } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.uploadAgentFiles.rejected(
+        new Error('ignored upload bad'),
+        'flow-upload-non-flow',
+        { agentId: FLOW_ID, files: [file], agent: { isFlow: false } },
+        { agentId: FLOW_ID, error: 'ignored upload bad' }
       ),
       stats
     );
@@ -1910,12 +2847,72 @@ const exerciseManualLifecycleActions = async (store, stats) => {
     );
     dispatchManual(
       store,
+      fileThunk.uploadAgentFiles.pending('flow-upload-default-bad', {
+        agentId: FLOW_ID,
+        files: [makeFile('flow-upload-default-bad.txt')],
+        agent: { isFlow: true },
+      }),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.uploadAgentFiles.rejected(
+        new Error('flow upload default'),
+        'flow-upload-default-bad',
+        {
+          agentId: FLOW_ID,
+          files: [makeFile('flow-upload-default-bad.txt')],
+          agent: { isFlow: true },
+        }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.checkFilesStatus.fulfilled(
+        {
+          agentId: FLOW_ID,
+          statusResults: [
+            {
+              file_metadata_id: 'flow-uploaded-meta',
+              status: 'processing',
+              error_message: 'pending',
+            },
+          ],
+        },
+        'flow-status-processing',
+        { agentId: FLOW_ID, fileMetadataIds: ['flow-uploaded-meta'], agent: { isFlow: true } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.checkFilesStatus.fulfilled(
+        {
+          agentId: FLOW_ID,
+          statusResults: [{ file_metadata_id: 'flow-uploaded-meta', status: 'completed' }],
+        },
+        'flow-status-non-flow',
+        { agentId: FLOW_ID, fileMetadataIds: ['flow-uploaded-meta'], agent: { isFlow: false } }
+      ),
+      stats
+    );
+    dispatchManual(
+      store,
       fileThunk.checkFilesStatus.rejected(
         new Error('status bad'),
         'flow-status-bad',
         { agentId: FLOW_ID, agent: { isFlow: true } },
         { agentId: FLOW_ID, error: 'status bad' }
       ),
+      stats
+    );
+    dispatchManual(
+      store,
+      fileThunk.checkFilesStatus.rejected(new Error('status default'), 'flow-status-default', {
+        agentId: FLOW_ID,
+        agent: { isFlow: true },
+      }),
       stats
     );
   });
@@ -2032,6 +3029,27 @@ const exerciseActualThunks = async (store, xhrQueue, stats) => {
       stats,
       'flow-fetch-error'
     );
+    await dispatchThunk(
+      store,
+      flowChatThunk.sendFlowMessage({
+        agentId: 'flow-stream-error-after-data',
+        message: 'flow-stream-error-after-data',
+        agent: { id: 'flow-stream-error-after-data', flowChatMode: 'execute' },
+      }),
+      stats,
+      'flow-stream-error-after-data'
+    );
+    await dispatchThunk(
+      store,
+      flowChatThunk.sendFlowMessage({
+        agentId: 'flow-db-error',
+        message: 'flow-default',
+        agent: { id: 'flow-db-error', flowChatMode: 'execute' },
+        databaseIds: ['db-branch-bad'],
+      }),
+      stats,
+      'flow-db-error'
+    );
     xhrQueue.push({
       status: 200,
       body: sseBody([
@@ -2068,6 +3086,18 @@ const exerciseActualThunks = async (store, xhrQueue, stats) => {
       }),
       stats,
       'flow-upload-bad'
+    );
+    xhrQueue.push({ status: 200, body: '' });
+    await dispatchThunk(
+      store,
+      flowChatThunk.sendFlowMessage({
+        agentId: 'flow-upload-empty',
+        message: 'upload file empty',
+        agent: { id: 'flow-upload-empty', flowChatMode: 'execute' },
+        files: [makeFile('flow-upload-empty.pdf', 'application/pdf', '%PDF-1.4')],
+      }),
+      stats,
+      'flow-upload-empty'
     );
 
     await dispatchThunk(
@@ -2148,12 +3178,79 @@ const exerciseActualThunks = async (store, xhrQueue, stats) => {
     await dispatchThunk(
       store,
       chatSlice.sendAgentMessage({
+        agentId: 'agent-stream-error',
+        message: 'agent-stream-error',
+        agent: { id: 'agent-stream-error' },
+      }),
+      stats,
+      'chat-agent-stream-error'
+    );
+    await dispatchThunk(
+      store,
+      chatSlice.sendAgentMessage({
+        agentId: 'chat-create-stream',
+        message: 'create-stream',
+        agent: { id: 'chat-create-stream', isFlow: true, flowChatMode: 'create' },
+      }),
+      stats,
+      'chat-create-stream'
+    );
+    await dispatchThunk(
+      store,
+      chatSlice.sendAgentMessage({
+        agentId: 'chat-create-http',
+        message: 'create-http-error',
+        agent: { id: 'chat-create-http', isFlow: true, flowChatMode: 'create' },
+      }),
+      stats,
+      'chat-create-http'
+    );
+    await dispatchThunk(
+      store,
+      chatSlice.sendAgentMessage({
         agentId: 'agent-flow',
         message: 'flow-default',
         agent: { id: 'agent-flow', isFlow: true, flowVersion: '2' },
       }),
       stats,
       'chat-flow-default'
+    );
+    xhrQueue.push({
+      status: 200,
+      body: sseBody([
+        {
+          data: {
+            type: 'notification',
+            execution_id: 'exec-chat-upload',
+            event: { type: 'resume_json_preview', node_id: 'chat-upload-node', priority: 'high' },
+            message: { content: JSON.stringify(previewDocument), show_in_conversation: true },
+            status: { flow_status: 'running' },
+          },
+        },
+      ]),
+    });
+    await dispatchThunk(
+      store,
+      chatSlice.sendAgentMessage({
+        agentId: 'chat-flow-upload',
+        message: 'chat upload file',
+        agent: { id: 'chat-flow-upload', isFlow: true, flowVersion: '2' },
+        files: [makeFile('chat-flow-upload.pdf', 'application/pdf', '%PDF-1.4')],
+      }),
+      stats,
+      'chat-flow-upload'
+    );
+    xhrQueue.push({ status: 200, body: '' });
+    await dispatchThunk(
+      store,
+      chatSlice.sendAgentMessage({
+        agentId: 'chat-flow-upload-empty',
+        message: 'chat upload file empty',
+        agent: { id: 'chat-flow-upload-empty', isFlow: true, flowVersion: '2' },
+        files: [makeFile('chat-flow-upload-empty.pdf', 'application/pdf', '%PDF-1.4')],
+      }),
+      stats,
+      'chat-flow-upload-empty'
     );
     await dispatchThunk(
       store,
@@ -2168,12 +3265,38 @@ const exerciseActualThunks = async (store, xhrQueue, stats) => {
     );
     await dispatchThunk(
       store,
+      chatSlice.resumeFlowExecution({
+        agentId: CHAT_ID,
+        executionId: 'resume-error',
+        nodeId: 'chat-approval',
+        inputValue: 'reject',
+      }),
+      stats,
+      'chat-resume-error'
+    );
+    await dispatchThunk(
+      store,
+      chatSlice.watchExecutionConversationStream({ agentId: '', executionId: '' }),
+      stats,
+      'chat-watch-invalid'
+    );
+    await dispatchThunk(
+      store,
       chatSlice.watchExecutionConversationStream({
         agentId: CHAT_ID,
         executionId: 'exec-watch-chat',
       }),
       stats,
       'chat-watch-actual'
+    );
+    await dispatchThunk(
+      store,
+      chatSlice.watchExecutionConversationStream({
+        agentId: CHAT_ID,
+        executionId: 'watch-error',
+      }),
+      stats,
+      'chat-watch-error'
     );
 
     await dispatchThunk(
@@ -2253,7 +3376,9 @@ export async function exerciseReduxBranchSweepCoverage() {
   const xhrMock = createXhrMock(stats);
 
   try {
-    stats.modulesLoaded = targetCoverageFragments.filter((fragment) => coverageCountFor(fragment) >= 0).length;
+    stats.modulesLoaded = targetCoverageFragments.filter(
+      (fragment) => coverageCountFor(fragment) >= 0
+    ).length;
     await exerciseChatReducers(store, stats);
     await exerciseFlowReducers(store, stats);
     await exerciseDashboardReducers(store, stats);

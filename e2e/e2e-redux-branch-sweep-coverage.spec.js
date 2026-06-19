@@ -1,5 +1,6 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
+import { gotoCoverageHarness } from './fixtures/coverage-harness.js';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -23,9 +24,7 @@ test.describe('E2E Redux branch sweep coverage exerciser', () => {
       })
     );
 
-    await page.goto('/?e2e-redux-branch-sweep-coverage=1', {
-      waitUntil: 'domcontentloaded',
-    });
+    await gotoCoverageHarness(page);
 
     const result = await page.evaluate(async () => {
       const { exerciseReduxBranchSweepCoverage } = await import(

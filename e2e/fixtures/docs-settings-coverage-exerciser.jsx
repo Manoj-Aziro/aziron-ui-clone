@@ -439,14 +439,11 @@ function sampleResumeData() {
 
 async function attempt(summary, bucket, label, fn) {
   try {
-    console.info(`[docs-settings-coverage] start ${label}`);
     const value = await fn();
-    console.info(`[docs-settings-coverage] end ${label}`);
     summary.modules[bucket] += typeof value === 'number' ? value : 1;
     summary.totalActions += typeof value === 'number' ? value : 1;
     return value;
   } catch (error) {
-    console.info(`[docs-settings-coverage] error ${label}: ${error?.message || error}`);
     summary.errors.push({ label, message: error?.message || String(error) });
     return 0;
   }
@@ -455,52 +452,39 @@ async function attempt(summary, bucket, label, fn) {
 async function exerciseModels(summary) {
   const mount = mountReact(<Models />, { name: 'models', route: '/models' });
   try {
-    console.info('[docs-settings-coverage] models wait table');
     await waitFor(() => mount.host.querySelector('table, [role="dialog"]'));
-    console.info('[docs-settings-coverage] models register open');
     click(findButton(mount.host, 'Register model'));
     await waitFor(() => document.querySelector('[role="dialog"]'));
     const registerDialog = document.querySelector('[role="dialog"]');
-    console.info('[docs-settings-coverage] models register empty submit');
     click(findButton(registerDialog, 'Register'));
-    console.info('[docs-settings-coverage] models register notebook mode');
     click(findButton(registerDialog, 'From notebook'));
     await wait(50);
     const notebookSelect = registerDialog.querySelector('select');
     inputValue(notebookSelect, 'coverage-notebook');
     await waitFor(() => registerDialog.textContent.includes('sentiment-model'));
-    console.info('[docs-settings-coverage] models register notebook submit');
     click(findButton(registerDialog, 'Register'));
     await wait(100);
 
-    console.info('[docs-settings-coverage] models promote open');
     click(findButton(mount.host, 'Promote'));
     await waitFor(() => document.querySelector('[role="dialog"]'));
-    console.info('[docs-settings-coverage] models promote submit');
     click(findButton(document.querySelector('[role="dialog"]'), 'Promote'));
     await wait(100);
 
-    console.info('[docs-settings-coverage] models history open');
     click(findButton(mount.host, 'History'));
     await waitFor(() => document.querySelector('[role="dialog"]'));
-    console.info('[docs-settings-coverage] models history close');
     click(findButton(document.querySelector('[role="dialog"]'), 'Close'));
     await wait(50);
 
-    console.info('[docs-settings-coverage] models predict open');
     click(findButton(mount.host, 'Predict'));
     await waitFor(() => document.querySelector('[role="dialog"] textarea'));
     inputValue(document.querySelector('[role="dialog"] textarea'), '{"rows":[{"value":42}]}');
     const typeSelect = document.querySelector('[role="dialog"] select');
     inputValue(typeSelect, 'tabular');
-    console.info('[docs-settings-coverage] models predict submit');
     click(findButton(document.querySelector('[role="dialog"]'), 'Predict'));
     await wait(100);
 
-    console.info('[docs-settings-coverage] models delete open');
     click(findButton(mount.host, 'Delete'));
     await waitFor(() => document.querySelector('[role="dialog"]'));
-    console.info('[docs-settings-coverage] models delete submit');
     click(findButton(document.querySelector('[role="dialog"]'), 'Delete'));
     await wait(100);
     return 8;

@@ -419,16 +419,9 @@ test.describe('E2E docs and settings coverage exerciser', () => {
     await gotoCoverageHarness(page);
 
     const navigations = [];
-    const progress = [];
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame()) {
         navigations.push(frame.url());
-      }
-    });
-    page.on('console', (message) => {
-      const text = message.text();
-      if (text.includes('[docs-settings-coverage]')) {
-        progress.push(text);
       }
     });
 
@@ -442,9 +435,7 @@ test.describe('E2E docs and settings coverage exerciser', () => {
       });
     } catch (error) {
       throw new Error(
-        `${error?.message || error}\nMain-frame navigations:\n${navigations.join(
-          '\n'
-        )}\nProgress:\n${progress.join('\n')}`
+        `${error?.message || error}\nMain-frame navigations:\n${navigations.join('\n')}`
       );
     }
 

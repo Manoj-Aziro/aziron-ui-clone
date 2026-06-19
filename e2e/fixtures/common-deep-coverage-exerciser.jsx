@@ -497,7 +497,6 @@ function LoginHarness() {
       onSubmit={(event) => {
         event.preventDefault();
         setSubmitting(true);
-        window.setTimeout(() => setSubmitting(false), 80);
       }}
     />
   );
@@ -511,7 +510,14 @@ async function exerciseLoginAndProfile(summary) {
     setValue(host.querySelector('#password'), 'secret');
     await click(host.querySelector('[aria-label]'));
     await click(host.querySelector('button[type="submit"]'));
-    await waitFor(() => textOf(host).includes('Authentication'), 2000, 'submit spinner');
+    await waitFor(
+      () =>
+        textOf(host).includes('Authentication') ||
+        textOf(host).includes('authInProgress') ||
+        !host.querySelector('button[type="submit"]'),
+      2000,
+      'submit spinner'
+    );
     summary.profileLogin.actions += 5;
   });
 

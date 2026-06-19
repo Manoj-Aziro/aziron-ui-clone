@@ -108,9 +108,7 @@ function exerciseCronConstants(summary) {
   record(summary, 'cronConstants', 'month-day-good', () =>
     cronConstants.getMonthDayOptionLabel(31)
   );
-  record(summary, 'cronConstants', 'month-day-bad', () =>
-    cronConstants.getMonthDayOptionLabel(0)
-  );
+  record(summary, 'cronConstants', 'month-day-bad', () => cronConstants.getMonthDayOptionLabel(0));
   record(summary, 'cronConstants', 'supported-timezones', () =>
     cronConstants.getSupportedTimezones().slice(0, 2)
   );
@@ -322,12 +320,8 @@ function exerciseCronUtils(summary) {
     ],
     (value) => cronUtils.resolveScheduleFromVariable(value)
   );
-  recordCases(
-    summary,
-    'cronUtils',
-    'describe-cron',
-    ['', '0 10 * * 1-5', 'invalid cron'],
-    (cron) => cronUtils.describeCronExpression(cron)
+  recordCases(summary, 'cronUtils', 'describe-cron', ['', '0 10 * * 1-5', 'invalid cron'], (cron) =>
+    cronUtils.describeCronExpression(cron)
   );
   record(summary, 'cronUtils', 'describe-schedule-with-zone', () =>
     cronUtils.describeSchedule(
@@ -335,8 +329,12 @@ function exerciseCronUtils(summary) {
       'Asia/Kolkata'
     )
   );
-  recordCases(summary, 'cronUtils', 'valid-timezone', ['UTC', 'Asia/Kolkata', '', 'Bad/Zone'], (tz) =>
-    cronUtils.isValidTimezone(tz)
+  recordCases(
+    summary,
+    'cronUtils',
+    'valid-timezone',
+    ['UTC', 'Asia/Kolkata', '', 'Bad/Zone'],
+    (tz) => cronUtils.isValidTimezone(tz)
   );
   recordCases(
     summary,
@@ -345,8 +343,14 @@ function exerciseCronUtils(summary) {
     [
       [{ frequency: cronConstants.CRON_FREQUENCIES.DAILY, hour: 24, minute: 0 }, 'UTC'],
       [{ frequency: cronConstants.CRON_FREQUENCIES.DAILY, hour: 23, minute: 60 }, 'UTC'],
-      [{ frequency: cronConstants.CRON_FREQUENCIES.WEEKLY, hour: 1, minute: 0, daysOfWeek: [] }, 'UTC'],
-      [{ frequency: cronConstants.CRON_FREQUENCIES.MONTHLY, hour: 1, minute: 0, monthDay: 0 }, 'UTC'],
+      [
+        { frequency: cronConstants.CRON_FREQUENCIES.WEEKLY, hour: 1, minute: 0, daysOfWeek: [] },
+        'UTC',
+      ],
+      [
+        { frequency: cronConstants.CRON_FREQUENCIES.MONTHLY, hour: 1, minute: 0, monthDay: 0 },
+        'UTC',
+      ],
       [{ frequency: cronConstants.CRON_FREQUENCIES.DAILY, hour: 1, minute: 0 }, 'Bad/Zone'],
       [{ frequency: cronConstants.CRON_FREQUENCIES.CUSTOM, rawCron: '' }, 'UTC'],
       [{ frequency: cronConstants.CRON_FREQUENCIES.CUSTOM, rawCron: '1 2 3' }, 'UTC'],
@@ -579,7 +583,10 @@ function exerciseFlowUtils(summary) {
         { name: 'hr_cron_timezone', value: 'Asia/Kolkata' },
       ],
       triggers: [{ type: 'schedule', config: { old: true } }, { type: 'manual' }],
-      nodes: [{ id: 'cron', type: 'cron', config: {} }, { id: 'agent', type: 'agent' }],
+      nodes: [
+        { id: 'cron', type: 'cron', config: {} },
+        { id: 'agent', type: 'agent' },
+      ],
     })
   );
   record(summary, 'flowUtils', 'build-backend-flow-payload', () =>
@@ -637,7 +644,13 @@ function exerciseFlowUtils(summary) {
       version: '3',
       nodes: [
         { id: 'a', type: 'chat_trigger', name: 'A', position: { x: 0, y: 0 }, ui: {} },
-        { id: 'b', type: 'if_else', name: 'B', position: { x: 0, y: 0 }, execution: { status: 'completed' } },
+        {
+          id: 'b',
+          type: 'if_else',
+          name: 'B',
+          position: { x: 0, y: 0 },
+          execution: { status: 'completed' },
+        },
         { id: 'c', type: 'agent', name: 'C', position: { x: 0, y: 0 } },
         { id: 'd', type: 'notification', name: 'D', position: { x: 0, y: 0 } },
         { id: 'e', type: 'tool_custom', name: 'E', position: { x: 0, y: 0 } },
@@ -665,11 +678,20 @@ function exerciseFlowUtils(summary) {
       [{ source: 'start', target: 'start' }, nodes, []],
       [{ source: 'done', target: 'start' }, nodes, []],
       [{ source: 'start', target: 'start' }, [nodes[0]], []],
-      [{ source: 'branch', target: 'done', sourceHandle: 'true' }, nodes, [{ source: 'branch', target: 'approve', sourceHandle: 'true' }]],
-      [{ source: 'start', target: 'branch' }, nodes, [{ source: 'start', target: 'branch', sourceHandle: 'source', targetHandle: 'target' }]],
+      [
+        { source: 'branch', target: 'done', sourceHandle: 'true' },
+        nodes,
+        [{ source: 'branch', target: 'approve', sourceHandle: 'true' }],
+      ],
+      [
+        { source: 'start', target: 'branch' },
+        nodes,
+        [{ source: 'start', target: 'branch', sourceHandle: 'source', targetHandle: 'target' }],
+      ],
       [{ source: 'start', target: 'branch' }, nodes, []],
     ],
-    ([connection, caseNodes, caseEdges]) => flowUtils.validateConnection(connection, caseNodes, caseEdges)
+    ([connection, caseNodes, caseEdges]) =>
+      flowUtils.validateConnection(connection, caseNodes, caseEdges)
   );
   record(summary, 'flowUtils', 'analyze-dependencies', () =>
     flowUtils.analyzeDependencies(nodes, edges)
@@ -737,8 +759,12 @@ function exerciseFlowUtils(summary) {
   recordCases(summary, 'flowUtils', 'hash-accent', ['', 'alpha', 'beta', 'alpha beta'], (value) =>
     flowUtils.getHashedAccentIndex(value)
   );
-  recordCases(summary, 'flowUtils', 'formula-number', [1, true, false, ' 42 ', 'nope', null], (value) =>
-    flowUtils.toFormulaNumber(value)
+  recordCases(
+    summary,
+    'flowUtils',
+    'formula-number',
+    [1, true, false, ' 42 ', 'nope', null],
+    (value) => flowUtils.toFormulaNumber(value)
   );
   recordCases(
     summary,
@@ -747,8 +773,12 @@ function exerciseFlowUtils(summary) {
     [null, 'not-a-date', '2026-06-19T01:02:03.004Z'],
     (value) => flowUtils.formatLogTime(value)
   );
-  recordCases(summary, 'flowUtils', 'log-dot-class', ['node_failed', 'node_started', 'ok'], (value) =>
-    flowUtils.getLogDotClass(value)
+  recordCases(
+    summary,
+    'flowUtils',
+    'log-dot-class',
+    ['node_failed', 'node_started', 'ok'],
+    (value) => flowUtils.getLogDotClass(value)
   );
   recordCases(
     summary,
@@ -764,8 +794,12 @@ function exerciseFlowUtils(summary) {
     ],
     (value) => flowUtils.getExecutionDurationMs(value)
   );
-  recordCases(summary, 'flowUtils', 'duration-label', [-1, 250, 1500, 59000, 119900, 3600000, 90000000], (value) =>
-    flowUtils.formatDurationLabel(value)
+  recordCases(
+    summary,
+    'flowUtils',
+    'duration-label',
+    [-1, 250, 1500, 59000, 119900, 3600000, 90000000],
+    (value) => flowUtils.formatDurationLabel(value)
   );
   recordCases(
     summary,
@@ -1033,9 +1067,9 @@ function exerciseFlowNormalizers(summary) {
   );
 }
 
-function toolEvent(payload, extras = {}) {
+function toolEvent(id, payload, extras = {}) {
   return {
-    id: `event-${Math.random().toString(36).slice(2)}`,
+    id: `event-${id}`,
     event_type: 'agent.message',
     occurred_at: '2026-06-19T00:00:00.000Z',
     message: typeof payload === 'string' ? payload : JSON.stringify(payload),
@@ -1049,27 +1083,27 @@ function exercisePulseTimeline(summary) {
   const multiReplace = `${searchReplace}\n${searchReplace.replace('old', 'older')}`;
   const unified = pulseTimeline.searchReplaceToUnified(searchReplace);
   const events = [
-    toolEvent({ tool: 'read_file', path: 'src/a.js' }),
-    toolEvent({ tool: 'readFile', batchFiles: [{ path: 'src/b.js' }, { path: 'src/c.js' }] }),
-    toolEvent({ tool: 'apply_diff', path: 'src/d.js', diff: unified }),
-    toolEvent({ tool: 'new_file', path: 'src/new.js' }),
-    toolEvent({ tool: 'execute_command', command: 'npm test' }),
-    toolEvent({ tool: 'search_files', query: 'coverage' }),
-    toolEvent({ tool: 'list_files', path: 'src' }),
-    toolEvent({ tool: 'update_todo_list', todos: [{ content: 'done', status: 'completed' }] }),
-    toolEvent({ toolName: 'browser_search', arguments: { query: 'docs' } }),
-    toolEvent({ tool: 'attempt_completion', result: 'finished' }),
-    toolEvent({ tool: 'switchMode', mode: 'code' }),
-    toolEvent({ tool: 'unknown_tool' }),
-    toolEvent('{"message":"hello"}'),
-    toolEvent('{"question":"Approve?"}'),
-    toolEvent('{"result":"done"}'),
-    toolEvent('{"tokensIn":1}'),
-    toolEvent('{"count":10,'),
-    toolEvent('[1,2,3]'),
-    toolEvent('abcdef1234567890'),
-    toolEvent('<no shell integration>'),
-    toolEvent('SHARED FLOW MEMORY:\n\nActual directive'),
+    toolEvent(1, { tool: 'read_file', path: 'src/a.js' }),
+    toolEvent(2, { tool: 'readFile', batchFiles: [{ path: 'src/b.js' }, { path: 'src/c.js' }] }),
+    toolEvent(3, { tool: 'apply_diff', path: 'src/d.js', diff: unified }),
+    toolEvent(4, { tool: 'new_file', path: 'src/new.js' }),
+    toolEvent(5, { tool: 'execute_command', command: 'npm test' }),
+    toolEvent(6, { tool: 'search_files', query: 'coverage' }),
+    toolEvent(7, { tool: 'list_files', path: 'src' }),
+    toolEvent(8, { tool: 'update_todo_list', todos: [{ content: 'done', status: 'completed' }] }),
+    toolEvent(9, { toolName: 'browser_search', arguments: { query: 'docs' } }),
+    toolEvent(10, { tool: 'attempt_completion', result: 'finished' }),
+    toolEvent(11, { tool: 'switchMode', mode: 'code' }),
+    toolEvent(12, { tool: 'unknown_tool' }),
+    toolEvent(13, '{"message":"hello"}'),
+    toolEvent(14, '{"question":"Approve?"}'),
+    toolEvent(15, '{"result":"done"}'),
+    toolEvent(16, '{"tokensIn":1}'),
+    toolEvent(17, '{"count":10,'),
+    toolEvent(18, '[1,2,3]'),
+    toolEvent(19, 'abcdef1234567890'),
+    toolEvent(20, '<no shell integration>'),
+    toolEvent(21, 'SHARED FLOW MEMORY:\n\nActual directive'),
     { event_type: 'agent.taskTokenUsageUpdated' },
     { event_type: 'session.created', message: 'created' },
     { event_type: 'session.queued', title: 'Queued for a runner' },
@@ -1077,7 +1111,11 @@ function exercisePulseTimeline(summary) {
     { event_type: 'job.claimed' },
     { event_type: 'agent.taskStarted' },
     { event_type: 'task.completed', title: 'Opened PR' },
-    { event_type: 'task.directive', title: 'Directive', message: 'SHARED FLOW MEMORY:\n\nWork here' },
+    {
+      event_type: 'task.directive',
+      title: 'Directive',
+      message: 'SHARED FLOW MEMORY:\n\nWork here',
+    },
     { event_type: 'runner.update', title: 'Runner went down', status: 'error', message: 'lost' },
     {
       event_type: 'session.files',
@@ -1136,8 +1174,12 @@ function exercisePulseTimeline(summary) {
   record(summary, 'pulseTimeline', 'diff-stats', () =>
     pulseTimeline.diffStats('--- a\n+++ b\n-old\n+new\n+new2\n context')
   );
-  recordCases(summary, 'pulseTimeline', 'strip-preamble', ['', 'plain', 'SHARED FLOW MEMORY:\n\nTask'], (text) =>
-    pulseTimeline.stripFlowPreamble(text)
+  recordCases(
+    summary,
+    'pulseTimeline',
+    'strip-preamble',
+    ['', 'plain', 'SHARED FLOW MEMORY:\n\nTask'],
+    (text) => pulseTimeline.stripFlowPreamble(text)
   );
   events.forEach((event, index) => {
     record(summary, 'pulseTimeline', `summarize-${index}`, () =>
@@ -1172,7 +1214,15 @@ function exerciseInsuranceAdapters(summary) {
     'self-details',
     [
       null,
-      { mobile: ' 123 ', user_data: { first_name: ' Ana ', last_name: ' Diaz ', date_of_birth: '1990-01-02', gender: 'F' } },
+      {
+        mobile: ' 123 ',
+        user_data: {
+          first_name: ' Ana ',
+          last_name: ' Diaz ',
+          date_of_birth: '1990-01-02',
+          gender: 'F',
+        },
+      },
       { user_data: { first_name: '', date_of_birth: 'bad', gender: '' } },
       { user_data: { first_name: 'Future', date_of_birth: '2999-01-01' } },
     ],
@@ -1183,7 +1233,12 @@ function exerciseInsuranceAdapters(summary) {
     'insuranceAdapters',
     'pick-submitted',
     [
-      { enrollments: [{ id: 'draft', status: 'draft' }, { id: 'submitted', status: 'Submitted' }] },
+      {
+        enrollments: [
+          { id: 'draft', status: 'draft' },
+          { id: 'submitted', status: 'Submitted' },
+        ],
+      },
       { enrollments: [{ id: 'first', status: 'draft' }] },
       { enrollment: { id: 'single' } },
       { id: 'direct' },
@@ -1203,7 +1258,15 @@ function exerciseInsuranceAdapters(summary) {
             total_premium: 12345,
             self_sum_insured_id: 'cov-1',
             enrollment_dependents: [
-              { dependent: { id: 'dep-1', name: ' Kid ', relation: 'child', dob: '2015-05-05', gender: 'M' } },
+              {
+                dependent: {
+                  id: 'dep-1',
+                  name: ' Kid ',
+                  relation: 'child',
+                  dob: '2015-05-05',
+                  gender: 'M',
+                },
+              },
             ],
             policy_start_date: '2026-07-01',
             policy_end_date: '2027-06-30',
@@ -1215,7 +1278,10 @@ function exerciseInsuranceAdapters(summary) {
       familyMembers: [],
       submittedAt: '2026-06-02',
       selfDetails: { name: 'Ana Diaz', dob: 'Jan 02, 1990', gender: 'F' },
-      policyData: { policy: { name: 'Policy Gold' }, coverageOptions: [{ id: 'cov-2', amount: 500000 }] },
+      policyData: {
+        policy: { name: 'Policy Gold' },
+        coverageOptions: [{ id: 'cov-2', amount: 500000 }],
+      },
       prefillData: { sum_insured_options: [{ id: 'cov-1', amount: 750000 }] },
     })
   );

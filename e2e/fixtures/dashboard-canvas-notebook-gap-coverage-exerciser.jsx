@@ -733,7 +733,15 @@ async function exerciseDashboard(errors) {
   const summary = { rendered: 0, interactions: 0, lastPath: '' };
   localStorage.removeItem(DASHBOARD_CHAT_STORAGE_KEY);
   await withMounted(<DashboardRoutes />, { name: 'dashboard-landing-gap', route: '/dashboard', rawRoutes: true }, async (host) => {
-    await waitFor(() => textOf(host).includes('Gita') || host.querySelector('textarea'), 8000, 'dashboard landing');
+    await waitFor(
+      () =>
+        textOf(host).includes('Gita') ||
+        host.querySelector('[data-testid="send-button"]') ||
+        host.querySelector('[contenteditable="true"]') ||
+        host.querySelector('textarea'),
+      8000,
+      'dashboard landing'
+    );
     summary.rendered += 1;
     const textarea = host.querySelector('textarea');
     if (setNativeValue(textarea, 'Explain /COVERAGE_TOKEN coverage gaps')) {

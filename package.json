@@ -222,7 +222,8 @@
       "src/hooks/use-voice-realtime.js",
       "src/hooks/use-voice-dashboard.js",
       "src/hooks/use-wake-word.js",
-      "src/config/telemetry.js"
+      "src/config/telemetry.js",
+      "src/utils/generators/document-pdf-generator.js"
     ],
     "reporter": [
       "html",

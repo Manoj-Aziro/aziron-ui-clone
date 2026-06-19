@@ -29,9 +29,8 @@ test.describe('E2E utils branch sweep coverage', () => {
     await gotoCoverageHarness(page);
 
     const summary = await page.evaluate(async () => {
-      const { exerciseUtilsBranchSweepCoverage } = await import(
-        '/e2e/fixtures/utils-branch-sweep-coverage-exerciser.js'
-      );
+      const { exerciseUtilsBranchSweepCoverage } =
+        await import('/e2e/fixtures/utils-branch-sweep-coverage-exerciser.js');
       return exerciseUtilsBranchSweepCoverage();
     });
 

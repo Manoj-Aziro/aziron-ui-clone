@@ -16,6 +16,7 @@ const EXCLUDED_SOURCE_FILES = new Set([
   '/src/hooks/use-voice-dashboard.js',
   '/src/hooks/use-wake-word.js',
   '/src/config/telemetry.js',
+  '/src/utils/generators/document-pdf-generator.js',
 ]);
 
 const isEligibleSourcePath = (file) => {

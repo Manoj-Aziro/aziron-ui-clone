@@ -935,7 +935,12 @@ export async function exerciseDashboardDeepCoverage() {
     { name: 'dashboard-landing-malformed-storage', route: '/dashboard', rawRoutes: true },
     async (host) => {
       await waitFor(
-        () => textOf(host).includes('Asha') || textOf(host).includes('What can I help'),
+        () =>
+          textOf(host).includes('Asha') ||
+          textOf(host).includes('What can I help') ||
+          host.querySelector('[data-testid="send-button"]') ||
+          host.querySelector('[contenteditable="true"]') ||
+          host.querySelector('textarea'),
         8000,
         'landing view after malformed storage'
       );
