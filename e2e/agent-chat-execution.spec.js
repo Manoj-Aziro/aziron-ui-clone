@@ -155,7 +155,7 @@ test.describe('Agent Chat — Execution Control', () => {
     await expect(agentChatPage.sendButton).toHaveAttribute('aria-label', 'Send message', {
       timeout: 15000,
     });
-    await expect(page.getByText(msg)).toBeVisible();
+    await expect(page.getByTestId('agent-chat-messages').getByText(msg)).toBeVisible();
   });
 
   // ── Retry a real agent response ──────────────────────────────────────────────
