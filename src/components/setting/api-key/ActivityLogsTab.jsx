@@ -132,11 +132,11 @@ export function ActivityLogsTab({
                   style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}
                 >
                   {' '}
-                   <button
-                     type="button"
-                     onClick={() => handleActivitySort('action')}
-                     className="flex items-center gap-1 hover:text-foreground"
-                   >
+                  <button
+                    type="button"
+                    onClick={() => handleActivitySort('action')}
+                    className="flex items-center gap-1 hover:text-foreground"
+                  >
                     Performed By <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>

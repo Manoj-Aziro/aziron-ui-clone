@@ -195,7 +195,9 @@ export default function AccountSection({ user }) {
                     </dt>
                     <dd className="text-md font-medium">
                       {activeSessions} devices{' '}
-                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">Manage</button>
+                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
+                        Manage
+                      </button>
                     </dd>
                   </div>
                   <div className="space-y-1">
