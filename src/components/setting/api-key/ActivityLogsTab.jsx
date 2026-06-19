@@ -113,6 +113,7 @@ export function ActivityLogsTab({
                   style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}
                 >
                   <button
+                    type="button"
                     onClick={() => handleActivitySort('dateTime')}
                     className="flex items-center gap-1 hover:text-foreground"
                   >
@@ -132,6 +133,7 @@ export function ActivityLogsTab({
                 >
                   {' '}
                   <button
+                    type="button"
                     onClick={() => handleActivitySort('action')}
                     className="flex items-center gap-1 hover:text-foreground"
                   >

@@ -100,6 +100,57 @@ export const getFileExtension = (filename) => {
   return parts.length > 1 ? '.' + parts.pop().toLowerCase() : '';
 };
 
+/**
+ * Derive a file extension (without the leading dot) from a MIME type, falling
+ * back to the MIME embedded in a data URL (e.g. "data:image/png;base64,...").
+ * Unlike normalizeFileType this does not assume a document default, so it is
+ * safe for images and other media.
+ * @param {string} mimeType - e.g. "image/png"
+ * @param {string} [dataUrl] - optional data URL to read the MIME from
+ * @returns {string} extension without a dot (e.g. "png"), or '' if undeterminable
+ */
+export const getExtensionFromMimeType = (mimeType, dataUrl = '') => {
+  let mime = (mimeType || '').toLowerCase().trim();
+
+  // Fall back to the MIME type embedded in a data URL.
+  if (!mime && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+    const metaEnd = dataUrl.indexOf(';') === -1 ? dataUrl.indexOf(',') : dataUrl.indexOf(';');
+    mime = metaEnd > 5 ? dataUrl.slice(5, metaEnd).toLowerCase().trim() : '';
+  }
+
+  if (!mime || !mime.includes('/')) return '';
+
+  // Cases where the conventional extension differs from the MIME subtype.
+  const overrides = {
+    'image/jpeg': 'jpg',
+    'image/svg+xml': 'svg',
+    'text/plain': 'txt',
+  };
+  if (overrides[mime]) return overrides[mime];
+
+  // Default: the subtype is a usable extension (png, gif, webp, pdf, ...).
+  // Strip any "+suffix" (e.g. "svg+xml" -> "svg").
+  const subtype = mime.split('/')[1]?.split('+')[0]?.trim();
+  return subtype || '';
+};
+
+/**
+ * Ensure a download filename carries an extension. If the name already has
+ * one it is returned unchanged; otherwise an extension is derived from the
+ * MIME type (or data URL) and appended. Used so previewed/generated files
+ * (e.g. images named without an extension) download with the correct type.
+ * @param {string} name - the proposed file name
+ * @param {string} mimeType - the file's MIME type
+ * @param {string} [dataUrl] - optional data URL to derive the MIME from
+ * @returns {string} a filename with an extension when one can be determined
+ */
+export const ensureFileNameExtension = (name, mimeType, dataUrl = '') => {
+  const baseName = name || 'document';
+  if (getFileExtension(baseName)) return baseName;
+  const ext = getExtensionFromMimeType(mimeType, dataUrl);
+  return ext ? `${baseName}.${ext}` : baseName;
+};
+
 // Sanitize and truncate fileName to prevent rendering issues
 export const sanitizeFileName = (name) => {
   if (!name) return 'document.pdf';

@@ -33,6 +33,7 @@ export function RunProgressBar({ running, currentIndex, total, startedAt, onScro
     <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-300 dark:border-blue-500/40 shadow-sm">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-300 shrink-0" />
       <button
+        type="button"
         onClick={onScrollToCell}
         disabled={!onScrollToCell || idx == null}
         className="text-xs font-semibold text-blue-700 dark:text-blue-100 hover:text-blue-900 dark:hover:text-white transition-colors disabled:cursor-default"

@@ -71,6 +71,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
         </PopoverTrigger>
         <PopoverContent align="end" className="w-40 p-0" style={{ zIndex: 200 }}>
           <button
+            type="button"
             className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
             onClick={handleView}
           >
@@ -79,6 +80,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
           </button>
           {onAssignUser && (
             <button
+              type="button"
               className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
               onClick={handleAssignUser}
             >
@@ -88,6 +90,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
           )}
           {onEdit && (
             <button
+              type="button"
               className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
               onClick={handleEdit}
             >
@@ -97,6 +100,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
           )}
           {onDisable && (
             <button
+              type="button"
               className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
               onClick={handleDisable}
             >
@@ -106,6 +110,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
           )}
           <div className="my-1 h-px bg-border" />
           <button
+            type="button"
             className="w-full text-left px-3 py-2 hover:bg-muted text-destructive rounded text-sm flex items-center gap-2"
             onClick={handleDelete}
           >

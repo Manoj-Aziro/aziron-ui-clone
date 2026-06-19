@@ -65,6 +65,7 @@ export function NotebookList({
                   <p className="text-xs text-muted-foreground">{formatBytes(nb.size_bytes)}</p>
                 </div>
                 <button
+                  type="button"
                   title="Edit in JupyterLab"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -75,6 +76,7 @@ export function NotebookList({
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button
+                  type="button"
                   title="Delete notebook"
                   onClick={(e) => {
                     e.stopPropagation();

@@ -395,6 +395,7 @@ export default function InvoiceList() {
       header: t('list.table.invoiceNumber'),
       cell: (info) => (
         <button
+          type="button"
           onClick={() => handleView(info.row.original)}
           className="font-medium text-az-primary hover:underline"
         >

@@ -42,13 +42,15 @@ function ImagePreviewInternal({ file, fileObj, alt = 'Preview' }) {
   const preview = externalData || localPreview;
 
   if (!preview) {
-    if (readFailed || (!file && !externalData)) {
+    if (readFailed) {
       return (
         <div className="flex items-center justify-center w-full h-full bg-muted p-2">
           <p className="text-xs text-destructive text-center">Failed to load image</p>
         </div>
       );
     }
+    // No data yet — FileReader is loading, or an async source (e.g. context-file fetch) is
+    // still in-flight. Show a spinner rather than a premature error.
     return (
       <div className="flex items-center justify-center w-full h-full bg-muted">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
