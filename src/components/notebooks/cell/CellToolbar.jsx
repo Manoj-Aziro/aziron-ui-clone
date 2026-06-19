@@ -47,6 +47,7 @@ export function CellToolbar({
       </div>
       <div className="ml-auto flex items-center gap-0.5">
         <button
+          type="button"
           onClick={onMoveUp}
           disabled={isFirst}
           title="Move up"
@@ -55,6 +56,7 @@ export function CellToolbar({
           <ChevronUp className="h-3.5 w-3.5" />
         </button>
         <button
+          type="button"
           onClick={onMoveDown}
           disabled={isLast}
           title="Move down"
@@ -63,6 +65,7 @@ export function CellToolbar({
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
         <button
+          type="button"
           onClick={onAIOpen}
           title="AI Assist (⌘I)"
           className="p-1 rounded hover:bg-zinc-700 text-zinc-500 hover:text-indigo-400 transition-colors"
@@ -70,6 +73,7 @@ export function CellToolbar({
           <Sparkles className="h-3.5 w-3.5" />
         </button>
         <button
+          type="button"
           onClick={onDelete}
           title="Delete cell"
           className="p-1 rounded hover:bg-zinc-700 text-zinc-500 hover:text-red-400 transition-colors"
@@ -79,6 +83,7 @@ export function CellToolbar({
 
         {isMarkdown ? (
           <button
+            type="button"
             onClick={onToggleMarkdownEdit}
             title={markdownEditing ? 'Preview' : 'Edit'}
             className="ml-1.5 flex items-center gap-1 px-2.5 py-1 rounded text-xs bg-green-600/15 hover:bg-green-600/25 text-green-600 dark:text-green-400 font-medium transition-colors"
@@ -95,6 +100,7 @@ export function CellToolbar({
           </button>
         ) : (
           <button
+            type="button"
             onClick={onRun}
             disabled={running}
             title="Run this cell (Shift+Enter)"

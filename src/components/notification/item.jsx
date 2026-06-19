@@ -188,6 +188,7 @@ export function NotificationItem({ notification, selected, onSelect }) {
 
           {/* Delete button - appears on hover */}
           <button
+            type="button"
             onClick={handleDelete}
             className="absolute -top-2 -right-2 hidden group-hover:flex size-5 items-center justify-center text-[#1f2937] transition-opacity hover:opacity-60 dark:text-white dark:hover:opacity-60"
             aria-label={t('item.deleteButton', { defaultValue: 'Delete notification' })}

@@ -2256,6 +2256,7 @@ export function AgentChatSidebar({
                             <div className="flex flex-wrap gap-2">
                               {quickPrompts.map((prompt) => (
                                 <button
+                                  type="button"
                                   key={`${activeConversationAgent.id}-${prompt.label}`}
                                   onClick={() => handleQuickPromptClick(prompt.prompt)}
                                   data-testid="agent-quick-prompt"

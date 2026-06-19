@@ -551,6 +551,7 @@ function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
             </div>
             {showButton && (
               <button
+                type="button"
                 onClick={onToggle}
                 className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors mt-1"
               >
@@ -603,6 +604,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        type="button"
         data-testid="chat-status-reasoning-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
@@ -705,6 +707,7 @@ function StepContent({
       {isCollapsible && codeReady && (
         <div className="flex justify-end">
           <button
+            type="button"
             onClick={onCollapse}
             className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors"
           >
@@ -801,6 +804,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        type="button"
         data-testid="chat-status-toolcall-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
@@ -838,6 +842,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
             const triggerRow = (
               <button
+                type="button"
                 data-testid={`chat-status-step-trigger-${i}`}
                 onClick={() => toggle(step.id || i)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
@@ -1066,6 +1071,7 @@ function FlowProgressBlock({
     <div className="w-full">
       <style>{TL_KEYFRAMES}</style>
       <button
+        type="button"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
@@ -1138,6 +1144,7 @@ function FlowProgressBlock({
 
             const triggerRow = (
               <button
+                type="button"
                 data-testid={`chat-status-flow-step-trigger-${i}`}
                 onClick={() => toggle(stepKey, step)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left

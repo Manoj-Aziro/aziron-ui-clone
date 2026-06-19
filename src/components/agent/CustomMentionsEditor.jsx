@@ -210,6 +210,7 @@ function SelectionActionPlugin({ onAddToVault }) {
       }}
     >
       <button
+        type="button"
         className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
         onClick={() => {
           onAddToVault(selectionState.text, selectionState.selectionInfo);

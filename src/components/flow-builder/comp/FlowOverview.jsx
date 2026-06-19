@@ -384,6 +384,7 @@ export default function FlowOverview() {
           </div>
           {/* Details */}
           <button
+            type="button"
             onClick={() => setMetaOpen((prev) => !prev)}
             className="flex w-full items-center justify-between border-t px-4 py-3 text-left"
           >
@@ -547,6 +548,7 @@ export default function FlowOverview() {
 
       {/* Details */}
       <button
+        type="button"
         onClick={() => setMetaOpen((prev) => !prev)}
         className="flex w-full items-center justify-between border-t px-4 py-3 text-left"
       >

@@ -1,7 +1,15 @@
 /** @type {import('tailwindcss').Config} */
 
-const withAlpha = (variable) =>
-  `color-mix(in oklch, ${variable} calc(<alpha-value> * 100%), transparent)`;
+const withAlpha = (variable) => {
+  return ({ opacityValue }) => {
+    // If an explicit opacity modifier is used (e.g., bg-sidebar-accent/50)
+    if (opacityValue !== undefined) {
+      return `oklch(from ${variable} l c h / ${opacityValue})`;
+    }
+    // Safe default fallback color
+    return `oklch(from ${variable} l c h / alpha)`;
+  };
+};
 
 export default {
   darkMode: ['class'],

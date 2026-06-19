@@ -138,6 +138,7 @@ export default function CellAIPrompt({
           {cell.type === 'code' ? '(code cell)' : '(markdown cell)'}
         </span>
         <button
+          type="button"
           onClick={onCancel}
           title="Close"
           className="ml-auto p-0.5 rounded hover:bg-zinc-700 text-zinc-500 hover:text-zinc-200 transition-colors"
@@ -152,18 +153,21 @@ export default function CellAIPrompt({
           {/* Action bar */}
           <div className="flex items-center gap-2 px-3 py-2 bg-zinc-900">
             <button
+              type="button"
               onClick={handleAcceptAndRun}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-colors"
             >
               <Play className="h-3 w-3 fill-current" /> Accept &amp; Run
             </button>
             <button
+              type="button"
               onClick={handleAccept}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs bg-zinc-700 hover:bg-zinc-600 text-zinc-100 font-medium transition-colors"
             >
               <Check className="h-3 w-3" /> Accept
             </button>
             <button
+              type="button"
               onClick={onCancel}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-400 font-medium transition-colors"
             >
@@ -255,6 +259,7 @@ export default function CellAIPrompt({
             </div>
             {/* Send button */}
             <button
+              type="button"
               onClick={handleSend}
               disabled={loading || !prompt.trim()}
               title="Send (⌘↵)"
