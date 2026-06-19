@@ -159,21 +159,22 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // Only the fetched base64 payloads live in state; resolvedAttachments is derived via useMemo
   // so it stays in sync with fileAttachments automatically (no synchronous setState in effect).
   const [fetchedData, setFetchedData] = useState(() => new Map());
-  const resolvedAttachments = useMemo(
-    () =>
-      fetchedData.size
-        ? fileAttachments.map((att) =>
-            fetchedData.has(att.fileMetadataId)
-              ? { ...att, ...fetchedData.get(att.fileMetadataId) }
-              : att
-          )
-        : fileAttachments,
-    [fileAttachments, fetchedData]
-  );
+  const [fetchFailedIds, setFetchFailedIds] = useState(() => new Set());
+  const resolvedAttachments = useMemo(() => {
+    if (!fetchedData.size && !fetchFailedIds.size) return fileAttachments;
+    return fileAttachments.map((att) => {
+      if (fetchedData.has(att.fileMetadataId)) {
+        return { ...att, ...fetchedData.get(att.fileMetadataId) };
+      }
+      if (fetchFailedIds.has(att.fileMetadataId)) {
+        return { ...att, fetchError: true };
+      }
+      return att;
+    });
+  }, [fileAttachments, fetchedData, fetchFailedIds]);
   useEffect(() => {
-    const attachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
-    if (!attachments.length || isAgentMessage) return;
-    const toFetch = attachments.filter((f) => f.isContext && !f.data && f.fileMetadataId);
+    if (!fileAttachments.length || isAgentMessage) return;
+    const toFetch = fileAttachments.filter((f) => f.isContext && !f.data && f.fileMetadataId);
     if (toFetch.length === 0) return;
 
     let cancelled = false;
@@ -182,25 +183,31 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         fileUploadService
           .getFileContent(f.fileMetadataId)
           .then((res) => ({ fileMetadataId: f.fileMetadataId, res }))
+          .catch(() => ({ fileMetadataId: f.fileMetadataId, res: null }))
       )
     ).then((results) => {
       if (cancelled) return;
       const dataMap = new Map();
+      const failedSet = new Set();
       results.forEach((r) => {
-        if (r.status === 'fulfilled' && r.value.res?.base64_content && r.value.res?.content_type) {
-          const { content_type, base64_content } = r.value.res;
-          dataMap.set(r.value.fileMetadataId, {
+        const { fileMetadataId, res } = r.value;
+        if (res?.base64_content && res?.content_type) {
+          const { content_type, base64_content } = res;
+          dataMap.set(fileMetadataId, {
             data: `data:${content_type};base64,${base64_content}`,
             type: content_type,
           });
+        } else {
+          failedSet.add(fileMetadataId);
         }
       });
       if (dataMap.size > 0) setFetchedData(dataMap);
+      if (failedSet.size > 0) setFetchFailedIds(failedSet);
     });
     return () => {
       cancelled = true;
     };
-  }, [message?.fileAttachments, isAgentMessage]);
+  }, [fileAttachments, isAgentMessage]);
 
   // For flow agents: only show actions on the final completion message (model: 'flow'),
   // not on intermediate notification messages (model: 'flow-notification') or node result cards
