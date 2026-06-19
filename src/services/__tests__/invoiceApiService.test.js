@@ -14,6 +14,8 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
         `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
       ADMIN_USERS: '/api/v1/ar/admin/users',
       ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+      ADMIN_ROLES: '/api/v1/ar/admin/roles',
+      ADMIN_ROLE: (assignmentId) => `/api/v1/ar/admin/roles/${encodeURIComponent(assignmentId)}`,
     },
     {
       get: (target, prop) =>
@@ -187,6 +189,56 @@ describe('invoiceApiService', () => {
     );
     await expect(svc.assignInvoiceAdminUserToGroup('user-1', '')).rejects.toThrow(
       'Invalid group name'
+    );
+  });
+
+  it('calls invoice admin role assignment endpoints', async () => {
+    await svc.getInvoiceAdminRoleAssignments({
+      entity_type: 'project',
+      entity_id: 'project-1',
+      empty: '',
+    });
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/ar/admin/roles', {
+      params: { entity_type: 'project', entity_id: 'project-1' },
+    });
+
+    await svc.assignInvoiceAdminRole({
+      user_id: 'user-1',
+      role_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'project-1',
+    });
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/ar/admin/roles', {
+      user_id: 'user-1',
+      role_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'project-1',
+    });
+
+    await svc.assignInvoiceAdminRole({
+      user_id: 'user-2',
+      role_type: 'bu_head',
+      entity_type: 'team_category',
+      team_category: 'Digital',
+    });
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/ar/admin/roles', {
+      user_id: 'user-2',
+      role_type: 'bu_head',
+      entity_type: 'team_category',
+      team_category: 'Digital',
+    });
+
+    await svc.removeInvoiceAdminRoleAssignment('role/1');
+    expect(apiClient.delete).toHaveBeenLastCalledWith('/api/v1/ar/admin/roles/role%2F1');
+
+    await expect(
+      svc.assignInvoiceAdminRole({ role_type: 'pm', entity_type: 'project', entity_id: 'p1' })
+    ).rejects.toThrow('Invalid user id');
+    await expect(
+      svc.assignInvoiceAdminRole({ user_id: 'u1', entity_type: 'project', entity_id: 'p1' })
+    ).rejects.toThrow('Invalid role type');
+    await expect(svc.removeInvoiceAdminRoleAssignment('')).rejects.toThrow(
+      'Invalid role assignment id'
     );
   });
 

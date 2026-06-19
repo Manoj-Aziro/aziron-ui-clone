@@ -232,6 +232,9 @@ export const API_ENDPOINTS = {
       `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
     ADMIN_USERS: '/api/v1/ar/admin/users',
     ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+    ADMIN_ROLES: '/api/v1/ar/admin/roles',
+    ADMIN_ROLE: (roleAssignmentId) =>
+      `/api/v1/ar/admin/roles/${encodeURIComponent(roleAssignmentId)}`,
   },
   INTERVIEW: {
     // Requisitions
@@ -352,7 +355,9 @@ export const BILLING_BOOK_OPTIONS = [
 export const TEAM_CATEGORY_OPTIONS = [
   { value: 'GB Staffing', label: 'GB Staffing' },
   { value: 'Digital', label: 'Digital' },
+  { value: 'Digital GS', label: 'Digital GS' },
   { value: 'Infrastructure', label: 'Infrastructure' },
+  { value: 'Infrastructure GS', label: 'Infrastructure GS' },
 ];
 
 export const SIDEBAR_ITEMS = {

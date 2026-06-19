@@ -464,6 +464,39 @@ export const assignInvoiceAdminUserToGroup = async (userId, groupName) => {
   return response.data;
 };
 
+export const getInvoiceAdminRoleAssignments = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.ADMIN_ROLES, {
+    params: sanitizeQueryParams(params),
+  });
+  return response.data;
+};
+
+export const assignInvoiceAdminRole = async (payload = {}) => {
+  const normalizedPayload = {
+    user_id: ensureValidId(payload.user_id, 'user id'),
+    role_type: ensureValidId(payload.role_type, 'role type'),
+    entity_type: ensureValidId(payload.entity_type, 'entity type'),
+  };
+
+  if (payload.entity_id != null && String(payload.entity_id).trim() !== '') {
+    normalizedPayload.entity_id = ensureValidId(payload.entity_id, 'entity id');
+  }
+
+  if (payload.team_category != null && String(payload.team_category).trim() !== '') {
+    normalizedPayload.team_category = ensureValidId(payload.team_category, 'team category');
+  }
+
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.ADMIN_ROLES, normalizedPayload);
+  return response.data;
+};
+
+export const removeInvoiceAdminRoleAssignment = async (assignmentId) => {
+  const response = await apiClient.delete(
+    API_ENDPOINTS.INVOICE.ADMIN_ROLE(ensureValidId(assignmentId, 'role assignment id'))
+  );
+  return response.data;
+};
+
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================

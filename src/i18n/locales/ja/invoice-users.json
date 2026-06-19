@@ -1,9 +1,14 @@
 {
   "title": "User Management",
-  "subtitle": "Manage Aziron users assigned to invoice access groups.",
+  "subtitle": "Manage invoice access groups and role assignments for Aziron users.",
+  "tabs": {
+    "access": "Access groups",
+    "roles": "Role assignments"
+  },
   "actions": {
     "refresh": "Refresh",
-    "addUser": "Add user"
+    "addUser": "Add user",
+    "assignRole": "Assign role"
   },
   "groups": {
     "title": "Invoice groups",
@@ -42,12 +47,106 @@
     "alreadyMember": "Already added"
   },
   "messages": {
-    "assigned": "{{user}} was added to {{group}}."
+    "assigned": "{{user}} was added to {{group}}.",
+    "roleAssigned": "{{user}} was assigned as {{role}}.",
+    "roleRemoved": "Role assignment removed."
   },
   "errors": {
     "groups": "Failed to load invoice groups.",
     "members": "Failed to load group members.",
     "search": "Failed to search users.",
-    "assign": "Failed to add user to group."
+    "assign": "Failed to add user to group.",
+    "roleCatalog": "Failed to load role assignment data.",
+    "roleAssignments": "Failed to load role assignments.",
+    "assignRole": "Failed to assign role.",
+    "removeRole": "Failed to remove role assignment."
+  },
+  "roles": {
+    "title": "Role assignments",
+    "subtitle": "Assign PM, PMO, Sales Person, and BU Head responsibilities to existing Aziron users.",
+    "catalogLoadFailed": "Could not load role assignment data",
+    "assignmentsLoadFailed": "Could not load role assignments",
+    "tabs": {
+      "project": "Project roles",
+      "customer": "Customer roles",
+      "team_category": "BU heads"
+    },
+    "context": {
+      "project": "Project",
+      "customer": "Customer",
+      "team_category": "Business Unit",
+      "selectProject": "Select project",
+      "selectCustomer": "Select customer",
+      "selectTeamCategory": "Select Business Unit",
+      "projectPlaceholder": "Choose a project to manage PM and PMO assignments.",
+      "customerPlaceholder": "Choose a customer to manage Sales Person assignments.",
+      "teamCategoryPlaceholder": "Choose a Business Unit to manage BU Head assignments."
+    },
+    "cards": {
+      "project": {
+        "title": "Project ownership",
+        "description": "Assign PM and PMO roles to the selected user for any project.",
+        "action": "Assign project role"
+      },
+      "customer": {
+        "title": "Customer ownership",
+        "description": "Assign the selected user as Sales Person for one or more customers.",
+        "action": "Assign Sales Person"
+      },
+      "team_category": {
+        "title": "Business Unit ownership",
+        "description": "Assign the selected user as BU Head for one or more Business Units.",
+        "action": "Assign BU Head"
+      }
+    },
+    "table": {
+      "title": "Assignments for selected user",
+      "role": "Role",
+      "scope": "Scope",
+      "user": "User",
+      "assignedBy": "Assigned by",
+      "assignedAt": "Assigned at",
+      "actions": "Actions",
+      "emptyTitle": "No role assignments yet",
+      "emptyDescription": "Assign an Aziron user to create the first role assignment for this selection."
+    },
+    "user": {
+      "title": "Selected user",
+      "subtitle": "Pick one Aziron user, then assign that user across multiple projects, customers, and Business Units.",
+      "emptyTitle": "No user selected",
+      "emptyDescription": "Select a user first to view all of their assignments and add more roles quickly.",
+      "dialogTitle": "Select user for role assignments",
+      "dialogDescription": "Search Aziron users by name or email and choose who you want to manage.",
+      "searchLabel": "Search users",
+      "searchPlaceholder": "Search by name or email",
+      "searchHelp": "Enter at least two characters to search Aziron users.",
+      "emptySearchTitle": "No users found",
+      "emptySearchDescription": "Try another name or email address.",
+      "selectAction": "Select user",
+      "changeAction": "Change user",
+      "selectedAction": "Selected"
+    },
+    "roleLabels": {
+      "pm": "Project Manager",
+      "pmo": "Project Management Office",
+      "sales_person": "Sales Person",
+      "bu_head": "BU Head"
+    },
+    "dialog": {
+      "projectTitle": "Assign project role",
+      "customerTitle": "Assign Sales Person",
+      "teamCategoryTitle": "Assign BU Head",
+      "description": "Search Aziron users by name or email, then assign the selected business role.",
+      "searchLabel": "Search users",
+      "searchPlaceholder": "Search by name or email",
+      "roleLabel": "Role",
+      "alreadyAssigned": "Already assigned",
+      "searchHelp": "Enter at least two characters to search Aziron users.",
+      "emptyTitle": "No users found",
+      "emptyDescription": "Try another name or email address."
+    },
+    "remove": {
+      "action": "Remove"
+    }
   }
 }

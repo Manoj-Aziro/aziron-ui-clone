@@ -68,6 +68,10 @@ describe('constants module', () => {
     expect(constants.API_ENDPOINTS.INVOICE.ADMIN_USER_GROUPS('user/1')).toBe(
       '/api/v1/ar/admin/users/user%2F1/groups'
     );
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_ROLES).toBe('/api/v1/ar/admin/roles');
+    expect(constants.API_ENDPOINTS.INVOICE.ADMIN_ROLE('role/1')).toBe(
+      '/api/v1/ar/admin/roles/role%2F1'
+    );
   });
 
   it('defines sidebar/event/profile configs with expected keys', () => {
