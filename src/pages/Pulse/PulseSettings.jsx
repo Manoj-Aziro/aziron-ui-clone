@@ -817,12 +817,52 @@ function RolloutPanel({ settings, onPatch }) {
 }
 
 function RuntimePanel() {
+  const [fleet, setFleet] = useState(null);
+  const [loadingFleet, setLoadingFleet] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingFleet(true);
+      try {
+        const res = await pulseApi.fleet();
+        if (!cancelled) setFleet(res);
+      } catch {
+        if (!cancelled) setFleet(null);
+      } finally {
+        if (!cancelled) setLoadingFleet(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Live warm-pool posture, derived from the same fleet API ProjectsPanel uses. A runner is "ready"
+  // when it is up and carrying no jobs; "leased" when it currently holds a job. Never fabricate a
+  // count — when the fleet API is unavailable we say so rather than printing a green, live-looking
+  // number. The remaining tiles (budget/concurrency/lease TTL) are static config, labelled as such.
+  const runners = fleet?.runners || [];
+  const runnersLive =
+    typeof fleet?.runners_live === 'number' ? fleet.runners_live : runners.length;
+  const readyCount = runners.filter((r) => r.status === 'ready' && !r.jobs).length;
+  const leasedCount = runners.filter((r) => (r.jobs || 0) > 0).length;
+  const fleetLive = !!fleet && runnersLive > 0;
+
   return (
     <div className="space-y-4">
       <PanelCard
         icon={ServerCog}
         title="k8s runtime"
-        action={<ToneBadge tone="emerald">cluster 172.30.38.241 - healthy</ToneBadge>}
+        action={
+          loadingFleet ? (
+            <ToneBadge tone="slate">checking warm pool…</ToneBadge>
+          ) : fleetLive ? (
+            <ToneBadge tone="emerald">{runnersLive} runners live</ToneBadge>
+          ) : (
+            <ToneBadge tone="amber">warm pool unreachable</ToneBadge>
+          )
+        }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
           Pulse owns the test run: it leases a pod from the warm pool, checks out the ref, runs the
@@ -833,31 +873,41 @@ function RuntimePanel() {
           <DataTile
             icon={Flame}
             label="Warm pool"
-            value="6 ready"
-            detail="2 leased - lease in ~3s"
+            value={loadingFleet ? '—' : fleetLive ? `${readyCount} ready` : 'unavailable'}
+            detail={
+              loadingFleet
+                ? 'reading live fleet…'
+                : fleetLive
+                  ? `${leasedCount} leased - ${runnersLive} runners live`
+                  : 'fleet API unreachable'
+            }
           />
           <DataTile
             icon={RefreshCw}
             label="Lease recovery"
             value="on"
-            detail="orphan reclaim - 300s TTL"
+            detail="orphan reclaim - 300s stale TTL (config)"
           />
           <DataTile
             icon={Cpu}
             label="Runner budget"
             value="8 / run"
-            detail="max shards - 20m cap"
+            detail="max shards - 20m cap (config)"
           />
           <DataTile
             icon={PackageCheck}
             label="Concurrency"
             value="12 runs"
-            detail="org-wide ceiling"
+            detail="org-wide ceiling (config)"
           />
         </div>
       </PanelCard>
 
-      <PanelCard icon={PackageCheck} title="Artifact capture">
+      <PanelCard
+        icon={PackageCheck}
+        title="Artifact capture"
+        action={<ToneBadge tone="slate">reference policy</ToneBadge>}
+      >
         <div className="grid sm:grid-cols-2 xl:grid-cols-3">
           {[
             ['JUnit XML', 'per-suite results - 30d retention'],
@@ -870,7 +920,7 @@ function RuntimePanel() {
             <div key={name} className="border-b border-r p-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-semibold">{name}</span>
-                <ToneBadge tone="emerald">on</ToneBadge>
+                <ToneBadge tone="slate">policy</ToneBadge>
               </div>
               <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
             </div>
@@ -1136,6 +1186,17 @@ function GovernancePanel() {
 
   return (
     <div className="space-y-4">
+      <PanelCard
+        icon={ShieldCheck}
+        title="Governance &amp; attestation"
+        action={<ToneBadge tone="slate">reference sample</ToneBadge>}
+      >
+        <div className="px-4 py-3 text-xs text-muted-foreground">
+          The metrics, audit log, attestation, and policy grid below are an illustrative reference,
+          not live governance state &mdash; the governance audit and attestation APIs are not yet
+          wired. Values shown are sample data, not the current ledger.
+        </div>
+      </PanelCard>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <DataTile
           icon={ShieldCheck}

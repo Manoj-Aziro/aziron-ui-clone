@@ -230,12 +230,29 @@ export function ChangeGraphKpiStrip({ data, denoised }) {
   );
 }
 
+// suiteShortName trims a selection suite label down to a legible ring node label. Suites arrive as
+// command strings ("go test ./internal/repository/postgres", "repo smoke around db/migrations"); the
+// last path-ish / whitespace segment is the most identifying part. Falls back to the file path.
+function suiteShortName(suite, filePath) {
+  const raw = (typeof suite === 'string' && suite.trim()) || filePath || '';
+  if (!raw) return '·';
+  const tail = raw.split('/').filter(Boolean).pop() || raw;
+  return tail.split(' ').filter(Boolean).pop() || tail;
+}
+
+// pFailRisk maps a P(fail) onto the shared risk palette: high ≥0.3 (rose), ≥0.2 (amber), else low
+// (emerald). Mirrors the ImpactFlow bar tone so the Graph and Flow views agree.
+function pFailRisk(pFail) {
+  const pf = Number(pFail) || 0;
+  return pf >= 0.3 ? 'high' : pf >= 0.2 ? 'medium' : 'low';
+}
+
 // ── Option A: Blast-Radius Graph ───────────────────────────────────────────
 // Radial node-link blast radius rendered as inline SVG. The changed core sits at center; ring 1 holds
 // the heaviest impacted source files (de-noised top callers, sized by out-edges), ring 2 the candidate
 // suites, and a highlighted rose arm reaches the unlinked cross-repo consumer. Clicking a node focuses
 // the right rail. All inputs guarded; degrades to core-only when arrays are empty.
-function buildGraphModel(data, denoised) {
+function buildGraphModel(data, denoised, selection) {
   const CX = 286;
   const CY = 372;
   const RINGS = [120, 218, 316];
@@ -303,44 +320,110 @@ function buildGraphModel(data, denoised) {
     edges.push({ a: core, b: n, kind: 'core' });
   });
 
-  // Ring 2 — candidate suites (de-noised callees as proxy when no suite list on the slice).
-  const callees = denoised.topCallees.slice(0, 6);
+  // Ring 2 — candidate suites. Prefer the REAL selection slice (the suites Pulse actually chose with
+  // their P(fail) + run/cache state + outcome); fall back to de-noised callees as a proxy only when no
+  // selection slice is present. Mirrors the ImpactFlow treatment (which reads selection.suites).
   const span2 = 168;
   const start2 = -168;
-  const maxIn = callees[0]?.in_edges || 1;
-  callees.forEach((s, i) => {
-    const deg = callees.length > 1 ? start2 + (span2 / (callees.length - 1)) * i : -84;
-    const [x, y] = polar(RINGS[1], deg);
-    const ratio = s.in_edges / maxIn;
-    const risk = ratio >= 0.6 ? 'high' : ratio >= 0.3 ? 'medium' : 'low';
+  const srcFor = (i, count) => {
     const srcIdx = callers.length
       ? Math.min(
           callers.length - 1,
-          Math.round((i * (callers.length - 1)) / Math.max(1, callees.length - 1))
+          Math.round((i * (callers.length - 1)) / Math.max(1, count - 1))
         )
       : -1;
-    const src = nodes.find((n) => n.id === `f${srcIdx}`) || core;
-    const n = {
-      id: `s${i}`,
-      kind: 'suite',
-      x,
-      y,
-      r: 7 + ratio * 18,
-      risk,
-      label: s.ref,
-      data: {
-        title: s.ref,
-        sub: `${s.in_edges} inbound edges`,
-        rows: [
-          ['Inbound edges', String(s.in_edges)],
-          ['Risk', risk],
-        ],
-        note: 'Most-called symbol in this blast radius. Node size scales with inbound edge count.',
-      },
-    };
-    nodes.push(n);
-    edges.push({ a: src, b: n, kind: 'suite' });
-  });
+    return nodes.find((n) => n.id === `f${srcIdx}`) || core;
+  };
+
+  const realSuites = Array.isArray(selection?.suites) ? selection.suites : [];
+  if (realSuites.length) {
+    // Prefer the suites that actually run (run/widen) over cached; skipped suites carry no signal in
+    // the ring. Cap at the ring's capacity so the radial layout stays legible.
+    const ranked = [...realSuites]
+      .filter((s) => s && (s.state || '').toLowerCase() !== 'skip')
+      .sort((a, b) => {
+        const order = (s) => {
+          const st = (s.state || '').toLowerCase();
+          if (st === 'run' || st === 'widen') return 0;
+          if (st === 'cache' || s.from_cache) return 1;
+          return 2;
+        };
+        const oa = order(a);
+        const ob = order(b);
+        if (oa !== ob) return oa - ob;
+        return (Number(b.p_fail) || 0) - (Number(a.p_fail) || 0);
+      })
+      .slice(0, 6);
+
+    ranked.forEach((s, i) => {
+      const deg = ranked.length > 1 ? start2 + (span2 / (ranked.length - 1)) * i : -84;
+      const [x, y] = polar(RINGS[1], deg);
+      const pf = Number(s.p_fail) || 0;
+      const risk = pFailRisk(pf);
+      const cached = (s.state || '').toLowerCase() === 'cache' || s.from_cache;
+      const stateLabel = cached ? 'cache' : (s.state || 'run').toLowerCase();
+      const result = (s.result || '').toLowerCase();
+      const resultText =
+        result === 'pass' ? 'pass' : result === 'fail' ? 'fail' : cached ? 'cached' : 'pending';
+      const src = srcFor(i, ranked.length);
+      const n = {
+        id: `s${i}`,
+        kind: 'suite',
+        x,
+        y,
+        // Node size scales with P(fail) so the riskiest selected suites read largest.
+        r: 7 + Math.min(1, pf) * 18,
+        risk,
+        label: suiteShortName(s.suite, s.file_path),
+        data: {
+          title: s.suite || s.file_path || 'selected suite',
+          sub: `${stateLabel} · p(fail) ${pf.toFixed(2)} · ${resultText}`,
+          rows: [
+            ['State', stateLabel],
+            ['P(fail)', pf.toFixed(2)],
+            ['Result', resultText],
+            ['Framework', s.framework || 'repo'],
+          ],
+          note: cached
+            ? 'Selected but served from cache — Pulse reused the prior outcome instead of re-running it.'
+            : 'A suite Pulse selected to run for this change. Node size + color scale with P(fail).',
+        },
+      };
+      nodes.push(n);
+      edges.push({ a: src, b: n, kind: 'suite' });
+    });
+  } else {
+    // Fallback — de-noised callees as a proxy when no selection slice is available.
+    const callees = denoised.topCallees.slice(0, 6);
+    const maxIn = callees[0]?.in_edges || 1;
+    callees.forEach((s, i) => {
+      const deg = callees.length > 1 ? start2 + (span2 / (callees.length - 1)) * i : -84;
+      const [x, y] = polar(RINGS[1], deg);
+      const ratio = s.in_edges / maxIn;
+      const risk = ratio >= 0.6 ? 'high' : ratio >= 0.3 ? 'medium' : 'low';
+      const src = srcFor(i, callees.length);
+      const n = {
+        id: `s${i}`,
+        kind: 'suite',
+        x,
+        y,
+        r: 7 + ratio * 18,
+        risk,
+        label: s.ref,
+        data: {
+          title: s.ref,
+          sub: `${s.in_edges} inbound edges`,
+          rows: [
+            ['Inbound edges', String(s.in_edges)],
+            ['Risk', risk],
+          ],
+          note: 'Most-called symbol in this blast radius (call-graph proxy — no live selection slice). Node size scales with inbound edge count.',
+        },
+      };
+      nodes.push(n);
+      edges.push({ a: src, b: n, kind: 'suite' });
+    });
+  }
 
   // Cross-repo arm — the single highest-risk unlinked consumer (rose, to the right).
   const cross = firstCrossRepo(data.cross_repo_impacts);
@@ -639,10 +722,18 @@ function HotspotsRail({ denoised }) {
   );
 }
 
-export function BlastRadiusGraph({ data, denoised }) {
+export function BlastRadiusGraph({ data, denoised, selection }) {
   const [focusId, setFocusId] = useState('core');
-  const model = useMemo(() => buildGraphModel(data, denoised), [data, denoised]);
+  const model = useMemo(
+    () => buildGraphModel(data, denoised, selection),
+    [data, denoised, selection]
+  );
   const focusNode = model.nodes.find((n) => n.id === focusId) || model.nodes[0];
+
+  // Real selection counts for the suite-ring label/legend (guarded — selection may be null).
+  const hasSelection = Array.isArray(selection?.suites) && selection.suites.length > 0;
+  const selectedCount = hasSelection ? (selection.selected ?? selection.executed ?? 0) : 0;
+  const cachedCount = hasSelection ? (selection.cached ?? 0) : 0;
 
   // Neighbor set for dimming non-adjacent nodes/edges on focus.
   const keep = useMemo(() => {
@@ -664,7 +755,9 @@ export function BlastRadiusGraph({ data, denoised }) {
             <h2 className="text-[14px] font-semibold">Blast radius</h2>
           </div>
           <span className="hidden text-[12px] text-muted-foreground sm:inline">
-            distance from core = blast distance · node size = churn / edges
+            {hasSelection
+              ? `outer ring = ${selectedCount} selected${cachedCount ? ` · ${cachedCount} cached` : ''} suites · node size = P(fail)`
+              : 'distance from core = blast distance · node size = churn / edges'}
           </span>
           <div className="ml-auto flex items-center gap-3 text-[11.5px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
@@ -825,8 +918,9 @@ export function BlastRadiusGraph({ data, denoised }) {
 
         <div className="flex items-center gap-2 border-t px-5 py-2.5 text-[11.5px] text-muted-foreground">
           <Crosshair className="h-3.5 w-3.5" />
-          Click any node to focus the impact rail · the rose branch is the unlinked cross-repo blast
-          radius
+          {hasSelection
+            ? 'Click any node to focus the impact rail · the outer ring is the real selected/cached suites by P(fail) · the rose branch is the unlinked cross-repo blast radius'
+            : 'Click any node to focus the impact rail · the rose branch is the unlinked cross-repo blast radius'}
         </div>
       </section>
 

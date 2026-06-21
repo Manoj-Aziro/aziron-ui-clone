@@ -8,6 +8,7 @@ import {
   BarChart3,
   BrainCircuit,
   CheckCircle2,
+  ChevronRight,
   Code2,
   Database,
   FileDiff,
@@ -28,7 +29,6 @@ import {
   Target,
   TestTube2,
   Workflow,
-  Wrench,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -40,20 +40,13 @@ import {
   ImpactFlow,
   denoiseEdges,
 } from '@/components/pulse/ChangeGraphViews';
+import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
 
 // Defensive client-side cap on test badges rendered per symbol in the Coverage lens. The backend now
 // caps the tests array per symbol, but a single symbol can still cover dozens; render a bounded set and
 // summarize the rest via test_count so the panel never tries to mount thousands of DOM nodes.
 const UI_MAX_TEST_BADGES = 25;
-
-const CHAIN = [
-  ['Impact Analyst', 'changed files -> symbols', 'claude-haiku-4-5', 'done'],
-  ['Risk Oracle', 'P(fail) per candidate', 'gpt-5.4', 'done'],
-  ['Selector / Runner', 'cut-line + cache + scope', 'gpt-5-mini', 'done'],
-  ['Flake Judge', 'rerun + classify', 'claude-sonnet-4-6', 'done'],
-  ['Auditor', 'coverage + report signature', 'gpt-5.4', 'done'],
-];
 
 const PAGE_META = {
   signalchain: {
@@ -257,11 +250,461 @@ function ProgressBar({ value, tone = 'bg-primary' }) {
   );
 }
 
+// LensSkeleton is the first-paint placeholder shown while useRunLens is fetching (estate or per-run)
+// and no data has arrived yet. It deliberately renders only neutral pulse rows — NEVER fabricated
+// numbers — so an invented mock can't flash before the real estate/run slice resolves.
+function LensSkeleton({ rows = 4 }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-xl border bg-card p-4 shadow-sm">
+            <div className="h-3 w-24 animate-pulse rounded bg-muted" />
+            <div className="mt-3 h-6 w-16 animate-pulse rounded bg-muted" />
+            <div className="mt-2 h-3 w-20 animate-pulse rounded bg-muted/70" />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="border-b px-4 py-3">
+          <div className="h-4 w-40 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="divide-y">
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <div className="h-3 flex-1 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-16 animate-pulse rounded bg-muted/70" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// LensEmpty is the honest empty state for a lens opened from the menu when the estate genuinely holds
+// no runs yet. It states the truth and links to the runs list / new-run flow instead of inventing
+// numbers. `icon`, `title`, and `hint` let each lens phrase its own empty copy.
+function LensEmpty({ icon: Icon = TestTube2, title = 'No runs yet', hint }) {
+  return (
+    <Panel icon={Icon} title={title}>
+      <div className="flex flex-col items-center gap-3 p-10 text-center">
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
+          <Icon className="h-6 w-6" />
+        </span>
+        <div className="text-sm text-muted-foreground">
+          {hint || 'No runs yet — start a run or pick a recent run to populate this lens.'}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button asChild size="sm">
+            <Link to="/pulse/runs/new">
+              <Play className="h-4 w-4" />
+              Start a run
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/pulse/runs">Pick a recent run</Link>
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 const VERDICT_TONE = {
   pass: 'text-emerald-600',
   fail_real: 'text-amber-600',
   fail_flake_quarantined: 'text-blue-600',
 };
+
+// VERDICT_META is the single source of truth for how every estate verdict renders: the canonical
+// display order, the stacked-health-bar fill, a left-accent border for run rows, a soft pill tint,
+// and a short human label. Driven off the verdicts the estate endpoint actually emits
+// (pass / fail_real / flake / selection_only / blocked_infra) with an `unknown` fallback so an
+// unexpected value can never crash a row or leave a colorless gap. Health = pass / (pass + fail_real),
+// i.e. the share of decisive runs that passed — flake/selection_only/blocked_infra are non-decisive
+// and excluded from the denominator so infra noise doesn't depress the headline pass-rate.
+const VERDICT_META = {
+  pass: {
+    label: 'Passed',
+    bar: 'bg-emerald-500',
+    accent: 'border-l-emerald-500',
+    pill: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200',
+    dot: 'bg-emerald-500',
+  },
+  fail_real: {
+    label: 'Real failures',
+    bar: 'bg-rose-500',
+    accent: 'border-l-rose-500',
+    pill: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200',
+    dot: 'bg-rose-500',
+  },
+  flake: {
+    label: 'Flake',
+    bar: 'bg-amber-400',
+    accent: 'border-l-amber-400',
+    pill: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200',
+    dot: 'bg-amber-400',
+  },
+  selection_only: {
+    label: 'Selection only',
+    bar: 'bg-slate-400',
+    accent: 'border-l-slate-400',
+    pill: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200',
+    dot: 'bg-slate-400',
+  },
+  blocked_infra: {
+    label: 'Blocked (infra)',
+    bar: 'bg-zinc-400',
+    accent: 'border-l-zinc-400',
+    pill: 'bg-zinc-100 text-zinc-600 ring-1 ring-inset ring-zinc-300',
+    dot: 'bg-zinc-400',
+  },
+  unknown: {
+    label: 'Unknown',
+    bar: 'bg-slate-300',
+    accent: 'border-l-slate-300',
+    pill: 'bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200',
+    dot: 'bg-slate-300',
+  },
+};
+
+const VERDICT_ORDER = ['pass', 'fail_real', 'flake', 'selection_only', 'blocked_infra', 'unknown'];
+
+const verdictMeta = (v) => VERDICT_META[v] || VERDICT_META.unknown;
+
+// countVerdicts tallies a run list into an ordered {verdict, count, meta} list plus a decisive
+// pass-rate. Decisive = pass + fail_real (the runs that actually rendered a test verdict); the rate
+// is pass / decisive so a wall of blocked_infra runs can't masquerade as a healthy estate. Guards an
+// absent / non-array `runs`.
+function countVerdicts(runs) {
+  const list = Array.isArray(runs) ? runs : [];
+  const counts = list.reduce((acc, r) => {
+    const v = r && r.verdict ? r.verdict : 'unknown';
+    acc[v] = (acc[v] || 0) + 1;
+    return acc;
+  }, {});
+  const ordered = VERDICT_ORDER.filter((v) => counts[v]).map((v) => ({
+    verdict: v,
+    count: counts[v],
+    meta: verdictMeta(v),
+  }));
+  // Any verdict the backend invents outside VERDICT_ORDER still gets shown (as unknown-styled) rather
+  // than silently dropped from the totals.
+  Object.keys(counts)
+    .filter((v) => !VERDICT_ORDER.includes(v))
+    .forEach((v) => ordered.push({ verdict: v, count: counts[v], meta: verdictMeta(v) }));
+  const total = list.length;
+  const pass = counts.pass || 0;
+  const failReal = counts.fail_real || 0;
+  const decisive = pass + failReal;
+  const passRate = decisive ? Math.round((pass / decisive) * 100) : null;
+  return { ordered, total, pass, failReal, decisive, passRate };
+}
+
+// VerdictBar is the at-a-glance estate-health read: one horizontal stacked bar sized by verdict count,
+// an inline legend with counts, and the decisive pass-rate. Replaces a row of disconnected chips with
+// a single proportional surface you can scan in under a second. Renders nothing destructive when the
+// run list is empty (callers gate on that). `dense` trims the chrome for the per-repo mini-cards.
+function VerdictBar({ stats, dense = false }) {
+  const { ordered, total, passRate } = stats;
+  if (!total) return null;
+  return (
+    <div className={dense ? 'space-y-1.5' : 'space-y-3'}>
+      <span
+        className={cn(
+          'flex w-full overflow-hidden rounded-full bg-muted',
+          dense ? 'h-1.5' : 'h-2.5'
+        )}
+        role="img"
+        aria-label={`Verdict mix across ${total} runs${passRate != null ? `, ${passRate}% pass rate` : ''}`}
+      >
+        {ordered.map((seg) => (
+          <span
+            key={seg.verdict}
+            className={cn('h-full first:rounded-l-full last:rounded-r-full', seg.meta.bar)}
+            style={{ width: `${(seg.count / total) * 100}%` }}
+            title={`${seg.meta.label} · ${seg.count}`}
+          />
+        ))}
+      </span>
+      {dense ? null : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          {ordered.map((seg) => (
+            <span
+              key={seg.verdict}
+              className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              <span className={cn('h-2 w-2 rounded-full', seg.meta.dot)} />
+              <span className="font-medium text-foreground">{seg.meta.label}</span>
+              <span className="font-mono tabular-nums">{seg.count}</span>
+            </span>
+          ))}
+          {passRate != null ? (
+            <span className="ml-auto text-xs text-muted-foreground">
+              <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+                {passRate}%
+              </span>{' '}
+              pass rate
+            </span>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// RepoHealthCard answers "which repo is the problem" — per-repo run count, a dense verdict bar, and
+// the decisive pass-rate. Derived from the run rows (repo + verdict) only; no fabricated metrics.
+function RepoHealthCard({ repo, runs }) {
+  const stats = countVerdicts(runs);
+  const short = repo.includes('/') ? repo.split('/').slice(-1)[0] : repo;
+  const owner = repo.includes('/') ? repo.split('/').slice(0, -1).join('/') : null;
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate font-mono text-sm font-semibold" title={repo}>
+              {short}
+            </span>
+          </div>
+          {owner ? (
+            <div className="truncate pl-5 font-mono text-[11px] text-muted-foreground">{owner}</div>
+          ) : null}
+        </div>
+        <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+          {stats.total} run{stats.total === 1 ? '' : 's'}
+        </span>
+      </div>
+      <div className="mt-3">
+        <VerdictBar stats={stats} dense />
+      </div>
+      <div className="mt-2.5 flex items-baseline justify-between">
+        <span className="text-xs text-muted-foreground">
+          {stats.pass} pass · {stats.failReal} fail
+        </span>
+        {stats.passRate != null ? (
+          <span className="font-mono text-sm font-semibold tabular-nums">{stats.passRate}%</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">no decisive runs</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// EstateRunRow is the curated "pick a run" surface — a verdict-accented, hover-lifting card that links
+// the whole row into the lens scoped to that run. Repo + PR# in mono, relative time, a tinted verdict
+// pill, a selection-mode chip, a chevron affordance. Every field guarded; the row never breaks on a
+// missing verdict / PR / timestamp.
+function EstateRunRow({ run, lens }) {
+  const verdict = run.verdict || 'unknown';
+  const meta = verdictMeta(verdict);
+  const repoShort = run.repo
+    ? run.repo.includes('/')
+      ? run.repo.split('/').slice(-1)[0]
+      : run.repo
+    : 'unknown repo';
+  const when = relativeTime(run.created_at);
+  return (
+    <Link
+      to={`/pulse/${lens}?run=${run.run_id}`}
+      className={cn(
+        'group flex items-center gap-3 border-l-2 px-4 py-2.5 transition-all',
+        'hover:-translate-y-px hover:bg-muted/40 hover:shadow-sm',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        meta.accent
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate font-mono text-sm font-semibold" title={run.repo}>
+            {repoShort}
+          </span>
+          {run.pr_number ? (
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              #{run.pr_number}
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {when || run.status || 'recent'}
+        </span>
+      </span>
+      <span
+        className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', meta.pill)}
+      >
+        {meta.label}
+      </span>
+      {run.selection_mode ? (
+        <span className="hidden shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
+          {run.selection_mode}
+        </span>
+      ) : null}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+    </Link>
+  );
+}
+
+// EstateEmpty is the honest onboarding card shown when the estate genuinely holds no runs. No
+// fabricated numbers — just the truth and the two real next actions.
+function EstateEmpty({ icon: Icon = TestTube2, title, lens }) {
+  return (
+    <div className="rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-col items-center gap-4 px-6 py-14 text-center">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+          <Icon className="h-7 w-7" />
+        </span>
+        <div className="space-y-1">
+          <div className="text-base font-semibold">No runs yet</div>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {title} has no measured runs yet. Start a run or open a recent one to populate the
+            estate view and drill into a single run.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button asChild size="sm">
+            <Link to="/pulse/runs/new">
+              <Play className="h-4 w-4" />
+              Start a run
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to={lens ? `/pulse/${lens}` : '/pulse/runs'}>Browse runs</Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// EstateDashboard is the shared, premium "no run selected" surface for every run-oriented lens. It
+// composes: a header (eyebrow + lens title + the no-run explainer + a live meta badge), a KPI row the
+// caller supplies (so Coverage keeps its coverage-specific tiles), the verdict-health bar, per-repo
+// health cards, and the curated recent-run feed that doubles as the "pick a run" surface. The whole
+// thing is a pure render of props — no hooks — so it's safe to call from any lens's estate branch.
+function EstateDashboard({ lens, title, icon: Icon, runs, kpis, feedCap = 12 }) {
+  const safeRuns = Array.isArray(runs) ? runs : [];
+  const stats = countVerdicts(safeRuns);
+
+  // Per-repo grouping, ordered by run count desc so the busiest repo leads.
+  const byRepo = safeRuns.reduce((acc, r) => {
+    const key = r && r.repo ? r.repo : 'unknown';
+    (acc[key] = acc[key] || []).push(r);
+    return acc;
+  }, {});
+  const repos = Object.entries(byRepo).sort((a, b) => b[1].length - a[1].length);
+
+  // Newest-first feed, capped. Sorting by created_at desc is defensive — the endpoint already returns
+  // newest-first, but a missing timestamp shouldn't reorder unpredictably.
+  const feed = [...safeRuns]
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .slice(0, feedCap);
+  const latest = feed.length ? relativeTime(feed[0].created_at) : '';
+  const overflow = Math.max(0, safeRuns.length - feed.length);
+  const repoCount = repos.length;
+
+  if (safeRuns.length === 0) {
+    return (
+      <div className="space-y-5">
+        <EstateHeader lens={lens} title={title} stats={stats} latest={latest} repoCount={0} />
+        <EstateEmpty icon={Icon} title={title} lens={lens} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <EstateHeader lens={lens} title={title} stats={stats} latest={latest} repoCount={repoCount} />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{kpis}</div>
+
+      <Panel icon={BarChart3} title="Estate health">
+        <div className="p-4">
+          {stats.decisive ? (
+            <VerdictBar stats={stats} />
+          ) : (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Activity className="h-4 w-4" />
+              No decisive verdicts in the recent window — runs are selection-only or infra-blocked.
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      {repos.length > 1 ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {repos.map(([repo, repoRuns]) => (
+            <RepoHealthCard key={repo} repo={repo} runs={repoRuns} />
+          ))}
+        </div>
+      ) : repos.length === 1 ? (
+        <RepoHealthCard repo={repos[0][0]} runs={repos[0][1]} />
+      ) : null}
+
+      <Panel
+        icon={Icon}
+        title="Recent runs"
+        action={
+          <Link
+            to="/pulse/runs"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            View all in Runs
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        <div className="flex flex-col">
+          {feed.map((r) => (
+            <EstateRunRow key={r.run_id} run={r} lens={lens} />
+          ))}
+        </div>
+        {overflow > 0 ? (
+          <Link
+            to="/pulse/runs"
+            className="flex items-center justify-center gap-1.5 border-t px-4 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+          >
+            {overflow} more run{overflow === 1 ? '' : 's'} in the full estate
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        ) : null}
+      </Panel>
+    </div>
+  );
+}
+
+// EstateHeader is the context band that opens the estate view. The page shell already renders the
+// lens <h1> + breadcrumb, so this deliberately does NOT repeat a competing title — it sits as a
+// distinct surface carrying the "Estate overview" eyebrow, the explicit "no run selected" explainer
+// (how to drill in), and a live meta badge summarizing the window (run count · repo count · freshness).
+// A primary left accent ties it to the lens. Pure render of the precomputed stats.
+function EstateHeader({ lens, title, stats, latest, repoCount = 0 }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-[3px] border-l-primary bg-card px-4 py-3 shadow-sm">
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
+          Estate overview
+        </div>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">No run selected</span> — showing the whole{' '}
+          {title.toLowerCase()} estate. Pick a run to drill into its {lens.replace(/-/g, ' ')}.
+        </p>
+      </div>
+      <Badge
+        variant="outline"
+        className="shrink-0 gap-1.5 self-start border-border bg-muted/40 font-mono text-[11px] font-medium text-muted-foreground"
+      >
+        <span className="inline-block h-1.5 w-1.5 rounded-full bg-violet-500" />
+        {stats.total} run{stats.total === 1 ? '' : 's'}
+        {repoCount ? ` · ${repoCount} repo${repoCount === 1 ? '' : 's'}` : ''}
+        {latest ? ` · last ${latest}` : ''}
+      </Badge>
+    </header>
+  );
+}
 
 // estateSummaryChips returns the lens-specific estate aggregate as a list of {label, value} chips,
 // derived from the per-lens `summary` block the estate endpoint now returns. Each lens surfaces its
@@ -309,162 +752,129 @@ function estateSummaryChips(lens, summary) {
 }
 
 // RunsEstate is the shared estate (no run selected) view for the run-oriented lenses (selection /
-// change-graph / coverage / signalchain). The per-run lens needs a single run; with none selected it
-// shows the recent-run rollup the estate endpoint returns (verdict totals + the run list), each row
-// linking back into this same lens scoped to that run. A lens-specific summary strip (see
-// estateSummaryChips) surfaces the per-lens estate aggregate above the run list.
+// change-graph / signalchain). The per-run lens needs a single run; with none selected it renders the
+// premium EstateDashboard off the recent-run rollup the estate endpoint returns (verdict totals + the
+// run list), each run row linking back into this same lens scoped to that run. The lens-specific
+// estate aggregate (see estateSummaryChips) is appended below the dashboard via EstateAggregate.
 function RunsEstate({ data, lens, title, icon: Icon }) {
   const runs = data.runs || [];
   const totals = data.totals || {};
-  const summaryChips = estateSummaryChips(lens, data.summary);
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Badge variant="default" className="bg-violet-600">
-          estate · {totals.runs ?? runs.length} runs
-        </Badge>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={Icon} label="Runs" value={String(totals.runs ?? runs.length)} detail="recent" />
-        <Kpi
-          icon={CheckCircle2}
-          label="Passed"
-          value={String(totals.pass ?? 0)}
-          detail="clean"
-          tone="text-emerald-600"
-        />
-        <Kpi
-          icon={AlertTriangle}
-          label="Real failures"
-          value={String(totals.fail_real ?? 0)}
-          detail="fail_real"
-          tone="text-amber-600"
-        />
-        <Kpi
-          icon={Scale}
-          label="Flake-quarantined"
-          value={String(totals.flake ?? 0)}
-          detail="recovered"
-          tone="text-blue-600"
-        />
-      </div>
-      {summaryChips.length > 0 ? (
-        <Panel icon={Icon} title={`${title} — estate aggregate`}>
-          <div className="flex flex-wrap gap-2 p-4">
-            {summaryChips.map((c) => (
-              <div
-                key={c.label}
-                className="flex items-baseline gap-1.5 rounded-lg border bg-muted/30 px-3 py-1.5 text-sm"
-              >
-                <span className="text-xs text-muted-foreground">{c.label}</span>
-                <span className="font-semibold tabular-nums">{c.value}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      ) : null}
-      <Panel
+  // The generic run-oriented lenses share one KPI vocabulary off the estate `totals` rollup
+  // (runs / passed / real failures / flake-quarantined). The per-lens aggregate is surfaced
+  // separately by EstateAggregate so this 4-up KPI grid stays consistent across every lens.
+  const kpis = (
+    <>
+      <Kpi
         icon={Icon}
-        title={`${title} — estate`}
-        action={<Badge variant="secondary">{runs.length} runs</Badge>}
-      >
-        {runs.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No runs yet — start a run to populate the {title.toLowerCase()} lens, or open a run to
-            see its slice.
-          </div>
-        ) : (
-          <div className="divide-y">
-            {runs.map((r) => (
-              <Link
-                key={r.run_id}
-                to={`/pulse/${lens}?run=${r.run_id}`}
-                className="grid items-center gap-2 px-4 py-2.5 text-sm hover:bg-muted/40 md:grid-cols-[minmax(0,1fr)_5rem_8rem_7rem]"
-              >
-                <span className="truncate font-mono text-xs">
-                  {r.repo}
-                  {r.pr_number ? (
-                    <span className="text-muted-foreground"> · PR #{r.pr_number}</span>
-                  ) : null}
-                </span>
-                <span className="text-xs text-muted-foreground">{r.status}</span>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'w-fit text-[10px]',
-                    VERDICT_TONE[r.verdict] || 'text-muted-foreground'
-                  )}
-                >
-                  {r.verdict || 'unknown'}
-                </Badge>
-                <span className="text-xs text-muted-foreground">{r.selection_mode}</span>
-              </Link>
-            ))}
-          </div>
-        )}
+        label="Runs"
+        value={String(totals.runs ?? runs.length)}
+        detail="in recent window"
+      />
+      <Kpi
+        icon={CheckCircle2}
+        label="Passed"
+        value={String(totals.pass ?? 0)}
+        detail="clean verdicts"
+        tone="text-emerald-600"
+      />
+      <Kpi
+        icon={AlertTriangle}
+        label="Real failures"
+        value={String(totals.fail_real ?? 0)}
+        detail="fail_real"
+        tone="text-rose-600"
+      />
+      <Kpi
+        icon={Scale}
+        label="Flake-quarantined"
+        value={String(totals.flake ?? 0)}
+        detail="recovered"
+        tone="text-amber-600"
+      />
+    </>
+  );
+  return (
+    <>
+      <EstateDashboard lens={lens} title={title} icon={Icon} runs={runs} kpis={kpis} />
+      <EstateAggregate lens={lens} title={title} icon={Icon} summary={data.summary} />
+    </>
+  );
+}
+
+// EstateAggregate renders the lens-specific estate aggregate (selection economics / impact-graph
+// totals / SignalChain attestation / coverage trend) as a compact stat strip below the shared
+// dashboard. Returns null when the backend hasn't sent a summary block, so older payloads degrade
+// gracefully. Wrapped in spacing so it tucks under EstateDashboard's last section.
+function EstateAggregate({ lens, title, icon: Icon, summary }) {
+  const chips = estateSummaryChips(lens, summary);
+  if (!chips.length) return null;
+  return (
+    <div className="mt-5">
+      <Panel icon={Icon} title={`${title} — estate aggregate`}>
+        <div className="grid grid-cols-2 divide-x divide-y border-t sm:grid-cols-3 lg:grid-cols-5 lg:divide-y-0">
+          {chips.map((c) => (
+            <div key={c.label} className="px-4 py-3">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {c.label}
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums">{c.value}</div>
+            </div>
+          ))}
+        </div>
       </Panel>
     </div>
   );
 }
 
 function SignalChainPage() {
-  const { data, run, estate } = useRunLens('signalchain', 'signalchain');
+  const { data, loading, run, estate } = useRunLens('signalchain', 'signalchain');
   const [expanded, setExpanded] = useState('');
   if (estate && data)
     return <RunsEstate data={data} lens="signalchain" title="SignalChain" icon={GitFork} />;
   const live = !!data;
-  const tiers = live
-    ? (data.tiers || []).map((t) => ({
-        stage: t.stage,
-        role: t.role,
-        // token/model accounting is not persisted yet — never fabricate it; show 'n/a' until wired.
-        model: t.model || 'n/a',
-        status: t.status,
-        evidence: t.evidence,
-        summary: t.summary,
-        stageKey: t.stage_key,
-        durationMs: t.duration_ms,
-        metadata: t.metadata,
-        lens: t.lens,
-      }))
-    : CHAIN.map(([stage, role, model, status]) => ({
-        stage,
-        role,
-        model,
-        status,
-        evidence: '',
-        lens: '',
-      }));
-  const loopbacks = live ? data.loopbacks || [] : [];
-  const signalMemory = live ? data.signal_memory || '' : '';
+  // No run selected and the estate rollup hasn't resolved — show a skeleton while loading, then an
+  // honest empty card. Never render a static SignalChain scaffold with fabricated KPIs (loopbacks /
+  // runtime / token spend) as if it were a real run.
+  if (!live) {
+    if (loading) return <LensSkeleton rows={5} />;
+    return (
+      <LensEmpty
+        icon={GitFork}
+        title="SignalChain — no runs yet"
+        hint="No SignalChain runs yet. Start a run or open a recent run to see the real Impact → Risk → Selector → Flake → Auditor flow."
+      />
+    );
+  }
+  const tiers = (data.tiers || []).map((t) => ({
+    stage: t.stage,
+    role: t.role,
+    // token/model accounting is not persisted yet — never fabricate it; show 'n/a' until wired.
+    model: t.model || 'n/a',
+    status: t.status,
+    evidence: t.evidence,
+    summary: t.summary,
+    stageKey: t.stage_key,
+    durationMs: t.duration_ms,
+    metadata: t.metadata,
+    lens: t.lens,
+  }));
+  const loopbacks = data.loopbacks || [];
+  const signalMemory = data.signal_memory || '';
   const doneCount = tiers.filter((t) => t.status === 'completed').length;
-  const kpis = live
-    ? [
-        [Workflow, 'Tiers', `${doneCount} / ${tiers.length}`, 'Impact through Auditor'],
-        [
-          GitFork,
-          'Loopbacks',
-          String(loopbacks.length),
-          loopbacks.length ? 'real re-exec edges' : 'clean single pass',
-        ],
-        [
-          Activity,
-          'Selected',
-          `${data.selected ?? 0} / ${data.candidates ?? 0}`,
-          'candidates ranked',
-        ],
-        [BarChart3, 'Verdict', data.verdict || '—', `status ${data.status || ''}`],
-        [ShieldCheck, 'Attested', data.attested ? 'yes' : 'pending', 'auditor sign-off'],
-        // token spend is not persisted per stage yet — surface 'n/a', not a mock number.
-        [Sigma, 'Token spend', 'n/a', 'per-stage accounting pending'],
-      ]
-    : [
-        [Workflow, 'Tiers', '5 / 5', 'Impact through Auditor'],
-        [GitFork, 'Loopbacks', '1', 'Flake -> Selector fired'],
-        [Activity, 'Runtime', '4m 35s', '41 selected of 880'],
-        [BarChart3, 'Token spend', '~206K', '$0.21 estimated'],
-        [ShieldCheck, 'Attested', 'yes', 'signed report slot ready'],
-      ];
+  const kpis = [
+    [Workflow, 'Tiers', `${doneCount} / ${tiers.length}`, 'Impact through Auditor'],
+    [
+      GitFork,
+      'Loopbacks',
+      String(loopbacks.length),
+      loopbacks.length ? 'real re-exec edges' : 'clean single pass',
+    ],
+    [Activity, 'Selected', `${data.selected ?? 0} / ${data.candidates ?? 0}`, 'candidates ranked'],
+    [BarChart3, 'Verdict', data.verdict || '—', `status ${data.status || ''}`],
+    [ShieldCheck, 'Attested', data.attested ? 'yes' : 'pending', 'auditor sign-off'],
+    // token spend is not persisted per stage yet — surface 'n/a', not a mock number.
+    [Sigma, 'Token spend', 'n/a', 'per-stage accounting pending'],
+  ];
   const statusIcon = (s) =>
     s === 'running' ? Activity : s === 'blocked' || s === 'failed' ? AlertTriangle : CheckCircle2;
   const statusTone = (s) =>
@@ -583,195 +993,127 @@ function SignalChainPage() {
 }
 
 function SelectionPage() {
-  const { data, run, estate } = useRunLens('selection', 'selection');
-  const [budget, setBudget] = useState('balanced');
+  const { data, loading, run, estate } = useRunLens('selection', 'selection');
   if (estate && data)
     return <RunsEstate data={data} lens="selection" title="Selection" icon={Filter} />;
-  const budgetData = { aggressive: ['6', 0.02], balanced: ['2', 0.08], safe: ['11', 0.15] };
   const live = !!data;
+  // No run selected and the estate rollup hasn't resolved — skeleton while loading, then an honest
+  // empty card. Never render fabricated changed-files / suites / cut-line as if a real run picked them.
+  if (!live) {
+    if (loading) return <LensSkeleton rows={4} />;
+    return (
+      <LensEmpty
+        icon={Filter}
+        title="Selection — no runs yet"
+        hint="No selection runs yet. Start a run or open a recent run to see the real changed files, candidate suites, and cut-line decisions."
+      />
+    );
+  }
 
-  const selected = live ? String(data.selected ?? 0) : budgetData[budget][0];
-  const total = live ? (data.total_unit ?? 0) : 325;
-  const changedFiles = live ? (data.changed_files ?? 0) : 7;
-  const changed = live
-    ? (data.changed || []).map((c) => [c.file, c.detail || c.status || ''])
-    : [
-        ['src/pages/interview/InterviewSettings.jsx', 'hits 2 suites'],
-        ['src/utils/detailHelpers.jsx', 'import edge'],
-        ['src/components/agent/ChatPanel.jsx', 'cached'],
-        ['nginx/default.conf', 'config-only'],
-      ];
-  const cut = live
-    ? (data.cut_value ?? data.cut_line?.[data.risk_budget] ?? data.cut_line?.balanced ?? 0.1)
-    : budgetData[budget][1];
-  // Live: project each decision's PREDICTED p_fail next to its ACTUAL executed outcome. State groups
-  // the suites (run / cache / skip). A "cached above the cut-line" decision is worth annotating — the
+  const total = data.total_unit ?? 0;
+  const changedFiles = data.changed_files ?? 0;
+  const changed = (data.changed || []).map((c) => [c.file, c.detail || c.status || '']);
+  const cut = data.cut_value ?? data.cut_line?.[data.risk_budget] ?? data.cut_line?.balanced ?? 0.1;
+  // Project each decision's PREDICTED p_fail next to its ACTUAL executed outcome. State groups the
+  // suites (run / cache / skip). A "cached above the cut-line" decision is worth annotating — the
   // selector trusted a cached result even though the model scored it as risky.
-  const liveSuites = live
-    ? (data.suites || []).map((s) => {
-        const pf = Number(s.p_fail || 0);
-        const group =
-          s.state === 'run' || s.state === 'widen' ? 'run' : s.state === 'cache' ? 'cache' : 'skip';
-        return {
-          suite: s.suite,
-          file: s.file_path || '',
-          reason: s.reason || '',
-          pFail: pf,
-          state: s.state,
-          group,
-          result: s.result || '',
-          testsRun: s.tests_run || 0,
-          passed: s.passed || 0,
-          failed: s.failed || 0,
-          durationMs: s.duration_ms || 0,
-          fromCache: !!s.from_cache,
-          cachedAboveCut: s.from_cache && pf >= cut,
-        };
-      })
-    : [];
-  const groupedSuites = live
-    ? {
-        run: liveSuites.filter((s) => s.group === 'run'),
-        cache: liveSuites.filter((s) => s.group === 'cache'),
-        skip: liveSuites.filter((s) => s.group === 'skip'),
-      }
-    : null;
-  const staticSuites = [
-    ['InterviewSettings.test.jsx', 'import edge detailHelpers.jsx', '0.88', 'run'],
-    ['mergeStreamText.test.js', 'changed stream boundary', '0.61', 'run'],
-    ['AgentChatPanel.test.jsx', 'below cut-line in balanced mode', '0.04', 'cache'],
-  ];
+  const liveSuites = (data.suites || []).map((s) => {
+    const pf = Number(s.p_fail || 0);
+    const group =
+      s.state === 'run' || s.state === 'widen' ? 'run' : s.state === 'cache' ? 'cache' : 'skip';
+    return {
+      suite: s.suite,
+      file: s.file_path || '',
+      reason: s.reason || '',
+      pFail: pf,
+      state: s.state,
+      group,
+      result: s.result || '',
+      testsRun: s.tests_run || 0,
+      passed: s.passed || 0,
+      failed: s.failed || 0,
+      durationMs: s.duration_ms || 0,
+      fromCache: !!s.from_cache,
+      cachedAboveCut: s.from_cache && pf >= cut,
+    };
+  });
+  const groupedSuites = {
+    run: liveSuites.filter((s) => s.group === 'run'),
+    cache: liveSuites.filter((s) => s.group === 'cache'),
+    skip: liveSuites.filter((s) => s.group === 'skip'),
+  };
   const fmtDuration = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
   const resultTone = (r) =>
     r === 'fail' ? 'text-amber-600' : r === 'pass' ? 'text-emerald-600' : 'text-muted-foreground';
 
   return (
     <div className="space-y-4">
-      {live ? (
-        <div className="flex justify-end">
-          <LiveBadge run={run} />
-        </div>
-      ) : null}
-      <div className={cn('grid gap-3 sm:grid-cols-2', live ? 'xl:grid-cols-5' : 'xl:grid-cols-4')}>
+      <div className="flex justify-end">
+        <LiveBadge run={run} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi
           icon={Filter}
           label="Selected"
-          value={`${selected} / ${total}`}
-          detail={live ? 'tests selected' : 'unit files'}
+          value={`${data.selected ?? 0} / ${total}`}
+          detail="tests selected"
         />
         <Kpi
           icon={FileDiff}
           label="Changed files"
           value={String(changedFiles)}
-          detail={live ? `risk budget: ${data.risk_budget}` : '2 with test reach'}
+          detail={`risk budget: ${data.risk_budget}`}
         />
         <Kpi
           icon={Target}
           label="Cached"
-          value={live ? String(data.cached ?? 0) : '91'}
-          detail={live ? 'reused, not re-run' : 'would run ~28%'}
+          value={String(data.cached ?? 0)}
+          detail="reused, not re-run"
         />
-        {live ? (
-          <>
-            <Kpi
-              icon={data.failed > 0 ? AlertTriangle : CheckCircle2}
-              label="Outcome"
-              value={`${data.passed ?? 0} / ${data.executed ?? 0}`}
-              detail={data.failed > 0 ? `${data.failed} failed` : 'all passed'}
-              tone={data.failed > 0 ? 'text-amber-600' : 'text-emerald-600'}
-            />
-            <Kpi
-              icon={Activity}
-              label="Wall time"
-              value={fmtDuration(data.total_duration_ms ?? 0)}
-              detail="executed tests"
-            />
-          </>
-        ) : (
-          <Kpi icon={ShieldCheck} label="Coverage gate" value="satisfied" detail="+/-0.0%" />
-        )}
+        <Kpi
+          icon={data.failed > 0 ? AlertTriangle : CheckCircle2}
+          label="Outcome"
+          value={`${data.passed ?? 0} / ${data.executed ?? 0}`}
+          detail={data.failed > 0 ? `${data.failed} failed` : 'all passed'}
+          tone={data.failed > 0 ? 'text-amber-600' : 'text-emerald-600'}
+        />
+        <Kpi
+          icon={Activity}
+          label="Wall time"
+          value={fmtDuration(data.total_duration_ms ?? 0)}
+          detail="executed tests"
+        />
       </div>
 
-      {live ? (
-        <Panel icon={LineChart} title="P(fail) distribution — cut-line at this run's risk budget">
-          <SelectionPFailAxis suites={liveSuites} cut={cut} budget={data.risk_budget} />
-        </Panel>
-      ) : null}
+      <Panel icon={LineChart} title="P(fail) distribution — cut-line at this run's risk budget">
+        <SelectionPFailAxis suites={liveSuites} cut={cut} budget={data.risk_budget} />
+      </Panel>
 
       <div className="grid gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <Panel icon={FileDiff} title="Changed files">
-          <div className="divide-y">
-            {changed.map(([file, detail]) => (
-              <div key={file} className="px-4 py-3">
-                <div className="truncate font-mono text-sm">{file}</div>
-                <div className="text-xs text-muted-foreground">{detail}</div>
-              </div>
-            ))}
-          </div>
+          {changed.length ? (
+            <div className="divide-y">
+              {changed.map(([file, detail]) => (
+                <div key={file} className="px-4 py-3">
+                  <div className="truncate font-mono text-sm">{file}</div>
+                  <div className="text-xs text-muted-foreground">{detail}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-6 text-sm text-muted-foreground">
+              No changed-file detail recorded for this run.
+            </div>
+          )}
         </Panel>
 
-        {live ? (
-          <SelectionDecisionPanel
-            groups={groupedSuites}
-            cut={cut}
-            run={run}
-            resultTone={resultTone}
-            fmtDuration={fmtDuration}
-          />
-        ) : (
-          <Panel
-            icon={TestTube2}
-            title="Selected tests"
-            action={
-              <div className="inline-flex rounded-md border p-0.5 text-xs">
-                {['aggressive', 'balanced', 'safe'].map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setBudget(item)}
-                    className={cn(
-                      'rounded px-2.5 py-1 font-semibold capitalize',
-                      budget === item
-                        ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground'
-                    )}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b text-left text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-2">Suite</th>
-                    <th className="px-4 py-2">Reason</th>
-                    <th className="px-4 py-2 text-right">P(fail)</th>
-                    <th className="px-4 py-2">State</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {staticSuites.map(([suite, reason, pFail, state]) => (
-                    <tr key={suite} className="border-b last:border-0">
-                      <td className="px-4 py-3 font-semibold">{suite}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{reason}</td>
-                      <td className="px-4 py-3 text-right font-mono">{pFail}</td>
-                      <td className="px-4 py-3">
-                        <Badge variant={state === 'run' ? 'default' : 'secondary'}>{state}</Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Current cut-line: P(fail) &gt;= {Number(cut).toFixed(2)}. Skipped tests remain cached
-              until artifact-backed selection history is connected.
-            </div>
-          </Panel>
-        )}
+        <SelectionDecisionPanel
+          groups={groupedSuites}
+          cut={cut}
+          run={run}
+          resultTone={resultTone}
+          fmtDuration={fmtDuration}
+        />
       </div>
     </div>
   );
@@ -962,68 +1304,12 @@ function SelectionDecisionPanel({ groups, cut, run, resultTone, fmtDuration }) {
   );
 }
 
-// STATIC_CHANGE_GRAPH is the no-run demo payload. It mirrors the live `data` shape closely enough that
-// the redesigned views render without a selected run (the page falls back to it when the estate hook
-// returns nothing and no ?run= is set). Edges are a tiny illustrative set; the views de-noise them the
-// same way as live data, so nothing crashes when arrays are short.
-const STATIC_CHANGE_GRAPH = {
-  repo: 'MsysTechnologiesllc/Aziron',
-  changed_files: 7,
-  changed_symbols: 14,
-  exported: 5,
-  candidate_suites: 41,
-  index_status: 'ready',
-  base_sha: 'main0000',
-  head_sha: 'a3f91c2000',
-  files: [
-    { path: 'internal/billing/proration.go', changes: 142, status: 'modified' },
-    { path: 'internal/enrollment/payload.go', changes: 88, status: 'modified' },
-    { path: 'src/pages/InterviewSettings.jsx', changes: 51, status: 'modified' },
-    { path: 'internal/appconnect/token.go', changes: 24, status: 'added' },
-  ],
-  edges: [
-    { edge: 'proration.go → buildEnrollmentPayload', detail: 'calls', risk: 'high' },
-    { edge: 'payload.go → buildEnrollmentPayload', detail: 'calls', risk: 'high' },
-    { edge: 'payload.go → normalizePlan', detail: 'calls', risk: 'medium' },
-    { edge: 'token.go → normalizePlan', detail: 'calls', risk: 'medium' },
-    { edge: 'InterviewSettings.jsx → buildEnrollmentPayload', detail: 'calls', risk: 'medium' },
-  ],
-  served_routes: ['POST /api/v1/enrollment', 'GET /api/v1/billing/proration'],
-  impacted_services: [
-    {
-      service_name: 'aziron-server',
-      risk_level: 'medium',
-      dependency_type: 'rest-http',
-      endpoints_used: ['/api/v1/enrollment'],
-    },
-  ],
-  cross_repo_impacts: [
-    {
-      consumer_repo: 'MsysTechnologiesllc/aziron-ui',
-      linked: false,
-      risk_level: 'high',
-      calling_files: ['src/services/apiService.js'],
-      via_routes: ['POST /api/v1/enrollment'],
-      tests: [],
-      tests_total: 4,
-    },
-  ],
-  unlinked_dependencies: [
-    {
-      repo: 'aziron-ui',
-      severity: 'high',
-      reason: 'not_linked',
-      detail: 'Reached via rest-http, but that repo is not linked/indexed.',
-    },
-  ],
-};
-
 // ChangeGraphPage redesigns the live change-graph lens around a Graph ⟷ Flow segmented toggle. Both
 // views read the same real `data` slice and de-noise the 6181-row raw edge list client-side (see
-// denoiseEdges) instead of dumping it. The estate (no-run) branch is preserved; the no-run-no-estate
-// path falls back to STATIC_CHANGE_GRAPH so the views still render in the static v2.6 model.
+// denoiseEdges) instead of dumping it. The estate (no-run) branch renders the real run rollup; the
+// no-run-no-estate path shows a loading skeleton then an honest empty card — never a fabricated graph.
 function ChangeGraphPage() {
-  const { data, run, estate } = useRunLens('change-graph', 'change-graph');
+  const { data, loading, run, estate } = useRunLens('change-graph', 'change-graph');
   const [view, setView] = useState('graph');
   // Also pull the run's SELECTION slice so the views show the REAL selected/cached suites + outcomes
   // (run/cache · p(fail) · pass/fail), not a call-graph proxy. Fetched here (before any early return)
@@ -1048,7 +1334,20 @@ function ChangeGraphPage() {
   if (estate && data)
     return <RunsEstate data={data} lens="change-graph" title="Change graph" icon={Network} />;
   const live = !!data;
-  const graphData = live ? data : STATIC_CHANGE_GRAPH;
+  // No run selected and the estate rollup hasn't resolved — skeleton while loading, then an honest
+  // empty card. Never render the STATIC_CHANGE_GRAPH demo payload (billing/proration mock) as if it
+  // were a real change graph.
+  if (!live) {
+    if (loading) return <LensSkeleton rows={5} />;
+    return (
+      <LensEmpty
+        icon={Network}
+        title="Change graph — no runs yet"
+        hint="No change graphs yet. Start a run or open a recent run to see its real changed symbols, dependent modules, and candidate suites."
+      />
+    );
+  }
+  const graphData = data;
   const denoised = denoiseEdges(graphData.edges);
 
   return (
@@ -1090,7 +1389,7 @@ function ChangeGraphPage() {
               <span className="text-slate-600">{String(graphData.head_sha).slice(0, 7)}</span>
             </span>
           ) : null}
-          {live ? <LiveBadge run={run} /> : <Badge variant="outline">demo</Badge>}
+          <LiveBadge run={run} />
         </div>
       </div>
 
@@ -1106,12 +1405,84 @@ function ChangeGraphPage() {
 }
 
 function CoveragePage() {
-  const { data, run, estate } = useRunLens('coverage', 'coverage');
-  if (estate && data)
-    return <RunsEstate data={data} lens="coverage" title="Coverage" icon={Target} />;
+  const { data, loading, run, estate } = useRunLens('coverage', 'coverage');
+  if (estate && data) return <CoverageEstate data={data} />;
   const live = !!data;
   if (live) return <CoverageLive data={data} run={run} />;
-  return <CoverageStatic />;
+  // No run selected and the estate hasn't resolved yet — show a skeleton, never the old mock. Once
+  // the estate fetch settles, either CoverageEstate (data) or the honest empty card renders.
+  if (loading) return <LensSkeleton rows={6} />;
+  return (
+    <LensEmpty
+      icon={Target}
+      title="Coverage — no runs yet"
+      hint="No coverage measured yet. Start a run or open a recent run to see real diff-coverage, per-file lines covered, and the symbol → test map."
+    />
+  );
+}
+
+// CoverageEstate is the REAL no-run coverage rollup, fed by /test-control/coverage. It surfaces the
+// authoritative aggregates the backend computes across runs that measured coverage — avg lines
+// covered (summary.avg_lines_pct over summary.runs_measured runs), files measured/covered, the
+// verdict mix from totals, and a recent-runs list that links each run back into the per-run coverage
+// lens. Per-run diff-coverage is NOT carried on the estate run rows, so we report the backend's
+// average rather than fabricating a per-run number. Everything here is a real field off the payload.
+function CoverageEstate({ data }) {
+  const runs = Array.isArray(data.runs) ? data.runs : [];
+  const totals = data.totals || {};
+  const summary = data.summary || {};
+  const runsMeasured = summary.runs_measured ?? 0;
+  const avgLines = summary.avg_lines_pct;
+  const filesMeasured = summary.files_measured ?? 0;
+  const filesCovered = summary.files_covered ?? 0;
+  const totalRuns = totals.runs ?? runs.length;
+
+  // Coverage keeps its own KPI vocabulary — avg lines covered, runs measured, files covered, real
+  // failures — fed by the authoritative summary block + totals. Every value guarded; 'n/a' when the
+  // backend hasn't measured coverage rather than a fabricated 0%.
+  const kpis = (
+    <>
+      <Kpi
+        icon={Target}
+        label="Avg lines covered"
+        value={avgLines != null ? `${avgLines}%` : 'n/a'}
+        detail={
+          runsMeasured
+            ? `over ${runsMeasured} run${runsMeasured === 1 ? '' : 's'} measured`
+            : 'no runs measured coverage'
+        }
+        tone="text-emerald-600"
+      />
+      <Kpi
+        icon={History}
+        label="Runs measured"
+        value={String(runsMeasured)}
+        detail={`of ${totalRuns} recent`}
+      />
+      <Kpi
+        icon={FileDiff}
+        label="Files covered"
+        value={filesCovered.toLocaleString()}
+        detail={`of ${filesMeasured.toLocaleString()} measured`}
+      />
+      <Kpi
+        icon={AlertTriangle}
+        label="Real failures"
+        value={String(totals.fail_real ?? 0)}
+        detail="fail_real across runs"
+        tone="text-rose-600"
+      />
+    </>
+  );
+
+  return (
+    <>
+      <EstateDashboard lens="coverage" title="Coverage" icon={Target} runs={runs} kpis={kpis} />
+      {summary.note ? (
+        <p className="mt-3 px-1 text-xs text-muted-foreground">{summary.note}</p>
+      ) : null}
+    </>
+  );
 }
 
 // CoverageLive projects the REAL coverage payload: a changed-files-scoped diff-coverage KPI, the
@@ -1287,83 +1658,6 @@ function CoverageLive({ data, run }) {
   );
 }
 
-// CoverageStatic is the no-run / estate fallback — the only place hardcoded illustrative numbers live.
-function CoverageStatic() {
-  const grid = Array.from({ length: 90 }, (_, index) => {
-    if (index % 17 === 0 || index % 23 === 0) return 'bg-red-500';
-    if (index % 13 === 0) return 'bg-slate-300';
-    return 'bg-emerald-600';
-  });
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          icon={Target}
-          label="Diff coverage"
-          value="94%"
-          detail="changed lines"
-          tone="text-emerald-600"
-        />
-        <Kpi icon={ShieldCheck} label="Retained" value="+/-0.0%" detail="vs full run" />
-        <Kpi icon={TestTube2} label="Mutation score" value="81%" detail="62 -> 81 lift" />
-        <Kpi icon={Wrench} label="Gap PRs" value="86" detail="merged in 30d" />
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Panel icon={BarChart3} title="Unit coverage lift by area">
-          <div className="space-y-4 p-4">
-            {[
-              ['internal/appconnect', 89, '64 -> 89%'],
-              ['internal/llmcost', 92, '40 -> 92%'],
-              ['internal/agent', 83, '71 -> 83%'],
-              ['aziron-ui utils', 74, '58 -> 74%'],
-            ].map(([area, value, detail]) => (
-              <div key={area} className="grid gap-2 sm:grid-cols-[11rem_1fr_5rem] sm:items-center">
-                <div>
-                  <div className="font-mono text-sm font-semibold">{area}</div>
-                  <div className="text-xs text-muted-foreground">{detail}</div>
-                </div>
-                <ProgressBar value={value} tone="bg-emerald-600" />
-                <div className="text-right font-mono text-sm font-semibold text-emerald-600">
-                  {value}%
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel icon={LineChart} title="Changed-line coverage - 30 merge windows">
-          <div className="flex h-56 items-end gap-1 p-4">
-            {Array.from({ length: 30 }, (_, index) => {
-              const h = 42 + index * 1.5 + (index % 5) * 4;
-              return (
-                <span
-                  key={index}
-                  className={cn(
-                    'flex-1 rounded-t',
-                    index < 9 ? 'bg-red-400' : index < 18 ? 'bg-amber-600' : 'bg-emerald-600'
-                  )}
-                  style={{ height: `${h}%` }}
-                />
-              );
-            })}
-          </div>
-        </Panel>
-      </div>
-      <Panel icon={TestTube2} title="Mutation testing - do the unit tests catch bugs?">
-        <div className="grid gap-4 p-4 lg:grid-cols-[8rem_minmax(0,1fr)]">
-          <div className="grid place-items-center rounded-xl border bg-muted/20 text-3xl font-bold">
-            81%
-          </div>
-          <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}>
-            {grid.map((color, index) => (
-              <span key={index} className={cn('h-6 rounded-sm', color)} />
-            ))}
-          </div>
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
 function FlakeEstate({ data }) {
   const docket = data.docket || [];
   return (
@@ -1435,11 +1729,18 @@ function FlakeEstate({ data }) {
 }
 
 function FlakePage() {
-  const { data, run, estate } = useRunLens('flake', 'flake');
+  const { data, loading, run, estate } = useRunLens('flake', 'flake');
   if (estate && data) return <FlakeEstate data={data} />;
   const live = !!data;
   if (live) return <FlakeLive data={data} run={run} />;
-  return <FlakeStatic />;
+  if (loading) return <LensSkeleton rows={4} />;
+  return (
+    <LensEmpty
+      icon={Scale}
+      title="Flake docket — no runs yet"
+      hint="No flake/real labels recorded yet — they accrue as runs execute. Start a run or open a recent run to see its docket."
+    />
+  );
 }
 
 // FlakeLive renders the REAL docket. When the Flake Judge classified every test as a real pass the
@@ -1527,90 +1828,6 @@ function FlakeLive({ data, run }) {
   );
 }
 
-// FlakeStatic is the no-run / estate fallback — hardcoded illustrative docket only.
-function FlakeStatic() {
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={Scale} label="Quarantined" value="5" detail="2 fix PRs open" />
-        <Kpi
-          icon={AlertTriangle}
-          label="Docket"
-          value="23"
-          detail="invisible to gate"
-          tone="text-amber-600"
-        />
-        <Kpi
-          icon={CheckCircle2}
-          label="Clean days"
-          value="142"
-          detail="0 escaped defects"
-          tone="text-emerald-600"
-        />
-        <Kpi icon={Wrench} label="Auto-fix ready" value="2" detail="warm-pool candidates" />
-      </div>
-      <Panel
-        icon={Scale}
-        title="Flake docket - aziron-ui"
-        action={
-          <DisabledButton title="Quarantine writes need Flake Judge persistence.">
-            Toggle quarantine
-          </DisabledButton>
-        }
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2">Test</th>
-                <th className="px-4 py-2">Signal</th>
-                <th className="px-4 py-2 text-right">Flake score</th>
-                <th className="px-4 py-2">State</th>
-                <th className="px-4 py-2">Fix</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                [
-                  'BillingProrationE2E',
-                  'passes retry-2, order-dependent',
-                  '0.97',
-                  'quarantined',
-                  'ai/flake-be-2210',
-                ],
-                [
-                  'mergeStreamText timeout',
-                  'timer drift in jsdom',
-                  '0.82',
-                  'fixing',
-                  'ai/flake-mergestream-timer',
-                ],
-                [
-                  'insuranceGmiService',
-                  'standing red after endpoint removal',
-                  '0.12',
-                  'standing red',
-                  'ai/flake-gmi-service',
-                ],
-              ].map(([test, signal, score, state, fix]) => (
-                <tr key={test} className="border-b last:border-0">
-                  <td className="px-4 py-3 font-semibold">{test}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{signal}</td>
-                  <td className="px-4 py-3 text-right font-mono">{score}</td>
-                  <td className="px-4 py-3">
-                    <Badge variant="secondary">{state}</Badge>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-primary">{fix}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
 function RiskEstate({ data }) {
   const models = data.models || [];
   const calibrated = models.filter((m) => m.status === 'calibrated').length;
@@ -1668,10 +1885,13 @@ function RiskEstate({ data }) {
 }
 
 function RiskModelPage() {
-  const { data, run, estate } = useRunLens('risk', 'risk-model');
+  const { data, loading, run, estate } = useRunLens('risk', 'risk-model');
   if (estate && data) return <RiskEstate data={data} />;
   const live = !!data;
   if (live) return <RiskLive data={data} run={run} />;
+  if (loading) return <LensSkeleton rows={4} />;
+  // RiskStatic is the honest cold-start fallback (n/a metrics) — not fabricated — kept as the
+  // genuine no-model state once the estate fetch settles with nothing.
   return <RiskStatic />;
 }
 
@@ -1972,39 +2192,50 @@ function CodeIntelEstate({ data }) {
 }
 
 function CodeIntelPage() {
-  const { data, run, estate } = useRunLens('code-intel', 'code-intelligence');
+  const { data, loading, run, estate } = useRunLens('code-intel', 'code-intelligence');
   if (estate && data) return <CodeIntelEstate data={data} />;
   const live = !!data;
+  // No run selected and the estate rollup hasn't resolved — skeleton while loading, then an honest
+  // empty card. Never render fabricated index/symbol/edge counts or a sample repo dependency map; the
+  // estate view (CodeIntelEstate) carries the real cross-repo topology.
+  if (!live) {
+    if (loading) return <LensSkeleton rows={5} />;
+    return (
+      <LensEmpty
+        icon={Database}
+        title="Code intelligence — no runs yet"
+        hint="No indexed runs yet. Start a run or open a recent run to see its real symbol graph, dependency edges, and cross-repo impact."
+      />
+    );
+  }
   return (
     <div className="space-y-4">
-      {live ? (
-        <div className="flex justify-end">
-          <LiveBadge run={run} />
-        </div>
-      ) : null}
+      <div className="flex justify-end">
+        <LiveBadge run={run} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Database}
           label="Index status"
-          value={live ? data.index_status || 'unknown' : '5 / 16'}
-          detail={live ? data.repo : '11 queued'}
+          value={data.index_status || 'unknown'}
+          detail={data.repo}
         />
         <Kpi
           icon={Code2}
           label="Symbols"
-          value={live ? String(data.symbols ?? 0) : '18,420'}
-          detail={live ? 'changed-file scope' : 'TS + Go'}
+          value={String(data.symbols ?? 0)}
+          detail="changed-file scope"
         />
         <Kpi
           icon={Network}
           label="Dependency edges"
-          value={live ? String(data.edges ?? 0) : '1,204'}
-          detail={live ? 'this change' : 'cross-repo + imports'}
+          value={String(data.edges ?? 0)}
+          detail="this change"
         />
         <Kpi
           icon={PackageCheck}
           label="Snapshot"
-          value={live ? String(data.snapshot_sha || '').slice(0, 8) || '—' : '1 / SHA'}
+          value={String(data.snapshot_sha || '').slice(0, 8) || '—'}
           detail="cached + reused"
         />
       </div>
@@ -2028,42 +2259,10 @@ function CodeIntelPage() {
           </Badge>
         </div>
       </Panel>
-      {live &&
-      (data.cross_repo_impacts?.length ||
-        data.served_routes?.length ||
-        data.unlinked_dependencies?.length) ? (
+      {data.cross_repo_impacts?.length ||
+      data.served_routes?.length ||
+      data.unlinked_dependencies?.length ? (
         <CrossRepoBlastRadius data={data} />
-      ) : null}
-      {/* Repo dependency map is hardcoded illustrative data — show it only in the no-run /
-          no-estate fallback. The estate view (CodeIntelEstate) renders the real cross-repo
-          topology from /test-control/code-intelligence, and per-run live mode shows the real
-          CrossRepoBlastRadius above. Rendering this under a live badge would assert stale
-          fleet facts (e.g. roles/modes) that contradict /fleet. */}
-      {!live ? (
-        <Panel
-          icon={Layers}
-          title="Repo dependency map"
-          action={<Badge variant="secondary">sample</Badge>}
-        >
-          <div className="divide-y">
-            {[
-              ['aziron-ui', 'TS - Vite', '3,014 tests', 'enforcing candidate'],
-              ['Aziron server', 'Go', '~311 packages', 'enforcing'],
-              ['aziron-pulse', 'Go', '430 tests', 'advisory'],
-              ['aziron-mcp', 'Go', '312 tests', 'shadow'],
-              ['aziron-canvas', 'Go', 'warming', 'indexing'],
-            ].map(([repo, lang, suite, mode]) => (
-              <div key={repo} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-4">
-                <div className="font-mono font-semibold">{repo}</div>
-                <div className="text-muted-foreground">{lang}</div>
-                <div className="text-muted-foreground">{suite}</div>
-                <Badge variant="secondary" className="w-fit">
-                  {mode}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </Panel>
       ) : null}
     </div>
   );
@@ -2222,10 +2421,13 @@ function ShadowEstate({ data }) {
 }
 
 function ShadowReplayPage() {
-  const { data, run, estate } = useRunLens('shadow', 'shadow-replay');
+  const { data, loading, run, estate } = useRunLens('shadow', 'shadow-replay');
   if (estate && data) return <ShadowEstate data={data} />;
   const live = !!data;
   if (live) return <ShadowLive data={data} run={run} />;
+  if (loading) return <LensSkeleton rows={4} />;
+  // ShadowStatic is the honest awaiting-runs fallback (n/a recall/escapes) — not fabricated — kept
+  // as the genuine no-record state once the estate fetch settles with nothing.
   return <ShadowStatic />;
 }
 
@@ -2347,9 +2549,9 @@ function ShadowStatic() {
       </div>
       <Panel icon={GitMerge} title="Selection replay">
         <div className="p-6 text-sm text-muted-foreground">
-          The shadow record accrues as runs execute — no replay records yet. Recall and escape counts
-          need merge-window outcomes, which shadow mode does not gate, so they stay n/a. Select a run
-          to see its real selection vs. full-suite outcome.
+          The shadow record accrues as runs execute — no replay records yet. Recall and escape
+          counts need merge-window outcomes, which shadow mode does not gate, so they stay n/a.
+          Select a run to see its real selection vs. full-suite outcome.
         </div>
       </Panel>
     </div>
@@ -2411,11 +2613,6 @@ export default function PulseTestControlPage() {
             Export
           </DisabledButton>
         </div>
-      </div>
-      <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
-        This page is implemented as the v2.6 Test Control UI model. Controls that mutate runtime,
-        quarantine, rollout, export, or replay state remain disabled until live run artifacts and
-        governance persistence are wired.
       </div>
       {content}
     </div>
