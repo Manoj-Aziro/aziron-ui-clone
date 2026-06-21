@@ -535,14 +535,14 @@ function RiskPanel({ settings, onPatch }) {
       <PanelCard
         icon={SlidersHorizontal}
         title="Risk budget"
-        action={<ToneBadge tone="slate">reference policy</ToneBadge>}
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
           Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
           so the Sonar new-code coverage gate remains satisfied. The per-branch profile below is an
           illustrative reference, not live policy &mdash; only the merge-gate cut-line slider is persisted.
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto pointer-events-none select-none opacity-60">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -681,13 +681,13 @@ function RolloutPanel({ settings, onPatch }) {
       <PanelCard
         icon={CheckCircle2}
         title="enforce promotion checklist"
-        action={<ToneBadge tone="slate">reference rubric</ToneBadge>}
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
           The criteria a repo should clear before flipping to enforce. Live per-repo readiness is
           not wired yet, so these render as a static rubric rather than checked-off state.
         </div>
-        <div className="divide-y">
+        <div className="divide-y pointer-events-none select-none opacity-60">
           {checklist.map(([title, detail]) => (
             <div key={title} className="flex items-start gap-3 px-4 py-3">
               <CircleDashed className="mt-0.5 h-4 w-4 text-muted-foreground" />
@@ -830,9 +830,9 @@ function RuntimePanel() {
       <PanelCard
         icon={PackageCheck}
         title="Artifact capture"
-        action={<ToneBadge tone="slate">reference policy</ToneBadge>}
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 pointer-events-none select-none opacity-60">
           {[
             ['JUnit XML', 'per-suite results - 30d retention'],
             ['Coverage', 'LCOV + Cobertura - stitched'],
@@ -1079,22 +1079,49 @@ function NotificationsPanel({ settings, onPatch }) {
 }
 
 function GovernancePanel() {
-  // Governance/attestation is not wired (no governance-audit or attestation API yet), so this tab
-  // renders an honest "not available" state — never the old illustrative metrics (Days clean 142,
-  // 99.9% recall), audit log, or policy grid, which were sample data presented as a ledger.
+  // Governance/attestation APIs are not wired yet. Per product direction the feature is NOT hidden —
+  // it renders its real shape DISABLED, badged WIP, with neutral "—" placeholders (never the old
+  // fabricated metrics: Days-clean 142, 99.9% recall, sample audit log / attestation grid).
+  const wip = <ToneBadge tone="amber">WIP</ToneBadge>;
   return (
     <div className="space-y-4">
-      <PanelCard icon={ShieldCheck} title="Governance &amp; attestation">
-        <div className="px-4 py-12 text-center">
-          <ShieldCheck className="mx-auto h-7 w-7 text-muted-foreground" />
-          <p className="mt-3 text-sm font-medium">Governance &amp; attestation not available yet</p>
-          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
-            Days-clean, faulty-change recall, the audit log, retained-coverage attestation, and the
-            policy grid will appear here once the governance-audit and attestation APIs are wired.
-            Nothing is shown until then — no sample data.
-          </p>
+      <PanelCard icon={ShieldCheck} title="Governance &amp; attestation" action={wip}>
+        <div className="px-4 py-3 text-xs text-muted-foreground">
+          Work in progress — the governance-audit and attestation APIs are not wired yet, so these
+          panels are disabled and show no data (no sample metrics).
         </div>
       </PanelCard>
+      <div aria-disabled className="pointer-events-none select-none space-y-4 opacity-60">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            [ShieldCheck, 'Days clean'],
+            [Lock, 'Escaped to prod'],
+            [Target, 'Faulty-change recall'],
+            [CheckCircle2, 'Coverage retained'],
+          ].map(([Icon, label]) => (
+            <DataTile key={label} icon={Icon} label={label} value="—" detail="WIP" />
+          ))}
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <PanelCard icon={Archive} title="Audit log" action={wip}>
+            <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+              Audit entries appear here once the governance-audit API is wired.
+            </div>
+          </PanelCard>
+          <PanelCard icon={CheckCircle2} title="Retained-coverage attestation" action={wip}>
+            <div className="space-y-3 p-4 text-sm">
+              {['Sonar new-code coverage', 'Coverage delta vs full run', 'Attested by', 'Last attestation'].map(
+                (label) => (
+                  <div key={label} className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-mono text-muted-foreground">—</span>
+                  </div>
+                )
+              )}
+            </div>
+          </PanelCard>
+        </div>
+      </div>
     </div>
   );
 }
