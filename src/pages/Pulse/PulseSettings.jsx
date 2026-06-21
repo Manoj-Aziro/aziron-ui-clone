@@ -855,6 +855,10 @@ function RuntimePanel() {
     cap.runners_ready ?? runners.filter((r) => r.status === 'ready' && !r.jobs).length;
   const runnersBusy = cap.runners_busy ?? runners.filter((r) => (r.jobs || 0) > 0).length;
   const fleetLive = !!fleet && runnersLive > 0;
+  // Slots-per-runner, only when uniform across the pool (so "N runners × M each = total" reads true);
+  // null for a mixed pool, where we show the total without the misleading multiplier.
+  const perRunnerSet = new Set(runners.map((r) => r.max_jobs || 0));
+  const perRunner = perRunnerSet.size === 1 ? [...perRunnerSet][0] : null;
   // Render seconds as a compact duration; null when the backend didn't wire that knob.
   const fmtDur = (s) =>
     s == null ? null : s % 60 === 0 && s >= 60 ? `${s / 60}m` : `${s}s`;
@@ -886,12 +890,18 @@ function RuntimePanel() {
           <DataTile
             icon={Flame}
             label="Warm pool"
-            value={loadingFleet ? '—' : fleetLive ? `${slotsFree} free` : 'unavailable'}
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${slotsFree} free slot${slotsFree === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
             detail={
               loadingFleet
                 ? 'reading live fleet…'
                 : fleetLive
-                  ? `${slotsBusy} busy · ${runnersLive} runner${runnersLive === 1 ? '' : 's'} live`
+                  ? `${slotsBusy} in use · ${slotsTotal} total slots`
                   : 'fleet API unreachable'
             }
           />
@@ -907,11 +917,17 @@ function RuntimePanel() {
           />
           <DataTile
             icon={Cpu}
-            label="Pool capacity"
-            value={loadingFleet ? '—' : fleetLive ? `${slotsTotal} slot${slotsTotal === 1 ? '' : 's'}` : 'unavailable'}
+            label="Runners"
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${runnersLive} runner${runnersLive === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
             detail={
               fleetLive
-                ? `${runnersReady} ready · ${runnersBusy} busy`
+                ? `${runnersReady} ready · ${runnersBusy} busy${perRunner ? ` · ${perRunner} slots each` : ''}`
                 : 'no live runners'
             }
           />
