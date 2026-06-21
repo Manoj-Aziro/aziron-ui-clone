@@ -5,7 +5,9 @@ import { pulseApi } from '@/services/pulseApiService';
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
+  Box,
   BrainCircuit,
   CheckCircle2,
   ChevronRight,
@@ -13,21 +15,28 @@ import {
   Database,
   FileDiff,
   Filter,
+  FolderX,
   GitBranch,
   GitFork,
   GitMerge,
   History,
+  Info,
   Layers,
+  LayoutDashboard,
   LineChart,
+  MousePointerClick,
   Network,
   PackageCheck,
+  Percent,
   Play,
   Scale,
   Search,
+  ServerOff,
   ShieldCheck,
   Sigma,
   Target,
   TestTube2,
+  TrendingDown,
   Workflow,
 } from 'lucide-react';
 
@@ -40,13 +49,16 @@ import {
   ImpactFlow,
   denoiseEdges,
 } from '@/components/pulse/ChangeGraphViews';
+import {
+  ChangedFilesFocus,
+  CoverageDistribution,
+  CoverageFileTable,
+  CoverageRiskBanner,
+  CoverageSymbolMap,
+  normalizeAreas,
+} from '@/components/pulse/CoverageViews';
 import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
-
-// Defensive client-side cap on test badges rendered per symbol in the Coverage lens. The backend now
-// caps the tests array per symbol, but a single symbol can still cover dozens; render a bounded set and
-// summarize the rest via test_count so the panel never tries to mount thousands of DOM nodes.
-const UI_MAX_TEST_BADGES = 25;
 
 const PAGE_META = {
   signalchain: {
@@ -1014,6 +1026,10 @@ function SelectionPage() {
   const changedFiles = data.changed_files ?? 0;
   const changed = (data.changed || []).map((c) => [c.file, c.detail || c.status || '']);
   const cut = data.cut_value ?? data.cut_line?.[data.risk_budget] ?? data.cut_line?.balanced ?? 0.1;
+  // How the backend derived `cut`: 'risk_oracle' (persisted applied cut) / 'empirical' (p_fail boundary)
+  // are evidenced; 'budget_default' means no applied cut was recorded — render it as a default, not a fact.
+  const cutSource =
+    data.cut_value_source || (data.cut_value != null ? 'risk_oracle' : 'budget_default');
   // Project each decision's PREDICTED p_fail next to its ACTUAL executed outcome. State groups the
   // suites (run / cache / skip). A "cached above the cut-line" decision is worth annotating — the
   // selector trusted a cached result even though the model scored it as risky.
@@ -1086,7 +1102,12 @@ function SelectionPage() {
       </div>
 
       <Panel icon={LineChart} title="P(fail) distribution — cut-line at this run's risk budget">
-        <SelectionPFailAxis suites={liveSuites} cut={cut} budget={data.risk_budget} />
+        <SelectionPFailAxis
+          suites={liveSuites}
+          cut={cut}
+          budget={data.risk_budget}
+          cutSource={cutSource}
+        />
       </Panel>
 
       <div className="grid gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
@@ -1122,8 +1143,15 @@ function SelectionPage() {
 // SelectionPFailAxis draws every decision as a dot on a 0→1 P(fail) axis with the run's cut-line
 // marked. Dots above the line should have run; a cached dot above the line is flagged (the selector
 // trusted a cached result the model scored as risky).
-function SelectionPFailAxis({ suites, cut, budget }) {
+function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
   const cutPct = Math.min(100, Math.max(0, Number(cut) * 100));
+  // Only assert a precise cut-line when the backend evidenced it (Risk Oracle metadata or the empirical
+  // p_fail boundary). When no applied cut was recorded, label it as a budget default rather than implying
+  // the selector enforced exactly this number.
+  const cutLabel =
+    cutSource === 'budget_default'
+      ? `budget default ${Number(cut).toFixed(2)} (no applied cut recorded) · ${budget}`
+      : `cut-line ${Number(cut).toFixed(2)} · ${budget}`;
   const stateColor = (s) =>
     s.cachedAboveCut
       ? 'bg-amber-500 ring-2 ring-amber-300'
@@ -1137,9 +1165,7 @@ function SelectionPFailAxis({ suites, cut, budget }) {
     <div className="space-y-3 p-4">
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>P(fail) 0.0</span>
-        <span>
-          cut-line {Number(cut).toFixed(2)} · {budget}
-        </span>
+        <span>{cutLabel}</span>
         <span>1.0</span>
       </div>
       <div className="relative h-14 rounded-lg border bg-muted/20">
@@ -1421,239 +1447,875 @@ function CoveragePage() {
   );
 }
 
-// CoverageEstate is the REAL no-run coverage rollup, fed by /test-control/coverage. It surfaces the
-// authoritative aggregates the backend computes across runs that measured coverage — avg lines
-// covered (summary.avg_lines_pct over summary.runs_measured runs), files measured/covered, the
-// verdict mix from totals, and a recent-runs list that links each run back into the per-run coverage
-// lens. Per-run diff-coverage is NOT carried on the estate run rows, so we report the backend's
-// average rather than fabricating a per-run number. Everything here is a real field off the payload.
+// ─────────────────────────────────────────────────────────────────────────────
+// Coverage estate (Option B — "Coverage-centric estate")
+// A dedicated, coverage-first no-run dashboard for the Coverage lens ONLY. Unlike the shared
+// EstateDashboard (verdict-health led), this leads with the estate's line-coverage gauge and the
+// uncovered-file deficit, then a per-repo coverage face-off and a "pick a run" feed that drills into
+// each run's per-file coverage. Every number is derived from the real /test-control/coverage payload
+// (summary + totals + the run rows) — nothing is hardcoded, so the view stays truthful as data moves.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// COVERAGE_VERDICT_META mirrors VERDICT_META but in raw color tokens so the coverage face-off and the
+// run-picker pills can paint inline consistently with the rest of the estate. `decisive` flags the two
+// verdicts that count toward the pass-rate denominator (pass + fail_real).
+const COVERAGE_VERDICT_META = {
+  pass: {
+    label: 'pass',
+    text: 'text-emerald-700',
+    bg: 'bg-emerald-50',
+    ring: 'ring-emerald-200',
+    icon: CheckCircle2,
+    decisive: true,
+  },
+  fail_real: {
+    label: 'fail',
+    text: 'text-rose-700',
+    bg: 'bg-rose-50',
+    ring: 'ring-rose-200',
+    icon: AlertTriangle,
+    decisive: true,
+  },
+  blocked_infra: {
+    label: 'blocked',
+    text: 'text-zinc-600',
+    bg: 'bg-zinc-100',
+    ring: 'ring-zinc-300',
+    icon: ServerOff,
+    decisive: false,
+  },
+  selection_only: {
+    label: 'dry-run',
+    text: 'text-amber-700',
+    bg: 'bg-amber-50',
+    ring: 'ring-amber-200',
+    icon: TestTube2,
+    decisive: false,
+  },
+  unknown: {
+    label: 'unknown',
+    text: 'text-slate-600',
+    bg: 'bg-slate-100',
+    ring: 'ring-slate-200',
+    icon: Activity,
+    decisive: false,
+  },
+};
+const coverageVerdictMeta = (v) => COVERAGE_VERDICT_META[v] || COVERAGE_VERDICT_META.unknown;
+
+const repoShortName = (repo) =>
+  repo ? (repo.includes('/') ? repo.split('/').slice(-1)[0] : repo) : 'unknown';
+
+// coverageTone maps a coverage % to the estate's canonical rose<50 / amber<80 / emerald>=80 ramp.
+// Returns raw hex (for inline SVG fills) + the matching tailwind text/bg/ring classes so the trend
+// sparkline and the per-run picker chip stay color-consistent with the gauge and per-file bars.
+const COVERAGE_TONE = {
+  low: { hex: '#f43f5e', text: 'text-rose-700', bg: 'bg-rose-50', ring: 'ring-rose-200' },
+  mid: { hex: '#f59e0b', text: 'text-amber-700', bg: 'bg-amber-50', ring: 'ring-amber-200' },
+  high: { hex: '#10b981', text: 'text-emerald-700', bg: 'bg-emerald-50', ring: 'ring-emerald-200' },
+};
+const coverageTone = (pct) => {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return COVERAGE_TONE.low;
+  return n >= 80 ? COVERAGE_TONE.high : n >= 50 ? COVERAGE_TONE.mid : COVERAGE_TONE.low;
+};
+
+// CoverageDiffChip is the small right-aligned diff-coverage badge for a "pick a run" row. It renders
+// ONLY when the run carries a real numeric diff_coverage (toned by threshold); a row with no
+// changed-file coverage signal gets a muted "— no diff cov" instead — never a fabricated 0%.
+function CoverageDiffChip({ value }) {
+  const has = value != null && Number.isFinite(Number(value));
+  if (!has) {
+    return (
+      <span
+        className="shrink-0 font-mono text-[11px] text-muted-foreground/70"
+        title="No changed-file coverage signal for this run"
+      >
+        — no diff cov
+      </span>
+    );
+  }
+  const pct = Math.round(Number(value) * 10) / 10;
+  const tone = coverageTone(pct);
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ring-1 ring-inset',
+        tone.bg,
+        tone.text,
+        tone.ring
+      )}
+      title={`Diff coverage on this run's changed files: ${pct}%`}
+    >
+      <Percent className="h-3 w-3" />
+      {pct}%
+    </span>
+  );
+}
+
+// CoverageTrendSparkline renders the diff-coverage-over-runs trend as a compact inline-SVG bar chart
+// (no chart dep). The backend's `coverage_trend` is newest→oldest and ONLY contains runs that produced
+// a real diff-coverage signal, so we reverse it to chronological for the x-axis and never invent a 0.
+// Each bar = that run's diff_coverage, toned rose<50 / amber<80 / emerald>=80, with a per-bar title of
+// repo · PR · % (mapped from runs[] when available). Returns null when the trend is missing/empty so
+// the estate degrades silently — no "no data" chrome is fabricated.
+function CoverageTrendSparkline({ trend, runs }) {
+  const points = useMemo(() => {
+    const list = Array.isArray(trend) ? trend : [];
+    // Map run_id -> run row so each bar can label its repo/PR cheaply.
+    const byId = new Map();
+    (Array.isArray(runs) ? runs : []).forEach((r) => {
+      if (r && r.run_id) byId.set(r.run_id, r);
+    });
+    return list
+      .filter((e) => e && e.diff_coverage != null && Number.isFinite(Number(e.diff_coverage)))
+      .map((e) => {
+        const pct = Math.round(Number(e.diff_coverage) * 10) / 10;
+        const row = byId.get(e.run_id);
+        return {
+          runId: e.run_id,
+          pct: Math.min(100, Math.max(0, pct)),
+          createdAt: e.created_at,
+          repo: row ? repoShortName(row.repo) : null,
+          pr: row && row.pr_number ? row.pr_number : null,
+        };
+      })
+      .reverse(); // newest→oldest -> chronological (oldest→newest) for the x-axis
+  }, [trend, runs]);
+
+  if (points.length === 0) {
+    return (
+      <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+        <Info className="h-3.5 w-3.5 shrink-0" />
+        No diff-coverage signal yet — runs measured no changed-file coverage.
+      </p>
+    );
+  }
+
+  const latest = points[points.length - 1];
+  const latestTone = coverageTone(latest.pct);
+
+  // Geometry: fixed-height SVG, bars laid out across a 0..1 normalized width then scaled by viewBox.
+  const W = 600;
+  const H = 96;
+  const padX = 4;
+  const innerW = W - padX * 2;
+  const n = points.length;
+  const slot = innerW / n;
+  const barW = Math.max(2, Math.min(22, slot * 0.6));
+  const yFor = (pct) => H - (pct / 100) * H;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div className="flex items-baseline gap-1.5">
+            <span className={cn('font-mono text-2xl font-extrabold tabular-nums', latestTone.text)}>
+              {latest.pct}%
+            </span>
+            <span className="text-xs text-muted-foreground">latest diff coverage</span>
+          </div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">
+            {latest.repo ? (
+              <>
+                <span className="font-mono">{latest.repo}</span>
+                {latest.pr ? <span className="font-mono"> #{latest.pr}</span> : null} ·{' '}
+              </>
+            ) : null}
+            {relativeTime(latest.createdAt) || 'recent'}
+          </div>
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {n} run{n === 1 ? '' : 's'} with signal
+        </span>
+      </div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        width="100%"
+        height={H}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`Diff coverage over the last ${n} runs that measured changed-file coverage; latest ${latest.pct} percent`}
+      >
+        {/* 50% / 80% threshold guides */}
+        {[50, 80].map((g) => (
+          <line
+            key={g}
+            x1={0}
+            x2={W}
+            y1={yFor(g)}
+            y2={yFor(g)}
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeDasharray="3 4"
+            className="text-muted-foreground/25"
+          />
+        ))}
+        {points.map((p, i) => {
+          const x = padX + i * slot + (slot - barW) / 2;
+          const y = yFor(p.pct);
+          const tone = coverageTone(p.pct);
+          const label = [p.repo ? `${p.repo}${p.pr ? ` #${p.pr}` : ''}` : null, `${p.pct}%`]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            <g key={`${p.runId}-${i}`}>
+              <rect
+                x={x}
+                y={y}
+                width={barW}
+                height={Math.max(1, H - y)}
+                rx={Math.min(2, barW / 2)}
+                fill={tone.hex}
+              >
+                <title>{label}</title>
+              </rect>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> &ge;80%
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> 50–79%
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" /> &lt;50%
+        </span>
+        <span className="ml-auto">oldest → newest · changed-file coverage per run</span>
+      </div>
+    </div>
+  );
+}
+
+// repoCoverageStats reduces a repo's run rows into the counts the face-off bar needs: pass / fail /
+// blocked / dry-run, the decisive total, and the decisive pass-rate. Excludes non-decisive verdicts
+// (blocked / dry-run) from the rate denominator so infra noise can't deflate a repo's headline.
+function repoCoverageStats(runs) {
+  const list = Array.isArray(runs) ? runs : [];
+  const c = { pass: 0, fail_real: 0, blocked_infra: 0, selection_only: 0, other: 0 };
+  list.forEach((r) => {
+    const v = r && r.verdict ? r.verdict : 'unknown';
+    if (c[v] != null) c[v] += 1;
+    else c.other += 1;
+  });
+  const decisive = c.pass + c.fail_real;
+  const passRate = decisive ? Math.round((c.pass / decisive) * 1000) / 10 : null;
+  return { ...c, total: list.length, decisive, passRate };
+}
+
+// CoverageGauge is the hero donut for estate-wide average line coverage. Inline SVG arc (no chart
+// dep). `pct` clamps to 0–100 and drives both the sweep and the centered label; tone follows the same
+// thresholds the per-file bars use (>=80 emerald / >=50 amber / else rose) so the color reads as
+// "how bad is this" at a glance. Returns 'n/a' centered when coverage was never measured.
+function CoverageGauge({ pct }) {
+  const has = pct != null && Number.isFinite(Number(pct));
+  const value = has ? Math.min(100, Math.max(0, Number(pct))) : 0;
+  const r = 82;
+  const C = 2 * Math.PI * r; // circumference
+  const offset = C * (1 - value / 100);
+  const stroke = value >= 80 ? '#10b981' : value >= 50 ? '#f59e0b' : '#f43f5e';
+  return (
+    <div className="relative shrink-0" style={{ width: 184, height: 184 }}>
+      <svg
+        viewBox="0 0 200 200"
+        width="184"
+        height="184"
+        role="img"
+        aria-label={has ? `Average line coverage ${value} percent` : 'No coverage measured'}
+      >
+        <circle cx="100" cy="100" r={r} fill="none" className="stroke-muted" strokeWidth="18" />
+        {has ? (
+          <circle
+            cx="100"
+            cy="100"
+            r={r}
+            fill="none"
+            stroke={stroke}
+            strokeWidth="18"
+            strokeLinecap="round"
+            strokeDasharray={C}
+            strokeDashoffset={offset}
+            transform="rotate(-90 100 100)"
+            style={{ transition: 'stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)' }}
+          />
+        ) : null}
+        <text
+          x="100"
+          y="94"
+          textAnchor="middle"
+          className="fill-foreground"
+          fontSize="42"
+          fontWeight="800"
+        >
+          {has ? value : 'n/a'}
+          {has ? (
+            <tspan fontSize="22" fontWeight="700" className="fill-muted-foreground">
+              %
+            </tspan>
+          ) : null}
+        </text>
+        <text
+          x="100"
+          y="120"
+          textAnchor="middle"
+          className="fill-muted-foreground"
+          fontSize="11"
+          fontWeight="600"
+          letterSpacing="0.06em"
+        >
+          AVG LINES COVERED
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+// CoverageStatPlate is the compact derived-metric tile used in the hero's right column (uncovered
+// files / pass-rate / real failures / no-verdict). Distinct from the shared <Kpi> so it can carry a
+// tinted icon chip + a tone-colored figure without disturbing the other lenses' KPI grid.
+function CoverageStatPlate({ icon: Icon, label, value, detail, iconBg, iconText, valueTone }) {
+  return (
+    <div className="flex flex-col justify-between rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        <span className={cn('grid h-7 w-7 place-items-center rounded-lg', iconBg)}>
+          <Icon className={cn('h-4 w-4', iconText)} />
+        </span>
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </span>
+      </div>
+      <div>
+        <div className={cn('mt-3 font-mono text-[26px] font-extrabold leading-none', valueTone)}>
+          {value}
+        </div>
+        <div className="mt-1.5 text-xs text-muted-foreground">{detail}</div>
+      </div>
+    </div>
+  );
+}
+
+// CoverageFaceOffRow paints one repo's verdict mix as a single proportional bar (pass / fail /
+// non-decisive) with the decisive pass-rate alongside. Segments are sized off real counts; the
+// non-decisive tail (blocked + dry-run) collapses into one neutral segment so the bar reads cleanly.
+function CoverageFaceOffRow({ repo, runs }) {
+  const s = repoCoverageStats(runs);
+  const short = repoShortName(repo);
+  const isUi = short.toLowerCase().includes('ui');
+  const RepoIcon = isUi ? LayoutDashboard : Box;
+  const nonDecisive = s.blocked_infra + s.selection_only + s.other;
+  const total = s.total || 1;
+  const seg = (n) => `${(n / total) * 100}%`;
+  const rateTone =
+    s.passRate == null
+      ? 'text-muted-foreground'
+      : s.passRate >= 50
+        ? 'text-amber-600'
+        : 'text-rose-600';
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <RepoIcon className={cn('h-3.5 w-3.5', isUi ? 'text-indigo-500' : 'text-primary')} />
+          <span className="font-mono text-[13px] font-bold">{short}</span>
+          <span className="text-[11px] text-muted-foreground">
+            {isUi ? 'React · vitest' : 'Go'}
+          </span>
+        </div>
+        <span className={cn('font-mono text-xs font-bold tabular-nums', rateTone)}>
+          {s.passRate == null ? 'no decisive runs' : `${s.passRate}% pass`}
+        </span>
+      </div>
+      <div
+        className="flex h-6 overflow-hidden rounded-md bg-muted"
+        role="img"
+        aria-label={`${short}: ${s.pass} pass, ${s.fail_real} fail, ${nonDecisive} non-decisive of ${s.total} runs`}
+      >
+        {s.pass > 0 ? (
+          <span
+            className="flex h-full items-center justify-center bg-emerald-500"
+            style={{ width: seg(s.pass) }}
+            title={`${s.pass} pass`}
+          >
+            <span className="text-[10px] font-bold text-white">{s.pass} pass</span>
+          </span>
+        ) : null}
+        {s.fail_real > 0 ? (
+          <span
+            className="flex h-full items-center justify-center bg-rose-500"
+            style={{ width: seg(s.fail_real) }}
+            title={`${s.fail_real} fail`}
+          >
+            <span className="text-[10px] font-bold text-white">{s.fail_real} fail</span>
+          </span>
+        ) : null}
+        {nonDecisive > 0 ? (
+          <span
+            className="flex h-full items-center justify-center bg-zinc-400"
+            style={{ width: seg(nonDecisive) }}
+            title={`${nonDecisive} non-decisive`}
+          >
+            <span className="text-[10px] font-bold text-white">{nonDecisive}</span>
+          </span>
+        ) : null}
+      </div>
+      <div className="mt-1 text-[11px] text-muted-foreground">
+        {s.decisive} decisive
+        {s.blocked_infra ? ` · ${s.blocked_infra} infra-blocked` : ''}
+        {s.selection_only ? ` · ${s.selection_only} dry-run` : ''}
+      </div>
+    </div>
+  );
+}
+
+// CoverageRunPickerRow is one clickable "pick a run to open its coverage" row. The whole row links to
+// the per-run coverage lens (/pulse/coverage?run=<id>); repo · PR in mono, a tinted verdict pill, the
+// selection mode, and relativeTime. Every field guarded — a missing verdict / PR / timestamp never
+// breaks the row.
+function CoverageRunPickerRow({ run }) {
+  const verdict = run.verdict || 'unknown';
+  const meta = coverageVerdictMeta(verdict);
+  const VIcon = meta.icon;
+  const short = repoShortName(run.repo);
+  const isUi = short.toLowerCase().includes('ui');
+  const RepoIcon = isUi ? LayoutDashboard : Box;
+  const when = relativeTime(run.created_at);
+  const mode = run.selection_mode === 'dry_run' ? 'dry run' : run.selection_mode || '—';
+  const shortId = run.run_id ? String(run.run_id).slice(0, 8) : '';
+  return (
+    <Link
+      to={`/pulse/coverage?run=${run.run_id}`}
+      className={cn(
+        'group grid grid-cols-12 items-center gap-3 border-b px-5 py-2.5 transition-colors last:border-0',
+        'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+      )}
+    >
+      <div className="col-span-5 flex min-w-0 items-center gap-2 sm:col-span-4">
+        <RepoIcon
+          className={cn('h-3.5 w-3.5 shrink-0', isUi ? 'text-indigo-500' : 'text-primary')}
+        />
+        <span className="min-w-0 truncate">
+          <span className="font-mono text-[12.5px] font-bold">{short}</span>
+          {run.pr_number ? (
+            <span className="ml-1 font-mono text-xs text-muted-foreground">#{run.pr_number}</span>
+          ) : null}
+        </span>
+      </div>
+      <div className="col-span-4 sm:col-span-3">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+            meta.bg,
+            meta.text,
+            meta.ring
+          )}
+        >
+          <VIcon className="h-3 w-3" />
+          {meta.label}
+        </span>
+      </div>
+      <div className="col-span-2 hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+        {mode}
+      </div>
+      <div className="col-span-3 flex items-center justify-end gap-2.5">
+        <CoverageDiffChip value={run.diff_coverage} />
+        {shortId ? (
+          <span className="hidden font-mono text-[11px] text-muted-foreground lg:inline">
+            {shortId}
+          </span>
+        ) : null}
+        <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
+          {when || 'recent'}
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
+      </div>
+    </Link>
+  );
+}
+
+// CoverageEstate is the REAL no-run coverage rollup (Option B), fed by /test-control/coverage. Leads
+// with the estate line-coverage gauge + uncovered-file deficit, then a per-repo coverage face-off and
+// a verdict-mix bar, a diff-coverage-over-runs trend (from `coverage_trend`), then a "pick a run to
+// open its coverage" feed (newest first, capped). The estate run rows now MAY carry a per-run
+// `diff_coverage` (changed-file scoped); rows that genuinely measured no changed-file coverage carry
+// none and render a muted marker rather than a fabricated 0%. Falls back to the honest EstateEmpty
+// when the estate genuinely holds no runs.
 function CoverageEstate({ data }) {
   const runs = Array.isArray(data.runs) ? data.runs : [];
   const totals = data.totals || {};
   const summary = data.summary || {};
+  // coverage_trend: newest→oldest, ONLY runs that produced a real diff-coverage signal. Guarded to an
+  // array so a missing/older backend payload degrades to the no-signal note inside the sparkline.
+  const coverageTrend = Array.isArray(data.coverage_trend) ? data.coverage_trend : [];
+
   const runsMeasured = summary.runs_measured ?? 0;
   const avgLines = summary.avg_lines_pct;
   const filesMeasured = summary.files_measured ?? 0;
   const filesCovered = summary.files_covered ?? 0;
   const totalRuns = totals.runs ?? runs.length;
 
-  // Coverage keeps its own KPI vocabulary — avg lines covered, runs measured, files covered, real
-  // failures — fed by the authoritative summary block + totals. Every value guarded; 'n/a' when the
-  // backend hasn't measured coverage rather than a fabricated 0%.
-  const kpis = (
-    <>
-      <Kpi
-        icon={Target}
-        label="Avg lines covered"
-        value={avgLines != null ? `${avgLines}%` : 'n/a'}
-        detail={
-          runsMeasured
-            ? `over ${runsMeasured} run${runsMeasured === 1 ? '' : 's'} measured`
-            : 'no runs measured coverage'
-        }
-        tone="text-emerald-600"
-      />
-      <Kpi
-        icon={History}
-        label="Runs measured"
-        value={String(runsMeasured)}
-        detail={`of ${totalRuns} recent`}
-      />
-      <Kpi
-        icon={FileDiff}
-        label="Files covered"
-        value={filesCovered.toLocaleString()}
-        detail={`of ${filesMeasured.toLocaleString()} measured`}
-      />
-      <Kpi
-        icon={AlertTriangle}
-        label="Real failures"
-        value={String(totals.fail_real ?? 0)}
-        detail="fail_real across runs"
-        tone="text-rose-600"
-      />
-    </>
-  );
+  // Derived deficits / rates — all from real fields, computed (never hardcoded) so they track the data.
+  const uncoveredFiles = Math.max(0, filesMeasured - filesCovered);
+  const uncoveredPct = filesMeasured
+    ? Math.round((uncoveredFiles / filesMeasured) * 1000) / 10
+    : null;
+  const coveredPct = filesMeasured ? Math.round((filesCovered / filesMeasured) * 1000) / 10 : null;
+  const measuredRunPct = totalRuns ? Math.round((runsMeasured / totalRuns) * 1000) / 10 : null;
+
+  const passCount = totals.pass ?? 0;
+  const failCount = totals.fail_real ?? 0;
+  const decisive = passCount + failCount;
+  const passRate = decisive ? Math.round((passCount / decisive) * 1000) / 10 : null;
+
+  // "No verdict" = runs the picker can't decide on (blocked infra + dry-run selection). Derived from
+  // the run rows so it's exact even though `totals` only carries pass/fail/flake.
+  const blockedCount = runs.filter((r) => r && r.verdict === 'blocked_infra').length;
+  const dryRunCount = runs.filter((r) => r && r.verdict === 'selection_only').length;
+  const noVerdict = blockedCount + dryRunCount;
+
+  // Per-repo grouping for the coverage face-off, busiest repo first.
+  const byRepo = runs.reduce((acc, r) => {
+    const key = r && r.repo ? r.repo : 'unknown';
+    (acc[key] = acc[key] || []).push(r);
+    return acc;
+  }, {});
+  const repos = Object.entries(byRepo).sort((a, b) => b[1].length - a[1].length);
+
+  // Estate-wide verdict mix (proportional bar) reusing the shared verdict tally.
+  const verdictStats = countVerdicts(runs);
+
+  // Newest-first run feed, capped. The endpoint already returns newest-first; sort defensively so a
+  // missing timestamp can't reorder unpredictably.
+  const FEED_CAP = 14;
+  const feed = [...runs]
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .slice(0, FEED_CAP);
+  const overflow = Math.max(0, runs.length - feed.length);
+
+  if (runs.length === 0) {
+    return (
+      <div className="space-y-5">
+        <EstateHeader
+          lens="coverage"
+          title="Coverage"
+          stats={verdictStats}
+          latest=""
+          repoCount={0}
+        />
+        <EstateEmpty icon={Target} title="Coverage" lens="coverage" />
+      </div>
+    );
+  }
 
   return (
-    <>
-      <EstateDashboard lens="coverage" title="Coverage" icon={Target} runs={runs} kpis={kpis} />
+    <div className="space-y-5">
+      <EstateHeader
+        lens="coverage"
+        title="Coverage"
+        stats={verdictStats}
+        latest={feed.length ? relativeTime(feed[0].created_at) : ''}
+        repoCount={repos.length}
+      />
+
+      {/* Zone 1 — coverage hero: gauge + derived deficit plates */}
+      <section className="grid grid-cols-12 items-stretch gap-4">
+        <div className="col-span-12 overflow-hidden rounded-xl border bg-card shadow-sm lg:col-span-5">
+          <div className="flex items-center justify-between px-5 pb-1 pt-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Estate coverage
+            </div>
+            {avgLines != null ? (
+              <Badge
+                variant="outline"
+                className={cn(
+                  'gap-1 text-[11px]',
+                  avgLines < 50
+                    ? 'text-rose-600'
+                    : avgLines < 80
+                      ? 'text-amber-600'
+                      : 'text-emerald-600'
+                )}
+              >
+                <TrendingDown className="h-3 w-3" />
+                {avgLines < 50 ? 'critically low' : avgLines < 80 ? 'below target' : 'healthy'}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-5 px-5 pb-5 pt-1">
+            <CoverageGauge pct={avgLines} />
+            <div className="min-w-0">
+              <p className="text-[13px] leading-relaxed text-muted-foreground">
+                Averaged across the{' '}
+                <b className="text-foreground">
+                  {runsMeasured} run{runsMeasured === 1 ? '' : 's'}
+                </b>{' '}
+                that actually measured coverage.
+                {totalRuns > runsMeasured ? (
+                  <>
+                    {' '}
+                    The remaining{' '}
+                    <b className="text-foreground">
+                      {totalRuns - runsMeasured} of {totalRuns}
+                    </b>{' '}
+                    produced no coverage signal.
+                  </>
+                ) : null}
+              </p>
+              <div className="mt-3.5 space-y-2.5">
+                <div>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="text-muted-foreground">Files covered</span>
+                    <span className="font-mono font-bold tabular-nums">
+                      {filesCovered.toLocaleString()} / {filesMeasured.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    <ProgressBar value={coveredPct ?? 0} tone="bg-rose-500" />
+                  </div>
+                  {coveredPct != null ? (
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      Only <b className="text-rose-600">{coveredPct}%</b> of the estate&apos;s
+                      source files are touched by any covered test.
+                    </div>
+                  ) : null}
+                </div>
+                <div>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="text-muted-foreground">Runs with coverage</span>
+                    <span className="font-mono font-bold tabular-nums">
+                      {runsMeasured} / {totalRuns}
+                    </span>
+                  </div>
+                  <div className="mt-1">
+                    <ProgressBar value={measuredRunPct ?? 0} tone="bg-primary" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-span-12 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-7 lg:grid-cols-2">
+          <CoverageStatPlate
+            icon={FolderX}
+            label="Uncovered files"
+            value={uncoveredFiles.toLocaleString()}
+            detail={
+              uncoveredPct != null
+                ? `measured but 0% covered — ${uncoveredPct}% of the estate`
+                : 'no files measured yet'
+            }
+            iconBg="bg-rose-50"
+            iconText="text-rose-600"
+            valueTone="text-rose-600"
+          />
+          <CoverageStatPlate
+            icon={Percent}
+            label="Pass rate"
+            value={passRate != null ? `${passRate}%` : 'n/a'}
+            detail={
+              decisive
+                ? `${passCount} pass · ${failCount} fail of ${decisive} decisive runs`
+                : 'no decisive runs'
+            }
+            iconBg="bg-amber-50"
+            iconText="text-amber-600"
+            valueTone="text-amber-600"
+          />
+          <CoverageStatPlate
+            icon={AlertTriangle}
+            label="Real failures"
+            value={String(failCount)}
+            detail={`fail_real across ${totalRuns} run${totalRuns === 1 ? '' : 's'}`}
+            iconBg="bg-rose-50"
+            iconText="text-rose-600"
+            valueTone="text-rose-600"
+          />
+          <CoverageStatPlate
+            icon={ServerOff}
+            label="No verdict"
+            value={String(noVerdict)}
+            detail={
+              noVerdict
+                ? `${blockedCount} infra-blocked · ${dryRunCount} dry-run selection`
+                : 'every run reached a verdict'
+            }
+            iconBg="bg-muted"
+            iconText="text-muted-foreground"
+            valueTone="text-foreground"
+          />
+        </div>
+      </section>
+
+      {/* Zone 2 — per-repo coverage face-off + estate verdict mix */}
+      <section className="grid grid-cols-12 items-start gap-4">
+        <Panel
+          icon={GitBranch}
+          title="Coverage face-off · by repository"
+          className="col-span-12 lg:col-span-7"
+        >
+          <div className="space-y-4 p-5">
+            {repos.map(([repo, repoRuns]) => (
+              <CoverageFaceOffRow key={repo} repo={repo} runs={repoRuns} />
+            ))}
+            <div className="grid grid-cols-2 gap-3 border-t pt-3.5 text-xs">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
+                Passing
+              </span>
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
+                Real failure
+              </span>
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <span className="h-2.5 w-2.5 rounded-sm bg-zinc-400" />
+                Infra-blocked · dry-run
+              </span>
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <span className="h-2.5 w-2.5 rounded-sm border bg-muted" />
+                Not measured
+              </span>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel icon={BarChart3} title="Estate verdict mix" className="col-span-12 lg:col-span-5">
+          <div className="p-5">
+            {verdictStats.total ? (
+              <VerdictBar stats={verdictStats} />
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Activity className="h-4 w-4" />
+                No verdicts in the recent window.
+              </div>
+            )}
+            <div className="mt-4 grid grid-cols-3 gap-3">
+              <div className="rounded-lg border bg-muted/40 p-3 text-center">
+                <div className="font-mono text-xl font-extrabold text-emerald-600 tabular-nums">
+                  {runsMeasured}
+                </div>
+                <div className="text-[11px] text-muted-foreground">measured coverage</div>
+              </div>
+              <div className="rounded-lg border bg-muted/40 p-3 text-center">
+                <div className="font-mono text-xl font-extrabold tabular-nums">{totalRuns}</div>
+                <div className="text-[11px] text-muted-foreground">runs in window</div>
+              </div>
+              <div className="rounded-lg border bg-muted/40 p-3 text-center">
+                <div className="font-mono text-xl font-extrabold text-primary tabular-nums">
+                  {repos.length}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  repositor{repos.length === 1 ? 'y' : 'ies'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </Panel>
+      </section>
+
+      {/* Zone 2.5 — diff-coverage trend across runs that produced a changed-file signal */}
+      <Panel
+        icon={LineChart}
+        title="Diff coverage over runs"
+        action={
+          <span className="text-[11px] text-muted-foreground">
+            changed-file coverage · runs with signal only
+          </span>
+        }
+      >
+        <div className="p-5">
+          <CoverageTrendSparkline trend={coverageTrend} runs={runs} />
+        </div>
+      </Panel>
+
+      {/* Zone 3 — pick a run to open its coverage */}
+      <Panel
+        icon={MousePointerClick}
+        title="Pick a run to open its coverage"
+        action={
+          <Link
+            to="/pulse/runs"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            View all in Runs
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        }
+      >
+        <div className="border-b bg-muted/40 px-5 py-2 text-[11px] font-semibold text-muted-foreground">
+          {runs.length} run{runs.length === 1 ? '' : 's'} · select one to drill into per-file &amp;
+          per-symbol coverage
+        </div>
+        <div className="flex flex-col">
+          {feed.map((r) => (
+            <CoverageRunPickerRow key={r.run_id} run={r} />
+          ))}
+        </div>
+        {overflow > 0 ? (
+          <Link
+            to="/pulse/runs"
+            className="flex items-center justify-center gap-1.5 border-t px-4 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
+          >
+            {overflow} more run{overflow === 1 ? '' : 's'} in the full estate
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        ) : null}
+      </Panel>
+
       {summary.note ? (
-        <p className="mt-3 px-1 text-xs text-muted-foreground">{summary.note}</p>
+        <p className="flex items-start gap-1.5 px-1 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {summary.note}
+        </p>
       ) : null}
-    </>
+    </div>
   );
 }
 
-// CoverageLive projects the REAL coverage payload: a changed-files-scoped diff-coverage KPI, the
-// honest measured/covered counts, per-file coverage bars (sorted desc), and the symbol → covering-test
-// map. No mutation score, retained-delta, or gap-PR mock — those aren't computed for a run.
+// CoverageLive is the with-run Coverage view — Option A "Diff-first / risk-led". It leads with the
+// diff-coverage RISK (CoverageRiskBanner), pulls the changed files into focus (ChangedFilesFocus) next
+// to the whole-repo distribution (CoverageDistribution), then offers the full estate as a BOUNDED,
+// searchable/sortable/filterable per-file table (CoverageFileTable) and a collapsed symbol → test map
+// (CoverageSymbolMap). This replaces the old endless-scroll flat list + symbol×test badge dump — no
+// page-level infinite scroll; every long list bounds its own height. All views are projected from the
+// real lens payload; `distribution`/`changed_areas` are computed client-side when the backend (plan B2)
+// hasn't shipped them. The view exposes a "show changed only" pivot from the banner into the table.
 function CoverageLive({ data, run }) {
-  const measured = data.changed_files_measured ?? 0;
-  const sourceLabel =
-    data.diff_coverage_source === 'changed_line_pct'
-      ? 'changed lines'
-      : data.diff_coverage_source === 'lines_pct'
-        ? 'whole-file (changed set)'
-        : 'no coverage rows';
-  const areas = (data.areas || [])
-    .map((a) => ({
-      area: a.area,
-      linesPct: Number(a.lines_pct || 0),
-      changedLinePct: Number(a.changed_line_pct || 0),
-      branchPct: Number(a.branch_pct || 0),
-      framework: a.framework || '',
-      changed: !!a.changed,
-    }))
-    .sort((x, y) => y.linesPct - x.linesPct);
-  const symbols = data.symbols || [];
+  const areas = useMemo(() => normalizeAreas(data.areas), [data.areas]);
+  const changedAreas = useMemo(() => areas.filter((a) => a.changed), [areas]);
+  // The "show changed only" action from the changed-files panel drives the table filter to 'changed'.
+  const [fileFilter, setFileFilter] = useState('all');
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-end gap-2">
-        {data.empty ? <Badge variant="secondary">populates after pod execution</Badge> : null}
         <LiveBadge run={run} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          icon={Target}
-          label="Diff coverage"
-          value={measured ? `${data.diff_coverage}%` : 'n/a'}
-          detail={measured ? sourceLabel : 'no changed-file rows'}
-          tone="text-emerald-600"
-        />
-        <Kpi
-          icon={FileDiff}
-          label="Changed files measured"
-          value={`${measured} / ${data.changed_files ?? 0}`}
-          detail={`${data.changed_files_covered ?? 0} with coverage`}
-        />
-        <Kpi
-          icon={CheckCircle2}
-          label="Files covered"
-          value={String(data.files_covered ?? 0)}
-          detail="lines_pct > 0"
-          tone="text-emerald-600"
-        />
-        <Kpi
-          icon={Database}
-          label="Coverage rows"
-          value={String(data.coverage_rows ?? 0)}
-          detail="measured this run"
-        />
+
+      <CoverageRiskBanner data={data} changedAreas={changedAreas} />
+
+      <div className="grid grid-cols-12 gap-4">
+        <div className="col-span-12 lg:col-span-7">
+          <ChangedFilesFocus
+            data={data}
+            changedAreas={changedAreas}
+            onShowChangedOnly={() => setFileFilter('changed')}
+          />
+        </div>
+        <div className="col-span-12 lg:col-span-5">
+          <CoverageDistribution
+            rows={areas}
+            coverageRows={data.coverage_rows}
+            distribution={data.distribution}
+          />
+        </div>
       </div>
 
-      <Panel
-        icon={BarChart3}
-        title="Per-file coverage"
-        action={<Badge variant="secondary">{areas.length} files</Badge>}
-      >
-        {areas.length ? (
-          <div className="space-y-3 p-4">
-            {areas.map((a) => (
-              <div
-                key={a.area}
-                className="grid gap-2 sm:grid-cols-[minmax(0,18rem)_1fr_4rem] sm:items-center"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-mono text-sm font-semibold" title={a.area}>
-                      {a.area}
-                    </span>
-                    {a.changed ? (
-                      <Badge variant="outline" className="shrink-0 text-[10px] text-amber-600">
-                        changed
-                      </Badge>
-                    ) : null}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {a.framework || 'coverage'}
-                    {a.changedLinePct > 0 ? ` · changed lines ${a.changedLinePct.toFixed(1)}%` : ''}
-                    {a.branchPct > 0 ? ` · branch ${a.branchPct.toFixed(1)}%` : ''}
-                  </div>
-                </div>
-                <ProgressBar
-                  value={a.linesPct}
-                  tone={
-                    a.linesPct >= 80
-                      ? 'bg-emerald-600'
-                      : a.linesPct >= 50
-                        ? 'bg-amber-600'
-                        : 'bg-red-500'
-                  }
-                />
-                <div className="text-right font-mono text-sm font-semibold">
-                  {a.linesPct.toFixed(1)}%
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No coverage rows for this run yet.
-          </div>
-        )}
-      </Panel>
+      <CoverageFileTable rows={areas} filter={fileFilter} onFilterChange={setFileFilter} />
 
-      <Panel
-        icon={Sigma}
-        title="Symbol → test coverage"
-        action={
-          <Badge variant="secondary">
-            {data.symbols_truncated && data.symbols_total
-              ? `top ${symbols.length} of ${data.symbols_total} symbols`
-              : `${symbols.length} symbols`}
-          </Badge>
-        }
-      >
-        {symbols.length ? (
-          <div className="divide-y">
-            {symbols.map((s) => {
-              // The backend caps tests per symbol (test_count stays the true total); also defensively
-              // cap what we render so an oversized payload can never freeze the browser with thousands
-              // of badges per symbol.
-              const allTests = s.tests || [];
-              const shownTests = allTests.slice(0, UI_MAX_TEST_BADGES);
-              const hiddenCount = Math.max(
-                0,
-                (s.test_count ?? allTests.length) - shownTests.length
-              );
-              return (
-                <div key={s.symbol_ref} className="px-4 py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-sm font-semibold" title={s.symbol_ref}>
-                      {s.symbol_ref}
-                    </span>
-                    <Badge variant="outline" className="shrink-0 text-xs">
-                      {s.test_count} test{s.test_count === 1 ? '' : 's'}
-                    </Badge>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {shownTests.map((t, i) => (
-                      <Badge
-                        key={`${s.symbol_ref}-${t.test_id}-${i}`}
-                        variant="secondary"
-                        className="font-mono text-[11px]"
-                        title={`${t.coverage_type || 'coverage'} · confidence ${t.confidence ?? ''}`}
-                      >
-                        {t.test_file || t.test_id}
-                      </Badge>
-                    ))}
-                    {hiddenCount > 0 ? (
-                      <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                        +{hiddenCount.toLocaleString()} more
-                      </Badge>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No symbol → test links projected by this run yet.
-          </div>
-        )}
-      </Panel>
+      <CoverageSymbolMap data={data} />
     </div>
   );
 }

@@ -216,6 +216,13 @@ export const pulseApi = {
   recentFlowRuns: (limit = 20) => request(`/api/v1/pulse/flow-runs?limit=${limit}`),
   // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
   flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
+  // Real blast-radius for a flow run, computed by the code-intelligence engine from the run's
+  // diff + RCA evidence. Fail-open: 200 with index_status ('ready'|'missing'|'not_configured'|
+  // 'no_changes') and empty arrays rather than an error when the repo is unindexed / has no diff.
+  // Shape: { repo_full_name, changed_files[], changed_files_source{}, impacted_files[],
+  // matched_symbols[], served_routes[], cross_repo_impacts[], unlinked_dependencies[], tests[],
+  // max_depth, index_status }.
+  flowRunImpact: (runId) => request(`/api/v1/pulse/flows/runs/${runId}/impact`),
   // Cancel the whole RUN (terminal): stops the in-flight stage session AND prevents the
   // orchestrator from dispatching the next stage — not just a stage-session cancel.
   cancelFlowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}/cancel`, { method: 'POST' }),
