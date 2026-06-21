@@ -838,16 +838,29 @@ function RuntimePanel() {
     };
   }, []);
 
-  // Live warm-pool posture, derived from the same fleet API ProjectsPanel uses. A runner is "ready"
-  // when it is up and carrying no jobs; "leased" when it currently holds a job. Never fabricate a
-  // count — when the fleet API is unavailable we say so rather than printing a green, live-looking
-  // number. The remaining tiles (budget/concurrency/lease TTL) are static config, labelled as such.
+  // Live warm-pool posture + real lease config, all from the fleet API. `jobs` per runner is the
+  // AUTHORITATIVE busy count (running sessions claimed by the runner), not the runner's self-reported
+  // cache — so the ready/busy split reflects what is actually executing. Capacity + runtime config come
+  // straight from the backend (RunnerPoolService env); nothing on this card is fabricated anymore.
   const runners = fleet?.runners || [];
+  const cap = fleet?.capacity || {};
+  const cfg = fleet?.runtime || {};
+  const bridges = fleet?.bridges || [];
   const runnersLive =
     typeof fleet?.runners_live === 'number' ? fleet.runners_live : runners.length;
-  const readyCount = runners.filter((r) => r.status === 'ready' && !r.jobs).length;
-  const leasedCount = runners.filter((r) => (r.jobs || 0) > 0).length;
+  const slotsTotal = cap.slots_total ?? runners.reduce((a, r) => a + (r.max_jobs || 0), 0);
+  const slotsBusy = cap.slots_busy ?? runners.reduce((a, r) => a + (r.jobs || 0), 0);
+  const slotsFree = cap.slots_free ?? Math.max(slotsTotal - slotsBusy, 0);
+  const runnersReady =
+    cap.runners_ready ?? runners.filter((r) => r.status === 'ready' && !r.jobs).length;
+  const runnersBusy = cap.runners_busy ?? runners.filter((r) => (r.jobs || 0) > 0).length;
   const fleetLive = !!fleet && runnersLive > 0;
+  // Render seconds as a compact duration; null when the backend didn't wire that knob.
+  const fmtDur = (s) =>
+    s == null ? null : s % 60 === 0 && s >= 60 ? `${s / 60}m` : `${s}s`;
+  const leaseTtl = fmtDur(cfg.lease_ttl_s);
+  const staleAfter = fmtDur(cfg.stale_after_s);
+  const heartbeat = fmtDur(cfg.heartbeat_s);
 
   return (
     <div className="space-y-4">
@@ -873,12 +886,12 @@ function RuntimePanel() {
           <DataTile
             icon={Flame}
             label="Warm pool"
-            value={loadingFleet ? '—' : fleetLive ? `${readyCount} ready` : 'unavailable'}
+            value={loadingFleet ? '—' : fleetLive ? `${slotsFree} free` : 'unavailable'}
             detail={
               loadingFleet
                 ? 'reading live fleet…'
                 : fleetLive
-                  ? `${leasedCount} leased - ${runnersLive} runners live`
+                  ? `${slotsBusy} busy · ${runnersLive} runner${runnersLive === 1 ? '' : 's'} live`
                   : 'fleet API unreachable'
             }
           />
@@ -886,19 +899,27 @@ function RuntimePanel() {
             icon={RefreshCw}
             label="Lease recovery"
             value="on"
-            detail="orphan reclaim - 300s stale TTL (config)"
+            detail={
+              staleAfter
+                ? `reclaim ${staleAfter} stale → down · lease ${leaseTtl || '—'}`
+                : 'orphan reclaim of stale runners + lease requeue'
+            }
           />
           <DataTile
             icon={Cpu}
-            label="Runner budget"
-            value="8 / run"
-            detail="max shards - 20m cap (config)"
+            label="Pool capacity"
+            value={loadingFleet ? '—' : fleetLive ? `${slotsTotal} slot${slotsTotal === 1 ? '' : 's'}` : 'unavailable'}
+            detail={
+              fleetLive
+                ? `${runnersReady} ready · ${runnersBusy} busy`
+                : 'no live runners'
+            }
           />
           <DataTile
             icon={PackageCheck}
-            label="Concurrency"
-            value="12 runs"
-            detail="org-wide ceiling (config)"
+            label="Heartbeat"
+            value={heartbeat || '—'}
+            detail={heartbeat ? 'runner report cadence' : 'cadence not reported'}
           />
         </div>
       </PanelCard>
@@ -936,27 +957,26 @@ function RuntimePanel() {
         }
       >
         <div className="divide-y">
-          {[
-            [
-              Server,
-              'Jenkins - Aziron/PR_Pipelines',
-              'Generic Webhook Trigger starts a Pulse run; Pulse correlates by SHA and pulls artifacts via wfapi',
-            ],
-            [
-              Github,
-              'GitHub Actions - go.yml',
-              'workflow_run can trigger a Pulse run; check-run is written back with the Pulse verdict',
-            ],
-          ].map(([Icon, title, detail]) => (
-            <div key={title} className="flex items-center gap-3 px-4 py-3">
-              <Icon className="h-5 w-5 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{title}</div>
-                <div className="text-xs text-muted-foreground">{detail}</div>
+          {(bridges.length
+            ? bridges
+            : [
+                { key: 'github', name: 'GitHub', status: loadingFleet ? 'checking…' : 'unknown', configured: false, detail: 'fleet API unreachable' },
+              ]
+          ).map((b) => {
+            const Icon = b.key === 'jenkins' ? Server : Github;
+            return (
+              <div key={b.key || b.name} className="flex items-center gap-3 px-4 py-3">
+                <Icon className="h-5 w-5 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{b.name}</div>
+                  <div className="text-xs text-muted-foreground">{b.detail}</div>
+                </div>
+                <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
+                  {b.status || (b.configured ? 'connected' : 'not configured')}
+                </ToneBadge>
               </div>
-              <ToneBadge tone="blue">trigger bridge</ToneBadge>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </PanelCard>
     </div>
