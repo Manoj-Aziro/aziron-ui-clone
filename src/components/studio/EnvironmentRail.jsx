@@ -218,6 +218,14 @@ export default function EnvironmentRail({
   // Multi-agent flow path: the shared, append-only flow-memory doc, refetched as stages complete.
   const [flowMemory, setFlowMemory] = useState('');
   const [metricsTab, setMetricsTab] = useState('tokens'); // Usage pane: Tokens | Context
+  const devServerReady = Boolean(sessionId && appStatus?.ready && !sessionEnded);
+  const ideDisabledTip = sessionEnded
+    ? 'Reconnect the runner before opening the IDE.'
+    : !sessionId
+      ? 'Start a session first.'
+      : appStatus?.state === 'paused'
+        ? 'Reconnect the runner before opening the IDE.'
+        : 'Wait for the dev server to finish starting.';
 
   // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
   // bare icon strip. Both persist so the rail reopens the way the user left it.
@@ -294,9 +302,9 @@ export default function EnvironmentRail({
   }
 
   // Compact changes list (full diff lives in the sheet via PulseChangesDiff).
-  // Flow-mode builds do not write diffs to the preview/resume session; each stage session reports
-  // its own seed..HEAD diff. Walk newest stage first so later read-only stages do not hide the last
-  // real app edit, then fall back to the preview session for classic/single-agent paths.
+  // Flow-mode builds do not write diffs to the preview/resume session; the runner reports the
+  // latest checkpoint diff from the stage session. Walk newest stage first so later read-only stages
+  // do not hide the last real app edit, then fall back to the preview session for classic paths.
   useEffect(() => {
     if (!sessionId && !flowRunId) {
       setFiles([]);
@@ -305,11 +313,15 @@ export default function EnvironmentRail({
       return undefined;
     }
     let cancelled = false;
+    let timer;
     const load = async () => {
       const candidateSessionIds = [];
+      let activeFlow = false;
       if (flowRunId) {
         try {
           const data = await canvasApi.getFlowRun(flowRunId);
+          const status = String(data?.run?.status || '').toLowerCase();
+          activeFlow = status === 'queued' || status === 'running';
           const stages = Array.isArray(data?.stages) ? data.stages : [];
           const stageSessionIds = stages
             .filter((s) => s?.session_id)
@@ -319,7 +331,9 @@ export default function EnvironmentRail({
               return tb - ta;
             })
             .map((s) => s.session_id);
-          candidateSessionIds.push(...stageSessionIds);
+          for (const id of stageSessionIds) {
+            if (!candidateSessionIds.includes(id)) candidateSessionIds.push(id);
+          }
         } catch {
           /* fall back to sessionId below */
         }
@@ -328,7 +342,7 @@ export default function EnvironmentRail({
         candidateSessionIds.push(sessionId);
       }
       if (candidateSessionIds.length === 0) {
-        return { payload: { files: [] }, sourceSessionId: null };
+        return { payload: { files: [] }, sourceSessionId: null, activeFlow };
       }
       let last = { files: [] };
       let lastSessionId = null;
@@ -338,32 +352,43 @@ export default function EnvironmentRail({
           const res = await pulseApi.getChanges(id);
           last = res || { files: [] };
           lastSessionId = id;
-          if ((res?.files || []).length > 0) return { payload: res, sourceSessionId: id };
+          if ((res?.files || []).length > 0) return { payload: res, sourceSessionId: id, activeFlow };
         } catch (e) {
           lastError = e;
         }
       }
       if (lastError && (last?.files || []).length === 0) throw lastError;
-      return { payload: last, sourceSessionId: lastSessionId };
+      return { payload: last, sourceSessionId: lastSessionId, activeFlow };
     };
-    load()
-      .then(({ payload, sourceSessionId }) => {
-        if (cancelled) return;
-        setFiles(payload?.files || []);
-        setChangesSessionId(sourceSessionId || null);
-        setChangesError(null);
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setChangesSessionId(null);
-          setChangesError(e?.message || 'Failed to load changes');
-        }
-      });
+    const tick = () => {
+      load()
+        .then(({ payload, sourceSessionId, activeFlow }) => {
+          if (cancelled) return;
+          setFiles(payload?.files || []);
+          setChangesSessionId(sourceSessionId || null);
+          setChangesError(null);
+          if (activeFlow) timer = window.setTimeout(tick, 4000);
+        })
+        .catch((e) => {
+          if (!cancelled) {
+            setChangesSessionId(null);
+            setChangesError(e?.message || 'Failed to load changes');
+            if (flowRunId) timer = window.setTimeout(tick, 8000);
+          }
+        });
+    };
+    tick();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [sessionId, flowRunId, changesRefreshKey]);
 
+  /*
+   * The effect above owns both one-shot and running-flow refreshes. Keep the dependency on
+   * changesRefreshKey so terminal flow completion and classic turn completion still force an
+   * immediate re-read; the internal timer handles per-stage handoff updates while the flow runs.
+   */
   // GitHub-store versions: refetched after every completed turn (the runner pushes a
   // checkpoint tag per turn, so changesRefreshKey is the right invalidation signal).
   useEffect(() => {
@@ -372,7 +397,8 @@ export default function EnvironmentRail({
     canvasApi
       .getVersions(projectId)
       .then((res) => {
-        if (!cancelled) setGitStore(res?.data || null);
+        if (cancelled) return;
+        setGitStore(res?.data || null);
       })
       .catch(() => {
         // A transient fetch failure must not flip the panel to "Not linked" — keep the
@@ -407,23 +433,33 @@ export default function EnvironmentRail({
   }, [projectId, changesRefreshKey]);
 
   // Flow-memory doc (multi-agent path): the shared .pulse/flow-memory.md grows as each stage hands
-  // off, so refetch on mount + after every completed turn (changesRefreshKey is the right signal).
+  // off MID-FLOW, so a one-shot fetch only ever shows the early header (Request + Pipeline Plan).
+  // Poll while the flow is active so Datasource/Data/Layout/… appear as they complete; self-stop at
+  // a terminal status. changesRefreshKey re-arms across turn boundaries.
   useEffect(() => {
     if (!flowRunId) {
       setFlowMemory('');
       return undefined;
     }
     let cancelled = false;
-    canvasApi
-      .getFlowRun(flowRunId)
-      .then((res) => {
-        if (!cancelled) setFlowMemory(res?.memory || '');
-      })
-      .catch(() => {
-        /* best-effort; the next turn's refetch self-heals */
-      });
+    let timer;
+    const TERMINAL = ['completed', 'failed', 'cancelled'];
+    const load = async () => {
+      try {
+        const res = await canvasApi.getFlowRun(flowRunId);
+        if (cancelled) return;
+        setFlowMemory(res?.memory || '');
+        const status = String(res?.run?.status || res?.status || '').toLowerCase();
+        if (!TERMINAL.includes(status)) timer = setTimeout(load, 4000);
+      } catch {
+        // best-effort; back off and retry so a blip doesn't strand the panel
+        if (!cancelled) timer = setTimeout(load, 8000);
+      }
+    };
+    load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [flowRunId, changesRefreshKey]);
 
@@ -463,7 +499,7 @@ export default function EnvironmentRail({
   };
 
   const openIde = async () => {
-    if (!sessionId) return;
+    if (!devServerReady) return;
     try {
       const url = await studioIdeUrl(sessionId);
       if (url) window.open(url, '_blank', 'noopener');
@@ -610,7 +646,7 @@ export default function EnvironmentRail({
         <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
           {changesError && (sessionId || flowRunId)
             ? changesError
-            : 'No changes yet — the agent commits a checkpoint after every turn.'}
+            : 'No checkpoint diff yet — each flow handoff commits and pushes the workspace.'}
         </p>
       ) : (
         files.map((f) => {
@@ -774,8 +810,8 @@ export default function EnvironmentRail({
         label="Open in IDE"
         hint="/ide"
         onClick={openIde}
-        disabled={!sessionId}
-        disabledTip="Start a session first."
+        disabled={!devServerReady}
+        disabledTip={ideDisabledTip}
       />
       <ActionButton
         icon={GitCommitHorizontal}
@@ -855,7 +891,7 @@ export default function EnvironmentRail({
       : appStatus?.state === 'paused'
         ? 'remote pod · paused'
         : 'remote pod · preparing',
-    changes: `${files.length} file${files.length === 1 ? '' : 's'} · this turn`,
+    changes: `${files.length} file${files.length === 1 ? '' : 's'} · latest checkpoint`,
     versions: gitStore?.bound
       ? `${versions.length} restore point${versions.length === 1 ? '' : 's'}`
       : 'not linked',
@@ -968,7 +1004,7 @@ export default function EnvironmentRail({
             <SheetTitle className="flex items-center gap-2 text-sm">
               <FileDiff className="h-4 w-4 text-primary" /> Changes
               <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                {branchName || 'canvas-main'} · vs seed commit
+                {branchName || 'canvas-main'} · checkpoint diff
               </span>
             </SheetTitle>
           </SheetHeader>
@@ -978,7 +1014,7 @@ export default function EnvironmentRail({
                 sessionId={changesSessionId}
                 hidePR
                 hideBranchPicker
-                sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
+                sourceLabel="Workspace diff between the latest Canvas checkpoints — pushed at each flow handoff."
               />
             ) : null}
           </div>

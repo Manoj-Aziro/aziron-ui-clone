@@ -136,6 +136,15 @@ export const pulseApi = {
     }),
   syncTickets: (data) =>
     request('/api/v1/pulse/tickets/sync', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Pulse-owned test runs. Manual Mode creates these from a connected GitHub PR; Fleet will reuse
+  // the same run lifecycle later by setting triggerSource=fleet server-side.
+  testRuns: (params = {}) => request(`/api/v1/pulse/test-runs?${new URLSearchParams(params)}`),
+  testRun: (id) => request(`/api/v1/pulse/test-runs/${id}`),
+  createTestRun: (data) =>
+    request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
+  cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
+
   startAgent: (data) =>
     request('/api/v1/pulse/sessions/agent', { method: 'POST', body: JSON.stringify(data) }),
   sendSteer: (sessionId, message) =>
@@ -143,6 +152,12 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify({ message }),
     }),
+
+  // uiHeartbeat pings the backend that the Canvas Studio tab is still open for this session, so the
+  // UI-presence reaper does NOT commit + terminate it as abandoned. Best-effort: the caller fires it
+  // on an interval while the tab is visible; a failure is ignored (the next tick retries).
+  uiHeartbeat: (sessionId) =>
+    request(`/api/v1/pulse/sessions/${sessionId}/ui-heartbeat`, { method: 'POST' }),
 
   // leaveCheckpoint enqueues the canvas stop sentinel so the runner checkpoints + pushes the
   // workspace and releases the pod (async, server-side) when the user leaves the studio. Uses a

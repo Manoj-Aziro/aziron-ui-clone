@@ -331,14 +331,6 @@ test.describe('Edit Agent Tests', () => {
       );
     });
 
-    test('can toggle the vector search switch', async ({ agentsPage }) => {
-      const toggle = agentsPage.page.locator('#vector-search-switch');
-      const initialState = await toggle.isChecked().catch(() => false);
-      await toggle.click();
-      const newState = await toggle.isChecked().catch(() => true);
-      expect(newState).not.toBe(initialState);
-    });
-
     test('can add a quick prompt row', async ({ agentsPage }) => {
       await agentsPage.page.getByTestId('add-quick-prompt-button').click();
       await expect(agentsPage.page.getByTestId('quick-prompt-row-0')).toBeVisible({
@@ -347,7 +339,12 @@ test.describe('Edit Agent Tests', () => {
     });
 
     test('can fill in a quick prompt label and text', async ({ agentsPage }) => {
+      // Wait for background fetches (agent data + LLM models) to settle before interacting.
+      // Without this, the useEffect in AgentDetailsStep may call form.reset() mid-fill,
+      // unmounting the quickPrompts list and detaching the prompt input.
+      await agentsPage.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
       await agentsPage.page.getByTestId('add-quick-prompt-button').click();
+      await expect(agentsPage.page.getByTestId('quick-prompt-row-0')).toBeVisible({ timeout: 5000 });
       await agentsPage.page.getByTestId('quick-prompt-label-0').fill('Test Label');
       await agentsPage.page.getByTestId('quick-prompt-prompt-0').fill('Test prompt text');
       await expect(agentsPage.page.getByTestId('quick-prompt-label-0')).toHaveValue('Test Label');

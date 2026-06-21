@@ -4,6 +4,7 @@ import { jwtDecode } from 'jwt-decode';
 import { API_ENDPOINTS } from '@/constants';
 import { logout, setAuthSession } from '@/redux/slices/authSlice';
 import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
+import { recordApiFailure } from '@/lib/rumClient';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
@@ -253,6 +254,12 @@ apiClient.interceptors.response.use(
       store?.dispatch(logout());
       redirectToLogin();
     }
+
+    recordApiFailure({
+      route: typeof window !== 'undefined' ? window.location.pathname : '/',
+      apiRoute: originalRequest?.url ?? error.response?.config?.url,
+      statusCode: error.response?.status ?? 0,
+    });
 
     // Normalise 403 and 5xx responses so every caller always gets a readable message.
     // Individual thunks/components decide whether to toast or show inline — no UX here.

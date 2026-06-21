@@ -197,20 +197,37 @@
     }
   },
   "nyc": {
+    "all": true,
     "include": [
       "src/**/*.js",
       "src/**/*.jsx"
+    ],
+    "extension": [
+      ".js",
+      ".jsx"
     ],
     "exclude": [
       "**/*.spec.*",
       "**/*.test.*",
       "src/__tests__/**",
-      "src/test/**"
+      "**/__tests__/**",
+      "src/test/**",
+      "src/main.jsx",
+      "src/polyfills.js",
+      "src/sw.js",
+      "src/data/*",
+      "src/hooks/use-live-voice.js",
+      "src/hooks/use-voice-recognition.js",
+      "src/hooks/use-voice-synthesis.js",
+      "src/hooks/use-voice-realtime.js",
+      "src/hooks/use-voice-dashboard.js",
+      "src/hooks/use-wake-word.js",
+      "src/config/telemetry.js",
+      "src/utils/generators/document-pdf-generator.js"
     ],
     "reporter": [
       "html",
       "text",
-      "lcov",
       "json-summary"
     ],
     "report-dir": "coverage/e2e",

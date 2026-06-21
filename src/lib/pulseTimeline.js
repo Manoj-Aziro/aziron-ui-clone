@@ -32,6 +32,51 @@ export function mergeTimelineEvents(prev = [], incoming = []) {
   });
 }
 
+// partitionEventsByStageNode splits ONE session's time-ordered events into per-stage slices keyed by
+// node_id. In Canvas one-runner mode every stage of a run streams on the SAME session, so a stage card
+// that naively renders the whole session's events shows every stage's activity (e.g. the Layout & UX
+// directive appearing under the Datasource card). The in-pod runner emits an `agent.flowStage` event
+// carrying the next stage's node_id (in metadata.node_id, or recoverable as "▸ <node_id>" in the
+// message) at each stage boundary; we use those as cut points and assign every event up to the next
+// boundary to the current stage. Events before the first boundary belong to the entry stage
+// (entryNodeId). Returns { [nodeId]: Event[] }. Legacy per-stage-session runs have one node per session
+// → a single bucket, so callers can fall back to the full list when a node has no slice.
+export function partitionEventsByStageNode(events = [], entryNodeId = '') {
+  const out = {};
+  if (!events.length) return out;
+  let current = entryNodeId || '';
+  const push = (node, e) => {
+    if (!node) return;
+    (out[node] || (out[node] = [])).push(e);
+  };
+  for (const e of events) {
+    const boundary = stageBoundaryNodeId(e);
+    if (boundary) {
+      current = boundary;
+      push(current, e); // the boundary marker itself belongs to the stage it opens
+      continue;
+    }
+    push(current, e);
+  }
+  return out;
+}
+
+// stageBoundaryNodeId returns the node_id a flowStage event opens, or '' if the event is not a
+// stage-boundary marker. Prefers metadata.node_id (the runner stamps it on b44+; the backend backfills
+// it on ingestion for b43), then recovers it from the "▸ <node_id>" message form.
+export function stageBoundaryNodeId(e) {
+  if (!e || e.event_type !== 'agent.flowStage') return '';
+  const md = e.metadata;
+  if (md && typeof md.node_id === 'string' && md.node_id.trim()) return md.node_id.trim();
+  const msg = (e.message || '').trim();
+  if (msg.startsWith('▸ ')) {
+    const node = msg.slice(2).trim();
+    // Only a directive marker (single node token) is a boundary — not "Reviewer: changes needed…".
+    if (node && /^[a-z0-9_]+$/i.test(node)) return node;
+  }
+  return '';
+}
+
 export function eventTimeLabel(e) {
   const raw = e?.occurred_at || e?.created_at;
   if (!raw) return '';

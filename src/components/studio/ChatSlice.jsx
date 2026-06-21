@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Loader2, Send, Sparkles } from 'lucide-react';
+import { ChevronRight, Loader2, Send, Sparkles, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
-import PulseFlowTimeline, { PulseFlowStepper } from '@/components/pulse/PulseFlowTimeline';
+import PulseFlowTimeline, {
+  buildCanvasPipeline,
+  CANVAS_LOOP_EDGE_LABEL,
+} from '@/components/pulse/PulseFlowTimeline';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
 import { parseFlowMemory } from '@/lib/pulse/flowMemory';
 import { computeStageStats, flowTokenTotals, flowContextPeak } from '@/lib/pulse/flowStats';
@@ -116,11 +120,24 @@ function TurnCard({ events, running, defaultOpen }) {
   );
 }
 
+function extractFlowRequest(memory) {
+  const doc = String(memory || '');
+  const match = doc.match(/(?:^|\n)## Request\s*\n([\s\S]*?)(?=\n## |\s*$)/);
+  return match ? match[1].trim() : '';
+}
+
 // Multi-agent flow turn card: the SAME "✦ Canvas" shell as TurnCard, but its body is the NESTED
 // multi-stage flow timeline (intent → datasource → data → design → coder → qa → reviewer, with
 // loopbacks) reused from Pulse. Owns the flow-run poll + per-stage event streams so the studio
 // renders the live pipeline exactly like the Pulse fix-flow detail page, scoped to the chat thread.
-function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, onMetrics }) {
+function FlowTurnCard({
+  flowRunId,
+  defaultOpen,
+  onFlowStatus,
+  onTurnCompleted,
+  onMetrics,
+  onPromptResolved,
+}) {
   const [userOpen, setUserOpen] = useState(null);
   const open = userOpen !== null ? userOpen : defaultOpen;
   const [run, setRun] = useState(null);
@@ -150,11 +167,13 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
       setRun(data?.run || null);
       setStages(data?.stages || []);
       setMemory(data?.memory || '');
+      const request = extractFlowRequest(data?.memory || '');
+      if (request) onPromptResolved?.(flowRunId, request);
       onFlowStatus?.(data?.run?.status || null);
     } catch {
       /* flow-run detail is best-effort; the next poll self-heals */
     }
-  }, [flowRunId, onFlowStatus]);
+  }, [flowRunId, onFlowStatus, onPromptResolved]);
 
   const isRunning = run && (run.status === 'queued' || run.status === 'running');
 
@@ -194,7 +213,26 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
     for (const [sid, events] of Object.entries(eventsByStage)) out[sid] = computeStageStats(events);
     return out;
   }, [eventsByStage]);
-  const graphNodes = run?.graph_nodes || [];
+  const graphNodes = useMemo(() => run?.graph_nodes || [], [run]);
+  // Canvas pipeline for the horizontal PulsePipelineStepper (the rich Pulse fix-flow look): the
+  // ordered { mode, label, Icon, tone } list derived from this run's graph_nodes, so it adapts to the
+  // intent-composed stages (datasource → data → design → builder → qa → reviewer, + insight/narrative).
+  // Pair with matchKey="node_id" so distinct Canvas nodes sharing a baked FusionX mode stay separate.
+  const canvasPipeline = useMemo(() => buildCanvasPipeline(graphNodes), [graphNodes]);
+  // "N/N done · M loopback" summary (Pulse parity): completed-node count vs the pipeline length, plus
+  // the run's loopback (cycle) count when the Builder was re-run after a QA/validator/review verdict.
+  const doneCount = useMemo(
+    () =>
+      stages.length
+        ? new Set(
+            stages
+              .filter((s) => String(s.status).toLowerCase() === 'completed')
+              .map((s) => s.node_id)
+          ).size
+        : 0,
+    [stages]
+  );
+  const loopbackCount = run?.cycle_count || 0;
   // Token consumption + cost and peak-context usage across the flow's stages — the same event-parsed
   // metrics the Pulse run page shows. Computed HERE (FlowTurnCard owns the per-stage event streams) but
   // rendered in the Studio's right-rail "Usage" tab, not inline — so we lift them up via onMetrics
@@ -234,8 +272,15 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
         </span>
         {isRunning ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin" /> Building
-            {run?.current_node_id ? ` · ${run.current_node_id}` : '…'}
+            <Loader2 className="h-3 w-3 animate-spin text-primary" /> Building
+            {run?.current_node_id ? (
+              <>
+                {' · '}
+                <span className="font-mono">{run.current_node_id}</span>
+              </>
+            ) : (
+              '…'
+            )}
           </span>
         ) : (
           <span className="font-mono text-[11px] text-muted-foreground">
@@ -251,7 +296,31 @@ function FlowTurnCard({ flowRunId, defaultOpen, onFlowStatus, onTurnCompleted, o
       </button>
       {open ? (
         <div className="border-t px-4 py-3">
-          <PulseFlowStepper stages={stages} graphNodes={graphNodes} className="mb-4" />
+          {/* Rich pipeline stepper — same component family as the Pulse fix-flow run page: icon-dot
+              row with ✓/running/failed status, ×N attempt badges, and dashed loopback return arcs.
+              Driven by THIS run's graph_nodes (matchKey="node_id" so distinct Canvas stages don't
+              collapse), with the "N/N done · M loopback" summary folded into the header. */}
+          {canvasPipeline.length >= 2 ? (
+            <div className="mb-4 rounded-xl border bg-card px-4 py-3 shadow-sm">
+              <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                <span>Pipeline</span>
+                <span className="font-mono normal-case">
+                  {doneCount} / {canvasPipeline.length} done
+                  {loopbackCount > 0
+                    ? ` · ${loopbackCount} loopback${loopbackCount > 1 ? 's' : ''}`
+                    : ''}
+                </span>
+              </div>
+              <PulsePipelineStepper
+                pipeline={canvasPipeline}
+                stages={stages}
+                runStatus={run?.status}
+                currentNodeId={run?.current_node_id}
+                matchKey="node_id"
+                loopEdgeLabel={CANVAS_LOOP_EDGE_LABEL}
+              />
+            </div>
+          ) : null}
           <PulseFlowTimeline
             stages={stages}
             graphNodes={graphNodes}
@@ -280,6 +349,8 @@ export default function ChatSlice({
   composerDisabled,
   emptyState,
   onSend,
+  projectMessages = [],
+  flowRunHistory = [],
   suggestions = [],
 }) {
   const [session, setSession] = useState(null);
@@ -293,12 +364,48 @@ export default function ChatSlice({
   // Flow turns are keyed by their backend flow_run_id. The active project pointer moves to the
   // newest run after "continue", so keeping a local turn list is what preserves prior nested cards.
   const [flowTurns, setFlowTurns] = useState([]);
+  const [flowPromptByRun, setFlowPromptByRun] = useState({});
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   // Multi-agent path: the live flow-run status, lifted from FlowTurnCard, so this component can drive
   // the agent-state report + empty-state the same way the flat session path does.
   const [flowStatusLocal, setFlowStatusLocal] = useState(null);
   const scrollRef = useRef(null);
+  const persistedUserMessages = useMemo(
+    () =>
+      (Array.isArray(projectMessages) ? projectMessages : [])
+        .filter((m) => String(m?.role || '').toLowerCase() === 'user' && String(m?.content || '').trim())
+        .map((m, index) => ({
+          id: m.id || `project-user-${index}`,
+          text: String(m.content || '').trim(),
+          at: Date.parse(m.created_at || '') || index,
+        })),
+    [projectMessages]
+  );
+  const persistedFlowTurns = useMemo(() => {
+    const seen = new Set();
+    return (Array.isArray(flowRunHistory) ? flowRunHistory : [])
+      .filter((run) => run?.flow_run_id || run?.id)
+      .slice()
+      .sort((a, b) => {
+        const ta = Date.parse(a?.created_at || '') || 0;
+        const tb = Date.parse(b?.created_at || '') || 0;
+        return ta - tb;
+      })
+      .flatMap((run) => {
+        const runId = run.flow_run_id || run.id;
+        if (!runId || seen.has(runId)) return [];
+        seen.add(runId);
+        return [
+          {
+            id: `flow-${runId}`,
+            text: '',
+            flowRunId: runId,
+            at: Date.parse(run?.created_at || '') || 0,
+          },
+        ];
+      });
+  }, [flowRunHistory]);
 
   // Reset per-session state when the session changes (render-phase adjustment — see
   // react.dev "adjusting state when a prop changes"). Marks survive the null→id
@@ -338,11 +445,15 @@ export default function ChatSlice({
       .then((s) => {
         setSession(s);
         setMarks((prev) =>
-          prev.length === 0 ? [{ id: 'task', text: s?.title || '', at: 0 }] : prev
+          prev.length === 0
+            ? persistedUserMessages.length
+              ? persistedUserMessages
+              : [{ id: 'task', text: s?.title || '', at: 0 }]
+            : prev
         );
       })
       .catch(() => {});
-  }, [sessionId]);
+  }, [sessionId, persistedUserMessages]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -532,10 +643,38 @@ export default function ChatSlice({
   // yet a running flow; gating on marks left those stuck on "What should Canvas build?").
   const showEmpty = flowRunId ? false : !sessionId || segments.length === 0;
   const flowCards = useMemo(() => {
-    if (!flowRunId) return flowTurns;
-    if (flowTurns.some((turn) => turn.flowRunId === flowRunId)) return flowTurns;
-    return [...flowTurns, { id: `flow-${flowRunId}`, text: '', flowRunId }];
-  }, [flowTurns, flowRunId]);
+    const merged = new Map();
+    for (const turn of persistedFlowTurns) merged.set(turn.flowRunId, turn);
+    for (const turn of flowTurns) merged.set(turn.flowRunId, { ...merged.get(turn.flowRunId), ...turn });
+    const latestPrompt =
+      persistedUserMessages[persistedUserMessages.length - 1]?.text ||
+      flowPromptByRun[flowRunId] ||
+      '';
+    if (flowRunId && !merged.has(flowRunId)) {
+      merged.set(flowRunId, {
+        id: `flow-${flowRunId}`,
+        text: latestPrompt,
+        flowRunId,
+        at: Date.now(),
+      });
+    }
+    return [...merged.values()].sort((a, b) => (a.at || 0) - (b.at || 0));
+  }, [persistedFlowTurns, flowTurns, flowRunId, persistedUserMessages, flowPromptByRun]);
+  const handleFlowPromptResolved = useCallback((runId, prompt) => {
+    if (!runId || !String(prompt || '').trim()) return;
+    setFlowPromptByRun((prev) => {
+      if (prev[runId]) return prev;
+      return { ...prev, [runId]: String(prompt).trim() };
+    });
+  }, []);
+  const flowHistoryBubbles = useMemo(() => {
+    if (!flowRunId || persistedUserMessages.length === 0) return [];
+    const latestPrompt = persistedUserMessages[persistedUserMessages.length - 1]?.text || '';
+    return persistedUserMessages.filter((m, index) => {
+      const isLatest = index === persistedUserMessages.length - 1;
+      return !(isLatest && m.text === latestPrompt);
+    });
+  }, [flowRunId, persistedUserMessages]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -555,17 +694,22 @@ export default function ChatSlice({
             </div>
           ) : flowRunId ? (
             <>
+              {flowHistoryBubbles.map((m) => (
+                <UserBubble key={m.id} text={m.text} />
+              ))}
               {flowCards.map((turn) => {
                 const isCurrent = turn.flowRunId === flowRunId;
+                const promptText = turn.text || flowPromptByRun[turn.flowRunId] || 'Canvas build';
                 return (
                   <div key={turn.id} className="space-y-4">
-                    <UserBubble text={turn.text} />
+                    <UserBubble text={promptText} />
                     <FlowTurnCard
                       flowRunId={turn.flowRunId}
                       defaultOpen
                       onFlowStatus={isCurrent ? handleFlowStatus : undefined}
                       onTurnCompleted={isCurrent ? onTurnCompleted : undefined}
                       onMetrics={isCurrent ? onFlowMetrics : undefined}
+                      onPromptResolved={handleFlowPromptResolved}
                     />
                   </div>
                 );
@@ -595,7 +739,7 @@ export default function ChatSlice({
       {suggestions.length > 0 && sessionId && !agentRunning ? (
         <div className="px-4 pt-1">
           <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
               <Sparkles className="h-3 w-3" /> Try next
             </span>
             {suggestions.map((s) => (
@@ -604,8 +748,9 @@ export default function ChatSlice({
                 type="button"
                 onClick={() => send(s)}
                 disabled={sending || composerDisabled}
-                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/50 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-medium text-foreground transition hover:border-primary/45 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
+                <Wand2 className="h-3 w-3 text-primary" />
                 {s}
               </button>
             ))}
@@ -616,7 +761,7 @@ export default function ChatSlice({
       {/* Composer */}
       <div className="px-4 pb-4 pt-2">
         <div className="mx-auto w-full max-w-3xl">
-          <div className="rounded-xl border bg-card px-3 pb-2 pt-2.5 shadow-sm transition-shadow focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/30">
+          <div className="rounded-xl border border-input bg-background px-3 pb-2 pt-2.5 shadow-sm transition-shadow focus-within:border-primary/40 focus-within:shadow-[0_0_0_1px_color-mix(in_oklch,var(--primary)_30%,transparent),0_0_24px_color-mix(in_oklch,var(--primary)_14%,transparent)]">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -635,7 +780,7 @@ export default function ChatSlice({
                     : 'Describe the app to build — the first prompt starts the session…'
               }
               rows={2}
-              className="max-h-32 min-h-0 resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
+              className="max-h-[120px] min-h-0 resize-none border-0 bg-transparent px-0 py-0 text-[13px] leading-[1.55] shadow-none focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div className="mt-2 flex items-center gap-2">
               {composerExtras}
@@ -655,7 +800,9 @@ export default function ChatSlice({
             </div>
           </div>
           <p className="mt-1.5 text-center text-[11px] text-muted-foreground">
-            Enter to send · Shift+Enter for a new line · turns ride the live session (steer)
+            <span className="font-mono text-[10.5px] text-foreground">Enter</span> to send ·{' '}
+            <span className="font-mono text-[10.5px] text-foreground">Shift+Enter</span> for a new
+            line · turns ride the live session <b>(steer)</b>
           </p>
         </div>
       </div>

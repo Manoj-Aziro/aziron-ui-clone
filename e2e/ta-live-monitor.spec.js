@@ -1,6 +1,6 @@
 // @ts-check
 /* global window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 
 // Recruiter live monitor for an in-progress AI interview. Fully API-mocked and
 // auth-self-seeded (az_ta_admin), like the other talent-assurance specs.

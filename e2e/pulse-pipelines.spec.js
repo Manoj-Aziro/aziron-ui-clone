@@ -10,7 +10,8 @@
 //
 // Run just these:  PULSE_E2E_TOKEN=$(cd ../ && go run ./cmd/genfreshtoken | sed -n 's/^TOKEN=//p') \
 //                  npx playwright test pulse-pipelines --project=chromium
-import { test, expect } from '@playwright/test';
+/* global setTimeout */
+import { test, expect } from './fixtures/index.js';
 import { getPulseToken, injectPulseAuth, pulseApi, PULSE_FIXTURES } from './utils/pulse-helpers.js';
 
 const token = getPulseToken();

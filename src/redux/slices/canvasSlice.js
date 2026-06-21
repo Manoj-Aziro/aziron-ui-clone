@@ -325,7 +325,7 @@ const canvasSlice = createSlice({
     builder
       // ── model catalog ────────────────────────────────────────────────────
       .addCase(fetchModels.fulfilled, (state, action) => {
-        const list = action.payload?.data || [];
+        const list = asArray(action.payload?.data);
         state.models = list;
         state.modelsLoaded = true;
         const keys = list.map((m) => m.key);

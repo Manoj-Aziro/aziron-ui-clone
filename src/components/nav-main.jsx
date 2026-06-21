@@ -159,6 +159,7 @@ export function NavMain({ items }) {
   const renderSubMenuItem = (subItem, itemKey) => {
     const subIsActive = isPathActive(subItem);
     const isSubExternal = Boolean(subItem.external);
+    const SubIcon = subItem.icon;
     const linkProps = isSubExternal
       ? { to: subItem.url, target: '_blank', rel: 'noopener noreferrer' }
       : { to: subItem.url };
@@ -167,6 +168,7 @@ export function NavMain({ items }) {
       <SidebarMenuSubItem key={subItem.title}>
         <SidebarMenuSubButton asChild isActive={subIsActive}>
           <Link {...linkProps} onClick={() => handleSubMenuAction(itemKey)}>
+            {SubIcon ? <SubIcon className="h-4 w-4 shrink-0" /> : null}
             <span>{subItem.title}</span>
           </Link>
         </SidebarMenuSubButton>

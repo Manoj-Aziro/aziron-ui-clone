@@ -1,6 +1,6 @@
 // @ts-check
-/* global window */
-import { test, expect } from '@playwright/test';
+/* global navigator, TextEncoder, window */
+import { test, expect } from './fixtures/index.js';
 
 // Phase 3: the candidate room joins a LiveKit room and renders Ava's state /
 // captions / transcript / progress from the agent's data messages. A real SFU

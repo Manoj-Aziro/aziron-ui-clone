@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { GitBranch, GitPullRequest, Play, RefreshCcw, ShieldCheck, Wrench } from 'lucide-react';
+import {
+  GitBranch,
+  GitPullRequest,
+  Play,
+  RefreshCcw,
+  ShieldCheck,
+  TestTube2,
+  Wrench,
+} from 'lucide-react';
 
 import {
   Accordion,
@@ -60,6 +68,7 @@ function defaultOpenRepos(groups) {
 function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) {
   const age = relativeTime(item.created_at);
   const reviewing = startingItem === `${item.id}:pr_review`;
+  const testing = startingItem === `${item.id}:run_ut`;
   const rcaing = startingItem === `${item.id}:rca`;
   const fixing = startingItem === `${item.id}:fix`;
   const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
@@ -108,14 +117,29 @@ function PulseItemCard({ item, startingItem, onStart, session, onViewSession }) 
       )}
       <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-2.5">
         {isPR ? (
-          <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
-            {reviewing ? (
-              <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <GitPullRequest className="h-3.5 w-3.5" />
-            )}
-            {reviewing ? 'Starting…' : 'Review'}
-          </Button>
+          <>
+            <Button size="sm" disabled={busy} onClick={() => onStart(item, 'run_ut')}>
+              {testing ? (
+                <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <TestTube2 className="h-3.5 w-3.5" />
+              )}
+              {testing ? 'Leasing…' : 'Run UT'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'pr_review')}
+            >
+              {reviewing ? (
+                <RefreshCcw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <GitPullRequest className="h-3.5 w-3.5" />
+              )}
+              {reviewing ? 'Starting…' : 'Review'}
+            </Button>
+          </>
         ) : (
           <>
             <Button

@@ -23,9 +23,22 @@ const browserGlobals = {
   Blob: 'readonly',
   File: 'readonly',
   FileReader: 'readonly',
+  DataTransfer: 'readonly',
+  ClipboardEvent: 'readonly',
+  DOMException: 'readonly',
+  DOMRect: 'readonly',
+  EventSource: 'readonly',
+  Headers: 'readonly',
+  InputEvent: 'readonly',
   KeyboardEvent: 'readonly',
+  MediaStream: 'readonly',
+  Node: 'readonly',
+  NodeFilter: 'readonly',
+  PointerEvent: 'readonly',
+  Response: 'readonly',
   TextDecoder: 'readonly',
   TextEncoder: 'readonly',
+  TouchEvent: 'readonly',
   performance: 'readonly',
   XMLHttpRequest: 'readonly',
   fetch: 'readonly',
@@ -38,14 +51,21 @@ const browserGlobals = {
   HTMLElement: 'readonly',
   HTMLCanvasElement: 'readonly',
   HTMLAnchorElement: 'readonly',
+  HTMLImageElement: 'readonly',
   HTMLInputElement: 'readonly',
+  HTMLMediaElement: 'readonly',
+  HTMLSelectElement: 'readonly',
+  HTMLTextAreaElement: 'readonly',
+  HTMLVideoElement: 'readonly',
   MouseEvent: 'readonly',
   Storage: 'readonly',
   ReadableStream: 'readonly',
   AbortController: 'readonly',
+  AudioContext: 'readonly',
   queueMicrotask: 'readonly',
   indexedDB: 'readonly',
   atob: 'readonly',
+  btoa: 'readonly',
   alert: 'readonly',
   confirm: 'readonly',
   prompt: 'readonly',
@@ -87,6 +107,7 @@ const configFiles = [
   'tailwind.config.js',
 ];
 const testFiles = ['src/**/__tests__/**/*.{js,jsx}', 'src/**/*.{test,spec}.{js,jsx}'];
+const e2eFiles = ['e2e/**/*.{js,jsx}'];
 
 export default [
   {
@@ -185,6 +206,36 @@ export default [
       'no-console': 'off',
       'react/display-name': 'off',
       'react-hooks/static-components': 'off',
+      'react-refresh/only-export-components': 'off',
+      'no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+        },
+      ],
+    },
+  },
+  {
+    files: e2eFiles,
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      parserOptions: {
+        ecmaFeatures: {
+          jsx: true,
+        },
+      },
+      globals: {
+        ...browserGlobals,
+        ...nodeGlobals,
+        ...testGlobals,
+      },
+    },
+    rules: {
+      'no-console': 'off',
+      'no-redeclare': 'off',
       'react-refresh/only-export-components': 'off',
       'no-unused-vars': [
         'warn',

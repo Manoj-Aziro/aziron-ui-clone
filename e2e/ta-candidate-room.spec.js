@@ -1,5 +1,6 @@
 // @ts-check
-import { test, expect } from '@playwright/test';
+/* global window */
+import { test, expect } from './fixtures/index.js';
 
 // Candidate interview room (public, room-token link). Fully API-mocked:
 // the ta-mock project provides fake camera/mic devices and auto-accepted

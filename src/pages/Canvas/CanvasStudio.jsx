@@ -23,9 +23,14 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ModelSelector from '@/components/canvas/ModelSelector';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
-import { STUDIO_LAYOUT, studioLayoutStorageKey } from '@/constants/canvas-constants';
+import {
+  STUDIO_LAYOUT,
+  canvasImageAttachmentsStorageKey,
+  studioLayoutStorageKey,
+} from '@/constants/canvas-constants';
 import {
   fetchProject,
+  fetchMessages,
   clearCurrentProject,
   publishProject,
   unpublishProject,
@@ -57,6 +62,53 @@ const LAYOUTS = [
 const STOP_SENTINEL = '__pulse_stop__';
 const FLOW_STAGE_ACTIVE = new Set(['queued', 'dispatched', 'running']);
 
+const formatAttachmentSize = (bytes = 0) => {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 10 ? 0 : 1)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(mb >= 10 ? 0 : 1)} MB`;
+};
+
+const validStoredImageAttachment = (attachment) =>
+  attachment &&
+  typeof attachment.name === 'string' &&
+  typeof attachment.dataUrl === 'string' &&
+  attachment.dataUrl.startsWith('data:image/');
+
+const readStoredImageAttachments = (token) => {
+  if (!token || typeof sessionStorage === 'undefined') return [];
+  const key = canvasImageAttachmentsStorageKey(token);
+  try {
+    const raw = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(validStoredImageAttachment) : [];
+  } catch {
+    return [];
+  }
+};
+
+const promptWithImageAttachmentContent = (text, attachments) => {
+  if (!attachments.length) return text;
+  const imageBlocks = attachments.map((attachment, index) => {
+    const details = [attachment.type || 'image', formatAttachmentSize(attachment.size)]
+      .filter(Boolean)
+      .join(', ');
+    return [
+      `Image ${index + 1}: ${attachment.name}${details ? ` (${details})` : ''}`,
+      attachment.dataUrl,
+    ].join('\n');
+  });
+  return [
+    text,
+    '',
+    'Attached image content is provided as data URLs. Use these images as visual references for the build:',
+    imageBlocks.join('\n\n'),
+  ].join('\n');
+};
+
 const stageTimestamp = (stage) => {
   const raw = stage?.started_at || stage?.created_at;
   const ts = raw ? Date.parse(raw) : NaN;
@@ -82,8 +134,10 @@ export default function CanvasStudio() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { currentProject, isPublished, publishing, publishedUrl } = useSelector((s) => s.canvas);
-  const { sessionId, flowRunId, flowStatus, layoutMode, appStatus, starting } = useSelector(
+  const { currentProject, messages, isPublished, publishing, publishedUrl } = useSelector(
+    (s) => s.canvas
+  );
+  const { sessionId, flowRunId, flowRuns, flowStatus, layoutMode, appStatus, starting } = useSelector(
     (s) => s.canvasStudio
   );
 
@@ -117,6 +171,7 @@ export default function CanvasStudio() {
     dispatch(resetStudio());
     dismissedSessionRef.current = null;
     dispatch(fetchProject(projectId));
+    dispatch(fetchMessages(projectId));
     // Reload/navigation lost the start-build response that set flowRunId — re-resolve the project's
     // current flow run so the nested flow timeline + Memory rail light up without re-issuing a build.
     // Null is a no-op in the reducer, so a just-started flow (start response) still wins.
@@ -199,6 +254,11 @@ export default function CanvasStudio() {
   // Multi-agent path: a flow run is "live" while queued/running. We mirror the session terminal
   // gate so the composer/leave-guard treat an in-flight flow the same as a live session.
   const flowActive = Boolean(flowRunId) && !TERMINAL_SESSION_STATUSES.has(flowStatus || '');
+  // The actionable live session: single-agent sessions use sessionId; multi-agent flow stages use the
+  // active stage session that also backs preview/app-status.
+  const liveSessionId = sessionTerminal
+    ? null
+    : sessionId || (flowActive ? previewSessionId : null);
 
   // Flow-mode preview: use the active stage session's pod until a dedicated resume/preview session
   // exists. Without this, split/preview layout receives sessionId=null and renders "No live preview"
@@ -232,6 +292,27 @@ export default function CanvasStudio() {
     const timer = window.setInterval(() => dispatch(fetchAppStatus(previewSessionId)), period);
     return () => window.clearInterval(timer);
   }, [dispatch, previewSessionId, appReady, previewSessionEnded]);
+
+  // ── UI presence heartbeat: tell the backend this Studio tab is open for the live session, so the
+  // UI-presence reaper does NOT commit + terminate it as abandoned. Pings every 25s while the tab is
+  // VISIBLE (the document-hidden case is the abandonment we want to detect — a hidden tab stops
+  // pinging, and after the backend grace the session is checkpointed + released). Only for a LIVE
+  // session (preview session that hasn't ended), in either single-agent or flow mode. ──
+  useEffect(() => {
+    if (!previewSessionId || previewSessionEnded) return undefined;
+    const ping = () => {
+      if (document.visibilityState === 'visible') {
+        pulseApi.uiHeartbeat(previewSessionId).catch(() => {});
+      }
+    };
+    ping(); // immediate, so a fresh attach registers presence before the first interval
+    const timer = window.setInterval(ping, 25000);
+    document.addEventListener('visibilitychange', ping);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', ping);
+    };
+  }, [previewSessionId, previewSessionEnded]);
 
   // ── Auto-transition chat→split the first time the app becomes ready ──
   useEffect(() => {
@@ -281,7 +362,9 @@ export default function CanvasStudio() {
       }
       if (!projectReady || starting) return false;
       try {
-        return (await dispatch(startStudioSession({ projectId, task: text })).unwrap()) || true;
+        const result = (await dispatch(startStudioSession({ projectId, task: text })).unwrap()) || true;
+        dispatch(fetchMessages(projectId));
+        return result;
       } catch (err) {
         toast.error(typeof err === 'string' ? err : 'Failed to start the build session');
         return false;
@@ -323,10 +406,12 @@ export default function CanvasStudio() {
   const autoPromptRef = useRef(false);
   useEffect(() => {
     const initial = searchParams.get('prompt');
-    if (!initial || autoPromptRef.current || !projectReady || sessionId) return;
+    const imageToken = searchParams.get('imageToken');
+    if ((!initial && !imageToken) || autoPromptRef.current || !projectReady || sessionId) return;
     autoPromptRef.current = true;
+    const imageAttachments = readStoredImageAttachments(imageToken);
     setSearchParams({}, { replace: true });
-    handleSend(initial);
+    handleSend(promptWithImageAttachmentContent(initial || '', imageAttachments));
   }, [searchParams, setSearchParams, projectReady, sessionId, handleSend]);
 
   const handleAgentState = useCallback(
@@ -428,12 +513,12 @@ export default function CanvasStudio() {
 
   // Stop = a control steer (renders as an action, never as a chat message).
   const handleStop = async () => {
-    if (!sessionId) return;
+    if (!liveSessionId) return;
     setStopping(true);
     try {
-      await pulseApi.sendSteer(sessionId, STOP_SENTINEL);
+      await pulseApi.sendSteer(liveSessionId, STOP_SENTINEL);
       toast.success('Stop requested — the workspace checkpoints to canvas-main.');
-      dispatch(fetchAppStatus(sessionId));
+      dispatch(fetchAppStatus(liveSessionId));
       loadSessionDetail();
     } catch (error) {
       toast.error(error.message || 'Failed to stop the session');
@@ -448,17 +533,22 @@ export default function CanvasStudio() {
   // is the canvas stop sentinel — the runner checkpoints + pushes, THEN the go service frees the
   // lease (async). Idempotent so the dialog / unload / unmount paths can't double-fire it.
   const committedRef = useRef(false);
+  // The session we commit on leave: the single-agent session if one is attached, otherwise the live
+  // flow stage/preview session (one-runner mode → the whole run shares ONE session, so committing it
+  // checkpoints + releases the entire pipeline's pod). Without the flow fallback, leaving during a
+  // flow would leak the pod (the old guard only fired for a single-agent `sessionId`).
   useEffect(() => {
-    committedRef.current = false; // a new session can be committed on its own leave
-  }, [sessionId]);
-  const hasLiveSession = (Boolean(sessionId) && !sessionTerminal) || flowActive;
+    committedRef.current = false; // a new live session can be committed on its own leave
+  }, [liveSessionId]);
+  const hasLiveSession = Boolean(liveSessionId) || flowActive;
   const commitAndRelease = useCallback(() => {
     // Only a LIVE session needs committing on leave; a restored (terminal) history session has no
-    // runner and is already checkpointed.
-    if (committedRef.current || !sessionId || sessionTerminal) return;
+    // runner and is already checkpointed. The leaveCheckpoint sentinel makes the runner checkpoint +
+    // push, then the backend frees the lease — for a one-runner flow this ends the whole run cleanly.
+    if (committedRef.current || !liveSessionId) return;
     committedRef.current = true;
-    pulseApi.leaveCheckpoint(sessionId);
-  }, [sessionId, sessionTerminal]);
+    pulseApi.leaveCheckpoint(liveSessionId);
+  }, [liveSessionId]);
   const commitRef = useRef(commitAndRelease);
   commitRef.current = commitAndRelease;
 
@@ -479,7 +569,14 @@ export default function CanvasStudio() {
 
   // Publish / unpublish: publishing freezes a credential-free snapshot served at /canvas/p/<slug>
   // and makes the app's runtime routes permanent (no draft-TTL). Unpublish reverts it to a draft.
-  const canPublish = projectReady && currentProject?.status === 'ready';
+  const devServerReady = Boolean(previewSessionId && appReady && !previewSessionEnded);
+  const canPublish = projectReady && currentProject?.status === 'ready' && devServerReady;
+  const publishTitle =
+    projectReady && currentProject?.status === 'ready'
+      ? devServerReady
+        ? 'Publish a public, credential-free version'
+        : 'Wait for the dev server to finish starting'
+      : 'Build the app first';
   const shareUrl = publishedUrl ? `${window.location.origin}${publishedUrl}` : '';
   const handlePublish = useCallback(async () => {
     try {
@@ -636,9 +733,7 @@ export default function CanvasStudio() {
                 className="h-8 gap-1.5"
                 onClick={handlePublish}
                 disabled={publishing || !canPublish}
-                title={
-                  canPublish ? 'Publish a public, credential-free version' : 'Build the app first'
-                }
+                title={publishTitle}
               >
                 {publishing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -675,6 +770,8 @@ export default function CanvasStudio() {
             composerDisabled={!sessionId && !flowRunId && (!projectReady || starting)}
             emptyState={emptyState}
             onSend={handleSend}
+            projectMessages={messages}
+            flowRunHistory={flowRuns}
             suggestions={suggestions}
             composerExtras={!sessionId && !flowRunId ? <ModelSelector /> : null}
           />
@@ -694,7 +791,7 @@ export default function CanvasStudio() {
         ) : null}
 
         <EnvironmentRail
-          sessionId={sessionId}
+          sessionId={liveSessionId}
           flowRunId={flowRunId}
           flowMetrics={flowMetrics}
           projectId={projectReady ? projectId : null}

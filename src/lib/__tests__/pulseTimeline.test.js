@@ -6,6 +6,8 @@ import {
   summarizeEvent,
   coalesceSteps,
   buildPipeline,
+  partitionEventsByStageNode,
+  stageBoundaryNodeId,
 } from '../pulseTimeline';
 
 describe('pulseTimeline — eventTimeLabel', () => {
@@ -191,9 +193,9 @@ describe('pulseTimeline — summarizeEvent', () => {
     expect(summarizeEvent({ event_type: 'session.queued' }).title).toContain('Queued');
     expect(summarizeEvent({ event_type: 'job.claimed' }).title).toContain('claimed');
     // Non-agent lifecycle event with a "started" title routes through summarizeLifecycle.
-    expect(summarizeEvent({ event_type: 'runner.update', title: 'Agent started working' }).title).toContain(
-      'started'
-    );
+    expect(
+      summarizeEvent({ event_type: 'runner.update', title: 'Agent started working' }).title
+    ).toContain('started');
     expect(summarizeEvent({ event_type: 'task.completed' }).kind).toBe('milestone');
     expect(summarizeEvent({ event_type: 'x', title: 'directive note' }).kind).toBe('directive');
     expect(summarizeEvent({ event_type: 'unknown.event' }).kind).toBe('milestone');
@@ -326,5 +328,71 @@ describe('pulseTimeline — buildPipeline', () => {
     expect(pipeline.filesEdited).toContain('b.js');
     expect(pipeline.commands).toEqual([{ command: 'npm test', time: '' }]);
     expect(pipeline.steps.length).toBeGreaterThan(0);
+  });
+});
+
+describe('pulseTimeline — stageBoundaryNodeId', () => {
+  it('prefers metadata.node_id', () => {
+    expect(
+      stageBoundaryNodeId({ event_type: 'agent.flowStage', metadata: { node_id: 'canvas_data' } })
+    ).toBe('canvas_data');
+  });
+
+  it('recovers node_id from the "▸ <node_id>" message', () => {
+    expect(
+      stageBoundaryNodeId({ event_type: 'agent.flowStage', message: '▸ canvas_ux_layout' })
+    ).toBe('canvas_ux_layout');
+  });
+
+  it('returns "" for non-flowStage events and for loopback notes', () => {
+    expect(stageBoundaryNodeId({ event_type: 'agent.message', message: '▸ canvas_data' })).toBe('');
+    expect(
+      stageBoundaryNodeId({
+        event_type: 'agent.flowStage',
+        message: 'Reviewer: changes needed — looping to coder',
+      })
+    ).toBe('');
+  });
+});
+
+describe('pulseTimeline — partitionEventsByStageNode', () => {
+  // One-runner mode: all stages of a run stream on ONE session. The directive flowStage events are the
+  // cut points; each stage gets only the events between its boundary and the next.
+  const ev = (i, type, message, meta) => ({
+    id: String(i),
+    occurred_at: `2026-06-17T00:00:0${i}Z`,
+    event_type: type,
+    message,
+    metadata: meta,
+  });
+
+  it('splits a shared session into per-node slices, attributing each event to its stage', () => {
+    const events = [
+      ev(0, 'agent.message', 'entry intent reasoning'), // before any boundary → entry stage
+      ev(1, 'agent.flowStage', '▸ canvas_datasource', { node_id: 'canvas_datasource' }),
+      ev(2, 'agent.message', 'introspecting source'),
+      ev(3, 'agent.flowStage', '▸ canvas_ux_layout', { node_id: 'canvas_ux_layout' }),
+      ev(4, 'agent.message', 'layout & ux directive'),
+      ev(5, 'agent.message', 'placing widgets'),
+    ];
+    const byNode = partitionEventsByStageNode(events, 'canvas_intent');
+    expect(byNode.canvas_intent.map((e) => e.id)).toEqual(['0']);
+    expect(byNode.canvas_datasource.map((e) => e.id)).toEqual(['1', '2']);
+    // The Layout & UX directive + its work land under canvas_ux_layout — NOT under datasource (Bug 2).
+    expect(byNode.canvas_ux_layout.map((e) => e.id)).toEqual(['3', '4', '5']);
+    expect(byNode.canvas_datasource.some((e) => e.message === 'layout & ux directive')).toBe(false);
+  });
+
+  it('falls back to recovering node_id from the message when metadata is absent (b43 runner)', () => {
+    const events = [
+      ev(0, 'agent.flowStage', '▸ canvas_datasource'), // no metadata.node_id
+      ev(1, 'agent.message', 'work'),
+    ];
+    const byNode = partitionEventsByStageNode(events, 'canvas_datasource');
+    expect(byNode.canvas_datasource.map((e) => e.id)).toEqual(['0', '1']);
+  });
+
+  it('returns {} for no events', () => {
+    expect(partitionEventsByStageNode([], 'canvas_intent')).toEqual({});
   });
 });
