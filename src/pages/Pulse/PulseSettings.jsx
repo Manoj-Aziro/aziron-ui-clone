@@ -12,7 +12,6 @@ import {
   CircleDashed,
   Cpu,
   Database,
-  FlaskConical,
   Flame,
   FolderGit2,
   Gauge,
@@ -100,60 +99,6 @@ const CONNECTIONS = [
     meta: 'optional',
   },
 ];
-
-// Fallback project model — shown only when the live fleet API is unavailable, and explicitly
-// labelled as a sample so its illustrative suite counts are never presented as live fact. When the
-// fleet API responds, ProjectsPanel renders the real per-repo index posture instead (see below).
-const PROJECTS = [
-  {
-    name: 'aziron-ui',
-    lang: 'TS - Vite',
-    ci: 'Aziron/PR_Pipelines/aziron-ui',
-    suite: '3,014 tests - 325 files',
-    mode: 'enforce-candidate',
-    key: 'enforce',
-  },
-  {
-    name: 'Aziron (server)',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/server',
-    suite: '~311 _test.go pkgs',
-    mode: 'enforce',
-    key: 'enforce',
-  },
-  {
-    name: 'aziron-pulse',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/pulse',
-    suite: '430 tests',
-    mode: 'advisory',
-    key: 'advisory',
-  },
-  {
-    name: 'aziron-mcp',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/mcp',
-    suite: '312 tests',
-    mode: 'shadow',
-    key: 'shadow',
-  },
-  {
-    name: 'aziron-canvas',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/canvas',
-    suite: 'warming',
-    mode: 'warming',
-    key: 'warming',
-  },
-];
-
-const MODE_TONE = {
-  enforce: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  'enforce-candidate': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  advisory: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
-  shadow: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  warming: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
-};
 
 const STATUS_TONE = {
   emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
@@ -414,13 +359,6 @@ function ProjectsPanel() {
     );
   }, [fleet, query]);
 
-  const fallbackRows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return PROJECTS.filter(
-      (project) =>
-        !q || `${project.name} ${project.lang} ${project.ci}`.toLowerCase().includes(q)
-    );
-  }, [query]);
 
   return (
     <div className="space-y-4">
@@ -539,69 +477,18 @@ function ProjectsPanel() {
             </div>
           </>
         ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
-              <FlaskConical className="h-4 w-4 text-amber-600" />
-              <span>
-                {loadingFleet
-                  ? 'Loading live fleet index posture…'
-                  : 'Live fleet unavailable — showing an illustrative sample model. Suite counts are not live.'}
-              </span>
-              {!loadingFleet ? (
-                <span
-                  title="Illustrative model — not yet wired to live fleet telemetry"
-                  className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300"
-                >
-                  <FlaskConical className="h-3 w-3" />
-                  Sample model
-                </span>
-              ) : null}
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                    <th className="px-4 py-2">Project</th>
-                    <th className="px-4 py-2">Lang</th>
-                    <th className="px-4 py-2">CI job</th>
-                    <th className="px-4 py-2">Suite</th>
-                    <th className="px-4 py-2">Mode</th>
-                    <th className="px-4 py-2 text-right" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {fallbackRows.map((project) => (
-                    <tr key={project.name} className="border-b last:border-0 hover:bg-muted/40">
-                      <td className="px-4 py-3 font-mono font-semibold">{project.name}</td>
-                      <td className="px-4 py-3 text-muted-foreground">{project.lang}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                        {project.ci}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{project.suite}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={cn(
-                            'rounded-full px-2 py-0.5 text-xs font-semibold',
-                            MODE_TONE[project.mode] || MODE_TONE[project.key]
-                          )}
-                        >
-                          {project.mode}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <DisabledAction title="Per-project configuration is read-only until the project settings API lands.">
-                          Configure
-                        </DisabledAction>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Sample model — connect the fleet API to see live per-repo index posture.
-            </div>
-          </>
+          <div className="px-6 py-12 text-center">
+            {loadingFleet ? (
+              <p className="text-sm text-muted-foreground">Loading live fleet index posture…</p>
+            ) : (
+              <>
+                <p className="text-sm font-medium">Live fleet unavailable</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Per-repo index posture loads from the fleet API — no sample data is shown.
+                </p>
+              </>
+            )}
+          </div>
         )}
       </PanelCard>
 
@@ -1192,165 +1079,25 @@ function NotificationsPanel({ settings, onPatch }) {
 }
 
 function GovernancePanel() {
-  const [openAudit, setOpenAudit] = useState(null);
-  const audit = [
-    [
-      '#173 selection attested',
-      '0 selected - coverage stitched - gate satisfied',
-      'Auditor - gpt-5.4',
-      'Diff touched nginx/default.conf only. Run signed by Auditor.',
-    ],
-    [
-      '#158 real regression blocked',
-      'InterviewSettings.test.jsx via detailHelpers.jsx import edge',
-      'Selector - gpt-5-mini',
-      'Deterministic change-induced failure reached through the impact graph.',
-    ],
-    [
-      'aziron-ui mode unchanged: shadow',
-      'enforce gated on standing failures + mis-collected specs',
-      'Dominic',
-      'Promotion held pending cleanup and e2e collection fix.',
-    ],
-    [
-      'merge-gate cut-line set to 0.08',
-      'risk budget 90s - max ~3%',
-      'Dominic',
-      'Median selection dropped to roughly 2 files.',
-    ],
-  ];
-
+  // Governance/attestation is not wired (no governance-audit or attestation API yet), so this tab
+  // renders an honest "not available" state — never the old illustrative metrics (Days clean 142,
+  // 99.9% recall), audit log, or policy grid, which were sample data presented as a ledger.
   return (
     <div className="space-y-4">
-      <PanelCard
-        icon={ShieldCheck}
-        title="Governance &amp; attestation"
-        action={<ToneBadge tone="slate">reference sample</ToneBadge>}
-      >
-        <div className="px-4 py-3 text-xs text-muted-foreground">
-          The metrics, audit log, attestation, and policy grid below are an illustrative reference,
-          not live governance state &mdash; the governance audit and attestation APIs are not yet
-          wired. Values shown are sample data, not the current ledger.
-        </div>
-      </PanelCard>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <DataTile
-          icon={ShieldCheck}
-          label="Days clean"
-          value="142"
-          detail="no escaped defect"
-          tone="text-emerald-600"
-        />
-        <DataTile
-          icon={Lock}
-          label="Escaped to prod"
-          value="0"
-          detail="last 100 merges"
-          tone="text-emerald-600"
-        />
-        <DataTile icon={Target} label="Faulty-change recall" value="99.9%" detail="shadow replay" />
-        <DataTile
-          icon={CheckCircle2}
-          label="Coverage retained"
-          value="+/-0.0%"
-          detail="gate satisfied"
-        />
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <PanelCard
-          icon={Archive}
-          title="Audit log"
-          action={
-            <DisabledAction variant="ghost" title="Audit export needs the governance audit API.">
-              Export
-            </DisabledAction>
-          }
-        >
-          <div className="divide-y">
-            {audit.map(([title, summary, actor, detail], index) => (
-              <div key={title} className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setOpenAudit(openAudit === index ? null : index)}
-                  className="flex w-full items-start gap-3 text-left"
-                >
-                  <CircleDashed
-                    className={cn(
-                      'mt-1 h-4 w-4 text-muted-foreground',
-                      openAudit === index && 'text-primary'
-                    )}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{title}</span>
-                    <span className="block text-xs text-muted-foreground">{summary}</span>
-                    <span className="mt-1 block font-mono text-[11px] text-muted-foreground">
-                      {actor}
-                    </span>
-                  </span>
-                </button>
-                {openAudit === index ? (
-                  <div className="ml-7 mt-2 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                    {detail}
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </PanelCard>
-
-        <div className="space-y-4">
-          <PanelCard icon={CheckCircle2} title="Retained-coverage attestation">
-            <div className="space-y-3 p-4 text-sm">
-              {[
-                ['Sonar new-code coverage', 'satisfied'],
-                ['Coverage delta vs full run', '+/-0.0%'],
-                ['Attested by', 'Auditor - gpt-5.4'],
-                ['Last attestation', '#173 - 2026-06-15 09:41'],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="font-mono font-semibold">{value}</span>
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-          <PanelCard icon={Bug} title="Escaped-defect ledger">
-            <div className="flex items-center gap-3 p-4">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              <div>
-                <div className="font-semibold">No escaped defects on record</div>
-                <div className="text-xs text-muted-foreground">
-                  142 days - 100-merge shadow replay window
-                </div>
-              </div>
-            </div>
-          </PanelCard>
-        </div>
-      </div>
-      <PanelCard icon={BookLock} title="Policy">
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
-          {[
-            [SlidersHorizontal, 'Selection auto-applies', 'enforce mode only'],
-            [ShieldCheck, 'Flake auto-quarantine', 'Flake Judge >= 0.7'],
-            [Wrench, 'Flake auto-fix', 'FusionX warm-pool'],
-            [GitMerge, 'Contract pull-in', 'cross-repo import edges'],
-            [Archive, 'Audit retention', '365 days'],
-            [Target, 'Coverage gate', 'never lowered by selection'],
-          ].map(([Icon, label, value]) => (
-            <div key={label} className="border-b border-r p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
-                <Icon className="h-4 w-4" />
-                {label}
-              </div>
-              <div className="mt-2 font-semibold">{value}</div>
-            </div>
-          ))}
+      <PanelCard icon={ShieldCheck} title="Governance &amp; attestation">
+        <div className="px-4 py-12 text-center">
+          <ShieldCheck className="mx-auto h-7 w-7 text-muted-foreground" />
+          <p className="mt-3 text-sm font-medium">Governance &amp; attestation not available yet</p>
+          <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+            Days-clean, faulty-change recall, the audit log, retained-coverage attestation, and the
+            policy grid will appear here once the governance-audit and attestation APIs are wired.
+            Nothing is shown until then — no sample data.
+          </p>
         </div>
       </PanelCard>
     </div>
   );
 }
-
 function TeamPanel() {
   return (
     <div className="space-y-4">
