@@ -123,11 +123,33 @@ const LENS_TILES = [
   { key: 'risk', label: 'Risk model', icon: BrainCircuit, to: 'risk-model' },
 ];
 
+// llmTiersRan counts how many SignalChain tiers ACTUALLY invoked an LLM, derived from the
+// signal_memory doc rather than tier.status. The backend stamps every tier 'completed' once its
+// pipeline stage ran (even deterministic non-LLM stages), so tier.status overstates LLM execution
+// (e.g. a run where only the Flake Judge called an LLM still reports 5/5). The honest per-run truth
+// is the set of "## <Role> (<model>)" section headers the stages wrote into signal_memory — only a
+// stage that produced LLM output emits one. We count distinct headers, capped at the tier count.
+function llmTiersRan(sig) {
+  const tiers = sig?.tiers || [];
+  const mem = sig?.signal_memory;
+  if (typeof mem !== 'string' || !mem) return 0;
+  const headers = new Set();
+  for (const line of mem.split('\n')) {
+    if (!line.startsWith('## ')) continue;
+    // Header form: "## <Role> (<model>)" — key off the role text before the model parenthetical.
+    const role = line.slice(3).split('(')[0].trim().toLowerCase();
+    if (role) headers.add(role);
+  }
+  return Math.min(headers.size, tiers.length);
+}
+
 // LensSpine is the run-detail acceptance UI: five deep-link tiles to each test-intelligence lens,
-// scoped to this run. Summary numbers come from the signalchain + selection lens slices.
+// scoped to this run. Summary numbers come from the signalchain + selection + coverage lens slices
+// (the flake tile stays a deep link — its docket is empty for healthy runs, so a "0" would be noise).
 function LensSpine({ runId }) {
   const [sig, setSig] = useState(null);
   const [sel, setSel] = useState(null);
+  const [cov, setCov] = useState(null);
   useEffect(() => {
     if (!runId) return undefined;
     let cancelled = false;
@@ -139,6 +161,10 @@ function LensSpine({ runId }) {
       .runLens(runId, 'selection')
       .then((d) => !cancelled && setSel(d))
       .catch(() => {});
+    pulseApi
+      .runLens(runId, 'coverage')
+      .then((d) => !cancelled && setCov(d))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -146,11 +172,23 @@ function LensSpine({ runId }) {
   const value = (key) => {
     if (key === 'signalchain') {
       const tiers = sig?.tiers || [];
-      return tiers.length
-        ? `${tiers.filter((t) => t.status === 'completed').length}/${tiers.length} tiers`
-        : '—';
+      // Report tiers that actually ran an LLM (from signal_memory), not the pipeline 'completed'
+      // status the backend stamps on every stage — see llmTiersRan. "ran" makes the partial count
+      // honest: e.g. "1/5 ran" when only the Flake Judge invoked an LLM.
+      return tiers.length ? `${llmTiersRan(sig)}/${tiers.length} ran` : '—';
     }
     if (key === 'selection') return sel ? `${sel.selected ?? 0} / ${sel.total_unit ?? 0}` : '—';
+    if (key === 'coverage') {
+      // diff_coverage is scoped to the PR's changed files and is only meaningful once at least one
+      // changed file was actually measured (diff_coverage_source !== 'none'). When nothing in the
+      // diff was measured, 0% would read as "0% covered" rather than "not measured" — keep the
+      // honest 'view →' fallback for that case instead of stamping a misleading zero.
+      const measured = cov?.changed_files_measured ?? 0;
+      if (cov && measured > 0 && cov.diff_coverage_source && cov.diff_coverage_source !== 'none') {
+        return `${Number(cov.diff_coverage ?? 0).toFixed(1)}% diff`;
+      }
+      return 'view →';
+    }
     if (key === 'flake') {
       const q = (sel?.suites || []).filter((s) => s.quarantined).length;
       return q ? `${q} quarantined` : 'view →';

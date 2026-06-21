@@ -52,12 +52,12 @@ const CHAIN = [
 const PAGE_META = {
   signalchain: {
     title: 'SignalChain',
-    subtitle: '#165 - PR 532 - Impact -> Risk -> Selector -> Flake -> Auditor - 1 loopback fired',
+    subtitle: 'Impact -> Risk -> Selector -> Flake -> Auditor, with loopback re-execution',
     icon: GitFork,
   },
   selection: {
     title: 'Selection',
-    subtitle: '#165 - PR 532 - aziron-ui - 7 files changed - 2 of 325 unit files selected',
+    subtitle: 'Changed files -> impacted suites -> cut-line selection across the unit estate',
     icon: Filter,
   },
   'change-graph': {
@@ -146,6 +146,54 @@ function useRunLens(lensKey, estateKey) {
     };
   }, [run, lensKey, estateKey]);
   return { data, loading, run, estate };
+}
+
+// useRunSubtitle derives a TRUTHFUL header subtitle for the selection/signalchain lenses when a run
+// is selected via ?run=<id>. The page header would otherwise render a static PAGE_META.subtitle that
+// embeds fabricated run numbers (PR/selected/loopbacks) which contradict the live run. We reuse the
+// same lens slice the body renders, so the header can never drift from the body. Returns null until a
+// run-scoped slice is available; callers fall back to the static (generic) subtitle in that case.
+function useRunSubtitle(lensKey) {
+  const [params] = useSearchParams();
+  const run = params.get('run');
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setData(null);
+    if (!run || (lensKey !== 'selection' && lensKey !== 'signalchain')) {
+      return undefined;
+    }
+    pulseApi
+      .runLens(run, lensKey)
+      .then((d) => !cancelled && setData(d))
+      .catch(() => !cancelled && setData(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [run, lensKey]);
+
+  if (!run || !data) return null;
+  // An estate rollup (no run-scoped slice) won't carry pr_number; bail to the static subtitle then.
+  if (data.pr_number == null && data.selected == null) return null;
+
+  const pr = data.pr_number != null ? `PR ${data.pr_number}` : null;
+  if (lensKey === 'selection') {
+    const total = data.total_unit ?? 0;
+    const changed = data.changed_files ?? 0;
+    return [pr, `${changed} files changed`, `${data.selected ?? 0} of ${total} unit tests selected`]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  // signalchain
+  const candidates = data.candidates ?? 0;
+  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : 0;
+  return [
+    pr,
+    `${data.selected ?? 0} of ${candidates} ranked`,
+    loopbacks === 1 ? '1 loopback fired' : `${loopbacks} loopbacks fired`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function LiveBadge({ run }) {
@@ -2305,6 +2353,10 @@ export default function PulseTestControlPage() {
   const key = pageKeyFromPath(location.pathname);
   const meta = PAGE_META[key];
   const Icon = meta.icon;
+  // For run-scoped views the static subtitle embeds fabricated run numbers; replace it with live
+  // run figures when a ?run= slice is available, else keep the generic static subtitle.
+  const liveSubtitle = useRunSubtitle(key);
+  const subtitle = liveSubtitle || meta.subtitle;
 
   const content = useMemo(() => {
     switch (key) {
@@ -2338,7 +2390,7 @@ export default function PulseTestControlPage() {
             <Icon className="h-5 w-5 text-muted-foreground" />
             {meta.title}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{meta.subtitle}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild>

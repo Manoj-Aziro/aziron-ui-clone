@@ -230,15 +230,21 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
+    // Findings now render in the run-page rail's Findings tab (PR-review run page,
+    // commit 94bafba2): each finding shows a severity badge, a body headline, its
+    // file:line, and an icon-only "Generate fix" button. The flat suggested-change /
+    // fix-prompt blocks moved out of this default view.
     await waitFor(() => {
-      expect(screen.getByText('GitHub suggested change')).toBeInTheDocument();
+      expect(screen.getByText('Use the validated value.')).toBeInTheDocument();
     });
-    expect(screen.getByText('const value = validateInput(raw);')).toBeInTheDocument();
-    expect(
-      screen.getByText('Change the API contract and update affected tests.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Update API and tests together.')).toBeInTheDocument();
+    expect(screen.getByText('src/app.js:12')).toBeInTheDocument();
+    expect(screen.getByText('src/api.js:20')).toBeInTheDocument();
 
+    // Both findings (suggestion + fix_session) expose a fix button, ordered as
+    // rendered; the second is the fix_session finding (finding-complex).
     const buttons = screen.getAllByRole('button', { name: /generate fix/i });
+    expect(buttons).toHaveLength(2);
     fireEvent.click(buttons[1]);
 
     await waitFor(() => {
@@ -279,10 +285,11 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
-    // The full-panel spinner is gone — the output panel shows a designed "Working…" empty state
-    // while the run is live, and progress is followed in the consolidated timeline.
+    // The full-panel spinner is gone — the PR-review run-page rail shows a designed
+    // in-progress "Reviewing…" summary state while the run is live (RailSummary working
+    // note, commit 94bafba2), and progress is followed in the consolidated timeline.
     await waitFor(() => {
-      expect(screen.getAllByText(/Working/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/Reviewing/i)).toBeInTheDocument();
     });
     // the event is surfaced in the consolidated timeline
     expect(screen.getAllByText(/Provisioning PR review sandbox/).length).toBeGreaterThan(0);
@@ -342,10 +349,16 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
     renderDetail();
+    // RCA now renders on the run-page rail (commit 94bafba2): the root cause headlines
+    // the summary strip AND the Evidence tab (default) — hence multiple matches — while
+    // the impact summary + suggested fix live in the rail's Report tab.
+    await waitFor(() => {
+      expect(screen.getAllByText('Token expiry misconfig').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }));
     await waitFor(() => {
       expect(screen.getByText('Users could not log in')).toBeInTheDocument();
     });
-    expect(screen.getByText('Token expiry misconfig')).toBeInTheDocument();
     expect(screen.getByText('Bump TTL')).toBeInTheDocument();
     // source URL link from metadata.incident_url
     expect(screen.getByTitle(/Open the source issue\/PR on GitHub/i)).toBeInTheDocument();

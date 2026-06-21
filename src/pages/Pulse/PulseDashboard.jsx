@@ -714,7 +714,12 @@ export default function PulseDashboard() {
       flakeQuarantined:
         dashboard.flake_quarantined ??
         testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
-      recall: '99.9%',
+      // Faulty-change recall requires a calibrated risk model trained on labeled merge-window
+      // outcomes. In shadow mode there is no merge-window outcome data yet, the estate risk models
+      // are still cold (empty_model), and the backend emits no recall field. So we surface the honest
+      // 'n/a' here — matching the risk-model lens (PulseTestControlPage) — instead of a fabricated
+      // number. Wire this to a server-computed metric once a calibrated model exists.
+      recall: 'n/a',
     };
   }, [testRuns, dashboard]);
 
@@ -952,9 +957,9 @@ export default function PulseDashboard() {
           {
             label: 'Faulty-change recall',
             value: testRunStats.recall,
-            detail: 'manual run contract ready',
+            detail: 'shadow — risk model not yet calibrated',
             icon: ShieldCheck,
-            tone: 'text-emerald-600',
+            tone: 'text-muted-foreground',
             to: '/pulse/risk-model',
           },
           {

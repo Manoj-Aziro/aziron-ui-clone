@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     startRCA: vi.fn(),
     startFix: vi.fn(),
     createInboxItem: vi.fn(),
+    testRuns: vi.fn().mockResolvedValue({ runs: [] }),
+    createTestRun: vi.fn(),
   },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
