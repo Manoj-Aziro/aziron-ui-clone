@@ -144,6 +144,19 @@ export const pulseApi = {
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
+  // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
+  runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
+  // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
+  testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
+  // Runner fleet + repo coverage (live warm-pool runners + per-repo index/cross-repo posture).
+  fleet: () => request('/api/v1/pulse/fleet'),
+  // Test-Control settings persistence (risk budget, rollout mode, notifications).
+  testControlSettings: () => request('/api/v1/pulse/test-control/settings'),
+  saveTestControlSettings: (settings) =>
+    request('/api/v1/pulse/test-control/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ settings }),
+    }),
 
   startAgent: (data) =>
     request('/api/v1/pulse/sessions/agent', { method: 'POST', body: JSON.stringify(data) }),
@@ -156,17 +169,24 @@ export const pulseApi = {
   // uiHeartbeat pings the backend that the Canvas Studio tab is still open for this session, so the
   // UI-presence reaper does NOT commit + terminate it as abandoned. Best-effort: the caller fires it
   // on an interval while the tab is visible; a failure is ignored (the next tick retries).
-  uiHeartbeat: (sessionId) =>
-    request(`/api/v1/pulse/sessions/${sessionId}/ui-heartbeat`, { method: 'POST' }),
+  uiHeartbeat: (sessionId, clientId) =>
+    request(`/api/v1/pulse/sessions/${sessionId}/ui-heartbeat`, {
+      method: 'POST',
+      body: JSON.stringify(clientId ? { client_id: clientId } : {}),
+    }),
 
   // leaveCheckpoint enqueues the canvas stop sentinel so the runner checkpoints + pushes the
   // workspace and releases the pod (async, server-side) when the user leaves the studio. Uses a
   // keepalive fetch and reads the token synchronously from storage so it still fires during
   // page unload (beforeunload/pagehide), where authFetch's async token refresh would be cut off.
-  leaveCheckpoint: (sessionId) => {
+  leaveCheckpoint: (sessionId, clientId) => {
     try {
       const auth = JSON.parse(window.localStorage.getItem('aziron-auth') || '{}');
       const token = auth?.token;
+      const body = {
+        message: '__pulse_stop__',
+        ...(clientId ? { client_id: clientId } : {}),
+      };
       return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
         method: 'POST',
         keepalive: true,
@@ -174,7 +194,7 @@ export const pulseApi = {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ message: '__pulse_stop__' }),
+        body: JSON.stringify(body),
       }).catch(() => {});
     } catch {
       return Promise.resolve();

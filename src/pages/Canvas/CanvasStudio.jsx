@@ -21,6 +21,8 @@ import EnvironmentRail from '@/components/studio/EnvironmentRail';
 import StudioPreview, { AppStateBadge } from '@/components/studio/StudioPreview';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ModelSelector from '@/components/canvas/ModelSelector';
+import { visualFor } from '@/components/pulse/PulseFlowTimeline';
+import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi } from '@/services/canvasApiService';
 import {
@@ -61,6 +63,61 @@ const LAYOUTS = [
 
 const STOP_SENTINEL = '__pulse_stop__';
 const FLOW_STAGE_ACTIVE = new Set(['queued', 'dispatched', 'running']);
+const CANVAS_TAB_TTL_MS = 60000;
+
+const makeCanvasStudioTabId = () => {
+  try {
+    return window.crypto?.randomUUID?.() || `tab-${Date.now()}-${Math.random()}`;
+  } catch {
+    return `tab-${Date.now()}-${Math.random()}`;
+  }
+};
+
+const canvasSessionTabsKey = (sessionId) => `aziron-canvas-session-tabs:${sessionId}`;
+
+const readSessionTabs = (sessionId) => {
+  if (!sessionId || typeof window === 'undefined') return {};
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(canvasSessionTabsKey(sessionId)) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeSessionTabPresence = (sessionId, tabId, visible) => {
+  if (!sessionId || !tabId || typeof window === 'undefined') return;
+  try {
+    const now = Date.now();
+    const tabs = readSessionTabs(sessionId);
+    const next = {};
+    for (const [id, value] of Object.entries(tabs)) {
+      if (now - Number(value?.ts || 0) < CANVAS_TAB_TTL_MS) next[id] = value;
+    }
+    next[tabId] = { ts: now, visible: Boolean(visible) };
+    window.localStorage.setItem(canvasSessionTabsKey(sessionId), JSON.stringify(next));
+  } catch {
+    /* localStorage unavailable */
+  }
+};
+
+const removeSessionTabPresence = (sessionId, tabId) => {
+  if (!sessionId || !tabId || typeof window === 'undefined') return;
+  try {
+    const tabs = readSessionTabs(sessionId);
+    delete tabs[tabId];
+    window.localStorage.setItem(canvasSessionTabsKey(sessionId), JSON.stringify(tabs));
+  } catch {
+    /* localStorage unavailable */
+  }
+};
+
+const hasOtherLiveSessionTabs = (sessionId, tabId) => {
+  const now = Date.now();
+  return Object.entries(readSessionTabs(sessionId)).some(
+    ([id, value]) => id !== tabId && now - Number(value?.ts || 0) < CANVAS_TAB_TTL_MS
+  );
+};
 
 const formatAttachmentSize = (bytes = 0) => {
   if (!bytes) return '0 B';
@@ -128,6 +185,72 @@ function previewSessionFromFlowRun(data) {
   )?.session_id;
 }
 
+// deriveBuildStatus — a compact, preview-friendly snapshot of the multi-stage build, derived from the
+// SAME getFlowRun payload the preview-session resolver already fetches (no extra request). Feeds
+// StudioPreview's brewing card so the wait is legible: the ordered pipeline (graph_nodes, so stages
+// that haven't run yet still show as pending), each node's live status, the active stage's human
+// label/role, and a best-effort "recent activity" line pulled from the active stage's latest
+// flow-memory section. Returns null when there's no real flow (single-agent build) → the card keeps
+// its static copy. The stages/graphNodes arrays are passed straight to the shared PulseFlowStepper.
+function deriveBuildStatus(data) {
+  const stages = Array.isArray(data?.stages) ? data.stages : [];
+  const graphNodes = Array.isArray(data?.run?.graph_nodes) ? data.run.graph_nodes : [];
+  // No graph = no real pipeline to track; let the preview fall back to static brewing copy.
+  if (graphNodes.length === 0 && stages.length === 0) return null;
+
+  // One latest run per node (newest wins) so status reflects the current attempt after a loopback.
+  const byNode = {};
+  for (const s of stages) {
+    if (!s?.node_id) continue;
+    const prev = byNode[s.node_id];
+    if (!prev || stageTimestamp(s) >= stageTimestamp(prev)) byNode[s.node_id] = s;
+  }
+  const isActive = (s) => FLOW_STAGE_ACTIVE.has(String(s?.status || '').toLowerCase());
+
+  // Pipeline order: the graph when present (full pipeline incl. not-yet-run nodes), else run order.
+  const orderedNodeIds = graphNodes.length
+    ? graphNodes.map((n) => n.id)
+    : [...stages].sort((a, b) => stageTimestamp(a) - stageTimestamp(b)).map((s) => s.node_id);
+  const totalStages = orderedNodeIds.length;
+
+  // The active stage: the run's current node if it's live, else the newest live stage.
+  const currentNode = data?.run?.current_node_id || '';
+  const newestFirst = [...stages].sort((a, b) => stageTimestamp(b) - stageTimestamp(a));
+  const activeStage =
+    newestFirst.find((s) => s.node_id === currentNode && isActive(s)) ||
+    newestFirst.find(isActive) ||
+    null;
+  const activeNodeId = activeStage?.node_id || null;
+  const activeIndex = activeNodeId ? orderedNodeIds.indexOf(activeNodeId) : -1;
+  const activeVisual = activeNodeId ? visualFor(activeNodeId, activeStage?.mode) : null;
+  const activeLabel = activeVisual?.label || null;
+  const activeRole = activeVisual?.role || null;
+
+  // Best-effort recent-activity line: the latest flow-memory section the active stage's MODE appended.
+  // Memory sections are keyed by mode (not node_id), so this resolves for the planning/handoff stages
+  // that write memory and is simply omitted otherwise — stage progress is the must-have, this enriches.
+  let recentActivity = null;
+  if (activeStage?.mode && data?.memory) {
+    try {
+      const section = parseFlowMemory(data.memory)[activeStage.mode];
+      const headline = sectionHeadline(section, 90);
+      if (headline) recentActivity = headline;
+    } catch {
+      /* memory parse is best-effort */
+    }
+  }
+
+  return {
+    stages,
+    graphNodes,
+    activeLabel,
+    activeRole,
+    activeIndex,
+    totalStages,
+    recentActivity,
+  };
+}
+
 export default function CanvasStudio() {
   const { projectId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -137,9 +260,16 @@ export default function CanvasStudio() {
   const { currentProject, messages, isPublished, publishing, publishedUrl } = useSelector(
     (s) => s.canvas
   );
-  const { sessionId, flowRunId, flowRuns, flowStatus, layoutMode, appStatus, starting } = useSelector(
-    (s) => s.canvasStudio
-  );
+  const {
+    sessionId,
+    flowRunId,
+    flowRuns,
+    flowStatus,
+    flowLookupComplete,
+    layoutMode,
+    appStatus,
+    starting,
+  } = useSelector((s) => s.canvasStudio);
 
   const [sessionDetail, setSessionDetail] = useState(null);
   const [changesRefreshKey, setChangesRefreshKey] = useState(0);
@@ -147,6 +277,10 @@ export default function CanvasStudio() {
   // In multi-agent Canvas flow mode, there is no top-level studio session: the live pod belongs to
   // the currently dispatched flow stage. This session id powers only the preview/app-status chrome.
   const [flowPreviewSessionId, setFlowPreviewSessionId] = useState(null);
+  // Compact, preview-friendly build snapshot (ordered stages + active stage label + recent activity),
+  // derived from the SAME getFlowRun poll as flowPreviewSessionId. Feeds StudioPreview's brewing card
+  // so the pre-ready wait shows live pipeline progress. Null when there's no real flow (single-agent).
+  const [buildStatus, setBuildStatus] = useState(null);
   // Flow token/cost + context metrics, lifted from ChatSlice's FlowTurnCard so the rail's Usage tab
   // can render them (the chat card no longer shows them inline). { totals, contextPeak } | null.
   const [flowMetrics, setFlowMetrics] = useState(null);
@@ -162,9 +296,11 @@ export default function CanvasStudio() {
   // chat→split the FIRST time the app flips ready.
   const userChoseLayoutRef = useRef(false);
   const autoSwitchedRef = useRef(false);
+  const tabIdRef = useRef(makeCanvasStudioTabId());
   // active_session_id we've already detached from as terminal — never re-attach to it,
   // otherwise the attach effect would loop (attach → detect terminal → clear → re-attach).
   const dismissedSessionRef = useRef(null);
+  const autoResumePreviewRef = useRef(null);
 
   // ── Load project + restore persisted layout; reset studio state per project ──
   useEffect(() => {
@@ -259,22 +395,43 @@ export default function CanvasStudio() {
   const liveSessionId = sessionTerminal
     ? null
     : sessionId || (flowActive ? previewSessionId : null);
+  // With the one-runner flow, the pinned stage session's pod IS the finished app's workspace, so it
+  // keeps serving the built app after the flow completes (the runner holds it). Treat it as a live
+  // preview while it's still SERVING (appReady) — not just while the flow is active — so completion
+  // does NOT trigger the auto-resume below (which would spawn a throwaway serve session, steal the
+  // heartbeat from the held session, and reap it → "preview goes blank after the build" + churn).
+  // A genuinely dead pinned session (reopening a long-finished project) has appReady=false, so the
+  // auto-resume still fires and brings the preview back from the branch.
+  const hasLivePreviewSession = Boolean(
+    (sessionId && !sessionTerminal) || (flowPreviewSessionId && (flowActive || appReady))
+  );
 
   // Flow-mode preview: use the active stage session's pod until a dedicated resume/preview session
   // exists. Without this, split/preview layout receives sessionId=null and renders "No live preview"
   // while the flow is already working inside a stage pod.
   useEffect(() => {
-    if (sessionId || !flowRunId) {
+    if (!flowRunId) {
       setFlowPreviewSessionId(null);
+      setBuildStatus(null);
       return undefined;
     }
+    // A single-agent session owns the preview pod directly, so the flow-stage preview fallback stays
+    // null in that mode (unchanged from before — only the build snapshot below is derived in addition,
+    // and it merely enriches the brewing card; it never drives which session the preview attaches to).
+    if (sessionId) setFlowPreviewSessionId(null);
     let cancelled = false;
     const load = async () => {
       try {
         const data = await canvasApi.getFlowRun(flowRunId);
-        if (!cancelled) setFlowPreviewSessionId(previewSessionFromFlowRun(data));
+        if (cancelled) return;
+        // Only the flow stage's pod backs the preview when there's no single-agent session, but the
+        // live build snapshot is useful whenever a flow is driving the build — derive it either way
+        // from the same payload so the brewing card stays legible during a multi-agent build.
+        if (!sessionId) setFlowPreviewSessionId(previewSessionFromFlowRun(data));
+        setBuildStatus(deriveBuildStatus(data));
       } catch {
-        if (!cancelled) setFlowPreviewSessionId(null);
+        if (cancelled) return;
+        if (!sessionId) setFlowPreviewSessionId(null);
       }
     };
     load();
@@ -301,16 +458,19 @@ export default function CanvasStudio() {
   useEffect(() => {
     if (!previewSessionId || previewSessionEnded) return undefined;
     const ping = () => {
-      if (document.visibilityState === 'visible') {
-        pulseApi.uiHeartbeat(previewSessionId).catch(() => {});
+      const visible = document.visibilityState === 'visible';
+      writeSessionTabPresence(previewSessionId, tabIdRef.current, visible);
+      if (visible) {
+        pulseApi.uiHeartbeat(previewSessionId, tabIdRef.current).catch(() => {});
       }
     };
     ping(); // immediate, so a fresh attach registers presence before the first interval
-    const timer = window.setInterval(ping, 25000);
+    const timer = window.setInterval(ping, 10000);
     document.addEventListener('visibilitychange', ping);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', ping);
+      removeSessionTabPresence(previewSessionId, tabIdRef.current);
     };
   }, [previewSessionId, previewSessionEnded]);
 
@@ -362,7 +522,8 @@ export default function CanvasStudio() {
       }
       if (!projectReady || starting) return false;
       try {
-        const result = (await dispatch(startStudioSession({ projectId, task: text })).unwrap()) || true;
+        const result =
+          (await dispatch(startStudioSession({ projectId, task: text })).unwrap()) || true;
         dispatch(fetchMessages(projectId));
         return result;
       } catch (err) {
@@ -466,6 +627,48 @@ export default function CanvasStudio() {
     [dispatch, projectId, projectReady, starting]
   );
 
+  // Opening a completed Canvas project should checkout the latest project branch and attach the
+  // preview in this same Canvas screen. A finished flow's stage session is not live anymore, so it
+  // must not strand the user on the brewing shell after FusionX has produced source.
+  useEffect(() => {
+    const outputReady = currentProject?.status === 'ready' || flowStatus === 'completed';
+    if (
+      !projectReady ||
+      !flowLookupComplete ||
+      !outputReady ||
+      starting ||
+      flowActive ||
+      hasLivePreviewSession
+    )
+      return;
+
+    const key = [
+      projectId,
+      currentProject?.updated_at || currentProject?.last_session_id || currentProject?.status || '',
+      flowRunId || 'no-flow',
+      flowStatus || 'no-status',
+    ].join(':');
+    if (autoResumePreviewRef.current === key) return;
+
+    autoResumePreviewRef.current = key;
+    handleResume({ silent: true }).then(() => {
+      setPreviewRefreshKey((k) => k + 1);
+    });
+  }, [
+    currentProject?.last_session_id,
+    currentProject?.status,
+    currentProject?.updated_at,
+    flowActive,
+    flowRunId,
+    flowStatus,
+    flowLookupComplete,
+    handleResume,
+    hasLivePreviewSession,
+    projectId,
+    projectReady,
+    starting,
+  ]);
+
   // A multi-agent flow commits the built app to the project branch, but the live preview is a SEPARATE
   // resume session seeded when the project opened (pre-build) — so it keeps showing the starter even
   // after the flow finishes. When the flow COMPLETES, re-seed the preview from the now-updated branch
@@ -546,8 +749,13 @@ export default function CanvasStudio() {
     // runner and is already checkpointed. The leaveCheckpoint sentinel makes the runner checkpoint +
     // push, then the backend frees the lease — for a one-runner flow this ends the whole run cleanly.
     if (committedRef.current || !liveSessionId) return;
+    if (hasOtherLiveSessionTabs(liveSessionId, tabIdRef.current)) {
+      removeSessionTabPresence(liveSessionId, tabIdRef.current);
+      return;
+    }
     committedRef.current = true;
-    pulseApi.leaveCheckpoint(liveSessionId);
+    removeSessionTabPresence(liveSessionId, tabIdRef.current);
+    pulseApi.leaveCheckpoint(liveSessionId, tabIdRef.current);
   }, [liveSessionId]);
   const commitRef = useRef(commitAndRelease);
   commitRef.current = commitAndRelease;
@@ -786,6 +994,7 @@ export default function CanvasStudio() {
               sessionEnded={previewSessionEnded}
               onResume={handleResume}
               resuming={starting}
+              buildStatus={buildStatus}
             />
           </div>
         ) : null}

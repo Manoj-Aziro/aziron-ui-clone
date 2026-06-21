@@ -52,7 +52,8 @@ export default function Connectors() {
             <div className="p-6 text-sm text-muted-foreground">Loading connections…</div>
           ) : connections.length === 0 ? (
             <div className="p-6 text-sm text-muted-foreground">
-              No repositories connected yet. Open Pulse → Manage Repos to link a GitHub repository.
+              No repositories connected yet. Open Pulse → Settings → Repositories to link a GitHub
+              repository.
             </div>
           ) : (
             connections.map((c) => (

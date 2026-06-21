@@ -10,6 +10,10 @@ const NOISE_TYPES = new Set([
   'agent.taskFocused',
   'agent.taskCreated',
   'agent.taskAskResponded',
+  // The structured clarification signal is consumed by ChatSlice (for the answer box) from the raw
+  // event metadata; the question itself already renders from the agent's ask frame, so suppress the
+  // duplicate timeline card here.
+  'agent.clarificationRequested',
 ]);
 
 // Merge a freshly-fetched/streamed event batch into events already held, keyed by id, re-sorted

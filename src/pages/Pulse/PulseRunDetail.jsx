@@ -3,16 +3,23 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BarChart3,
+  BrainCircuit,
   CheckCircle2,
   CircleDashed,
   Clock3,
   FileJson,
+  Filter,
   GitBranch,
+  GitFork,
   GitPullRequest,
   Network,
   RefreshCcw,
+  Scale,
   ShieldAlert,
+  ShieldCheck,
+  ShieldX,
   Square,
+  Target,
   TestTube2,
   Workflow,
 } from 'lucide-react';
@@ -108,6 +115,73 @@ function JsonBlock({ value }) {
   );
 }
 
+const LENS_TILES = [
+  { key: 'signalchain', label: 'SignalChain', icon: GitFork, to: 'signalchain' },
+  { key: 'selection', label: 'Selection', icon: Filter, to: 'selection' },
+  { key: 'coverage', label: 'Coverage', icon: Target, to: 'coverage' },
+  { key: 'flake', label: 'Flake docket', icon: Scale, to: 'flake' },
+  { key: 'risk', label: 'Risk model', icon: BrainCircuit, to: 'risk-model' },
+];
+
+// LensSpine is the run-detail acceptance UI: five deep-link tiles to each test-intelligence lens,
+// scoped to this run. Summary numbers come from the signalchain + selection lens slices.
+function LensSpine({ runId }) {
+  const [sig, setSig] = useState(null);
+  const [sel, setSel] = useState(null);
+  useEffect(() => {
+    if (!runId) return undefined;
+    let cancelled = false;
+    pulseApi
+      .runLens(runId, 'signalchain')
+      .then((d) => !cancelled && setSig(d))
+      .catch(() => {});
+    pulseApi
+      .runLens(runId, 'selection')
+      .then((d) => !cancelled && setSel(d))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [runId]);
+  const value = (key) => {
+    if (key === 'signalchain') {
+      const tiers = sig?.tiers || [];
+      return tiers.length
+        ? `${tiers.filter((t) => t.status === 'completed').length}/${tiers.length} tiers`
+        : '—';
+    }
+    if (key === 'selection') return sel ? `${sel.selected ?? 0} / ${sel.total_unit ?? 0}` : '—';
+    if (key === 'flake') {
+      const q = (sel?.suites || []).filter((s) => s.quarantined).length;
+      return q ? `${q} quarantined` : 'view →';
+    }
+    if (key === 'risk') return sig?.verdict && sig.verdict !== 'unknown' ? sig.verdict : 'view →';
+    return 'view →';
+  };
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {LENS_TILES.map(({ key, label, icon: Icon, to }) => (
+        <Link
+          key={key}
+          to={`/pulse/${to}?run=${runId}`}
+          className="group rounded-xl border bg-card p-4 shadow-sm transition hover:border-primary/50 hover:shadow"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Icon className="h-4 w-4" />
+            </span>
+            {label}
+          </div>
+          <div className="mt-2 text-lg font-bold tracking-tight">{value(key)}</div>
+          <div className="mt-1 text-xs text-primary opacity-0 transition group-hover:opacity-100">
+            Open lens →
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export default function PulseRunDetail() {
   const { runId, view } = useParams();
   const navigate = useNavigate();
@@ -137,6 +211,7 @@ export default function PulseRunDetail() {
   const stages = bundle?.stages || [];
   const selection = useMemo(() => bundle?.selection || [], [bundle?.selection]);
   const artifacts = bundle?.artifacts || [];
+  const report = useMemo(() => run?.report_summary || {}, [run?.report_summary]);
   const isActive = run && ACTIVE.has(run.status);
 
   useEffect(() => {
@@ -267,6 +342,8 @@ export default function PulseRunDetail() {
 
       <StageTimeline stages={stages} />
 
+      <LensSpine runId={runId} />
+
       <Tabs defaultValue={view || 'selection'} className="rounded-xl border bg-card p-4 shadow-sm">
         <TabsList className="flex w-full flex-wrap justify-start">
           <TabsTrigger value="selection">
@@ -377,6 +454,24 @@ export default function PulseRunDetail() {
         </TabsContent>
 
         <TabsContent value="report" className="mt-4">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {report.attested ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Attested
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+                <ShieldX className="h-3.5 w-3.5" />
+                Un-attested
+              </span>
+            )}
+            {report.report_source ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                Source: <span className="font-mono">{report.report_source}</span>
+              </span>
+            ) : null}
+          </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <JsonBlock value={run.report_summary} />
             <div className="space-y-3">
@@ -399,10 +494,10 @@ export default function PulseRunDetail() {
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
-          <Link to={`/pulse/runs/${run.id}/change-graph`}>Open change graph page</Link>
+          <Link to={`/pulse/change-graph?run=${run.id}`}>Open change graph page</Link>
         </Button>
         <Button asChild variant="outline">
-          <Link to={`/pulse/runs/${run.id}/selection`}>Open selection page</Link>
+          <Link to={`/pulse/selection?run=${run.id}`}>Open selection page</Link>
         </Button>
       </div>
     </div>

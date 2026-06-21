@@ -33,7 +33,6 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
-import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
 import { deriveSparkline } from '@/lib/pulse/trends';
@@ -457,7 +456,6 @@ export default function PulseDashboard() {
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
-  const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
@@ -705,14 +703,20 @@ export default function PulseDashboard() {
     const runsToday = testRuns.filter(
       (run) => run.created_at && new Date(run.created_at).toDateString() === today
     );
+    // Prefer the server-computed KPIs (estate-wide, reconciled with the Test-Control lenses); fall
+    // back to the loaded page of runs only when the server value is absent.
     return {
-      runsToday: runsToday.length,
-      attention: testRuns.filter((run) => ['blocked', 'failed'].includes(run.status)).length,
+      runsToday: dashboard.test_runs_today ?? runsToday.length,
+      attention:
+        dashboard.standing_red ??
+        testRuns.filter((run) => ['blocked', 'failed'].includes(run.status)).length,
       running: testRuns.filter((run) => ['queued', 'running'].includes(run.status)).length,
-      flakeQuarantined: testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
+      flakeQuarantined:
+        dashboard.flake_quarantined ??
+        testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
       recall: '99.9%',
     };
-  }, [testRuns]);
+  }, [testRuns, dashboard]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -908,7 +912,7 @@ export default function PulseDashboard() {
             <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
-          <Button variant="outline" onClick={() => setRepoSheetOpen(true)}>
+          <Button variant="outline" onClick={() => navigate('/pulse/settings/repositories')}>
             <Settings className="h-4 w-4" />
             Manage Repos
             <Badge variant="secondary" className="ml-1">
@@ -1179,22 +1183,6 @@ export default function PulseDashboard() {
               Add Incident
             </Button>
           </form>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={repoSheetOpen} onOpenChange={setRepoSheetOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
-          <SheetHeader>
-            <SheetTitle>Pulse Repositories</SheetTitle>
-            <SheetDescription>
-              Connect, index, and manage repositories for PR review, RCA, and fix sessions.
-            </SheetDescription>
-          </SheetHeader>
-          {repoSheetOpen ? (
-            <div className="mt-4">
-              <PulseRepoManager onChanged={load} />
-            </div>
-          ) : null}
         </SheetContent>
       </Sheet>
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_BACKEND_BASE_URL,
@@ -8,6 +8,10 @@ import {
 } from '../backendUrl';
 
 describe('backendUrl', () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
   describe('resolveBackendBaseUrl', () => {
     it('prefers a normalized env base url and trims trailing slashes', () => {
       expect(resolveBackendBaseUrl({ envBaseUrl: 'https://api.test//' })).toBe('https://api.test');
@@ -17,6 +21,18 @@ describe('backendUrl', () => {
       expect(
         resolveBackendBaseUrl({ envBaseUrl: '   ', browserOrigin: 'https://app.test/' })
       ).toBe('https://app.test');
+    });
+
+    it('uses the backend fallback for local Vite dev origins', () => {
+      expect(resolveBackendBaseUrl({ browserOrigin: 'http://localhost:3000' })).toBe(
+        DEFAULT_BACKEND_BASE_URL
+      );
+      expect(
+        resolveBackendBaseUrl({
+          browserOrigin: 'http://127.0.0.1:5173',
+          fallback: 'http://localhost:8088',
+        })
+      ).toBe('http://localhost:8088');
     });
 
     it('uses provided fallback when env and origin are missing', () => {
@@ -45,6 +61,11 @@ describe('backendUrl', () => {
       expect(url.length).toBeGreaterThan(0);
       // No trailing slash after normalization.
       expect(url.endsWith('/')).toBe(false);
+    });
+
+    it('ignores a persisted local frontend origin', () => {
+      localStorage.setItem('aziron_backend_url', 'http://localhost:3000');
+      expect(getBackendBaseUrl()).toBe(DEFAULT_BACKEND_BASE_URL);
     });
   });
 

@@ -14,6 +14,18 @@ const normalizeUrl = (value) => {
   return trimmed.replace(/\/+$/, '');
 };
 
+const isLocalFrontendOrigin = (origin) => {
+  try {
+    const url = new URL(origin);
+    return (
+      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+      ['3000', '5173'].includes(url.port)
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const resolveBackendBaseUrl = ({
   envBaseUrl,
   browserOrigin,
@@ -26,6 +38,9 @@ export const resolveBackendBaseUrl = ({
 
   const normalizedBrowserOrigin = normalizeUrl(browserOrigin);
   if (normalizedBrowserOrigin) {
+    if (isLocalFrontendOrigin(normalizedBrowserOrigin)) {
+      return normalizeUrl(fallback) || DEFAULT_BACKEND_BASE_URL;
+    }
     return normalizedBrowserOrigin;
   }
 
@@ -46,17 +61,19 @@ export const getBackendBaseUrl = () => {
 
   // 1. Electron-provided backend URL from the native prompt
   const normalizedElectronUrl = normalizeUrl(electronUrl);
-  if (normalizedElectronUrl) return normalizedElectronUrl;
+  if (normalizedElectronUrl && !isLocalFrontendOrigin(normalizedElectronUrl)) {
+    return normalizedElectronUrl;
+  }
 
   // 2. User-entered URL stored in localStorage (set via login form)
   if (typeof localStorage !== 'undefined') {
     const stored = normalizeUrl(localStorage.getItem(BACKEND_URL_STORAGE_KEY) ?? '');
-    if (stored) return stored;
+    if (stored && !isLocalFrontendOrigin(stored)) return stored;
   }
 
   // 3. Build-time env var as the default when the user hasn't chosen one
   const envUrl = normalizeUrl(import.meta.env?.VITE_BACKEND_BASE_URL);
-  if (envUrl) return envUrl;
+  if (envUrl && !isLocalFrontendOrigin(envUrl)) return envUrl;
 
   // 4. Browser origin fallback
   const browserOrigin =

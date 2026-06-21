@@ -667,7 +667,7 @@ export default function PulseFlowTimeline({
   if (!ordered.length) {
     return (
       <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-        Waiting for the first stage (Architect) to start…
+        Waiting for the first stage to start…
       </div>
     );
   }

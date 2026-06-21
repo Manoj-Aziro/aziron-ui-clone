@@ -49,16 +49,6 @@ vi.mock('sonner', () => ({
   },
 }));
 
-// Heavy / out-of-scope child components → passthrough stubs that expose the
-// callbacks under test via clickable buttons.
-vi.mock('@/components/pulse/PulseRepoManager', () => ({
-  default: ({ onChanged }) => (
-    <button type="button" onClick={onChanged}>
-      repo-manager-changed
-    </button>
-  ),
-}));
-
 vi.mock('@/components/pulse/PulseFilterBar', () => ({
   default: ({ onViewChange, shown, total }) => (
     <div data-testid="filter-bar">
@@ -134,12 +124,8 @@ function flushApi(overrides = {}) {
   );
   mocks.pulseApi.inbox.mockResolvedValue(overrides.inbox ?? { items: [] });
   mocks.pulseApi.sessions.mockResolvedValue(overrides.sessions ?? { sessions: [] });
-  mocks.pulseApi.gitConnections.mockResolvedValue(
-    overrides.connections ?? { connections: [] }
-  );
-  mocks.pulseApi.repoIntelligence.mockResolvedValue(
-    overrides.repoIntel ?? { repositories: [] }
-  );
+  mocks.pulseApi.gitConnections.mockResolvedValue(overrides.connections ?? { connections: [] });
+  mocks.pulseApi.repoIntelligence.mockResolvedValue(overrides.repoIntel ?? { repositories: [] });
   mocks.pulseApi.autonomy.mockResolvedValue(
     overrides.autonomy ?? {
       auto_mode_enabled: true,
@@ -417,9 +403,12 @@ describe('PulseDashboard', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Sync inbox/i }));
     await waitFor(() => {
-      expect(mocks.toastError).toHaveBeenCalledWith('Inbox sync failed — check repo access and tokens.', {
-        id: 'toast-id',
-      });
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Inbox sync failed — check repo access and tokens.',
+        {
+          id: 'toast-id',
+        }
+      );
     });
   });
 
@@ -484,16 +473,12 @@ describe('PulseDashboard', () => {
     });
   });
 
-  it('opens the repo manager sheet and triggers a reload via onChanged', async () => {
+  it('navigates to Settings → Repositories from Manage Repos (repo linking moved to settings)', async () => {
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Aziron Pulse'));
+    mocks.navigate.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Manage Repos/i }));
-    const changed = await screen.findByRole('button', { name: 'repo-manager-changed' });
-    mocks.pulseApi.dashboard.mockClear();
-    fireEvent.click(changed);
-    await waitFor(() => {
-      expect(mocks.pulseApi.dashboard).toHaveBeenCalled();
-    });
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
   });
 
   it('opens the command palette via the Search button and exercises its callbacks', async () => {
@@ -751,9 +736,7 @@ describe('PulseDashboard', () => {
   it('hides the Stop all control when no sessions are running/queued', async () => {
     flushApi({
       sessions: {
-        sessions: [
-          { id: 'done', session_type: 'fix', status: 'completed', title: 'Done session' },
-        ],
+        sessions: [{ id: 'done', session_type: 'fix', status: 'completed', title: 'Done session' }],
       },
     });
     render(<PulseDashboard />);

@@ -75,41 +75,11 @@ const CHAIN = [
 ];
 
 const LENSES = [
-  {
-    key: 'flow',
-    label: 'SignalChain flow',
-    icon: GitFork,
-    enabled: false,
-    reason: 'SignalChain stage evidence is not wired for test runs yet.',
-  },
-  {
-    key: 'selection',
-    label: 'Selection',
-    icon: Filter,
-    enabled: true,
-    view: 'selection',
-  },
-  {
-    key: 'coverage',
-    label: 'Coverage map',
-    icon: Target,
-    enabled: false,
-    reason: 'Coverage needs artifact ingestion before it can be opened.',
-  },
-  {
-    key: 'flake',
-    label: 'Flake docket',
-    icon: Scale,
-    enabled: false,
-    reason: 'Flake docket writes are pending artifact ingestion and rerun support.',
-  },
-  {
-    key: 'risk',
-    label: 'Risk model',
-    icon: BrainCircuit,
-    enabled: false,
-    reason: 'Risk-model persistence is not connected yet.',
-  },
+  { key: 'signalchain', label: 'SignalChain flow', icon: GitFork, path: 'signalchain' },
+  { key: 'selection', label: 'Selection', icon: Filter, path: 'selection' },
+  { key: 'coverage', label: 'Coverage map', icon: Target, path: 'coverage' },
+  { key: 'flake', label: 'Flake docket', icon: Scale, path: 'flake' },
+  { key: 'risk-model', label: 'Risk model', icon: BrainCircuit, path: 'risk-model' },
 ];
 
 const DESIGN_RUNS = [
@@ -331,7 +301,12 @@ function normalizeResult(run) {
 function mapApiRun(run, index) {
   const summary = run.report_summary || {};
   const selected = summary.selected ?? summary.selected_count ?? null;
-  const total = summary.total ?? summary.total_tests ?? summary.suite_total ?? 325;
+  // total_candidates is the honest denominator (total selection decisions). Fall back to
+  // older summary keys; never invent a number when the backend has none.
+  const total =
+    summary.total_candidates ?? summary.total ?? summary.total_tests ?? summary.suite_total ?? null;
+  // ranked = candidates the Risk Oracle actually scored. 0 is honest (oracle off / heuristic).
+  const ranked = summary.ranked ?? null;
   const createdAt = run.created_at ? relativeTime(run.created_at) : '-';
   const selectionMode = String(run.selection_mode || '');
   const isFlakeFix = run.source_type === 'flake_fix' || selectionMode.includes('flake');
@@ -358,6 +333,7 @@ function mapApiRun(run, index) {
     stage,
     selected: selected == null ? '-' : String(selected),
     total,
+    ranked,
     result,
     verdict:
       run.verdict === 'fail_real'
@@ -371,7 +347,10 @@ function mapApiRun(run, index) {
     flag: run.error_message || summary.reason || '',
     detail: {
       impacted: summary.impacted || `${run.repo_full_name || 'repo'} - PR ${run.pr_number || '-'}`,
-      ranked: summary.ranked || `${total} -> ${selected ?? 'pending'}`,
+      // Honest "candidates -> selected" from real summary keys; "heuristic" when the Risk
+      // Oracle did not score (ranked === 0). No fabricated totals or "pending".
+      ranked:
+        total == null ? '-' : `${total} -> ${selected ?? '-'}${ranked === 0 ? ' (heuristic)' : ''}`,
       spend: summary.spend || '-',
       tokens: summary.tokens || '-',
       note:
@@ -502,18 +481,36 @@ function SelectedCell({ run }) {
   if (run.selected === '-') {
     return <span className="font-mono text-sm text-muted-foreground">-</span>;
   }
+  const hasRanked = typeof run.ranked === 'number';
   return (
-    <>
-      <span
-        className={cn(
-          'font-mono text-sm font-semibold',
-          String(run.selected) === '0' && 'text-emerald-700 dark:text-emerald-300'
-        )}
-      >
-        {run.selected}
-      </span>
-      <span className="text-xs text-muted-foreground"> / {run.total}</span>
-    </>
+    <div className="flex flex-col gap-0.5">
+      <div>
+        <span
+          className={cn(
+            'font-mono text-sm font-semibold',
+            String(run.selected) === '0' && 'text-emerald-700 dark:text-emerald-300'
+          )}
+        >
+          {run.selected}
+        </span>
+        <span className="text-xs text-muted-foreground"> selected</span>
+        {run.total != null ? (
+          <span className="text-xs text-muted-foreground"> of {run.total}</span>
+        ) : null}
+      </div>
+      {hasRanked ? (
+        <span
+          className="text-[11px] text-muted-foreground"
+          title={
+            run.ranked === 0
+              ? 'Risk Oracle did not score these candidates (heuristic selection)'
+              : 'Candidates scored by the Risk Oracle'
+          }
+        >
+          {run.ranked === 0 ? 'heuristic selection' : `${run.ranked} ranked`}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -522,13 +519,15 @@ function LensesCell({ run }) {
     <div className="flex items-center gap-1.5">
       {LENSES.map((lens) => {
         const Icon = lens.icon;
-        const enabled = lens.enabled && run.liveId;
-        const title = enabled ? `${lens.label} - ${run.display}` : lens.reason || 'Not available';
-        if (enabled) {
+        const live = Boolean(run.liveId);
+        const title = live
+          ? `${lens.label} - ${run.display}`
+          : `${lens.label} - preview row (no persisted run)`;
+        if (live) {
           return (
             <Link
               key={lens.key}
-              to={`/pulse/runs/${run.liveId}/${lens.view}`}
+              to={`/pulse/${lens.path}?run=${run.liveId}`}
               title={title}
               className="text-muted-foreground transition hover:text-primary"
             >
@@ -870,8 +869,7 @@ export default function PulseRuns() {
         {usingDesignPreview ? (
           <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
             UI preview data is shown because no persisted Pulse test runs were returned. Persisted
-            run detail and selection links enable automatically when live runs exist; unavailable
-            lenses are greyed out until their backend integration lands.
+            run detail and lens links enable automatically when live runs exist.
           </div>
         ) : null}
 
@@ -1057,9 +1055,8 @@ export default function PulseRuns() {
         </section>
 
         <div className="rounded-lg border bg-card p-3 text-xs text-muted-foreground">
-          Greyed controls are intentionally disabled: Coverage, Flake docket, Risk model, and
-          SignalChain lens views need backend artifact ingestion or stage-evidence persistence
-          before they can be opened from this table.
+          Lens links open each run&apos;s SignalChain, Selection, Coverage, Flake docket, and
+          Risk-model slice. Preview rows (no persisted run) keep their lens icons greyed out.
         </div>
       </main>
     </div>

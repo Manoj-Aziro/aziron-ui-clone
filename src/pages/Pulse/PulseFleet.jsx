@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -7,11 +7,13 @@ import {
   Download,
   Flame,
   FlaskConical,
+  GitFork,
   History,
   Layers,
   Loader2,
   RefreshCw,
   Search,
+  Server,
   ShieldCheck,
   Target,
 } from 'lucide-react';
@@ -21,6 +23,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { pulseApi } from '@/services/pulseApiService';
+
+const ROLE_TONE = {
+  hub: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  provider: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  consumer: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  leaf: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
+};
 
 const REPOS = [
   {
@@ -267,6 +277,28 @@ export default function PulseFleet() {
   const [suiteFilter, setSuiteFilter] = useState('all');
   const [suiteSearch, setSuiteSearch] = useState('');
   const [expandedSuite, setExpandedSuite] = useState(null);
+  const [fleet, setFleet] = useState(null);
+  const [loadingFleet, setLoadingFleet] = useState(true);
+
+  const loadFleet = async () => {
+    setLoadingFleet(true);
+    try {
+      setFleet(await pulseApi.fleet());
+    } catch {
+      setFleet(null);
+    } finally {
+      setLoadingFleet(false);
+    }
+  };
+  useEffect(() => {
+    loadFleet();
+  }, []);
+
+  const live = !!fleet;
+  const liveRepos = useMemo(() => {
+    const q = repoFilter.trim().toLowerCase();
+    return (fleet?.repos || []).filter((r) => !q || r.repo.toLowerCase().includes(q));
+  }, [fleet, repoFilter]);
 
   const filteredRepos = useMemo(() => {
     const q = repoFilter.trim().toLowerCase();
@@ -318,18 +350,14 @@ export default function PulseFleet() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Fleet</h1>
           <p className="text-sm text-muted-foreground">
-            16 repos - Go + TS + Python - 5 onboarded - 2 enforcing - 1 advisory - 1 shadow - 1
-            warming
+            {live
+              ? `${fleet.repos_total} repos · ${fleet.repos_indexed} indexed · ${fleet.runners_live} warm-pool runner${fleet.runners_live === 1 ? '' : 's'} live`
+              : '16 repos - Go + TS + Python - 5 onboarded - 2 enforcing - 1 advisory - 1 shadow - 1 warming'}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            disabled
-            title="Fleet refresh needs the live fleet inventory API."
-            className="cursor-not-allowed opacity-45"
-          >
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="outline" onClick={loadFleet} disabled={loadingFleet}>
+            <RefreshCw className={cn('h-4 w-4', loadingFleet && 'animate-spin')} />
             Refresh
           </Button>
           <Button variant="outline" onClick={exportCsv}>
@@ -340,12 +368,18 @@ export default function PulseFleet() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={Layers} label="Repos onboarded" value="5" detail="of 16 in estate" />
         <KpiCard
-          icon={FlaskConical}
-          label="TS unit tests"
-          value="3,014"
-          detail="aziron-ui - 325 files"
+          icon={Layers}
+          label="Repos indexed"
+          value={live ? String(fleet.repos_indexed) : '5'}
+          detail={live ? `of ${fleet.repos_total} linked` : 'of 16 in estate'}
+        />
+        <KpiCard
+          icon={Server}
+          label="Warm-pool runners"
+          value={live ? String(fleet.runners_live) : '—'}
+          detail={live ? 'live + heartbeating' : 'k8s lease pool'}
+          tone={live && fleet.runners_live > 0 ? 'text-emerald-600' : undefined}
         />
         <KpiCard
           icon={Target}
@@ -363,12 +397,46 @@ export default function PulseFleet() {
         />
       </div>
 
+      {live && fleet.runners?.length ? (
+        <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div className="flex items-center gap-2 border-b px-4 py-3">
+            <Server className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-base font-semibold">Warm-pool runners</h2>
+            <Badge variant="secondary">{fleet.runners.length} live</Badge>
+          </div>
+          <div className="divide-y">
+            {fleet.runners.map((rn) => (
+              <div key={rn.pod} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+                <span className="flex items-center gap-2 font-mono font-semibold">
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 rounded-full',
+                      rn.status === 'ready' ? 'bg-emerald-500' : 'bg-amber-500'
+                    )}
+                  />
+                  {rn.pod}
+                </span>
+                <Badge variant="secondary">{rn.status}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {rn.jobs}/{rn.max_jobs} jobs
+                  {rn.version ? ` · ${rn.version}` : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Repositories</h2>
-            <Badge variant="secondary">5 onboarded - 11 not yet</Badge>
+            <Badge variant="secondary">
+              {live
+                ? `${fleet.repos_indexed} indexed · ${fleet.repos_total} linked`
+                : '5 onboarded - 11 not yet'}
+            </Badge>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
@@ -383,62 +451,143 @@ export default function PulseFleet() {
             <SegmentedFilter options={MODE_FILTERS} value={modeFilter} onChange={setModeFilter} />
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-2 font-semibold">Repo</th>
-                <th className="px-4 py-2 font-semibold">Lang</th>
-                <th className="px-4 py-2 text-right font-semibold">Suite</th>
-                <th className="px-4 py-2 text-right font-semibold">Avg selected</th>
-                <th className="px-4 py-2 text-right font-semibold">Flake rate</th>
-                <th className="px-4 py-2 text-right font-semibold">Recall</th>
-                <th className="px-4 py-2 font-semibold">Mode</th>
-                <th className="px-4 py-2 text-right font-semibold">Last run</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRepos.map((repo) => (
-                <tr key={repo.name} className="border-b last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-3">
-                    <Link
-                      to="/pulse/runs"
-                      className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
-                    >
-                      {repo.name}
-                    </Link>
-                    <div className="text-xs text-muted-foreground">{repo.runner}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge variant="secondary" className="font-mono">
-                      {repo.language}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="font-mono font-semibold">{repo.suite}</div>
-                    <div className="text-xs text-muted-foreground">{repo.suiteDetail}</div>
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-600">
-                    {repo.avgSelected}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">{repo.flakeRate}</td>
-                  <td className="px-4 py-3 text-right font-mono">{repo.recall}</td>
-                  <td className="px-4 py-3">
-                    <ModeBadge mode={repo.mode} />
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
-                    {repo.lastRun}
-                  </td>
+        {live ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-2 font-semibold">Repo</th>
+                  <th className="px-4 py-2 font-semibold">Index</th>
+                  <th className="px-4 py-2 text-right font-semibold">Files</th>
+                  <th className="px-4 py-2 text-right font-semibold">Symbols</th>
+                  <th className="px-4 py-2 font-semibold">Cross-repo role</th>
+                  <th className="px-4 py-2 text-right font-semibold">Routes served</th>
+                  <th className="px-4 py-2 text-right font-semibold">Service calls</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {filteredRepos.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            No repositories match this filter.
+              </thead>
+              <tbody>
+                {liveRepos.map((repo, i) => {
+                  const cr = repo.cross_repo || {};
+                  return (
+                    <tr key={`${repo.repo}-${i}`} className="border-b last:border-0 hover:bg-muted/40">
+                      <td className="px-4 py-3">
+                        <Link
+                          to="/pulse/runs"
+                          className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
+                        >
+                          {repo.repo}
+                        </Link>
+                        <div className="text-xs text-muted-foreground">{repo.branch}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 text-xs">
+                          <span
+                            className={cn(
+                              'h-1.5 w-1.5 rounded-full',
+                              repo.status === 'ready'
+                                ? 'bg-emerald-500'
+                                : repo.status === 'failed'
+                                  ? 'bg-red-500'
+                                  : 'bg-muted-foreground/40'
+                            )}
+                          />
+                          {repo.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">{repo.files}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {repo.symbols}
+                      </td>
+                      <td className="px-4 py-3">
+                        {cr.role ? (
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+                              ROLE_TONE[cr.role] || ROLE_TONE.leaf
+                            )}
+                          >
+                            <GitFork className="h-3 w-3" />
+                            {cr.role}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {cr.contracts ?? 0}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {cr.dependencies ?? 0}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {liveRepos.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {loadingFleet ? 'Loading fleet…' : 'No repositories match this filter.'}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-2 font-semibold">Repo</th>
+                  <th className="px-4 py-2 font-semibold">Lang</th>
+                  <th className="px-4 py-2 text-right font-semibold">Suite</th>
+                  <th className="px-4 py-2 text-right font-semibold">Avg selected</th>
+                  <th className="px-4 py-2 text-right font-semibold">Flake rate</th>
+                  <th className="px-4 py-2 text-right font-semibold">Recall</th>
+                  <th className="px-4 py-2 font-semibold">Mode</th>
+                  <th className="px-4 py-2 text-right font-semibold">Last run</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRepos.map((repo) => (
+                  <tr key={repo.name} className="border-b last:border-0 hover:bg-muted/40">
+                    <td className="px-4 py-3">
+                      <Link
+                        to="/pulse/runs"
+                        className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
+                      >
+                        {repo.name}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">{repo.runner}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant="secondary" className="font-mono">
+                        {repo.language}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="font-mono font-semibold">{repo.suite}</div>
+                      <div className="text-xs text-muted-foreground">{repo.suiteDetail}</div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-600">
+                      {repo.avgSelected}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">{repo.flakeRate}</td>
+                    <td className="px-4 py-3 text-right font-mono">{repo.recall}</td>
+                    <td className="px-4 py-3">
+                      <ModeBadge mode={repo.mode} />
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
+                      {repo.lastRun}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filteredRepos.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                No repositories match this filter.
+              </div>
+            ) : null}
+          </div>
+        )}
         <div className="border-t">
           <button
             type="button"
@@ -590,9 +739,8 @@ export default function PulseFleet() {
               {filteredSuites.map((suite) => {
                 const open = expandedSuite === suite.path;
                 return (
-                  <>
+                  <Fragment key={suite.path}>
                     <tr
-                      key={suite.path}
                       className="cursor-pointer border-b hover:bg-muted/40"
                       onClick={() => setExpandedSuite(open ? null : suite.path)}
                     >
@@ -639,7 +787,7 @@ export default function PulseFleet() {
                         </td>
                       </tr>
                     ) : null}
-                  </>
+                  </Fragment>
                 );
               })}
             </tbody>

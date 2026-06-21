@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Archive,
   Bell,
@@ -14,6 +15,7 @@ import {
   Flame,
   FolderGit2,
   Gauge,
+  GitBranch,
   GitCompare,
   GitMerge,
   Github,
@@ -43,9 +45,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { startGitHubConnection } from '@/lib/appConnections';
+import { pulseApi } from '@/services/pulseApiService';
+import { usePulseRepos } from '@/components/pulse/usePulseRepos';
+import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
+  { id: 'repositories', label: 'Repositories', icon: GitBranch },
   { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
   { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
@@ -206,16 +213,55 @@ function DisabledAction({ children, variant = 'outline', size = 'sm', title, cla
 }
 
 function ConnectionsPanel() {
+  const navigate = useNavigate();
+  const { githubAccounts, counts, loading } = usePulseRepos();
+  const [connecting, setConnecting] = useState(false);
+  const githubConnected = githubAccounts.length > 0;
+  const githubAccount = githubAccounts[0];
+
+  const connectGitHub = async () => {
+    setConnecting(true);
+    try {
+      const url = await startGitHubConnection({ returnPath: '/pulse/settings/repositories' });
+      window.location.href = url;
+    } catch {
+      setConnecting(false);
+    }
+  };
+
+  // GitHub is live (App Connect); the others are informational until their config APIs land.
+  const rows = [
+    {
+      name: 'GitHub',
+      icon: Github,
+      live: true,
+      status: loading ? 'checking…' : githubConnected ? 'connected' : 'not configured',
+      tone: githubConnected ? 'emerald' : 'amber',
+      detail: githubConnected
+        ? `${counts.linked} repo${counts.linked === 1 ? '' : 's'} linked · ${counts.indexed} indexed · ${counts.available} available`
+        : 'Connect a GitHub account via App Connect to link repositories',
+      meta: githubConnected
+        ? `${githubAccount?.account_email || 'github'} · App Connect connected-app · no PAT · OAuth auto-refresh`
+        : 'optional · org source of truth',
+      action: githubConnected ? 'manage' : 'connect',
+    },
+    ...CONNECTIONS.filter((c) => c.name !== 'GitHub').map((c) => ({ ...c, live: false })),
+  ];
+
   return (
     <div className="space-y-4">
       <PanelCard
         icon={Plug}
         title="Connections"
         action={
-          <DisabledAction title="App Connect creation flow is not integrated in this UI slice.">
-            <Plus className="h-4 w-4" />
+          <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+            {connecting ? (
+              <RefreshCw className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
             Add connection
-          </DisabledAction>
+          </Button>
         }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -224,7 +270,7 @@ function ConnectionsPanel() {
           optional trigger and artifact bridges. Selected tests execute on Pulse-leased k8s runtime.
         </div>
         <div className="divide-y">
-          {CONNECTIONS.map((connection) => {
+          {rows.map((connection) => {
             const Icon = connection.icon;
             return (
               <div key={connection.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -235,15 +281,41 @@ function ConnectionsPanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{connection.name}</span>
                     <ToneBadge tone={connection.tone}>{connection.status}</ToneBadge>
+                    {connection.live ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        live
+                      </Badge>
+                    ) : null}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">{connection.detail}</div>
                   <div className="mt-1 font-mono text-[11px] text-muted-foreground/75">
                     {connection.meta}
                   </div>
                 </div>
-                <DisabledAction title="Connection management needs the App Connect settings API.">
-                  {connection.status === 'not configured' ? 'Connect' : 'Manage'}
-                </DisabledAction>
+                {connection.name === 'GitHub' ? (
+                  connection.action === 'manage' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate('/pulse/settings/repositories')}
+                    >
+                      Manage repos
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={connectGitHub}
+                      disabled={connecting}
+                    >
+                      Connect
+                    </Button>
+                  )
+                ) : (
+                  <DisabledAction title="Connection management for this provider needs its App Connect settings API.">
+                    {connection.status === 'not configured' ? 'Connect' : 'Manage'}
+                  </DisabledAction>
+                )}
               </div>
             );
           })}
@@ -428,8 +500,9 @@ function ProjectsPanel() {
   );
 }
 
-function RiskPanel() {
-  const [cut, setCut] = useState(8);
+function RiskPanel({ settings, onPatch }) {
+  const cut = settings?.risk_budget?.cut_line ?? 8;
+  const setCut = (v) => onPatch?.('risk_budget', { ...(settings?.risk_budget || {}), cut_line: v });
   const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
   const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
   const skipped = Math.max(0, 100 - selected - tia);
@@ -507,14 +580,18 @@ function RiskPanel() {
   );
 }
 
-function RolloutPanel() {
-  const modes = {
-    'aziron-ui': 'shadow',
-    'Aziron (server)': 'enforce',
-    'aziron-pulse': 'advisory',
-    'aziron-mcp': 'shadow',
-    'aziron-canvas': 'shadow',
-  };
+const ROLLOUT_DEFAULTS = {
+  'aziron-ui': 'shadow',
+  'Aziron (server)': 'enforce',
+  'aziron-pulse': 'advisory',
+  'aziron-mcp': 'shadow',
+  'aziron-canvas': 'shadow',
+};
+
+function RolloutPanel({ settings, onPatch }) {
+  const modes = { ...ROLLOUT_DEFAULTS, ...(settings?.rollout || {}) };
+  const setMode = (repo, mode) =>
+    onPatch?.('rollout', { ...(settings?.rollout || {}), [repo]: mode });
   const rows = [
     ['aziron-ui', 'enforce-candidate - awaiting 23 standing failures + 31 e2e collection fixes'],
     ['Aziron (server)', 'Go - go test - gate green 14 builds'],
@@ -559,17 +636,17 @@ function RolloutPanel() {
                   <button
                     key={mode}
                     type="button"
-                    disabled
-                    title="Rollout mode changes need governance/audit-log persistence before they can be edited here."
+                    onClick={() => setMode(repo, mode)}
+                    title={`Set ${repo} rollout mode to ${mode}`}
                     className={cn(
-                      'cursor-not-allowed rounded-md px-2.5 py-1 text-xs font-semibold transition',
+                      'rounded-md px-2.5 py-1 text-xs font-semibold transition',
                       modes[repo] === mode
                         ? mode === 'enforce'
                           ? 'bg-emerald-500/15 text-emerald-700'
                           : mode === 'advisory'
                             ? 'bg-blue-500/15 text-blue-700'
                             : 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground/45'
+                        : 'text-muted-foreground/60 hover:text-foreground'
                     )}
                   >
                     {mode}
@@ -703,7 +780,29 @@ function RuntimePanel() {
   );
 }
 
-function PipelinePanel() {
+// SignalChain stages keyed to match the backend settings blob (settings.signalchain_models[key]).
+const SIGNALCHAIN_STAGES = [
+  ['impact_analyst', 1, 'Impact Analyst', 'symbol diff -> impacted modules'],
+  ['risk_oracle', 2, 'Risk Oracle', 'predict P(fail) per candidate test'],
+  ['selector', 3, 'Selector / Runner', 'cut-line + risk budget + cache'],
+  ['flake_judge', 4, 'Flake Judge', 'classify failures and quarantine flakes'],
+  ['auditor', 5, 'Auditor', 'attest retained coverage and sign run'],
+];
+// Curated picker options. The chain default (and backend fallback) is claude-sonnet-4-6.
+const SIGNALCHAIN_DEFAULT_MODEL = 'claude-sonnet-4-6';
+const SIGNALCHAIN_MODEL_OPTIONS = [
+  'claude-sonnet-4-6',
+  'claude-haiku-4-5',
+  'claude-opus-4-8',
+  'gpt-5.4',
+  'gpt-5-mini',
+  'gpt-5.4-nano',
+];
+
+function PipelinePanel({ settings, onPatch }) {
+  const stageModels = settings?.signalchain_models || {};
+  const setModel = (stageKey, model) =>
+    onPatch?.('signalchain_models', { ...stageModels, [stageKey]: model });
   return (
     <div className="space-y-4">
       <PanelCard
@@ -712,7 +811,8 @@ function PipelinePanel() {
         action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
-          Runs through warm-pool/FusionX runners. Model per stage is configurable.
+          Runs through warm-pool/FusionX runners. Model per stage is configurable and saved to your
+          tenant settings.
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -726,29 +826,42 @@ function PipelinePanel() {
               </tr>
             </thead>
             <tbody>
-              {[
-                [1, 'Impact Analyst', 'symbol diff -> impacted modules', 'claude-haiku-4-5'],
-                [2, 'Risk Oracle', 'predict P(fail) per candidate test', 'gpt-5.4'],
-                [3, 'Selector / Runner', 'cut-line + risk budget + cache', 'gpt-5-mini'],
-                [4, 'Flake Judge', 'classify failures and quarantine flakes', 'claude-sonnet-4-6'],
-                [5, 'Auditor', 'attest retained coverage and sign run', 'gpt-5.4'],
-              ].map(([number, stage, role, model]) => (
-                <tr key={stage} className="border-b last:border-0">
-                  <td className="px-4 py-3">
-                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                      {number}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-semibold">{stage}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{role}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{model}</td>
-                  <td className="px-4 py-3 text-right">
-                    <DisabledAction title="Pipeline model changes need persisted SignalChain configuration.">
-                      Change
-                    </DisabledAction>
-                  </td>
-                </tr>
-              ))}
+              {SIGNALCHAIN_STAGES.map(([key, number, stage, role]) => {
+                const current = stageModels[key] || SIGNALCHAIN_DEFAULT_MODEL;
+                const options = SIGNALCHAIN_MODEL_OPTIONS.includes(current)
+                  ? SIGNALCHAIN_MODEL_OPTIONS
+                  : [current, ...SIGNALCHAIN_MODEL_OPTIONS];
+                return (
+                  <tr key={key} className="border-b last:border-0">
+                    <td className="px-4 py-3">
+                      <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                        {number}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-semibold">{stage}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{role}</td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={current}
+                        onChange={(event) => setModel(key, event.target.value)}
+                        className="rounded-md border bg-background px-2 py-1 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        aria-label={`${stage} model`}
+                      >
+                        {options.map((model) => (
+                          <option key={model} value={model}>
+                            {model}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-xs text-muted-foreground">
+                        {stageModels[key] ? 'custom' : 'default'}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -778,14 +891,23 @@ function PipelinePanel() {
   );
 }
 
-function NotificationsPanel() {
-  const [notifications, setNotifications] = useState([
-    ['Real regression blocked', 'Jira SIG - GitHub PR comment', true],
-    ['Flake quarantined', 'Jira SIG', true],
-    ['Quality gate red >= 3 builds', 'GitHub PR comment', true],
-    ['Cross-repo contract pull-in', 'GitHub PR comment', true],
-    ['Selection summary every build', 'shadow log only', false],
+const NOTIFICATION_DEFAULTS = [
+  ['Real regression blocked', 'Jira SIG - GitHub PR comment', true],
+  ['Flake quarantined', 'Jira SIG', true],
+  ['Quality gate red >= 3 builds', 'GitHub PR comment', true],
+  ['Cross-repo contract pull-in', 'GitHub PR comment', true],
+  ['Selection summary every build', 'shadow log only', false],
+];
+
+function NotificationsPanel({ settings, onPatch }) {
+  const overrides = settings?.notifications || {};
+  const notifications = NOTIFICATION_DEFAULTS.map(([event, channel, fallback]) => [
+    event,
+    channel,
+    event in overrides ? Boolean(overrides[event]) : fallback,
   ]);
+  const setNotification = (event, checked) =>
+    onPatch?.('notifications', { ...overrides, [event]: checked });
 
   return (
     <div className="space-y-4">
@@ -831,7 +953,7 @@ function NotificationsPanel() {
         }
       >
         <div className="divide-y">
-          {notifications.map(([event, channel, enabled], index) => (
+          {notifications.map(([event, channel, enabled]) => (
             <div key={event} className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <div className="font-semibold">{event}</div>
@@ -839,15 +961,8 @@ function NotificationsPanel() {
               </div>
               <Switch
                 checked={enabled}
-                disabled
-                title="Notification routing persistence is not integrated yet."
-                onCheckedChange={(checked) =>
-                  setNotifications((current) =>
-                    current.map((item, itemIndex) =>
-                      itemIndex === index ? [item[0], item[1], checked] : item
-                    )
-                  )
-                }
+                title={`Toggle "${event}" notification`}
+                onCheckedChange={(checked) => setNotification(event, checked)}
               />
             </div>
           ))}
@@ -1090,20 +1205,22 @@ function TeamPanel() {
   );
 }
 
-function CurrentPanel({ active }) {
+function CurrentPanel({ active, settings, onPatch }) {
   switch (active) {
     case 'projects':
       return <ProjectsPanel />;
     case 'risk':
-      return <RiskPanel />;
+      return <RiskPanel settings={settings} onPatch={onPatch} />;
     case 'rollout':
-      return <RolloutPanel />;
+      return <RolloutPanel settings={settings} onPatch={onPatch} />;
+    case 'repositories':
+      return <PulseRepositoriesPanel />;
     case 'runtime':
       return <RuntimePanel />;
     case 'pipeline':
-      return <PipelinePanel />;
+      return <PipelinePanel settings={settings} onPatch={onPatch} />;
     case 'notifications':
-      return <NotificationsPanel />;
+      return <NotificationsPanel settings={settings} onPatch={onPatch} />;
     case 'governance':
       return <GovernancePanel />;
     case 'team':
@@ -1117,6 +1234,43 @@ export default function PulseSettings() {
   const { section } = useParams();
   const navigate = useNavigate();
   const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
+
+  const [settings, setSettings] = useState({});
+  const [savedSettings, setSavedSettings] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadSettings = async () => {
+    setLoading(true);
+    try {
+      const res = await pulseApi.testControlSettings();
+      setSettings(res?.settings || {});
+      setSavedSettings(res?.settings || {});
+    } catch {
+      // leave defaults; the panels fall back to their built-in values
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  const patch = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
+  const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await pulseApi.saveTestControlSettings(settings);
+      setSavedSettings(res?.settings || settings);
+      toast.success('Settings saved');
+    } catch (error) {
+      toast.error(error.message || 'Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex min-h-full flex-col gap-5 p-6">
@@ -1132,27 +1286,20 @@ export default function PulseSettings() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <DisabledAction
-            size="default"
-            title="Settings re-sync needs live Pulse configuration APIs."
-          >
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="outline" onClick={loadSettings} disabled={loading || saving}>
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
             Re-sync
-          </DisabledAction>
-          <DisabledAction
-            variant="default"
-            size="default"
-            title="Settings save is disabled until backend configuration persistence lands."
-          >
+          </Button>
+          <Button variant="default" onClick={save} disabled={!dirty || saving}>
             <Save className="h-4 w-4" />
-            Save changes
-          </DisabledAction>
+            {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
+          </Button>
         </div>
       </div>
 
       <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
-        Settings are shown as the complete v2.6 control surface, but mutating actions are disabled
-        until the Pulse configuration, governance, and credential APIs are wired.
+        Risk-budget, rollout, and notification preferences persist on save. Project onboarding,
+        governance, and credential rotation remain read-only until their APIs are wired.
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]">
@@ -1179,7 +1326,7 @@ export default function PulseSettings() {
           })}
         </nav>
         <div className="min-w-0">
-          <CurrentPanel active={active} />
+          <CurrentPanel active={active} settings={settings} onPatch={patch} />
         </div>
       </div>
     </div>
