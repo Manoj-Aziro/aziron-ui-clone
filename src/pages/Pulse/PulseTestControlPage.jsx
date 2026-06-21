@@ -36,6 +36,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
+// Defensive client-side cap on test badges rendered per symbol in the Coverage lens. The backend now
+// caps the tests array per symbol, but a single symbol can still cover dozens; render a bounded set and
+// summarize the rest via test_count so the panel never tries to mount thousands of DOM nodes.
+const UI_MAX_TEST_BADGES = 25;
+
 const CHAIN = [
   ['Impact Analyst', 'changed files -> symbols', 'claude-haiku-4-5', 'done'],
   ['Risk Oracle', 'P(fail) per candidate', 'gpt-5.4', 'done'],
@@ -204,13 +209,57 @@ const VERDICT_TONE = {
   fail_flake_quarantined: 'text-blue-600',
 };
 
+// estateSummaryChips returns the lens-specific estate aggregate as a list of {label, value} chips,
+// derived from the per-lens `summary` block the estate endpoint now returns. Each lens surfaces its
+// own intelligence (selection economics / impact-graph totals / SignalChain attestation / diff-
+// coverage trend) rather than the generic run rollup. Returns [] when the summary is absent (older
+// backend) so the view degrades gracefully to the shared run list.
+function estateSummaryChips(lens, summary) {
+  if (!summary || typeof summary !== 'object') return [];
+  switch (lens) {
+    case 'selection':
+      return [
+        { label: 'Candidates', value: String(summary.candidates ?? 0) },
+        { label: 'Selected', value: String(summary.selected ?? 0) },
+        { label: 'Cached', value: String(summary.cached ?? 0) },
+        { label: 'Skipped', value: String(summary.skipped ?? 0) },
+        { label: 'Avoided', value: `${summary.cache_hit_rate_pct ?? 0}%` },
+      ];
+    case 'change-graph':
+      return [
+        { label: 'Changed files', value: String(summary.changed_files ?? 0) },
+        { label: 'Symbols', value: String(summary.changed_symbols ?? 0) },
+        { label: 'Edges', value: String(summary.edges ?? 0) },
+        { label: 'Cross-repo edges', value: String(summary.cross_repo_edges ?? 0) },
+        { label: 'Index ready', value: `${summary.index_ready_runs ?? 0}/${(summary.index_ready_runs ?? 0) + (summary.index_missing_runs ?? 0)}` },
+      ];
+    case 'signalchain':
+      return [
+        { label: 'Finalized', value: String(summary.finalized_runs ?? 0) },
+        { label: 'Attested', value: String(summary.attested_runs ?? 0) },
+        { label: 'Attestation', value: `${summary.attestation_rate_pct ?? 0}%` },
+      ];
+    case 'coverage':
+      return [
+        { label: 'Runs measured', value: String(summary.runs_measured ?? 0) },
+        { label: 'Files measured', value: String(summary.files_measured ?? 0) },
+        { label: 'Files covered', value: String(summary.files_covered ?? 0) },
+        { label: 'Avg lines', value: `${summary.avg_lines_pct ?? 0}%` },
+      ];
+    default:
+      return [];
+  }
+}
+
 // RunsEstate is the shared estate (no run selected) view for the run-oriented lenses (selection /
 // change-graph / coverage / signalchain). The per-run lens needs a single run; with none selected it
 // shows the recent-run rollup the estate endpoint returns (verdict totals + the run list), each row
-// linking back into this same lens scoped to that run.
+// linking back into this same lens scoped to that run. A lens-specific summary strip (see
+// estateSummaryChips) surfaces the per-lens estate aggregate above the run list.
 function RunsEstate({ data, lens, title, icon: Icon }) {
   const runs = data.runs || [];
   const totals = data.totals || {};
+  const summaryChips = estateSummaryChips(lens, data.summary);
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -242,6 +291,21 @@ function RunsEstate({ data, lens, title, icon: Icon }) {
           tone="text-blue-600"
         />
       </div>
+      {summaryChips.length > 0 ? (
+        <Panel icon={Icon} title={`${title} — estate aggregate`}>
+          <div className="flex flex-wrap gap-2 p-4">
+            {summaryChips.map((c) => (
+              <div
+                key={c.label}
+                className="flex items-baseline gap-1.5 rounded-lg border bg-muted/30 px-3 py-1.5 text-sm"
+              >
+                <span className="text-xs text-muted-foreground">{c.label}</span>
+                <span className="font-semibold tabular-nums">{c.value}</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
       <Panel
         icon={Icon}
         title={`${title} — estate`}
@@ -1066,34 +1130,53 @@ function CoverageLive({ data, run }) {
       <Panel
         icon={Sigma}
         title="Symbol → test coverage"
-        action={<Badge variant="secondary">{symbols.length} symbols</Badge>}
+        action={
+          <Badge variant="secondary">
+            {data.symbols_truncated && data.symbols_total
+              ? `top ${symbols.length} of ${data.symbols_total} symbols`
+              : `${symbols.length} symbols`}
+          </Badge>
+        }
       >
         {symbols.length ? (
           <div className="divide-y">
-            {symbols.map((s) => (
-              <div key={s.symbol_ref} className="px-4 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-sm font-semibold" title={s.symbol_ref}>
-                    {s.symbol_ref}
-                  </span>
-                  <Badge variant="outline" className="shrink-0 text-xs">
-                    {s.test_count} test{s.test_count === 1 ? '' : 's'}
-                  </Badge>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(s.tests || []).map((t, i) => (
-                    <Badge
-                      key={`${s.symbol_ref}-${t.test_id}-${i}`}
-                      variant="secondary"
-                      className="font-mono text-[11px]"
-                      title={`${t.coverage_type || 'coverage'} · confidence ${t.confidence ?? ''}`}
-                    >
-                      {t.test_file || t.test_id}
+            {symbols.map((s) => {
+              // The backend caps tests per symbol (test_count stays the true total); also defensively
+              // cap what we render so an oversized payload can never freeze the browser with thousands
+              // of badges per symbol.
+              const allTests = s.tests || [];
+              const shownTests = allTests.slice(0, UI_MAX_TEST_BADGES);
+              const hiddenCount = Math.max(0, (s.test_count ?? allTests.length) - shownTests.length);
+              return (
+                <div key={s.symbol_ref} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-mono text-sm font-semibold" title={s.symbol_ref}>
+                      {s.symbol_ref}
+                    </span>
+                    <Badge variant="outline" className="shrink-0 text-xs">
+                      {s.test_count} test{s.test_count === 1 ? '' : 's'}
                     </Badge>
-                  ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {shownTests.map((t, i) => (
+                      <Badge
+                        key={`${s.symbol_ref}-${t.test_id}-${i}`}
+                        variant="secondary"
+                        className="font-mono text-[11px]"
+                        title={`${t.coverage_type || 'coverage'} · confidence ${t.confidence ?? ''}`}
+                      >
+                        {t.test_file || t.test_id}
+                      </Badge>
+                    ))}
+                    {hiddenCount > 0 ? (
+                      <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                        +{hiddenCount.toLocaleString()} more
+                      </Badge>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="p-8 text-center text-sm text-muted-foreground">
@@ -2062,21 +2145,114 @@ function ShadowReplayPage() {
   const { data, run, estate } = useRunLens('shadow', 'shadow-replay');
   if (estate && data) return <ShadowEstate data={data} />;
   const live = !!data;
+  if (live) return <ShadowLive data={data} run={run} />;
+  return <ShadowStatic />;
+}
+
+// ShadowLive renders the REAL per-run shadow slice. Shadow replay accrues ACROSS runs, so a single
+// selected run carries only its own verdict and an empty (or short) replay log — show that honestly
+// instead of the fabricated multi-build leaderboard. The verdict is the one real signal the per-run
+// payload guarantees; the full historical replay lives on the estate (no-run) view.
+function ShadowLive({ data, run }) {
+  const replay = data.replay || [];
+  const empty = data.empty || replay.length === 0;
+  const verdict = data.verdict || 'pending';
   return (
     <div className="space-y-4">
-      {live ? (
-        <div className="flex items-center justify-end gap-2">
-          {data.empty ? <Badge variant="secondary">accrues across runs</Badge> : null}
-          <LiveBadge run={run} />
-        </div>
-      ) : null}
+      <div className="flex items-center justify-end gap-2">
+        {empty ? <Badge variant="secondary">accrues across runs</Badge> : null}
+        <LiveBadge run={run} />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi
+          icon={ShieldCheck}
+          label="Builds blocked"
+          value="0"
+          detail="shadow mode never blocks"
+          tone="text-emerald-600"
+        />
+        <Kpi
+          icon={Target}
+          label="Shadow verdict"
+          value={verdict}
+          detail="this run"
+          tone={VERDICT_TONE[verdict] || 'text-muted-foreground'}
+        />
         <Kpi
           icon={History}
           label="Replay window"
-          value={live ? String((data.replay || []).length) : '100'}
-          detail="merge builds"
+          value={String(replay.length)}
+          detail="contributing runs"
         />
+        <Kpi
+          icon={Filter}
+          label="Record"
+          value={empty ? 'pending' : `${replay.length} runs`}
+          detail={empty ? 'contributes once executed' : 'accrued'}
+        />
+      </div>
+      <Panel
+        icon={GitMerge}
+        title="Selection replay"
+        action={<Badge variant="secondary">{replay.length} runs</Badge>}
+      >
+        {empty ? (
+          <div className="flex items-center gap-3 p-8 text-sm text-muted-foreground">
+            <History className="h-5 w-5" />
+            <span>
+              {data.note ||
+                'Shadow replay accumulates across runs — this run contributes once it executes. Open the lens with no run selected to see the accrued estate-wide record.'}
+            </span>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2">Run</th>
+                  <th className="px-4 py-2">Repo</th>
+                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">Verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                {replay.slice(0, 30).map((r) => (
+                  <tr key={r.run_id} className="border-b last:border-0">
+                    <td className="px-4 py-3 font-mono text-xs font-semibold">
+                      {String(r.run_id || '').slice(0, 8)}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">{r.repo || '—'}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{r.status || '—'}</td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          'w-fit text-[10px]',
+                          VERDICT_TONE[r.verdict] || 'text-muted-foreground'
+                        )}
+                      >
+                        {r.verdict || '—'}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+// ShadowStatic is the no-run / no-estate fallback — hardcoded illustrative leaderboard only. It is
+// never rendered over a live run; the estate view (ShadowEstate) and per-run view (ShadowLive) both
+// take precedence when real data is available.
+function ShadowStatic() {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi icon={History} label="Replay window" value="100" detail="merge builds" />
         <Kpi
           icon={Target}
           label="Recall"

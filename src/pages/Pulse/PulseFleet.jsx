@@ -220,7 +220,7 @@ const SUITE_FILTERS = [
   { value: 'healthy', label: 'Healthy' },
 ];
 
-function KpiCard({ icon: Icon, label, value, detail, tone }) {
+function KpiCard({ icon: Icon, label, value, detail, tone, sample }) {
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
@@ -228,6 +228,7 @@ function KpiCard({ icon: Icon, label, value, detail, tone }) {
           <Icon className="h-4 w-4" />
         </span>
         {label}
+        {sample ? <SampleBadge className="ml-auto" /> : null}
       </div>
       <div className={cn('mt-2 text-3xl font-bold tracking-tight', tone)}>{value}</div>
       <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
@@ -244,6 +245,26 @@ function ModeBadge({ mode }) {
       )}
     >
       {mode}
+    </span>
+  );
+}
+
+// SampleBadge marks a section whose numbers are an illustrative model rather than live fleet
+// telemetry. It is rendered only when the fleet API is live, so these analytic panels are never
+// presented as live fact alongside the real repos/runners data. Pulse has no recall, rollout-mode,
+// per-language, or suite-health aggregation surfaced yet (see fleet handler) — until it does, these
+// stay explicitly labelled.
+function SampleBadge({ className }) {
+  return (
+    <span
+      title="Illustrative model — not yet wired to live fleet telemetry"
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300',
+        className
+      )}
+    >
+      <FlaskConical className="h-3 w-3" />
+      Sample model
     </span>
   );
 }
@@ -387,6 +408,7 @@ export default function PulseFleet() {
           value="99.9%"
           detail="aziron-ui - faulty-change"
           tone="text-emerald-600"
+          sample
         />
         <KpiCard
           icon={Flame}
@@ -394,6 +416,7 @@ export default function PulseFleet() {
           value="23"
           detail="aziron-ui - invisible to gate"
           tone="text-amber-600"
+          sample
         />
       </div>
 
@@ -630,6 +653,7 @@ export default function PulseFleet() {
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <Code2 className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Polyglot breakdown</h2>
+            {live ? <SampleBadge className="ml-auto" /> : null}
           </div>
           <div className="space-y-4 p-4">
             <div className="flex h-2 overflow-hidden rounded-full bg-muted">
@@ -663,6 +687,7 @@ export default function PulseFleet() {
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-muted-foreground" />
               <h2 className="text-base font-semibold">Rollout maturity</h2>
+              {live ? <SampleBadge /> : null}
             </div>
             <Link to="/pulse/settings/rollout" className="text-xs font-semibold text-primary">
               Configure
@@ -704,6 +729,7 @@ export default function PulseFleet() {
             <FlaskConical className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">Suite health - aziron-ui</h2>
             <span className="text-xs text-muted-foreground">352 suites - 325 unit files</span>
+            {live ? <SampleBadge /> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedFilter
