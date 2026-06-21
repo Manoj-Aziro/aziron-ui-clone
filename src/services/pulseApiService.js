@@ -150,6 +150,14 @@ export const pulseApi = {
   testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
   // Runner fleet + repo coverage (live warm-pool runners + per-repo index/cross-repo posture).
   fleet: () => request('/api/v1/pulse/fleet'),
+  // Cross-repo service→repo aliases: map an unrecognized dependency name (e.g. "aziron-server") to a
+  // real indexed repo so it stops surfacing as an unlinked blind spot.
+  crossRepoAliases: () => request('/api/v1/pulse/cross-repo-aliases'),
+  mapCrossRepoAlias: (serviceName, repoFullName) =>
+    request('/api/v1/pulse/cross-repo-aliases', {
+      method: 'POST',
+      body: JSON.stringify({ service_name: serviceName, repo_full_name: repoFullName }),
+    }),
   // Test-Control settings persistence (risk budget, rollout mode, notifications).
   testControlSettings: () => request('/api/v1/pulse/test-control/settings'),
   saveTestControlSettings: (settings) =>

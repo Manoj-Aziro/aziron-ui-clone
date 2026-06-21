@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
+  Check,
   Crosshair,
   FileCode2,
   FileDiff,
@@ -9,6 +10,7 @@ import {
   Flame,
   FunctionSquare,
   GitFork,
+  Link2,
   Radar,
   Route as RouteIcon,
   Server,
@@ -16,9 +18,73 @@ import {
   Unlink,
   XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { pulseApi } from '@/services/pulseApiService';
+
+// MapToRepoControl lets a user resolve an unrecognized cross-repo dependency by mapping its detected
+// service name to a real linked/indexed repo (e.g. "aziron-server" → "MsysTechnologiesllc/Aziron").
+// On save it POSTs the alias and optimistically hides the blind spot (the backend reconciler drops it
+// permanently on next load). Repos come from the live fleet index posture.
+function MapToRepoControl({ serviceName, onMapped }) {
+  const [repos, setRepos] = useState([]);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    pulseApi
+      .fleet()
+      .then((res) => {
+        if (cancelled) return;
+        const names = (res?.repos || [])
+          .filter((r) => (r.status || '').toLowerCase() === 'ready' || r.status === 'indexed')
+          .map((r) => r.repo)
+          .filter(Boolean);
+        setRepos(names);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const save = async (repo) => {
+    if (!repo) return;
+    setSaving(true);
+    try {
+      await pulseApi.mapCrossRepoAlias(serviceName, repo);
+      toast.success(`Mapped ${serviceName} → ${repo.split('/').pop()}`);
+      onMapped?.(serviceName);
+    } catch (e) {
+      toast.error(e?.message || 'Failed to map dependency');
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-1.5 flex items-center gap-1.5">
+      <Link2 className="h-3 w-3 shrink-0 text-slate-400" />
+      <select
+        value={value}
+        disabled={saving}
+        onChange={(e) => {
+          setValue(e.target.value);
+          save(e.target.value);
+        }}
+        className="max-w-[220px] rounded border bg-background px-1.5 py-0.5 text-[11px] focus:outline-none focus:ring-1 focus:ring-primary/40"
+        aria-label={`Map ${serviceName} to a repo`}
+      >
+        <option value="">Map to repo…</option>
+        {repos.map((r) => (
+          <option key={r} value={r}>
+            {r}
+          </option>
+        ))}
+      </select>
+      {saving ? <Check className="h-3 w-3 animate-pulse text-emerald-500" /> : null}
+    </div>
+  );
+}
 
 // ── Edge de-noising ────────────────────────────────────────────────────────
 // The raw change-graph carries data.edges = [{ edge: "from → to", detail, risk }] — 6181 rows for
@@ -547,7 +613,10 @@ function GraphFocusCard({ node }) {
 
 function BlindSpotsRail({ data }) {
   const cross = firstCrossRepo(data.cross_repo_impacts);
-  const unlinked = data.unlinked_dependencies || [];
+  // Hide a blind spot once the user maps its service to a repo (the backend reconciler drops it
+  // permanently on the next load; this just makes the resolve feel instant).
+  const [mapped, setMapped] = useState(() => new Set());
+  const unlinked = (data.unlinked_dependencies || []).filter((u) => !mapped.has(u.repo));
   const highCount = unlinked.filter((u) => (u.severity || '').toLowerCase() === 'high').length;
   if (!cross && !unlinked.length) {
     return (
@@ -665,6 +734,17 @@ function BlindSpotsRail({ data }) {
                   <p className="text-[11.5px] leading-snug text-muted-foreground">
                     {u.detail || 'Reached but not indexed — impact unknown.'}
                   </p>
+                  {u.mapped_repo ? (
+                    <p className="mt-0.5 text-[11px] text-amber-600">
+                      Mapped to <span className="font-mono">{u.mapped_repo}</span> — indexing pending.
+                    </p>
+                  ) : null}
+                  {u.mappable ? (
+                    <MapToRepoControl
+                      serviceName={u.repo}
+                      onMapped={(svc) => setMapped((prev) => new Set(prev).add(svc))}
+                    />
+                  ) : null}
                 </div>
               </li>
             ))}
