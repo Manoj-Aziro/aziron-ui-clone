@@ -1815,7 +1815,9 @@ function RiskTrained({ data, metrics, features, calibration }) {
 function RiskStatic() {
   const kpis = [
     [BrainCircuit, 'AUC', '0.94', '30d shadow'],
-    [Target, 'Recall', '99.9%', '0 escapes'],
+    // Shadow mode has no merge-window outcome data → no true faulty-change recall. Stay honest
+    // rather than fabricate 99.9% (the cold/empty risk model reports metrics:null / status:"cold").
+    [Target, 'Recall', 'n/a', 'risk model not yet calibrated'],
     [Sigma, 'Features', '18', '5 global'],
     [Activity, 'Drift', 'stable', 'PSI < 0.1'],
     [Database, 'Labels', '1,842', 'shadow replay'],
@@ -2301,12 +2303,13 @@ function ShadowStatic() {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={History} label="Replay window" value="100" detail="merge builds" />
+        {/* Shadow mode has no merge-window outcome data to compute a true faulty-change recall;
+            the cold/empty risk model reports metrics:null. Don't fabricate 99.9%. */}
         <Kpi
           icon={Target}
           label="Recall"
-          value="99.9%"
-          detail="faulty changes caught"
-          tone="text-emerald-600"
+          value="n/a"
+          detail="risk model not yet calibrated"
         />
         <Kpi icon={AlertTriangle} label="Escapes" value="0" detail="142 days clean" />
         <Kpi icon={Filter} label="Median select" value="2 / 325" detail="~0.6% suite" />
