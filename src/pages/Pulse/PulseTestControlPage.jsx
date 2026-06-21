@@ -11,11 +11,14 @@ import {
   BrainCircuit,
   CheckCircle2,
   ChevronRight,
+  ChevronsUpDown,
   Code2,
   Database,
   FileDiff,
   Filter,
   FolderX,
+  Gauge,
+  Gavel,
   GitBranch,
   GitFork,
   GitMerge,
@@ -29,7 +32,9 @@ import {
   PackageCheck,
   Percent,
   Play,
+  RotateCcw,
   Scale,
+  ScanSearch,
   Search,
   ServerOff,
   ShieldCheck,
@@ -838,9 +843,371 @@ function EstateAggregate({ lens, title, icon: Icon, summary }) {
   );
 }
 
+// SIGNALCHAIN_TIERS is the per-tier PRESENTATION layer (accent color, glyph, tier-class badge) — the
+// visual vocabulary the prototype's spine uses. It is keyed by the backend tier `key`, so it only ever
+// decorates real tiers the lens returns; it never invents a tier or a metric. All numeric/status fields
+// (model, tokens, cost, steps, duration, evidence) come from the lens payload, not from here.
+const SIGNALCHAIN_TIERS = {
+  impact: { color: '#6E8BFF', Icon: ScanSearch, badge: 'lite' },
+  risk: { color: '#FBBF24', Icon: BrainCircuit, badge: 'frontier' },
+  selector: { color: '#4DA3FF', Icon: Play, badge: 'runner' },
+  flake: { color: '#35D6A0', Icon: Scale, badge: 'judge' },
+  auditor: { color: '#A78BFA', Icon: Gavel, badge: 'frontier' },
+};
+const SIGNAL_TIER_FALLBACK = { color: '#94A3B8', Icon: Workflow, badge: 'tier' };
+const signalTier = (key) => SIGNALCHAIN_TIERS[key] || SIGNAL_TIER_FALLBACK;
+
+// LENS_LABEL maps the per-tier lens slug the backend returns to its human label for the "View in <lens>"
+// deep link. Unknown slugs fall back to the slug itself, so a new lens never renders a broken label.
+const LENS_LABEL = {
+  coverage: 'Coverage',
+  'risk-model': 'Risk model',
+  selection: 'Selection',
+  flake: 'Flake docket',
+  'shadow-replay': 'Shadow replay',
+  'change-graph': 'Change graph',
+  'code-intelligence': 'Code intelligence',
+};
+const lensLabel = (slug) => LENS_LABEL[slug] || slug;
+
+// fmtTokens renders a token count compactly (14200 → "14.2K"); fmtUSD prices to cents. Both guard
+// non-numbers so a missing field renders "0"/"$0.00" rather than NaN.
+const fmtTokens = (n) => {
+  const v = Number(n) || 0;
+  if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
+  return String(v);
+};
+const fmtUSD = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+
+// SignalStatusPill renders a tier/run status as a tinted pill (matches the prototype's status badges).
+function SignalStatusPill({ status }) {
+  const map = {
+    completed: ['bg-emerald-500/15 text-emerald-600', CheckCircle2, 'Completed'],
+    running: ['bg-primary/15 text-primary', Activity, 'Running'],
+    skipped: ['bg-muted text-muted-foreground', AlertTriangle, 'Skipped'],
+    blocked: ['bg-red-500/15 text-red-600', AlertTriangle, 'Blocked'],
+    failed: ['bg-red-500/15 text-red-600', AlertTriangle, 'Failed'],
+  };
+  const [cls, Ico, label] = map[status] || map.skipped;
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+        cls
+      )}
+    >
+      <Ico className="h-3 w-3" />
+      {label}
+    </span>
+  );
+}
+
+// SignalTierTokens is the per-tier spend footer: real provider tokens + priced cost from the lens. For
+// the deterministic Selector (no LLM tokens) and any skipped/legacy tier it renders the honest step
+// count alone — never a fabricated token figure.
+function SignalTierTokens({ tier }) {
+  const hasTokens = tier.tokens_in != null || tier.tokens_out != null;
+  return (
+    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+      <Gauge className="h-3 w-3" />
+      {hasTokens ? (
+        <>
+          {fmtTokens(tier.tokens_in)} in · {fmtTokens(tier.tokens_out)} out
+          {tier.cost_usd != null ? ` · ${fmtUSD(tier.cost_usd)}` : ''}
+        </>
+      ) : (
+        <>no LLM tokens</>
+      )}
+    </span>
+  );
+}
+
+// SignalTierCard is one node on the spine: colored node glyph + gradient connector, an expandable
+// header (name/role/tier-badge/model/status/steps·duration/lens deep-link), the collapsed one-liner,
+// and the expanded body (evidence, per-tier spend, handoff to the next tier). Every value is from the
+// lens; presentation (color/glyph/badge) is the only thing this layer adds.
+function SignalTierCard({ tier, index, total, open, onToggle, run, nextTier }) {
+  const pres = signalTier(tier.key);
+  const Ico = pres.Icon;
+  const durLabel =
+    typeof tier.durationMs === 'number' ? `${(tier.durationMs / 1000).toFixed(1)}s` : null;
+  const steps = tier.steps != null ? tier.steps : tier.requests;
+  const stepLabel =
+    tier.deterministic && steps != null
+      ? `${steps} suite${steps === 1 ? '' : 's'}`
+      : steps != null
+        ? `${steps} call${steps === 1 ? '' : 's'}`
+        : null;
+  return (
+    <div id={`signal-tier-${tier.key}`} className="relative mb-4 pl-10">
+      {/* spine connector + node */}
+      <span
+        className="absolute left-[1.18rem] top-9 w-px"
+        style={{
+          height: index < total - 1 ? 'calc(100% + 1rem)' : 0,
+          background: `${pres.color}40`,
+        }}
+        aria-hidden
+      />
+      <span
+        className="absolute left-2 top-1.5 grid h-8 w-8 place-items-center rounded-[0.625rem] border-[1.5px]"
+        style={{ borderColor: `${pres.color}55`, background: `${pres.color}1f`, color: pres.color }}
+      >
+        <Ico className="h-4 w-4" />
+      </span>
+      <div
+        className={cn(
+          'rounded-xl border bg-card shadow-sm',
+          tier.status === 'running' && 'ring-1 ring-primary/40'
+        )}
+        style={{ borderLeft: `3px solid ${pres.color}` }}
+      >
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex w-full flex-wrap items-center gap-2.5 px-4 py-3 text-left"
+        >
+          <span className="text-[14px] font-bold tracking-tight" style={{ color: pres.color }}>
+            {tier.stage}
+          </span>
+          <span className="hidden h-3 w-px bg-border sm:block" />
+          <span className="hidden text-[11.5px] text-muted-foreground sm:block">{tier.role}</span>
+          <span
+            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
+            style={{ background: `${pres.color}1f`, color: pres.color }}
+          >
+            {pres.badge}
+          </span>
+          {tier.model ? (
+            <span className="font-mono text-[11px] text-muted-foreground">{tier.model}</span>
+          ) : null}
+          <SignalStatusPill status={tier.status} />
+          <span className="ml-auto inline-flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+            {stepLabel ? <span>{stepLabel}</span> : null}
+            {durLabel ? <span>· {durLabel}</span> : null}
+          </span>
+          {tier.lens && run ? (
+            <Link
+              to={`/pulse/${tier.lens}?run=${run}`}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium hover:bg-accent"
+              style={{ borderColor: `${pres.color}55`, color: pres.color }}
+            >
+              View in {lensLabel(tier.lens)}
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          ) : null}
+          <ChevronRight
+            className={cn(
+              'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-90'
+            )}
+          />
+        </button>
+        {!open ? (
+          <div className="px-4 pb-3 text-[12px] text-muted-foreground">
+            {tier.summary || tier.evidence || 'No stage evidence recorded yet.'}
+          </div>
+        ) : (
+          <div className="border-t px-4 py-3.5">
+            <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 px-3 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
+              {tier.evidence || tier.summary || 'No stage evidence recorded yet.'}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
+              <span className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+                per-tier spend
+              </span>
+              <SignalTierTokens tier={tier} />
+            </div>
+            {tier.stageKey ? (
+              <div className="mt-2 text-[11px] uppercase tracking-wide text-muted-foreground/70">
+                persisted stage: <span className="font-mono">{tier.stageKey}</span> · {tier.status}
+              </div>
+            ) : null}
+            {nextTier ? (
+              <div className="mt-3 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 to-transparent px-3 py-2 text-[12px]">
+                <ArrowRight className="h-4 w-4 text-emerald-600" />
+                <span className="text-foreground">
+                  Hands off to <span className="font-semibold">{nextTier.stage}</span>
+                </span>
+                <span className="ml-auto inline-flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
+                  ## {tier.key}
+                  <ArrowRight className="h-3 w-3" />
+                  {nextTier.key}
+                </span>
+              </div>
+            ) : (
+              <div className="mt-3 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 to-transparent px-3 py-2 text-[12px]">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span className="text-foreground">
+                  Chain complete — verdict written to the run ledger
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// SignalMiniMap is the right-rail navigator: one row per tier (glyph + model + status), each jumping to
+// (and opening) that tier on the spine, plus any real loopback edges. Pure render of the lens tiers.
+function SignalMiniMap({ tiers, loopbacks, onJump }) {
+  return (
+    <div className="p-2">
+      {tiers.map((t, i) => {
+        const pres = signalTier(t.key);
+        const Ico = pres.Icon;
+        return (
+          <Fragment key={t.key}>
+            <button
+              type="button"
+              onClick={() => onJump(t.key)}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/50"
+            >
+              <span
+                className="grid h-6 w-6 shrink-0 place-items-center rounded-md border"
+                style={{
+                  borderColor: `${pres.color}55`,
+                  background: `${pres.color}1f`,
+                  color: pres.color,
+                }}
+              >
+                <Ico className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[12.5px] font-medium">{t.stage}</span>
+                <span className="block font-mono text-[10px] text-muted-foreground">
+                  {t.model || (t.deterministic ? 'deterministic' : 'skipped')}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  'ml-auto font-mono text-[10px] font-semibold',
+                  t.status === 'completed'
+                    ? 'text-emerald-600'
+                    : t.status === 'running'
+                      ? 'text-primary'
+                      : 'text-muted-foreground'
+                )}
+              >
+                {t.status}
+              </span>
+            </button>
+            {i < tiers.length - 1 ? (
+              <div
+                className={cn(
+                  'ml-[1.4rem] h-3 w-px',
+                  t.status === 'completed' ? 'bg-emerald-500/50' : 'bg-border'
+                )}
+              />
+            ) : null}
+          </Fragment>
+        );
+      })}
+      {loopbacks.length ? (
+        <div className="mt-1 space-y-1 border-t pt-2">
+          {loopbacks.map((l, i) => (
+            <div
+              key={`${l.from}-${l.to}-${i}`}
+              className="ml-1 flex items-center gap-1.5 font-mono text-[10px] text-amber-600"
+            >
+              <RotateCcw className="h-3 w-3" />
+              {l.from} → {l.to} · {l.kind} ×{l.count}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// SignalTokenMeter is the flow-total Tokens & cost rail card, fed by the lens `usage` rollup (real
+// captured provider tokens, priced via the canonical llmcost endpoint). When no tier reported usage
+// (`priced=false` and zero tokens — a legacy run or an all-skipped chain) it states that honestly
+// instead of rendering a fabricated bar.
+function SignalTokenMeter({ usage, tiers }) {
+  const input = Number(usage?.input_tokens) || 0;
+  const output = Number(usage?.output_tokens) || 0;
+  const total = input + output;
+  const priced = !!usage?.priced;
+  if (total === 0) {
+    return (
+      <div className="p-4 text-[12px] text-muted-foreground">
+        Per-tier token accounting isn’t recorded for this run yet — it populates once the
+        SignalChain LLM tiers (Impact / Risk / Flake / Auditor) dispatch with usage reporting.
+      </div>
+    );
+  }
+  const inPct = total ? (input / total) * 100 : 0;
+  const spendTiers = tiers.filter((t) => t.tokens_in != null || t.tokens_out != null);
+  return (
+    <div className="space-y-2.5 p-4">
+      <div className="flex items-baseline justify-between text-[12px]">
+        <span className="text-muted-foreground">Input</span>
+        <span className="font-mono font-semibold tabular-nums">{input.toLocaleString()}</span>
+      </div>
+      <div className="flex items-baseline justify-between text-[12px]">
+        <span className="text-muted-foreground">Output</span>
+        <span className="font-mono font-semibold tabular-nums">{output.toLocaleString()}</span>
+      </div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full bg-primary" style={{ width: `${inPct}%` }} />
+        <span className="block h-full bg-violet-500" style={{ width: `${100 - inPct}%` }} />
+      </div>
+      <div className="flex items-center gap-4 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-sm bg-primary" />
+          input
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-sm bg-violet-500" />
+          output
+        </span>
+        <span className="ml-auto font-mono">~{fmtTokens(total)} total</span>
+      </div>
+      {spendTiers.length ? (
+        <div className="mt-1 space-y-1.5 border-t pt-3">
+          {spendTiers.map((t) => {
+            const pres = signalTier(t.key);
+            return (
+              <div key={t.key} className="flex items-center gap-2 text-[12px]">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: pres.color }}
+                />
+                <span className="truncate font-medium">{t.stage}</span>
+                {t.model ? (
+                  <span className="truncate font-mono text-[10.5px] text-muted-foreground">
+                    {t.model}
+                  </span>
+                ) : null}
+                <span className="ml-auto w-14 text-right font-mono font-semibold tabular-nums">
+                  {t.cost_usd != null
+                    ? fmtUSD(t.cost_usd)
+                    : `${fmtTokens((t.tokens_in || 0) + (t.tokens_out || 0))}t`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      <div className="mt-1 flex items-center justify-between border-t pt-3">
+        <span className="text-[11px] text-muted-foreground">
+          {priced ? 'est. spend · canonical pricing' : 'tokens recorded · pricing unavailable'}
+        </span>
+        <span className="font-mono text-[16px] font-bold">
+          {priced ? fmtUSD(usage.cost_usd) : '—'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function SignalChainPage() {
   const { data, loading, run, estate } = useRunLens('signalchain', 'signalchain');
-  const [expanded, setExpanded] = useState('');
+  const [openTiers, setOpenTiers] = useState(null);
   if (estate && data)
     return <RunsEstate data={data} lens="signalchain" title="SignalChain" icon={GitFork} />;
   const live = !!data;
@@ -858,148 +1225,234 @@ function SignalChainPage() {
     );
   }
   const tiers = (data.tiers || []).map((t) => ({
+    key: t.key,
     stage: t.stage,
     role: t.role,
-    // token/model accounting is not persisted yet — never fabricate it; show 'n/a' until wired.
-    model: t.model || 'n/a',
+    // model is execution evidence: empty for a deterministic tier or an LLM tier that was skipped
+    // fail-open. The card renders no badge for empty — never a fabricated 'n/a'.
+    model: t.model || '',
     status: t.status,
     evidence: t.evidence,
     summary: t.summary,
     stageKey: t.stage_key,
     durationMs: t.duration_ms,
-    metadata: t.metadata,
     lens: t.lens,
+    deterministic: !!t.deterministic,
+    // Real, backed per-tier accounting (null when the tier reported none).
+    tokens_in: t.tokens_in,
+    tokens_out: t.tokens_out,
+    requests: t.requests,
+    steps: t.steps,
+    cost_usd: t.cost_usd,
   }));
   const loopbacks = data.loopbacks || [];
   const signalMemory = data.signal_memory || '';
+  const usage = data.usage || {};
   const doneCount = tiers.filter((t) => t.status === 'completed').length;
+
+  // Open-tier set: default to every tier that actually ran (completed/running/skipped — i.e. not
+  // pending), so the spine opens with its evidence visible like the prototype. `null` means "use the
+  // default"; once the user toggles we track an explicit Set.
+  const defaultOpen = new Set(tiers.filter((t) => t.status !== 'pending').map((t) => t.key));
+  const openSet = openTiers ?? defaultOpen;
+  const toggleTier = (k) => {
+    const next = new Set(openSet);
+    if (next.has(k)) next.delete(k);
+    else next.add(k);
+    setOpenTiers(next);
+  };
+  const allOpen = tiers.length > 0 && tiers.every((t) => openSet.has(t.key));
+  const toggleAll = () => setOpenTiers(allOpen ? new Set() : new Set(tiers.map((t) => t.key)));
+  const jumpTier = (k) => {
+    const next = new Set(openSet);
+    next.add(k);
+    setOpenTiers(next);
+    const el = typeof document !== 'undefined' && document.getElementById(`signal-tier-${k}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const flowSpend = usage.priced
+    ? fmtUSD(usage.cost_usd)
+    : usage.total_tokens
+      ? `${fmtTokens(usage.total_tokens)} tok`
+      : 'n/a';
   const kpis = [
     [Workflow, 'Tiers', `${doneCount} / ${tiers.length}`, 'Impact through Auditor'],
-    [
-      GitFork,
-      'Loopbacks',
-      String(loopbacks.length),
-      loopbacks.length ? 'real re-exec edges' : 'clean single pass',
-    ],
     [Activity, 'Selected', `${data.selected ?? 0} / ${data.candidates ?? 0}`, 'candidates ranked'],
     [BarChart3, 'Verdict', data.verdict || '—', `status ${data.status || ''}`],
     [ShieldCheck, 'Attested', data.attested ? 'yes' : 'pending', 'auditor sign-off'],
-    // token spend is not persisted per stage yet — surface 'n/a', not a mock number.
-    [Sigma, 'Token spend', 'n/a', 'per-stage accounting pending'],
+    [
+      Sigma,
+      'Flow spend',
+      flowSpend,
+      usage.requests
+        ? `${usage.requests} LLM call${usage.requests === 1 ? '' : 's'}`
+        : 'per-tier accounting',
+    ],
   ];
-  const statusIcon = (s) =>
-    s === 'running' ? Activity : s === 'blocked' || s === 'failed' ? AlertTriangle : CheckCircle2;
-  const statusTone = (s) =>
-    s === 'completed'
-      ? 'text-emerald-600'
-      : s === 'running'
-        ? 'text-amber-600'
-        : s === 'blocked' || s === 'failed'
-          ? 'text-red-600'
-          : 'text-muted-foreground';
+
+  const verdictTone =
+    data.verdict === 'pass'
+      ? 'bg-emerald-500/15 text-emerald-600'
+      : data.verdict === 'fail_real'
+        ? 'bg-red-500/15 text-red-600'
+        : 'bg-amber-500/15 text-amber-600';
 
   return (
     <div className="space-y-4">
-      {live ? (
-        <div className="flex justify-end">
+      {/* status pill row + live badge */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+            verdictTone
+          )}
+        >
+          <CheckCircle2 className="h-3 w-3" />
+          {data.status === 'completed' ? 'Complete' : data.status || 'running'} ·{' '}
+          {(data.verdict || '—').toUpperCase()}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+          <GitFork className="h-3 w-3" />
+          {tiers.length}-tier multi-agent flow
+        </span>
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+            loopbacks.length ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'
+          )}
+        >
+          <RotateCcw className="h-3 w-3" />
+          {loopbacks.length
+            ? `${loopbacks.length} loopback${loopbacks.length === 1 ? '' : 's'} fired`
+            : 'linear · 0 loopbacks'}
+        </span>
+        <div className="ml-auto">
           <LiveBadge run={run} />
         </div>
-      ) : null}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {kpis.map(([Icon, label, value, detail]) => (
           <Kpi key={label} icon={Icon} label={label} value={value} detail={detail} />
         ))}
       </div>
 
-      <Panel icon={Workflow} title="SignalChain flow">
-        <div className="divide-y">
-          {tiers.map((t) => {
-            const open = expanded === t.stage;
-            const Ico = statusIcon(t.status);
-            const durLabel =
-              live && typeof t.durationMs === 'number'
-                ? `${(t.durationMs / 1000).toFixed(1)}s`
-                : null;
-            return (
-              <div key={t.stage} className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setExpanded(open ? '' : t.stage)}
-                  className="flex w-full items-center gap-3 text-left"
-                >
-                  <Ico className={cn('h-5 w-5', statusTone(t.status))} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{t.stage}</span>
-                    <span className="block text-xs text-muted-foreground">{t.role}</span>
-                  </span>
-                  {t.lens && live ? (
-                    <Link
-                      to={`/pulse/${t.lens}?run=${run}`}
-                      className="shrink-0 text-xs text-primary hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      View in {t.lens} →
-                    </Link>
-                  ) : null}
-                  {durLabel ? (
-                    <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-                      {durLabel}
-                    </span>
-                  ) : null}
-                  <span className="font-mono text-xs text-muted-foreground">{t.model}</span>
-                </button>
-                {open ? (
-                  <div className="mt-3 space-y-2 rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-                    <div className="whitespace-pre-wrap">
-                      {t.evidence || t.summary || 'No stage evidence recorded yet.'}
-                    </div>
-                    {live && t.stageKey ? (
-                      <div className="text-[11px] uppercase tracking-wide text-muted-foreground/70">
-                        persisted stage: <span className="font-mono">{t.stageKey}</span> ·{' '}
-                        {t.status}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </Panel>
-
-      {live && loopbacks.length ? (
-        <Panel icon={GitFork} title="Loopbacks — re-execution edges">
-          <div className="divide-y">
-            {loopbacks.map((l, i) => (
-              <div
-                key={`${l.from}-${l.to}-${i}`}
-                className="flex items-center gap-3 px-4 py-3 text-sm"
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        {/* ============ FLOW SPINE ============ */}
+        <Panel
+          className="lg:col-span-2"
+          icon={Workflow}
+          title="SignalChain flow"
+          action={
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-600">
+                <CheckCircle2 className="h-3 w-3" />
+                {doneCount} / {tiers.length} tiers
+              </span>
+              <button
+                type="button"
+                onClick={toggleAll}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <GitFork className="h-4 w-4 text-amber-500" />
-                <span className="min-w-0 flex-1">
-                  <span className="font-mono">
-                    {l.from} → {l.to}
-                  </span>
-                  {l.detail ? (
-                    <span className="block text-xs text-muted-foreground">{l.detail}</span>
-                  ) : null}
-                </span>
-                <Badge variant="secondary" className="text-xs">
-                  {l.kind} ×{l.count}
-                </Badge>
-              </div>
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+                {allOpen ? 'Collapse all' : 'Expand all'}
+              </button>
+            </div>
+          }
+        >
+          <div className="p-4">
+            {tiers.map((t, i) => (
+              <Fragment key={t.key}>
+                <SignalTierCard
+                  tier={t}
+                  index={i}
+                  total={tiers.length}
+                  open={openSet.has(t.key)}
+                  onToggle={() => toggleTier(t.key)}
+                  run={run}
+                  nextTier={tiers[i + 1]}
+                />
+                {loopbacks
+                  .filter((l) => l.from === t.key)
+                  .map((l, li) => (
+                    <div
+                      key={`lb-${t.key}-${li}`}
+                      className="mb-4 ml-10 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-600"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      <span>{l.detail || `${l.from} → ${l.to}`}</span>
+                      <span className="ml-auto rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold">
+                        {l.kind} ×{l.count}
+                      </span>
+                    </div>
+                  ))}
+              </Fragment>
             ))}
           </div>
+          <div className="border-t px-4 py-2.5 text-[11px] text-muted-foreground">
+            Each tier appends to the shared{' '}
+            <span className="font-mono">.signal/flow-memory.md</span> and hands off to the next —
+            Impact → Risk → Selector → Flake → Auditor. Bounded loopbacks let the chain
+            self-correct;{' '}
+            {loopbacks.length
+              ? 'this run fired at least one.'
+              : 'this run was a clean linear pass.'}
+          </div>
         </Panel>
-      ) : null}
 
-      {live && signalMemory ? (
-        <Panel icon={ShieldCheck} title="Signal memory — attested run narrative">
-          <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-            {signalMemory}
-          </pre>
-        </Panel>
-      ) : null}
+        {/* ============ RIGHT RAIL ============ */}
+        <aside className="space-y-4">
+          <Panel icon={GitMerge} title="SignalChain">
+            <SignalMiniMap tiers={tiers} loopbacks={loopbacks} onJump={jumpTier} />
+            <div className="flex items-center justify-between border-t px-4 py-3">
+              <div>
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  {tiers.length} tiers · {doneCount} done
+                </div>
+                <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                  {usage.total_tokens
+                    ? `~${fmtTokens(usage.total_tokens)} tokens`
+                    : 'no token data'}
+                  {loopbacks.length ? ` · ${loopbacks.length} loopback` : ''}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="font-mono text-[20px] font-bold leading-none">
+                  {usage.priced ? fmtUSD(usage.cost_usd) : '—'}
+                </div>
+                <div className="mt-0.5 text-[10px] text-muted-foreground">flow spend</div>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel
+            icon={Gauge}
+            title="Tokens & cost"
+            action={<span className="text-[11px] text-muted-foreground">flow total</span>}
+          >
+            <SignalTokenMeter usage={usage} tiers={tiers} />
+          </Panel>
+
+          {signalMemory ? (
+            <Panel
+              icon={ShieldCheck}
+              title="Signal memory"
+              action={
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  .signal/flow-memory.md
+                </span>
+              }
+            >
+              <div className="p-4">
+                <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border bg-background px-3 py-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                  {signalMemory}
+                </pre>
+              </div>
+            </Panel>
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
 }

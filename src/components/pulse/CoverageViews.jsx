@@ -70,6 +70,10 @@ export function normalizeAreas(areas) {
     pct: Number(a.lines_pct || 0),
     branch: Number(a.branch_pct || 0),
     changedLine: Number(a.changed_line_pct || 0),
+    // coverable-changed-line denominator (runner-emitted). null = pre-denom run (unknown): the UI then
+    // treats a 0% changed_line conservatively. 0 = the diff had no instrumentable changed lines (vacuously
+    // covered — e.g. import-only / JSX-prop-brace edits). >0 = a real denominator, so 0% is a genuine gap.
+    changedLineTotal: a.changed_line_total == null ? null : Number(a.changed_line_total),
     framework: a.framework || 'coverage',
     changed: !!a.changed,
     retained: !!a.retained,
@@ -413,7 +417,18 @@ function DiffGauge({ pct, accent, retained = false }) {
 export function ChangedFilesFocus({ data, changedAreas, onShowChangedOnly }) {
   const rows = changedAreas || [];
   const measured = data?.changed_files_measured ?? rows.length;
-  const covered = data?.changed_files_covered ?? rows.filter((r) => (r.pct || 0) > 0).length;
+  // This panel is "the diff that must be covered", so when the run gates on changed-line coverage a file
+  // counts as covered only when its CHANGED lines are covered. But a 0% changed_line is a GENUINE gap only
+  // when there were coverable changed lines to begin with (changedLineTotal > 0); when the diff had nothing
+  // instrumentable (changedLineTotal === 0 — import/comment/JSX-brace edits, e.g. CellOutput.jsx) it is
+  // vacuously covered, and when the denominator is unknown (null, pre-denom runs) we stay conservative and
+  // do NOT brand it uncovered. isDiffGap captures exactly the genuine-uncovered case.
+  const changedLineGate = data?.diff_coverage_source === 'changed_line_pct';
+  const isDiffGap = (r) =>
+    changedLineGate && !r.retained && (r.changedLineTotal || 0) > 0 && (r.changedLine || 0) <= 0;
+  const covered = changedLineGate
+    ? rows.filter((r) => !r.retained && !isDiffGap(r)).length
+    : (data?.changed_files_covered ?? rows.filter((r) => (r.pct || 0) > 0).length);
   const changedTotal = data?.changed_files ?? rows.length;
   // Rows carrying retained coverage are NOT counted as "measured this run"; the no-data remainder is the
   // changed total minus both measured-this-run and retained rows so the footer never double-counts.
@@ -464,8 +479,14 @@ export function ChangedFilesFocus({ data, changedAreas, onShowChangedOnly }) {
       ) : (
         <div className="divide-y" style={{ borderColor: '#eef1f6' }}>
           {rows.map((f) => {
-            const tone = covTone(f.pct);
-            const uncovered = (f.pct || 0) <= 0;
+            // A 0% changed_line is a GENUINE gap only when there were coverable changed lines to cover
+            // (denominator > 0). A denom of 0 means the diff had nothing instrumentable — vacuously
+            // covered (CellOutput.jsx: 94.9% file, changed lines are an import + a JSX-prop brace) — and a
+            // null denom (pre-denom runs) is unknown; neither is branded uncovered.
+            const diffGap = isDiffGap(f);
+            const noCoverableDiff = changedLineGate && !f.retained && f.changedLineTotal === 0;
+            const uncovered = (f.pct || 0) <= 0 || diffGap;
+            const tone = diffGap ? covTone(0) : covTone(f.pct);
             // Retained rows read in amber and carry a "from run <short> · not re-measured this run"
             // chip; their dot/status never claim fresh covered/uncovered.
             const dotColor = f.retained ? '#b45309' : uncovered ? '#e11d48' : '#059669';
@@ -483,7 +504,17 @@ export function ChangedFilesFocus({ data, changedAreas, onShowChangedOnly }) {
                   <div className="text-[11px] text-slate-500">
                     {f.framework}
                     {f.branch > 0 ? ` · branch ${pct1(f.branch)}%` : ''}
-                    {f.changedLine > 0 ? ` · changed lines ${pct1(f.changedLine)}%` : ''}
+                    {!f.retained && changedLineGate && noCoverableDiff ? (
+                      <span className="text-slate-400"> · no coverable changed lines</span>
+                    ) : diffGap ? (
+                      <span className="font-semibold text-rose-600">
+                        {' · '}changed lines {pct1(f.changedLine || 0)}%
+                      </span>
+                    ) : f.changedLine > 0 ? (
+                      ` · changed lines ${pct1(f.changedLine)}%`
+                    ) : (
+                      ''
+                    )}
                     {f.retained ? (
                       <>
                         {' · '}
@@ -528,7 +559,13 @@ export function ChangedFilesFocus({ data, changedAreas, onShowChangedOnly }) {
                       border: `1px solid ${tone.line}`,
                     }}
                   >
-                    {uncovered ? 'uncovered' : 'covered'}
+                    {diffGap
+                      ? 'diff uncovered'
+                      : noCoverableDiff
+                        ? 'no coverable diff'
+                        : uncovered
+                          ? 'uncovered'
+                          : 'covered'}
                   </span>
                 )}
               </div>

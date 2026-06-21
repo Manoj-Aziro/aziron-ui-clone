@@ -134,6 +134,10 @@ function flushApi(overrides = {}) {
       review_enabled: true,
       rca_enabled: true,
       fix_enabled: true,
+      auto_select_enabled: true,
+      merge_gate_enabled: true,
+      quarantine_enabled: true,
+      flake_fix_enabled: true,
     }
   );
   mocks.pulseApi.recentFlowRuns.mockResolvedValue(overrides.flowRuns ?? { runs: [] });
@@ -546,8 +550,8 @@ describe('PulseDashboard', () => {
     });
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Aziron Pulse'));
-    // "1/3" partial-active label is shown on the Auto Mode trigger badge
-    expect(screen.getByText('1/3')).toBeInTheDocument();
+    // Only review is on (the 4 Signal caps default off when omitted): 1 of 7 capabilities.
+    expect(screen.getByText('1/7')).toBeInTheDocument();
   });
 
   it('renders an Off Auto Mode badge when the master switch is disabled', async () => {

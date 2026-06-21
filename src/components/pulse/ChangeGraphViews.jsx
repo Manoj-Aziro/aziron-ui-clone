@@ -736,7 +736,8 @@ function BlindSpotsRail({ data }) {
                   </p>
                   {u.mapped_repo ? (
                     <p className="mt-0.5 text-[11px] text-amber-600">
-                      Mapped to <span className="font-mono">{u.mapped_repo}</span> — indexing pending.
+                      Mapped to <span className="font-mono">{u.mapped_repo}</span> — indexing
+                      pending.
                     </p>
                   ) : null}
                   {u.mappable ? (
@@ -811,9 +812,14 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
   const focusNode = model.nodes.find((n) => n.id === focusId) || model.nodes[0];
 
   // Real selection counts for the suite-ring label/legend (guarded — selection may be null).
+  // selected/cached are at FILE grain (the suites Pulse's selector chose); executed is the test-CASE
+  // count the runner actually ran. The runner widens the selected file floor with diff-driven
+  // reverse-imports and runs every it()-block in each impacted file, so executed (cases) routinely
+  // exceeds selected (files) — surfacing both here is what stops "37 selected but 543 ran" reading as a bug.
   const hasSelection = Array.isArray(selection?.suites) && selection.suites.length > 0;
   const selectedCount = hasSelection ? (selection.selected ?? selection.executed ?? 0) : 0;
   const cachedCount = hasSelection ? (selection.cached ?? 0) : 0;
+  const executedCount = hasSelection ? (selection.executed ?? 0) : 0;
 
   // Neighbor set for dimming non-adjacent nodes/edges on focus.
   const keep = useMemo(() => {
@@ -834,9 +840,16 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
             <Radar className="h-4 w-4 text-primary" />
             <h2 className="text-[14px] font-semibold">Blast radius</h2>
           </div>
-          <span className="hidden text-[12px] text-muted-foreground sm:inline">
+          <span
+            className="hidden text-[12px] text-muted-foreground sm:inline"
+            title={
+              hasSelection
+                ? `selected/cached count test FILES Pulse's selector chose (${selectedCount} run · ${cachedCount} cached). executed counts the test CASES the runner actually ran (${executedCount}) — it widens the file floor with diff-driven reverse-imports and runs every case in each impacted file, so cases > files is expected.`
+                : undefined
+            }
+          >
             {hasSelection
-              ? `outer ring = ${selectedCount} selected${cachedCount ? ` · ${cachedCount} cached` : ''} suites · node size = P(fail)`
+              ? `outer ring = ${selectedCount} selected${cachedCount ? ` · ${cachedCount} cached` : ''}${executedCount ? ` · ${executedCount} executed` : ''} · node size = P(fail)`
               : 'distance from core = blast distance · node size = churn / edges'}
           </span>
           <div className="ml-auto flex items-center gap-3 text-[11.5px] text-muted-foreground">
@@ -999,7 +1012,7 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
         <div className="flex items-center gap-2 border-t px-5 py-2.5 text-[11.5px] text-muted-foreground">
           <Crosshair className="h-3.5 w-3.5" />
           {hasSelection
-            ? 'Click any node to focus the impact rail · the outer ring is the real selected/cached suites by P(fail) · the rose branch is the unlinked cross-repo blast radius'
+            ? `Click any node to focus the impact rail · the outer ring is the real selected/cached suites by P(fail)${executedCount ? ` · selected/cached are test files; ${executedCount} executed counts the test cases the runner ran (it widens the file floor + runs every case in each impacted file)` : ''} · the rose branch is the unlinked cross-repo blast radius`
             : 'Click any node to focus the impact rail · the rose branch is the unlinked cross-repo blast radius'}
         </div>
       </section>

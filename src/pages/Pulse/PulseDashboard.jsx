@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Bug,
   DownloadCloud,
   GitMerge,
   GitPullRequest,
@@ -12,6 +13,7 @@ import {
   RefreshCcw,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   TestTube2,
   Wrench,
@@ -138,35 +140,63 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
   );
 }
 
-// Global Auto Mode control: a master switch + per-capability gates (PR Review / RCA / Fix).
-// These pause/resume the autonomous workers globally; per-repo flags (Manage Repos) still
-// apply on top (a capability runs only when global AND per-repo are on).
+// Global Auto Mode control: a master switch + per-capability gates. The core gates
+// (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
+// tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
+// test intelligence. These pause/resume globally; per-repo flags (Manage Repos) still
+// apply on top of the core gates (a capability runs only when global AND per-repo are on).
 const AUTO_CAPS = [
   { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
   { key: 'rca_enabled', label: 'RCA', icon: ShieldCheck },
   { key: 'fix_enabled', label: 'Fix', icon: Wrench },
 ];
+// Signal test-intelligence gates — folded into the same Auto Mode panel.
+const AUTO_SIGNAL_CAPS = [
+  { key: 'auto_select_enabled', label: 'Auto-select tests', icon: TestTube2 },
+  { key: 'merge_gate_enabled', label: 'Auto-enforce on merge-gate', icon: GitMerge },
+  { key: 'quarantine_enabled', label: 'Auto-quarantine flakes', icon: ShieldAlert },
+  { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
+];
+const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
+const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce(
+  (acc, c) => ({ ...acc, [c.key]: true }),
+  { auto_mode_enabled: true },
+);
+
+// One capability toggle row inside the Auto Mode popover. A cap is only operable when
+// the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
+function AutoCapRow({ cap, checked, master, saving, onToggle }) {
+  const Icon = cap.icon;
+  return (
+    <label className={cn('flex items-center justify-between gap-3', !master && 'opacity-50')}>
+      <span className="flex items-center gap-2 text-sm">
+        <Icon className="h-4 w-4 text-muted-foreground" />
+        {cap.label}
+      </span>
+      <Switch
+        checked={checked}
+        disabled={saving || !master}
+        onCheckedChange={(v) => onToggle({ [cap.key]: v })}
+      />
+    </label>
+  );
+}
 
 function AutoModeControl({ settings, saving, onToggle }) {
-  const s = settings || {
-    auto_mode_enabled: true,
-    review_enabled: true,
-    rca_enabled: true,
-    fix_enabled: true,
-  };
+  const s = settings || AUTO_CAP_DEFAULTS;
   const master = !!s.auto_mode_enabled;
-  const activeCount = AUTO_CAPS.filter((c) => master && s[c.key]).length;
+  const activeCount = ALL_AUTO_CAPS.filter((c) => master && s[c.key]).length;
   const statusLabel = !master
     ? 'Off'
-    : activeCount === AUTO_CAPS.length
+    : activeCount === ALL_AUTO_CAPS.length
       ? 'On'
       : activeCount === 0
         ? 'Paused'
-        : `${activeCount}/3`;
+        : `${activeCount}/${ALL_AUTO_CAPS.length}`;
   const dotClass =
     !master || activeCount === 0
       ? 'bg-muted-foreground'
-      : activeCount === AUTO_CAPS.length
+      : activeCount === ALL_AUTO_CAPS.length
         ? 'bg-emerald-500'
         : 'bg-amber-500';
   return (
@@ -180,7 +210,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
           </Badge>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="w-80">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -194,28 +224,22 @@ function AutoModeControl({ settings, saving, onToggle }) {
             />
           </div>
           <div className="space-y-3 border-t pt-3">
-            {AUTO_CAPS.map((c) => {
-              const Icon = c.icon;
-              return (
-                <label
-                  key={c.key}
-                  className={cn('flex items-center justify-between gap-3', !master && 'opacity-50')}
-                >
-                  <span className="flex items-center gap-2 text-sm">
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                    {c.label}
-                  </span>
-                  <Switch
-                    checked={master && !!s[c.key]}
-                    disabled={saving || !master}
-                    onCheckedChange={(v) => onToggle({ [c.key]: v })}
-                  />
-                </label>
-              );
-            })}
+            {AUTO_CAPS.map((c) => (
+              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+            ))}
+          </div>
+          <div className="space-y-3 border-t pt-3">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Signal · test intelligence
+            </div>
+            {AUTO_SIGNAL_CAPS.map((c) => (
+              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+            ))}
           </div>
           <p className="text-[11px] leading-snug text-muted-foreground">
-            Off pauses automation globally. Per-repo settings in Manage Repos still apply.
+            When on, Signal selects + runs the affected tests on every merge-gate build,
+            quarantines flakes, and (if enabled) opens fix PRs — without a human starting it.
+            Off pauses automation globally; per-repo settings in Manage Repos still apply.
           </p>
         </div>
       </PopoverContent>
@@ -998,7 +1022,7 @@ export default function PulseDashboard() {
         </div>
 
         {/* Recent activity, compact top-right rail */}
-        <section className="flex h-full min-h-[13rem] flex-col overflow-hidden rounded-xl border bg-background">
+        <section className="flex h-full min-h-[20rem] flex-col overflow-hidden rounded-xl border bg-background">
           {(() => {
             // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
             // fix flow does not flood the compact activity panel.
@@ -1079,7 +1103,7 @@ export default function PulseDashboard() {
                     </Button>
                   )}
                 </div>
-                <div className="h-[10.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
+                <div className="h-[17.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
                   {rows.length === 0 ? (
                     <div className="p-6 text-sm text-muted-foreground">
                       {all.length === 0
