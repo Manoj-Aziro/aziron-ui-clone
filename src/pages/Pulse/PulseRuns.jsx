@@ -36,39 +36,43 @@ import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 
+// Default per-stage models (mirror of the backend stageDefaultModel + Settings → Pipeline defaults):
+// reasoning-heavy stages run on Opus 4.8; the deterministic Selector stays on the lighter default
+// since it applies the cut-line in code and never calls the LLM. A tenant can override per stage in
+// Settings → Pipeline; these chips show the default chain.
 const CHAIN = [
   {
     key: 'impact',
     label: 'Impact Analyst',
-    model: 'claude-haiku-4-5',
+    model: 'claude-opus-4-8',
     icon: ScanSearch,
     color: '#6E8BFF',
   },
   {
     key: 'risk',
     label: 'Risk Oracle',
-    model: 'gpt-5.4',
+    model: 'claude-opus-4-8',
     icon: BrainCircuit,
     color: '#FBBF24',
   },
   {
     key: 'selector',
     label: 'Selector',
-    model: 'gpt-5-mini',
+    model: 'claude-sonnet-4-6',
     icon: Play,
     color: '#4DA3FF',
   },
   {
     key: 'flake',
     label: 'Flake Judge',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-opus-4-8',
     icon: Scale,
     color: '#35D6A0',
   },
   {
     key: 'auditor',
     label: 'Auditor',
-    model: 'gpt-5.4',
+    model: 'claude-opus-4-8',
     icon: Gavel,
     color: '#A78BFA',
   },

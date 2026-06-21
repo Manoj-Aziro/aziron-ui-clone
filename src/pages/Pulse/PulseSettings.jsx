@@ -896,12 +896,22 @@ const SIGNALCHAIN_STAGES = [
 ];
 // Curated picker options. The chain default (and backend fallback) is claude-sonnet-4-6.
 const SIGNALCHAIN_DEFAULT_MODEL = 'claude-sonnet-4-6';
+// Per-stage best-reasoning defaults — mirror of the backend stageDefaultModel map so the Pipeline
+// page shows the same default the dispatcher will use when no tenant override is set. Reasoning-heavy
+// stages default to Opus 4.8; the deterministic Selector keeps the lighter default (no LLM call).
+const SIGNALCHAIN_STAGE_DEFAULTS = {
+  impact_analyst: 'claude-opus-4-8',
+  risk_oracle: 'claude-opus-4-8',
+  selector: 'claude-sonnet-4-6',
+  flake_judge: 'claude-opus-4-8',
+  auditor: 'claude-opus-4-8',
+};
 const SIGNALCHAIN_MODEL_OPTIONS = [
+  'claude-opus-4-8',
   'claude-sonnet-4-6',
   'claude-haiku-4-5',
-  'claude-opus-4-8',
+  'gpt-5.5',
   'gpt-5.4',
-  'gpt-5-mini',
   'gpt-5.4-nano',
 ];
 
@@ -933,7 +943,8 @@ function PipelinePanel({ settings, onPatch }) {
             </thead>
             <tbody>
               {SIGNALCHAIN_STAGES.map(([key, number, stage, role]) => {
-                const current = stageModels[key] || SIGNALCHAIN_DEFAULT_MODEL;
+                const current =
+                  stageModels[key] || SIGNALCHAIN_STAGE_DEFAULTS[key] || SIGNALCHAIN_DEFAULT_MODEL;
                 const options = SIGNALCHAIN_MODEL_OPTIONS.includes(current)
                   ? SIGNALCHAIN_MODEL_OPTIONS
                   : [current, ...SIGNALCHAIN_MODEL_OPTIONS];
