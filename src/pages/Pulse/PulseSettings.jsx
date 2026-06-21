@@ -12,14 +12,17 @@ import {
   CircleDashed,
   Cpu,
   Database,
+  FlaskConical,
   Flame,
   FolderGit2,
   Gauge,
   GitBranch,
   GitCompare,
+  GitFork,
   GitMerge,
   Github,
   KeyRound,
+  Layers,
   Lock,
   PackageCheck,
   Plug,
@@ -98,6 +101,9 @@ const CONNECTIONS = [
   },
 ];
 
+// Fallback project model — shown only when the live fleet API is unavailable, and explicitly
+// labelled as a sample so its illustrative suite counts are never presented as live fact. When the
+// fleet API responds, ProjectsPanel renders the real per-repo index posture instead (see below).
 const PROJECTS = [
   {
     name: 'aziron-ui',
@@ -154,6 +160,14 @@ const STATUS_TONE = {
   amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   blue: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
   slate: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+};
+
+// Cross-repo role tones mirror the Fleet page so the live posture reads consistently.
+const ROLE_TONE = {
+  hub: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  provider: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  consumer: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  leaf: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
 };
 
 function ToneBadge({ tone = 'slate', children }) {
@@ -359,17 +373,54 @@ function ConnectionsPanel() {
   );
 }
 
+// Short repo name from a fully-qualified "org/repo" fleet identifier.
+function shortRepo(name) {
+  if (!name) return name;
+  const idx = name.lastIndexOf('/');
+  return idx >= 0 ? name.slice(idx + 1) : name;
+}
+
 function ProjectsPanel() {
-  const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => {
+  const [fleet, setFleet] = useState(null);
+  const [loadingFleet, setLoadingFleet] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingFleet(true);
+      try {
+        const res = await pulseApi.fleet();
+        if (!cancelled) setFleet(res);
+      } catch {
+        if (!cancelled) setFleet(null);
+      } finally {
+        if (!cancelled) setLoadingFleet(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Live path: render the real per-repo index posture from the fleet API. Fall back to the labelled
+  // sample model only when the API is unavailable, so projects never read as fabricated live config.
+  const live = !!fleet;
+  const liveRepos = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PROJECTS.filter((project) => {
-      if (filter !== 'all' && project.key !== filter) return false;
-      if (!q) return true;
-      return `${project.name} ${project.lang} ${project.ci}`.toLowerCase().includes(q);
-    });
-  }, [filter, query]);
+    return (fleet?.repos || []).filter(
+      (r) =>
+        !q || `${r.repo} ${r.branch || ''} ${r.cross_repo?.role || ''}`.toLowerCase().includes(q)
+    );
+  }, [fleet, query]);
+
+  const fallbackRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return PROJECTS.filter(
+      (project) =>
+        !q || `${project.name} ${project.lang} ${project.ci}`.toLowerCase().includes(q)
+    );
+  }, [query]);
 
   return (
     <div className="space-y-4">
@@ -397,76 +448,161 @@ function ProjectsPanel() {
           </div>
         }
       >
-        <div className="flex flex-wrap gap-1.5 border-b px-4 py-3">
-          {[
-            ['all', 'All'],
-            ['enforce', 'Enforce'],
-            ['advisory', 'Advisory'],
-            ['shadow', 'Shadow'],
-            ['warming', 'Warming'],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setFilter(value)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-xs font-semibold transition',
-                filter === value
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              )}
-            >
-              {label}
-              <span className="ml-1 rounded-full bg-muted-foreground/15 px-1.5 font-mono text-[10px]">
-                {value === 'all' ? PROJECTS.length : PROJECTS.filter((p) => p.key === value).length}
+        {live ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
+              <Layers className="h-4 w-4" />
+              <span>
+                Live index posture from the Pulse fleet — files, symbols, and cross-repo role read
+                straight from each repo&apos;s AST snapshot.
               </span>
-            </button>
-          ))}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                <th className="px-4 py-2">Project</th>
-                <th className="px-4 py-2">Lang</th>
-                <th className="px-4 py-2">CI job</th>
-                <th className="px-4 py-2">Suite</th>
-                <th className="px-4 py-2">Mode</th>
-                <th className="px-4 py-2 text-right" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((project) => (
-                <tr key={project.name} className="border-b last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-3 font-mono font-semibold">{project.name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{project.lang}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {project.ci}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{project.suite}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-xs font-semibold',
-                        MODE_TONE[project.mode] || MODE_TONE[project.key]
-                      )}
-                    >
-                      {project.mode}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <DisabledAction title="Per-project configuration is read-only until the project settings API lands.">
-                      Configure
-                    </DisabledAction>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-          {rows.length} of 16 repos onboarded - 11 not yet configured
-        </div>
+              <Badge variant="secondary" className="ml-auto text-[10px]">
+                {fleet.repos_indexed} indexed · {fleet.repos_total} linked
+              </Badge>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                    <th className="px-4 py-2">Repository</th>
+                    <th className="px-4 py-2">Index</th>
+                    <th className="px-4 py-2 text-right">Files</th>
+                    <th className="px-4 py-2 text-right">Symbols</th>
+                    <th className="px-4 py-2">Cross-repo role</th>
+                    <th className="px-4 py-2 text-right" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {liveRepos.map((repo, i) => {
+                    const cr = repo.cross_repo || {};
+                    return (
+                      <tr
+                        key={`${repo.repo}-${i}`}
+                        className="border-b last:border-0 hover:bg-muted/40"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-mono font-semibold">{shortRepo(repo.repo)}</div>
+                          <div className="text-xs text-muted-foreground">{repo.branch}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1.5 text-xs">
+                            <span
+                              className={cn(
+                                'h-1.5 w-1.5 rounded-full',
+                                repo.status === 'ready'
+                                  ? 'bg-emerald-500'
+                                  : repo.status === 'failed'
+                                    ? 'bg-red-500'
+                                    : 'bg-muted-foreground/40'
+                              )}
+                            />
+                            {repo.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">{repo.files}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {repo.symbols}
+                        </td>
+                        <td className="px-4 py-3">
+                          {cr.role ? (
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+                                ROLE_TONE[cr.role] || ROLE_TONE.leaf
+                              )}
+                            >
+                              <GitFork className="h-3 w-3" />
+                              {cr.role}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <DisabledAction title="Per-project rollout configuration is read-only until the project settings API lands.">
+                            Configure
+                          </DisabledAction>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {liveRepos.length === 0 ? (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match this filter.
+                </div>
+              ) : null}
+            </div>
+            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
+              {fleet.repos_indexed} of {fleet.repos_total} linked repositories indexed
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
+              <FlaskConical className="h-4 w-4 text-amber-600" />
+              <span>
+                {loadingFleet
+                  ? 'Loading live fleet index posture…'
+                  : 'Live fleet unavailable — showing an illustrative sample model. Suite counts are not live.'}
+              </span>
+              {!loadingFleet ? (
+                <span
+                  title="Illustrative model — not yet wired to live fleet telemetry"
+                  className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300"
+                >
+                  <FlaskConical className="h-3 w-3" />
+                  Sample model
+                </span>
+              ) : null}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                    <th className="px-4 py-2">Project</th>
+                    <th className="px-4 py-2">Lang</th>
+                    <th className="px-4 py-2">CI job</th>
+                    <th className="px-4 py-2">Suite</th>
+                    <th className="px-4 py-2">Mode</th>
+                    <th className="px-4 py-2 text-right" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {fallbackRows.map((project) => (
+                    <tr key={project.name} className="border-b last:border-0 hover:bg-muted/40">
+                      <td className="px-4 py-3 font-mono font-semibold">{project.name}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{project.lang}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                        {project.ci}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{project.suite}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-xs font-semibold',
+                            MODE_TONE[project.mode] || MODE_TONE[project.key]
+                          )}
+                        >
+                          {project.mode}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <DisabledAction title="Per-project configuration is read-only until the project settings API lands.">
+                          Configure
+                        </DisabledAction>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
+              Sample model — connect the fleet API to see live per-repo index posture.
+            </div>
+          </>
+        )}
       </PanelCard>
 
       <PanelCard icon={Plus} title="Add project">
@@ -512,11 +648,12 @@ function RiskPanel({ settings, onPatch }) {
       <PanelCard
         icon={SlidersHorizontal}
         title="Risk budget"
-        action={<span className="text-xs text-muted-foreground">Risk Oracle P(fail) cut-line</span>}
+        action={<ToneBadge tone="slate">reference policy</ToneBadge>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
           Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
-          so the Sonar new-code coverage gate remains satisfied.
+          so the Sonar new-code coverage gate remains satisfied. The per-branch profile below is an
+          illustrative reference, not live policy &mdash; only the merge-gate cut-line slider is persisted.
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -592,23 +729,19 @@ function RolloutPanel({ settings, onPatch }) {
   const modes = { ...ROLLOUT_DEFAULTS, ...(settings?.rollout || {}) };
   const setMode = (repo, mode) =>
     onPatch?.('rollout', { ...(settings?.rollout || {}), [repo]: mode });
-  const rows = [
-    ['aziron-ui', 'enforce-candidate - awaiting 23 standing failures + 31 e2e collection fixes'],
-    ['Aziron (server)', 'Go - go test - gate green 14 builds'],
-    ['aziron-pulse', 'selection posted, full suite still runs'],
-    ['aziron-mcp', 'observe only'],
-    ['aziron-canvas', 'warming - no baseline yet'],
-  ];
+  const MODE_NOTES = {
+    shadow: 'shadow - observes only, no selection posted',
+    advisory: 'advisory - selection posted, full suite still runs',
+    enforce: 'enforce - Pulse selection is the build source of truth',
+  };
+  const rows = Object.keys(modes).map((repo) => [repo, MODE_NOTES[modes[repo]] || MODE_NOTES.shadow]);
+  // Illustrative readiness rubric for the enforce gate; not wired to live telemetry yet.
   const checklist = [
-    ['Standing-failure cleanup', '23 unit suites fail every run', false],
-    ['e2e collection fix', '31 Playwright specs mis-collected under vitest', false],
-    [
-      'Sonar gate passing on selected set',
-      'coverage stitch keeps new-code coverage satisfied',
-      true,
-    ],
-    ['Faulty-change recall >= 99.9%', 'shadow replay - 100 merge window', true],
-    ['30-day advisory soak', 'selection vs full-suite agreement tracked', false],
+    ['Standing-failure cleanup', 'no suites failing every run on the target branch'],
+    ['e2e collection fix', 'Playwright specs collected by their own runner, not vitest'],
+    ['Sonar gate passing on selected set', 'coverage stitch keeps new-code coverage satisfied'],
+    ['Faulty-change recall target met', 'shadow replay agrees with the full suite'],
+    ['Advisory soak complete', 'selection vs full-suite agreement tracked over the soak window'],
   ];
 
   return (
@@ -660,17 +793,17 @@ function RolloutPanel({ settings, onPatch }) {
 
       <PanelCard
         icon={CheckCircle2}
-        title="enforce promotion checklist - aziron-ui"
-        action={<span className="text-xs text-muted-foreground">2/5 ready</span>}
+        title="enforce promotion checklist"
+        action={<ToneBadge tone="slate">reference rubric</ToneBadge>}
       >
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          The criteria a repo should clear before flipping to enforce. Live per-repo readiness is
+          not wired yet, so these render as a static rubric rather than checked-off state.
+        </div>
         <div className="divide-y">
-          {checklist.map(([title, detail, ok]) => (
+          {checklist.map(([title, detail]) => (
             <div key={title} className="flex items-start gap-3 px-4 py-3">
-              {ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" />
-              ) : (
-                <CircleDashed className="mt-0.5 h-4 w-4 text-amber-600" />
-              )}
+              <CircleDashed className="mt-0.5 h-4 w-4 text-muted-foreground" />
               <div>
                 <div className="text-sm font-semibold">{title}</div>
                 <div className="text-xs text-muted-foreground">{detail}</div>
