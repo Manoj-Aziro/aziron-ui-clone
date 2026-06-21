@@ -34,6 +34,12 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  BlastRadiusGraph,
+  ChangeGraphKpiStrip,
+  ImpactFlow,
+  denoiseEdges,
+} from '@/components/pulse/ChangeGraphViews';
 import { cn } from '@/lib/utils';
 
 // Defensive client-side cap on test badges rendered per symbol in the Coverage lens. The backend now
@@ -279,7 +285,10 @@ function estateSummaryChips(lens, summary) {
         { label: 'Symbols', value: String(summary.changed_symbols ?? 0) },
         { label: 'Edges', value: String(summary.edges ?? 0) },
         { label: 'Cross-repo edges', value: String(summary.cross_repo_edges ?? 0) },
-        { label: 'Index ready', value: `${summary.index_ready_runs ?? 0}/${(summary.index_ready_runs ?? 0) + (summary.index_missing_runs ?? 0)}` },
+        {
+          label: 'Index ready',
+          value: `${summary.index_ready_runs ?? 0}/${(summary.index_ready_runs ?? 0) + (summary.index_missing_runs ?? 0)}`,
+        },
       ];
     case 'signalchain':
       return [
@@ -953,106 +962,145 @@ function SelectionDecisionPanel({ groups, cut, run, resultTone, fmtDuration }) {
   );
 }
 
+// STATIC_CHANGE_GRAPH is the no-run demo payload. It mirrors the live `data` shape closely enough that
+// the redesigned views render without a selected run (the page falls back to it when the estate hook
+// returns nothing and no ?run= is set). Edges are a tiny illustrative set; the views de-noise them the
+// same way as live data, so nothing crashes when arrays are short.
+const STATIC_CHANGE_GRAPH = {
+  repo: 'MsysTechnologiesllc/Aziron',
+  changed_files: 7,
+  changed_symbols: 14,
+  exported: 5,
+  candidate_suites: 41,
+  index_status: 'ready',
+  base_sha: 'main0000',
+  head_sha: 'a3f91c2000',
+  files: [
+    { path: 'internal/billing/proration.go', changes: 142, status: 'modified' },
+    { path: 'internal/enrollment/payload.go', changes: 88, status: 'modified' },
+    { path: 'src/pages/InterviewSettings.jsx', changes: 51, status: 'modified' },
+    { path: 'internal/appconnect/token.go', changes: 24, status: 'added' },
+  ],
+  edges: [
+    { edge: 'proration.go → buildEnrollmentPayload', detail: 'calls', risk: 'high' },
+    { edge: 'payload.go → buildEnrollmentPayload', detail: 'calls', risk: 'high' },
+    { edge: 'payload.go → normalizePlan', detail: 'calls', risk: 'medium' },
+    { edge: 'token.go → normalizePlan', detail: 'calls', risk: 'medium' },
+    { edge: 'InterviewSettings.jsx → buildEnrollmentPayload', detail: 'calls', risk: 'medium' },
+  ],
+  served_routes: ['POST /api/v1/enrollment', 'GET /api/v1/billing/proration'],
+  impacted_services: [
+    {
+      service_name: 'aziron-server',
+      risk_level: 'medium',
+      dependency_type: 'rest-http',
+      endpoints_used: ['/api/v1/enrollment'],
+    },
+  ],
+  cross_repo_impacts: [
+    {
+      consumer_repo: 'MsysTechnologiesllc/aziron-ui',
+      linked: false,
+      risk_level: 'high',
+      calling_files: ['src/services/apiService.js'],
+      via_routes: ['POST /api/v1/enrollment'],
+      tests: [],
+      tests_total: 4,
+    },
+  ],
+  unlinked_dependencies: [
+    {
+      repo: 'aziron-ui',
+      severity: 'high',
+      reason: 'not_linked',
+      detail: 'Reached via rest-http, but that repo is not linked/indexed.',
+    },
+  ],
+};
+
+// ChangeGraphPage redesigns the live change-graph lens around a Graph ⟷ Flow segmented toggle. Both
+// views read the same real `data` slice and de-noise the 6181-row raw edge list client-side (see
+// denoiseEdges) instead of dumping it. The estate (no-run) branch is preserved; the no-run-no-estate
+// path falls back to STATIC_CHANGE_GRAPH so the views still render in the static v2.6 model.
 function ChangeGraphPage() {
   const { data, run, estate } = useRunLens('change-graph', 'change-graph');
+  const [view, setView] = useState('graph');
+  // Also pull the run's SELECTION slice so the views show the REAL selected/cached suites + outcomes
+  // (run/cache · p(fail) · pass/fail), not a call-graph proxy. Fetched here (before any early return)
+  // to respect the rules of hooks.
+  const [selection, setSelection] = useState(null);
+  useEffect(() => {
+    if (!run) {
+      setSelection(null);
+      return undefined;
+    }
+    let cancelled = false;
+    pulseApi
+      .runLens(run, 'selection')
+      .then((d) => {
+        if (!cancelled) setSelection(d);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [run]);
   if (estate && data)
     return <RunsEstate data={data} lens="change-graph" title="Change graph" icon={Network} />;
   const live = !!data;
-  const edges = live
-    ? (data.edges || []).map((e) => [e.edge, e.detail, e.risk || 'medium'])
-    : [
-        ['aziron-ui -> Aziron server', 'OpenAPI contract edge', 'high'],
-        ['aziron-pulse -> aziron-ui', 'Pulse route import edge', 'medium'],
-        ['aziron-mcp -> Aziron server', 'shared auth token shape', 'medium'],
-      ];
-  const files = live ? data.files || [] : [];
+  const graphData = live ? data : STATIC_CHANGE_GRAPH;
+  const denoised = denoiseEdges(graphData.edges);
+
   return (
     <div className="space-y-4">
-      {live ? (
-        <div className="flex justify-end">
-          <LiveBadge run={run} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1 rounded-lg border bg-card p-0.5 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setView('graph')}
+            aria-pressed={view === 'graph'}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold transition',
+              view === 'graph'
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Network className="h-4 w-4" /> Graph
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('flow')}
+            aria-pressed={view === 'flow'}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold transition',
+              view === 'flow'
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Workflow className="h-4 w-4" /> Flow
+          </button>
         </div>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi
-          icon={GitBranch}
-          label="Changed files"
-          value={live ? String(data.changed_files ?? 0) : '7'}
-          detail={
-            live ? `head ${String(data.head_sha || '').slice(0, 8)}` : 'base main -> head a3f91c2'
-          }
-        />
-        <Kpi
-          icon={Sigma}
-          label="Changed symbols"
-          value={live ? String(data.changed_symbols ?? 0) : '14'}
-          detail={live ? `${data.exported ?? 0} exported` : '5 exported'}
-        />
-        <Kpi
-          icon={Network}
-          label="Cross-repo edges"
-          value={live ? String(data.cross_repo_edges ?? 0) : '3'}
-          detail={live ? `index: ${data.index_status}` : 'server -> ui contracts'}
-        />
-        <Kpi
-          icon={TestTube2}
-          label="Candidate suites"
-          value={live ? String(data.candidate_suites ?? 0) : '41'}
-          detail="before risk cut-line"
-        />
+        <div className="flex items-center gap-2">
+          {graphData.base_sha && graphData.head_sha ? (
+            <span className="hidden items-center gap-1 font-mono text-xs text-muted-foreground sm:flex">
+              {String(graphData.base_sha).slice(0, 7)}
+              <span className="text-slate-400">→</span>
+              <span className="text-slate-600">{String(graphData.head_sha).slice(0, 7)}</span>
+            </span>
+          ) : null}
+          {live ? <LiveBadge run={run} /> : <Badge variant="outline">demo</Badge>}
+        </div>
       </div>
-      {live && files.length ? (
-        <Panel icon={FileDiff} title="Changed files">
-          <div className="divide-y">
-            {files.map((f) => (
-              <div key={f.path} className="flex items-center gap-3 px-4 py-3">
-                <FileDiff className="h-4 w-4 text-muted-foreground" />
-                <div className="min-w-0 flex-1 truncate font-mono text-sm">{f.path}</div>
-                <Badge variant="secondary">{f.status || 'modified'}</Badge>
-              </div>
-            ))}
-          </div>
-        </Panel>
+
+      <ChangeGraphKpiStrip data={graphData} denoised={denoised} />
+
+      {view === 'graph' ? (
+        <BlastRadiusGraph data={graphData} denoised={denoised} selection={selection} />
       ) : (
-        <Panel icon={Network} title="PR -> symbols -> tests">
-          <div className="grid gap-px bg-border md:grid-cols-4">
-            {[
-              ['PR #532', 'insurance enrollment payload'],
-              ['Changed symbols', 'buildEnrollmentPayload(), normalizePlan()'],
-              ['Dependent modules', 'InterviewSettings, BillingProration, service token path'],
-              [
-                'Candidate suites',
-                'InterviewSettings, BillingProrationE2E, appconnect token tests',
-              ],
-            ].map(([title, detail]) => (
-              <div key={title} className="bg-card p-4">
-                <div className="text-sm font-semibold">{title}</div>
-                <div className="mt-2 text-xs leading-relaxed text-muted-foreground">{detail}</div>
-              </div>
-            ))}
-          </div>
-        </Panel>
+        <ImpactFlow data={graphData} denoised={denoised} selection={selection} />
       )}
-      <Panel icon={GitMerge} title="Dependency edges">
-        <div className="divide-y">
-          {edges.length ? (
-            edges.map(([edge, detail, risk]) => (
-              <div key={edge} className="flex items-center gap-3 px-4 py-3">
-                <Network className="h-4 w-4 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{edge}</div>
-                  <div className="text-xs text-muted-foreground">{detail}</div>
-                </div>
-                <Badge variant={risk === 'high' ? 'destructive' : 'secondary'}>{risk}</Badge>
-              </div>
-            ))
-          ) : (
-            <div className="px-4 py-6 text-center text-sm text-muted-foreground">
-              No cross-repo edges in this change.
-            </div>
-          )}
-        </div>
-      </Panel>
     </div>
   );
 }
@@ -1194,7 +1242,10 @@ function CoverageLive({ data, run }) {
               // of badges per symbol.
               const allTests = s.tests || [];
               const shownTests = allTests.slice(0, UI_MAX_TEST_BADGES);
-              const hiddenCount = Math.max(0, (s.test_count ?? allTests.length) - shownTests.length);
+              const hiddenCount = Math.max(
+                0,
+                (s.test_count ?? allTests.length) - shownTests.length
+              );
               return (
                 <div key={s.symbol_ref} className="px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
@@ -1811,17 +1862,19 @@ function RiskTrained({ data, metrics, features, calibration }) {
   );
 }
 
-// RiskStatic is the no-run / estate fallback — hardcoded illustrative model metrics only.
+// RiskStatic is the no-run / loading fallback. The estate view (RiskEstate) renders the REAL
+// per-repo model state — currently every repo is cold/version 0 (untrained) — and the per-run view
+// (RiskLive) renders a trained model's real metrics. Until a model trains there is no AUC, recall,
+// drift, calibration, or learned feature weight, so this fallback shows an honest cold-start state
+// rather than fabricated numbers. (Live Risk Oracle P(fail) scoring per run is shown in RiskLive.)
 function RiskStatic() {
   const kpis = [
-    [BrainCircuit, 'AUC', '0.94', '30d shadow'],
-    // Shadow mode has no merge-window outcome data → no true faulty-change recall. Stay honest
-    // rather than fabricate 99.9% (the cold/empty risk model reports metrics:null / status:"cold").
-    [Target, 'Recall', 'n/a', 'risk model not yet calibrated'],
-    [Sigma, 'Features', '18', '5 global'],
-    [Activity, 'Drift', 'stable', 'PSI < 0.1'],
-    [Database, 'Labels', '1,842', 'shadow replay'],
-    [History, 'Retrain', '14d', 'cadence'],
+    [BrainCircuit, 'AUC', 'n/a', 'cold start'],
+    [Target, 'Recall', 'n/a', 'not yet calibrated'],
+    [Sigma, 'Features', 'n/a', 'cold start'],
+    [Activity, 'Drift', 'n/a', 'cold start'],
+    [Database, 'Labels', 'n/a', 'accruing'],
+    [History, 'Retrain', 'n/a', 'cold start'],
   ];
   return (
     <div className="space-y-4">
@@ -1830,48 +1883,14 @@ function RiskStatic() {
           <Kpi key={label} icon={Icon} label={label} value={value} detail={detail} />
         ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <Panel icon={Sigma} title="Feature contribution">
-          <div className="space-y-3 p-4">
-            {[
-              ['Changed exported symbol', 92],
-              ['Cross-repo contract edge', 79],
-              ['Historical failure cluster', 64],
-              ['Coverage gap density', 48],
-              ['Owner churn', 21],
-            ].map(([feature, value]) => (
-              <div
-                key={feature}
-                className="grid gap-2 sm:grid-cols-[14rem_1fr_3rem] sm:items-center"
-              >
-                <div className="text-sm font-semibold">{feature}</div>
-                <ProgressBar value={value} />
-                <div className="text-right font-mono text-xs">{value}</div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-        <Panel icon={LineChart} title="Calibration">
-          <div className="space-y-3 p-4">
-            {[
-              ['0.0-0.1', 7, 8],
-              ['0.1-0.3', 21, 18],
-              ['0.3-0.6', 49, 52],
-              ['0.6-1.0', 83, 81],
-            ].map(([bucket, predicted, actual]) => (
-              <div key={bucket} className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span>{bucket}</span>
-                  <span className="font-mono">
-                    {predicted}% predicted / {actual}% actual
-                  </span>
-                </div>
-                <ProgressBar value={actual} tone="bg-emerald-600" />
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
+      <Panel icon={Sigma} title="Risk model">
+        <div className="p-6 text-sm text-muted-foreground">
+          The risk model is in <span className="font-semibold">cold start</span> — it calibrates
+          after enough labeled runs accrue. AUC, recall, drift, calibration, and feature
+          contributions appear once a model trains; until then selection ranks on the live Risk
+          Oracle. Select a run to see its real P(fail) scoring.
+        </div>
+      </Panel>
     </div>
   );
 }
@@ -2015,26 +2034,37 @@ function CodeIntelPage() {
         data.unlinked_dependencies?.length) ? (
         <CrossRepoBlastRadius data={data} />
       ) : null}
-      <Panel icon={Layers} title="Repo dependency map">
-        <div className="divide-y">
-          {[
-            ['aziron-ui', 'TS - Vite', '3,014 tests', 'enforcing candidate'],
-            ['Aziron server', 'Go', '~311 packages', 'enforcing'],
-            ['aziron-pulse', 'Go', '430 tests', 'advisory'],
-            ['aziron-mcp', 'Go', '312 tests', 'shadow'],
-            ['aziron-canvas', 'Go', 'warming', 'indexing'],
-          ].map(([repo, lang, suite, mode]) => (
-            <div key={repo} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-4">
-              <div className="font-mono font-semibold">{repo}</div>
-              <div className="text-muted-foreground">{lang}</div>
-              <div className="text-muted-foreground">{suite}</div>
-              <Badge variant="secondary" className="w-fit">
-                {mode}
-              </Badge>
-            </div>
-          ))}
-        </div>
-      </Panel>
+      {/* Repo dependency map is hardcoded illustrative data — show it only in the no-run /
+          no-estate fallback. The estate view (CodeIntelEstate) renders the real cross-repo
+          topology from /test-control/code-intelligence, and per-run live mode shows the real
+          CrossRepoBlastRadius above. Rendering this under a live badge would assert stale
+          fleet facts (e.g. roles/modes) that contradict /fleet. */}
+      {!live ? (
+        <Panel
+          icon={Layers}
+          title="Repo dependency map"
+          action={<Badge variant="secondary">sample</Badge>}
+        >
+          <div className="divide-y">
+            {[
+              ['aziron-ui', 'TS - Vite', '3,014 tests', 'enforcing candidate'],
+              ['Aziron server', 'Go', '~311 packages', 'enforcing'],
+              ['aziron-pulse', 'Go', '430 tests', 'advisory'],
+              ['aziron-mcp', 'Go', '312 tests', 'shadow'],
+              ['aziron-canvas', 'Go', 'warming', 'indexing'],
+            ].map(([repo, lang, suite, mode]) => (
+              <div key={repo} className="grid gap-2 px-4 py-3 text-sm md:grid-cols-4">
+                <div className="font-mono font-semibold">{repo}</div>
+                <div className="text-muted-foreground">{lang}</div>
+                <div className="text-muted-foreground">{suite}</div>
+                <Badge variant="secondary" className="w-fit">
+                  {mode}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) : null}
     </div>
   );
 }
@@ -2295,56 +2325,31 @@ function ShadowLive({ data, run }) {
   );
 }
 
-// ShadowStatic is the no-run / no-estate fallback — hardcoded illustrative leaderboard only. It is
-// never rendered over a live run; the estate view (ShadowEstate) and per-run view (ShadowLive) both
-// take precedence when real data is available.
+// ShadowStatic is the no-run / loading fallback. The estate view (ShadowEstate) renders the REAL
+// shadow-replay rollup (builds-blocked / clean / real-failures-caught / flake-quarantined + the
+// recent-verdict list) and the per-run view (ShadowLive) renders a single run's slice. This fallback
+// must not fabricate a leaderboard: shadow mode has no merge-window outcome data, so faulty-change
+// recall and "escapes" are not computable — they stay n/a — and the replay list is empty until runs
+// accrue.
 function ShadowStatic() {
+  const kpis = [
+    [History, 'Replay window', '—', 'awaiting runs'],
+    [Target, 'Recall', 'n/a', 'risk model not yet calibrated'],
+    [AlertTriangle, 'Escapes', 'n/a', 'no merge-window outcome data'],
+    [Filter, 'Median select', '—', 'awaiting runs'],
+  ];
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={History} label="Replay window" value="100" detail="merge builds" />
-        {/* Shadow mode has no merge-window outcome data to compute a true faulty-change recall;
-            the cold/empty risk model reports metrics:null. Don't fabricate 99.9%. */}
-        <Kpi
-          icon={Target}
-          label="Recall"
-          value="n/a"
-          detail="risk model not yet calibrated"
-        />
-        <Kpi icon={AlertTriangle} label="Escapes" value="0" detail="142 days clean" />
-        <Kpi icon={Filter} label="Median select" value="2 / 325" detail="~0.6% suite" />
+        {kpis.map(([Icon, label, value, detail]) => (
+          <Kpi key={label} icon={Icon} label={label} value={value} detail={detail} />
+        ))}
       </div>
       <Panel icon={GitMerge} title="Selection replay">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2">Build</th>
-                <th className="px-4 py-2">PR</th>
-                <th className="px-4 py-2">Pulse selected</th>
-                <th className="px-4 py-2">Full suite outcome</th>
-                <th className="px-4 py-2">Verdict</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ['#158', 'PR 586', '236 / 325', 'failed same suite', 'caught'],
-                ['#173', 'PR 617', '0 / 325', 'green', 'safe skip'],
-                ['#184', 'PR 614', '9 / 325', 'green', 'trusted green'],
-                ['#190', 'PR 532', '2 / 325', 'failed selected', 'caught'],
-              ].map(([build, pr, selected, outcome, verdict]) => (
-                <tr key={build} className="border-b last:border-0">
-                  <td className="px-4 py-3 font-mono font-semibold">{build}</td>
-                  <td className="px-4 py-3">{pr}</td>
-                  <td className="px-4 py-3 font-mono">{selected}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{outcome}</td>
-                  <td className="px-4 py-3">
-                    <Badge variant="secondary">{verdict}</Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="p-6 text-sm text-muted-foreground">
+          The shadow record accrues as runs execute — no replay records yet. Recall and escape counts
+          need merge-window outcomes, which shadow mode does not gate, so they stay n/a. Select a run
+          to see its real selection vs. full-suite outcome.
         </div>
       </Panel>
     </div>
