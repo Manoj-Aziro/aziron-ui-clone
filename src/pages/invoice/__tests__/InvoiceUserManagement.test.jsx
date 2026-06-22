@@ -51,7 +51,6 @@ const translations = {
   'table.user': 'User',
   'table.status': 'Status',
   'table.groups': 'Invoice groups',
-  'table.createdAt': 'Created',
   'table.actions': 'Actions',
   'members.remove.action': 'Remove',
   'members.remove.title': 'Remove user from group?',

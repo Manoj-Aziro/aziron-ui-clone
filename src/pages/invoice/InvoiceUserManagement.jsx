@@ -620,15 +620,6 @@ export default function InvoiceUserManagement() {
         },
       }),
       columnHelper.display({
-        id: 'created_at',
-        header: t('table.createdAt'),
-        cell: ({ row }) => (
-          <span className="text-sm text-muted-foreground">
-            {formatDate(row.original?.created_at)}
-          </span>
-        ),
-      }),
-      columnHelper.display({
         id: 'actions',
         header: t('table.actions'),
         cell: ({ row }) => {
