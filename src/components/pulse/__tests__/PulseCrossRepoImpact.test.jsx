@@ -56,14 +56,19 @@ describe('PulseCrossRepoImpact', () => {
   it('degrades to the honest single-repo view with NO synthetic repo strings (pr686)', () => {
     const { container } = render(<PulseCrossRepoImpact output={pr686} sessionActive={false} />);
 
-    // honest single-repo PulseImpactView renders; no lane tabs, no consumer repos
+    // honest single-repo radius renders; no lane tabs, no consumer repos
+    expect(
+      screen.getByRole('img', { name: /single-repo blast radius graph/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Blast radius')).toBeInTheDocument();
+    expect(screen.getByText(/in-repo impact graph/i)).toBeInTheDocument();
     expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
 
-    // the only svgs are lucide icons — no wide multi-lane graph viewBox
-    container.querySelectorAll('svg').forEach((svg) => {
-      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-    });
+    const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
+    expect(graphSvg.getAttribute('viewBox')).toBe('0 0 760 440');
+    expect(within(graphSvg).getByText('AZ')).toBeInTheDocument();
+    expect(within(graphSvg).getByText('projectCode.js')).toBeInTheDocument();
 
     // FABRICATION BLOCKLIST: synthetic consumer repos never appear
     const dom = container.textContent || '';
@@ -102,17 +107,109 @@ describe('PulseCrossRepoImpact', () => {
     const { container } = render(
       <PulseCrossRepoImpact output={emptyImpacts} sessionActive={false} />
     );
+    expect(
+      screen.getByRole('img', { name: /single-repo blast radius graph/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Blast radius')).toBeInTheDocument();
+    expect(screen.getByText('Pulse only')).toBeInTheDocument();
     expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
-    container.querySelectorAll('svg').forEach((svg) => {
-      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-    });
+    const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
+    expect(graphSvg.getAttribute('viewBox')).toBe('0 0 760 440');
+    expect(within(graphSvg).getByText('generateProjectCode')).toBeInTheDocument();
+    expect(container.textContent || '').not.toContain('downstream call-sites');
+  });
+
+  it('renders an explicit correlated PR-set graph when shared-trace related PRs are present', () => {
+    const correlated = {
+      ...pr686,
+      findings: {
+        ...pr686.findings,
+        cross_repo: {
+          repo_full_name: 'MsysTechnologiesllc/aziron-canvas',
+          index_status: 'correlated_pr_set',
+          max_depth: 0,
+          changed_symbols: [],
+          served_routes: [],
+          cross_repo_impacts: [],
+          unlinked_dependencies: [],
+          correlation: {
+            kind: 'shared_trace',
+            trace_id: 'pulse-multi-repo-review-demo-20260622',
+            source: 'github_open_prs',
+          },
+          related_prs: [
+            {
+              repo_full_name: 'MsysTechnologiesllc/aziron-canvas',
+              pr_number: 1,
+              title: '[codex] Add multi-repo review demo manifest',
+              current: true,
+            },
+            {
+              repo_full_name: 'MsysTechnologiesllc/Aziron',
+              pr_number: 375,
+              title: '[codex] Add multi-repo review demo manifest',
+            },
+            {
+              repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+              pr_number: 694,
+              title: '[codex] Add multi-repo review demo manifest',
+            },
+            {
+              repo_full_name: 'MsysTechnologiesllc/aziron-pulse',
+              pr_number: 14,
+              title: '[codex] Add multi-repo review demo manifest',
+            },
+          ],
+        },
+      },
+    };
+
+    const { container } = render(
+      <PulseCrossRepoImpact output={correlated} sessionActive={false} />
+    );
+
+    expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
+    expect(screen.getByText('PR set')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All repos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aziron' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'aziron-ui' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'aziron-pulse' })).toBeInTheDocument();
+    expect(screen.getByText('Related pull requests')).toBeInTheDocument();
+    expect(screen.queryByText(/Single-repo change/i)).not.toBeInTheDocument();
+
+    const repoBig = container.querySelector('.text-\\[40px\\]');
+    expect(repoBig).toBeTruthy();
+    expect(repoBig.textContent).toBe('4');
+    expect(screen.getAllByText('PR #375').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('PR #694').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('PR #14').length).toBeGreaterThan(0);
+  });
+
+  it('shows unavailable instead of claiming single-repo when the cross-repo step failed', () => {
+    render(
+      <PulseCrossRepoImpact
+        output={pr686}
+        sessionActive={false}
+        events={[
+          {
+            event_type: 'cross_repo_impact.failed',
+            title: 'Cross-repo blast radius unavailable',
+            message: 'failed to list code symbols: context deadline exceeded',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Cross-repo blast radius unavailable')).toBeInTheDocument();
+    expect(screen.getByText(/context deadline exceeded/i)).toBeInTheDocument();
+    expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
   });
 
   // ── running state ──
-  it('shows the computing state while running with no output', () => {
-    render(<PulseCrossRepoImpact output={null} sessionActive />);
-    expect(screen.getByText(/Computing cross-repo impact/i)).toBeInTheDocument();
+  it('stays hidden while running with no output', () => {
+    const { container } = render(<PulseCrossRepoImpact output={null} sessionActive />);
+    expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
   });
 });

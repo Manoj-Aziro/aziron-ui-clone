@@ -313,6 +313,7 @@ export default function PulseRcaRunDetail({
         <PulseTimeline
           events={events}
           sessionId={sessionId}
+          session={session}
           active={sessionActive}
           sessionStatus={session.status}
           steerEnabled={false}

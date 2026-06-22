@@ -33,7 +33,11 @@ vi.mock('@/components/pulse/PulseRcaContextAudit', () => ({
   },
 }));
 vi.mock('streamdown', () => ({
-  Streamdown: ({ children }) => <div data-testid="streamdown">{children}</div>,
+  Streamdown: ({ children, className }) => (
+    <div className={className} data-testid="streamdown">
+      {children}
+    </div>
+  ),
 }));
 
 // Live session record for PR #686 (verified against pulse on :8081). started_at is null
@@ -106,7 +110,7 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
 
   it('F02 · walkthrough is collapsed by default — full summary shown, what_changed behind Expand', () => {
     renderDetail();
-    // full summary (not a truncated headline) appears in the walkthrough and the rail summary
+    // full PR summary (not a truncated headline or posted-review body) appears in the walkthrough
     expect(
       screen.getAllByText(/correctly deduplicates project-code helpers/i).length
     ).toBeGreaterThan(0);
@@ -133,12 +137,12 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(screen.queryByText(/Security: improved/i)).not.toBeInTheDocument();
   });
 
-  it('F04 · outcome bar shows posted state, summary, real severity chips, and review deep-link', () => {
+  it('F04 · outcome bar shows posted state, verdict rationale, real severity chips, and review deep-link', () => {
     renderDetail();
     expect(screen.getByText('posted to GitHub')).toBeInTheDocument();
-    // verbatim summary (appears in bar + rail; at least once)
+    // posted-review card is the GitHub posting/rationale view, not a duplicate of the walkthrough summary
     expect(
-      screen.getAllByText(/does not fully eliminate the insecure token-generation path/i).length
+      screen.getAllByText(/is required because the root issue is not fully addressed/i).length
     ).toBeGreaterThan(0);
     // deep-link to the posted review, not just the PR
     const link = screen.getByRole('link', { name: /Open review on PR #686/i });
@@ -148,18 +152,16 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     );
   });
 
-  it('F04 · outcome-bar "More" expander toggles a decision_reasoning panel', () => {
+  it('F04 · outcome-bar "More" expander toggles the posted summary context', () => {
     renderDetail();
-    const reasoningMatcher = /is required because the root issue is not fully addressed/i;
-    // decision_reasoning is always visible in the F14 rationale callout; the OutcomeBar
-    // adds a SECOND copy behind its More expander. Count instances before/after toggle.
-    const before = screen.getAllByText(reasoningMatcher).length;
+    const summaryMatcher = /does not fully eliminate the insecure token-generation path/i;
+    const before = screen.queryAllByText(summaryMatcher).length;
     fireEvent.click(screen.getByRole('button', { name: /^More$/ }));
-    const afterOpen = screen.getAllByText(reasoningMatcher).length;
+    const afterOpen = screen.getAllByText(summaryMatcher).length;
     expect(afterOpen).toBe(before + 1);
     // toggling closed removes the bar's copy again
     fireEvent.click(screen.getByRole('button', { name: /^Less$/ }));
-    expect(screen.getAllByText(reasoningMatcher).length).toBe(before);
+    expect(screen.queryAllByText(summaryMatcher).length).toBe(before);
   });
 
   it('F11 · inline findings render exactly 2 cards in severity order with fix buttons, no green fence', () => {
@@ -190,16 +192,13 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(onGenerateFix.mock.calls[0][0]).toHaveProperty('finding_id');
   });
 
-  it('F14 · "why this verdict" callout renders decision_reasoning + risk/missing-tests, no cross-repo', () => {
+  it('F14 · removed verdict-rationale callout stays absent with no fabricated cross-repo content', () => {
     const { container } = renderDetail();
-    const heading = screen.getByText('Why Pulse requests changes');
-    const callout = heading.closest('div.rounded-xl');
-    expect(callout).toBeTruthy();
-    expect(within(callout).getByText('1 blocking')).toBeInTheDocument();
-    expect(within(callout).getByText('1 warning')).toBeInTheDocument();
-    expect(within(callout).getByText('confidence 4/5')).toBeInTheDocument();
-    // HONESTY: none of the prototype's fabricated cross-repo strings inside the callout.
-    const calloutText = callout.textContent || '';
+    expect(screen.queryByText('Why Pulse requests changes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Why Pulse approves')).not.toBeInTheDocument();
+    expect(screen.queryByText('Why Pulse flagged this')).not.toBeInTheDocument();
+    // HONESTY: none of the prototype's fabricated repo/entity strings appear in the page.
+    const dom = container.textContent || '';
     for (const banned of [
       'aziron-server',
       'aziron-mcp',
@@ -208,21 +207,12 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
       'mynexthire_create_project',
       'downstream repos',
       'contract boundary',
-      'cross-repo',
       'multi-repo',
       'CodeRabbit',
-      'blast radius',
       'call-site',
     ]) {
-      expect(calloutText).not.toContain(banned);
+      expect(dom).not.toContain(banned);
     }
-    // And #686 (single-repo, no findings.cross_repo) must NOT fabricate consumer repos
-    // anywhere in the page — the blast-radius section degrades to the honest single-repo view.
-    const dom = container.textContent || '';
-    expect(dom).not.toContain('aziron-server');
-    expect(dom).not.toContain('aziron-mcp');
-    expect(dom).not.toContain('ProjectsHandler');
-    expect(dom).not.toContain('mynexthire_create_project');
   });
 
   it('F08 · Files tab lists the 3 real changed files with real churn + finding badge', () => {
@@ -247,7 +237,7 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
   it('F13 · full-width blast-radius section is single-repo with zero fabricated cross-repo content', () => {
     const { container } = renderDetail();
     // #686 has no findings.cross_repo block → honest single-repo PulseImpactView, no lanes.
-    expect(screen.getByText(/MsysTechnologiesllc\//)).toBeInTheDocument();
+    expect(screen.getAllByText(/MsysTechnologiesllc\//).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
     expect(screen.getByText('symbol-graph edges (repo-wide index)')).toBeInTheDocument();
     expect(screen.getByText('symbols indexed')).toBeInTheDocument();
@@ -311,6 +301,7 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     renderDetail({ output: withDiagram });
     fireEvent.click(screen.getByRole('button', { name: 'Sequence' }));
     expect(screen.getByTestId('streamdown')).toHaveTextContent('mermaid');
+    expect(screen.getByTestId('streamdown').closest('.pulse-sequence-diagram')).toBeInTheDocument();
   });
 
   it('F05 · review progress stepper reflects real derived stage state for #686', () => {
@@ -339,6 +330,32 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(screen.getByText('0 / 5 done')).toBeInTheDocument();
   });
 
+  it('shows failed status instead of the old reviewing fallback when a no-output run fails', () => {
+    renderDetail({
+      output: null,
+      sessionActive: false,
+      session: {
+        ...SESSION,
+        status: 'failed',
+        completed_at: '2026-06-22T03:54:13Z',
+        metadata: { ...SESSION.metadata, failure_reason: 'Aziron LLM review failed' },
+      },
+      events: [
+        { event_type: 'github.pr_loaded', status: 'success' },
+        { event_type: 'llm.failed', status: 'error', title: 'Aziron LLM review failed' },
+        { event_type: 'session.failed', status: 'error', title: 'PR review session failed' },
+      ],
+    });
+
+    expect(screen.getByText('REVIEW FAILED')).toBeInTheDocument();
+    expect(screen.getByText('Aziron LLM review failed')).toBeInTheDocument();
+    expect(screen.getByText('failed')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Reviewing... findings appear here as they are confirmed.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
+  });
+
   it('F06 · parent wires variant/output/events/contextBundles into the Context-audit view', () => {
     const events = [{ event_type: 'code_index.ready' }];
     const contextBundles = [{ id: 'b1', bundle_type: 'pr_review' }];
@@ -346,6 +363,7 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     // PulseTimeline received the real stream + the Context-audit extraView
     expect(timelineProps.current.events).toBe(events);
     expect(timelineProps.current.sessionId).toBe(SESSION.id);
+    expect(timelineProps.current.session).toBe(SESSION);
     const auditView = timelineProps.current.extraViews?.find((v) => v.value === 'audit');
     expect(auditView).toBeTruthy();
     // rendering that extraView forwards the right props into PulseRcaContextAudit
@@ -379,23 +397,40 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
   });
 
   it('degrades to no rich sections + working state when output is absent during an active run', () => {
-    renderDetail({ output: null, sessionActive: true });
+    renderDetail({
+      output: null,
+      sessionActive: true,
+      events: [
+        { event_type: 'github.pr_loaded', metadata: { details: ['changed files: 4'] } },
+        { event_type: 'github.files_loaded', metadata: { files_total: 4 } },
+        { event_type: 'code_index.started' },
+        { event_type: 'llm.started' },
+      ],
+    });
     expect(screen.queryByText('REQUEST CHANGES')).not.toBeInTheDocument();
     expect(screen.queryByText('Inline findings')).not.toBeInTheDocument();
-    expect(screen.getByText(/Reviewing/i)).toBeInTheDocument();
+    expect(screen.getByText('REASONING OVER DIFF')).toBeInTheDocument();
+    expect(screen.getByText('Analysis in progress')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Reviewing... findings appear here as they are confirmed.')
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
   });
 
-  // ── (d) RUNNING state: timeline + review-detail sidepanel + blast-radius placeholder ──
+  // ── (d) RUNNING state: timeline + review-detail sidepanel; final-only panels stay hidden ──
   it('renders the timeline + review-detail sidepanel while running (active session, no output)', () => {
     renderDetail({ output: null, sessionActive: true });
+    expect(screen.getByText('PROVISIONING RUN')).toBeInTheDocument();
+    expect(screen.getByText(/Verdict appears when analysis completes/i)).toBeInTheDocument();
     // 2-col block is visible while running
     expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
     // review-detail sidepanel tabs render (Findings is the default rail tab)
     expect(screen.getByRole('button', { name: 'Findings' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Files' })).toBeInTheDocument();
-    // blast-radius section shows the computing state (no fabricated repos)
-    expect(screen.getByText(/Computing cross-repo impact/i)).toBeInTheDocument();
+    expect(screen.getByText(/Analyzing diff/i)).toBeInTheDocument();
+    // blast-radius section stays hidden until output or a completed unavailable state exists.
+    expect(screen.queryByText(/Computing cross-repo impact/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Cross-repo blast radius')).not.toBeInTheDocument();
     expect(screen.queryByText(/aziron-server/)).not.toBeInTheDocument();
   });
 });

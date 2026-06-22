@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Loader2, Terminal } from 'lucide-react';
+import { Activity, Cpu, GitBranch, Loader2, Terminal, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { cn } from '@/lib/utils';
@@ -54,6 +54,132 @@ function resolvePulseStepStatus(step, isLast, sessionActive, sessionStatus) {
   }
 
   return 'completed';
+}
+
+function shortRunLabel(sessionId, session) {
+  const id =
+    session?.run_id || session?.short_id || session?.id || session?.session_id || sessionId || '';
+  const normalized = String(id).trim();
+  if (!normalized) return '';
+  return normalized.length > 8 ? normalized.slice(0, 8) : normalized;
+}
+
+function parseQueuedRequest(metadata) {
+  const raw = metadata?.queued_request;
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  if (typeof raw !== 'string') return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function modelFromEvents(events = []) {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i] || {};
+    const metadata = event.metadata || {};
+    const explicit =
+      metadata?.llm_usage?.model || metadata?.model || metadata?.llm_model || event.model || '';
+    if (String(explicit).trim()) return String(explicit).trim();
+
+    const message = String(event.message || '');
+    const matches = message.match(
+      /\b(?:claude|gpt|gemini|grok|o\d)[a-z0-9._:-]*(?:-[a-z0-9._:-]+)*\b/gi
+    );
+    if (matches?.length) return matches[matches.length - 1];
+  }
+  return '';
+}
+
+function timelineModel(session, events = []) {
+  const metadata = session?.metadata || {};
+  const queuedRequest = parseQueuedRequest(metadata);
+  return (
+    session?.metadata?.llm_usage?.model ||
+    session?.llm_usage?.model ||
+    metadata?.llm_model ||
+    session?.metadata?.model ||
+    metadata?.workspace?.llm_model ||
+    queuedRequest?.LLMModel ||
+    queuedRequest?.llm_model ||
+    session?.llm_model ||
+    session?.workspace?.llm_model ||
+    session?.model ||
+    modelFromEvents(events) ||
+    ''
+  );
+}
+
+function formatTimelineClock(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '0:00';
+  const totalSecs = Math.floor(ms / 1000);
+  const hours = Math.floor(totalSecs / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
+  const secs = totalSecs % 60;
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function timelineElapsed(session, active, now) {
+  const startRaw = session?.started_at || session?.created_at;
+  const endRaw = active ? null : session?.completed_at || session?.ended_at || session?.updated_at;
+  const start = Date.parse(startRaw || '');
+  const end = active ? now : Date.parse(endRaw || '');
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return '0:00';
+  return formatTimelineClock(end - start);
+}
+
+function TimelineFooter({ active, session, sessionId, sessionStatus, steerEnabled, now, events }) {
+  const run = shortRunLabel(sessionId, session);
+  const model = timelineModel(session, events);
+  const elapsed = timelineElapsed(session, active, now);
+  const status = active ? 'agent working' : String(sessionStatus || session?.status || 'completed');
+  const docked = !steerEnabled;
+
+  return (
+    <div
+      className={cn(
+        'mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-4 py-3 text-sm text-muted-foreground dark:border-white/10 dark:bg-white/[0.035]',
+        docked ? '-mx-4 -mb-4' : 'rounded-lg border'
+      )}
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+        {run ? (
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <GitBranch className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>run</span>
+            <span className="truncate font-mono text-foreground">{run}</span>
+          </span>
+        ) : null}
+        {model ? (
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <Cpu className="h-4 w-4 shrink-0 text-violet-500" />
+            <span className="truncate font-mono text-foreground">{model}</span>
+          </span>
+        ) : null}
+        <span className="inline-flex items-center gap-2">
+          <Timer className="h-4 w-4 shrink-0 text-emerald-500" />
+          <span>elapsed</span>
+          <span className="font-mono text-foreground">{elapsed}</span>
+        </span>
+      </div>
+      <span
+        className={cn(
+          'inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold',
+          active
+            ? 'bg-sky-500/10 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300'
+            : 'bg-muted text-muted-foreground dark:bg-white/[0.06]'
+        )}
+      >
+        {active ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        {status}
+      </span>
+    </div>
+  );
 }
 
 // Map coalesced pipeline steps into the shape FlowProgressBlock / PulseTimelineBlock expects.
@@ -179,6 +305,7 @@ export default function PulseTimeline({
   events = [],
   active,
   sessionId,
+  session,
   sessionStatus = '',
   // Flow-stage sessions are fully autonomous (architect→rca→coder→qa→reviewer) — the page hides
   // the steer composer for them; ordinary fix sessions keep it.
@@ -190,11 +317,18 @@ export default function PulseTimeline({
   const [view, setView] = useState('activity');
   const [steerText, setSteerText] = useState('');
   const [sendingSteer, setSendingSteer] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const scrollRef = useRef(null);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [events.length, active]);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
 
   const accordionSteps = useMemo(
     () => buildAccordionSteps(events, active, sessionStatus),
@@ -204,6 +338,7 @@ export default function PulseTimeline({
   const pulseStatus = active ? 'running' : String(sessionStatus || 'completed').toLowerCase();
 
   const canSteer = active && Boolean(sessionId) && !sendingSteer;
+  const showFooter = !steerEnabled || Boolean(session);
 
   const sendSteer = async (event) => {
     event.preventDefault();
@@ -268,6 +403,18 @@ export default function PulseTimeline({
           />
         )}
       </div>
+
+      {showFooter ? (
+        <TimelineFooter
+          active={active}
+          session={session}
+          sessionId={sessionId}
+          sessionStatus={sessionStatus}
+          steerEnabled={steerEnabled}
+          now={now}
+          events={events}
+        />
+      ) : null}
 
       {steerEnabled ? (
         <form onSubmit={sendSteer} className="mt-3 flex shrink-0 items-end gap-2 border-t pt-3">

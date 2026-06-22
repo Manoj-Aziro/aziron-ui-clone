@@ -216,7 +216,7 @@ function FindingCard({ finding, onGenerateFix, fixing }) {
       ) : null}
       {fixMode === 'fix_session' ? (
         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          {finding.fix_prompt || 'This finding needs a sandbox-backed fix session.'}
+          {finding.fix_prompt || 'This finding needs a multi-mode fix flow.'}
         </div>
       ) : null}
       {finding.suggestion_status === 'downgraded' ? (
@@ -515,16 +515,18 @@ function PulseSessionDetailContent({ sessionId }) {
       if (!currentSessionId || !finding?.finding_id) return;
       setFixingFindingID(finding.finding_id);
       try {
-        const fixSession = await pulseApi.startFindingFix(currentSessionId, finding.finding_id, {
+        const fixFlow = await pulseApi.startFindingFix(currentSessionId, finding.finding_id, {
           provision_pod: true,
           auto_approve: true,
         });
-        toast.success('Fix session created');
-        if (fixSession?.id) {
-          navigate(`/pulse/sessions/${fixSession.id}`);
+        if (fixFlow?.flow_run_id && fixFlow?.flow_definition_id) {
+          toast.success('Multi-mode fix flow started');
+          navigate(`/pulse/flows/${fixFlow.flow_definition_id}/runs/${fixFlow.flow_run_id}`);
+        } else {
+          toast.error('Fix flow was not created');
         }
       } catch (error) {
-        toast.error(error.message || 'Failed to create fix session');
+        toast.error(error.message || 'Failed to start fix flow');
       } finally {
         setFixingFindingID('');
       }
@@ -588,6 +590,26 @@ function PulseSessionDetailContent({ sessionId }) {
         ? 'paused'
         : 'preparing'
       : 'paused';
+
+  if (isPrReview) {
+    return (
+      <div className="pulse-root pulse-grid flex min-h-full flex-col bg-background text-foreground">
+        <PulsePrReviewRunDetail
+          session={session}
+          sessionId={sessionId}
+          events={events}
+          output={output}
+          contextBundles={contextBundles}
+          pipeline={pipeline}
+          sessionActive={sessionActive}
+          onGenerateFix={generateFindingFix}
+          fixingFindingID={fixingFindingID}
+          onRetrigger={retrigger}
+          retriggering={retriggering}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="pulse-root pulse-grid flex min-h-full flex-col gap-5 p-6">
@@ -796,6 +818,7 @@ function PulseSessionDetailContent({ sessionId }) {
               <PulseTimeline
                 events={events}
                 sessionId={sessionId}
+                session={session}
                 active={sessionActive}
                 sessionStatus={session.status}
                 steerEnabled={!session.flow_run_id}

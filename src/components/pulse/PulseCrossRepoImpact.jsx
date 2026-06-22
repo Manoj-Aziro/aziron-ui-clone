@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { MousePointerClick, Radius, RotateCcw } from 'lucide-react';
+import { AlertTriangle, MousePointerClick, Radius, RotateCcw } from 'lucide-react';
 
 import PulseImpactView from '@/components/pulse/PulseImpactView';
 import { cn } from '@/lib/utils';
 
 // ── Full-width cross-repo blast-radius section ───────────────────────────────
-// HONESTY MANDATE: this view derives EVERY repo, symbol, route, edge and call-site
-// from output.findings.cross_repo. There are NO hardcoded repos/symbols/routes/edges.
-//   • no cross_repo (running, no output) → "Computing cross-repo impact…" state
-//   • cross_repo present but cross_repo_impacts empty/absent → honest single-repo
-//     PulseImpactView (the production replacement for the prototype's fabricated SVG)
+// HONESTY MANDATE: cross-repo lanes derive EVERY repo, symbol, route, edge and call-site
+// from output.findings.cross_repo. Single-repo radius derives only from the run's
+// changed files, changed symbols and review findings. There are NO hardcoded repos/symbols/routes/edges.
+//   • no cross_repo (running, no output) → hidden; the live timeline owns in-progress UX
+//   • cross_repo present but cross_repo_impacts empty/absent and no related_prs → honest single-repo
+//     radial blast-radius graph derived from changed files/symbols/findings only
 //   • cross_repo_impacts.length > 0 → real multi-lane graph
+//   • related_prs.length > 1 → explicit shared-trace PR-set graph (not a code-call graph)
 //
 // findings.cross_repo shape (serialized server-side from CodeImpactReport):
 //   {
@@ -19,7 +21,8 @@ import { cn } from '@/lib/utils';
 //     served_routes: [string],
 //     cross_repo_impacts: [{consumer_repo, via_routes:[string], calling_files:[string],
 //                           tests_total:int, risk_level:string, linked:bool, indexed:bool}],
-//     unlinked_dependencies: [{service, reason}]
+//     unlinked_dependencies: [{service, reason}],
+//     related_prs: [{repo_full_name, pr_number, title, current}]
 //   }
 
 const LANE_COLORS = [
@@ -34,6 +37,10 @@ const repoShort = (full) =>
   String(full || '')
     .split('/')
     .pop() || String(full || '');
+
+const relatedPRRepo = (pr) => pr?.repo_full_name || pr?.repository || pr?.repo || '';
+const relatedPRNumber = (pr) => Number(pr?.pr_number || pr?.number) || 0;
+const relatedPRTitle = (pr) => String(pr?.title || '').trim();
 
 // Build the lane/node/edge graph model purely from a cross_repo payload.
 function buildGraph(cr) {
@@ -150,11 +157,540 @@ function buildGraph(cr) {
   return { lanes, nodes, edges, width: Math.max(width, LANE_W), height, LANE_W };
 }
 
+function currentRelatedPR(relatedPRs, repoFullName) {
+  return (
+    relatedPRs.find((pr) => pr?.current) ||
+    relatedPRs.find((pr) => relatedPRRepo(pr) === repoFullName) ||
+    relatedPRs[0] ||
+    null
+  );
+}
+
+function buildRelatedPRGraph(cr) {
+  const relatedPRs = Array.isArray(cr?.related_prs) ? cr.related_prs : [];
+  const current = currentRelatedPR(relatedPRs, cr?.repo_full_name);
+  const downstream = relatedPRs.filter((pr) => pr !== current);
+
+  const LANE_W = 260;
+  const LANE_GAP = 36;
+  const LANE_TOP = 48;
+  const NODE_H = 50;
+  const NODE_GAP = 16;
+  const NODE_PAD_X = 26;
+  const NODE_W = LANE_W - NODE_PAD_X * 2;
+
+  const lanes = [];
+  const nodes = [];
+  const edges = [];
+
+  const sourceRepo = relatedPRRepo(current) || cr?.repo_full_name || 'this repository';
+  const sourceLane = {
+    id: 'src',
+    repo: sourceRepo,
+    role: 'current PR',
+    x: 0,
+    w: LANE_W,
+    colorIdx: 0,
+  };
+  lanes.push(sourceLane);
+  nodes.push({
+    id: 'src-0',
+    laneId: 'src',
+    label: `PR #${relatedPRNumber(current) || ''}`.trim(),
+    sub: relatedPRTitle(current) || sourceRepo,
+    kind: 'related-pr',
+    seed: true,
+    colorIdx: 0,
+    x: sourceLane.x + NODE_PAD_X,
+    y: LANE_TOP,
+    w: NODE_W,
+    h: NODE_H,
+  });
+
+  downstream.forEach((pr, li) => {
+    const laneIdx = li + 1;
+    const colorIdx = laneIdx % LANE_COLORS.length;
+    const repo = relatedPRRepo(pr) || `related repo ${laneIdx}`;
+    const lane = {
+      id: `p${li}`,
+      repo,
+      role: 'related PR',
+      x: laneIdx * (LANE_W + LANE_GAP),
+      w: LANE_W,
+      colorIdx,
+      riskLevel: 'medium',
+      linked: true,
+      indexed: false,
+    };
+    lanes.push(lane);
+    const nodeId = `${lane.id}-0`;
+    nodes.push({
+      id: nodeId,
+      laneId: lane.id,
+      label: `PR #${relatedPRNumber(pr) || '?'}`,
+      sub: relatedPRTitle(pr) || repo,
+      kind: 'related-pr',
+      colorIdx,
+      x: lane.x + NODE_PAD_X,
+      y: LANE_TOP,
+      w: NODE_W,
+      h: NODE_H,
+    });
+    edges.push({
+      id: `e-${nodeId}`,
+      from: 'src-0',
+      to: nodeId,
+      type: 'trace',
+    });
+  });
+
+  const height = LANE_TOP + NODE_H + NODE_GAP + 12;
+  const width = lanes.length * (LANE_W + LANE_GAP) - LANE_GAP;
+
+  return {
+    lanes,
+    nodes,
+    edges,
+    width: Math.max(width, LANE_W),
+    height,
+    LANE_W,
+    mode: 'related_prs',
+  };
+}
+
 function nodeCenter(n) {
   return { cx: n.x + n.w / 2, cy: n.y + n.h / 2, lx: n.x, rx: n.x + n.w };
 }
 
-export default function PulseCrossRepoImpact({ output = null, sessionActive = false }) {
+const SINGLE_REPO_RISK = {
+  high: {
+    label: 'high',
+    stroke: '#e11d48',
+    fill: '#e11d4820',
+    text: 'text-rose-600 dark:text-rose-400',
+    ring: 178,
+    radius: 17,
+  },
+  medium: {
+    label: 'medium',
+    stroke: '#f59e0b',
+    fill: '#f59e0b20',
+    text: 'text-amber-600 dark:text-amber-400',
+    ring: 146,
+    radius: 15,
+  },
+  low: {
+    label: 'low',
+    stroke: '#059669',
+    fill: '#05966920',
+    text: 'text-emerald-600 dark:text-emerald-400',
+    ring: 108,
+    radius: 13,
+  },
+};
+
+function basename(path) {
+  const value = String(path || '').trim();
+  return value.split('/').filter(Boolean).pop() || value;
+}
+
+function truncateLabel(value, max = 24) {
+  const text = String(value || '').trim();
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function commentRisk(comment) {
+  const severity = String(comment?.severity || comment?.level || '').toLowerCase();
+  if (['error', 'critical', 'high', 'blocking'].includes(severity)) return 'high';
+  if (['warning', 'medium'].includes(severity)) return 'medium';
+  return 'low';
+}
+
+function strongerRisk(a, b) {
+  const order = { low: 0, medium: 1, high: 2 };
+  return order[b] > order[a] ? b : a;
+}
+
+function buildSingleRepoNodes(output, cr) {
+  const evidence = output?.evidence_refs || {};
+  const comments = Array.isArray(output?.findings?.comments) ? output.findings.comments : [];
+  const findingsFiles = Array.isArray(output?.findings?.files) ? output.findings.files : [];
+  const evidenceFiles = Array.isArray(evidence.files) ? evidence.files : [];
+  const changedSymbols = Array.isArray(cr?.changed_symbols) ? cr.changed_symbols : [];
+  const byKey = new Map();
+
+  const upsert = (raw) => {
+    const key = raw.key || raw.file || raw.label;
+    if (!key) return;
+    const existing = byKey.get(key);
+    if (existing) {
+      const keepSymbolLabel = existing.source === 'symbol' && raw.source !== 'symbol';
+      byKey.set(key, {
+        ...existing,
+        ...raw,
+        label: keepSymbolLabel ? existing.label : raw.label || existing.label,
+        kind: keepSymbolLabel ? existing.kind : raw.kind || existing.kind,
+        source: keepSymbolLabel ? existing.source : raw.source || existing.source,
+        risk: strongerRisk(existing.risk || 'low', raw.risk || 'low'),
+        findings: (existing.findings || 0) + (raw.findings || 0),
+      });
+      return;
+    }
+    byKey.set(key, {
+      risk: 'low',
+      findings: 0,
+      ...raw,
+    });
+  };
+
+  changedSymbols.forEach((symbol) => {
+    const label = symbol?.name || basename(symbol?.file) || 'changed symbol';
+    upsert({
+      key: symbol?.file || label,
+      label,
+      sub: symbol?.file || symbol?.kind || 'changed symbol',
+      kind: symbol?.kind || 'symbol',
+      risk: 'low',
+      source: 'symbol',
+    });
+  });
+
+  evidenceFiles.forEach((file) => {
+    const changes =
+      Number(file?.changes) || Number(file?.additions || 0) + Number(file?.deletions || 0);
+    upsert({
+      key: file?.filename,
+      label: basename(file?.filename),
+      sub: file?.filename || 'changed file',
+      kind: file?.status || 'file',
+      risk: changes >= 150 ? 'medium' : 'low',
+      changes,
+      source: 'file',
+    });
+  });
+
+  findingsFiles.forEach((file) => {
+    upsert({
+      key: file?.filename,
+      label: basename(file?.filename),
+      sub: file?.overview || file?.filename || 'reviewed file',
+      kind: 'reviewed file',
+      risk: 'low',
+      source: 'review',
+    });
+  });
+
+  comments.forEach((comment) => {
+    const risk = commentRisk(comment);
+    upsert({
+      key: comment?.path || comment?.filename || comment?.file,
+      label:
+        basename(comment?.path || comment?.filename || comment?.file) ||
+        comment?.finding_id ||
+        'finding',
+      sub: comment?.body || comment?.finding_id || 'review finding',
+      kind: risk === 'high' ? 'blocking finding' : 'finding',
+      risk,
+      findings: 1,
+      source: 'finding',
+    });
+  });
+
+  const nodes = Array.from(byKey.values())
+    .filter((node) => node.label)
+    .sort((a, b) => {
+      const riskOrder = { high: 0, medium: 1, low: 2 };
+      const ar = riskOrder[a.risk] ?? 2;
+      const br = riskOrder[b.risk] ?? 2;
+      if (ar !== br) return ar - br;
+      return String(a.label).localeCompare(String(b.label));
+    })
+    .slice(0, 10);
+
+  if (nodes.length) return nodes;
+
+  const repoFullName =
+    cr?.repo_full_name || output?.repo_full_name || evidence.repo_full_name || evidence.head_repo;
+  return [
+    {
+      key: repoFullName || 'this repository',
+      label: repoShort(repoFullName) || 'changed repo',
+      sub: repoFullName || 'single repository',
+      kind: 'repository',
+      risk: 'low',
+      findings: 0,
+    },
+  ];
+}
+
+function buildSingleRepoMetrics(output, cr, nodes) {
+  const evidence = output?.evidence_refs || {};
+  const comments = Array.isArray(output?.findings?.comments) ? output.findings.comments : [];
+  const changedFiles =
+    Number(evidence.changed_files) ||
+    Number(output?.changed_files) ||
+    (Array.isArray(evidence.files) ? evidence.files.length : 0) ||
+    (Array.isArray(output?.findings?.files) ? output.findings.files.length : 0);
+  const indexedSymbols = Number(evidence.indexed_symbols) || Number(cr?.indexed_symbols) || 0;
+  const indexedFiles = Number(evidence.indexed_files) || Number(cr?.indexed_files) || 0;
+  const high = nodes.filter((n) => n.risk === 'high').length;
+  const medium = nodes.filter((n) => n.risk === 'medium').length;
+  const low = nodes.filter((n) => n.risk === 'low').length;
+
+  return {
+    changedFiles,
+    indexedSymbols,
+    indexedFiles,
+    findings: comments.length,
+    high,
+    medium,
+    low,
+    cached: indexedSymbols || indexedFiles || nodes.length,
+  };
+}
+
+function SingleRepoBlastRadiusView({ output = null, cr = null }) {
+  const [focusedKey, setFocusedKey] = useState(null);
+  const nodes = useMemo(() => buildSingleRepoNodes(output, cr), [output, cr]);
+  const metrics = useMemo(() => buildSingleRepoMetrics(output, cr, nodes), [output, cr, nodes]);
+  const evidence = output?.evidence_refs || {};
+  const repoFullName =
+    cr?.repo_full_name ||
+    output?.repo_full_name ||
+    evidence.repo_full_name ||
+    evidence.head_repo ||
+    '';
+  const selected = nodes.find((node) => node.key === focusedKey) || nodes[0] || null;
+  const selectedStyle = SINGLE_REPO_RISK[selected?.risk] || SINGLE_REPO_RISK.low;
+  const cx = 382;
+  const cy = 218;
+
+  const plotted = nodes.map((node, index) => {
+    const risk = SINGLE_REPO_RISK[node.risk] || SINGLE_REPO_RISK.low;
+    const angle = (-90 + (360 / Math.max(nodes.length, 1)) * index) * (Math.PI / 180);
+    const radius = risk.ring;
+    const x = cx + Math.cos(angle) * radius;
+    const y = cy + Math.sin(angle) * radius;
+    const labelX = cx + Math.cos(angle) * (radius + 40);
+    const labelY = cy + Math.sin(angle) * (radius + 34);
+    return { ...node, x, y, labelX, labelY, riskStyle: risk };
+  });
+
+  return (
+    <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/10 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Radius className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[15px] font-bold">
+              Blast radius
+              <span className="text-[12px] font-medium text-muted-foreground">
+                outer ring = {metrics.high + metrics.medium + metrics.low} selected ·{' '}
+                {metrics.cached.toLocaleString()} cached · node size = P(fail)
+              </span>
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground">
+              {repoFullName || 'single repository'} · in-repo impact graph
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+          {Object.values(SINGLE_REPO_RISK).map((risk) => (
+            <span key={risk.label} className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: risk.stroke }} />
+              {risk.label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-[1fr_280px]">
+        <div className="relative min-h-[460px] overflow-hidden border-b bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.08),transparent_38%)] lg:border-b-0 lg:border-r">
+          <svg
+            viewBox="0 0 760 440"
+            className="block h-[460px] w-full"
+            role="img"
+            aria-label="Single-repo blast radius graph"
+          >
+            {[86, 146, 178].map((radius) => (
+              <circle
+                key={radius}
+                cx={cx}
+                cy={cy}
+                r={radius}
+                fill="none"
+                stroke="currentColor"
+                strokeDasharray="3 8"
+                strokeOpacity={0.16}
+                className="text-sky-700 dark:text-sky-300"
+              />
+            ))}
+
+            {plotted.map((node) => (
+              <line
+                key={`edge-${node.key}`}
+                x1={cx}
+                y1={cy}
+                x2={node.x}
+                y2={node.y}
+                stroke="currentColor"
+                strokeOpacity={focusedKey === node.key ? 0.36 : 0.18}
+                strokeWidth={focusedKey === node.key ? 2 : 1.4}
+                className="text-slate-500 dark:text-slate-300"
+              />
+            ))}
+
+            <circle cx={cx} cy={cy} r={36} fill="#466bb4" />
+            <text x={cx} y={cy + 5} textAnchor="middle" fontSize="14" fontWeight="800" fill="white">
+              AZ
+            </text>
+            <text
+              x={cx}
+              y={cy + 64}
+              textAnchor="middle"
+              fontSize="14"
+              fontWeight="800"
+              fill="currentColor"
+              className="text-foreground"
+            >
+              changed core
+            </text>
+
+            {plotted.map((node) => {
+              const active = focusedKey === node.key;
+              return (
+                <g
+                  key={node.key}
+                  className="cursor-pointer"
+                  onClick={() => setFocusedKey(node.key)}
+                  role="button"
+                  tabIndex="0"
+                >
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={node.riskStyle.radius + (active ? 5 : 0)}
+                    fill={node.riskStyle.fill}
+                    stroke={node.riskStyle.stroke}
+                    strokeWidth={active ? 2.5 : 2}
+                  />
+                  <circle cx={node.x} cy={node.y} r={6} fill={node.riskStyle.stroke} />
+                  <text
+                    x={node.labelX}
+                    y={node.labelY}
+                    textAnchor={
+                      node.labelX < cx - 20 ? 'end' : node.labelX > cx + 20 ? 'start' : 'middle'
+                    }
+                    fontSize="11.5"
+                    fontWeight="700"
+                    fill="currentColor"
+                    className="text-slate-700 dark:text-slate-200"
+                  >
+                    {truncateLabel(node.label, 28)}
+                  </text>
+                  {node.findings > 0 ? (
+                    <text
+                      x={node.x}
+                      y={node.y - node.riskStyle.radius - 7}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="800"
+                      fill={node.riskStyle.stroke}
+                    >
+                      {node.findings}
+                    </text>
+                  ) : null}
+                </g>
+              );
+            })}
+
+            <text
+              x={cx + 130}
+              y={cy - 16}
+              fontSize="12"
+              fill="currentColor"
+              className="text-muted-foreground"
+            >
+              no external consumers
+            </text>
+          </svg>
+        </div>
+
+        <div className="p-4">
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+            In-repo radius
+          </div>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <div className="rounded-lg border bg-muted/10 p-2">
+              <div className="font-mono text-xl font-black">
+                {metrics.changedFiles || nodes.length}
+              </div>
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">
+                changed files
+              </div>
+            </div>
+            <div className="rounded-lg border bg-muted/10 p-2">
+              <div className="font-mono text-xl font-black">{metrics.findings}</div>
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">findings</div>
+            </div>
+          </div>
+
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+            Focus
+          </div>
+          <div className="mb-3 rounded-lg border bg-muted/15 p-3 text-[12px] leading-relaxed">
+            <div className={cn('mb-1 font-mono text-[12px] font-bold', selectedStyle.text)}>
+              {selected?.label || 'changed core'}
+            </div>
+            <div className="line-clamp-4 text-muted-foreground">
+              {selected?.sub || 'Click any node to focus the impact rail.'}
+            </div>
+          </div>
+
+          <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+            Risk shape
+          </div>
+          <div className="space-y-2">
+            {Object.entries({
+              high: metrics.high,
+              medium: metrics.medium,
+              low: metrics.low,
+            }).map(([risk, count]) => {
+              const style = SINGLE_REPO_RISK[risk];
+              const pct = nodes.length ? Math.max(8, Math.round((count / nodes.length) * 100)) : 0;
+              return (
+                <div key={risk}>
+                  <div className="mb-1 flex justify-between text-[10px] font-semibold uppercase text-muted-foreground">
+                    <span>{risk}</span>
+                    <span>{count}</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-muted">
+                    <div
+                      className="h-1.5 rounded-full"
+                      style={{ width: `${count ? pct : 0}%`, backgroundColor: style.stroke }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 border-t px-4 py-2 text-[11px] text-muted-foreground">
+        <MousePointerClick className="h-3.5 w-3.5" />
+        Click any node to focus the impact rail · outer ring is selected changed files/findings by
+        P(fail) · this single-repo view does not fabricate downstream dependencies
+      </div>
+    </div>
+  );
+}
+
+export default function PulseCrossRepoImpact({
+  output = null,
+  sessionActive = false,
+  events = [],
+}) {
   const cr = output?.findings?.cross_repo || null;
   const [activeRepo, setActiveRepo] = useState('all');
   const [traced, setTraced] = useState(false);
@@ -163,12 +699,56 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
     () => (Array.isArray(cr?.cross_repo_impacts) ? cr.cross_repo_impacts : []),
     [cr]
   );
-  const hasCrossRepo = impacts.length > 0;
+  const relatedPRs = useMemo(() => (Array.isArray(cr?.related_prs) ? cr.related_prs : []), [cr]);
+  const hasCodeIntelCrossRepo = impacts.length > 0;
+  const hasRelatedPRSet = !hasCodeIntelCrossRepo && relatedPRs.length > 1;
+  const hasCrossRepo = hasCodeIntelCrossRepo || hasRelatedPRSet;
 
-  const graph = useMemo(() => (hasCrossRepo ? buildGraph(cr) : null), [cr, hasCrossRepo]);
+  const graph = useMemo(() => {
+    if (hasCodeIntelCrossRepo) return buildGraph(cr);
+    if (hasRelatedPRSet) return buildRelatedPRGraph(cr);
+    return null;
+  }, [cr, hasCodeIntelCrossRepo, hasRelatedPRSet]);
+  const unavailable = useMemo(() => {
+    if (cr?.error || cr?.index_status === 'failed') {
+      return {
+        title: 'Cross-repo blast radius unavailable',
+        message: cr?.error || 'The cross-repo graph failed while computing this review.',
+      };
+    }
+    const failures = Array.isArray(events)
+      ? events.filter((e) =>
+          ['cross_repo_impact.failed', 'code_index.failed', 'code_index.timeout'].includes(
+            e?.event_type
+          )
+        )
+      : [];
+    const last = failures[failures.length - 1];
+    if (!last) return null;
+    return {
+      title:
+        last.event_type === 'cross_repo_impact.failed'
+          ? 'Cross-repo blast radius unavailable'
+          : 'Native code index unavailable',
+      message:
+        last.message ||
+        last.title ||
+        'The cross-repo graph could not be computed for this review run.',
+    };
+  }, [cr, events]);
 
   // Downstream call-sites (real): flat list of calling_files across all consumers.
   const callSites = useMemo(() => {
+    if (hasRelatedPRSet) {
+      const current = currentRelatedPR(relatedPRs, cr?.repo_full_name);
+      return relatedPRs
+        .filter((pr) => pr !== current)
+        .map((pr) => ({
+          repo: relatedPRRepo(pr),
+          file: `PR #${relatedPRNumber(pr) || '?'}`,
+          title: relatedPRTitle(pr),
+        }));
+    }
     const list = [];
     impacts.forEach((imp) => {
       (Array.isArray(imp.calling_files) ? imp.calling_files : []).forEach((f) => {
@@ -176,44 +756,75 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
       });
     });
     return list;
-  }, [impacts]);
+  }, [cr, hasRelatedPRSet, impacts, relatedPRs]);
 
-  const repoCount = 1 + impacts.length;
+  const repoCount = hasRelatedPRSet ? relatedPRs.length : 1 + impacts.length;
   const callSiteCount = callSites.length;
 
   // ── State 1 · running, no impact computed yet ──
   if (!cr) {
     if (sessionActive && !output) {
+      return null;
+    }
+    // completed run that produced no cross_repo block because the impact phase failed.
+    // Do not claim "single-repo" here: this run never produced a cross-repo verdict.
+    if (unavailable) {
       return (
         <div className="rounded-xl border bg-background p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
             <Radius className="h-3.5 w-3.5 text-violet-500" />
             Cross-repo blast radius
           </div>
-          <div className="mt-3 flex items-center gap-2.5 rounded-lg border bg-muted/20 p-4 text-[12.5px] text-muted-foreground">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-violet-500" />
-            Computing cross-repo impact… the code-intelligence graph appears here once the index is
-            ready.
+          <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+            <div>
+              <div className="font-bold">{unavailable.title}</div>
+              <div className="mt-0.5 text-amber-800/80 dark:text-amber-200/80">
+                {unavailable.message}
+              </div>
+            </div>
           </div>
+          <PulseImpactView output={output} />
         </div>
       );
     }
-    // completed run that produced no cross_repo block at all → honest single-repo view
+    // completed run that produced no cross_repo block at all → honest single-repo radius
     return (
-      <div className="rounded-xl border bg-background p-4 shadow-sm">
+      <div className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
           <Radius className="h-3.5 w-3.5 text-violet-500" />
           Cross-repo blast radius
         </div>
+        <SingleRepoBlastRadiusView output={output} />
         <PulseImpactView output={output} />
       </div>
     );
   }
 
-  // ── State 2 · honest single-repo (cross_repo present but no consumers) ──
+  // ── State 2 · honest single-repo (cross_repo present but no consumers/correlated PRs) ──
   if (!hasCrossRepo) {
+    if (unavailable) {
+      return (
+        <div className="rounded-xl border bg-background p-4 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+            <Radius className="h-3.5 w-3.5 text-violet-500" />
+            Cross-repo blast radius
+          </div>
+          <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[12px] leading-relaxed text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" />
+            <div>
+              <div className="font-bold">{unavailable.title}</div>
+              <div className="mt-0.5 text-amber-800/80 dark:text-amber-200/80">
+                {unavailable.message}
+              </div>
+            </div>
+          </div>
+          <PulseImpactView output={output} />
+        </div>
+      );
+    }
     return (
-      <div className="rounded-xl border bg-background p-4 shadow-sm">
+      <div className="space-y-3 rounded-xl border bg-background p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
           <Radius className="h-3.5 w-3.5 text-violet-500" />
           Cross-repo blast radius
@@ -221,12 +832,21 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
             Pulse only
           </span>
         </div>
+        <SingleRepoBlastRadiusView output={output} cr={cr} />
         <PulseImpactView output={output} />
       </div>
     );
   }
 
-  // ── State 3 · real multi-lane graph ──
+  // ── State 3 · real multi-lane graph or explicit correlated PR-set graph ──
+  const repoTabs = hasRelatedPRSet
+    ? relatedPRs
+        .filter((pr) => !pr?.current)
+        .map((pr) => ({
+          repo: relatedPRRepo(pr),
+          key: `${relatedPRRepo(pr)}#${relatedPRNumber(pr)}`,
+        }))
+    : impacts.map((imp) => ({ repo: imp.consumer_repo, key: imp.consumer_repo }));
   const lanesToShow =
     activeRepo === 'all'
       ? graph.lanes
@@ -251,11 +871,13 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
             <div className="flex items-center gap-2 text-[14px] font-bold">
               Cross-repo blast radius
               <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                Pulse only
+                {hasRelatedPRSet ? 'PR set' : 'Pulse only'}
               </span>
             </div>
             <div className="text-[11px] text-muted-foreground">
-              Code-intelligence impact graph — what the changed symbol can break beyond this repo.
+              {hasRelatedPRSet
+                ? 'Shared trace graph — sibling pull requests participating in this multi-repo change.'
+                : 'Code-intelligence impact graph — what the changed symbol can break beyond this repo.'}
             </div>
           </div>
         </div>
@@ -273,20 +895,20 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
           >
             All repos
           </button>
-          {impacts.map((imp) => (
+          {repoTabs.map((tab) => (
             <button
-              key={imp.consumer_repo}
+              key={tab.key}
               type="button"
-              onClick={() => setActiveRepo(imp.consumer_repo)}
+              onClick={() => setActiveRepo(tab.repo)}
               className={cn(
                 'rounded-md px-2.5 py-1 text-[11.5px] font-semibold',
-                activeRepo === imp.consumer_repo
+                activeRepo === tab.repo
                   ? 'bg-muted text-foreground'
                   : 'text-muted-foreground hover:bg-muted/40'
               )}
-              title={imp.consumer_repo}
+              title={tab.repo}
             >
-              {repoShort(imp.consumer_repo)}
+              {repoShort(tab.repo)}
             </button>
           ))}
         </div>
@@ -405,15 +1027,20 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
           <div className="absolute bottom-2 left-3 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-px w-4" style={{ background: '#8b5cf6' }} />
-              SDK function call
+              {hasRelatedPRSet ? 'shared trace' : 'SDK function call'}
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-px w-4" style={{ borderTop: '1px dashed #3b82f6' }} />
-              API route → handler
-            </span>
+            {!hasRelatedPRSet ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-px w-4"
+                  style={{ borderTop: '1px dashed #3b82f6' }}
+                />
+                API route → handler
+              </span>
+            ) : null}
             <span className="inline-flex items-center gap-1.5">
               <MousePointerClick className="h-3 w-3" />
-              click the changed symbol
+              click the {hasRelatedPRSet ? 'current PR' : 'changed symbol'}
             </span>
           </div>
         </div>
@@ -430,8 +1057,8 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
             <div className="pb-1.5 text-xs text-muted-foreground">
               repos
               <br />
-              <span className="font-mono text-foreground">{callSiteCount}</span> downstream
-              call-sites
+              <span className="font-mono text-foreground">{callSiteCount}</span>{' '}
+              {hasRelatedPRSet ? 'related PRs' : 'downstream call-sites'}
             </div>
           </div>
           <div className="mb-3 rounded-lg border bg-muted/20 p-2.5 text-[12px] leading-relaxed text-muted-foreground">
@@ -441,7 +1068,11 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
                 <span className="font-mono text-emerald-600 dark:text-emerald-400">
                   {graph.nodes.find((n) => n.seed)?.label || 'this symbol'}
                 </span>{' '}
-                propagates across <b>{repoCount} repos</b> and <b>{callSiteCount} call-sites</b>.
+                propagates across <b>{repoCount} repos</b> and{' '}
+                <b>
+                  {callSiteCount} {hasRelatedPRSet ? 'related PRs' : 'call-sites'}
+                </b>
+                .
               </>
             ) : (
               <>
@@ -449,13 +1080,15 @@ export default function PulseCrossRepoImpact({ output = null, sessionActive = fa
                 <span className="font-mono text-emerald-600 dark:text-emerald-400">
                   {graph.nodes.find((n) => n.seed)?.label || 'the changed symbol'}
                 </span>{' '}
-                in the <b>{repoShort(cr.repo_full_name)}</b> lane to trace everything it can break
-                downstream.
+                in the <b>{repoShort(graph.lanes[0]?.repo || cr.repo_full_name)}</b> lane to trace{' '}
+                {hasRelatedPRSet
+                  ? 'the sibling pull requests in this shared change.'
+                  : 'everything it can break downstream.'}
               </>
             )}
           </div>
           <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            Downstream call-sites
+            {hasRelatedPRSet ? 'Related pull requests' : 'Downstream call-sites'}
           </div>
           {callSiteCount ? (
             <ul className="space-y-1.5">

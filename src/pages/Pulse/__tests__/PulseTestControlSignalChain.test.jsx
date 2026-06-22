@@ -129,11 +129,95 @@ const PAYLOAD = {
   },
 };
 
+const SELECTION_PAYLOAD = {
+  run_id: RUN,
+  pr_number: 686,
+  selected: 2,
+  total_unit: 5,
+  changed_files: 2,
+  cached: 2,
+  executed: 0,
+  passed: 0,
+  failed: 0,
+  total_duration_ms: 0,
+  risk_budget: 'safe',
+  cut_value: 0.4,
+  cut_value_source: 'risk_oracle',
+  changed: [
+    { file: 'src/pages/invoice/Projects.jsx', status: 'modified' },
+    { file: 'src/pages/invoice/shared/projectCode.js', status: 'added' },
+  ],
+  suites: [
+    {
+      suite: 'invoice/__tests__/InvoiceCreate.test.jsx',
+      file_path: 'src/pages/invoice/__tests__/InvoiceCreate.test.jsx',
+      reason: 'Invoice project creation changed.',
+      p_fail: 0.72,
+      state: 'run',
+      result: '',
+      tests_run: 0,
+      passed: 0,
+      failed: 0,
+      duration_ms: 0,
+      from_cache: false,
+    },
+    {
+      suite: 'invoice/__tests__/Projects.test.jsx',
+      file_path: 'src/pages/invoice/__tests__/Projects.test.jsx',
+      reason: 'Project list behavior changed.',
+      p_fail: 0.71,
+      state: 'widen',
+      result: '',
+      tests_run: 0,
+      passed: 0,
+      failed: 0,
+      duration_ms: 0,
+      from_cache: false,
+    },
+    {
+      suite: 'invoice/__tests__/InvoiceList.test.jsx',
+      file_path: 'src/pages/invoice/__tests__/InvoiceList.test.jsx',
+      reason: 'No new impact since last successful run.',
+      p_fail: 0.1,
+      state: 'cache',
+      result: 'pass',
+      tests_run: 8,
+      passed: 8,
+      failed: 0,
+      duration_ms: 430,
+      from_cache: true,
+    },
+    {
+      suite: 'invoice/__tests__/LegacyInvoice.test.jsx',
+      file_path: 'src/pages/invoice/__tests__/LegacyInvoice.test.jsx',
+      reason: 'Outside this PR impact.',
+      p_fail: 0.05,
+      state: 'skip',
+      result: '',
+      tests_run: 0,
+      passed: 0,
+      failed: 0,
+      duration_ms: 0,
+      from_cache: false,
+    },
+  ],
+};
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={[`/pulse/signalchain?run=${RUN}`]}>
       <Routes>
         <Route path="/pulse/signalchain" element={<PulseTestControlPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function renderSelectionPage() {
+  return render(
+    <MemoryRouter initialEntries={[`/pulse/selection?run=${RUN}`]}>
+      <Routes>
+        <Route path="/pulse/selection" element={<PulseTestControlPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -213,5 +297,23 @@ describe('SignalChain lens — spine + backed token/cost', () => {
     await screen.findAllByText('Impact Analyst');
     // Honest empty-state copy instead of a fabricated bar.
     expect(screen.getByText(/Per-tier token accounting isn/i)).toBeInTheDocument();
+  });
+});
+
+describe('Selection lens — QA-friendly summary', () => {
+  beforeEach(() => {
+    mocks.runLens.mockReset();
+    mocks.testControlLens.mockReset();
+    mocks.runLens.mockResolvedValue(SELECTION_PAYLOAD);
+  });
+
+  it('shows a not-run state for selected tests that have no execution result yet', async () => {
+    renderSelectionPage();
+    expect(await screen.findByText('QA summary')).toBeInTheDocument();
+    expect(screen.getByText('Ready for QA run')).toBeInTheDocument();
+    expect(screen.getByText('Not run')).toBeInTheDocument();
+    expect(screen.getByText('Needs QA run')).toBeInTheDocument();
+    expect(screen.getByText('Why these tests were picked')).toBeInTheDocument();
+    expect(screen.queryByText(/all passed/i)).not.toBeInTheDocument();
   });
 });
