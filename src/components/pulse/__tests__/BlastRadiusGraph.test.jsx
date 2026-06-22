@@ -336,6 +336,21 @@ describe('buildGraphModel — changed source-file callers are shown, not collaps
     expect(anyLabelOverlap(model.nodes)).toBeNull();
     expect(anyLabelClipped(model.nodes)).toBeNull();
   });
+
+  it('attaches importable file→function satellites to each changed source file (in-frame)', () => {
+    const callers = model.nodes.filter((n) => /^f\d$/.test(n.id));
+    callers.forEach((n) => {
+      expect(Array.isArray(n.imports)).toBe(true);
+      expect(n.imports.length).toBeGreaterThan(0);
+      n.imports.forEach((m) => {
+        expect(m.labelText.length).toBeGreaterThan(0);
+        expect(m.sx).toBeGreaterThanOrEqual(0);
+        expect(m.sx).toBeLessThanOrEqual(VIEW_W);
+        expect(m.sy).toBeGreaterThanOrEqual(0);
+        expect(m.sy).toBeLessThanOrEqual(VIEW_H);
+      });
+    });
+  });
 });
 
 describe('buildGraphModel — determinism', () => {

@@ -139,6 +139,9 @@ export function denoiseEdges(rawEdges) {
   const seen = new Set(); // distinct from|to
   const inByCallee = new Map();
   const outByCaller = new Map();
+  // importsByCaller maps each caller file → the DISTINCT modules/functions it imports (callees),
+  // so the graph can fan out a focused changed file's dependencies as file→function edges.
+  const importsByCaller = {};
   for (const e of edges) {
     const raw = typeof e?.edge === 'string' ? e.edge : '';
     const idx = raw.indexOf(' → ');
@@ -150,9 +153,14 @@ export function denoiseEdges(rawEdges) {
     // edge tallies, however, are computed over the RAW rows (multiset) so the hotspot bars match
     // the backend's top_callees / top_callers (e.g. step=246, handler.go=1705). Deduping before
     // tallying would deflate them. Builtins are still excluded from callee hotspots.
-    seen.add(`${from}|${to}`);
+    const key = `${from}|${to}`;
+    const isNewPair = !seen.has(key);
+    seen.add(key);
     outByCaller.set(from, (outByCaller.get(from) || 0) + 1);
-    if (!BUILTINS.has(to)) inByCallee.set(to, (inByCallee.get(to) || 0) + 1);
+    if (!BUILTINS.has(to)) {
+      inByCallee.set(to, (inByCallee.get(to) || 0) + 1);
+      if (isNewPair) (importsByCaller[from] ||= []).push(to);
+    }
   }
   const topCallees = [...inByCallee.entries()]
     .map(([ref, in_edges]) => ({ ref, in_edges }))
@@ -167,6 +175,7 @@ export function denoiseEdges(rawEdges) {
     distinct: seen.size,
     topCallees,
     topCallers,
+    importsByCaller,
   };
 }
 
@@ -558,6 +567,8 @@ export function buildGraphModel(data, denoised, selection) {
       const test = isTestFile(c.file);
       const changed = changedSet.has(c.file);
       const risk = test ? 'low' : c.out_edges > 900 ? 'high' : c.out_edges > 300 ? 'medium' : 'low';
+      // Imports this file pulls in (callees) — fanned out as file→function satellites on focus.
+      const importRefs = test ? [] : (denoised.importsByCaller?.[c.file] || []).slice(0, 6);
       return {
         id: `f${i}`,
         kind: 'symbol',
@@ -571,6 +582,7 @@ export function buildGraphModel(data, denoised, selection) {
         ang: 0,
         label: basename(c.file),
         _path: c.file,
+        _importRefs: importRefs,
         data: {
           title: c.file,
           sub: test
@@ -809,6 +821,77 @@ export function buildGraphModel(data, denoised, selection) {
   });
 
   placeLabels(nodes);
+
+  // ── Import satellites — a focused changed file fans its imported modules/functions outward as a
+  // dotted file→function dependency layer (rendered only when that file is the focus). Positioned in
+  // screen space in a small arc pointing away from the core, at a fixed pixel offset, then clamped
+  // into the frame. Cheap + transient (one file at a time), so no global de-collision needed.
+  const truncSat = (str) => (str.length <= 16 ? str : `${str.slice(0, 15)}…`);
+  const SAT_FS = 9;
+  const satBox = (o) => {
+    let x0;
+    let x1;
+    if (o.labelAnchor === 'start') {
+      x0 = o.labelX;
+      x1 = o.labelX + o._w;
+    } else if (o.labelAnchor === 'end') {
+      x0 = o.labelX - o._w;
+      x1 = o.labelX;
+    } else {
+      x0 = o.labelX - o._w / 2;
+      x1 = o.labelX + o._w / 2;
+    }
+    return { x0, x1, y0: o.labelY - SAT_FS, y1: o.labelY + 2 };
+  };
+  nodes.forEach((n) => {
+    const refs = n._importRefs;
+    if (!refs || !refs.length) return;
+    const dir = Math.atan2(n.sy - core.sy, n.sx - core.sx); // outward (screen coords, y-down)
+    const K = refs.length;
+    const spread = Math.min((165 * Math.PI) / 180, 0.6 * K); // wider fan so satellites separate
+    const D = 86; // far enough out to clear the file node's own label
+    const sats = refs.map((ref, k) => {
+      const a = dir + (K > 1 ? (k - (K - 1) / 2) * (spread / (K - 1)) : 0);
+      const sx = Math.min(VIEW_W - 8, Math.max(8, n.sx + D * Math.cos(a)));
+      const sy = Math.min(VIEW_H - 8, Math.max(8, n.sy + D * Math.sin(a)));
+      const right = sx >= n.sx;
+      const labelText = truncSat(basename(ref) || ref);
+      return {
+        id: `${n.id}-imp${k}`,
+        sx,
+        sy,
+        r: 4,
+        labelText,
+        labelFull: ref,
+        labelX: sx + (right ? 7 : -7),
+        labelY: sy + 3,
+        labelAnchor: right ? 'start' : 'end',
+        _w: labelText.length * 0.62 * SAT_FS,
+      };
+    });
+    // De-collide the satellite labels with each other and with the file node's own label (a fixed
+    // obstacle that never moves). Same deterministic vertical-sweep idea as the main labels.
+    const obstacle = { labelX: n.labelX, labelY: n.labelY, labelAnchor: n.labelAnchor, _w: n._lw };
+    const order = [obstacle, ...sats].sort((a, b) => a.labelY - b.labelY || a.labelX - b.labelX);
+    for (let pass = 0; pass < 16; pass += 1) {
+      let moved = false;
+      for (let i = 0; i < order.length; i += 1) {
+        for (let j = i + 1; j < order.length; j += 1) {
+          if (order[j] === obstacle) continue;
+          const A = satBox(order[i]);
+          const B = satBox(order[j]);
+          const xo = !(A.x1 + 3 < B.x0 || B.x1 + 3 < A.x0);
+          const yo = !(A.y1 < B.y0 || B.y1 < A.y0);
+          if (xo && yo) {
+            order[j].labelY += A.y1 - B.y0 + 2;
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    n.imports = sats;
+  });
 
   // Ring guides at the baked screen radii around the core's screen point; suppress an empty ring.
   const ringScreenRadii = [];
@@ -1214,6 +1297,42 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 );
               })}
             </g>
+            {focusNode?.imports?.length ? (
+              <g>
+                {focusNode.imports.map((m) => (
+                  <g key={m.id}>
+                    <title>{m.labelFull}</title>
+                    <path
+                      d={`M ${focusNode.sx} ${focusNode.sy} L ${m.sx} ${m.sy}`}
+                      fill="none"
+                      stroke="#94a3b8"
+                      strokeWidth={1.2}
+                      strokeDasharray="2 3"
+                      strokeOpacity={0.85}
+                    />
+                    <circle
+                      cx={m.sx}
+                      cy={m.sy}
+                      r={m.r}
+                      fill="#ffffff"
+                      stroke="#94a3b8"
+                      strokeWidth={1.4}
+                    />
+                    <text
+                      x={m.labelX}
+                      y={m.labelY}
+                      textAnchor={m.labelAnchor}
+                      fontSize={9}
+                      fontFamily="Space Mono, monospace"
+                      fill="#64748b"
+                      pointerEvents="none"
+                    >
+                      {m.labelText}
+                    </text>
+                  </g>
+                ))}
+              </g>
+            ) : null}
             <g>
               {model.nodes.map((n) => {
                 const dim = !isCore && !keep.has(n.id);
@@ -1319,8 +1438,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
         <div className="flex items-center gap-2 border-t px-5 py-2.5 text-[11.5px] text-muted-foreground">
           <Crosshair className="h-3.5 w-3.5" />
           {hasSelection
-            ? `Click any node to focus the impact rail · the outer ring is the real selected/cached suites by P(fail)${executedCount ? ` · selected/cached are test files; ${executedCount} executed counts the test cases the runner ran (it widens the file floor + runs every case in each impacted file)` : ''} · the rose branch is the unlinked cross-repo blast radius`
-            : 'Click any node to focus the impact rail · the rose branch is the unlinked cross-repo blast radius'}
+            ? `Click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the outer ring is the real selected/cached suites by P(fail)${executedCount ? ` · selected/cached are test files; ${executedCount} executed counts the test cases the runner ran (it widens the file floor + runs every case in each impacted file)` : ''} · the rose branch is the unlinked cross-repo blast radius`
+            : 'Click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the rose branch is the unlinked cross-repo blast radius'}
         </div>
       </section>
 
