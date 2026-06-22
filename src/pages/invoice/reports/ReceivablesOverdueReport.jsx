@@ -463,15 +463,12 @@ export default function ReceivablesOverdueReport() {
       label: billingBook,
     }));
   }, [allCustomers]);
-  const selectedOverdueBucketLabel = useMemo(
-    () => {
-      const selectedOption = OVERDUE_BUCKET_OPTIONS.find(
-        (option) => option.value === draftFilters.overdueBucket
-      );
-      return selectedOption ? t(selectedOption.labelKey) : undefined;
-    },
-    [draftFilters.overdueBucket, t]
-  );
+  const selectedOverdueBucketLabel = useMemo(() => {
+    const selectedOption = OVERDUE_BUCKET_OPTIONS.find(
+      (option) => option.value === draftFilters.overdueBucket
+    );
+    return selectedOption ? t(selectedOption.labelKey) : undefined;
+  }, [draftFilters.overdueBucket, t]);
   const overdueRows = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const totalRevenue = useMemo(
     () => overdueRows.reduce((sum, row) => sum + Number(row.amount ?? row.total_amount ?? 0), 0),
@@ -709,7 +706,7 @@ export default function ReceivablesOverdueReport() {
                 setDraftFilters((current) => ({ ...current, overdueBucket }))
               }
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label={t('receivables.overdueBucket')}>
                 <SelectValue placeholder={t('receivables.allOverdueBuckets')}>
                   {selectedOverdueBucketLabel}
                 </SelectValue>
