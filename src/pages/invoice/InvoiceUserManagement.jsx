@@ -1329,13 +1329,26 @@ export default function InvoiceUserManagement() {
           ) : null}
 
           <div className="rounded-lg border bg-background p-5">
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr),auto] lg:items-center">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-primary" />
-                  <h3 className="font-semibold text-foreground">{t('roles.user.title')}</h3>
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Users className="h-4 w-4 text-primary" />
+                    <h3 className="font-semibold text-foreground">{t('roles.user.title')}</h3>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{t('roles.user.subtitle')}</p>
                 </div>
-                <p className="text-sm text-muted-foreground">{t('roles.user.subtitle')}</p>
+
+                <Button
+                  onClick={() => setRoleUserDialogOpen(true)}
+                  className="w-full shrink-0 sm:w-auto"
+                >
+                  <UserPlus className="mr-2 h-4 w-4" />
+                  {selectedRoleUser ? t('roles.user.changeAction') : t('roles.user.selectAction')}
+                </Button>
+              </div>
+
+              <div>
                 {selectedRoleUser ? (
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
                     <Avatar className="h-10 w-10">
@@ -1367,11 +1380,6 @@ export default function InvoiceUserManagement() {
                   </div>
                 )}
               </div>
-
-              <Button onClick={() => setRoleUserDialogOpen(true)} className="w-full lg:w-auto">
-                <UserPlus className="mr-2 h-4 w-4" />
-                {selectedRoleUser ? t('roles.user.changeAction') : t('roles.user.selectAction')}
-              </Button>
             </div>
           </div>
 
