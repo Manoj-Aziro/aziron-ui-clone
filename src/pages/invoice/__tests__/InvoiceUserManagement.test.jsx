@@ -225,7 +225,10 @@ const setupHappyPathApi = () => {
     message: 'user assigned to group successfully',
   });
   mocks.invoiceApi.getProjects.mockResolvedValue({
-    data: [{ id: 'p1', name: 'Apollo Project' }],
+    data: [
+      { id: 'p1', name: 'Apollo Project' },
+      { id: 'p2', name: 'Zeus Project' },
+    ],
   });
   mocks.invoiceApi.getCustomers.mockResolvedValue({
     data: [{ id: 'c1', name: 'Acme Corp' }],
@@ -386,5 +389,51 @@ describe('InvoiceUserManagement', () => {
 
     expect(await screen.findByText('Project Manager')).toBeInTheDocument();
     expect(screen.getByText('Apollo Project')).toBeInTheDocument();
+  });
+
+  it('assigns a project role to multiple selected projects', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await waitFor(() => {
+      expect(mocks.invoiceApi.getProjects).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Select user' }));
+    await user.type(screen.getByLabelText('Search users'), 'admin');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('admin.user');
+    await user.click(within(dialog).getByRole('button', { name: 'Select user' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.getInvoiceAdminRoleAssignments).toHaveBeenLastCalledWith({
+        user_id: 'u-admin',
+      });
+    });
+
+    await user.click(screen.getByRole('combobox', { name: 'Select project' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Apollo Project' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Zeus Project' }));
+
+    await user.click(screen.getByRole('button', { name: 'Assign project role' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenCalledTimes(2);
+    });
+    expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenNthCalledWith(1, {
+      user_id: 'u-admin',
+      role_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'p1',
+    });
+    expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenNthCalledWith(2, {
+      user_id: 'u-admin',
+      role_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'p2',
+    });
   });
 });
