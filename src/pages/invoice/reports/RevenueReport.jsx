@@ -1,0 +1,335 @@
+import { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
+import { Download } from 'lucide-react';
+import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from 'recharts';
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+import { toast } from 'sonner';
+
+import { fetchRevenueReport } from '@/redux/slices/reportSlice';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
+import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
+import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import { useFilterState } from '@/hooks/useFilterState';
+
+const columnHelper = createColumnHelper();
+const INITIAL_REVENUE_FILTERS = {
+  date_from: '',
+  date_to: '',
+  group_by: 'month',
+};
+
+export default function RevenueReport() {
+  const dispatch = useDispatch();
+  const { t } = useTranslation('invoice-reports');
+  const { revenue, loading } = useSelector((state) => state.report);
+  const [sorting, setSorting] = useState([]);
+  const { filters, setFilter, replaceFilters } = useFilterState(INITIAL_REVENUE_FILTERS);
+
+  useEffect(() => {
+    dispatch(fetchRevenueReport(filters));
+    // Keep the initial fetch on mount; subsequent filter requests are user-triggered via Apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
+
+  const handleApplyFilters = () => {
+    dispatch(fetchRevenueReport(filters));
+  };
+
+  const handleClearFilters = () => {
+    replaceFilters(INITIAL_REVENUE_FILTERS);
+    dispatch(fetchRevenueReport(INITIAL_REVENUE_FILTERS));
+  };
+
+  const handleExport = () => {
+    // TODO: Implement CSV export
+    toast.info(t('revenue.exportComingSoon'));
+  };
+  const revenueData = Array.isArray(revenue?.data)
+    ? revenue.data
+    : Array.isArray(revenue)
+      ? revenue
+      : [];
+  const totalRevenue = revenueData.reduce((sum, item) => sum + item.total_revenue, 0);
+  const averageRevenue = revenueData.length > 0 ? totalRevenue / revenueData.length : 0;
+
+  // Custom tooltip for charts
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (active && payload && payload.length) {
+      return (
+        <div className="rounded-lg border bg-card p-3 shadow-md">
+          <p className="font-medium mb-1">{label}</p>
+          <p className="text-sm">
+            <span className="text-muted-foreground">Revenue: </span>
+            <span className="font-medium">₹{payload[0].value.toLocaleString()}</span>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {payload[0]?.payload.total_invoices || 0} invoice(s)
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const columns = [
+    columnHelper.accessor('period', {
+      header:
+        filters.group_by === 'month'
+          ? t('revenue.month')
+          : filters.group_by === 'division'
+            ? t('revenue.division')
+            : t('revenue.team'),
+      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+    }),
+    columnHelper.accessor('total_revenue', {
+      header: t('revenue.revenueLabel'),
+      cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
+    }),
+    columnHelper.accessor('total_invoices', {
+      header: t('revenue.invoicesLabel'),
+      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
+    }),
+    columnHelper.display({
+      id: 'percentage',
+      header: t('revenue.percentOfTotal'),
+      cell: (props) => {
+        const percentage =
+          totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
+        return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
+      },
+    }),
+  ];
+
+  const table = useReactTable({
+    data: revenueData,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+
+  if (loading) {
+    return (
+      <section className="space-y-6 px-4 py-6 lg:px-8">
+        <Skeleton className="h-12 w-64" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-96 w-full" />
+      </section>
+    );
+  }
+
+  return (
+    <section className="space-y-6 px-4 py-6 lg:px-8">
+      <InvoicePageHeader
+        title={t('revenue.title')}
+        description={t('revenue.description')}
+        backHref="/invoice-reports"
+        backLabel={t('common.backToReports')}
+        actions={
+          <Button variant="outline" onClick={handleExport}>
+            <Download className="h-4 w-4 mr-2" />
+            {t('common.exportCsv')}
+          </Button>
+        }
+      />
+
+      <InvoiceFilterCard
+        actions={
+          <>
+            <Button onClick={handleApplyFilters}>{t('common.apply')}</Button>
+            <Button variant="outline" onClick={handleClearFilters}>
+              {t('common.clear')}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('revenue.dateFrom')}</label>
+            <Input
+              type="date"
+              value={filters.date_from}
+              onChange={(e) => setFilter('date_from', e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('revenue.dateTo')}</label>
+            <Input
+              type="date"
+              value={filters.date_to}
+              onChange={(e) => setFilter('date_to', e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('revenue.groupBy')}</label>
+            <Select
+              value={filters.group_by}
+              onValueChange={(value) => setFilter('group_by', value)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="month">{t('revenue.month')}</SelectItem>
+                <SelectItem value="division">{t('revenue.division')}</SelectItem>
+                <SelectItem value="team">{t('revenue.team')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </InvoiceFilterCard>
+
+      <ReportMetricCards
+        items={[
+          { label: t('revenue.totalRevenue'), value: `₹${totalRevenue.toLocaleString()}` },
+          {
+            label: t('revenue.averagePer', { groupBy: filters.group_by }),
+            value: `₹${averageRevenue.toLocaleString()}`,
+          },
+          { label: t('revenue.dataPoints'), value: revenueData.length },
+        ]}
+      />
+
+      {/* Revenue Chart */}
+      {revenueData.length === 0 ? (
+        <Empty className="border border-dashed border-border/70 bg-card/50">
+          <EmptyHeader>
+            <EmptyTitle>{t('revenue.emptyTitle')}</EmptyTitle>
+            <EmptyDescription>{t('revenue.emptyDescription')}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <>
+          <div className="rounded-lg border bg-card p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">{t('revenue.revenueTrend')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('revenue.groupedBy', { groupBy: filters.group_by })}
+              </p>
+            </div>
+            <ResponsiveContainer width="100%" height={320}>
+              {filters.group_by === 'month' ? (
+                <LineChart data={revenueData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                  />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Legend />
+                  <Line
+                    type="monotone"
+                    dataKey="total_revenue"
+                    name="Revenue"
+                    stroke="var(--chart-1)"
+                    strokeWidth={2}
+                    dot={{ fill: 'var(--chart-1)' }}
+                  />
+                </LineChart>
+              ) : (
+                <BarChart data={revenueData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    fontSize={12}
+                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                  />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Legend />
+                  <Bar
+                    dataKey="total_revenue"
+                    name="Revenue"
+                    fill="var(--chart-3)"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+
+          {/* Detailed Table */}
+          <div className="rounded-lg border bg-card p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">{t('revenue.revenueBreakdown')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('revenue.detailedBreakdown', { groupBy: filters.group_by })}
+              </p>
+            </div>
+
+            <Table>
+              <TableHeader>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <TableRow key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => (
+                      <TableHead key={header.id}>
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableHeader>
+              <TableBody>
+                {table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

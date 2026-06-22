@@ -1,0 +1,25 @@
+{
+  "customers": {
+    "title": "Customers",
+    "subtitle": "Manage your customers",
+    "createCustomer": "Create Customer",
+    "addButton": "Add Customer",
+    "name": "Customer Name",
+    "email": "Email",
+    "phone": "Phone",
+    "address": "Address",
+    "actions": "Actions",
+    "searchPlaceholder": "Search customers...",
+    "searchLabel": "Search customers",
+    "empty": {
+      "title": "No customers found",
+      "description": "Add your first customer to get started",
+      "searchTitle": "No customers found",
+      "searchDescription": "Try adjusting your search"
+    },
+    "errors": {
+      "loadFailed": "Failed to load customers",
+      "searchFailed": "Search failed"
+    }
+  }
+}

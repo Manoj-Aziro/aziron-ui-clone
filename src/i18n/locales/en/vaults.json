@@ -1,0 +1,32 @@
+{
+  "pageTitle": "Vault",
+  "pageSubtitle": "Vault securely stores keys and secrets used in your workflows and agents.",
+  "addSecretButton": "Add Secret",
+  "emptyTitle": "No secrets created yet",
+  "emptyDescription": "Securely store API keys, tokens, and sensitive values used by your agents and workflows.",
+  "emptyButtonLabel": "Create your first Secret",
+  "deleteDialogTitle": "Delete Secret",
+  "deleteDialogDescription": "Are you sure you want to delete this secret?",
+  "deleteDialogWarning": "This action cannot be undone.",
+  "deleteDialogSecretKey": "Secret Key: {{key}}",
+  "deleteDialogConfirm": "Delete",
+  "deleteDialogCancel": "Cancel",
+  "deleteErrorToast": "Failed to delete vault key.",
+  "table": {
+    "thead": {
+      "keyName": "Key Name",
+      "value": "Value",
+      "referenceId": "Reference ID",
+      "secreteType": "Secrete Type",
+      "createdOn": "Created On",
+      "action": "Action"
+    },
+    "actionBtns": {
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "toast": {
+      "valueCopied": "Value copied"
+    }
+  }
+}

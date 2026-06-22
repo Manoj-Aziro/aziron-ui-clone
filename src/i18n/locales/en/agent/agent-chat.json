@@ -1,0 +1,27 @@
+{
+  "placeholder": "Type your message...",
+  "thinking": "Agent is thinking...",
+  "typing": "Agent is typing...",
+  "errorSendMessage": "Failed to send message",
+  "errorLoadConversation": "Failed to load conversation history.",
+  "retry": "Retry",
+  "regenerate": "Regenerate response",
+  "newChat": "New Chat",
+  "clearHistory": "Clear History",
+  "knowledgeTitle": "Knowledge Base",
+  "addFiles": "Add Files",
+  "uploadFiles": "Upload Files",
+  "noFiles": "No files in knowledge base",
+  "fileUploaded": "File uploaded successfully",
+  "fileRemoved": "File removed successfully",
+  "processingFiles": "Processing files...",
+  "chatSidebar": {
+    "panelPlaceholder": "Start a conversation with {{agentName}}",
+    "enhancePrompt": "Enhance prompt",
+    "placeholder": {
+      "isHumanApprovalPending": "Choose approve or reject above to continue...",
+      "awaitingApproval": "Respond to the approval request above...",
+      "chat": "Ask anything, or describe your task…"
+    }
+  }
+}

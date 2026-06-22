@@ -1,3 +1,5 @@
+import { Brain } from 'lucide-react';
+
 const combineClassName = (className) => (className ? `h-4 w-4 ${className}` : 'h-4 w-4');
 
 export function ComputerIcon({ className, ...props }) {
@@ -90,23 +92,13 @@ export function ResourcesIcon({ className, ...props }) {
 
 export function StorageIcon({ className, ...props }) {
   return (
-    <svg
-      viewBox="0 0 18 18"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={combineClassName(className)}
+    <Brain
       aria-hidden="true"
       focusable="false"
+      className={combineClassName(className)}
+      strokeWidth={1.5}
       {...props}
-    >
-      <path
-        d="M15.75 3.75C15.75 4.99264 12.7279 6 9 6C5.27208 6 2.25 4.99264 2.25 3.75M15.75 3.75C15.75 2.50736 12.7279 1.5 9 1.5C5.27208 1.5 2.25 2.50736 2.25 3.75M15.75 3.75V6M2.25 3.75L2.25005 14.25C2.24587 14.6107 2.5019 14.9664 2.99655 15.2872C3.4912 15.608 4.20997 15.8845 5.09228 16.0933C5.97458 16.3021 6.99456 16.4372 8.06624 16.4871C9.13791 16.5369 10.2299 16.5002 11.2501 16.38M15.75 9L13.5 12.75H16.5L14.25 16.5M2.25 9C2.25108 9.35065 2.49802 9.69636 2.97109 10.0095C3.44417 10.3227 4.13029 10.5947 4.97472 10.8038C5.81915 11.0129 6.79851 11.1534 7.83466 11.2139C8.87081 11.2744 9.93506 11.2534 10.9425 11.1525"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    />
   );
 }
 
@@ -167,6 +159,28 @@ export function UsageIcon({ className, ...props }) {
     >
       <path
         d="M8.25 9.75H5.25M14.25 6.75H11.25M2.25 2.25V14.25C2.25 14.6478 2.40804 15.0294 2.68934 15.3107C2.97064 15.592 3.35218 15.75 3.75 15.75H15.75M12 3.75H13.5C13.9142 3.75 14.25 4.08579 14.25 4.5V12C14.25 12.4142 13.9142 12.75 13.5 12.75H12C11.5858 12.75 11.25 12.4142 11.25 12V4.5C11.25 4.08579 11.5858 3.75 12 3.75ZM6 6H7.5C7.91421 6 8.25 6.33579 8.25 6.75V12C8.25 12.4142 7.91421 12.75 7.5 12.75H6C5.58579 12.75 5.25 12.4142 5.25 12V6.75C5.25 6.33579 5.58579 6 6 6Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function InvoiceIcon({ className, ...props }) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={combineClassName(className)}
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <path
+        d="M11.25 1.5V4.5C11.25 4.69891 11.329 4.88968 11.4697 5.03033C11.6103 5.17098 11.8011 5.25 12 5.25H15M6 9H12M6 11.25H12M6 13.5H9M11.25 1.5H4.5C4.10218 1.5 3.72064 1.65804 3.43934 1.93934C3.15804 2.22064 3 2.60218 3 3V15C3 15.3978 3.15804 15.7794 3.43934 16.0607C3.72064 16.342 4.10218 16.5 4.5 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V5.25L11.25 1.5Z"
         stroke="currentColor"
         strokeWidth="1.2"
         strokeLinecap="round"

@@ -1,0 +1,515 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (_k, fallback) => fallback ?? _k }),
+}));
+
+vi.mock('@/components/ui/button', () => ({
+  Button: ({ children, ...props }) => <button {...props}>{children}</button>,
+}));
+
+vi.mock('@/components/agent/CustomMentionsEditor', () => ({
+  default: ({ value, onChange, onKeyDown, mentionData, onVaultCreated }) => (
+    <div>
+      <textarea
+        data-testid="chat-editor"
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <span data-testid="chat-mention-count">{mentionData?.length ?? 0}</span>
+      <button type="button" onClick={() => onVaultCreated?.({ key: 'vault-from-chat' })}>
+        chat-create-vault
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock('../chat-message', () => ({
+  default: ({ message, isStreaming }) => (
+    <div data-testid="chat-message-row" data-model={message.model || ''}>
+      {message.role}:{message.content}
+      {message.model === 'flow-progress' && (
+        <span data-testid="flow-progress-step-title">
+          {message.metadata?.steps?.[0]?.title || ''}
+        </span>
+      )}
+      <span data-testid="chat-message-streaming">{String(isStreaming)}</span>
+    </div>
+  ),
+}));
+
+vi.mock('@/components/agent/ChatStatusAccordion', () => ({
+  ChatStatusAccordion: ({ eventType, steps, isStreaming }) => (
+    <div data-testid="chat-status-row">
+      <span>{String(eventType)}</span>
+      <span>{steps?.[0]?.title || steps?.[0]?.content || ''}</span>
+      <span>{steps?.[0]?.content || ''}</span>
+      <span data-testid="chat-status-streaming">{String(isStreaming)}</span>
+    </div>
+  ),
+}));
+
+vi.mock('../model-selector', () => ({ default: () => <div>ModelSelector</div> }));
+vi.mock('../database-selector', () => ({ default: () => <div>DatabaseSelector</div> }));
+vi.mock('../tool-selector', () => ({ default: () => <div>ToolSelector</div> }));
+vi.mock('../web-search-toggle', () => ({
+  default: ({ enabled, onToggle }) => (
+    <button type="button" onClick={() => onToggle(!enabled)}>
+      WebSearchToggle:{String(enabled)}
+    </button>
+  ),
+}));
+
+vi.mock('@/components/LoadingMessage', () => ({
+  default: ({ userMessageCount }) => <span>LoadingMessage:{userMessageCount}</span>,
+}));
+
+vi.mock('@/components/voice/VoiceMicButton', () => ({
+  VoiceMicButton: ({ onClick }) => (
+    <button type="button" onClick={onClick}>
+      VoiceMicButton
+    </button>
+  ),
+}));
+
+vi.mock('@/components/voice/VoiceOrbImp', () => ({
+  default: ({ stopVoiceInput }) => (
+    <button type="button" onClick={stopVoiceInput}>
+      VoiceOrbImp
+    </button>
+  ),
+}));
+
+import ChatView from '../chat-view';
+
+const baseProps = {
+  conversation: {
+    id: 'c-1',
+    status: 'idle',
+    messages: [
+      { id: 'm-user', role: 'user', content: 'hello' },
+      { id: 'm-assistant', role: 'assistant', content: 'response' },
+    ],
+  },
+  inputValue: '',
+  onInputChange: vi.fn(),
+  onSubmit: vi.fn((e) => e?.preventDefault?.()),
+  isSubmitting: false,
+  onStopMessage: vi.fn(),
+  selectedModel: '',
+  onSelectModel: vi.fn(),
+  modelSections: [],
+  isModelLoading: false,
+  selectedTool: '',
+  onSelectTool: vi.fn(),
+  webSearchEnabled: false,
+  onToggleWebSearch: vi.fn(),
+  toolCategories: [],
+  isToolLoading: false,
+  selectedDatabase: '',
+  onSelectDatabase: vi.fn(),
+  databaseOptions: [],
+  isDatabaseLoading: false,
+  vaultVariables: [{ key: 'vault_chat_1' }],
+  onVaultCreated: vi.fn(),
+  onEditMessage: vi.fn(),
+  onRetryMessage: vi.fn(),
+  onShareMessage: vi.fn(),
+  onResendMessage: vi.fn(),
+  isVoiceActive: false,
+  onVoiceActivate: vi.fn(),
+  onVoiceDeactivate: vi.fn(),
+  isVoiceListening: false,
+  isVoiceSpeaking: false,
+  voiceTranscript: '',
+  voiceInterimTranscript: '',
+};
+
+describe('ChatView', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it('renders regular messages and grouped stream event accordions in order', () => {
+    const conversation = {
+      id: 'c-2',
+      status: 'idle',
+      messages: [
+        { id: 'u-1', role: 'user', content: 'start' },
+        {
+          id: 's-think',
+          role: 'stream-event',
+          content: 'thinking...',
+          metadata: { eventType: 'thinking' },
+        },
+        {
+          id: 's-start-a',
+          role: 'stream-event',
+          content: '',
+          metadata: { eventType: 'tool_execution_start', tool_name: 'search' },
+        },
+        {
+          id: 's-complete-a1',
+          role: 'stream-event',
+          content: '{"result":1}',
+          metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+        },
+        {
+          id: 's-complete-a2',
+          role: 'stream-event',
+          content: '```json\n{"result":2}\n```',
+          metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+        },
+        {
+          id: 's-complete-b',
+          role: 'stream-event',
+          content: 'raw tool output',
+          metadata: { eventType: 'tool_execution_complete', tool_name: 'browser' },
+        },
+        { id: 'a-1', role: 'assistant', content: 'done' },
+      ],
+    };
+
+    render(<ChatView {...baseProps} conversation={conversation} />);
+
+    expect(screen.getAllByTestId('chat-message-row').length).toBe(2);
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
+    expect(screen.getByText(/search executed/i)).toBeInTheDocument();
+    expect(screen.getByText(/browser executed/i)).toBeInTheDocument();
+    expect(screen.getByTestId('chat-mention-count')).toHaveTextContent('1');
+  });
+
+  it('handles enter submit, loading state and stop button behavior', () => {
+    const onSubmit = vi.fn((e) => e?.preventDefault?.());
+    const onStopMessage = vi.fn();
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    const { rerender } = render(
+      <ChatView
+        {...baseProps}
+        onSubmit={onSubmit}
+        onStopMessage={onStopMessage}
+        inputValue="prompt"
+        isSubmitting={false}
+        conversation={{
+          id: 'c-loading',
+          status: 'loading',
+          messages: [{ id: 'u-1', role: 'user', content: 'hello' }],
+        }}
+      />
+    );
+
+    fireEvent.keyDown(screen.getByTestId('chat-editor'), { key: 'Enter', shiftKey: false });
+    expect(onSubmit).toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByTestId('chat-editor'), { key: 'Enter', shiftKey: true });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByText('LoadingMessage:1')).toBeInTheDocument();
+    expect(scrollSpy).toHaveBeenCalled();
+
+    rerender(
+      <ChatView
+        {...baseProps}
+        onSubmit={onSubmit}
+        onStopMessage={onStopMessage}
+        inputValue="prompt"
+        isSubmitting
+        conversation={{
+          id: 'c-idle',
+          status: 'idle',
+          messages: [{ id: 'u-2', role: 'user', content: 'next' }],
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'chatStopMessage' }));
+    expect(onStopMessage).toHaveBeenCalled();
+  });
+
+  it('toggles voice flows for activation and deactivation', () => {
+    const onVoiceActivate = vi.fn();
+    const onVoiceDeactivate = vi.fn();
+
+    const { rerender } = render(
+      <ChatView
+        {...baseProps}
+        isVoiceActive={false}
+        onVoiceActivate={onVoiceActivate}
+        onVoiceDeactivate={onVoiceDeactivate}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'VoiceMicButton' }));
+    expect(onVoiceActivate).toHaveBeenCalled();
+
+    rerender(
+      <ChatView
+        {...baseProps}
+        isVoiceActive
+        onVoiceActivate={onVoiceActivate}
+        onVoiceDeactivate={onVoiceDeactivate}
+      />
+    );
+
+    expect(screen.queryByTestId('chat-editor')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'VoiceOrbImp' }));
+    expect(onVoiceDeactivate).toHaveBeenCalled();
+  });
+
+  it('applies voice focus mode class while voice mode is active', () => {
+    render(<ChatView {...baseProps} isVoiceActive vaultVariables={[]} />);
+
+    const scrollArea = document.querySelector('[aria-hidden="true"]');
+    expect(scrollArea).toHaveClass('blur-[3px]');
+    expect(screen.queryByTestId('chat-editor')).not.toBeInTheDocument();
+  });
+
+  it('throttles loading autoscroll when updates occur too quickly', () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    const { rerender } = render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-throttle',
+          status: 'loading',
+          messages: [{ id: 'u-1', role: 'user', content: 'hello' }],
+        }}
+      />
+    );
+
+    rerender(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-throttle',
+          status: 'loading',
+          messages: [{ id: 'u-1', role: 'user', content: 'hello again' }],
+        }}
+      />
+    );
+
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    nowSpy.mockRestore();
+  });
+
+  it('handles stream blocks without thinking events and tool-name fallback', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-stream-edge',
+          status: 'idle',
+          messages: [
+            {
+              id: 'ev-1',
+              role: 'stream-event',
+              content: '{"single":true}',
+              metadata: { eventType: 'tool_execution_complete' },
+            },
+          ],
+        }}
+        vaultVariables={undefined}
+      />
+    );
+
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
+    expect(screen.getByText(/tool executed/i)).toBeInTheDocument();
+    expect(screen.queryAllByTestId('chat-message-row').length).toBe(0);
+  });
+
+  it('keeps same-tool executions split when separated by non-tool events', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-boundaries',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-1',
+              role: 'stream-event',
+              content: '{"run":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'think-mid',
+              role: 'stream-event',
+              content: 'thinking in between',
+              metadata: { eventType: 'thinking' },
+            },
+            {
+              id: 'search-2',
+              role: 'stream-event',
+              content: '{"run":2}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
+    expect(screen.getAllByText(/search executed/i)).toHaveLength(2);
+  });
+
+  it('keeps parsed and raw outputs when a grouped tool run is mixed', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-mixed-output',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-mixed-1',
+              role: 'stream-event',
+              content: '{"result":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'search-mixed-2',
+              role: 'stream-event',
+              content: 'plain tool output',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText(/\{"result":1\}/)).toBeInTheDocument();
+    expect(screen.getByText(/plain tool output/)).toBeInTheDocument();
+  });
+
+  it('passes flow progress messages through the shared message renderer', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-flow-progress',
+          status: 'loading',
+          messages: [
+            { id: 'u-flow', role: 'user', content: 'Run RCA' },
+            {
+              id: 'flow-progress-exec-1',
+              role: 'assistant',
+              content: '',
+              model: 'flow-progress',
+              metadata: {
+                executionId: 'exec-1',
+                steps: [
+                  {
+                    id: 'evt-node-start',
+                    title: 'Started: Analyze (Agent Call)',
+                    status: 'running',
+                  },
+                ],
+              },
+            },
+            {
+              id: 'tool-1',
+              role: 'stream-event',
+              content: '{"ok":true}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'flow' },
+            },
+            { id: 'a-final', role: 'assistant', content: 'Flow finished' },
+          ],
+        }}
+      />
+    );
+
+    const messageRows = screen.getAllByTestId('chat-message-row');
+    expect(messageRows).toHaveLength(3);
+    expect(messageRows[1]).toHaveAttribute('data-model', 'flow-progress');
+    expect(screen.getByTestId('flow-progress-step-title')).toHaveTextContent(
+      'Started: Analyze (Agent Call)'
+    );
+    expect(screen.getByText(/flow executed/i)).toBeInTheDocument();
+  });
+
+  it('handles malformed fenced content and no-complete tool groups safely', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-malformed',
+          status: 'idle',
+          messages: [
+            {
+              id: 'think-1',
+              role: 'stream-event',
+              content: 'thinking...',
+              metadata: { eventType: 'thinking' },
+            },
+            {
+              id: 'start-only',
+              role: 'stream-event',
+              content: { text: 'non-string' },
+              metadata: { eventType: 'tool_execution_start', tool_name: 'x' },
+            },
+          ],
+        }}
+        isVoiceSpeaking
+        isVoiceListening={false}
+      />
+    );
+
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
+    expect(screen.getByRole('button', { name: 'chatSendMessage' })).toBeDisabled();
+  });
+
+  describe('Download conversation button', () => {
+    it('does not render download button when onDownloadConversation is not provided', () => {
+      render(<ChatView {...baseProps} />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Download conversation' })
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders download button when onDownloadConversation is provided', () => {
+      render(<ChatView {...baseProps} onDownloadConversation={vi.fn()} />);
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeInTheDocument();
+    });
+
+    it('calls onDownloadConversation when download button is clicked', async () => {
+      const onDownload = vi.fn();
+      render(<ChatView {...baseProps} onDownloadConversation={onDownload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download conversation' }));
+
+      await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
+    });
+
+    it('disables download button when isDownloadingConversation is true', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={true}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeDisabled();
+    });
+
+    it('enables download button when isDownloadingConversation is false', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={false}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).not.toBeDisabled();
+    });
+  });
+});

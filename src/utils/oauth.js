@@ -1,7 +1,9 @@
 // added for fallback
-const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://RooVeterinaryInc.roo-cline/auth/google/callback';
+const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://RooVeterinaryInc.roo-cline/auth/callback';
 
 const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
+
+export const isVscodeRedirect = (candidate) => Boolean(candidate?.startsWith('vscode://'));
 
 export const getVscodeCallbackUri = () =>
   import.meta.env?.VITE_VSCODE_CALLBACK_URI || DEFAULT_VSCODE_CALLBACK_URI;
@@ -11,7 +13,7 @@ export const extractRedirectUriFromSearch = (search = '') => {
     return '';
   }
 
-  const params = new URLSearchParams(search);
+  const params = new window.URLSearchParams(search);
   const firstMatch =
     REDIRECT_QUERY_KEYS.map((key) => params.get(key)).find((value) => Boolean(value)) || '';
 
@@ -19,20 +21,29 @@ export const extractRedirectUriFromSearch = (search = '') => {
     return '';
   }
 
+  // Only accept vscode:// redirect targets. Returning any other value (e.g. an
+  // https:// URL) would let an attacker-supplied query param become the post-login
+  // navigation target, leaking the auth token appended in buildVscodeCallbackUrl.
   try {
     const decoded = decodeURIComponent(firstMatch);
-    if (decoded.startsWith('vscode://')) {
+    if (isVscodeRedirect(decoded)) {
       return decoded;
     }
   } catch {
-    // Ignore malformed encodings and fall back to raw value.
+    // Ignore malformed encodings.
   }
 
-  return firstMatch;
+  if (isVscodeRedirect(firstMatch)) {
+    return firstMatch;
+  }
+
+  return '';
 };
 
 export const buildVscodeCallbackUrl = (baseUri, token) => {
-  const resolvedBase = baseUri || getVscodeCallbackUri();
+  // Never append the auth token to a non-vscode:// target. Any other scheme
+  // (e.g. https://) would exfiltrate the token to an arbitrary origin.
+  const resolvedBase = isVscodeRedirect(baseUri) ? baseUri : getVscodeCallbackUri();
   const safeToken = token ?? '';
 
   try {
@@ -48,5 +59,43 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
   }
 };
 
-export const isVscodeRedirect = (candidate) =>
-  Boolean(candidate?.startsWith('vscode://'));
+// --- Cross-app SSO handoff (allowlisted external apps, e.g. Visitor Mgmt) ---
+
+// Origins permitted to receive an Aziron token via /sso/handoff. Comma-separated
+// in VITE_EXTERNAL_REDIRECT_ALLOWLIST; defaults to the local visitor app origin.
+// This allowlist is the security control: a token is ONLY ever handed to an
+// origin listed here, preventing open-redirect / token-leak to arbitrary sites.
+export const getExternalRedirectAllowlist = () => {
+  const raw = import.meta.env?.VITE_EXTERNAL_REDIRECT_ALLOWLIST || 'http://localhost:5173';
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
+export const isAllowedExternalRedirect = (uri) => {
+  if (!uri) return false;
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return getExternalRedirectAllowlist().includes(u.origin);
+  } catch {
+    return false;
+  }
+};
+
+export const buildExternalCallbackUrl = (baseUri, token) => {
+  if (!isAllowedExternalRedirect(baseUri)) {
+    return '';
+  }
+
+  try {
+    const url = new URL(baseUri);
+    if (token) {
+      url.searchParams.set('token', token);
+    }
+    return url.toString();
+  } catch {
+    return '';
+  }
+};

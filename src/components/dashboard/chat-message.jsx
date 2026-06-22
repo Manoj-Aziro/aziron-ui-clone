@@ -1,61 +1,59 @@
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
-import 'highlight.js/styles/github-dark.css';
-
-import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
-import { cn } from '@/lib/utils';
-import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import ChatMessageItem from '@/components/chat/ChatMessageItem';
+import { downloadPdf } from '@/utils/download-util';
+import PropTypes from 'prop-types';
 
 import { messagePropType } from './prop-types';
 
-function ChatMessage({ message }) {
-  const isUser = message.role === 'user';
+function ChatMessage({
+  message,
+  isStreaming = false,
+  vaultKeys = [],
+  onEdit,
+  onRetry,
+  onShare,
+  allMessages = [],
+  agentName = '',
+}) {
+  const handleDocumentDownload = async (documentData) => {
+    try {
+      const documentType = documentData.metadata?.type || 'resume';
+      const documentTemplate = documentData.metadata?.template || 'professional';
 
-  if (isUser) {
-    return (
-      <div className="flex justify-end">
-        <div className="max-w-[80%] rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
-          <div className="break-anywhere whitespace-pre-line">{message.content}</div>
-        </div>
-      </div>
-    );
-  }
-
-  const adaptiveCardPayload = !message.error ? parseAdaptiveCardPayload(message.content) : null;
-  const showMarkdown = !message.error && !adaptiveCardPayload;
-  const wrapperClass = cn(
-    'max-w-[85%] text-sm',
-    message.error ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive' : 'text-foreground'
-  );
+      await downloadPdf(
+        documentData.data || documentData,
+        documentType,
+        documentTemplate,
+        documentData.name
+      );
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    }
+  };
 
   return (
-    <div className="flex justify-start">
-      <div className={wrapperClass}>
-        {message.error ? (
-          <span>{message.content}</span>
-        ) : adaptiveCardPayload ? (
-          <AdaptiveCardHost payload={adaptiveCardPayload} />
-        ) : showMarkdown ? (
-          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-            <ReactMarkdown
-              className="prose max-w-none text-sm dark:prose-invert"
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeHighlight]}
-            >
-              {message.content}
-            </ReactMarkdown>
-          </div>
-        ) : (
-          <div className="break-anywhere whitespace-pre-line">{message.content}</div>
-        )}
-      </div>
-    </div>
+    <ChatMessageItem
+      message={message}
+      isStreaming={isStreaming}
+      onDocumentDownload={handleDocumentDownload}
+      vaultKeys={vaultKeys}
+      onEdit={onEdit}
+      onRetry={onRetry}
+      onShare={onShare}
+      allMessages={allMessages}
+      agentName={agentName}
+    />
   );
 }
 
 ChatMessage.propTypes = {
   message: messagePropType.isRequired,
+  isStreaming: PropTypes.bool,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string),
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  allMessages: PropTypes.array,
+  agentName: PropTypes.string,
 };
 
 export default ChatMessage;

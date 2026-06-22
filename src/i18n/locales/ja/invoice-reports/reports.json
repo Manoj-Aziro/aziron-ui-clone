@@ -1,0 +1,94 @@
+{
+  "reports": {
+    "title": "レポート",
+    "subtitle": "財務レポートと分析",
+    "generateReport": "レポート生成",
+    "reportType": "レポートタイプ",
+    "dateRange": "日付範囲",
+    "export": "レポートをエクスポート",
+    "aging": {
+      "title": "請求書エージングレポート",
+      "description": "請求書のエージング分布を分析"
+    },
+    "receivables": {
+      "title": "未収金",
+      "description": "未収金の一覧を表示"
+    },
+    "divisionRevenue": {
+      "title": "月次収益レポート",
+      "description": "月ごとの収益を比較"
+    },
+    "customerRevenue": {
+      "title": "顧客別収益レポート",
+      "description": "顧客別の収益内訳"
+    },
+    "projectRevenue": {
+      "title": "プロジェクト別収益レポート",
+      "description": "プロジェクト別の収益内訳"
+    },
+    "pendingInvoices": {
+      "title": "未払い請求書レポート",
+      "description": "プロジェクト別の月次未払い金額"
+    },
+    "customerMsa": {
+      "title": "顧客MSAレポート",
+      "description": "顧客MSAの満了と更新優先度を追跡"
+    },
+    "projectSow": {
+      "title": "プロジェクトSOWレポート",
+      "description": "顧客情報付きでプロジェクトSOW満了を追跡"
+    },
+    "expiration": {
+      "loadError": "満了レポートの読み込みに失敗しました。再試行してください。",
+      "emptyTitle": "データが見つかりません",
+      "emptyDescription": "このレポートに表示する満了対象の顧客またはプロジェクトはありません。",
+      "filteredEmptyDescription": "選択されたフィルタに一致するレコードがありません。",
+      "metrics": {
+        "total": "総件数",
+        "expiringSoon": "まもなく満了",
+        "expired": "満了済み",
+        "active": "有効"
+      },
+      "columns": {
+        "customer": "顧客",
+        "project": "プロジェクト",
+        "startDate": "開始日",
+        "endDate": "終了日",
+        "expiryDate": "満了日",
+        "daysToExpiry": "満了までの日数",
+        "status": "ステータス"
+      },
+      "expiryLabel": {
+        "overdue_singular": "{{count}}日遅延",
+        "overdue_plural": "{{count}}日遅延",
+        "expirestoday": "本日満了",
+        "remaining_singular": "{{count}}日残存",
+        "remaining_plural": "{{count}}日残存"
+      },
+      "status": {
+        "expired": "満了済み",
+        "expiring_soon": "まもなく満了",
+        "active": "有効"
+      },
+      "filters": {
+        "selectLabel": "{{label}}を選択",
+        "selectAll": "すべて選択",
+        "selectAllAria": "すべてのオプションを選択",
+        "customer": "顧客",
+        "project": "プロジェクト",
+        "status": "ステータス",
+        "allCustomers": "すべての顧客",
+        "allProjects": "すべてのプロジェクト",
+        "allStatuses": "すべてのステータス",
+        "searchCustomers": "顧客で検索",
+        "searchProjects": "プロジェクトで検索",
+        "searchStatuses": "ステータスで検索",
+        "noCustomersFound": "顧客が見つかりません",
+        "noProjectsFound": "プロジェクトが見つかりません",
+        "noStatusesFound": "ステータスが見つかりません",
+        "reset": "フィルタをリセット"
+      }
+    },
+    "viewReport": "レポートを表示"
+  }
+}

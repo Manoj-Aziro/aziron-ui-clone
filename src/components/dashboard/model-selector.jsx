@@ -11,37 +11,43 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useTranslation } from 'react-i18next';
 
 function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
+  const { t } = useTranslation('dashboard');
+
   const displayLabel = selectedModel
     ? selectedModel
     : isLoading
-      ? 'Loading models...'
+      ? t('LoadingModels', 'Loading models...')
       : hasOptions
-        ? 'Select a model'
-        : 'No models';
+        ? t('selectorSelectModel', 'Select a model')
+        : t('selectorNoModels', 'No models');
   const buttonTitle = selectedModel || displayLabel;
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background max-w-32 lg:max-w-none"
-          disabled={isLoading && !hasOptions}
-          title={buttonTitle}
-        >
-          <Sparkles className="h-3 w-3" />
-          <span className="truncate max-w-[8rem]">{displayLabel}</span>
-          <ChevronDown className="h-3 w-3" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-56 max-h-56 overflow-y-auto sm:w-64 sm:max-h-64"
-      >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background focus-visible:ring-0 focus-visible:ring-offset-0 max-w-32 lg:max-w-none"
+              disabled={isLoading && !hasOptions}
+              aria-label={buttonTitle}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span className="truncate max-w-[8rem]">{displayLabel}</span>
+              <ChevronDown className="h-3 w-3" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" className="w-56 max-h-56 sm:w-64 sm:max-h-64">
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
         ) : hasOptions ? (
@@ -61,7 +67,9 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
             ))}
           </DropdownMenuRadioGroup>
         ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No models available</div>
+          <div className="px-3 py-2 text-sm text-muted-foreground">
+            {t('selectorNoModelsAvail', 'No models available')}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

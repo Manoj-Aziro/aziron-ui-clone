@@ -2,10 +2,12 @@ import { Link } from 'react-router-dom';
 
 export default function NotFound() {
   return (
-    <section className="mx-auto flex max-w-xl flex-col items-center justify-center gap-6 py-20 text-center">
+    <section className="flex flex-col items-center justify-center gap-6 py-20 text-center w-full max-w-[1920px] mx-auto">
       <div className="space-y-3">
         <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">404</p>
-        <h1 className="text-4xl font-bold text-foreground">Page not found</h1>
+        <h1 className="text-4xl font-bold text-foreground" data-testid="not-found-heading">
+          Page not found
+        </h1>
         <p className="text-muted-foreground">
           The page you are looking for might have been removed, had its name changed, or is
           temporarily unavailable.

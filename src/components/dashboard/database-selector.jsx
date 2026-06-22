@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import PropTypes from 'prop-types';
-import { ChevronDown, Database } from 'lucide-react';
+import { Database } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -11,8 +11,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 const UNSELECTED_VALUE = '__none__';
 
@@ -20,13 +22,15 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
   const triggerRef = useRef(null);
   const hasOptions = options.length > 0;
   const selectedEntry = options.find((option) => option.id === selectedDatabase);
+  const { t } = useTranslation('dashboard');
+
   const baseLabel = selectedEntry
     ? selectedEntry.name
     : isLoading
-      ? 'Loading databases...'
+      ? t('LoadingDatabases', 'Loading databases...')
       : hasOptions
-        ? 'Select a database'
-        : 'No databases';
+        ? t('selectorSelectDatabase', 'Select a database')
+        : t('selectorNoDatabases', 'No databases');
   const buttonTitle = selectedEntry ? selectedEntry.name : baseLabel;
 
   const handleSelect = (value) => {
@@ -46,25 +50,29 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
         }
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="outline"
-					className={cn(
-            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
-            selectedEntry
-              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'
-              : null
-          )}
-          disabled={isLoading && !hasOptions}
-          title={buttonTitle}
-          aria-label={buttonTitle}
-        >
-          <Database className="h-4 w-4" />
-          <span className="sr-only">{baseLabel}</span>
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              className={cn(
+                'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
+                selectedEntry
+                  ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'
+                  : null
+              )}
+              disabled={isLoading && !hasOptions}
+              aria-label={buttonTitle}
+            >
+              <Database className="h-4 w-4" />
+              <span className="sr-only">{baseLabel}</span>
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         align="start"
         className="w-56 max-h-56 max-w-[calc(100vw-2rem)] overflow-y-auto sm:w-64 sm:max-h-64"
@@ -89,7 +97,9 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
             ))}
           </DropdownMenuRadioGroup>
         ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No databases available</div>
+          <div className="px-3 py-2 text-sm text-muted-foreground">
+            {t('selectorNoDatabasesAvail', 'No databases available')}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

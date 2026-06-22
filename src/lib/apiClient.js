@@ -1,9 +1,26 @@
 import axios from 'axios';
+import { jwtDecode } from 'jwt-decode';
 
-import store from '@/redux/store';
-import { logout } from '@/redux/slices/authSlice';
+import { API_ENDPOINTS } from '@/constants';
+import { logout, setAuthSession } from '@/redux/slices/authSlice';
+import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
+import { recordApiFailure } from '@/lib/rumClient';
+import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
+const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+
+const tracer = trace.getTracer('aziron-ui/api-client');
+
+// Lazy store injection to avoid circular imports
+let _store = null;
+
+export const setApiClientStore = (store) => {
+  _store = store;
+};
+
+const getStore = () => _store;
+let refreshPromise = null;
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -15,87 +32,252 @@ const redirectToLogin = () => {
   }
 };
 
+const getTokenExpiryTime = (token, expiresAt) => {
+  if (expiresAt) {
+    const parsedExpiry = Date.parse(expiresAt);
+
+    if (!Number.isNaN(parsedExpiry)) {
+      return parsedExpiry;
+    }
+  }
+
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const decoded = jwtDecode(token);
+    return typeof decoded?.exp === 'number' ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
+
+const shouldRefreshToken = (token, expiresAt) => {
+  const expiryTime = getTokenExpiryTime(token, expiresAt);
+
+  if (!expiryTime) {
+    return false;
+  }
+
+  return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
+};
+
+const requestTokenRefresh = async (store) => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const refreshToken = store?.getState()?.auth?.refreshToken;
+
+  if (!refreshToken) {
+    throw new Error('Missing refresh token');
+  }
+
+  refreshPromise = axios
+    .post(
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      { refresh_token: refreshToken },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${refreshToken}`,
+        },
+      }
+    )
+    .then((response) => {
+      store?.dispatch(setAuthSession(response.data));
+      return response.data;
+    })
+    .catch((error) => {
+      store?.dispatch(logout());
+      redirectToLogin();
+      throw error;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+};
+
+export const getValidAccessToken = async () => {
+  const store = getStore();
+  const authState = store?.getState()?.auth;
+  let token = authState?.token ?? null;
+
+  if ((!token || shouldRefreshToken(token, authState?.expiresAt)) && authState?.refreshToken) {
+    const refreshedSession = await requestTokenRefresh(store);
+    token = refreshedSession?.token ?? null;
+  }
+
+  if (!token) {
+    store?.dispatch(logout());
+    redirectToLogin();
+    throw new Error('Missing authentication token');
+  }
+
+  return token;
+};
+
+const resolveAuthHeaders = async (headers) => {
+  const nextHeaders = new globalThis.Headers(headers ?? {});
+
+  if (!nextHeaders.has('Authorization')) {
+    const token = await getValidAccessToken();
+    nextHeaders.set('Authorization', `Bearer ${token}`);
+  }
+
+  return nextHeaders;
+};
+
+export const authFetch = async (input, init = {}) => {
+  const { headers, ...restInit } = init;
+
+  return fetch(input, {
+    ...restInit,
+    headers: await resolveAuthHeaders(headers),
+  });
+};
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
+  baseURL: getBackendBaseUrl(),
 });
 
-// Debug logging for API requests
+// Request interceptor for authentication
 apiClient.interceptors.request.use(
-  (config) => {
-    console.log('🔗 [API Client] Making request to:', config.baseURL + config.url, {
-      method: config.method?.toUpperCase(),
-      baseURL: config.baseURL,
-      url: config.url,
-      data: config.data,
-      skipAuth: config.skipAuth
-    });
-    return config;
+  async (config) => {
+    // Re-resolve on every request so a URL entered in the login form
+    // takes effect without restarting the app
+    config.baseURL = getBackendBaseUrl();
+
+    if (config.skipAuth) {
+      return config;
+    }
+
+    const restConfig = config;
+    const token = await getValidAccessToken();
+    const headers = { ...(restConfig.headers ?? {}) };
+
+    headers.Authorization = headers.Authorization || `Bearer ${token}`;
+
+    const isFormData = typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
+
+    if (!isFormData && !headers['Content-Type'] && !headers['content-type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    let span;
+    try {
+      span = tracer.startSpan(
+        `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
+        { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
+      );
+      const spanCtx = trace.setSpan(otContext.active(), span);
+      propagation.inject(spanCtx, headers);
+
+      // attach span to the request so response/error interceptors can end it
+      return {
+        ...restConfig,
+        headers,
+        _otSpan: span,
+      };
+    } catch {
+      // end the span here since it won't reach the response interceptor
+      span?.end();
+      restConfig.headers = headers;
+      return restConfig;
+    }
   },
   (error) => {
-    console.error('❌ [API Client] Request error:', error);
-    return Promise.reject(error);
+    throw error;
   }
 );
 
 apiClient.interceptors.response.use(
   (response) => {
-    console.log('✅ [API Client] Response received:', {
-      status: response.status,
-      url: response.config.url,
-      baseURL: response.config.baseURL
-    });
+    try {
+      const span = response.config?._otSpan;
+
+      if (span) {
+        span.setAttribute('http.status_code', response.status);
+        span.setStatus({ code: SpanStatusCode.OK });
+        span.end();
+      }
+    } catch {
+      console.error('Error finishing span for response');
+    }
+
     return response;
   },
-  (error) => {
-    console.error('❌ [API Client] Response error:', {
-      status: error.response?.status,
-      url: error.config?.url,
-      baseURL: error.config?.baseURL,
-      data: error.response?.data
-    });
-    return Promise.reject(error);
-  }
-);
+  async (error) => {
+    try {
+      const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
 
-apiClient.interceptors.request.use(
-  (config) => {
-    const { skipAuth, ...restConfig } = config;
-
-    if (skipAuth) {
-      return restConfig;
+      if (span) {
+        if (error.response) {
+          span.setAttribute('http.status_code', error.response.status);
+        }
+        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+        span.end();
+      }
+    } catch {
+      /* ignore tracing cleanup errors */
     }
 
-    const state = store.getState();
-    const token = state.auth.token;
+    const store = getStore();
+    const originalRequest = error.config;
 
-    if (!token) {
-      store.dispatch(logout());
-      redirectToLogin();
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest.skipAuth &&
+      !originalRequest._retry &&
+      store?.getState()?.auth?.refreshToken
+    ) {
+      try {
+        originalRequest._retry = true;
+        const refreshedSession = await requestTokenRefresh(store);
 
-      return Promise.reject(new Error('Missing authentication token'));
+        return apiClient({
+          ...originalRequest,
+          headers: {
+            ...(originalRequest.headers ?? {}),
+            Authorization: `Bearer ${refreshedSession.token}`,
+          },
+        });
+      } catch {
+        throw error;
+      }
     }
 
-    const headers = restConfig.headers ?? {};
-    headers['Content-Type'] = 'application/json';
-    headers.Authorization = `Bearer ${token}`;
-
-    return {
-      ...restConfig,
-      headers,
-    };
-  },
-  (error) => Promise.reject(error)
-);
-
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error) => {
     if (error.response?.status === 401) {
-      store.dispatch(logout());
+      store?.dispatch(logout());
       redirectToLogin();
     }
 
-    return Promise.reject(error);
+    recordApiFailure({
+      route: typeof window !== 'undefined' ? window.location.pathname : '/',
+      apiRoute: originalRequest?.url ?? error.response?.config?.url,
+      statusCode: error.response?.status ?? 0,
+    });
+
+    // Normalise 403 and 5xx responses so every caller always gets a readable message.
+    // Individual thunks/components decide whether to toast or show inline — no UX here.
+    if (error.response?.status === 403) {
+      if (!error.response.data?.message && !error.response.data?.error) {
+        error.response.data = {
+          message: "You don't have permission to perform this action.",
+        };
+      }
+    } else if (error.response?.status >= 500) {
+      if (!error.response.data?.message && !error.response.data?.error) {
+        error.response.data = {
+          message: 'A server error occurred. Please try again later.',
+        };
+      }
+    }
+
+    throw error;
   }
 );
 

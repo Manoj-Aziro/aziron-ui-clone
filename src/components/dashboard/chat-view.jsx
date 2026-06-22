@@ -1,16 +1,170 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, Send } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Send, Square } from 'lucide-react';
+// import { Loader2, Send, Square } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
+import { VITAL_EVENTS_GROUPS } from '@/constants';
+import { cn } from '@/lib/utils';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-import { getLoadingMessage } from '@/utils/chat-loading';
+import WebSearchToggle from './web-search-toggle';
+import LoadingMessage from '../LoadingMessage';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
+import { VoiceSessionCompact } from '@/components/voice/VoiceSessionCompact';
+import { LIVE_VOICE_DEFAULT_PREFERENCES } from '@/lib/live-voice-config';
+
+// Walks the messages array and collapses consecutive stream-event messages into
+// grouped accordion items inline. Regular messages (user/assistant) are emitted
+// in exact arrival order. Within each stream-event block, REASONING is emitted
+// before TOOL_CALL groups (matching agent chat ordering), with tool groups in
+// consecutive execution order. Returns a mixed array of messages and group descriptors.
+function processMessagesForRender(messages) {
+  const result = [];
+  let i = 0;
+  while (i < messages.length) {
+    const msg = messages[i];
+    if (msg.role === 'stream-event') {
+      // Collect all consecutive stream-event messages in this block
+      const block = [];
+      while (i < messages.length && messages[i].role === 'stream-event') {
+        const m = messages[i];
+        block.push({
+          id: m.id,
+          eventType: m.metadata?.eventType,
+          content: m.content,
+          tool_name: m.metadata?.tool_name,
+          timestamp: m.createdAt,
+        });
+        i++;
+      }
+      groupStreamEvents(block).forEach((group) => result.push(group));
+    } else {
+      result.push(msg);
+      i++;
+    }
+  }
+  return result;
+}
+
+// Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
+// mirroring the groupImportantEvents logic used in AgentChatSidebar.
+function groupStreamEvents(streamEvents) {
+  if (!streamEvents || streamEvents.length === 0) {
+    return [];
+  }
+
+  const result = [];
+
+  // Thinking events → single REASONING accordion
+  const thinkingEvents = streamEvents.filter((e) => e.eventType === 'thinking');
+  if (thinkingEvents.length > 0) {
+    result.push({
+      type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+      eventType: VITAL_EVENTS_GROUPS.REASONING,
+      id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
+      eventGroupSteps: thinkingEvents.map((e) => ({
+        id: e.id,
+        content: e.content,
+        timestamp: e.timestamp,
+      })),
+    });
+  }
+
+  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
+  // preserving stream order (A→B→A produces three groups, not two).
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
+
+  streamEvents.forEach((e) => {
+    if (e.eventType === 'tool_execution_complete') {
+      const toolName = e.tool_name || 'tool';
+      if (currentGroup && currentGroup.toolName === toolName) {
+        currentGroup.steps.push(e);
+      } else {
+        if (currentGroup) {
+          consecutiveToolGroups.push(currentGroup);
+        }
+        currentGroup = { toolName, steps: [e] };
+      }
+      return;
+    }
+
+    if (currentGroup) {
+      consecutiveToolGroups.push(currentGroup);
+      currentGroup = null;
+    }
+  });
+  if (currentGroup) {
+    consecutiveToolGroups.push(currentGroup);
+  }
+
+  consecutiveToolGroups.forEach((group, groupIndex) => {
+    const toolName = group.toolName;
+    const steps = group.steps;
+    const combinedData = [];
+    let hasNonJsonContent = false;
+    const allContents = [];
+
+    steps.forEach((step) => {
+      allContents.push(
+        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
+      );
+      try {
+        let contentToParse = step.content;
+        if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+          const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+          if (match) {
+            contentToParse = match[1].trim();
+          }
+        }
+        combinedData.push(JSON.parse(contentToParse));
+      } catch {
+        hasNonJsonContent = true;
+      }
+    });
+
+    let content;
+    if (hasNonJsonContent) {
+      content = allContents.join('\n\n---\n\n');
+    } else {
+      const formattedJson = JSON.stringify(
+        combinedData.length === 1 ? combinedData[0] : combinedData,
+        null,
+        2
+      );
+      content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+    }
+
+    result.push({
+      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${steps[0].id}`,
+      eventGroupSteps: [
+        {
+          id: steps[0].id,
+          title: `${toolName} executed`,
+          content,
+          timestamp: steps[0].timestamp,
+        },
+      ],
+    });
+  });
+
+  return result;
+}
 
 function ChatView({
   conversation,
@@ -18,52 +172,162 @@ function ChatView({
   onInputChange,
   onSubmit,
   isSubmitting,
+  onStopMessage,
   selectedModel,
   onSelectModel,
   modelSections,
   isModelLoading,
   selectedTool,
   onSelectTool,
+  webSearchEnabled,
+  onToggleWebSearch,
   toolCategories,
   isToolLoading,
   selectedDatabase,
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  onEnhancePrompt,
+  getEnhanceMetadata,
+  vaultVariables,
+  onVaultCreated,
+  onEditMessage,
+  onRetryMessage,
+  onShareMessage,
+  onDownloadConversation,
+  isDownloadingConversation = false,
+  isVoiceActive,
+  isVoiceConnecting,
+  onVoiceActivate,
+  onVoiceDeactivate,
+  isVoiceListening,
+  isVoiceSpeaking,
+  voiceTranscript,
+  voiceInterimTranscript,
+  voiceNoiseGateStatus,
+  voicePreferences,
+  onVoicePreferencesChange,
 }) {
+  const { t } = useTranslation('dashboard');
+  const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
   const endRef = useRef(null);
-  const userMessageCount = conversation.messages.filter((message) => message.role === 'user').length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
+  const lastStreamingScrollAtRef = useRef(0);
+  const formRef = useRef(null);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
+  const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+
+  const mentionData = (vaultVariables || []).map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
+  const lastMessage = conversation.messages[conversation.messages.length - 1];
+  const lastMessageContentLength =
+    typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0;
+  const userMessageCount = conversation.messages.filter(
+    (message) => message.role === 'user'
+  ).length;
+  const isVoiceFocusMode = isVoiceActive;
 
   useEffect(() => {
-    if (endRef.current) {
-      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (conversation.status === 'loading') {
+      const now = Date.now();
+      if (now - lastStreamingScrollAtRef.current < 80) {
+        return;
+      }
+      lastStreamingScrollAtRef.current = now;
     }
-  }, [conversation.messages.length]);
+
+    if (endRef.current) {
+      endRef.current.scrollIntoView({
+        behavior: conversation.status === 'loading' ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    }
+  }, [conversation.messages.length, conversation.status, lastMessageContentLength]);
 
   const handleKeyDown = useCallback(
     (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault();
+        if (isEnhancing) return;
         onSubmit(event);
       }
     },
-    [onSubmit]
+    [onSubmit, isEnhancing]
   );
 
+  const handleVoiceToggle = useCallback(() => {
+    if (isVoiceActive) {
+      onVoiceDeactivate?.();
+    } else {
+      onVoiceActivate?.();
+    }
+  }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
+
+  const renderMessages = processMessagesForRender(conversation.messages);
+  const hasActiveEventGroup =
+    renderMessages.length > 0 &&
+    renderMessages.some(
+      (item, index) =>
+        item.type?.endsWith('-group') &&
+        conversation.status === 'loading' &&
+        index >= renderMessages.length - 2
+    );
+
   return (
-    <div className="flex h-full min-h-[calc(100vh-4rem)] flex-col">
-      <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-          {conversation.messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
-          ))}
-          {conversation.status === 'loading' && (
-            <div className="flex justify-start">
-              <div className="max-w-[85%]">
-                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                  <span className="shimmer-text font-medium">{loadingMessage}</span>
+    <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
+      <div
+        className={cn(
+          'flex-1 overflow-y-auto px-4 py-6 lg:px-8 transition-all duration-200',
+          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+        )}
+        aria-hidden={isVoiceFocusMode}
+      >
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
+          {renderMessages.map((item, index, arr) => {
+            const isLastItem = index === arr.length - 1;
+            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
+            if (item.type && item.type.endsWith('-group')) {
+              return (
+                <div
+                  key={item.id}
+                  className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                >
+                  <div className="w-full max-w-full">
+                    <ChatStatusAccordion
+                      steps={item.eventGroupSteps}
+                      eventType={item.eventType}
+                      isStreaming={isActivelyStreaming}
+                    />
+                  </div>
                 </div>
+              );
+            }
+            return (
+              <ChatMessage
+                key={item.id}
+                message={item}
+                isStreaming={isActivelyStreaming}
+                vaultKeys={vaultVariables.map((v) => v.key)}
+                onEdit={onEditMessage}
+                onRetry={onRetryMessage}
+                onShare={onShareMessage}
+                allMessages={conversation.messages}
+                agentName="Assistant"
+              />
+            );
+          })}
+          {conversation.status === 'loading' && !hasActiveEventGroup && (
+            <div className="flex w-full justify-start" role="status" aria-live="polite">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                <span className="font-medium text-muted-foreground">
+                  <LoadingMessage userMessageCount={userMessageCount} />
+                </span>
               </div>
             </div>
           )}
@@ -71,57 +335,180 @@ function ChatView({
         </div>
       </div>
 
-      <div className="sticky bottom-0 border-t bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-3xl">
-          <form onSubmit={onSubmit}>
-            <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <Textarea
-                value={inputValue}
-                onChange={onInputChange}
-                onKeyDown={handleKeyDown}
-                placeholder="Type your next message..."
-                rows={2}
-                className="min-h-[3.5rem] max-h-32 overflow-y-auto resize-none border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-              />
+      {/* <VoiceOverlay */}
+      {/*   isOpen={isVoiceActive} */}
+      {/*   isListening={isVoiceListening} */}
+      {/*   isSpeaking={isVoiceSpeaking} */}
+      {/*   transcript={voiceTranscript} */}
+      {/*   interimTranscript={voiceInterimTranscript} */}
+      {/* /> */}
 
-              <div className="mt-4 flex items-center gap-3">
-                <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
-                  <ModelSelector
-                    selectedModel={selectedModel}
-                    onSelectModel={onSelectModel}
-                    modelSections={modelSections}
-                    isLoading={isModelLoading}
-                  />
-
-                  <DatabaseSelector
-                    selectedDatabase={selectedDatabase}
-                    onSelectDatabase={onSelectDatabase}
-                    options={databaseOptions}
-                    isLoading={isDatabaseLoading}
-                  />
-
-                  <ToolSelector
-                    selectedTool={selectedTool}
-                    onSelectTool={onSelectTool}
-                    categories={toolCategories}
-                    isLoading={isToolLoading}
+      <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container">
+          {!isVoiceActive && (
+            <form ref={formRef} onSubmit={onSubmit}>
+              <div className="relative rounded-2xl">
+                <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
+                  <CustomMentionsEditor
+                    value={inputValue}
+                    onChange={onInputChange}
+                    onKeyDown={handleKeyDown}
+                    placeholder={t('chatPlaceholder')}
+                    testId="chat-input"
+                    className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                    mentionData={mentionData}
+                    mentionTriggers={['/', '{{']}
+                    menuHeader={t('chatVaultVariables')}
+                    onVaultCreated={onVaultCreated}
                   />
                 </div>
 
-                <Button
-                  type="submit"
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-[#4468AE] p-0 text-background hover:bg-[#4468AE]/90 sm:h-10 sm:w-10"
-                  disabled={isSubmitting || !inputValue.trim()}
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                </Button>
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
+                    <ModelSelector
+                      selectedModel={selectedModel}
+                      onSelectModel={onSelectModel}
+                      modelSections={modelSections}
+                      isLoading={isModelLoading}
+                    />
+
+                    <DatabaseSelector
+                      selectedDatabase={selectedDatabase}
+                      onSelectDatabase={onSelectDatabase}
+                      options={databaseOptions}
+                      isLoading={isDatabaseLoading}
+                    />
+
+                    <ToolSelector
+                      selectedTool={selectedTool}
+                      onSelectTool={onSelectTool}
+                      categories={toolCategories}
+                      isLoading={isToolLoading}
+                    />
+                  </div>
+
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                    {typeof onEnhancePrompt === 'function' && (
+                      <PromptEnhanceButton
+                        getValue={() => inputValue}
+                        onEnhanced={onEnhancePrompt}
+                        getMetadata={getEnhanceMetadata}
+                        onLoadingChange={setIsEnhancing}
+                        disabled={isSubmitting || !inputValue.trim()}
+                        label={t('chatEnhancePrompt')}
+                      />
+                    )}
+
+                    <VoiceMicButton
+                      isActive={isVoiceActive}
+                      isListening={isVoiceListening}
+                      isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
+                      onClick={handleVoiceToggle}
+                      disabled={isEnhancing}
+                    />
+                    <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <PopoverTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10 rounded-full flex-shrink-0"
+                                aria-label="Voice options"
+                              >
+                                <ChevronDown className="h-4 w-4" />
+                              </Button>
+                            </PopoverTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="text-xs">
+                            Voice options
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                      <PopoverContent
+                        align="end"
+                        side="top"
+                        className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                      >
+                        <VoiceSettingsControl
+                          languageMode={resolvedVoicePreferences.languageMode}
+                          suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                          onLanguageModeChange={(languageMode) =>
+                            onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
+                          }
+                          onSuppressionProfileChange={(suppressionProfile) =>
+                            onVoicePreferencesChange?.((current) => ({
+                              ...current,
+                              suppressionProfile,
+                            }))
+                          }
+                        />
+                      </PopoverContent>
+                    </Popover>
+
+                    {typeof onDownloadConversation === 'function' && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={onDownloadConversation}
+                              disabled={isDownloadingConversation}
+                              className="h-10 w-10 rounded-full flex-shrink-0"
+                              aria-label="Download conversation"
+                            >
+                              {isDownloadingConversation ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Download className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="text-xs">
+                            Download conversation
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+
+                    <Button
+                      type={isSubmitting ? 'button' : 'submit'}
+                      onClick={isSubmitting ? onStopMessage : undefined}
+                      variant="primary"
+                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                      data-testid="send-button"
+                    >
+                      {isSubmitting ? (
+                        <Square className="h-4 w-4" fill="currentColor" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          )}
+
+          {isVoiceActive && (
+            <VoiceSessionCompact
+              isConnecting={isVoiceConnecting}
+              isListening={isVoiceListening}
+              isSpeaking={isVoiceSpeaking}
+              transcript={voiceTranscript}
+              interimTranscript={voiceInterimTranscript}
+              noiseGateStatus={voiceNoiseGateStatus}
+              onEnd={handleVoiceToggle}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -134,6 +521,7 @@ ChatView.propTypes = {
   onInputChange: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   isSubmitting: PropTypes.bool.isRequired,
+  onStopMessage: PropTypes.func.isRequired,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
@@ -146,12 +534,51 @@ ChatView.propTypes = {
   isModelLoading: PropTypes.bool.isRequired,
   selectedTool: PropTypes.string.isRequired,
   onSelectTool: PropTypes.func.isRequired,
+  webSearchEnabled: PropTypes.bool,
+  onToggleWebSearch: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
   selectedDatabase: PropTypes.string.isRequired,
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  onEnhancePrompt: PropTypes.func,
+  getEnhanceMetadata: PropTypes.func,
+  vaultVariables: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+    })
+  ),
+  onVaultCreated: PropTypes.func,
+  onEditMessage: PropTypes.func,
+  onRetryMessage: PropTypes.func,
+  onShareMessage: PropTypes.func,
+  onDownloadConversation: PropTypes.func,
+  isDownloadingConversation: PropTypes.bool,
+  isVoiceActive: PropTypes.bool,
+  isVoiceConnecting: PropTypes.bool,
+  onVoiceActivate: PropTypes.func,
+  onVoiceDeactivate: PropTypes.func,
+  isVoiceListening: PropTypes.bool,
+  isVoiceSpeaking: PropTypes.bool,
+  voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
+  voiceNoiseGateStatus: PropTypes.string,
+  voicePreferences: PropTypes.shape({
+    languageMode: PropTypes.string.isRequired,
+    language: PropTypes.string.isRequired,
+    suppressionProfile: PropTypes.string.isRequired,
+  }),
+  onVoicePreferencesChange: PropTypes.func,
+};
+
+ChatView.defaultProps = {
+  webSearchEnabled: false,
+  isVoiceConnecting: false,
+  voiceInterimTranscript: '',
+  voiceNoiseGateStatus: '',
+  voicePreferences: undefined,
+  onVoicePreferencesChange: undefined,
 };
 
 export default ChatView;

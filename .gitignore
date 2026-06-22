@@ -1,10 +1,102 @@
-node_modules/*
-dist/*
+node_modules
+dist
+release/
 
 # Environment files
-.env
+.env*
 .env.local
 .env.*.local
 .env.production
 package-lock.json
+
+# IDE and Editor Settings
+# .vscode/*
+.claude/*
+.agent/
+.agents/
+.codex/
+graphfy/
+graphify-out/
+
+.github/instructions
+.github/prompts
+.github/skills
+COPILOT_COMMANDS.md
+copilot-instructions.md
+
+
+# Copilot efficiency files (local only, never push)
+.copilot
+
+.github/instructions
+.github/prompts
+.github/skills
+COPILOT_COMMANDS.md
+copilot-instructions.md
+
+AGENTS.md
+# Keep workspace-specific VS Code settings if needed
+# !.vscode/settings.json
+# !.vscode/extensions.json
+
+# Planning and temporary documentation files
+*_PLAN.md
+*_PLANNING.md
+IMPLEMENTATION_*.md
+FEATURE_*.md
+TODO_*.md
+NOTES_*.md
+cleanup-planning-docs.ps1
+
+# Documentation folder (keep local only, not in repo)
+docs/
+
+# But keep these important docs
+!README.md
+!CHANGELOG.md
+!CONTRIBUTING.md
+!LICENSE.md
+
+.vite/
 pnpm-lock.yaml
+
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Test coverage reports
+coverage/
+*.coverage
+.nyc_output/
+.vitest/
+
+# Test results and reports
+test-results/
+playwright-report/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+*.og*
+
+temps/
+dev-dist/*
+
+# Playwright
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/e2e/.auth/
+
+# Playwright MCP output (screenshots, snapshots, console logs from MCP sessions)
+/.playwright-mcp/
+
+# AI Agents and Graphify
+.agents/
+graphify-out/
+.codex/
+
+# VS Code workspace file
+aziron-ui.code-workspace

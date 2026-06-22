@@ -1,0 +1,99 @@
+{
+  "title": "Settings",
+  "description": "Manage your preferences",
+  "detailsPlaceholder": "details will appear here.",
+  "tabs": {
+    "account": "Account",
+    "appearance": "Appearance",
+    "notification": "Notification",
+    "apiKeys": "API Keys",
+    "api-keys": "API Keys",
+    "integration": "Integration",
+    "support": "Support"
+  },
+  "language": {
+    "title": "Language",
+    "description": "Select your preferred language",
+    "english": "English",
+    "japanese": "日本語 (Japanese)"
+  },
+  "appearance": {
+    "title": "Appearance",
+    "description": "Manage your appearance settings and preferences.",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "themeColor": "Theme color",
+    "themeMode": "Theme mode"
+  },
+
+  "apiKey": {
+    "title": "API Keys",
+    "description": "Manage API keys and integration tokens.",
+    "table": {
+      "inputSearchPlaceholder": "Search API keys",
+      "noDataFoundMsg": "No API keys found",
+      "thead": {
+        "keyName": "Key Name",
+        "createdOn": "Created On",
+        "updatedOn": "Updated On",
+        "action": "Action"
+      }
+    },
+    "createButton": "Create API Key",
+    "deleteButton": "Delete selected"
+  },
+
+  "integration": {
+    "title": "App Connect",
+    "description": "Manage connected app accounts for automation workflows.",
+    "activeAccounts": "active accounts",
+    "refresh": "Refresh",
+    "account": "account",
+    "accounts": "accounts",
+    "unavailable": "Unavailable",
+    "connectAccount": "Connect account",
+    "addAccount": "Add account",
+    "emptyTitle": "No accounts connected",
+    "emptyDescription": "Connect another account whenever you need a separate identity.",
+    "unavailableTitle": "Provider API unavailable",
+    "unavailableDescription": "This provider is not enabled in the backend yet.",
+    "connectSuccess": "App account connected",
+    "refreshSuccess": "Connection refreshed",
+    "deleteSuccess": "Connection disconnected",
+    "unavailableToast": "This App Connect provider is not available yet",
+    "created": "Created",
+    "updated": "Updated",
+    "expires": "Expires",
+    "unknownAccount": "Unknown account",
+    "refreshConnection": "Refresh connection",
+    "disconnectConnection": "Disconnect connection",
+    "deleteTitle": "Disconnect account",
+    "deleteConfirm": "Disconnect",
+    "deleteCancel": "Cancel",
+    "deleteDescription": "This account will be removed from App Connect."
+  },
+
+  "support": {
+    "title": "Support",
+    "description": "Manage support settings and basic help resources.",
+    "cards": {
+      "documentation": {
+        "title": "Documentation",
+        "description": "Learn how to get the most out of Aziron with comprehensive guides",
+        "footerBtn": "View documentation"
+      },
+      "tutorials": {
+        "title": "Tutorials",
+        "description": "Step-by-step video tutorials to help you get started quickly",
+        "footerBtn": "Watch now"
+      },
+      "support": {
+        "title": "Support",
+        "description": "Get help from our 24/7 support team whenever you need it",
+        "footerBtn": "Contact support"
+      }
+    }
+  }
+}
