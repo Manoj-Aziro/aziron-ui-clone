@@ -144,6 +144,27 @@ export const pulseApi = {
   createTestRun: (data) =>
     request('/api/v1/pulse/test-runs', { method: 'POST', body: JSON.stringify(data) }),
   cancelTestRun: (id) => request(`/api/v1/pulse/test-runs/${id}/cancel`, { method: 'POST' }),
+  // Per-run lens slice (selection | change-graph | signalchain | coverage | flake | risk | code-intel | shadow)
+  runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
+  // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
+  testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
+  // Runner fleet + repo coverage (live warm-pool runners + per-repo index/cross-repo posture).
+  fleet: () => request('/api/v1/pulse/fleet'),
+  // Cross-repo service→repo aliases: map an unrecognized dependency name (e.g. "aziron-server") to a
+  // real indexed repo so it stops surfacing as an unlinked blind spot.
+  crossRepoAliases: () => request('/api/v1/pulse/cross-repo-aliases'),
+  mapCrossRepoAlias: (serviceName, repoFullName) =>
+    request('/api/v1/pulse/cross-repo-aliases', {
+      method: 'POST',
+      body: JSON.stringify({ service_name: serviceName, repo_full_name: repoFullName }),
+    }),
+  // Test-Control settings persistence (risk budget, rollout mode, notifications).
+  testControlSettings: () => request('/api/v1/pulse/test-control/settings'),
+  saveTestControlSettings: (settings) =>
+    request('/api/v1/pulse/test-control/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ settings }),
+    }),
 
   startAgent: (data) =>
     request('/api/v1/pulse/sessions/agent', { method: 'POST', body: JSON.stringify(data) }),
@@ -156,17 +177,24 @@ export const pulseApi = {
   // uiHeartbeat pings the backend that the Canvas Studio tab is still open for this session, so the
   // UI-presence reaper does NOT commit + terminate it as abandoned. Best-effort: the caller fires it
   // on an interval while the tab is visible; a failure is ignored (the next tick retries).
-  uiHeartbeat: (sessionId) =>
-    request(`/api/v1/pulse/sessions/${sessionId}/ui-heartbeat`, { method: 'POST' }),
+  uiHeartbeat: (sessionId, clientId) =>
+    request(`/api/v1/pulse/sessions/${sessionId}/ui-heartbeat`, {
+      method: 'POST',
+      body: JSON.stringify(clientId ? { client_id: clientId } : {}),
+    }),
 
   // leaveCheckpoint enqueues the canvas stop sentinel so the runner checkpoints + pushes the
   // workspace and releases the pod (async, server-side) when the user leaves the studio. Uses a
   // keepalive fetch and reads the token synchronously from storage so it still fires during
   // page unload (beforeunload/pagehide), where authFetch's async token refresh would be cut off.
-  leaveCheckpoint: (sessionId) => {
+  leaveCheckpoint: (sessionId, clientId) => {
     try {
       const auth = JSON.parse(window.localStorage.getItem('aziron-auth') || '{}');
       const token = auth?.token;
+      const body = {
+        message: '__pulse_stop__',
+        ...(clientId ? { client_id: clientId } : {}),
+      };
       return fetch(pulseUrl(`/api/v1/pulse/sessions/${sessionId}/steer`), {
         method: 'POST',
         keepalive: true,
@@ -174,7 +202,7 @@ export const pulseApi = {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ message: '__pulse_stop__' }),
+        body: JSON.stringify(body),
       }).catch(() => {});
     } catch {
       return Promise.resolve();
@@ -196,6 +224,13 @@ export const pulseApi = {
   recentFlowRuns: (limit = 20) => request(`/api/v1/pulse/flow-runs?limit=${limit}`),
   // Flow-run detail: { run, stages: [{ node_id, mode, session_id, status, ... }] }.
   flowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}`),
+  // Real blast-radius for a flow run, computed by the code-intelligence engine from the run's
+  // diff + RCA evidence. Fail-open: 200 with index_status ('ready'|'missing'|'not_configured'|
+  // 'no_changes') and empty arrays rather than an error when the repo is unindexed / has no diff.
+  // Shape: { repo_full_name, changed_files[], changed_files_source{}, impacted_files[],
+  // matched_symbols[], served_routes[], cross_repo_impacts[], unlinked_dependencies[], tests[],
+  // max_depth, index_status }.
+  flowRunImpact: (runId) => request(`/api/v1/pulse/flows/runs/${runId}/impact`),
   // Cancel the whole RUN (terminal): stops the in-flight stage session AND prevents the
   // orchestrator from dispatching the next stage — not just a stage-session cancel.
   cancelFlowRun: (runId) => request(`/api/v1/pulse/flow-runs/${runId}/cancel`, { method: 'POST' }),

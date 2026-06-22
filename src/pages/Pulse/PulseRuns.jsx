@@ -36,274 +36,58 @@ import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 
+// Default per-stage models (mirror of the backend stageDefaultModel + Settings → Pipeline defaults):
+// reasoning-heavy stages run on Opus 4.8; the deterministic Selector stays on the lighter default
+// since it applies the cut-line in code and never calls the LLM. A tenant can override per stage in
+// Settings → Pipeline; these chips show the default chain.
 const CHAIN = [
   {
     key: 'impact',
     label: 'Impact Analyst',
-    model: 'claude-haiku-4-5',
+    model: 'claude-opus-4-8',
     icon: ScanSearch,
     color: '#6E8BFF',
   },
   {
     key: 'risk',
     label: 'Risk Oracle',
-    model: 'gpt-5.4',
+    model: 'claude-opus-4-8',
     icon: BrainCircuit,
     color: '#FBBF24',
   },
   {
     key: 'selector',
     label: 'Selector',
-    model: 'gpt-5-mini',
+    model: 'claude-sonnet-4-6',
     icon: Play,
     color: '#4DA3FF',
   },
   {
     key: 'flake',
     label: 'Flake Judge',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-opus-4-8',
     icon: Scale,
     color: '#35D6A0',
   },
   {
     key: 'auditor',
     label: 'Auditor',
-    model: 'gpt-5.4',
+    model: 'claude-opus-4-8',
     icon: Gavel,
     color: '#A78BFA',
   },
 ];
 
 const LENSES = [
-  {
-    key: 'flow',
-    label: 'SignalChain flow',
-    icon: GitFork,
-    enabled: false,
-    reason: 'SignalChain stage evidence is not wired for test runs yet.',
-  },
-  {
-    key: 'selection',
-    label: 'Selection',
-    icon: Filter,
-    enabled: true,
-    view: 'selection',
-  },
-  {
-    key: 'coverage',
-    label: 'Coverage map',
-    icon: Target,
-    enabled: false,
-    reason: 'Coverage needs artifact ingestion before it can be opened.',
-  },
-  {
-    key: 'flake',
-    label: 'Flake docket',
-    icon: Scale,
-    enabled: false,
-    reason: 'Flake docket writes are pending artifact ingestion and rerun support.',
-  },
-  {
-    key: 'risk',
-    label: 'Risk model',
-    icon: BrainCircuit,
-    enabled: false,
-    reason: 'Risk-model persistence is not connected yet.',
-  },
+  { key: 'signalchain', label: 'SignalChain flow', icon: GitFork, path: 'signalchain' },
+  { key: 'selection', label: 'Selection', icon: Filter, path: 'selection' },
+  { key: 'coverage', label: 'Coverage map', icon: Target, path: 'coverage' },
+  { key: 'flake', label: 'Flake docket', icon: Scale, path: 'flake' },
+  { key: 'risk-model', label: 'Risk model', icon: BrainCircuit, path: 'risk-model' },
 ];
 
-const DESIGN_RUNS = [
-  {
-    key: 'design-998',
-    display: '#998',
-    number: 998,
-    pr: 618,
-    sha: '7c1d4af',
-    title: 'refactor: extract notebook run-list hook',
-    type: 'selection',
-    state: 'running',
-    stage: 'selector',
-    selected: '1',
-    total: 325,
-    result: 'running',
-    duration: '48s',
-    started: 'now',
-    detail: {
-      impacted: '1 symbol - useRunList',
-      ranked: '325 -> 1',
-      spend: '$0.01',
-      tokens: '~22K',
-      note: 'Selector executing the single reachable suite; cache hit on the rest.',
-    },
-  },
-  {
-    key: 'design-997',
-    display: '#997',
-    number: 997,
-    pr: 609,
-    sha: 'b22e0c9',
-    title: 'feat: vault rotation policy editor',
-    type: 'selection',
-    state: 'running',
-    stage: 'risk',
-    selected: '-',
-    total: 325,
-    result: 'running',
-    duration: '1m 12s',
-    started: '2m ago',
-    detail: {
-      impacted: '7 symbols - 1 contract change',
-      ranked: '325 -> 19 scoring',
-      spend: '$0.02',
-      tokens: '~58K',
-      note: 'Risk Oracle ranking suites against P(fail) and 14-day flake history; selection pending.',
-    },
-  },
-  {
-    key: 'design-996',
-    display: '#996',
-    number: 996,
-    branch: 'ai/flake-mergestream-timer',
-    sha: 'e90a7d1',
-    title: 'flake-fix: mergeStreamText setTimeout assertion',
-    type: 'flake-fix',
-    state: 'running',
-    stage: 'flake',
-    selected: '1',
-    total: 1,
-    result: 'running',
-    duration: '3m 06s',
-    started: '4m ago',
-    detail: {
-      impacted: '1 suite - mergeStreamText.test.js',
-      ranked: 'verifying fix',
-      spend: '$0.03',
-      tokens: '~71K',
-      note: 'Re-running the candidate fix to confirm it holds across retry windows.',
-    },
-  },
-  {
-    key: 'design-995',
-    display: '#995',
-    number: 995,
-    pr: 617,
-    sha: '4f8b1c2',
-    title: 'fix: nginx mime type mismatch',
-    type: 'selection',
-    state: 'done',
-    stage: 'auditor',
-    selected: '0',
-    total: 325,
-    result: 'pass',
-    duration: '42s',
-    started: '42m ago',
-    detail: {
-      impacted: '0 symbols - config-only',
-      ranked: '325 -> 0',
-      spend: '$0.01',
-      tokens: '~9K',
-      note: 'Diff is nginx config only, so no symbol overlap was found and no unit suites were selected.',
-    },
-  },
-  {
-    key: 'design-994',
-    display: '#994',
-    number: 994,
-    pr: 532,
-    sha: 'a3d9e77',
-    title: 'update: insurance enrollment',
-    type: 'selection',
-    state: 'done',
-    stage: 'auditor',
-    selected: '2',
-    total: 325,
-    result: 'fail',
-    verdict: 'real',
-    duration: '1m 04s',
-    started: '1h ago',
-    flag: '1 change-induced failure - insurance/Configuration.test',
-    detail: {
-      impacted: '2 symbols - enrollment payload',
-      ranked: '325 -> 2',
-      spend: '$0.04',
-      tokens: '~88K',
-      note: 'Flake Judge classed insurance/Configuration.test.jsx as real and deterministic on rerun.',
-    },
-  },
-  {
-    key: 'design-993',
-    display: '#993',
-    number: 993,
-    pr: 993,
-    sha: 'a41f0c2',
-    title: 'refactor(appconnect): token-cache',
-    type: 'selection',
-    state: 'done',
-    stage: 'auditor',
-    selected: '41',
-    total: 880,
-    result: 'flaky',
-    verdict: 'flake',
-    duration: '4m 35s',
-    started: '1h ago',
-    flag: '1 flake quarantined - BillingProrationE2E -> ai/flake-be-2210',
-    detail: {
-      impacted: '11 symbols - 1 contract change',
-      ranked: '880 -> 41',
-      spend: '$0.21',
-      tokens: '~206K',
-      note: 'One failure was classed as flaky and quarantined; auditor attested 11/11 symbols covered.',
-    },
-  },
-  {
-    key: 'design-992',
-    display: '#992',
-    number: 992,
-    branch: 'ai/flake-gmi-service',
-    sha: '1b6c0aa',
-    title: 'flake-fix: insuranceGmiService standing red',
-    type: 'flake-fix',
-    state: 'done',
-    stage: 'auditor',
-    selected: '1',
-    total: 1,
-    result: 'pass',
-    duration: '2m 51s',
-    started: '2h ago',
-    detail: {
-      impacted: '1 suite - insuranceGmiService.test.js',
-      ranked: 'fix verified',
-      spend: '$0.05',
-      tokens: '~96K',
-      note: 'Standing red suite fix verified. Full backend flake auto-fix integration is still pending.',
-    },
-  },
-  {
-    key: 'design-991',
-    display: '#991',
-    number: 991,
-    pr: 586,
-    sha: '9f3c1ad',
-    title: 'feat: agent chat + interview',
-    type: 'selection',
-    state: 'done',
-    stage: 'auditor',
-    selected: '236',
-    total: 325,
-    result: 'fail',
-    verdict: 'real',
-    duration: '3m 41s',
-    started: '10h ago',
-    flag: '1 change-induced failure caught - InterviewSettings.test.jsx',
-    detail: {
-      impacted: '38 symbols - large feature',
-      ranked: '325 -> 236',
-      spend: '$0.16',
-      tokens: '~171K',
-      note: 'Selected via import edge to InterviewSettings and blocked the merge gate.',
-    },
-  },
-];
+// Runs are real Pulse test runs only — no design/preview fallback. An empty result shows an
+// honest empty state, never fabricated rows.
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -331,7 +115,12 @@ function normalizeResult(run) {
 function mapApiRun(run, index) {
   const summary = run.report_summary || {};
   const selected = summary.selected ?? summary.selected_count ?? null;
-  const total = summary.total ?? summary.total_tests ?? summary.suite_total ?? 325;
+  // total_candidates is the honest denominator (total selection decisions). Fall back to
+  // older summary keys; never invent a number when the backend has none.
+  const total =
+    summary.total_candidates ?? summary.total ?? summary.total_tests ?? summary.suite_total ?? null;
+  // ranked = candidates the Risk Oracle actually scored. 0 is honest (oracle off / heuristic).
+  const ranked = summary.ranked ?? null;
   const createdAt = run.created_at ? relativeTime(run.created_at) : '-';
   const selectionMode = String(run.selection_mode || '');
   const isFlakeFix = run.source_type === 'flake_fix' || selectionMode.includes('flake');
@@ -358,6 +147,7 @@ function mapApiRun(run, index) {
     stage,
     selected: selected == null ? '-' : String(selected),
     total,
+    ranked,
     result,
     verdict:
       run.verdict === 'fail_real'
@@ -371,7 +161,10 @@ function mapApiRun(run, index) {
     flag: run.error_message || summary.reason || '',
     detail: {
       impacted: summary.impacted || `${run.repo_full_name || 'repo'} - PR ${run.pr_number || '-'}`,
-      ranked: summary.ranked || `${total} -> ${selected ?? 'pending'}`,
+      // Honest "candidates -> selected" from real summary keys; "heuristic" when the Risk
+      // Oracle did not score (ranked === 0). No fabricated totals or "pending".
+      ranked:
+        total == null ? '-' : `${total} -> ${selected ?? '-'}${ranked === 0 ? ' (heuristic)' : ''}`,
       spend: summary.spend || '-',
       tokens: summary.tokens || '-',
       note:
@@ -502,18 +295,36 @@ function SelectedCell({ run }) {
   if (run.selected === '-') {
     return <span className="font-mono text-sm text-muted-foreground">-</span>;
   }
+  const hasRanked = typeof run.ranked === 'number';
   return (
-    <>
-      <span
-        className={cn(
-          'font-mono text-sm font-semibold',
-          String(run.selected) === '0' && 'text-emerald-700 dark:text-emerald-300'
-        )}
-      >
-        {run.selected}
-      </span>
-      <span className="text-xs text-muted-foreground"> / {run.total}</span>
-    </>
+    <div className="flex flex-col gap-0.5">
+      <div>
+        <span
+          className={cn(
+            'font-mono text-sm font-semibold',
+            String(run.selected) === '0' && 'text-emerald-700 dark:text-emerald-300'
+          )}
+        >
+          {run.selected}
+        </span>
+        <span className="text-xs text-muted-foreground"> selected</span>
+        {run.total != null ? (
+          <span className="text-xs text-muted-foreground"> of {run.total}</span>
+        ) : null}
+      </div>
+      {hasRanked ? (
+        <span
+          className="text-[11px] text-muted-foreground"
+          title={
+            run.ranked === 0
+              ? 'Risk Oracle did not score these candidates (heuristic selection)'
+              : 'Candidates scored by the Risk Oracle'
+          }
+        >
+          {run.ranked === 0 ? 'heuristic selection' : `${run.ranked} ranked`}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -522,13 +333,15 @@ function LensesCell({ run }) {
     <div className="flex items-center gap-1.5">
       {LENSES.map((lens) => {
         const Icon = lens.icon;
-        const enabled = lens.enabled && run.liveId;
-        const title = enabled ? `${lens.label} - ${run.display}` : lens.reason || 'Not available';
-        if (enabled) {
+        const live = Boolean(run.liveId);
+        const title = live
+          ? `${lens.label} - ${run.display}`
+          : `${lens.label} - awaiting persisted run`;
+        if (live) {
           return (
             <Link
               key={lens.key}
-              to={`/pulse/runs/${run.liveId}/${lens.view}`}
+              to={`/pulse/${lens.path}?run=${run.liveId}`}
               title={title}
               className="text-muted-foreground transition hover:text-primary"
             >
@@ -631,7 +444,7 @@ function DetailPanel({ run }) {
             size="sm"
             className="ml-auto cursor-not-allowed opacity-45"
             disabled
-            title="This prototype sample is not backed by a persisted run."
+            title="This run is not yet persisted."
           >
             <Maximize2 className="h-3.5 w-3.5" />
             Open run detail
@@ -676,7 +489,7 @@ export default function PulseRuns() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [expanded, setExpanded] = useState(() => new Set(['design-998']));
+  const [expanded, setExpanded] = useState(() => new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -694,8 +507,8 @@ export default function PulseRuns() {
     load();
   }, [load]);
 
-  const rows = useMemo(() => (apiRuns.length ? apiRuns.map(mapApiRun) : DESIGN_RUNS), [apiRuns]);
-  const usingDesignPreview = !apiRuns.length;
+  const rows = useMemo(() => apiRuns.map(mapApiRun), [apiRuns]);
+  const isEmpty = !loading && rows.length === 0;
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -727,40 +540,16 @@ export default function PulseRuns() {
   );
 
   const kpis = useMemo(() => {
-    if (usingDesignPreview) {
-      return [
-        { label: 'Runs today', value: '18', detail: '14 selection - 4 flake-fix', icon: Radio },
-        {
-          label: 'Running now',
-          value: '3',
-          detail: '2 selector - 1 flake judge',
-          icon: Loader,
-          tone: 'text-blue-700 dark:text-blue-300',
-        },
-        {
-          label: 'Median select',
-          value: '2 / 325',
-          detail: '~0.6% of unit suite',
-          icon: Filter,
-          tone: 'text-emerald-700 dark:text-emerald-300',
-        },
-        {
-          label: 'Caught vs escaped',
-          value: '1 / 0',
-          detail: 'regression caught - 0 escapes',
-          icon: ShieldCheck,
-        },
-      ];
-    }
     const running = rows.filter((run) => run.state === 'running').length;
-    const selectedValues = rows
-      .map((run) => Number(run.selected))
-      .filter((value) => Number.isFinite(value));
-    const median = selectedValues.length
-      ? selectedValues.sort((a, b) => a - b)[Math.floor(selectedValues.length / 2)]
-      : 0;
+    const median = (vals) =>
+      vals.length ? vals.slice().sort((a, b) => a - b)[Math.floor(vals.length / 2)] : 0;
+    const selectedValues = rows.map((run) => Number(run.selected)).filter(Number.isFinite);
+    const totalValues = rows.map((run) => Number(run.total)).filter(Number.isFinite);
+    const medianSelected = median(selectedValues);
+    const medianTotal = median(totalValues);
+    const caught = rows.filter((run) => run.verdict === 'real').length;
     return [
-      { label: 'Runs today', value: rows.length, detail: 'live Pulse test runs', icon: Radio },
+      { label: 'Runs', value: rows.length, detail: 'live Pulse test runs', icon: Radio },
       {
         label: 'Running now',
         value: running,
@@ -770,19 +559,20 @@ export default function PulseRuns() {
       },
       {
         label: 'Median select',
-        value: `${median} / 325`,
-        detail: 'from current run summaries',
+        // Real median selected / real median candidate total — no fabricated denominator.
+        value: medianTotal ? `${medianSelected} / ${medianTotal}` : String(medianSelected),
+        detail: 'median selected of candidates',
         icon: Filter,
         tone: 'text-emerald-700 dark:text-emerald-300',
       },
       {
-        label: 'Caught vs escaped',
-        value: `${rows.filter((run) => run.verdict === 'real').length} / 0`,
-        detail: 'real failures caught',
+        label: 'Real failures',
+        value: caught,
+        detail: caught ? 'change-induced, caught' : 'none caught yet',
         icon: ShieldCheck,
       },
     ];
-  }, [rows, usingDesignPreview]);
+  }, [rows]);
 
   const latestLiveRun = rows.find((run) => run.liveId);
 
@@ -798,7 +588,7 @@ export default function PulseRuns() {
   const clearFilters = () => {
     setQuery('');
     setFilter('all');
-    setExpanded(new Set(usingDesignPreview ? ['design-998'] : []));
+    setExpanded(new Set());
   };
 
   return (
@@ -867,11 +657,10 @@ export default function PulseRuns() {
           </div>
         </div>
 
-        {usingDesignPreview ? (
-          <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
-            UI preview data is shown because no persisted Pulse test runs were returned. Persisted
-            run detail and selection links enable automatically when live runs exist; unavailable
-            lenses are greyed out until their backend integration lands.
+        {isEmpty ? (
+          <div className="rounded-lg border border-dashed bg-card px-4 py-3 text-sm text-muted-foreground">
+            No Pulse test runs yet. Start a run to populate selection, SignalChain, and verdicts —
+            this list shows live runs only.
           </div>
         ) : null}
 
@@ -1034,12 +823,34 @@ export default function PulseRuns() {
 
           {filteredRows.length === 0 ? (
             <div className="px-4 py-12 text-center">
-              <SearchX className="mx-auto h-7 w-7 text-muted-foreground" />
-              <p className="mt-2 text-sm text-muted-foreground">No runs match these filters.</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
-                <X className="h-4 w-4" />
-                Clear filters
-              </Button>
+              {loading ? (
+                <>
+                  <Loader className="mx-auto h-7 w-7 animate-spin text-muted-foreground" />
+                  <p className="mt-2 text-sm text-muted-foreground">Loading live Pulse runs…</p>
+                </>
+              ) : rows.length === 0 ? (
+                <>
+                  <Radio className="mx-auto h-7 w-7 text-muted-foreground" />
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No Pulse test runs yet.
+                  </p>
+                  <Button asChild variant="outline" size="sm" className="mt-3">
+                    <Link to="/pulse/runs/new">
+                      <Play className="h-4 w-4" />
+                      Start a run
+                    </Link>
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <SearchX className="mx-auto h-7 w-7 text-muted-foreground" />
+                  <p className="mt-2 text-sm text-muted-foreground">No runs match these filters.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
+                    <X className="h-4 w-4" />
+                    Clear filters
+                  </Button>
+                </>
+              )}
             </div>
           ) : null}
 
@@ -1057,9 +868,8 @@ export default function PulseRuns() {
         </section>
 
         <div className="rounded-lg border bg-card p-3 text-xs text-muted-foreground">
-          Greyed controls are intentionally disabled: Coverage, Flake docket, Risk model, and
-          SignalChain lens views need backend artifact ingestion or stage-evidence persistence
-          before they can be opened from this table.
+          Lens links open each run&apos;s SignalChain, Selection, Coverage, Flake docket, and
+          Risk-model slice. Preview rows (no persisted run) keep their lens icons greyed out.
         </div>
       </main>
     </div>

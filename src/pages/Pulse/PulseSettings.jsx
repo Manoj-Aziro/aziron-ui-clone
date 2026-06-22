@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Archive,
   Bell,
@@ -14,10 +15,13 @@ import {
   Flame,
   FolderGit2,
   Gauge,
+  GitBranch,
   GitCompare,
+  GitFork,
   GitMerge,
   Github,
   KeyRound,
+  Layers,
   Lock,
   PackageCheck,
   Plug,
@@ -43,9 +47,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
+import { startGitHubConnection } from '@/lib/appConnections';
+import { pulseApi } from '@/services/pulseApiService';
+import { usePulseRepos } from '@/components/pulse/usePulseRepos';
+import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
+  { id: 'repositories', label: 'Repositories', icon: GitBranch },
   { id: 'projects', label: 'Projects', icon: FolderGit2 },
   { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
   { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
@@ -91,62 +100,19 @@ const CONNECTIONS = [
   },
 ];
 
-const PROJECTS = [
-  {
-    name: 'aziron-ui',
-    lang: 'TS - Vite',
-    ci: 'Aziron/PR_Pipelines/aziron-ui',
-    suite: '3,014 tests - 325 files',
-    mode: 'enforce-candidate',
-    key: 'enforce',
-  },
-  {
-    name: 'Aziron (server)',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/server',
-    suite: '~311 _test.go pkgs',
-    mode: 'enforce',
-    key: 'enforce',
-  },
-  {
-    name: 'aziron-pulse',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/pulse',
-    suite: '430 tests',
-    mode: 'advisory',
-    key: 'advisory',
-  },
-  {
-    name: 'aziron-mcp',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/mcp',
-    suite: '312 tests',
-    mode: 'shadow',
-    key: 'shadow',
-  },
-  {
-    name: 'aziron-canvas',
-    lang: 'Go',
-    ci: 'Aziron/PR_Pipelines/canvas',
-    suite: 'warming',
-    mode: 'warming',
-    key: 'warming',
-  },
-];
-
-const MODE_TONE = {
-  enforce: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  'enforce-candidate': 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  advisory: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
-  shadow: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  warming: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
-};
-
 const STATUS_TONE = {
   emerald: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   amber: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   blue: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
   slate: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
+};
+
+// Cross-repo role tones mirror the Fleet page so the live posture reads consistently.
+const ROLE_TONE = {
+  hub: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  provider: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  consumer: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  leaf: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
 };
 
 function ToneBadge({ tone = 'slate', children }) {
@@ -206,16 +172,55 @@ function DisabledAction({ children, variant = 'outline', size = 'sm', title, cla
 }
 
 function ConnectionsPanel() {
+  const navigate = useNavigate();
+  const { githubAccounts, counts, loading } = usePulseRepos();
+  const [connecting, setConnecting] = useState(false);
+  const githubConnected = githubAccounts.length > 0;
+  const githubAccount = githubAccounts[0];
+
+  const connectGitHub = async () => {
+    setConnecting(true);
+    try {
+      const url = await startGitHubConnection({ returnPath: '/pulse/settings/repositories' });
+      window.location.href = url;
+    } catch {
+      setConnecting(false);
+    }
+  };
+
+  // GitHub is live (App Connect); the others are informational until their config APIs land.
+  const rows = [
+    {
+      name: 'GitHub',
+      icon: Github,
+      live: true,
+      status: loading ? 'checking…' : githubConnected ? 'connected' : 'not configured',
+      tone: githubConnected ? 'emerald' : 'amber',
+      detail: githubConnected
+        ? `${counts.linked} repo${counts.linked === 1 ? '' : 's'} linked · ${counts.indexed} indexed · ${counts.available} available`
+        : 'Connect a GitHub account via App Connect to link repositories',
+      meta: githubConnected
+        ? `${githubAccount?.account_email || 'github'} · App Connect connected-app · no PAT · OAuth auto-refresh`
+        : 'optional · org source of truth',
+      action: githubConnected ? 'manage' : 'connect',
+    },
+    ...CONNECTIONS.filter((c) => c.name !== 'GitHub').map((c) => ({ ...c, live: false })),
+  ];
+
   return (
     <div className="space-y-4">
       <PanelCard
         icon={Plug}
         title="Connections"
         action={
-          <DisabledAction title="App Connect creation flow is not integrated in this UI slice.">
-            <Plus className="h-4 w-4" />
+          <Button size="sm" onClick={connectGitHub} disabled={connecting}>
+            {connecting ? (
+              <RefreshCw className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
             Add connection
-          </DisabledAction>
+          </Button>
         }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -224,7 +229,7 @@ function ConnectionsPanel() {
           optional trigger and artifact bridges. Selected tests execute on Pulse-leased k8s runtime.
         </div>
         <div className="divide-y">
-          {CONNECTIONS.map((connection) => {
+          {rows.map((connection) => {
             const Icon = connection.icon;
             return (
               <div key={connection.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -235,15 +240,41 @@ function ConnectionsPanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{connection.name}</span>
                     <ToneBadge tone={connection.tone}>{connection.status}</ToneBadge>
+                    {connection.live ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        live
+                      </Badge>
+                    ) : null}
                   </div>
                   <div className="mt-1 text-xs text-muted-foreground">{connection.detail}</div>
                   <div className="mt-1 font-mono text-[11px] text-muted-foreground/75">
                     {connection.meta}
                   </div>
                 </div>
-                <DisabledAction title="Connection management needs the App Connect settings API.">
-                  {connection.status === 'not configured' ? 'Connect' : 'Manage'}
-                </DisabledAction>
+                {connection.name === 'GitHub' ? (
+                  connection.action === 'manage' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate('/pulse/settings/repositories')}
+                    >
+                      Manage repos
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={connectGitHub}
+                      disabled={connecting}
+                    >
+                      Connect
+                    </Button>
+                  )
+                ) : (
+                  <DisabledAction title="Connection management for this provider needs its App Connect settings API.">
+                    {connection.status === 'not configured' ? 'Connect' : 'Manage'}
+                  </DisabledAction>
+                )}
               </div>
             );
           })}
@@ -287,17 +318,47 @@ function ConnectionsPanel() {
   );
 }
 
+// Short repo name from a fully-qualified "org/repo" fleet identifier.
+function shortRepo(name) {
+  if (!name) return name;
+  const idx = name.lastIndexOf('/');
+  return idx >= 0 ? name.slice(idx + 1) : name;
+}
+
 function ProjectsPanel() {
-  const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => {
+  const [fleet, setFleet] = useState(null);
+  const [loadingFleet, setLoadingFleet] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingFleet(true);
+      try {
+        const res = await pulseApi.fleet();
+        if (!cancelled) setFleet(res);
+      } catch {
+        if (!cancelled) setFleet(null);
+      } finally {
+        if (!cancelled) setLoadingFleet(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Live path: render the real per-repo index posture from the fleet API. Fall back to the labelled
+  // sample model only when the API is unavailable, so projects never read as fabricated live config.
+  const live = !!fleet;
+  const liveRepos = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PROJECTS.filter((project) => {
-      if (filter !== 'all' && project.key !== filter) return false;
-      if (!q) return true;
-      return `${project.name} ${project.lang} ${project.ci}`.toLowerCase().includes(q);
-    });
-  }, [filter, query]);
+    return (fleet?.repos || []).filter(
+      (r) =>
+        !q || `${r.repo} ${r.branch || ''} ${r.cross_repo?.role || ''}`.toLowerCase().includes(q)
+    );
+  }, [fleet, query]);
+
 
   return (
     <div className="space-y-4">
@@ -325,76 +386,110 @@ function ProjectsPanel() {
           </div>
         }
       >
-        <div className="flex flex-wrap gap-1.5 border-b px-4 py-3">
-          {[
-            ['all', 'All'],
-            ['enforce', 'Enforce'],
-            ['advisory', 'Advisory'],
-            ['shadow', 'Shadow'],
-            ['warming', 'Warming'],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setFilter(value)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-xs font-semibold transition',
-                filter === value
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              )}
-            >
-              {label}
-              <span className="ml-1 rounded-full bg-muted-foreground/15 px-1.5 font-mono text-[10px]">
-                {value === 'all' ? PROJECTS.length : PROJECTS.filter((p) => p.key === value).length}
+        {live ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
+              <Layers className="h-4 w-4" />
+              <span>
+                Live index posture from the Pulse fleet — files, symbols, and cross-repo role read
+                straight from each repo&apos;s AST snapshot.
               </span>
-            </button>
-          ))}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-                <th className="px-4 py-2">Project</th>
-                <th className="px-4 py-2">Lang</th>
-                <th className="px-4 py-2">CI job</th>
-                <th className="px-4 py-2">Suite</th>
-                <th className="px-4 py-2">Mode</th>
-                <th className="px-4 py-2 text-right" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((project) => (
-                <tr key={project.name} className="border-b last:border-0 hover:bg-muted/40">
-                  <td className="px-4 py-3 font-mono font-semibold">{project.name}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{project.lang}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {project.ci}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{project.suite}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-xs font-semibold',
-                        MODE_TONE[project.mode] || MODE_TONE[project.key]
-                      )}
-                    >
-                      {project.mode}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <DisabledAction title="Per-project configuration is read-only until the project settings API lands.">
-                      Configure
-                    </DisabledAction>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-          {rows.length} of 16 repos onboarded - 11 not yet configured
-        </div>
+              <Badge variant="secondary" className="ml-auto text-[10px]">
+                {fleet.repos_indexed} indexed · {fleet.repos_total} linked
+              </Badge>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                    <th className="px-4 py-2">Repository</th>
+                    <th className="px-4 py-2">Index</th>
+                    <th className="px-4 py-2 text-right">Files</th>
+                    <th className="px-4 py-2 text-right">Symbols</th>
+                    <th className="px-4 py-2">Cross-repo role</th>
+                    <th className="px-4 py-2 text-right" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {liveRepos.map((repo, i) => {
+                    const cr = repo.cross_repo || {};
+                    return (
+                      <tr
+                        key={`${repo.repo}-${i}`}
+                        className="border-b last:border-0 hover:bg-muted/40"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-mono font-semibold">{shortRepo(repo.repo)}</div>
+                          <div className="text-xs text-muted-foreground">{repo.branch}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1.5 text-xs">
+                            <span
+                              className={cn(
+                                'h-1.5 w-1.5 rounded-full',
+                                repo.status === 'ready'
+                                  ? 'bg-emerald-500'
+                                  : repo.status === 'failed'
+                                    ? 'bg-red-500'
+                                    : 'bg-muted-foreground/40'
+                              )}
+                            />
+                            {repo.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">{repo.files}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {repo.symbols}
+                        </td>
+                        <td className="px-4 py-3">
+                          {cr.role ? (
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+                                ROLE_TONE[cr.role] || ROLE_TONE.leaf
+                              )}
+                            >
+                              <GitFork className="h-3 w-3" />
+                              {cr.role}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <DisabledAction title="Per-project rollout configuration is read-only until the project settings API lands.">
+                            Configure
+                          </DisabledAction>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {liveRepos.length === 0 ? (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match this filter.
+                </div>
+              ) : null}
+            </div>
+            <div className="border-t px-4 py-3 text-xs text-muted-foreground">
+              {fleet.repos_indexed} of {fleet.repos_total} linked repositories indexed
+            </div>
+          </>
+        ) : (
+          <div className="px-6 py-12 text-center">
+            {loadingFleet ? (
+              <p className="text-sm text-muted-foreground">Loading live fleet index posture…</p>
+            ) : (
+              <>
+                <p className="text-sm font-medium">Live fleet unavailable</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Per-repo index posture loads from the fleet API — no sample data is shown.
+                </p>
+              </>
+            )}
+          </div>
+        )}
       </PanelCard>
 
       <PanelCard icon={Plus} title="Add project">
@@ -428,8 +523,9 @@ function ProjectsPanel() {
   );
 }
 
-function RiskPanel() {
-  const [cut, setCut] = useState(8);
+function RiskPanel({ settings, onPatch }) {
+  const cut = settings?.risk_budget?.cut_line ?? 8;
+  const setCut = (v) => onPatch?.('risk_budget', { ...(settings?.risk_budget || {}), cut_line: v });
   const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
   const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
   const skipped = Math.max(0, 100 - selected - tia);
@@ -439,13 +535,14 @@ function RiskPanel() {
       <PanelCard
         icon={SlidersHorizontal}
         title="Risk budget"
-        action={<span className="text-xs text-muted-foreground">Risk Oracle P(fail) cut-line</span>}
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
           Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
-          so the Sonar new-code coverage gate remains satisfied.
+          so the Sonar new-code coverage gate remains satisfied. The per-branch profile below is an
+          illustrative reference, not live policy &mdash; only the merge-gate cut-line slider is persisted.
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto pointer-events-none select-none opacity-60">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -507,31 +604,31 @@ function RiskPanel() {
   );
 }
 
-function RolloutPanel() {
-  const modes = {
-    'aziron-ui': 'shadow',
-    'Aziron (server)': 'enforce',
-    'aziron-pulse': 'advisory',
-    'aziron-mcp': 'shadow',
-    'aziron-canvas': 'shadow',
+const ROLLOUT_DEFAULTS = {
+  'aziron-ui': 'shadow',
+  'Aziron (server)': 'enforce',
+  'aziron-pulse': 'advisory',
+  'aziron-mcp': 'shadow',
+  'aziron-canvas': 'shadow',
+};
+
+function RolloutPanel({ settings, onPatch }) {
+  const modes = { ...ROLLOUT_DEFAULTS, ...(settings?.rollout || {}) };
+  const setMode = (repo, mode) =>
+    onPatch?.('rollout', { ...(settings?.rollout || {}), [repo]: mode });
+  const MODE_NOTES = {
+    shadow: 'shadow - observes only, no selection posted',
+    advisory: 'advisory - selection posted, full suite still runs',
+    enforce: 'enforce - Pulse selection is the build source of truth',
   };
-  const rows = [
-    ['aziron-ui', 'enforce-candidate - awaiting 23 standing failures + 31 e2e collection fixes'],
-    ['Aziron (server)', 'Go - go test - gate green 14 builds'],
-    ['aziron-pulse', 'selection posted, full suite still runs'],
-    ['aziron-mcp', 'observe only'],
-    ['aziron-canvas', 'warming - no baseline yet'],
-  ];
+  const rows = Object.keys(modes).map((repo) => [repo, MODE_NOTES[modes[repo]] || MODE_NOTES.shadow]);
+  // Illustrative readiness rubric for the enforce gate; not wired to live telemetry yet.
   const checklist = [
-    ['Standing-failure cleanup', '23 unit suites fail every run', false],
-    ['e2e collection fix', '31 Playwright specs mis-collected under vitest', false],
-    [
-      'Sonar gate passing on selected set',
-      'coverage stitch keeps new-code coverage satisfied',
-      true,
-    ],
-    ['Faulty-change recall >= 99.9%', 'shadow replay - 100 merge window', true],
-    ['30-day advisory soak', 'selection vs full-suite agreement tracked', false],
+    ['Standing-failure cleanup', 'no suites failing every run on the target branch'],
+    ['e2e collection fix', 'Playwright specs collected by their own runner, not vitest'],
+    ['Sonar gate passing on selected set', 'coverage stitch keeps new-code coverage satisfied'],
+    ['Faulty-change recall target met', 'shadow replay agrees with the full suite'],
+    ['Advisory soak complete', 'selection vs full-suite agreement tracked over the soak window'],
   ];
 
   return (
@@ -559,17 +656,17 @@ function RolloutPanel() {
                   <button
                     key={mode}
                     type="button"
-                    disabled
-                    title="Rollout mode changes need governance/audit-log persistence before they can be edited here."
+                    onClick={() => setMode(repo, mode)}
+                    title={`Set ${repo} rollout mode to ${mode}`}
                     className={cn(
-                      'cursor-not-allowed rounded-md px-2.5 py-1 text-xs font-semibold transition',
+                      'rounded-md px-2.5 py-1 text-xs font-semibold transition',
                       modes[repo] === mode
                         ? mode === 'enforce'
                           ? 'bg-emerald-500/15 text-emerald-700'
                           : mode === 'advisory'
                             ? 'bg-blue-500/15 text-blue-700'
                             : 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground/45'
+                        : 'text-muted-foreground/60 hover:text-foreground'
                     )}
                   >
                     {mode}
@@ -583,17 +680,17 @@ function RolloutPanel() {
 
       <PanelCard
         icon={CheckCircle2}
-        title="enforce promotion checklist - aziron-ui"
-        action={<span className="text-xs text-muted-foreground">2/5 ready</span>}
+        title="enforce promotion checklist"
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
-        <div className="divide-y">
-          {checklist.map(([title, detail, ok]) => (
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          The criteria a repo should clear before flipping to enforce. Live per-repo readiness is
+          not wired yet, so these render as a static rubric rather than checked-off state.
+        </div>
+        <div className="divide-y pointer-events-none select-none opacity-60">
+          {checklist.map(([title, detail]) => (
             <div key={title} className="flex items-start gap-3 px-4 py-3">
-              {ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-600" />
-              ) : (
-                <CircleDashed className="mt-0.5 h-4 w-4 text-amber-600" />
-              )}
+              <CircleDashed className="mt-0.5 h-4 w-4 text-muted-foreground" />
               <div>
                 <div className="text-sm font-semibold">{title}</div>
                 <div className="text-xs text-muted-foreground">{detail}</div>
@@ -607,12 +704,69 @@ function RolloutPanel() {
 }
 
 function RuntimePanel() {
+  const [fleet, setFleet] = useState(null);
+  const [loadingFleet, setLoadingFleet] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoadingFleet(true);
+      try {
+        const res = await pulseApi.fleet();
+        if (!cancelled) setFleet(res);
+      } catch {
+        if (!cancelled) setFleet(null);
+      } finally {
+        if (!cancelled) setLoadingFleet(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Live warm-pool posture + real lease config, all from the fleet API. `jobs` per runner is the
+  // AUTHORITATIVE busy count (running sessions claimed by the runner), not the runner's self-reported
+  // cache — so the ready/busy split reflects what is actually executing. Capacity + runtime config come
+  // straight from the backend (RunnerPoolService env); nothing on this card is fabricated anymore.
+  const runners = fleet?.runners || [];
+  const cap = fleet?.capacity || {};
+  const cfg = fleet?.runtime || {};
+  const bridges = fleet?.bridges || [];
+  const runnersLive =
+    typeof fleet?.runners_live === 'number' ? fleet.runners_live : runners.length;
+  const slotsTotal = cap.slots_total ?? runners.reduce((a, r) => a + (r.max_jobs || 0), 0);
+  const slotsBusy = cap.slots_busy ?? runners.reduce((a, r) => a + (r.jobs || 0), 0);
+  const slotsFree = cap.slots_free ?? Math.max(slotsTotal - slotsBusy, 0);
+  const runnersReady =
+    cap.runners_ready ?? runners.filter((r) => r.status === 'ready' && !r.jobs).length;
+  const runnersBusy = cap.runners_busy ?? runners.filter((r) => (r.jobs || 0) > 0).length;
+  const fleetLive = !!fleet && runnersLive > 0;
+  // Slots-per-runner, only when uniform across the pool (so "N runners × M each = total" reads true);
+  // null for a mixed pool, where we show the total without the misleading multiplier.
+  const perRunnerSet = new Set(runners.map((r) => r.max_jobs || 0));
+  const perRunner = perRunnerSet.size === 1 ? [...perRunnerSet][0] : null;
+  // Render seconds as a compact duration; null when the backend didn't wire that knob.
+  const fmtDur = (s) =>
+    s == null ? null : s % 60 === 0 && s >= 60 ? `${s / 60}m` : `${s}s`;
+  const leaseTtl = fmtDur(cfg.lease_ttl_s);
+  const staleAfter = fmtDur(cfg.stale_after_s);
+  const heartbeat = fmtDur(cfg.heartbeat_s);
+
   return (
     <div className="space-y-4">
       <PanelCard
         icon={ServerCog}
         title="k8s runtime"
-        action={<ToneBadge tone="emerald">cluster 172.30.38.241 - healthy</ToneBadge>}
+        action={
+          loadingFleet ? (
+            <ToneBadge tone="slate">checking warm pool…</ToneBadge>
+          ) : fleetLive ? (
+            <ToneBadge tone="emerald">{runnersLive} runners live</ToneBadge>
+          ) : (
+            <ToneBadge tone="amber">warm pool unreachable</ToneBadge>
+          )
+        }
       >
         <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
           Pulse owns the test run: it leases a pod from the warm pool, checks out the ref, runs the
@@ -623,32 +777,62 @@ function RuntimePanel() {
           <DataTile
             icon={Flame}
             label="Warm pool"
-            value="6 ready"
-            detail="2 leased - lease in ~3s"
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${slotsFree} free slot${slotsFree === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
+            detail={
+              loadingFleet
+                ? 'reading live fleet…'
+                : fleetLive
+                  ? `${slotsBusy} in use · ${slotsTotal} total slots`
+                  : 'fleet API unreachable'
+            }
           />
           <DataTile
             icon={RefreshCw}
             label="Lease recovery"
             value="on"
-            detail="orphan reclaim - 300s TTL"
+            detail={
+              staleAfter
+                ? `reclaim ${staleAfter} stale → down · lease ${leaseTtl || '—'}`
+                : 'orphan reclaim of stale runners + lease requeue'
+            }
           />
           <DataTile
             icon={Cpu}
-            label="Runner budget"
-            value="8 / run"
-            detail="max shards - 20m cap"
+            label="Runners"
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${runnersLive} runner${runnersLive === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
+            detail={
+              fleetLive
+                ? `${runnersReady} ready · ${runnersBusy} busy${perRunner ? ` · ${perRunner} slots each` : ''}`
+                : 'no live runners'
+            }
           />
           <DataTile
             icon={PackageCheck}
-            label="Concurrency"
-            value="12 runs"
-            detail="org-wide ceiling"
+            label="Heartbeat"
+            value={heartbeat || '—'}
+            detail={heartbeat ? 'runner report cadence' : 'cadence not reported'}
           />
         </div>
       </PanelCard>
 
-      <PanelCard icon={PackageCheck} title="Artifact capture">
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
+      <PanelCard
+        icon={PackageCheck}
+        title="Artifact capture"
+        action={<ToneBadge tone="amber">WIP</ToneBadge>}
+      >
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 pointer-events-none select-none opacity-60">
           {[
             ['JUnit XML', 'per-suite results - 30d retention'],
             ['Coverage', 'LCOV + Cobertura - stitched'],
@@ -660,7 +844,7 @@ function RuntimePanel() {
             <div key={name} className="border-b border-r p-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-semibold">{name}</span>
-                <ToneBadge tone="emerald">on</ToneBadge>
+                <ToneBadge tone="slate">policy</ToneBadge>
               </div>
               <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
             </div>
@@ -676,34 +860,65 @@ function RuntimePanel() {
         }
       >
         <div className="divide-y">
-          {[
-            [
-              Server,
-              'Jenkins - Aziron/PR_Pipelines',
-              'Generic Webhook Trigger starts a Pulse run; Pulse correlates by SHA and pulls artifacts via wfapi',
-            ],
-            [
-              Github,
-              'GitHub Actions - go.yml',
-              'workflow_run can trigger a Pulse run; check-run is written back with the Pulse verdict',
-            ],
-          ].map(([Icon, title, detail]) => (
-            <div key={title} className="flex items-center gap-3 px-4 py-3">
-              <Icon className="h-5 w-5 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{title}</div>
-                <div className="text-xs text-muted-foreground">{detail}</div>
+          {(bridges.length
+            ? bridges
+            : [
+                { key: 'github', name: 'GitHub', status: loadingFleet ? 'checking…' : 'unknown', configured: false, detail: 'fleet API unreachable' },
+              ]
+          ).map((b) => {
+            const Icon = b.key === 'jenkins' ? Server : Github;
+            return (
+              <div key={b.key || b.name} className="flex items-center gap-3 px-4 py-3">
+                <Icon className="h-5 w-5 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{b.name}</div>
+                  <div className="text-xs text-muted-foreground">{b.detail}</div>
+                </div>
+                <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
+                  {b.status || (b.configured ? 'connected' : 'not configured')}
+                </ToneBadge>
               </div>
-              <ToneBadge tone="blue">trigger bridge</ToneBadge>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </PanelCard>
     </div>
   );
 }
 
-function PipelinePanel() {
+// SignalChain stages keyed to match the backend settings blob (settings.signalchain_models[key]).
+const SIGNALCHAIN_STAGES = [
+  ['impact_analyst', 1, 'Impact Analyst', 'symbol diff -> impacted modules'],
+  ['risk_oracle', 2, 'Risk Oracle', 'predict P(fail) per candidate test'],
+  ['selector', 3, 'Selector / Runner', 'cut-line + risk budget + cache'],
+  ['flake_judge', 4, 'Flake Judge', 'classify failures and quarantine flakes'],
+  ['auditor', 5, 'Auditor', 'attest retained coverage and sign run'],
+];
+// Curated picker options. The chain default (and backend fallback) is claude-sonnet-4-6.
+const SIGNALCHAIN_DEFAULT_MODEL = 'claude-sonnet-4-6';
+// Per-stage best-reasoning defaults — mirror of the backend stageDefaultModel map so the Pipeline
+// page shows the same default the dispatcher will use when no tenant override is set. Reasoning-heavy
+// stages default to Opus 4.8; the deterministic Selector keeps the lighter default (no LLM call).
+const SIGNALCHAIN_STAGE_DEFAULTS = {
+  impact_analyst: 'claude-opus-4-8',
+  risk_oracle: 'claude-opus-4-8',
+  selector: 'claude-sonnet-4-6',
+  flake_judge: 'claude-opus-4-8',
+  auditor: 'claude-opus-4-8',
+};
+const SIGNALCHAIN_MODEL_OPTIONS = [
+  'claude-opus-4-8',
+  'claude-sonnet-4-6',
+  'claude-haiku-4-5',
+  'gpt-5.5',
+  'gpt-5.4',
+  'gpt-5.4-nano',
+];
+
+function PipelinePanel({ settings, onPatch }) {
+  const stageModels = settings?.signalchain_models || {};
+  const setModel = (stageKey, model) =>
+    onPatch?.('signalchain_models', { ...stageModels, [stageKey]: model });
   return (
     <div className="space-y-4">
       <PanelCard
@@ -712,7 +927,8 @@ function PipelinePanel() {
         action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
       >
         <div className="border-b px-4 py-3 text-xs text-muted-foreground">
-          Runs through warm-pool/FusionX runners. Model per stage is configurable.
+          Runs through warm-pool/FusionX runners. Model per stage is configurable and saved to your
+          tenant settings.
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -726,29 +942,43 @@ function PipelinePanel() {
               </tr>
             </thead>
             <tbody>
-              {[
-                [1, 'Impact Analyst', 'symbol diff -> impacted modules', 'claude-haiku-4-5'],
-                [2, 'Risk Oracle', 'predict P(fail) per candidate test', 'gpt-5.4'],
-                [3, 'Selector / Runner', 'cut-line + risk budget + cache', 'gpt-5-mini'],
-                [4, 'Flake Judge', 'classify failures and quarantine flakes', 'claude-sonnet-4-6'],
-                [5, 'Auditor', 'attest retained coverage and sign run', 'gpt-5.4'],
-              ].map(([number, stage, role, model]) => (
-                <tr key={stage} className="border-b last:border-0">
-                  <td className="px-4 py-3">
-                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
-                      {number}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-semibold">{stage}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{role}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{model}</td>
-                  <td className="px-4 py-3 text-right">
-                    <DisabledAction title="Pipeline model changes need persisted SignalChain configuration.">
-                      Change
-                    </DisabledAction>
-                  </td>
-                </tr>
-              ))}
+              {SIGNALCHAIN_STAGES.map(([key, number, stage, role]) => {
+                const current =
+                  stageModels[key] || SIGNALCHAIN_STAGE_DEFAULTS[key] || SIGNALCHAIN_DEFAULT_MODEL;
+                const options = SIGNALCHAIN_MODEL_OPTIONS.includes(current)
+                  ? SIGNALCHAIN_MODEL_OPTIONS
+                  : [current, ...SIGNALCHAIN_MODEL_OPTIONS];
+                return (
+                  <tr key={key} className="border-b last:border-0">
+                    <td className="px-4 py-3">
+                      <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
+                        {number}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-semibold">{stage}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{role}</td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={current}
+                        onChange={(event) => setModel(key, event.target.value)}
+                        className="rounded-md border bg-background px-2 py-1 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        aria-label={`${stage} model`}
+                      >
+                        {options.map((model) => (
+                          <option key={model} value={model}>
+                            {model}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-xs text-muted-foreground">
+                        {stageModels[key] ? 'custom' : 'default'}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -778,14 +1008,23 @@ function PipelinePanel() {
   );
 }
 
-function NotificationsPanel() {
-  const [notifications, setNotifications] = useState([
-    ['Real regression blocked', 'Jira SIG - GitHub PR comment', true],
-    ['Flake quarantined', 'Jira SIG', true],
-    ['Quality gate red >= 3 builds', 'GitHub PR comment', true],
-    ['Cross-repo contract pull-in', 'GitHub PR comment', true],
-    ['Selection summary every build', 'shadow log only', false],
+const NOTIFICATION_DEFAULTS = [
+  ['Real regression blocked', 'Jira SIG - GitHub PR comment', true],
+  ['Flake quarantined', 'Jira SIG', true],
+  ['Quality gate red >= 3 builds', 'GitHub PR comment', true],
+  ['Cross-repo contract pull-in', 'GitHub PR comment', true],
+  ['Selection summary every build', 'shadow log only', false],
+];
+
+function NotificationsPanel({ settings, onPatch }) {
+  const overrides = settings?.notifications || {};
+  const notifications = NOTIFICATION_DEFAULTS.map(([event, channel, fallback]) => [
+    event,
+    channel,
+    event in overrides ? Boolean(overrides[event]) : fallback,
   ]);
+  const setNotification = (event, checked) =>
+    onPatch?.('notifications', { ...overrides, [event]: checked });
 
   return (
     <div className="space-y-4">
@@ -831,7 +1070,7 @@ function NotificationsPanel() {
         }
       >
         <div className="divide-y">
-          {notifications.map(([event, channel, enabled], index) => (
+          {notifications.map(([event, channel, enabled]) => (
             <div key={event} className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <div className="font-semibold">{event}</div>
@@ -839,15 +1078,8 @@ function NotificationsPanel() {
               </div>
               <Switch
                 checked={enabled}
-                disabled
-                title="Notification routing persistence is not integrated yet."
-                onCheckedChange={(checked) =>
-                  setNotifications((current) =>
-                    current.map((item, itemIndex) =>
-                      itemIndex === index ? [item[0], item[1], checked] : item
-                    )
-                  )
-                }
+                title={`Toggle "${event}" notification`}
+                onCheckedChange={(checked) => setNotification(event, checked)}
               />
             </div>
           ))}
@@ -858,154 +1090,52 @@ function NotificationsPanel() {
 }
 
 function GovernancePanel() {
-  const [openAudit, setOpenAudit] = useState(null);
-  const audit = [
-    [
-      '#173 selection attested',
-      '0 selected - coverage stitched - gate satisfied',
-      'Auditor - gpt-5.4',
-      'Diff touched nginx/default.conf only. Run signed by Auditor.',
-    ],
-    [
-      '#158 real regression blocked',
-      'InterviewSettings.test.jsx via detailHelpers.jsx import edge',
-      'Selector - gpt-5-mini',
-      'Deterministic change-induced failure reached through the impact graph.',
-    ],
-    [
-      'aziron-ui mode unchanged: shadow',
-      'enforce gated on standing failures + mis-collected specs',
-      'Dominic',
-      'Promotion held pending cleanup and e2e collection fix.',
-    ],
-    [
-      'merge-gate cut-line set to 0.08',
-      'risk budget 90s - max ~3%',
-      'Dominic',
-      'Median selection dropped to roughly 2 files.',
-    ],
-  ];
-
+  // Governance/attestation APIs are not wired yet. Per product direction the feature is NOT hidden —
+  // it renders its real shape DISABLED, badged WIP, with neutral "—" placeholders (never the old
+  // fabricated metrics: Days-clean 142, 99.9% recall, sample audit log / attestation grid).
+  const wip = <ToneBadge tone="amber">WIP</ToneBadge>;
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <DataTile
-          icon={ShieldCheck}
-          label="Days clean"
-          value="142"
-          detail="no escaped defect"
-          tone="text-emerald-600"
-        />
-        <DataTile
-          icon={Lock}
-          label="Escaped to prod"
-          value="0"
-          detail="last 100 merges"
-          tone="text-emerald-600"
-        />
-        <DataTile icon={Target} label="Faulty-change recall" value="99.9%" detail="shadow replay" />
-        <DataTile
-          icon={CheckCircle2}
-          label="Coverage retained"
-          value="+/-0.0%"
-          detail="gate satisfied"
-        />
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
-        <PanelCard
-          icon={Archive}
-          title="Audit log"
-          action={
-            <DisabledAction variant="ghost" title="Audit export needs the governance audit API.">
-              Export
-            </DisabledAction>
-          }
-        >
-          <div className="divide-y">
-            {audit.map(([title, summary, actor, detail], index) => (
-              <div key={title} className="px-4 py-3">
-                <button
-                  type="button"
-                  onClick={() => setOpenAudit(openAudit === index ? null : index)}
-                  className="flex w-full items-start gap-3 text-left"
-                >
-                  <CircleDashed
-                    className={cn(
-                      'mt-1 h-4 w-4 text-muted-foreground',
-                      openAudit === index && 'text-primary'
-                    )}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{title}</span>
-                    <span className="block text-xs text-muted-foreground">{summary}</span>
-                    <span className="mt-1 block font-mono text-[11px] text-muted-foreground">
-                      {actor}
-                    </span>
-                  </span>
-                </button>
-                {openAudit === index ? (
-                  <div className="ml-7 mt-2 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                    {detail}
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </PanelCard>
-
-        <div className="space-y-4">
-          <PanelCard icon={CheckCircle2} title="Retained-coverage attestation">
-            <div className="space-y-3 p-4 text-sm">
-              {[
-                ['Sonar new-code coverage', 'satisfied'],
-                ['Coverage delta vs full run', '+/-0.0%'],
-                ['Attested by', 'Auditor - gpt-5.4'],
-                ['Last attestation', '#173 - 2026-06-15 09:41'],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="font-mono font-semibold">{value}</span>
-                </div>
-              ))}
-            </div>
-          </PanelCard>
-          <PanelCard icon={Bug} title="Escaped-defect ledger">
-            <div className="flex items-center gap-3 p-4">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              <div>
-                <div className="font-semibold">No escaped defects on record</div>
-                <div className="text-xs text-muted-foreground">
-                  142 days - 100-merge shadow replay window
-                </div>
-              </div>
-            </div>
-          </PanelCard>
-        </div>
-      </div>
-      <PanelCard icon={BookLock} title="Policy">
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3">
-          {[
-            [SlidersHorizontal, 'Selection auto-applies', 'enforce mode only'],
-            [ShieldCheck, 'Flake auto-quarantine', 'Flake Judge >= 0.7'],
-            [Wrench, 'Flake auto-fix', 'FusionX warm-pool'],
-            [GitMerge, 'Contract pull-in', 'cross-repo import edges'],
-            [Archive, 'Audit retention', '365 days'],
-            [Target, 'Coverage gate', 'never lowered by selection'],
-          ].map(([Icon, label, value]) => (
-            <div key={label} className="border-b border-r p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
-                <Icon className="h-4 w-4" />
-                {label}
-              </div>
-              <div className="mt-2 font-semibold">{value}</div>
-            </div>
-          ))}
+      <PanelCard icon={ShieldCheck} title="Governance &amp; attestation" action={wip}>
+        <div className="px-4 py-3 text-xs text-muted-foreground">
+          Work in progress — the governance-audit and attestation APIs are not wired yet, so these
+          panels are disabled and show no data (no sample metrics).
         </div>
       </PanelCard>
+      <div aria-disabled className="pointer-events-none select-none space-y-4 opacity-60">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            [ShieldCheck, 'Days clean'],
+            [Lock, 'Escaped to prod'],
+            [Target, 'Faulty-change recall'],
+            [CheckCircle2, 'Coverage retained'],
+          ].map(([Icon, label]) => (
+            <DataTile key={label} icon={Icon} label={label} value="—" detail="WIP" />
+          ))}
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <PanelCard icon={Archive} title="Audit log" action={wip}>
+            <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+              Audit entries appear here once the governance-audit API is wired.
+            </div>
+          </PanelCard>
+          <PanelCard icon={CheckCircle2} title="Retained-coverage attestation" action={wip}>
+            <div className="space-y-3 p-4 text-sm">
+              {['Sonar new-code coverage', 'Coverage delta vs full run', 'Attested by', 'Last attestation'].map(
+                (label) => (
+                  <div key={label} className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="font-mono text-muted-foreground">—</span>
+                  </div>
+                )
+              )}
+            </div>
+          </PanelCard>
+        </div>
+      </div>
     </div>
   );
 }
-
 function TeamPanel() {
   return (
     <div className="space-y-4">
@@ -1090,20 +1220,22 @@ function TeamPanel() {
   );
 }
 
-function CurrentPanel({ active }) {
+function CurrentPanel({ active, settings, onPatch }) {
   switch (active) {
     case 'projects':
       return <ProjectsPanel />;
     case 'risk':
-      return <RiskPanel />;
+      return <RiskPanel settings={settings} onPatch={onPatch} />;
     case 'rollout':
-      return <RolloutPanel />;
+      return <RolloutPanel settings={settings} onPatch={onPatch} />;
+    case 'repositories':
+      return <PulseRepositoriesPanel />;
     case 'runtime':
       return <RuntimePanel />;
     case 'pipeline':
-      return <PipelinePanel />;
+      return <PipelinePanel settings={settings} onPatch={onPatch} />;
     case 'notifications':
-      return <NotificationsPanel />;
+      return <NotificationsPanel settings={settings} onPatch={onPatch} />;
     case 'governance':
       return <GovernancePanel />;
     case 'team':
@@ -1117,6 +1249,43 @@ export default function PulseSettings() {
   const { section } = useParams();
   const navigate = useNavigate();
   const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
+
+  const [settings, setSettings] = useState({});
+  const [savedSettings, setSavedSettings] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadSettings = async () => {
+    setLoading(true);
+    try {
+      const res = await pulseApi.testControlSettings();
+      setSettings(res?.settings || {});
+      setSavedSettings(res?.settings || {});
+    } catch {
+      // leave defaults; the panels fall back to their built-in values
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  const patch = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
+  const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await pulseApi.saveTestControlSettings(settings);
+      setSavedSettings(res?.settings || settings);
+      toast.success('Settings saved');
+    } catch (error) {
+      toast.error(error.message || 'Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex min-h-full flex-col gap-5 p-6">
@@ -1132,27 +1301,20 @@ export default function PulseSettings() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <DisabledAction
-            size="default"
-            title="Settings re-sync needs live Pulse configuration APIs."
-          >
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="outline" onClick={loadSettings} disabled={loading || saving}>
+            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
             Re-sync
-          </DisabledAction>
-          <DisabledAction
-            variant="default"
-            size="default"
-            title="Settings save is disabled until backend configuration persistence lands."
-          >
+          </Button>
+          <Button variant="default" onClick={save} disabled={!dirty || saving}>
             <Save className="h-4 w-4" />
-            Save changes
-          </DisabledAction>
+            {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
+          </Button>
         </div>
       </div>
 
       <div className="rounded-lg border border-dashed bg-card px-3 py-2 text-xs text-muted-foreground">
-        Settings are shown as the complete v2.6 control surface, but mutating actions are disabled
-        until the Pulse configuration, governance, and credential APIs are wired.
+        Risk-budget, rollout, and notification preferences persist on save. Project onboarding,
+        governance, and credential rotation remain read-only until their APIs are wired.
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]">
@@ -1179,7 +1341,7 @@ export default function PulseSettings() {
           })}
         </nav>
         <div className="min-w-0">
-          <CurrentPanel active={active} />
+          <CurrentPanel active={active} settings={settings} onPatch={patch} />
         </div>
       </div>
     </div>

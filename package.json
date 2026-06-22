@@ -18,6 +18,7 @@
     "format:check": "prettier --check \"src/**/*.{js,jsx,json,css,md}\" \"*.{js,json,md}\" \".vscode/*.json\"",
     "test:unit": "vitest",
     "test:unit:ui": "vitest --ui",
+    "test:unit:run": "vitest run --reporter=dot",
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",

@@ -76,7 +76,7 @@ export function VerdictBadge({ verdict, className }) {
 
 // Author/assignee as a GitHub avatar with initials fallback. `login` may be a handle or a
 // free-text name; the avatar URL is only used for plausible single handles.
-function AuthorAvatar({ login, size = 'h-6 w-6', showName = false }) {
+export function AuthorAvatar({ login, size = 'h-6 w-6', showName = false }) {
   if (!login) return null;
   const url = githubAvatarUrl(login);
   return (

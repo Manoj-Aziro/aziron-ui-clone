@@ -102,6 +102,7 @@ export default function PulseRcaContextAudit({
   events = [],
   contextBundles = [],
   variant = 'rca',
+  output = null,
 }) {
   const indexEvent = useMemo(
     () => [...events].reverse().find((e) => e?.event_type === 'code_index.ready'),
@@ -118,6 +119,21 @@ export default function PulseRcaContextAudit({
 
   const idxMeta = indexEvent?.metadata || {};
   const timings = idxMeta.timings || {};
+
+  // Index-wide symbol count (distinct from the bundle's "symbols in ctx"). Prefer the
+  // explicit evidence_refs field; fall back to parsing the code_index details line
+  // ("symbols: 6319"). 0 when neither is present (older runs) → the tile is omitted.
+  const indexedSymbols =
+    Number(output?.findings?.evidence_refs?.indexed_symbols) ||
+    Number(output?.evidence_refs?.indexed_symbols) ||
+    parseInt(
+      String((idxMeta.details || []).find((d) => /^symbols:/i.test(String(d))) || '').replace(
+        /\D/g,
+        ''
+      ),
+      10
+    ) ||
+    0;
   const phaseRows = PHASES.filter((p) => Number(timings[p.key]) > 0).map((p) => ({
     ...p,
     secs: Number(timings[p.key]),
@@ -221,8 +237,16 @@ export default function PulseRcaContextAudit({
           </Tag>,
         ]}
       >
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div
+          className={cn(
+            'grid grid-cols-2 gap-2',
+            indexedSymbols > 0 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+          )}
+        >
           <Stat value={(idxMeta.files_total ?? 0).toLocaleString()} label="files" />
+          {indexedSymbols > 0 ? (
+            <Stat value={indexedSymbols.toLocaleString()} label="symbols indexed" />
+          ) : null}
           <Stat value={(bMeta.symbol_count ?? 0).toLocaleString()} label="symbols in ctx" />
           <Stat
             value={(idxMeta.edges_total ?? depItems.length).toLocaleString()}

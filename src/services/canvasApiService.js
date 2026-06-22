@@ -17,15 +17,20 @@ async function request(path, options = {}) {
   });
   const text = await response.text();
   let payload = null;
+  let parseError = false;
   if (text) {
     try {
       payload = JSON.parse(text);
     } catch {
+      parseError = true;
       payload = { error: text };
     }
   }
   if (!response.ok) {
     throw new Error(payload?.error || `Canvas request failed (${response.status})`);
+  }
+  if (parseError) {
+    throw new Error('Canvas request returned a non-JSON response');
   }
   return payload;
 }

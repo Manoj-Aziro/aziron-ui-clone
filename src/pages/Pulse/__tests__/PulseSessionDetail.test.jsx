@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PulseSessionDetail from '../PulseSessionDetail';
+import pr686 from './fixtures/pr686Review.json';
 
 const mocks = vi.hoisted(() => ({
   pulseApi: {
@@ -169,7 +170,9 @@ describe('PulseSessionDetail', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Live review output is ready')).toBeInTheDocument();
+      // The summary now renders in several places on the richer PR-review surface
+      // (verdict hero walkthrough, posted-review outcome bar, rail summary).
+      expect(screen.getAllByText('Live review output is ready').length).toBeGreaterThan(0);
     });
   });
 
@@ -230,16 +233,21 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
+    // Findings now render both as full-width "Inline findings" cards above the grid and
+    // in the rail's Findings tab, so each body / file:line appears more than once. The
+    // error finding (finding-complex) sorts ABOVE the warning finding (finding-suggestion)
+    // by the corrected severity order, so it is the first Generate-fix button.
     await waitFor(() => {
-      expect(screen.getByText('GitHub suggested change')).toBeInTheDocument();
+      expect(screen.getAllByText('Use the validated value.').length).toBeGreaterThan(0);
     });
-    expect(screen.getByText('const value = validateInput(raw);')).toBeInTheDocument();
-    expect(
-      screen.getByText('Change the API contract and update affected tests.')
-    ).toBeInTheDocument();
+    expect(screen.getAllByText('Update API and tests together.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('src/app.js:12').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('src/api.js:20').length).toBeGreaterThan(0);
 
     const buttons = screen.getAllByRole('button', { name: /generate fix/i });
-    fireEvent.click(buttons[1]);
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
+    // error finding sorts first → buttons[0] is finding-complex
+    fireEvent.click(buttons[0]);
 
     await waitFor(() => {
       expect(mocks.pulseApi.startFindingFix).toHaveBeenCalledWith('session-1', 'finding-complex', {
@@ -247,6 +255,53 @@ describe('PulseSessionDetail', () => {
         auto_approve: true,
       });
     });
+  });
+
+  it('F16 · PR-review header binds repo/PR/branches/file-stats/pr_url to real #686 fields', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: '945ed590-1dea-45cf-b6f6-3a4bcf599d78',
+      session_type: 'pr_review',
+      status: 'completed',
+      title: 'Review PR #686',
+      pr_number: 686,
+      pr_url: 'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686',
+      branch_name: null,
+      metadata: { repo_full_name: 'MsysTechnologiesllc/aziron-ui' },
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.prReview.mockResolvedValue(pr686);
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/945ed590-1dea-45cf-b6f6-3a4bcf599d78']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // repo + PR number from output.repo_full_name / output.pr_number
+    await waitFor(() => {
+      expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
+    });
+    expect(screen.getByText('#686')).toBeInTheDocument();
+
+    // base ← head from evidence_refs.base_ref / head_ref — head verbatim, NOT truncated
+    expect(screen.getByText('develop')).toBeInTheDocument();
+    expect(screen.getByText('fix/insecure-crypto-risks')).toBeInTheDocument();
+
+    // file/diff chip computed from evidence_refs.files[] + changed_files: +56 −64 · 3 files
+    expect(screen.getByText('+56')).toBeInTheDocument();
+    expect(screen.getByText('−64')).toBeInTheDocument();
+    expect(screen.getByText('3 files')).toBeInTheDocument();
+
+    // header "Open PR" link uses the real session.pr_url
+    const openPr = screen.getByRole('link', { name: /Open PR/i });
+    expect(openPr).toHaveAttribute(
+      'href',
+      'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686'
+    );
   });
 
   it('shows an in-progress output state while a PR review runs (404 swallowed, no error toast)', async () => {
@@ -279,10 +334,11 @@ describe('PulseSessionDetail', () => {
       </MemoryRouter>
     );
 
-    // The full-panel spinner is gone — the output panel shows a designed "Working…" empty state
-    // while the run is live, and progress is followed in the consolidated timeline.
+    // The full-panel spinner is gone — the PR-review run-page rail shows a designed
+    // in-progress "Reviewing…" summary state while the run is live (RailSummary working
+    // note, commit 94bafba2), and progress is followed in the consolidated timeline.
     await waitFor(() => {
-      expect(screen.getAllByText(/Working/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/Reviewing/i)).toBeInTheDocument();
     });
     // the event is surfaced in the consolidated timeline
     expect(screen.getAllByText(/Provisioning PR review sandbox/).length).toBeGreaterThan(0);
@@ -327,7 +383,11 @@ describe('PulseSessionDetail', () => {
       status: 'failed',
       title: 'RCA run',
       pr_url: '',
-      metadata: { incident_url: 'https://github.com/org/repo/issues/3', model: 'gpt-x', runner_pod: 'pod-7' },
+      metadata: {
+        incident_url: 'https://github.com/org/repo/issues/3',
+        model: 'gpt-x',
+        runner_pod: 'pod-7',
+      },
       created_at: '2026-06-01T00:00:00Z',
     });
     mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
@@ -342,10 +402,16 @@ describe('PulseSessionDetail', () => {
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
     renderDetail();
+    // RCA now renders on the run-page rail (commit 94bafba2): the root cause headlines
+    // the summary strip AND the Evidence tab (default) — hence multiple matches — while
+    // the impact summary + suggested fix live in the rail's Report tab.
+    await waitFor(() => {
+      expect(screen.getAllByText('Token expiry misconfig').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }));
     await waitFor(() => {
       expect(screen.getByText('Users could not log in')).toBeInTheDocument();
     });
-    expect(screen.getByText('Token expiry misconfig')).toBeInTheDocument();
     expect(screen.getByText('Bump TTL')).toBeInTheDocument();
     // source URL link from metadata.incident_url
     expect(screen.getByTitle(/Open the source issue\/PR on GitHub/i)).toBeInTheDocument();

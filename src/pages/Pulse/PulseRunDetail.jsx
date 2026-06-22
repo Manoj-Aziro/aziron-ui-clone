@@ -1,20 +1,44 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  Activity,
+  AlertCircle,
   ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
   BarChart3,
+  BrainCircuit,
   CheckCircle2,
+  CheckCheck,
+  ChevronDown,
+  ChevronRight,
   CircleDashed,
   Clock3,
-  FileJson,
+  Filter,
+  Flame,
+  GaugeCircle,
   GitBranch,
+  GitFork,
   GitPullRequest,
+  Link2,
+  ListTree,
+  MinusCircle,
   Network,
+  Play,
+  Radar,
   RefreshCcw,
+  ScanSearch,
+  Scale,
+  Server,
   ShieldAlert,
+  ShieldCheck,
+  ShieldX,
   Square,
+  Target,
   TestTube2,
+  Unlink,
   Workflow,
+  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -46,6 +70,132 @@ const RUN_TONE = {
 
 const ACTIVE = new Set(['queued', 'running']);
 
+// Builtin / stdlib call targets that dominate the raw edge list as pure noise (e.g.
+// "main_with_db.go → append" ×N). The change-graph lens returns 6k+ edges, mostly these.
+// We collapse them out of the "hot callees" surface — mirrors the /tmp/pulse-recon condense logic.
+const EDGE_BUILTINS = new Set([
+  'Add',
+  'Any',
+  'append',
+  'make',
+  'len',
+  'cap',
+  'new',
+  'panic',
+  'recover',
+  'print',
+  'println',
+  'delete',
+  'copy',
+  'close',
+  'String',
+  'Error',
+  'Errorf',
+  'Sprintf',
+  'Printf',
+  'Println',
+  'Atoi',
+  'Background',
+  'Sprint',
+  'Fprintf',
+  'TrimSpace',
+  'Marshal',
+  'Unmarshal',
+  'Now',
+  'Itoa',
+  'Join',
+  'Split',
+  'Contains',
+  'HasPrefix',
+  'HasSuffix',
+  'ToLower',
+  'ToUpper',
+  'TODO',
+  'Wrap',
+  'Wrapf',
+]);
+
+// denoiseEdges turns the raw change-graph edges[] (rows of {edge:"from → to"}) into a compact,
+// human-readable summary instead of a 6,181-row dump. We:
+//   - parse each edge on ' → ' into [from, to];
+//   - dedupe distinct (from,to) pairs;
+//   - count out-edges per caller and in-edges per non-builtin callee;
+//   - surface the top callers + top callees and the distinct/total counts.
+// All counts are derived from the deduped pair set so a caller that hits `append` 400× counts once.
+function denoiseEdges(edges) {
+  const empty = { total: 0, distinct: 0, callers: [], callees: [] };
+  if (!Array.isArray(edges) || !edges.length) return empty;
+  const seen = new Set();
+  const outByCaller = new Map();
+  const inByCallee = new Map();
+  let total = 0;
+  for (const row of edges) {
+    const raw = row?.edge;
+    if (typeof raw !== 'string') continue;
+    total += 1;
+    const parts = raw.split(' → ');
+    if (parts.length < 2) continue;
+    const from = parts[0].trim();
+    const to = parts.slice(1).join(' → ').trim();
+    if (!from || !to) continue;
+    const pair = `${from}\0${to}`;
+    if (seen.has(pair)) continue;
+    seen.add(pair);
+    outByCaller.set(from, (outByCaller.get(from) || 0) + 1);
+    if (!EDGE_BUILTINS.has(to)) {
+      inByCallee.set(to, (inByCallee.get(to) || 0) + 1);
+    }
+  }
+  const callers = [...outByCaller.entries()]
+    .map(([file, out_edges]) => ({ file, out_edges }))
+    .sort((a, b) => b.out_edges - a.out_edges)
+    .slice(0, 8);
+  const callees = [...inByCallee.entries()]
+    .map(([ref, in_edges]) => ({ ref, in_edges }))
+    .sort((a, b) => b.in_edges - a.in_edges)
+    .slice(0, 18);
+  return { total, distinct: seen.size, callers, callees };
+}
+
+const baseName = (path) =>
+  String(path || '')
+    .split('/')
+    .pop() || String(path || '');
+
+// Verdict presenter — test-run verdicts (pass / fail_real / fail_flaky / ...) are distinct from the
+// PR-review verdicts in format.js, so we map them locally. Unknown verdicts degrade to a neutral card.
+function verdictView(verdict) {
+  const v = String(verdict || '').toLowerCase();
+  if (v === 'pass' || v === 'pass_clean' || v === 'clean') {
+    return {
+      label: 'PASS',
+      Icon: ShieldCheck,
+      accent: 'text-emerald-600',
+      iconWrap: 'border-emerald-200 bg-emerald-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #ecfdf5 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v.startsWith('fail') || v === 'blocked') {
+    const flaky = v.includes('flak');
+    return {
+      label: flaky ? 'FAIL · FLAKE' : v === 'fail_real' ? 'FAIL · REAL' : 'FAIL',
+      Icon: ShieldAlert,
+      accent: 'text-rose-600',
+      iconWrap: 'border-rose-200 bg-rose-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #fff5f6 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  return {
+    label: (verdict || 'pending').toUpperCase(),
+    Icon: CircleDashed,
+    accent: 'text-slate-600',
+    iconWrap: 'border-slate-200 bg-slate-50',
+    banner: '#fff',
+  };
+}
+
 function Pill({ value, tone = STAGE_TONE }) {
   return (
     <span
@@ -59,43 +209,23 @@ function Pill({ value, tone = STAGE_TONE }) {
   );
 }
 
-function StageTimeline({ stages }) {
+function Kpi({ icon: Icon, label, value, sub, accent = 'text-primary', rule, tone }) {
   return (
-    <div className="grid gap-3 lg:grid-cols-7">
-      {stages.map((stage) => (
-        <div key={stage.stage_key} className="rounded-xl border bg-card p-3 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
-              {stage.status === 'completed' ? (
-                <CheckCircle2 className="h-4 w-4" />
-              ) : stage.status === 'running' ? (
-                <CircleDashed className="h-4 w-4 animate-spin" />
-              ) : (
-                <Clock3 className="h-4 w-4" />
-              )}
-            </div>
-            <Pill value={stage.status} />
-          </div>
-          <div className="mt-3 text-sm font-semibold">{stage.title}</div>
-          <p className="mt-1 min-h-10 text-xs leading-relaxed text-muted-foreground">
-            {stage.summary || 'Waiting…'}
-          </p>
-          {stage.duration_ms ? (
-            <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-              {stage.duration_ms}ms
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function KeyValue({ label, value }) {
-  return (
-    <div className="rounded-lg bg-muted/40 p-3">
-      <div className="text-[10px] font-semibold uppercase text-muted-foreground">{label}</div>
-      <div className="mt-1 break-words text-sm font-semibold">{value || '—'}</div>
+    <div className={cn('relative overflow-hidden rounded-xl border bg-card p-3.5 shadow-sm', tone)}>
+      <span
+        className={cn(
+          'absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full',
+          rule || 'bg-primary'
+        )}
+      />
+      <div className="flex items-center gap-1.5 pl-2 text-[11px] font-medium text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+      </div>
+      <div className={cn('pl-2 font-mono text-[26px] font-black leading-tight', accent)}>
+        {value}
+      </div>
+      {sub ? <div className="pl-2 text-[10.5px] text-muted-foreground">{sub}</div> : null}
     </div>
   );
 }
@@ -108,12 +238,386 @@ function JsonBlock({ value }) {
   );
 }
 
+const LENS_TILES = [
+  { key: 'change-graph', label: 'Change graph', icon: GitBranch, to: 'change-graph' },
+  { key: 'signalchain', label: 'SignalChain', icon: GitFork, to: 'signalchain' },
+  { key: 'selection', label: 'Selection', icon: Filter, to: 'selection' },
+  { key: 'coverage', label: 'Coverage', icon: Target, to: 'coverage' },
+  { key: 'risk', label: 'Risk model', icon: BrainCircuit, to: 'risk-model' },
+];
+
+// The 5 SignalChain agents, in pipeline order. role/sub are static identity; everything else
+// (model, status, summary, duration) is bound from the signalchain lens tiers[] at render time.
+const SIGNALCHAIN_AGENTS = [
+  { key: 'impact', label: 'Impact Analyst', Icon: ScanSearch, tint: 'bg-blue-50 text-primary' },
+  { key: 'risk', label: 'Risk Oracle', Icon: GaugeCircle, tint: 'bg-amber-50 text-amber-600' },
+  { key: 'selector', label: 'Selector', Icon: GitFork, tint: 'bg-blue-50 text-primary' },
+  { key: 'flake', label: 'Flake Judge', Icon: Scale, tint: 'bg-rose-50 text-rose-600' },
+  { key: 'auditor', label: 'Auditor', Icon: ShieldX, tint: 'bg-amber-50 text-amber-600' },
+];
+
+// llmTiersRan counts how many SignalChain tiers ACTUALLY invoked an LLM, derived from the
+// signal_memory doc rather than tier.status. The backend stamps every tier 'completed' once its
+// pipeline stage ran (even deterministic non-LLM stages), so tier.status overstates LLM execution
+// (e.g. a run where only the Flake Judge called an LLM still reports 5/5). The honest per-run truth
+// is the set of "## <Role> (<model>)" section headers the stages wrote into signal_memory — only a
+// stage that produced LLM output emits one. We count distinct headers, capped at the tier count.
+function llmTiersRan(sig) {
+  const tiers = sig?.tiers || [];
+  const mem = sig?.signal_memory;
+  if (typeof mem !== 'string' || !mem) return 0;
+  const headers = new Set();
+  for (const line of mem.split('\n')) {
+    if (!line.startsWith('## ')) continue;
+    // Header form: "## <Role> (<model>)" — key off the role text before the model parenthetical.
+    const role = line.slice(3).split('(')[0].trim().toLowerCase();
+    if (role) headers.add(role);
+  }
+  return Math.min(headers.size, tiers.length);
+}
+
+// SignalChain stepper — a clean horizontal 5-stage stepper (PulsePipelineStepper is fix-flow shaped
+// with mode-keyed matching + loopback arcs, which doesn't fit the model-per-agent SignalChain view).
+// Each card shows the agent's MODEL (from the lens tier) + status glyph + one-line summary.
+function SignalChainStepper({ sig }) {
+  const tiers = sig?.tiers || [];
+  const verdict = String(sig?.verdict || '').toLowerCase();
+  const ran = llmTiersRan(sig);
+  // Primary model: every tier currently runs claude-sonnet-4-6 — surface the first non-empty.
+  const model = tiers.find((t) => t?.model)?.model || '';
+  const halted = verdict.startsWith('fail') || verdict === 'blocked';
+
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Workflow className="h-4 w-4 text-indigo-500" />
+          <h2 className="text-[15px] font-bold">SignalChain</h2>
+          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600">
+            {tiers.length || SIGNALCHAIN_AGENTS.length} agents
+            {model ? ` · ${model}` : ''}
+          </span>
+          {tiers.length ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+              {ran}/{tiers.length} ran
+            </span>
+          ) : null}
+        </div>
+        {halted ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">
+            <ShieldX className="h-3 w-3" />
+            halted at Auditor · unsigned
+          </span>
+        ) : sig?.attested ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
+            <ShieldCheck className="h-3 w-3" />
+            signed · attested
+          </span>
+        ) : null}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-5">
+        {SIGNALCHAIN_AGENTS.map((agent, idx) => {
+          const tier = tiers[idx] || {};
+          const status = String(tier.status || 'pending').toLowerCase();
+          const isLast = idx === SIGNALCHAIN_AGENTS.length - 1;
+          const auditorHeld = isLast && halted;
+          let StatusIcon = Clock3;
+          let statusColor = 'text-slate-400';
+          if (auditorHeld) {
+            StatusIcon = MinusCircle;
+            statusColor = 'text-amber-500';
+          } else if (agent.key === 'flake' && halted) {
+            StatusIcon = AlertCircle;
+            statusColor = 'text-rose-500';
+          } else if (status === 'completed') {
+            StatusIcon = CheckCircle2;
+            statusColor = 'text-emerald-500';
+          } else if (status === 'running') {
+            StatusIcon = CircleDashed;
+            statusColor = 'text-sky-500';
+          } else if (status === 'failed') {
+            StatusIcon = XCircle;
+            statusColor = 'text-rose-500';
+          }
+          const dur =
+            typeof tier.duration_ms === 'number'
+              ? tier.duration_ms >= 1000
+                ? `${(tier.duration_ms / 1000).toFixed(1)}s`
+                : `${tier.duration_ms}ms`
+              : 'ruled';
+          return (
+            <div
+              key={agent.key}
+              className={cn(
+                'rounded-xl border p-3',
+                auditorHeld ? 'border-amber-200 bg-amber-50' : 'bg-card'
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className={cn('grid h-7 w-7 place-items-center rounded-lg', agent.tint)}>
+                  <agent.Icon className="h-4 w-4" />
+                </span>
+                <StatusIcon
+                  className={cn(
+                    'h-4 w-4',
+                    statusColor,
+                    status === 'running' && !auditorHeld && 'animate-spin'
+                  )}
+                />
+              </div>
+              <div className="mt-2 text-[13px] font-bold">{agent.label}</div>
+              <div className="font-mono text-[10px] text-muted-foreground">
+                {(tier.model || model || 'pending') + ' · ' + dur}
+              </div>
+              {tier.summary ? (
+                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+                  {tier.summary}
+                </p>
+              ) : (
+                <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
+                  {tier.role || 'Waiting…'}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// BlastRadiusMini — a compact, self-contained blast-radius summary built from the de-noised
+// change-graph edges. Intentionally NOT importing the full ChangeGraph views (owned by a sibling
+// page); this is a small "top callers / hot callees" preview with a deep-link to the full lens.
+function BlastRadiusMini({ graph, denoise, runId }) {
+  const callers = denoise.callers.slice(0, 6);
+  const callees = denoise.callees.slice(0, 8);
+  const maxOut = callers[0]?.out_edges || 1;
+  const maxIn = callees[0]?.in_edges || 1;
+  const crossRepo = (graph?.cross_repo_impacts || []).filter((c) => !c.linked);
+
+  return (
+    <div className="rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex items-center gap-2">
+          <GitBranch className="h-4 w-4 text-primary" />
+          <h3 className="text-[14px] font-bold">Blast radius</h3>
+        </div>
+        <span className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          de-noised · {denoise.distinct.toLocaleString()} distinct of{' '}
+          {denoise.total.toLocaleString()} · builtins collapsed
+        </span>
+      </div>
+      <div className="grid gap-4 p-4 md:grid-cols-2">
+        <div>
+          <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+            Top changed callers
+          </div>
+          <div className="space-y-1.5">
+            {callers.length ? (
+              callers.map((c) => (
+                <div key={c.file} className="flex items-center gap-2">
+                  <span
+                    className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
+                    title={c.file}
+                  >
+                    {c.file}
+                  </span>
+                  <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${Math.round((c.out_edges / maxOut) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="w-12 shrink-0 text-right font-mono text-[10.5px] text-muted-foreground">
+                    {c.out_edges.toLocaleString()}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="text-[11px] text-muted-foreground">No edges resolved.</div>
+            )}
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+            Hot callees (builtins removed)
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {callees.length ? (
+              callees.map((c) => (
+                <span
+                  key={c.ref}
+                  className="inline-flex items-center gap-1 rounded-md border bg-muted/30 px-1.5 py-0.5 font-mono text-[10.5px]"
+                  title={`${c.ref} · ${c.in_edges} callers`}
+                >
+                  <span className="text-foreground">{c.ref}</span>
+                  <span
+                    className="text-muted-foreground"
+                    style={{ opacity: 0.5 + 0.5 * (c.in_edges / maxIn) }}
+                  >
+                    {c.in_edges}
+                  </span>
+                </span>
+              ))
+            ) : (
+              <div className="text-[11px] text-muted-foreground">No non-builtin callees.</div>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5">
+        <span className="text-[10.5px] text-muted-foreground">
+          {graph?.served_routes?.length ?? graph?.served_routes ?? 0} served routes ·{' '}
+          {graph?.impacted_services?.length ?? 0} impacted services
+          {crossRepo.length ? (
+            <span className="ml-1 font-semibold text-rose-600">
+              · {crossRepo.length} cross-repo blind spot{crossRepo.length === 1 ? '' : 's'}
+            </span>
+          ) : null}
+        </span>
+        <Link
+          to={`/pulse/change-graph?run=${runId}`}
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+        >
+          View blast radius
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+const TL_TONE = {
+  info: { dot: 'border-primary', icon: 'text-primary' },
+  ok: { dot: 'border-emerald-400', icon: 'text-emerald-500' },
+  warn: { dot: 'border-amber-400', icon: 'text-amber-500' },
+  bad: { dot: 'border-rose-400', icon: 'text-rose-500' },
+  pending: { dot: 'border-slate-300', icon: 'text-slate-400' },
+};
+
+// Map a backend stage status to a timeline tone + glyph. Derived from bundle.stages[].
+function stageTimelineTone(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed') return { tone: 'ok', Icon: CheckCircle2 };
+  if (s === 'failed') return { tone: 'bad', Icon: XCircle };
+  if (s === 'running') return { tone: 'info', Icon: CircleDashed };
+  if (s === 'blocked') return { tone: 'warn', Icon: ShieldAlert };
+  return { tone: 'pending', Icon: Clock3 };
+}
+
+// Vertical event timeline from bundle.stages[] — the prototype's "Run timeline" rail.
+function RunTimeline({ stages }) {
+  if (!stages.length) {
+    return (
+      <div className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground">
+        No stage events yet — the timeline fills in as the run progresses.
+      </div>
+    );
+  }
+  return (
+    <div className="relative pl-7">
+      <span className="absolute bottom-2 left-[9px] top-1.5 w-0.5 bg-border" aria-hidden />
+      {stages.map((stage, idx) => {
+        const { tone, Icon } = stageTimelineTone(stage.status);
+        const t = TL_TONE[tone] || TL_TONE.pending;
+        const dur =
+          typeof stage.duration_ms === 'number' && stage.duration_ms > 0
+            ? stage.duration_ms >= 1000
+              ? `${(stage.duration_ms / 1000).toFixed(1)}s`
+              : `${stage.duration_ms}ms`
+            : '';
+        return (
+          <div
+            key={stage.stage_key || stage.id || idx}
+            className={cn('relative', idx === stages.length - 1 ? 'pb-0.5' : 'pb-4')}
+          >
+            <span
+              className={cn(
+                'absolute -left-7 top-0.5 grid h-5 w-5 place-items-center rounded-full border-2 bg-card',
+                t.dot
+              )}
+            >
+              <Icon
+                className={cn('h-3 w-3', t.icon, stage.status === 'running' && 'animate-spin')}
+              />
+            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold">{stage.title || stage.stage_key}</div>
+              {dur ? (
+                <span className="font-mono text-[10.5px] text-muted-foreground">{dur}</span>
+              ) : null}
+            </div>
+            {stage.summary ? (
+              <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
+                {stage.summary}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// LensSpine — the deep-link lens nav. Summary numbers come from the signalchain + selection +
+// coverage lens slices (already fetched by the page and passed down; the flake/risk tiles stay
+// deep links). Kept as a horizontal pill rail at the top of the lens body.
+function LensNav({ runId, sig, sel, cov }) {
+  const value = (key) => {
+    if (key === 'change-graph') return 'graph';
+    if (key === 'signalchain') {
+      const tiers = sig?.tiers || [];
+      // Report tiers that actually ran an LLM (from signal_memory), not the pipeline 'completed'
+      // status the backend stamps on every stage — see llmTiersRan.
+      return tiers.length ? `${llmTiersRan(sig)}/${tiers.length} ran` : '—';
+    }
+    if (key === 'selection') return sel ? `${sel.selected ?? 0} / ${sel.total_unit ?? 0}` : '—';
+    if (key === 'coverage') {
+      // diff_coverage is only meaningful once at least one changed file was measured.
+      const measured = cov?.changed_files_measured ?? 0;
+      if (cov && measured > 0 && cov.diff_coverage_source && cov.diff_coverage_source !== 'none') {
+        return `${Number(cov.diff_coverage ?? 0).toFixed(1)}% diff`;
+      }
+      return 'view';
+    }
+    if (key === 'risk') return sig?.verdict && sig.verdict !== 'unknown' ? sig.verdict : 'view';
+    return 'view';
+  };
+  return (
+    <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      {LENS_TILES.map(({ key, label, icon: Icon, to }) => (
+        <Link
+          key={key}
+          to={`/pulse/${to}?run=${runId}`}
+          className="group rounded-xl border bg-card p-3 shadow-sm transition hover:border-primary/50 hover:shadow"
+        >
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
+            <span className="grid h-6 w-6 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Icon className="h-3.5 w-3.5" />
+            </span>
+            {label}
+          </div>
+          <div className="mt-1.5 text-[15px] font-bold tracking-tight">{value(key)}</div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export default function PulseRunDetail() {
   const { runId, view } = useParams();
   const navigate = useNavigate();
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [showRaw, setShowRaw] = useState(false);
+  // Command-center lenses, fetched at page level (hero + KPIs + stepper + blast all read them).
+  const [sig, setSig] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [graph, setGraph] = useState(null);
+  const [cov, setCov] = useState(null);
   const timerRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -129,34 +633,92 @@ export default function PulseRunDetail() {
     }
   }, [runId]);
 
+  // Lens panels (signalchain agents, selection, change-graph, coverage) populate progressively as the
+  // pipeline runs, so they must refresh on the same cadence as the bundle while a run is active —
+  // otherwise the page just shows the empty mount-time snapshot for the whole run. Each lens guards its
+  // own failure so one empty lens never blanks the others (e.g. coverage is empty before runtime upload).
+  const loadLenses = useCallback(() => {
+    if (!runId) return;
+    const grab = (lens, setter) =>
+      pulseApi
+        .runLens(runId, lens)
+        .then((d) => setter(d))
+        .catch(() => {});
+    grab('signalchain', setSig);
+    grab('selection', setSel);
+    grab('change-graph', setGraph);
+    grab('coverage', setCov);
+  }, [runId]);
+
   useEffect(() => {
     load();
   }, [load]);
 
+  // Initial lens load on mount / run change. While the run is active these are re-fetched on the poll
+  // cadence (see the interval effect below), with one final fetch when the run reaches a terminal state.
+  useEffect(() => {
+    loadLenses();
+  }, [loadLenses]);
+
   const run = bundle?.run;
   const stages = bundle?.stages || [];
-  const selection = useMemo(() => bundle?.selection || [], [bundle?.selection]);
-  const artifacts = bundle?.artifacts || [];
+  const artifacts = useMemo(() => bundle?.artifacts || [], [bundle?.artifacts]);
+  const selectionRows = useMemo(() => bundle?.selection || [], [bundle?.selection]);
+  const report = useMemo(() => run?.report_summary || {}, [run?.report_summary]);
   const isActive = run && ACTIVE.has(run.status);
+  const wasActiveRef = useRef(false);
 
+  // While the run is active, poll BOTH the bundle (status/stages/verdict) and the lens panels every 3s
+  // so the whole page stays live. On the active -> terminal transition, fire one last refresh so the
+  // settled page shows the final report / coverage / signalchain instead of a stale near-final snapshot.
   useEffect(() => {
-    if (!isActive) {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-      return undefined;
+    if (isActive) {
+      wasActiveRef.current = true;
+      timerRef.current = window.setInterval(() => {
+        load();
+        loadLenses();
+      }, 3000);
+      return () => {
+        if (timerRef.current) {
+          window.clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+      };
     }
-    timerRef.current = window.setInterval(load, 3000);
-    return () => timerRef.current && window.clearInterval(timerRef.current);
-  }, [isActive, load]);
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (wasActiveRef.current) {
+      wasActiveRef.current = false;
+      load();
+      loadLenses();
+    }
+    return undefined;
+  }, [isActive, load, loadLenses]);
 
-  const counts = useMemo(() => {
-    const out = { selected: 0, cached: 0, skipped: 0 };
-    selection.forEach((item) => {
-      if (item.action === 'run' || item.action === 'widen') out.selected += 1;
-      else if (item.action === 'cache') out.cached += 1;
-      else out.skipped += 1;
-    });
-    return out;
-  }, [selection]);
+  const denoise = useMemo(() => denoiseEdges(graph?.edges), [graph?.edges]);
+
+  // Cross-repo blind spots + impacted services + churn come from the change-graph lens (guarded).
+  const crossRepo = useMemo(
+    () => (graph?.cross_repo_impacts || []).filter((c) => !c.linked),
+    [graph?.cross_repo_impacts]
+  );
+  const impactedServices = useMemo(
+    () => graph?.impacted_services || [],
+    [graph?.impacted_services]
+  );
+  const unlinkedDeps = useMemo(
+    () => graph?.unlinked_dependencies || [],
+    [graph?.unlinked_dependencies]
+  );
+  const churn = useMemo(() => {
+    const files = graph?.files || [];
+    return [...files]
+      .filter((f) => f?.path)
+      .sort((a, b) => (b.changes || 0) - (a.changes || 0))
+      .slice(0, 5);
+  }, [graph?.files]);
 
   const cancel = async () => {
     setCancelling(true);
@@ -186,10 +748,35 @@ export default function PulseRunDetail() {
     );
   }
 
+  const vv = verdictView(run.verdict);
+  const baseSha = run.base_sha || graph?.base_sha;
+  const headSha = run.head_sha || graph?.head_sha;
+  const indexStatus = graph?.index_status || run.change_graph?.index_status;
+  const maxDepth = graph?.max_depth ?? run.change_graph?.max_depth;
+  const shortSha = (s) => (s ? String(s).slice(0, 8) : null);
+
+  // KPI numbers — prefer the selection lens (authoritative executed/passed/failed), fall back to the
+  // run.report_summary so the tiles still render before the lens resolves.
+  const selected = sel?.selected ?? report.selected ?? selectionRows.length;
+  const totalCandidates = sel?.total_unit ?? graph?.candidate_suites ?? report.total_candidates;
+  const cached = sel?.cached ?? report.cached ?? 0;
+  const executed = sel?.executed ?? report.executed;
+  const passed = sel?.passed ?? report.passed;
+  const failed = sel?.failed ?? report.failed;
+  const passRate =
+    typeof passed === 'number' && typeof executed === 'number' && executed > 0
+      ? `${((passed / executed) * 100).toFixed(1)}% green`
+      : null;
+  const servedRoutes = graph?.served_routes?.length ?? graph?.served_routes ?? null;
+  const attested = report.attested ?? sig?.attested ?? false;
+  const realFailures = typeof failed === 'number' ? failed : null;
+  const adjudicator = sig?.tiers?.find((t) => t?.model)?.model || 'claude-sonnet-4-6';
+
   return (
-    <div className="flex min-h-full flex-col gap-5 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+    <div className="flex min-h-full flex-col gap-4 p-6">
+      {/* breadcrumb / actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <Button
             variant="outline"
             size="icon"
@@ -198,61 +785,250 @@ export default function PulseRunDetail() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-2xl font-semibold tracking-tight">
-                {run.repo_full_name}
-              </h1>
-              <Badge variant="secondary">PR #{run.pr_number}</Badge>
-              <Pill value={run.status} tone={RUN_TONE} />
-            </div>
-            <p className="mt-1 truncate text-sm text-muted-foreground">
-              {run.pr_title || run.pr_url}
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1">
-                <GitPullRequest className="h-3.5 w-3.5" />
-                <a
-                  href={run.pr_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  Open PR
-                </a>
-              </span>
-              <span>{relativeTime(run.created_at)}</span>
-              {run.base_branch || run.head_branch ? (
-                <span className="inline-flex items-center gap-1">
-                  <GitBranch className="h-3.5 w-3.5" />
-                  {run.base_branch || 'base'} ← {run.head_branch || 'head'}
-                </span>
-              ) : null}
-            </div>
+          <div
+            className="grid h-8 w-8 place-items-center rounded-lg text-white"
+            style={{ background: 'linear-gradient(135deg,#4468AE,#4f46e5)' }}
+          >
+            <Activity className="h-4 w-4" />
+          </div>
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Pulse</span>
+            <span className="text-muted-foreground/50">/</span>
+            <span className="text-muted-foreground">Runs</span>
+            <span className="text-muted-foreground/50">/</span>
+            <span className="truncate font-mono font-bold">{shortSha(run.id) || runId}</span>
+            <span className={cn('font-mono text-xs font-semibold', vv.accent)}>{run.verdict}</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={load}>
-            <RefreshCcw className="h-4 w-4" />
+          <Pill value={run.status} tone={RUN_TONE} />
+          {run.pr_url ? (
+            <Button asChild variant="outline" size="sm">
+              <a href={run.pr_url} target="_blank" rel="noreferrer">
+                <GitPullRequest className="h-3.5 w-3.5" />
+                PR #{run.pr_number}
+              </a>
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              load();
+              loadLenses();
+            }}
+          >
+            <RefreshCcw className="h-3.5 w-3.5" />
             Refresh
           </Button>
           {ACTIVE.has(run.status) ? (
-            <Button variant="outline" onClick={cancel} disabled={cancelling}>
-              <Square className="h-4 w-4" />
+            <Button variant="outline" size="sm" onClick={cancel} disabled={cancelling}>
+              <Square className="h-3.5 w-3.5" />
               {cancelling ? 'Cancelling…' : 'Cancel'}
             </Button>
           ) : null}
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <KeyValue label="Verdict" value={run.verdict} />
-        <KeyValue label="Mode" value={run.selection_mode} />
-        <KeyValue
-          label="Scope"
-          value={[run.scope_unit && 'UT', run.scope_e2e && 'E2E'].filter(Boolean).join(' + ')}
-        />
-        <KeyValue label="Runtime" value={`${run.runtime_pool} · ${run.runner_count} runners`} />
+      {/* HERO verdict banner */}
+      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div className="p-6" style={{ background: vv.banner }}>
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div className="min-w-0">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className={cn(
+                    'grid h-14 w-14 shrink-0 place-items-center rounded-2xl border',
+                    vv.iconWrap
+                  )}
+                >
+                  <vv.Icon className={cn('h-7 w-7', vv.accent)} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className={cn(
+                        'text-[34px] font-black leading-none tracking-tight',
+                        vv.accent
+                      )}
+                    >
+                      {vv.label}
+                    </span>
+                    {attested ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">
+                        <ShieldCheck className="h-3 w-3" />
+                        attested
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600">
+                        <ShieldX className="h-3 w-3" />
+                        not attested
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+                    <span className="font-semibold text-foreground">{run.repo_full_name}</span>
+                    {run.pr_number ? (
+                      <>
+                        <span className="text-muted-foreground/50">·</span>
+                        <span>PR #{run.pr_number}</span>
+                      </>
+                    ) : null}
+                    {baseSha && headSha ? (
+                      <>
+                        <span className="text-muted-foreground/50">·</span>
+                        <span className="font-mono">{shortSha(baseSha)}</span>
+                        <ArrowRight className="h-3 w-3 text-muted-foreground/50" />
+                        <span className="font-mono font-bold text-foreground">
+                          {shortSha(headSha)}
+                        </span>
+                      </>
+                    ) : null}
+                    {indexStatus ? (
+                      <>
+                        <span className="text-muted-foreground/50">·</span>
+                        <span>
+                          index <span className="font-semibold text-foreground">{indexStatus}</span>
+                          {maxDepth != null ? ` · depth ${maxDepth}` : ''}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-4 max-w-2xl text-[14.5px] leading-relaxed">
+                {run.pr_title ? <span className="font-semibold">{run.pr_title}. </span> : null}
+                {typeof graph?.changed_files === 'number' ? (
+                  <>
+                    A change to <b>{graph.changed_files} files</b>
+                    {typeof graph?.changed_symbols === 'number' ? (
+                      <>
+                        {' '}
+                        / <b>{graph.changed_symbols} symbols</b>
+                      </>
+                    ) : null}{' '}
+                    reached <b>{totalCandidates ?? '—'} candidate suites</b>.{' '}
+                  </>
+                ) : null}
+                {typeof selected === 'number' && typeof executed === 'number' ? (
+                  <>
+                    Pulse ran <b className="text-primary">{selected}</b>
+                    {cached ? <> ({cached} cached)</> : <> (nothing cached)</>}, executing{' '}
+                    <b>{executed} tests</b> —{' '}
+                    {typeof passed === 'number' ? (
+                      <b className="text-emerald-600">{passed} passed</b>
+                    ) : null}
+                    {typeof failed === 'number' && failed > 0 ? (
+                      <>
+                        , <b className="text-rose-600">{failed} failed</b>
+                      </>
+                    ) : null}
+                    .{' '}
+                  </>
+                ) : null}
+                {vv.label.startsWith('FAIL')
+                  ? 'The Auditor withheld attestation and returned the verdict above.'
+                  : attested
+                    ? 'The Auditor signed the report.'
+                    : ''}
+              </p>
+            </div>
+
+            {/* verdict basis ribbon */}
+            <div className="w-[238px] shrink-0 rounded-xl border bg-card/80 p-3.5">
+              <div className="mb-2.5 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                Verdict basis
+              </div>
+              <div className="space-y-2 text-[12px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Real failures</span>
+                  <span className={cn('font-mono font-bold', realFailures ? 'text-rose-600' : '')}>
+                    {realFailures ?? '—'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Loopbacks</span>
+                  <span className="font-mono font-bold">{sig?.loopbacks?.length ?? 0}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Recall blind spots</span>
+                  <span
+                    className={cn('font-mono font-bold', crossRepo.length ? 'text-amber-600' : '')}
+                  >
+                    {crossRepo.length}
+                  </span>
+                </div>
+                <div className="my-1 h-px bg-border" />
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Adjudicated by</span>
+                  <span className="font-mono font-semibold text-foreground">{adjudicator}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* KPI strip */}
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Kpi
+              icon={Filter}
+              label="Selected"
+              rule="bg-primary"
+              value={
+                <>
+                  {selected ?? '—'}
+                  {totalCandidates != null ? (
+                    <span className="text-sm font-bold text-muted-foreground/70">
+                      /{totalCandidates}
+                    </span>
+                  ) : null}
+                </>
+              }
+              sub={`candidates · ${cached || 0} cached`}
+            />
+            <Kpi
+              icon={Play}
+              label="Executed"
+              rule="bg-indigo-500"
+              accent="text-indigo-600"
+              value={executed ?? '—'}
+              sub="tests run"
+            />
+            <Kpi
+              icon={CheckCheck}
+              label="Passed"
+              rule="bg-emerald-500"
+              accent="text-emerald-600"
+              value={passed ?? '—'}
+              sub={passRate || 'awaiting results'}
+            />
+            <Kpi
+              icon={XCircle}
+              label="Failed"
+              rule="bg-rose-500"
+              accent="text-rose-600"
+              value={failed ?? '—'}
+              sub={failed ? 'see flake docket' : 'none'}
+            />
+            <Kpi
+              icon={GitBranch}
+              label="Served routes"
+              rule="bg-amber-500"
+              accent="text-amber-600"
+              value={servedRoutes ?? '—'}
+              sub={`${impactedServices.length} services impacted`}
+            />
+            <Kpi
+              icon={Radar}
+              label="Blind spots"
+              rule="bg-rose-500"
+              accent={crossRepo.length ? 'text-rose-600' : 'text-emerald-600'}
+              tone={crossRepo.length ? 'border-rose-200 bg-rose-50' : ''}
+              value={crossRepo.length}
+              sub={crossRepo.length ? 'unlinked cross-repo' : 'all linked'}
+            />
+          </div>
+        </div>
       </div>
 
       {run.error_message ? (
@@ -265,144 +1041,569 @@ export default function PulseRunDetail() {
         </div>
       ) : null}
 
-      <StageTimeline stages={stages} />
+      {/* SignalChain stepper */}
+      <SignalChainStepper sig={sig} />
 
-      <Tabs defaultValue={view || 'selection'} className="rounded-xl border bg-card p-4 shadow-sm">
-        <TabsList className="flex w-full flex-wrap justify-start">
-          <TabsTrigger value="selection">
-            <TestTube2 className="mr-1.5 h-3.5 w-3.5" />
-            Selection
-          </TabsTrigger>
-          <TabsTrigger value="change-graph">
-            <Network className="mr-1.5 h-3.5 w-3.5" />
-            Change graph
-          </TabsTrigger>
-          <TabsTrigger value="coverage">
-            <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
-            Coverage
-          </TabsTrigger>
-          <TabsTrigger value="flake">
-            <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
-            Flake docket
-          </TabsTrigger>
-          <TabsTrigger value="risk">
-            <Workflow className="mr-1.5 h-3.5 w-3.5" />
-            Risk
-          </TabsTrigger>
-          <TabsTrigger value="report">
-            <FileJson className="mr-1.5 h-3.5 w-3.5" />
-            Report
-          </TabsTrigger>
-        </TabsList>
+      {/* BODY: lens + timeline (left) · right rail */}
+      <div className="grid gap-4 lg:grid-cols-[1fr_330px]">
+        <div className="min-w-0 space-y-4">
+          <LensNav runId={runId} sig={sig} sel={sel} cov={cov} />
+          <BlastRadiusMini graph={graph} denoise={denoise} runId={runId} />
 
-        <TabsContent value="selection" className="mt-4">
-          <div className="mb-3 grid gap-2 sm:grid-cols-3">
-            <KeyValue label="Selected" value={counts.selected} />
-            <KeyValue label="Cached" value={counts.cached} />
-            <KeyValue label="Skipped" value={counts.skipped} />
+          <div className="rounded-xl border bg-card p-4 shadow-sm">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ListTree className="h-4 w-4 text-primary" />
+                <h2 className="text-[15px] font-bold">Run timeline</h2>
+              </div>
+              <span className="inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+                {relativeTime(run.created_at)}
+              </span>
+            </div>
+            <RunTimeline stages={stages} />
           </div>
-          <div className="overflow-hidden rounded-xl border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2">Action</th>
-                  <th className="px-3 py-2">Scope</th>
-                  <th className="px-3 py-2">Suite</th>
-                  <th className="px-3 py-2">P(fail)</th>
-                  <th className="px-3 py-2">Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selection.map((item) => (
-                  <tr key={item.id} className="border-t">
-                    <td className="px-3 py-2">
-                      <Badge
-                        variant={
-                          item.action === 'run' || item.action === 'widen' ? 'default' : 'secondary'
-                        }
-                      >
-                        {item.action}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2">{item.scope}</td>
-                    <td className="px-3 py-2">
-                      <div className="font-semibold">{item.suite_name}</div>
-                      <div className="text-xs text-muted-foreground">{item.framework}</div>
-                    </td>
-                    <td className="px-3 py-2 font-mono">{Number(item.p_fail || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{item.reason}</td>
-                  </tr>
-                ))}
-                {!selection.length ? (
-                  <tr>
-                    <td colSpan="5" className="px-3 py-8 text-center text-muted-foreground">
-                      Selection has not been computed yet.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-        </TabsContent>
+        </div>
 
-        <TabsContent value="change-graph" className="mt-4">
-          <JsonBlock value={run.change_graph} />
-        </TabsContent>
-
-        <TabsContent value="coverage" className="mt-4">
-          <div className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground">
-            Coverage ingestion starts after runtime execution uploads coverage XML/JSON artifacts.
-            The current run payload keeps the report slot ready without fabricating coverage.
-          </div>
-        </TabsContent>
-
-        <TabsContent value="flake" className="mt-4">
-          <div className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground">
-            Flake Judge starts after execution artifacts exist. Quarantined tests were{' '}
-            {run.include_quarantined ? 'eligible' : 'excluded'} for this selection.
-          </div>
-        </TabsContent>
-
-        <TabsContent value="risk" className="mt-4">
-          <JsonBlock
-            value={{
-              risk_budget: run.risk_budget,
-              selection_mode: run.selection_mode,
-              selected: counts.selected,
-              cached: counts.cached,
-              skipped: counts.skipped,
-              code_intel_status: run.change_graph?.index_status,
-            }}
-          />
-        </TabsContent>
-
-        <TabsContent value="report" className="mt-4">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <JsonBlock value={run.report_summary} />
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold">Artifacts</h3>
-              {artifacts.map((artifact) => (
-                <div key={artifact.id} className="rounded-lg border bg-muted/20 p-3">
-                  <div className="text-sm font-semibold">{artifact.name}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">{artifact.kind}</div>
+        {/* RIGHT RAIL */}
+        <div className="space-y-4">
+          {crossRepo.length ? (
+            <div className="overflow-hidden rounded-xl border border-rose-200 bg-card shadow-sm">
+              <div className="flex items-center gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3">
+                <Radar className="h-4 w-4 text-rose-600" />
+                <span className="text-[13px] font-bold text-rose-600">Cross-repo blind spot</span>
+                <span className="ml-auto inline-flex items-center rounded-full border border-rose-200 bg-card px-2 py-0.5 text-[11px] font-semibold uppercase text-rose-600">
+                  {crossRepo[0].risk_level || 'high'}
+                </span>
+              </div>
+              <div className="p-4">
+                <p className="text-[12px] leading-relaxed">
+                  This change serves a route consumed by <b>{crossRepo[0].consumer_repo}</b>, but
+                  that repo is <b className="text-rose-600">not linked or indexed</b> — so its tests
+                  could not be selected.
+                </p>
+                <div className="mt-3 space-y-2 text-[11.5px]">
+                  {crossRepo[0].via_routes?.length ? (
+                    <div className="flex items-start gap-2">
+                      <span className="w-16 shrink-0 pt-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                        Via route
+                      </span>
+                      <span className="break-all font-mono text-foreground">
+                        {crossRepo[0].via_routes[0]}
+                      </span>
+                    </div>
+                  ) : null}
+                  {crossRepo[0].calling_files?.length ? (
+                    <div className="flex items-start gap-2">
+                      <span className="w-16 shrink-0 pt-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                        Caller
+                      </span>
+                      <span className="break-all font-mono text-foreground">
+                        {crossRepo[0].calling_files[0]}
+                      </span>
+                    </div>
+                  ) : null}
+                  {crossRepo[0].tests_total ? (
+                    <div className="flex items-start gap-2">
+                      <span className="w-16 shrink-0 pt-0.5 text-[10px] font-bold uppercase text-muted-foreground">
+                        Uncovered
+                      </span>
+                      <span className="text-foreground">
+                        <b>{crossRepo[0].tests_total} tests</b> never ran
+                      </span>
+                    </div>
+                  ) : null}
                 </div>
-              ))}
-              {!artifacts.length ? (
-                <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">
-                  No artifacts yet.
+                <Link
+                  to="/pulse/settings"
+                  className="mt-3.5 flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 py-2 text-[12px] font-semibold text-white hover:bg-rose-700"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Link {baseName(crossRepo[0].consumer_repo)} to close the gap
+                </Link>
+              </div>
+            </div>
+          ) : null}
+
+          {impactedServices.length ? (
+            <div className="rounded-xl border bg-card p-4 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <Server className="h-4 w-4 text-muted-foreground" />
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Impacted services · {impactedServices.length}
+                </span>
+                {unlinkedDeps.length ? (
+                  <span className="ml-auto inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {unlinkedDeps.length} unlinked
+                  </span>
+                ) : null}
+              </div>
+              <div className="space-y-2">
+                {impactedServices.map((svc) => (
+                  <div
+                    key={svc.service_name}
+                    className="flex items-center justify-between rounded-lg border bg-muted/20 p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[12px] font-bold">
+                        {svc.service_name}
+                      </div>
+                      <div className="truncate text-[10.5px] text-muted-foreground">
+                        {svc.dependency_type}
+                        {svc.endpoints_used?.length
+                          ? ` · ${svc.endpoints_used.slice(0, 2).join(' · ')}`
+                          : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                        svc.risk_level === 'high'
+                          ? 'bg-rose-50 text-rose-600'
+                          : svc.risk_level === 'medium'
+                            ? 'bg-amber-50 text-amber-600'
+                            : 'bg-slate-100 text-slate-600'
+                      )}
+                    >
+                      {svc.risk_level || 'low'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {unlinkedDeps.length ? (
+                <div className="mt-3 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                  <Unlink className="h-3 w-3" />
+                  {unlinkedDeps.length} dependencies reach repos that aren&apos;t indexed — impact
+                  unanalyzable.
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {churn.length ? (
+            <div className="rounded-xl border bg-card p-4 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <Flame className="h-4 w-4 text-muted-foreground" />
+                <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Top churn
+                </span>
+                {typeof graph?.changed_files === 'number' ? (
+                  <span className="ml-auto inline-flex items-center rounded-full border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    {graph.changed_files} files
+                  </span>
+                ) : null}
+              </div>
+              <div className="space-y-2.5">
+                {churn.map((f) => {
+                  const max = churn[0]?.changes || 1;
+                  return (
+                    <div key={f.path}>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span
+                          className="truncate font-mono text-[11px] text-foreground"
+                          title={f.path}
+                        >
+                          {baseName(f.path)}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                          {f.changes ?? 0}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.round(((f.changes || 0) / max) * 100)}%`,
+                            background: 'linear-gradient(90deg,#4468AE,#4f46e5)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {/* attestation badge */}
+          <div className="rounded-xl border bg-muted/20 p-4 shadow-sm">
+            <div className="mb-3 flex items-center gap-2">
+              <BadgeCheck className="h-4 w-4 text-muted-foreground" />
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                Attestation
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div
+                className={cn(
+                  'grid h-11 w-11 shrink-0 place-items-center rounded-xl border',
+                  attested ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'
+                )}
+              >
+                {attested ? (
+                  <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                ) : (
+                  <ShieldX className="h-5 w-5 text-amber-600" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div
+                  className={cn(
+                    'text-[13px] font-bold',
+                    attested ? 'text-emerald-600' : 'text-amber-600'
+                  )}
+                >
+                  {attested ? 'Attested' : 'Not attested'}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  verdict <span className="font-mono">{run.verdict}</span>
+                  {realFailures
+                    ? ` · ${realFailures} real failure${realFailures === 1 ? '' : 's'}`
+                    : ''}
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 space-y-1.5 border-t pt-3 text-[11px]">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Adjudicator</span>
+                <span className="font-mono text-foreground">{adjudicator}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Loopbacks</span>
+                <span className="font-mono text-foreground">{sig?.loopbacks?.length ?? 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Run id</span>
+                <span className="font-mono text-foreground">{shortSha(run.id) || runId}</span>
+              </div>
+              {report.report_source ? (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Source</span>
+                  <span className="font-mono text-foreground">{report.report_source}</span>
                 </div>
               ) : null}
             </div>
           </div>
-        </TabsContent>
-      </Tabs>
+        </div>
+      </div>
+
+      {/* raw detail tabs — secondary, behind a toggle */}
+      <div className="rounded-xl border bg-card shadow-sm">
+        <button
+          type="button"
+          onClick={() => setShowRaw((s) => !s)}
+          className="flex w-full items-center justify-between px-4 py-3 text-left"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <TestTube2 className="h-4 w-4 text-muted-foreground" />
+            Raw detail · selection table, change graph, report
+          </span>
+          {showRaw ? (
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          )}
+        </button>
+        {showRaw ? (
+          <div className="border-t p-4">
+            <Tabs defaultValue={view || 'selection'}>
+              <TabsList className="flex w-full flex-wrap justify-start">
+                <TabsTrigger value="selection">
+                  <TestTube2 className="mr-1.5 h-3.5 w-3.5" />
+                  Selection
+                </TabsTrigger>
+                <TabsTrigger value="change-graph">
+                  <Network className="mr-1.5 h-3.5 w-3.5" />
+                  Change graph
+                </TabsTrigger>
+                <TabsTrigger value="coverage">
+                  <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
+                  Coverage
+                </TabsTrigger>
+                <TabsTrigger value="report">
+                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                  Report
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="selection" className="mt-4">
+                <div className="overflow-hidden rounded-xl border">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2">Action</th>
+                        <th className="px-3 py-2">Scope</th>
+                        <th className="px-3 py-2">Suite</th>
+                        <th className="px-3 py-2">P(fail)</th>
+                        <th className="px-3 py-2">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectionRows.map((item) => (
+                        <tr key={item.id} className="border-t">
+                          <td className="px-3 py-2">
+                            <Badge
+                              variant={
+                                item.action === 'run' || item.action === 'widen'
+                                  ? 'default'
+                                  : 'secondary'
+                              }
+                            >
+                              {item.action}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2">{item.scope}</td>
+                          <td className="px-3 py-2">
+                            <div className="font-semibold">{item.suite_name}</div>
+                            <div className="text-xs text-muted-foreground">{item.framework}</div>
+                          </td>
+                          <td className="px-3 py-2 font-mono">
+                            {Number(item.p_fail || 0).toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2 text-muted-foreground">{item.reason}</td>
+                        </tr>
+                      ))}
+                      {!selectionRows.length ? (
+                        <tr>
+                          <td colSpan="5" className="px-3 py-8 text-center text-muted-foreground">
+                            Selection has not been computed yet.
+                          </td>
+                        </tr>
+                      ) : null}
+                    </tbody>
+                  </table>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="change-graph" className="mt-4">
+                {(() => {
+                  const g = run.change_graph || graph || {};
+                  const files = g.files || g.changed_files || [];
+                  const symbols = g.symbols || g.impacted_symbols || [];
+                  const edges = g.edges || [];
+                  const cross = g.cross_repo_impacts || g.impacts || [];
+                  const fname = (f) =>
+                    typeof f === 'string' ? f : f.path || f.file || f.name || '';
+                  const sname = (s) =>
+                    typeof s === 'string' ? s : s.symbol || s.name || s.path || '';
+                  // Real importer/caller edges only — drop the stdlib/keyword noise the raw graph carries.
+                  const realEdges = edges.filter(
+                    (e) => e?.to_ref && !EDGE_BUILTINS.has(e.to_ref) && e.from_file
+                  );
+                  if (!files.length && !edges.length) {
+                    return (
+                      <div className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground">
+                        No change graph was built for this run.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-4">
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {[
+                          ['Changed files', files.length],
+                          ['Impacted symbols', symbols.length],
+                          ['Import edges', edges.length],
+                          ['Cross-repo', cross.length],
+                        ].map(([label, value]) => (
+                          <div key={label} className="rounded-lg border bg-muted/20 px-3 py-2">
+                            <div className="text-xs text-muted-foreground">{label}</div>
+                            <div className="text-xl font-semibold">{value}</div>
+                          </div>
+                        ))}
+                      </div>
+                      {files.length ? (
+                        <div>
+                          <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Changed files
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {files.map((f, i) => (
+                              <span
+                                key={i}
+                                className="rounded-md border bg-background px-2 py-0.5 font-mono text-xs"
+                              >
+                                {fname(f)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {symbols.length ? (
+                        <div>
+                          <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Impacted symbols
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {symbols.slice(0, 30).map((s, i) => (
+                              <Badge key={i} variant="secondary" className="font-mono">
+                                {sname(s)}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {realEdges.length ? (
+                        <div className="overflow-hidden rounded-xl border">
+                          <table className="w-full text-left text-sm">
+                            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                              <tr>
+                                <th className="px-3 py-2">From file</th>
+                                <th className="px-3 py-2">Edge</th>
+                                <th className="px-3 py-2">To</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {realEdges.slice(0, 40).map((e, i) => (
+                                <tr key={i} className="border-t">
+                                  <td className="px-3 py-1.5 font-mono text-xs">{e.from_file}</td>
+                                  <td className="px-3 py-1.5">
+                                    <Badge variant="secondary">{e.edge_type || 'ref'}</Badge>
+                                  </td>
+                                  <td className="px-3 py-1.5 font-mono text-xs">{e.to_ref}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          {realEdges.length > 40 ? (
+                            <div className="border-t px-3 py-2 text-xs text-muted-foreground">
+                              +{realEdges.length - 40} more edges — open the change-graph page for the
+                              full graph.
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
+              </TabsContent>
+
+              <TabsContent value="coverage" className="mt-4">
+                {cov && !cov.empty ? (
+                  <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      {[
+                        [
+                          'Diff coverage',
+                          cov.diff_coverage != null ? `${cov.diff_coverage}%` : 'n/a',
+                          cov.diff_coverage_source === 'changed_line_pct'
+                            ? 'changed lines, measured this run'
+                            : cov.diff_coverage_source || 'this run',
+                        ],
+                        ['Changed files measured', cov.changed_files_measured ?? '—', 'this run'],
+                        ['Changed files covered', cov.changed_files_covered ?? '—', 'have coverage'],
+                        ['Files covered (repo)', cov.files_covered ?? '—', 'whole-repo'],
+                      ].map(([label, value, sub]) => (
+                        <div key={label} className="rounded-lg border bg-muted/20 px-3 py-3">
+                          <div className="text-xs text-muted-foreground">{label}</div>
+                          <div className="mt-1 text-2xl font-bold leading-none">{value}</div>
+                          {sub ? (
+                            <div className="mt-1 text-[11px] text-muted-foreground">{sub}</div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                    {cov.note ? (
+                      <div className="rounded-lg border bg-muted/10 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                        {cov.note}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground">
+                    Coverage ingestion starts after runtime execution uploads coverage artifacts.
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="report" className="mt-4">
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+                  {(() => {
+                    const r = run.report_summary || {};
+                    const v = r.verdict || run.verdict;
+                    const tone =
+                      v === 'pass'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : v === 'fail_real'
+                          ? 'bg-red-500/15 text-red-700 dark:text-red-300'
+                          : v === 'fail_flake_quarantined'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-slate-500/15 text-slate-700 dark:text-slate-300';
+                    const metrics = [
+                      ['Passed', r.passed],
+                      ['Change-induced', r.change_induced_failures],
+                      ['Inherited (standing-red)', r.inherited_failures],
+                      ['Real failures', r.real_failures_total ?? r.real_failures],
+                      ['Selected', r.selected],
+                      ['Cached', r.cached],
+                      ['Candidates', r.total_candidates],
+                    ].filter(([, val]) => val != null);
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold',
+                              tone
+                            )}
+                          >
+                            <ShieldCheck className="h-4 w-4" />
+                            {v || 'unknown'}
+                          </span>
+                          {r.attested ? <Badge variant="secondary">attested</Badge> : null}
+                          {r.report_source ? (
+                            <span className="text-xs text-muted-foreground">
+                              source: {r.report_source}
+                            </span>
+                          ) : null}
+                        </div>
+                        {metrics.length ? (
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            {metrics.map(([label, val]) => (
+                              <div
+                                key={label}
+                                className="rounded-lg border bg-muted/20 px-3 py-2"
+                              >
+                                <div className="text-xs text-muted-foreground">{label}</div>
+                                <div className="text-lg font-semibold">{val}</div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        {r.reason ? (
+                          <div className="rounded-lg border bg-muted/10 px-3 py-2 text-sm leading-relaxed text-muted-foreground">
+                            {r.reason}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold">Artifacts</h3>
+                    {artifacts.map((artifact) => (
+                      <div key={artifact.id} className="rounded-lg border bg-muted/20 p-3">
+                        <div className="text-sm font-semibold">{artifact.name}</div>
+                        <div className="mt-1 text-xs text-muted-foreground">{artifact.kind}</div>
+                      </div>
+                    ))}
+                    {!artifacts.length ? (
+                      <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">
+                        No artifacts yet.
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+          </div>
+        ) : null}
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
-          <Link to={`/pulse/runs/${run.id}/change-graph`}>Open change graph page</Link>
+          <Link to={`/pulse/change-graph?run=${run.id}`}>Open change graph page</Link>
         </Button>
         <Button asChild variant="outline">
-          <Link to={`/pulse/runs/${run.id}/selection`}>Open selection page</Link>
+          <Link to={`/pulse/selection?run=${run.id}`}>Open selection page</Link>
         </Button>
       </div>
     </div>
