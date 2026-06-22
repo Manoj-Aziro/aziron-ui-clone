@@ -469,7 +469,10 @@ describe('InvoiceUserManagement', () => {
     expect(screen.getByRole('combobox', { name: 'Role' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Select project' })).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Select customer' })).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).toBeDisabled();
+    const businessUnitCombobox = screen.getByRole('combobox', { name: 'Select Business Unit' });
+    expect(businessUnitCombobox).toBeDisabled();
+    expect(businessUnitCombobox.querySelector('svg')).toBeTruthy();
+    expect(screen.getByText('Select Business Unit')).toHaveClass('text-muted-foreground');
   });
 
   it('assigns a project role to multiple selected projects', async () => {

@@ -1,5 +1,12 @@
 import { flexRender } from '@tanstack/react-table';
-import { AlertCircle, BriefcaseBusiness, Building2, UserPlus, Users } from 'lucide-react';
+import {
+  AlertCircle,
+  BriefcaseBusiness,
+  Building2,
+  ChevronsUpDown,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 
 import { TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -50,6 +57,9 @@ export function RoleAssignmentsTab({
 }) {
   const assignmentControlsDisabled =
     !selectedRoleUser || roleCatalogLoading || Boolean(assigningRoleScope);
+  const selectedTeamCategoryLabel =
+    TEAM_CATEGORY_OPTIONS.find((option) => option.value === selectedTeamCategory)?.label ||
+    selectedTeamCategory;
 
   return (
     <>
@@ -146,6 +156,7 @@ export function RoleAssignmentsTab({
                   className="disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <SelectValue placeholder={t('roles.dialog.roleLabel')} />
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ROLE_TYPES.pm}>{getRoleLabel(ROLE_TYPES.pm)}</SelectItem>
@@ -253,7 +264,14 @@ export function RoleAssignmentsTab({
                   aria-label={t('roles.context.selectTeamCategory')}
                   className="disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <SelectValue placeholder={t('roles.context.selectTeamCategory')} />
+                  <SelectValue>
+                    {selectedTeamCategoryLabel || (
+                      <span className="text-muted-foreground">
+                        {t('roles.context.selectTeamCategory')}
+                      </span>
+                    )}
+                  </SelectValue>
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </SelectTrigger>
                 <SelectContent>
                   {TEAM_CATEGORY_OPTIONS.map((option) => (
