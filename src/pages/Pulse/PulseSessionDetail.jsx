@@ -276,6 +276,11 @@ function PRReviewOutput({ output, onGenerateFix, fixingFindingID }) {
 
 export default function PulseSessionDetail() {
   const { sessionId } = useParams();
+
+  return <PulseSessionDetailContent key={sessionId} sessionId={sessionId} />;
+}
+
+function PulseSessionDetailContent({ sessionId }) {
   const navigate = useNavigate();
   const { token } = useAuth();
   const [session, setSession] = useState(null);
@@ -289,26 +294,17 @@ export default function PulseSessionDetail() {
   const [fixingFindingID, setFixingFindingID] = useState('');
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState('changes');
-  const [flowRunHref, setFlowRunHref] = useState('');
+  const [flowRunLink, setFlowRunLink] = useState({ flowRunId: '', href: '' });
   const loadInFlightRef = useRef(false);
   const lastTimelineSignatureRef = useRef('');
-
-  // The route keeps this component mounted across :sessionId changes (retrigger / finding-fix
-  // navigation). Events are merged monotonically (union-by-id), so without an explicit reset the
-  // PREVIOUS session's events would interleave into the next session's timeline and pollute the
-  // derived Context/Evidence panels. Clear them (and the signature) whenever the session changes.
-  useEffect(() => {
-    setEvents([]);
-    setLoading(true);
-    lastTimelineSignatureRef.current = '';
-  }, [sessionId]);
+  const flowRunId = session?.flow_run_id || '';
+  const currentSessionId = session?.id || '';
+  const flowRunHref = flowRunLink.flowRunId === flowRunId ? flowRunLink.href : '';
 
   // Flow-stage sessions link back to their flow-run view; the route needs the definition id,
   // which the flow-run record carries.
   useEffect(() => {
-    const flowRunId = session?.flow_run_id;
     if (!flowRunId) {
-      setFlowRunHref('');
       return undefined;
     }
     let cancelled = false;
@@ -317,13 +313,20 @@ export default function PulseSessionDetail() {
       .then((data) => {
         if (cancelled) return;
         const defId = data?.run?.flow_definition_id;
-        if (defId) setFlowRunHref(`/pulse/flows/${defId}/runs/${flowRunId}`);
+        setFlowRunLink({
+          flowRunId,
+          href: defId ? `/pulse/flows/${defId}/runs/${flowRunId}` : '',
+        });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          setFlowRunLink({ flowRunId, href: '' });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [session?.flow_run_id]);
+  }, [flowRunId]);
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -419,7 +422,15 @@ export default function PulseSessionDetail() {
   );
 
   useEffect(() => {
-    load();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        load();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   useEffect(() => {
@@ -486,10 +497,10 @@ export default function PulseSessionDetail() {
   }, [load, navigate, session]);
 
   const stopSession = useCallback(async () => {
-    if (!session?.id) return;
+    if (!currentSessionId) return;
     setStopping(true);
     try {
-      await pulseApi.cancelSession(session.id);
+      await pulseApi.cancelSession(currentSessionId);
       toast.success('Session stopped');
       await load();
     } catch (error) {
@@ -497,14 +508,14 @@ export default function PulseSessionDetail() {
     } finally {
       setStopping(false);
     }
-  }, [load, session?.id]);
+  }, [currentSessionId, load]);
 
   const generateFindingFix = useCallback(
     async (finding) => {
-      if (!session?.id || !finding?.finding_id) return;
+      if (!currentSessionId || !finding?.finding_id) return;
       setFixingFindingID(finding.finding_id);
       try {
-        const fixSession = await pulseApi.startFindingFix(session.id, finding.finding_id, {
+        const fixSession = await pulseApi.startFindingFix(currentSessionId, finding.finding_id, {
           provision_pod: true,
           auto_approve: true,
         });
@@ -518,7 +529,7 @@ export default function PulseSessionDetail() {
         setFixingFindingID('');
       }
     },
-    [navigate, session?.id]
+    [currentSessionId, navigate]
   );
 
   const openWorkspace = useCallback((tab) => {
