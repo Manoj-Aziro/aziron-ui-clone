@@ -92,6 +92,11 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  createGitConnectionFromGitHubApp: (data) =>
+    request('/api/v1/pulse/git-connections/from-github-app', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   rotateGitToken: (id, token) =>
     request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
       method: 'POST',

@@ -421,12 +421,21 @@ export default function PulseRepositoriesPanel() {
                 const importing = busy.importing === repo.full_name;
                 return (
                   <div
-                    key={`${repo.app_connection_id}-${repo.full_name}`}
+                    key={`${repo.source || repo.app_connection_id}-${repo.full_name}`}
                     className="flex items-center gap-3 px-4 py-3"
                   >
                     <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{repo.full_name}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium">{repo.full_name}</span>
+                        {repo.source === 'github_app' ? (
+                          <Badge variant="outline" className="shrink-0 text-[10px]">
+                            {repo.github_app_name
+                              ? `GitHub App · ${repo.github_app_name}`
+                              : 'GitHub App'}
+                          </Badge>
+                        ) : null}
+                      </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         {repo.default_branch || 'main'} · {repo.private ? 'private' : 'public'}
                         {repo.language ? ` · ${repo.language}` : ''}

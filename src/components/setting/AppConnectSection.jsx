@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -161,8 +162,8 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     provider: 'github',
     connectionProvider: 'github',
     name: 'GitHub',
-    providerLabel: 'OAuth',
-    description: 'GitHub accounts for repository workflows and developer automation.',
+    providerLabel: 'OAuth App',
+    description: 'Per-user GitHub OAuth — each user connects their own account to access repos.',
     scopes: ['repo', 'read:user', 'user:email'],
     isAvailable: true,
     authType: 'oauth_auth_code',
@@ -1314,6 +1315,12 @@ export default function AppConnectSection() {
             </div>
 
             <div className="p-4">
+              {/* GitHub App (org-wide) management — shown only within the GitHub provider detail. */}
+              {selectedApp.provider === 'github' && (
+                <div className="mb-4">
+                  <GitHubAppCard />
+                </div>
+              )}
               {error && (
                 <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
