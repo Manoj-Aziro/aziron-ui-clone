@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Code2,
   ExternalLink,
+  FileDiff,
   FileText,
   FolderGit2,
   GitBranch,
@@ -28,7 +29,7 @@ import {
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Chip, EmptyState, IconChip, LiveDot } from '@/components/pulse/atoms';
+import { Chip, EmptyState, IconChip, LiveDot, VerdictBadge } from '@/components/pulse/atoms';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import PulseWorkspaceDrawer from '@/components/pulse/PulseWorkspaceDrawer';
 import PulseRcaRunDetail from '@/pages/Pulse/PulseRcaRunDetail';
@@ -535,7 +536,33 @@ export default function PulseSessionDetail() {
 
   const sessionActive = activeSessionStatuses.has(session.status);
   const isFix = session.session_type === 'fix';
-  const branchName = output?.branch_name || session.branch_name || workspace?.branch_name || '';
+  const isPrReview = session.session_type === 'pr_review';
+
+  // PR-review header context (F16) — every value binds to a real field on the pr-review
+  // `output` (or the session). Single-repo PR #686; no cross-repo claims. branch_name is
+  // null on this session, so the branch falls back to evidence_refs.head_ref.
+  const prRepo =
+    (isPrReview &&
+      (output?.repo_full_name ||
+        output?.evidence_refs?.repo_full_name ||
+        session.metadata?.repo_full_name)) ||
+    '';
+  const prNumber = (isPrReview && (output?.pr_number ?? session.pr_number)) || null;
+  const prBaseRef = isPrReview ? output?.evidence_refs?.base_ref || '' : '';
+  const prHeadRef = isPrReview ? output?.evidence_refs?.head_ref || '' : '';
+  const prVerdict = isPrReview ? output?.verdict || '' : '';
+  const prFiles = Array.isArray(output?.evidence_refs?.files) ? output.evidence_refs.files : [];
+  const prChangedCount =
+    output?.evidence_refs?.changed_files ?? output?.changed_files ?? prFiles.length ?? 0;
+  const prAdds = prFiles.reduce((n, f) => n + (Number(f.additions) || 0), 0);
+  const prDels = prFiles.reduce((n, f) => n + (Number(f.deletions) || 0), 0);
+
+  const branchName =
+    output?.branch_name ||
+    session.branch_name ||
+    workspace?.branch_name ||
+    (isPrReview ? prHeadRef : '') ||
+    '';
   const model = session.metadata?.model || session.model || workspace?.model || '';
   const runnerPod = liveIde?.runner_pod || session.metadata?.runner_pod || '';
 
@@ -656,12 +683,40 @@ export default function PulseSessionDetail() {
 
       {/* Meta chip strip */}
       <div className="flex flex-wrap items-center gap-2">
+        {isPrReview && output && prRepo ? (
+          <Chip icon={FolderGit2}>
+            <span className="font-mono text-foreground">{prRepo}</span>
+            {prNumber ? <span className="ml-1 font-mono text-foreground">#{prNumber}</span> : null}
+          </Chip>
+        ) : null}
+        {isPrReview && output && prBaseRef && prHeadRef ? (
+          <Chip icon={GitCompare}>
+            <span className="font-mono text-foreground">{prBaseRef}</span>
+            <span className="mx-1 text-muted-foreground/70">←</span>
+            <span className="font-mono text-foreground">{prHeadRef}</span>
+          </Chip>
+        ) : null}
+        {isPrReview && output && prChangedCount > 0 ? (
+          <Chip icon={FileDiff}>
+            {prFiles.length ? (
+              <>
+                <span className="font-mono text-emerald-600 dark:text-emerald-400">+{prAdds}</span>
+                <span className="ml-1 font-mono text-rose-600 dark:text-rose-400">−{prDels}</span>
+                <span className="mx-1 text-muted-foreground/70">·</span>
+              </>
+            ) : null}
+            <span className="font-mono text-foreground">
+              {prChangedCount} file{prChangedCount === 1 ? '' : 's'}
+            </span>
+          </Chip>
+        ) : null}
+        {isPrReview && output && prVerdict ? <VerdictBadge verdict={prVerdict} /> : null}
         {runnerPod ? (
           <Chip icon={Server}>
             runner <span className="ml-1 font-mono text-foreground">{runnerPod}</span>
           </Chip>
         ) : null}
-        {branchName ? (
+        {branchName && !(isPrReview && output && prBaseRef && prHeadRef) ? (
           <Chip icon={GitBranch}>
             <span className="font-mono text-foreground">{branchName}</span>
           </Chip>
@@ -724,227 +779,228 @@ export default function PulseSessionDetail() {
         />
       ) : (
         <>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        {/* Consolidated timeline + docked steer composer (hidden for autonomous flow stages) */}
-        <section className="flex h-[72vh] flex-col rounded-xl border bg-background p-4 shadow-sm">
-          <PulseTimeline
-            events={events}
-            sessionId={sessionId}
-            active={sessionActive}
-            sessionStatus={session.status}
-            steerEnabled={!session.flow_run_id}
-          />
-        </section>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            {/* Consolidated timeline + docked steer composer (hidden for autonomous flow stages) */}
+            <section className="flex h-[72vh] flex-col rounded-xl border bg-background p-4 shadow-sm">
+              <PulseTimeline
+                events={events}
+                sessionId={sessionId}
+                active={sessionActive}
+                sessionStatus={session.status}
+                steerEnabled={!session.flow_run_id}
+              />
+            </section>
 
-        <div className="flex flex-col gap-4">
-          {/* Workspace panel (fix sessions) */}
-          {isFix ? (
-            <section className="rounded-xl border bg-background p-4 shadow-sm">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <FolderGit2 className="h-4 w-4 text-muted-foreground" /> Workspace
-                {workspaceState !== 'ready' ? (
-                  <span className="ml-auto text-[11px] font-medium capitalize text-amber-600 dark:text-amber-300">
-                    editor {workspaceState}
-                  </span>
-                ) : null}
-              </h2>
-              {branchName ? (
-                <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
-                  <GitBranch className="h-3.5 w-3.5" /> branch{' '}
-                  <span className="font-mono text-foreground">{branchName}</span>
-                </div>
+            <div className="flex flex-col gap-4">
+              {/* Workspace panel (fix sessions) */}
+              {isFix ? (
+                <section className="rounded-xl border bg-background p-4 shadow-sm">
+                  <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <FolderGit2 className="h-4 w-4 text-muted-foreground" /> Workspace
+                    {workspaceState !== 'ready' ? (
+                      <span className="ml-auto text-[11px] font-medium capitalize text-amber-600 dark:text-amber-300">
+                        editor {workspaceState}
+                      </span>
+                    ) : null}
+                  </h2>
+                  {branchName ? (
+                    <div className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+                      <GitBranch className="h-3.5 w-3.5" /> branch{' '}
+                      <span className="font-mono text-foreground">{branchName}</span>
+                    </div>
+                  ) : null}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => openWorkspace('changes')}
+                    >
+                      <GitCompare className="h-4 w-4" /> Review changes
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => openWorkspace('editor')}
+                    >
+                      <Code2 className="h-4 w-4" /> Open editor
+                    </Button>
+                  </div>
+                </section>
               ) : null}
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => openWorkspace('changes')}
-                >
-                  <GitCompare className="h-4 w-4" /> Review changes
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => openWorkspace('editor')}
-                >
-                  <Code2 className="h-4 w-4" /> Open editor
-                </Button>
+
+              {/* Session output */}
+              <section className="rounded-xl border bg-background p-4 shadow-sm">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-base font-semibold">
+                    <ClipboardCheck className="h-4 w-4 text-muted-foreground" /> Session output
+                  </h2>
+                </div>
+                {!output && sessionActive ? (
+                  <EmptyState icon={Loader2} title="Working…">
+                    Results appear here when the run completes. Follow live progress in the
+                    timeline.
+                  </EmptyState>
+                ) : !output ? (
+                  <div className="text-sm text-muted-foreground">
+                    No output recorded for this session.
+                  </div>
+                ) : session.session_type === 'pr_review' ? (
+                  <PRReviewOutput
+                    output={output}
+                    onGenerateFix={generateFindingFix}
+                    fixingFindingID={fixingFindingID}
+                  />
+                ) : session.session_type === 'rca' ? (
+                  <div className="space-y-4">
+                    <Field label="Impact">{output.impact_summary || '—'}</Field>
+                    <Field label="Root cause">{output.root_cause || '—'}</Field>
+                    <Field label="Recommended fix">{output.recommended_fix || '—'}</Field>
+                    <Field label="Approval">
+                      <span className="capitalize">{output.approval_status || 'pending'}</span>
+                    </Field>
+                    {output.evidence_refs ? (
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                          Evidence refs
+                        </div>
+                        <JsonBlock value={output.evidence_refs} />
+                      </div>
+                    ) : null}
+                  </div>
+                ) : session.session_type === 'fix' ? (
+                  <div className="space-y-4">
+                    <Field label="Branch">
+                      <span className="font-mono text-xs">{output.branch_name || '—'}</span>
+                    </Field>
+                    <Field label="Tests">
+                      <span className="capitalize">{output.tests_status || 'not run'}</span>
+                    </Field>
+                    <Field label="Approval">
+                      <span className="capitalize">{output.approval_status || 'pending'}</span>
+                    </Field>
+                    {workspacePulseId ? (
+                      <Field label="Workspace">
+                        {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
+                      </Field>
+                    ) : null}
+                    {workspace.llm_model || workspace.llm_provider ? (
+                      <Field label="Model">
+                        <span className="font-mono text-xs">
+                          {workspace.llm_model || '—'}
+                          {workspace.llm_provider ? ` (${workspace.llm_provider})` : ''}
+                        </span>
+                      </Field>
+                    ) : null}
+                    <JsonBlock value={output} />
+                  </div>
+                ) : null}
+              </section>
+            </div>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <section className="rounded-xl border bg-background p-4 shadow-sm">
+              <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
+                <Layers className="h-4 w-4 text-muted-foreground" /> Context used
+              </h2>
+              <div className="max-h-64 overflow-y-auto">
+                {contextBundles.length > 0 ? (
+                  <div className="space-y-4">
+                    {contextBundles.map((bundle) => (
+                      <div key={bundle.id} className="rounded-md border p-3">
+                        <div className="text-sm font-medium">
+                          {bundle.bundle_type} · {bundle.token_estimate || 0} tokens
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {(bundle.file_paths || []).join(', ') || 'No files recorded'}
+                        </div>
+                        <JsonBlock value={bundle.dependencies} />
+                      </div>
+                    ))}
+                  </div>
+                ) : pipeline.filesRead.length > 0 || pipeline.filesEdited.length > 0 ? (
+                  <div>
+                    <div className="mb-2 text-xs text-muted-foreground">
+                      {pipeline.filesRead.length} file{pipeline.filesRead.length === 1 ? '' : 's'}{' '}
+                      read · {pipeline.filesEdited.length} edited
+                    </div>
+                    <ul className="space-y-1.5">
+                      {[...new Set([...pipeline.filesEdited, ...pipeline.filesRead])].map((f) => {
+                        const edited = pipeline.filesEdited.includes(f);
+                        return (
+                          <li key={f} className="flex items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate font-mono text-xs" title={f}>
+                              {f}
+                            </span>
+                            {edited ? (
+                              <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                edited
+                              </span>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  <EmptyState icon={PackageOpen} title="No context bundle yet">
+                    Retrieved files and snippets appear here once the agent reads code.
+                  </EmptyState>
+                )}
               </div>
             </section>
-          ) : null}
 
-          {/* Session output */}
-          <section className="rounded-xl border bg-background p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-semibold">
-                <ClipboardCheck className="h-4 w-4 text-muted-foreground" /> Session output
+            <section className="rounded-xl border bg-background p-4 shadow-sm">
+              <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
+                <ShieldCheck className="h-4 w-4 text-muted-foreground" /> RCA evidence
               </h2>
-            </div>
-            {!output && sessionActive ? (
-              <EmptyState icon={Loader2} title="Working…">
-                Results appear here when the run completes. Follow live progress in the timeline.
-              </EmptyState>
-            ) : !output ? (
-              <div className="text-sm text-muted-foreground">
-                No output recorded for this session.
-              </div>
-            ) : session.session_type === 'pr_review' ? (
-              <PRReviewOutput
-                output={output}
-                onGenerateFix={generateFindingFix}
-                fixingFindingID={fixingFindingID}
-              />
-            ) : session.session_type === 'rca' ? (
-              <div className="space-y-4">
-                <Field label="Impact">{output.impact_summary || '—'}</Field>
-                <Field label="Root cause">{output.root_cause || '—'}</Field>
-                <Field label="Recommended fix">{output.recommended_fix || '—'}</Field>
-                <Field label="Approval">
-                  <span className="capitalize">{output.approval_status || 'pending'}</span>
-                </Field>
-                {output.evidence_refs ? (
+              <div className="max-h-64 overflow-y-auto">
+                {evidenceItems.length > 0 ? (
+                  <div className="space-y-3">
+                    {evidenceItems.map((item) => (
+                      <div key={item.id} className="rounded-md border p-3">
+                        <div className="text-sm font-medium">{item.title}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {item.evidence_type} · {item.source} · {item.confidence}
+                        </div>
+                        {item.summary && (
+                          <p className="mt-2 text-sm text-muted-foreground">{item.summary}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : pipeline.commands.length > 0 ? (
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                      Evidence refs
+                    <div className="mb-2 text-xs text-muted-foreground">
+                      Commands the agent ran to reproduce / verify
                     </div>
-                    <JsonBlock value={output.evidence_refs} />
+                    <ul className="space-y-1.5">
+                      {pipeline.commands.map((c, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Terminal className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <code className="min-w-0 flex-1 break-words rounded bg-muted px-1.5 py-1 font-mono text-xs">
+                            {c.command}
+                          </code>
+                          {c.time ? (
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                              {c.time}
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                ) : null}
+                ) : (
+                  <EmptyState icon={SearchX} title="No root cause yet">
+                    Evidence is collected as the agent reproduces and isolates the failure.
+                  </EmptyState>
+                )}
               </div>
-            ) : session.session_type === 'fix' ? (
-              <div className="space-y-4">
-                <Field label="Branch">
-                  <span className="font-mono text-xs">{output.branch_name || '—'}</span>
-                </Field>
-                <Field label="Tests">
-                  <span className="capitalize">{output.tests_status || 'not run'}</span>
-                </Field>
-                <Field label="Approval">
-                  <span className="capitalize">{output.approval_status || 'pending'}</span>
-                </Field>
-                {workspacePulseId ? (
-                  <Field label="Workspace">
-                    {workspace.runtime || 'vscode.dev+fusionx'} · {workspace.branch_name}
-                  </Field>
-                ) : null}
-                {workspace.llm_model || workspace.llm_provider ? (
-                  <Field label="Model">
-                    <span className="font-mono text-xs">
-                      {workspace.llm_model || '—'}
-                      {workspace.llm_provider ? ` (${workspace.llm_provider})` : ''}
-                    </span>
-                  </Field>
-                ) : null}
-                <JsonBlock value={output} />
-              </div>
-            ) : null}
-          </section>
-        </div>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <section className="rounded-xl border bg-background p-4 shadow-sm">
-          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
-            <Layers className="h-4 w-4 text-muted-foreground" /> Context used
-          </h2>
-          <div className="max-h-64 overflow-y-auto">
-            {contextBundles.length > 0 ? (
-              <div className="space-y-4">
-                {contextBundles.map((bundle) => (
-                  <div key={bundle.id} className="rounded-md border p-3">
-                    <div className="text-sm font-medium">
-                      {bundle.bundle_type} · {bundle.token_estimate || 0} tokens
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {(bundle.file_paths || []).join(', ') || 'No files recorded'}
-                    </div>
-                    <JsonBlock value={bundle.dependencies} />
-                  </div>
-                ))}
-              </div>
-            ) : pipeline.filesRead.length > 0 || pipeline.filesEdited.length > 0 ? (
-              <div>
-                <div className="mb-2 text-xs text-muted-foreground">
-                  {pipeline.filesRead.length} file{pipeline.filesRead.length === 1 ? '' : 's'} read
-                  · {pipeline.filesEdited.length} edited
-                </div>
-                <ul className="space-y-1.5">
-                  {[...new Set([...pipeline.filesEdited, ...pipeline.filesRead])].map((f) => {
-                    const edited = pipeline.filesEdited.includes(f);
-                    return (
-                      <li key={f} className="flex items-center gap-2">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate font-mono text-xs" title={f}>
-                          {f}
-                        </span>
-                        {edited ? (
-                          <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                            edited
-                          </span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : (
-              <EmptyState icon={PackageOpen} title="No context bundle yet">
-                Retrieved files and snippets appear here once the agent reads code.
-              </EmptyState>
-            )}
+            </section>
           </div>
-        </section>
-
-        <section className="rounded-xl border bg-background p-4 shadow-sm">
-          <h2 className="mb-4 flex items-center gap-2 text-base font-semibold">
-            <ShieldCheck className="h-4 w-4 text-muted-foreground" /> RCA evidence
-          </h2>
-          <div className="max-h-64 overflow-y-auto">
-            {evidenceItems.length > 0 ? (
-              <div className="space-y-3">
-                {evidenceItems.map((item) => (
-                  <div key={item.id} className="rounded-md border p-3">
-                    <div className="text-sm font-medium">{item.title}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {item.evidence_type} · {item.source} · {item.confidence}
-                    </div>
-                    {item.summary && (
-                      <p className="mt-2 text-sm text-muted-foreground">{item.summary}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : pipeline.commands.length > 0 ? (
-              <div>
-                <div className="mb-2 text-xs text-muted-foreground">
-                  Commands the agent ran to reproduce / verify
-                </div>
-                <ul className="space-y-1.5">
-                  {pipeline.commands.map((c, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Terminal className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <code className="min-w-0 flex-1 break-words rounded bg-muted px-1.5 py-1 font-mono text-xs">
-                        {c.command}
-                      </code>
-                      {c.time ? (
-                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                          {c.time}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <EmptyState icon={SearchX} title="No root cause yet">
-                Evidence is collected as the agent reproduces and isolates the failure.
-              </EmptyState>
-            )}
-          </div>
-        </section>
-      </div>
         </>
       )}
 
