@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { Streamdown } from 'streamdown';
 
-import PulseImpactView from '@/components/pulse/PulseImpactView';
+import PulseCrossRepoImpact from '@/components/pulse/PulseCrossRepoImpact';
 import PulseRcaContextAudit from '@/components/pulse/PulseRcaContextAudit';
 import PulseTimeline from '@/components/pulse/PulseTimeline';
 import { EmptyState, IconChip, VerdictBadge } from '@/components/pulse/atoms';
@@ -1137,11 +1137,6 @@ export default function PulsePrReviewRunDetail({
       ),
     },
     {
-      id: 'impact',
-      label: 'Impact',
-      content: <PulseImpactView output={output} />,
-    },
-    {
       id: 'tokens',
       label: 'Tokens',
       content: usage ? (
@@ -1268,13 +1263,6 @@ export default function PulsePrReviewRunDetail({
             findings={findings}
           />
           <VerdictRationale output={output} verdict={verdict} severityCounts={severityCounts} />
-          <InlineFindingsSection
-            findings={findings}
-            severityCounts={severityCounts}
-            output={output}
-            onGenerateFix={onGenerateFix}
-            fixingFindingID={fixingFindingID}
-          />
         </>
       ) : null}
 
@@ -1343,6 +1331,20 @@ export default function PulsePrReviewRunDetail({
           <RailTabs tabs={tabs} />
         </RailCard>
       </div>
+
+      {/* ── cross-repo blast radius (full width; visible while running) ── */}
+      <PulseCrossRepoImpact output={output} sessionActive={sessionActive} />
+
+      {/* ── inline GitHub findings (bottom, gated on output) ── */}
+      {output ? (
+        <InlineFindingsSection
+          findings={findings}
+          severityCounts={severityCounts}
+          output={output}
+          onGenerateFix={onGenerateFix}
+          fixingFindingID={fixingFindingID}
+        />
+      ) : null}
     </div>
   );
 }

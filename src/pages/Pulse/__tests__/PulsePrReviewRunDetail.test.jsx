@@ -198,8 +198,8 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(within(callout).getByText('1 blocking')).toBeInTheDocument();
     expect(within(callout).getByText('1 warning')).toBeInTheDocument();
     expect(within(callout).getByText('confidence 4/5')).toBeInTheDocument();
-    // HONESTY: none of the prototype's fabricated cross-repo strings anywhere in the DOM
-    const dom = container.textContent || '';
+    // HONESTY: none of the prototype's fabricated cross-repo strings inside the callout.
+    const calloutText = callout.textContent || '';
     for (const banned of [
       'aziron-server',
       'aziron-mcp',
@@ -214,38 +214,52 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
       'blast radius',
       'call-site',
     ]) {
-      expect(dom).not.toContain(banned);
+      expect(calloutText).not.toContain(banned);
     }
+    // And #686 (single-repo, no findings.cross_repo) must NOT fabricate consumer repos
+    // anywhere in the page — the blast-radius section degrades to the honest single-repo view.
+    const dom = container.textContent || '';
+    expect(dom).not.toContain('aziron-server');
+    expect(dom).not.toContain('aziron-mcp');
+    expect(dom).not.toContain('ProjectsHandler');
+    expect(dom).not.toContain('mynexthire_create_project');
   });
 
   it('F08 · Files tab lists the 3 real changed files with real churn + finding badge', () => {
-    renderDetail();
+    const { container } = renderDetail();
     fireEvent.click(screen.getByRole('button', { name: 'Files' }));
-    expect(screen.getByText('src/pages/invoice/shared/projectCode.js')).toBeInTheDocument();
-    expect(screen.getByText('src/pages/invoice/Projects.jsx')).toBeInTheDocument();
-    expect(screen.getByText('src/pages/invoice/InvoiceProjectDetail.jsx')).toBeInTheDocument();
+    // Scope to the review-detail sidepanel (the RailCard <aside>): the full-width
+    // blast-radius section's single-repo view ALSO lists these changed files, so the
+    // page-wide query is now ambiguous — the Files tab assertion belongs to the rail.
+    const rail = container.querySelector('aside');
+    expect(rail).toBeTruthy();
+    const inRail = within(rail);
+    expect(inRail.getByText('src/pages/invoice/shared/projectCode.js')).toBeInTheDocument();
+    expect(inRail.getByText('src/pages/invoice/Projects.jsx')).toBeInTheDocument();
+    expect(inRail.getByText('src/pages/invoice/InvoiceProjectDetail.jsx')).toBeInTheDocument();
     // real churn for the new file (+46, no −del span) and a 2-finding badge
-    expect(screen.getByText('+46')).toBeInTheDocument();
-    expect(screen.getByText('2', { selector: 'span[title="2 finding(s)"]' })).toBeInTheDocument();
+    expect(inRail.getByText('+46')).toBeInTheDocument();
+    expect(inRail.getByText('2', { selector: 'span[title="2 finding(s)"]' })).toBeInTheDocument();
     // no fabricated file
     expect(screen.queryByText(/shared\/index\.js/)).not.toBeInTheDocument();
   });
 
-  it('F13 · Impact tab is single-repo with zero fabricated cross-repo content', () => {
+  it('F13 · full-width blast-radius section is single-repo with zero fabricated cross-repo content', () => {
     const { container } = renderDetail();
-    fireEvent.click(screen.getByRole('button', { name: 'Impact' }));
+    // #686 has no findings.cross_repo block → honest single-repo PulseImpactView, no lanes.
     expect(screen.getByText(/MsysTechnologiesllc\//)).toBeInTheDocument();
     expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
     expect(screen.getByText('symbol-graph edges (repo-wide index)')).toBeInTheDocument();
     expect(screen.getByText('symbols indexed')).toBeInTheDocument();
-    // no fabricated second repo and no lane-graph diagram (lucide icon <svg>s are the
-    // only svgs; assert none carries a multi-lane viewBox like the prototype's 0 0 920 470)
+    // no fabricated second repo and no multi-lane impact graph. The only svgs are lucide
+    // icons (viewBox 0 0 24 24); the blast-radius graph svg uses a wide multi-lane viewBox.
     container.querySelectorAll('svg').forEach((svg) => {
       expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
     });
     expect(container.textContent).not.toContain('aziron-server');
     expect(container.textContent).not.toContain('aziron-mcp');
-    expect(container.textContent).not.toContain('call-site');
+    // no Impact tab anymore — blast radius is the full-width section
+    expect(screen.queryByRole('button', { name: 'Impact' })).not.toBeInTheDocument();
   });
 
   it('F09 · Tokens tab binds every figure to session.metadata.llm_usage', () => {
@@ -370,5 +384,18 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(screen.queryByText('Inline findings')).not.toBeInTheDocument();
     expect(screen.getByText(/Reviewing/i)).toBeInTheDocument();
     expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
+  });
+
+  // ── (d) RUNNING state: timeline + review-detail sidepanel + blast-radius placeholder ──
+  it('renders the timeline + review-detail sidepanel while running (active session, no output)', () => {
+    renderDetail({ output: null, sessionActive: true });
+    // 2-col block is visible while running
+    expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
+    // review-detail sidepanel tabs render (Findings is the default rail tab)
+    expect(screen.getByRole('button', { name: 'Findings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Files' })).toBeInTheDocument();
+    // blast-radius section shows the computing state (no fabricated repos)
+    expect(screen.getByText(/Computing cross-repo impact/i)).toBeInTheDocument();
+    expect(screen.queryByText(/aziron-server/)).not.toBeInTheDocument();
   });
 });
