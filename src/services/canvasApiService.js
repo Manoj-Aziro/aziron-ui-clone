@@ -17,15 +17,20 @@ async function request(path, options = {}) {
   });
   const text = await response.text();
   let payload = null;
+  let parseError = false;
   if (text) {
     try {
       payload = JSON.parse(text);
     } catch {
+      parseError = true;
       payload = { error: text };
     }
   }
   if (!response.ok) {
     throw new Error(payload?.error || `Canvas request failed (${response.status})`);
+  }
+  if (parseError) {
+    throw new Error('Canvas request returned a non-JSON response');
   }
   return payload;
 }
@@ -94,6 +99,16 @@ export const canvasApi = {
   // Live app readiness for the studio preview: { ready, state: ready|preparing|paused,
   // pod_name, port }. Polled every 4s until ready.
   getAppStatus: (sessionId) => request(`/api/v1/pulse/sessions/${sessionId}/app/status`),
+  // Multi-agent Canvas flow run (PULSE_CANVAS_GO_FLOW_ENABLED): when startStudioSession returns
+  // { kind:'flow', flow_run_id, ... } the build runs as a multi-stage flow, not a flat session.
+  // Reuses the SAME flow-run detail endpoint the Pulse fix-flow page polls → { run, stages, memory }.
+  // Polled every 4s while the run is queued/running (see ChatSlice).
+  getFlowRun: (flowRunId) => request(`/api/v1/pulse/flow-runs/${flowRunId}`),
+  // Resolves the project's CURRENT flow run on page load/navigation (the start-build response
+  // is gone after a reload). → { data: { flow_run_id, status, title } } or { data: null } when
+  // the project has no flow run. Lets the studio light up the nested timeline + Memory rail
+  // without re-issuing a build.
+  getActiveFlowRun: (projectId) => request(`${projects}/${projectId}/flow-run`),
 
   // ── Try-Next (P4) + Data-sources (P5) ──────────────────────────────────────
   // Short "try next" steers for a built project ({ data: ["Add a region filter", …] }).

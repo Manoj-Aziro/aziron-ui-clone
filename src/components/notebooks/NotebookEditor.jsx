@@ -132,12 +132,14 @@ function AddCellBar({ onAdd }) {
     <div className="flex items-center gap-2 py-1 opacity-0 group-hover/wrap:opacity-100 transition-opacity">
       <div className="flex-1 h-px bg-border" />
       <button
+        type="button"
         onClick={() => onAdd('code')}
         className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] border border-dashed border-zinc-600 text-zinc-500 hover:text-blue-400 hover:border-blue-400 transition-colors"
       >
         <Code2 className="h-3 w-3" /> + Code
       </button>
       <button
+        type="button"
         onClick={() => onAdd('markdown')}
         className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] border border-dashed border-zinc-600 text-zinc-500 hover:text-green-400 hover:border-green-400 transition-colors"
       >
@@ -994,6 +996,7 @@ export function NotebookEditor({
         return (
           <div className="flex items-center gap-3 px-4 py-2 border-b shrink-0 bg-muted/40">
             <button
+              type="button"
               onClick={exitRunReview}
               title="Back to notebook"
               className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border border-zinc-500/30 text-muted-foreground hover:text-foreground hover:border-zinc-500/60 transition-colors"
@@ -1012,6 +1015,7 @@ export function NotebookEditor({
               <span className="text-xs font-mono tabular-nums text-muted-foreground">· {dur}</span>
             )}
             <button
+              type="button"
               onClick={exitRunReview}
               title="Close run review"
               className="ml-auto p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
@@ -1045,6 +1049,7 @@ export function NotebookEditor({
               />
             ) : (
               <button
+                type="button"
                 onClick={() => setEditingName(true)}
                 title="Click to rename"
                 className="flex items-center gap-1 text-sm font-mono font-semibold hover:text-primary transition-colors group/name"
@@ -1058,6 +1063,7 @@ export function NotebookEditor({
 
           <div className="flex items-center gap-1 ml-1">
             <button
+              type="button"
               onClick={() => addCell('code')}
               className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-blue-500/30 text-blue-500 hover:bg-blue-500/10 transition-colors font-medium"
             >
@@ -1065,6 +1071,7 @@ export function NotebookEditor({
               <Code2 className="h-3.5 w-3.5" /> Code
             </button>
             <button
+              type="button"
               onClick={() => addCell('markdown')}
               className="flex items-center gap-1 px-2.5 py-1 rounded text-xs border border-green-500/30 text-green-600 dark:text-green-400 hover:bg-green-500/10 transition-colors font-medium"
             >
@@ -1086,6 +1093,7 @@ export function NotebookEditor({
 
           <div className="flex items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setActiveCellAI((v) => (v ? null : (cells[0]?.id ?? null)))}
               title="AI Assist (select a cell to use sparkle buttons)"
               className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border border-indigo-500/30 text-indigo-400/70 hover:text-indigo-400 hover:border-indigo-500/60 hover:bg-indigo-500/5 transition-colors"
@@ -1093,6 +1101,7 @@ export function NotebookEditor({
               <Sparkles className="h-3.5 w-3.5" /> AI
             </button>
             <button
+              type="button"
               onClick={() => setShowHistory((v) => !v)}
               title="Toggle run history"
               className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
@@ -1104,6 +1113,7 @@ export function NotebookEditor({
               <History className="h-3.5 w-3.5" /> History
             </button>
             <button
+              type="button"
               onClick={resetNotebook}
               title="Reset notebook to defaults"
               className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
@@ -1112,6 +1122,7 @@ export function NotebookEditor({
             </button>
             {Object.keys(cellOutputs).length > 0 && (
               <button
+                type="button"
                 onClick={() => {
                   setCellOutputs({});
                 }}
@@ -1259,6 +1270,7 @@ export function NotebookEditor({
                   Execution History
                 </span>
                 <button
+                  type="button"
                   onClick={fetchRuns}
                   title="Refresh"
                   disabled={loadingRuns}
@@ -1267,6 +1279,7 @@ export function NotebookEditor({
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingRuns ? 'animate-spin' : ''}`} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShowHistory(false)}
                   title="Close"
                   className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"

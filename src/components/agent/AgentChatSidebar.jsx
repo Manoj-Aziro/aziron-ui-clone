@@ -28,6 +28,7 @@ import { AgentContextCard } from '@/components/agent/AgentContextCard';
 import { useAgentContexts } from '@/hooks/useAgentContexts';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
+import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
@@ -55,6 +56,7 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import fileUploadService from '@/services/fileUploadService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import { composeEnhancePayload, modelPart } from '@/lib/promptEnhancement';
 import { downloadPdf } from '@/utils/download-util';
 import {
   downloadConversation,
@@ -551,6 +553,9 @@ export function AgentChatSidebar({
   const [isDragging, setIsDragging] = useState(false);
   const [editorExtraHeight, setEditorExtraHeight] = useState(0);
   const [isResizing, setIsResizing] = useState(false);
+  // True while a prompt enhancement request is in flight — used to block sending
+  // so an enhancement isn't applied over an already-sent/changed draft.
+  const [isEnhancing, setIsEnhancing] = useState(false);
   const chatSectionRef = useRef(null);
   const footerWrapperRef = useRef(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -1494,8 +1499,9 @@ export function AgentChatSidebar({
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      // Prevent sending if a request is already in progress
-      if (!isSending && !isHumanApprovalPending) {
+      // Prevent sending if a request is already in progress or a prompt
+      // enhancement is in flight.
+      if (!isSending && !isHumanApprovalPending && !isEnhancing) {
         handleSend();
       }
     }
@@ -2250,6 +2256,7 @@ export function AgentChatSidebar({
                             <div className="flex flex-wrap gap-2">
                               {quickPrompts.map((prompt) => (
                                 <button
+                                  type="button"
                                   key={`${activeConversationAgent.id}-${prompt.label}`}
                                   onClick={() => handleQuickPromptClick(prompt.prompt)}
                                   data-testid="agent-quick-prompt"
@@ -2498,8 +2505,8 @@ export function AgentChatSidebar({
                               />
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 pl-2 pr-4 justify-between py-2 flex-shrink-0">
-                              <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-2 pl-2 pr-4 py-2 flex-shrink-0">
+                              <div className="flex flex-1 items-center gap-1 min-w-0">
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <Button
@@ -2558,10 +2565,11 @@ export function AgentChatSidebar({
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-shrink-0 items-center gap-2">
                                 <WebSearchToggle
                                   enabled={chatWebSearchEnabled}
                                   onToggle={setChatWebSearchEnabled}
+                                  className="h-8 w-8"
                                 />
 
                                 {hasVectorDbSelector && (
@@ -2645,84 +2653,9 @@ export function AgentChatSidebar({
                                     </PopoverContent>
                                   </Popover>
                                 )}
-                              </div>
 
-                              {voicePanelOpen && voice.isActive ? (
-                                <div className="flex items-center gap-2">
-                                  <VoiceMicButton
-                                    isActive={voice.isActive}
-                                    isListening={voice.isListening}
-                                    isProcessing={
-                                      voice.isConnecting || (voice.isSpeaking && !voice.isListening)
-                                    }
-                                    onClick={handleVoiceToggle}
-                                  />
-                                  <Popover
-                                    open={voiceSettingsOpen}
-                                    onOpenChange={setVoiceSettingsOpen}
-                                  >
-                                    <PopoverTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        size="icon"
-                                        variant="ghost"
-                                        className="h-8 w-8"
-                                        aria-label="Voice options"
-                                      >
-                                        <ChevronDown className="h-4 w-4" />
-                                      </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent
-                                      align="end"
-                                      side="top"
-                                      className="w-[340px] p-0 border-0 bg-transparent shadow-none"
-                                    >
-                                      <VoiceSettingsControl
-                                        languageMode={voice.voicePreferences.languageMode}
-                                        suppressionProfile={
-                                          voice.voicePreferences.suppressionProfile
-                                        }
-                                        onLanguageModeChange={(languageMode) =>
-                                          voice.setVoicePreferences((current) => ({
-                                            ...current,
-                                            languageMode,
-                                          }))
-                                        }
-                                        onSuppressionProfileChange={(suppressionProfile) =>
-                                          voice.setVoicePreferences((current) => ({
-                                            ...current,
-                                            suppressionProfile,
-                                          }))
-                                        }
-                                      />
-                                    </PopoverContent>
-                                  </Popover>
-                                  <Button
-                                    onClick={() => {
-                                      voice.deactivate();
-                                      setVoicePanelOpen(false);
-                                    }}
-                                    className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
-                                    aria-label="End voice session"
-                                  >
-                                    <span className="flex items-end gap-px h-3.5">
-                                      {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
-                                        <span
-                                          key={i}
-                                          style={{
-                                            animationDelay: `${i * 80}ms`,
-                                            height: `${Math.round(h * 14)}px`,
-                                          }}
-                                          className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
-                                        />
-                                      ))}
-                                    </span>
-                                    <span className="text-sm font-medium">End</span>
-                                  </Button>
-                                </div>
-                              ) : (
-                                <div className="flex gap-2">
-                                  <div className="flex items-center gap-1">
+                                {voicePanelOpen && voice.isActive ? (
+                                  <div className="flex items-center gap-2">
                                     <VoiceMicButton
                                       isActive={voice.isActive}
                                       isListening={voice.isListening}
@@ -2730,38 +2663,25 @@ export function AgentChatSidebar({
                                         voice.isConnecting ||
                                         (voice.isSpeaking && !voice.isListening)
                                       }
-                                      onClick={() => {
-                                        if (voice.isActive) {
-                                          voice.deactivate();
-                                          setVoicePanelOpen(false);
-                                        } else {
-                                          voice.activate();
-                                          setVoicePanelOpen(true);
-                                        }
-                                      }}
+                                      onClick={handleVoiceToggle}
                                     />
                                     <Popover
                                       open={voiceSettingsOpen}
                                       onOpenChange={setVoiceSettingsOpen}
                                     >
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <PopoverTrigger asChild>
-                                            <Button
-                                              type="button"
-                                              size="icon"
-                                              variant="ghost"
-                                              className="h-8 w-8"
-                                              aria-label="Voice options"
-                                            >
-                                              <ChevronDown className="h-4 w-4" />
-                                            </Button>
-                                          </PopoverTrigger>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">Voice options</TooltipContent>
-                                      </Tooltip>
+                                      <PopoverTrigger asChild>
+                                        <Button
+                                          type="button"
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-8 w-8"
+                                          aria-label="Voice options"
+                                        >
+                                          <ChevronDown className="h-4 w-4" />
+                                        </Button>
+                                      </PopoverTrigger>
                                       <PopoverContent
-                                        align="start"
+                                        align="end"
                                         side="top"
                                         className="w-[340px] p-0 border-0 bg-transparent shadow-none"
                                       >
@@ -2785,69 +2705,187 @@ export function AgentChatSidebar({
                                         />
                                       </PopoverContent>
                                     </Popover>
+                                    <Button
+                                      onClick={() => {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      }}
+                                      className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
+                                      aria-label="End voice session"
+                                    >
+                                      <span className="flex items-end gap-px h-3.5">
+                                        {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                                          <span
+                                            key={i}
+                                            style={{
+                                              animationDelay: `${i * 80}ms`,
+                                              height: `${Math.round(h * 14)}px`,
+                                            }}
+                                            className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                                          />
+                                        ))}
+                                      </span>
+                                      <span className="text-sm font-medium">End</span>
+                                    </Button>
                                   </div>
-                                  <FileUploadPreview
-                                    uploadedFiles={uploadedFiles}
-                                    onFileSelect={handleFileSelect}
-                                    onFileRemove={handleFileRemove}
-                                    onValidationError={handleValidationError}
-                                    maxFiles={MAX_FILES_PER_UPLOAD}
-                                    disabled={isSending}
-                                    hidePreview={true}
-                                  >
-                                    {({ onClick, disabled }) => (
-                                      <Tooltip>
-                                        <TooltipTrigger asChild>
-                                          <Button
-                                            onClick={onClick}
-                                            disabled={
-                                              disabled || isSending || Boolean(awaitingApproval)
+                                ) : (
+                                  <div className="flex gap-2">
+                                    <PromptEnhanceButton
+                                      getValue={() => message}
+                                      onLoadingChange={setIsEnhancing}
+                                      onEnhanced={(text) =>
+                                        actions.setCurrentQuery({
+                                          agentId: activeConversationAgent.id,
+                                          query: text,
+                                        })
+                                      }
+                                      getMetadata={() =>
+                                        composeEnhancePayload(
+                                          modelPart({
+                                            provider: activeConversationAgent?.provider,
+                                            model: activeConversationAgent?.model,
+                                          })
+                                        )
+                                      }
+                                      disabled={
+                                        isSending ||
+                                        isUploading ||
+                                        Boolean(awaitingApproval) ||
+                                        isHumanApprovalPending ||
+                                        !message.trim()
+                                      }
+                                      label={t('enhancePrompt')}
+                                      className="h-8 w-8"
+                                    />
+                                    <div className="flex items-center gap-1">
+                                      <VoiceMicButton
+                                        isActive={voice.isActive}
+                                        isListening={voice.isListening}
+                                        isProcessing={
+                                          voice.isConnecting ||
+                                          (voice.isSpeaking && !voice.isListening)
+                                        }
+                                        disabled={isEnhancing}
+                                        onClick={() => {
+                                          if (voice.isActive) {
+                                            voice.deactivate();
+                                            setVoicePanelOpen(false);
+                                          } else {
+                                            voice.activate();
+                                            setVoicePanelOpen(true);
+                                          }
+                                        }}
+                                      />
+                                      <Popover
+                                        open={voiceSettingsOpen}
+                                        onOpenChange={setVoiceSettingsOpen}
+                                      >
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <PopoverTrigger asChild>
+                                              <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="ghost"
+                                                className="h-8 w-8"
+                                                aria-label="Voice options"
+                                              >
+                                                <ChevronDown className="h-4 w-4" />
+                                              </Button>
+                                            </PopoverTrigger>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="top">Voice options</TooltipContent>
+                                        </Tooltip>
+                                        <PopoverContent
+                                          align="start"
+                                          side="top"
+                                          className="w-[340px] p-0 border-0 bg-transparent shadow-none"
+                                        >
+                                          <VoiceSettingsControl
+                                            languageMode={voice.voicePreferences.languageMode}
+                                            suppressionProfile={
+                                              voice.voicePreferences.suppressionProfile
                                             }
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-8 w-8"
-                                            aria-label="Attach file"
-                                          >
-                                            <Paperclip className="h-4 w-4" />
-                                          </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">Attach file</TooltipContent>
-                                      </Tooltip>
-                                    )}
-                                  </FileUploadPreview>
-                                  <Button
-                                    onClick={
-                                      isSending || isUploading ? handleStopMessage : handleSend
-                                    }
-                                    disabled={
-                                      !isSending &&
-                                      !isUploading &&
-                                      (isHumanApprovalPending
-                                        ? true
-                                        : awaitingApproval
-                                          ? !message.trim() || isApprovalActionPending
-                                          : (kbEnabled &&
-                                              selectedKbFileIds.size > 0 &&
-                                              !kbSelectedHubId) ||
-                                            (!message.trim() &&
-                                              uploadedFiles.length === 0 &&
-                                              selectedContextFiles.length === 0))
-                                    }
-                                    size="icon"
-                                    className="h-8 w-8 rounded-full"
-                                    data-testid="agent-chat-send"
-                                    aria-label={
-                                      isSending || isUploading ? 'Stop message' : 'Send message'
-                                    }
-                                  >
-                                    {isSending || isUploading ? (
-                                      <Square className="h-4 w-4" fill="currentColor" />
-                                    ) : (
-                                      <Send className="h-4 w-4" />
-                                    )}
-                                  </Button>
-                                </div>
-                              )}
+                                            onLanguageModeChange={(languageMode) =>
+                                              voice.setVoicePreferences((current) => ({
+                                                ...current,
+                                                languageMode,
+                                              }))
+                                            }
+                                            onSuppressionProfileChange={(suppressionProfile) =>
+                                              voice.setVoicePreferences((current) => ({
+                                                ...current,
+                                                suppressionProfile,
+                                              }))
+                                            }
+                                          />
+                                        </PopoverContent>
+                                      </Popover>
+                                    </div>
+                                    <FileUploadPreview
+                                      uploadedFiles={uploadedFiles}
+                                      onFileSelect={handleFileSelect}
+                                      onFileRemove={handleFileRemove}
+                                      onValidationError={handleValidationError}
+                                      maxFiles={MAX_FILES_PER_UPLOAD}
+                                      disabled={isSending}
+                                      hidePreview={true}
+                                    >
+                                      {({ onClick, disabled }) => (
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <Button
+                                              onClick={onClick}
+                                              disabled={
+                                                disabled || isSending || Boolean(awaitingApproval)
+                                              }
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-8 w-8"
+                                              aria-label="Attach file"
+                                            >
+                                              <Paperclip className="h-4 w-4" />
+                                            </Button>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="top">Attach file</TooltipContent>
+                                        </Tooltip>
+                                      )}
+                                    </FileUploadPreview>
+                                    <Button
+                                      onClick={
+                                        isSending || isUploading ? handleStopMessage : handleSend
+                                      }
+                                      disabled={
+                                        !isSending &&
+                                        !isUploading &&
+                                        (isEnhancing ||
+                                          (isHumanApprovalPending
+                                            ? true
+                                            : awaitingApproval
+                                              ? !message.trim() || isApprovalActionPending
+                                              : (kbEnabled &&
+                                                  selectedKbFileIds.size > 0 &&
+                                                  !kbSelectedHubId) ||
+                                                (!message.trim() &&
+                                                  uploadedFiles.length === 0 &&
+                                                  selectedContextFiles.length === 0)))
+                                      }
+                                      size="icon"
+                                      className="h-8 w-8 rounded-full"
+                                      data-testid="agent-chat-send"
+                                      aria-label={
+                                        isSending || isUploading ? 'Stop message' : 'Send message'
+                                      }
+                                    >
+                                      {isSending || isUploading ? (
+                                        <Square className="h-4 w-4" fill="currentColor" />
+                                      ) : (
+                                        <Send className="h-4 w-4" />
+                                      )}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </div>

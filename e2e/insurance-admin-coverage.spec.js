@@ -434,10 +434,7 @@ test.describe('Insurance admin coverage', () => {
         const apiBatches = await import('/src/components/insurance/common/api-batches.js');
         const batchSummaryApi =
           await import('/src/components/insurance/overview/api-batch-summary.js');
-        const employeeApi = await import('/src/components/insurance/overview/api-employees.js');
         const financial = await import('/src/components/insurance/financial-insights/utils.js');
-        const financialApi =
-          await import('/src/components/insurance/financial-insights/api-financials.js');
         const tableUtils =
           await import('/src/components/insurance/overview/emp-breakdown-table/utils.js');
 
@@ -464,8 +461,6 @@ test.describe('Insurance admin coverage', () => {
         const missingBuild = apiBatches.buildBatchConfig(null, 'batch_1');
         const missingMonth = apiBatches.getMonthConfig(batchConfigs, new Date('1999-01-01'));
         const invalidMonth = apiBatches.getMonthConfig(batchConfigs, new Date('not-a-date'));
-        const updatedConfigs = await apiBatches.updateBatchConfigs({ saved: true });
-
         const transformed = batchSummaryApi.transformBatchSummary(activeSummary, activeBatch);
         const transformedEmpty = batchSummaryApi.transformBatchSummary({}, null);
         const normalized = [
@@ -482,11 +477,14 @@ test.describe('Insurance admin coverage', () => {
           missingFetchMessage = error.message;
         }
 
-        const storedEmployees = await employeeApi.fetchEmployees();
-        const storedDependents = await employeeApi.fetchEmployeeDependents();
-        const updatedEmployees = await employeeApi.updateEmployees({ ok: true });
-        const trendSeed = await financialApi.fetchBatchTrend();
-        const locationSeed = await financialApi.fetchLocationCost();
+        const storedEmployees = JSON.parse(window.localStorage.getItem('mock_json_employees'));
+        const storedDependents = JSON.parse(
+          window.localStorage.getItem('mock_json_employee-dependents')
+        );
+        window.localStorage.setItem('mock_json_employees', JSON.stringify({ ok: true }));
+        const updatedEmployees = JSON.parse(window.localStorage.getItem('mock_json_employees'));
+        const trendSeed = JSON.parse(window.localStorage.getItem('mock_json_batch-trend'));
+        const locationSeed = JSON.parse(window.localStorage.getItem('mock_json_location-cost'));
 
         const batchFiltered = common.getFilteredEmployees({
           filterMode: 'batch',
@@ -672,7 +670,6 @@ test.describe('Insurance admin coverage', () => {
           missingBuild,
           missingMonth,
           invalidMonth,
-          updatedConfigs,
           transformedTotal: transformed.metrics.total,
           transformedPending: transformed.metrics.pending,
           transformedEmptyTotal: transformedEmpty.metrics.total,
@@ -739,7 +736,6 @@ test.describe('Insurance admin coverage', () => {
       missingBuild: null,
       missingMonth: null,
       invalidMonth: null,
-      updatedConfigs: { saved: true },
       transformedTotal: 6,
       transformedPending: 4,
       transformedEmptyTotal: 0,

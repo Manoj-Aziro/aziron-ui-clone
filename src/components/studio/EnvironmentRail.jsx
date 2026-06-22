@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Brain,
   Code2,
+  Coins,
   Database,
   FileDiff,
   GitBranch,
@@ -20,29 +22,56 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Streamdown } from 'streamdown';
 
 import { Badge } from '@/components/ui/badge';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
-import { LiveDot } from '@/components/pulse/atoms';
+import { LiveDot, Segmented } from '@/components/pulse/atoms';
+import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import PulseChangesDiff from '@/components/pulse/PulseChangesDiff';
 import SourceCatalogSheet from '@/components/studio/SourceCatalogSheet';
 import { pulseApi } from '@/services/pulseApiService';
 import { canvasApi, studioIdeUrl } from '@/services/canvasApiService';
 
 // Activity-bar Environment rail for Canvas Studio: a thin labeled icon strip on the right
-// edge swaps a single full-height flyout (Environment · Changes · Versions · Sources · Actions).
-// Sections are flat tabs — adding one costs an icon, not vertical space — and the flyout
-// collapses to the strip to give the canvas its width back. Session-usage metrics are
-// intentionally omitted — no cheap data source yet.
+// edge swaps a single full-height flyout (Env · Changes · Versions · Sources · Memory · Usage ·
+// Actions). Sections are flat tabs — adding one costs an icon, not vertical space — and the flyout
+// collapses to the strip to give the canvas its width back. The Usage tab shows the flow's token
+// consumption + cost and peak-context, lifted from the chat's FlowTurnCard (multi-agent path).
 
 function PodDot({ appStatus }) {
   if (appStatus?.ready) return <LiveDot size="h-2 w-2" />;
   if (appStatus?.state === 'paused')
     return <span className="h-2 w-2 rounded-full bg-amber-500" title="Paused" />;
-  return <span className="h-2 w-2 animate-pulse rounded-full bg-primary" title="Preparing" />;
+  return <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" title="Preparing" />;
+}
+
+// Pod-stats formatting for the Environment rail (driven by appStatus.runner from /app/status).
+function podImageTag(image) {
+  if (!image) return '—';
+  const tag = String(image).split(':').pop();
+  return tag || String(image);
+}
+
+function formatPodMem(mb) {
+  if (!mb || mb <= 0) return '—';
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GiB` : `${mb} MiB`;
+}
+
+function formatUptime(iso) {
+  if (!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return '—';
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return '<1m';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  const d = Math.floor(h / 24);
+  return `${d}d ${h % 24}h`;
 }
 
 const STATUS_LETTER = {
@@ -95,8 +124,29 @@ const SECTIONS = [
   { id: 'changes', label: 'Changes', icon: FileDiff },
   { id: 'versions', label: 'Versions', icon: History },
   { id: 'sources', label: 'Sources', icon: Database },
+  // Memory: the shared, append-only flow-memory doc — only meaningful on the multi-agent flow path.
+  { id: 'memory', label: 'Memory', icon: Brain },
+  // Usage: token consumption + cost and peak-context across the flow's stages (multi-agent only).
+  { id: 'usage', label: 'Usage', icon: Coins },
   { id: 'actions', label: 'Actions', icon: Zap },
 ];
+
+// Flow-memory doc through the app's markdown reader (same renderer + prose styling as the Pulse
+// fix-flow Memory tab), scaled down for the rail pane.
+function MemoryDoc({ doc }) {
+  return (
+    <Streamdown
+      className="prose prose-sm max-w-none dark:prose-invert [overflow-wrap:anywhere] text-xs leading-5 text-muted-foreground
+        prose-headings:my-1.5 prose-headings:font-semibold prose-headings:text-primary
+        prose-h2:text-xs prose-h3:text-[11px] prose-h4:text-[11px]
+        prose-p:my-1.5 prose-p:text-xs prose-p:leading-5
+        prose-li:my-0.5 prose-li:text-xs prose-li:leading-5 prose-ul:my-1.5 prose-ol:my-1.5
+        prose-strong:text-foreground prose-code:text-[11px] prose-code:font-semibold prose-code:break-all"
+    >
+      {String(doc || '')}
+    </Streamdown>
+  );
+}
 
 // Strip button: vertical icon + always-on label + optional count badge / status dot. Keeping the
 // label visible is the fix for the icon-only discoverability tax; the badge surfaces activity from
@@ -138,6 +188,8 @@ function StripButton({ section, active, onClick, badge, badgeHot, dot }) {
 
 export default function EnvironmentRail({
   sessionId,
+  flowRunId,
+  flowMetrics,
   projectId,
   branchName,
   appStatus,
@@ -153,6 +205,7 @@ export default function EnvironmentRail({
 }) {
   const [files, setFiles] = useState([]);
   const [changesError, setChangesError] = useState(null);
+  const [changesSessionId, setChangesSessionId] = useState(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
   // GitHub store state: { bound, repo_full_name, branch, versions: [{name, tag, sha}] }.
@@ -162,6 +215,19 @@ export default function EnvironmentRail({
   const [sources, setSources] = useState([]);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  // Multi-agent flow path: the shared, append-only flow-memory doc, refetched as stages complete.
+  const [flowMemory, setFlowMemory] = useState('');
+  // Single-agent path: FusionX keeps its working memory in ./fusionx/{PLAN,TODO,DECISIONS,AUDIT}.md.
+  const [fusionxDocs, setFusionxDocs] = useState([]);
+  const [metricsTab, setMetricsTab] = useState('tokens'); // Usage pane: Tokens | Context
+  const devServerReady = Boolean(sessionId && appStatus?.ready && !sessionEnded);
+  const ideDisabledTip = sessionEnded
+    ? 'Reconnect the runner before opening the IDE.'
+    : !sessionId
+      ? 'Start a session first.'
+      : appStatus?.state === 'paused'
+        ? 'Reconnect the runner before opening the IDE.'
+        : 'Wait for the dev server to finish starting.';
 
   // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
   // bare icon strip. Both persist so the rail reopens the way the user left it.
@@ -233,28 +299,99 @@ export default function EnvironmentRail({
   if (prevSessionId !== sessionId) {
     setPrevSessionId(sessionId);
     setFiles([]);
+    setChangesSessionId(null);
     setChangesError(null);
   }
 
   // Compact changes list (full diff lives in the sheet via PulseChangesDiff).
+  // Flow-mode builds do not write diffs to the preview/resume session; the runner reports the
+  // latest checkpoint diff from the stage session. Walk newest stage first so later read-only stages
+  // do not hide the last real app edit, then fall back to the preview session for classic paths.
   useEffect(() => {
-    if (!sessionId) return undefined;
+    if (!sessionId && !flowRunId) {
+      setFiles([]);
+      setChangesSessionId(null);
+      setChangesError(null);
+      return undefined;
+    }
     let cancelled = false;
-    pulseApi
-      .getChanges(sessionId)
-      .then((res) => {
-        if (cancelled) return;
-        setFiles(res?.files || []);
-        setChangesError(null);
-      })
-      .catch((e) => {
-        if (!cancelled) setChangesError(e?.message || 'Failed to load changes');
-      });
+    let timer;
+    const load = async () => {
+      const candidateSessionIds = [];
+      let activeFlow = false;
+      if (flowRunId) {
+        try {
+          const data = await canvasApi.getFlowRun(flowRunId);
+          const status = String(data?.run?.status || '').toLowerCase();
+          activeFlow = status === 'queued' || status === 'running';
+          const stages = Array.isArray(data?.stages) ? data.stages : [];
+          const stageSessionIds = stages
+            .filter((s) => s?.session_id)
+            .sort((a, b) => {
+              const ta = new Date(a.started_at || a.created_at || 0).getTime();
+              const tb = new Date(b.started_at || b.created_at || 0).getTime();
+              return tb - ta;
+            })
+            .map((s) => s.session_id);
+          for (const id of stageSessionIds) {
+            if (!candidateSessionIds.includes(id)) candidateSessionIds.push(id);
+          }
+        } catch {
+          /* fall back to sessionId below */
+        }
+      }
+      if (sessionId && !candidateSessionIds.includes(sessionId)) {
+        candidateSessionIds.push(sessionId);
+      }
+      if (candidateSessionIds.length === 0) {
+        return { payload: { files: [] }, sourceSessionId: null, activeFlow };
+      }
+      let last = { files: [] };
+      let lastSessionId = null;
+      let lastError = null;
+      for (const id of candidateSessionIds) {
+        try {
+          const res = await pulseApi.getChanges(id);
+          last = res || { files: [] };
+          lastSessionId = id;
+          if ((res?.files || []).length > 0)
+            return { payload: res, sourceSessionId: id, activeFlow };
+        } catch (e) {
+          lastError = e;
+        }
+      }
+      if (lastError && (last?.files || []).length === 0) throw lastError;
+      return { payload: last, sourceSessionId: lastSessionId, activeFlow };
+    };
+    const tick = () => {
+      load()
+        .then(({ payload, sourceSessionId, activeFlow }) => {
+          if (cancelled) return;
+          setFiles(payload?.files || []);
+          setChangesSessionId(sourceSessionId || null);
+          setChangesError(null);
+          if (activeFlow) timer = window.setTimeout(tick, 4000);
+        })
+        .catch((e) => {
+          if (!cancelled) {
+            setChangesSessionId(null);
+            setChangesError(e?.message || 'Failed to load changes');
+            if (flowRunId) timer = window.setTimeout(tick, 8000);
+          }
+        });
+    };
+    tick();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [sessionId, changesRefreshKey]);
+  }, [sessionId, flowRunId, changesRefreshKey]);
 
+  /*
+   * The effect above owns both one-shot and running-flow refreshes. Keep the dependency on
+   * changesRefreshKey so terminal flow completion and classic turn completion still force an
+   * immediate re-read; the internal timer handles per-stage handoff updates while the flow runs.
+   */
   // GitHub-store versions: refetched after every completed turn (the runner pushes a
   // checkpoint tag per turn, so changesRefreshKey is the right invalidation signal).
   useEffect(() => {
@@ -263,7 +400,8 @@ export default function EnvironmentRail({
     canvasApi
       .getVersions(projectId)
       .then((res) => {
-        if (!cancelled) setGitStore(res?.data || null);
+        if (cancelled) return;
+        setGitStore(res?.data || null);
       })
       .catch(() => {
         // A transient fetch failure must not flip the panel to "Not linked" — keep the
@@ -296,6 +434,80 @@ export default function EnvironmentRail({
       cancelled = true;
     };
   }, [projectId, changesRefreshKey]);
+
+  // Flow-memory doc (multi-agent path): the shared .pulse/flow-memory.md grows as each stage hands
+  // off MID-FLOW, so a one-shot fetch only ever shows the early header (Request + Pipeline Plan).
+  // Poll while the flow is active so Datasource/Data/Layout/… appear as they complete; self-stop at
+  // a terminal status. changesRefreshKey re-arms across turn boundaries.
+  useEffect(() => {
+    if (!flowRunId) {
+      setFlowMemory('');
+      return undefined;
+    }
+    let cancelled = false;
+    let timer;
+    const TERMINAL = ['completed', 'failed', 'cancelled'];
+    const load = async () => {
+      try {
+        const res = await canvasApi.getFlowRun(flowRunId);
+        if (cancelled) return;
+        setFlowMemory(res?.memory || '');
+        const status = String(res?.run?.status || res?.status || '').toLowerCase();
+        if (!TERMINAL.includes(status)) timer = setTimeout(load, 4000);
+      } catch {
+        // best-effort; back off and retry so a blip doesn't strand the panel
+        if (!cancelled) timer = setTimeout(load, 8000);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [flowRunId, changesRefreshKey]);
+
+  // Single-agent path: FusionX maintains working memory in ./fusionx/{PLAN,TODO,DECISIONS,AUDIT}.md.
+  // There is no multi-agent flow memory here, so read those files from the project store (committed
+  // with each checkpoint) and surface them in the Memory pane. Best-effort: a file that isn't present
+  // yet (or an unbound local-only project whose store has no copy) is simply skipped.
+  useEffect(() => {
+    if (flowRunId || !projectId) {
+      setFusionxDocs([]);
+      return undefined;
+    }
+    let cancelled = false;
+    let timer;
+    let rounds = 0;
+    const FILES = [
+      { name: 'PLAN.md', path: 'fusionx/PLAN.md' },
+      { name: 'TODO.md', path: 'fusionx/TODO.md' },
+      { name: 'DECISIONS.md', path: 'fusionx/DECISIONS.md' },
+      { name: 'AUDIT.md', path: 'fusionx/AUDIT.md' },
+    ];
+    const load = async () => {
+      const docs = [];
+      for (const f of FILES) {
+        try {
+          const res = await canvasApi.getFileContent(projectId, f.path);
+          const content = String(res?.data?.content || '').trim();
+          if (content) docs.push({ name: f.name, content });
+        } catch {
+          /* not present yet (or store has no copy) — skip */
+        }
+      }
+      if (cancelled) return;
+      setFusionxDocs(docs);
+      rounds += 1;
+      // Poll while the build is live so PLAN/TODO appear as FusionX writes them; stop once the
+      // session has ended or we've polled long enough.
+      if (sessionId && !sessionEnded && rounds < 40) timer = setTimeout(load, 6000);
+    };
+    load();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [flowRunId, projectId, sessionId, sessionEnded]);
 
   // Save a configured source — stores it in project memory; NO agent run. The endpoint returns the
   // updated list so the panel updates without a re-fetch.
@@ -333,7 +545,7 @@ export default function EnvironmentRail({
   };
 
   const openIde = async () => {
-    if (!sessionId) return;
+    if (!devServerReady) return;
     try {
       const url = await studioIdeUrl(sessionId);
       if (url) window.open(url, '_blank', 'noopener');
@@ -344,24 +556,67 @@ export default function EnvironmentRail({
 
   // ---- flyout section bodies (real data only) -------------------------------
 
+  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI?.backendUrl);
+
   const envBody = (
     <>
       <div className="space-y-1.5 p-2">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
-        >
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Server className="h-3.5 w-3.5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold leading-tight">Remote pod</span>
-            <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-              {appStatus?.pod_name || 'warm pool'}
+        {isElectron ? (
+          // Desktop: the local bridge IS the environment — sessions seed/build/serve locally.
+          <div
+            className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
+            title={`Local bridge: ${window.electronAPI.backendUrl}`}
+          >
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Laptop className="h-3.5 w-3.5" />
             </span>
-          </span>
-          <PodDot appStatus={appStatus} />
-        </button>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold leading-tight">Local workspace</span>
+              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                {appStatus?.pod_name === 'local-bridge'
+                  ? 'FusionX local · active'
+                  : 'FusionX local'}
+              </span>
+            </span>
+            <PodDot appStatus={appStatus} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/5 p-2 text-left ring-1 ring-primary/20"
+          >
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <Server className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold leading-tight">Remote pod</span>
+              <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                {appStatus?.pod_name || 'warm pool'}
+              </span>
+            </span>
+            <PodDot appStatus={appStatus} />
+          </button>
+        )}
+        {appStatus?.runner ? (
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg border bg-muted/30 px-2.5 py-2 text-[10.5px]">
+            {[
+              ['Status', appStatus.runner.status || '—'],
+              ['CPU', appStatus.runner.cpu_limit ? `${appStatus.runner.cpu_limit} vCPU` : '—'],
+              ['Memory', formatPodMem(appStatus.runner.mem_mb)],
+              ['Image', podImageTag(appStatus.runner.image)],
+              ['Uptime', formatUptime(appStatus.runner.registered_at)],
+            ]
+              .filter(([, v]) => v && v !== '—')
+              .map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="truncate font-mono text-foreground" title={String(v)}>
+                    {v}
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        ) : null}
         {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
           <button
             type="button"
@@ -377,33 +632,37 @@ export default function EnvironmentRail({
             {resuming ? 'Reconnecting…' : 'Reconnect runner'}
           </button>
         ) : null}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="block w-full">
-              <button
-                type="button"
-                disabled
-                className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
-              >
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                  <Laptop className="h-3.5 w-3.5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-semibold leading-tight">Local workspace</span>
-                  <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
-                    VSCode · FusionX local
+        {!isElectron && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="block w-full">
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border p-2 text-left opacity-60"
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+                    <Laptop className="h-3.5 w-3.5" />
                   </span>
-                </span>
-                <Badge variant="secondary" className="text-[10px]">
-                  Soon
-                </Badge>
-              </button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="left" className="max-w-60">
-            Local workspace lands with the aziron-cli bridge — same event contract, local FusionX.
-          </TooltipContent>
-        </Tooltip>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold leading-tight">
+                      Local workspace
+                    </span>
+                    <span className="block truncate font-mono text-[10.5px] text-muted-foreground">
+                      VSCode · FusionX local
+                    </span>
+                  </span>
+                  <Badge variant="secondary" className="text-[10px]">
+                    Soon
+                  </Badge>
+                </button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="left" className="max-w-60">
+              Local workspace lands with the aziron-cli bridge — same event contract, local FusionX.
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
       <div className="flex items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
         <GitBranch className="h-3.5 w-3.5" />
@@ -433,9 +692,9 @@ export default function EnvironmentRail({
     <div className="p-2">
       {files.length === 0 ? (
         <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-          {changesError && sessionId
+          {changesError && (sessionId || flowRunId)
             ? changesError
-            : 'No changes yet — the agent commits a checkpoint after every turn.'}
+            : 'No checkpoint diff yet — each flow handoff commits and pushes the workspace.'}
         </p>
       ) : (
         files.map((f) => {
@@ -573,6 +832,36 @@ export default function EnvironmentRail({
     </div>
   );
 
+  // Memory pane. Multi-agent flow → the shared per-stage flow-memory doc. Single-agent → FusionX's
+  // own working memory under ./fusionx/ (PLAN/TODO/DECISIONS/AUDIT), which it keeps current as it builds.
+  const memoryBody = (
+    <div className="space-y-3 p-3">
+      {flowRunId ? (
+        flowMemory ? (
+          <MemoryDoc doc={flowMemory} />
+        ) : (
+          <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+            The agents are starting — each stage appends its findings to the shared memory.
+          </p>
+        )
+      ) : fusionxDocs.length ? (
+        fusionxDocs.map((d) => (
+          <div key={d.name}>
+            <p className="mb-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-primary">
+              ./fusionx/{d.name}
+            </p>
+            <MemoryDoc doc={d.content} />
+          </div>
+        ))
+      ) : (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          FusionX keeps its working memory in <code>./fusionx/</code> — PLAN, TODO, DECISIONS, and
+          AUDIT. They appear here as the build writes them.
+        </p>
+      )}
+    </div>
+  );
+
   const actionsBody = (
     <div className="space-y-1.5 p-2">
       <ActionButton
@@ -580,8 +869,8 @@ export default function EnvironmentRail({
         label="Open in IDE"
         hint="/ide"
         onClick={openIde}
-        disabled={!sessionId}
-        disabledTip="Start a session first."
+        disabled={!devServerReady}
+        disabledTip={ideDisabledTip}
       />
       <ActionButton
         icon={GitCommitHorizontal}
@@ -611,11 +900,48 @@ export default function EnvironmentRail({
     </div>
   );
 
+  // Usage pane: the flow's token consumption + cost and peak-context, lifted from the chat's
+  // FlowTurnCard (computed there from the per-stage event streams). Multi-agent only; empty until the
+  // first usage marker streams in. Reuses the shared FlowMetricsPanel so it matches the Pulse run page.
+  const usageHasData = Boolean(flowMetrics?.totals?.tokensIn || flowMetrics?.totals?.tokensOut);
+  const usageBody = (
+    <div className="space-y-2.5 p-3">
+      {!flowRunId ? (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          Usage appears on the multi-agent flow path — token consumption and cost per stage show
+          here once a build runs.
+        </p>
+      ) : usageHasData ? (
+        <>
+          <Segmented
+            value={metricsTab}
+            onChange={setMetricsTab}
+            options={[
+              { value: 'tokens', label: 'Tokens' },
+              { value: 'context', label: 'Context' },
+            ]}
+          />
+          <FlowMetricsPanel
+            tab={metricsTab}
+            totals={flowMetrics.totals}
+            contextPeak={flowMetrics.contextPeak}
+          />
+        </>
+      ) : (
+        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+          No usage recorded yet — token consumption and cost fill in as the agents stream.
+        </p>
+      )}
+    </div>
+  );
+
   const PANE = {
     env: { icon: Server, title: 'Environment', body: envBody },
     changes: { icon: FileDiff, title: 'Changes', body: changesBody },
     versions: { icon: History, title: 'Versions', body: versionsBody },
     sources: { icon: Database, title: 'Sources', body: sourcesBody },
+    memory: { icon: Brain, title: 'Memory', body: memoryBody },
+    usage: { icon: Coins, title: 'Usage', body: usageBody },
     actions: { icon: Zap, title: 'Actions', body: actionsBody },
   };
   const SUBTITLE = {
@@ -624,11 +950,21 @@ export default function EnvironmentRail({
       : appStatus?.state === 'paused'
         ? 'remote pod · paused'
         : 'remote pod · preparing',
-    changes: `${files.length} file${files.length === 1 ? '' : 's'} · this turn`,
+    changes: `${files.length} file${files.length === 1 ? '' : 's'} · latest checkpoint`,
     versions: gitStore?.bound
       ? `${versions.length} restore point${versions.length === 1 ? '' : 's'}`
       : 'not linked',
     sources: `${sources.length} connected`,
+    memory: flowRunId
+      ? 'shared agent memory'
+      : fusionxDocs.length
+        ? `./fusionx · ${fusionxDocs.length} file${fusionxDocs.length === 1 ? '' : 's'}`
+        : './fusionx working notes',
+    usage: usageHasData
+      ? `$${flowMetrics.totals.cost.toFixed(2)} · ${flowMetrics.totals.stages} stage${flowMetrics.totals.stages === 1 ? '' : 's'}`
+      : flowRunId
+        ? 'no usage yet'
+        : 'multi-agent only',
     actions: 'workspace',
   };
   const active = PANE[section] || PANE.changes;
@@ -642,7 +978,7 @@ export default function EnvironmentRail({
   };
   // A turn is preparing/building the pod → flag the Changes tab as "something is happening".
   const changesHot = Boolean(
-    sessionId && appStatus && !appStatus.ready && appStatus.state !== 'paused'
+    (sessionId || flowRunId) && appStatus && !appStatus.ready && appStatus.state !== 'paused'
   );
 
   return (
@@ -731,17 +1067,17 @@ export default function EnvironmentRail({
             <SheetTitle className="flex items-center gap-2 text-sm">
               <FileDiff className="h-4 w-4 text-primary" /> Changes
               <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                {branchName || 'canvas-main'} · vs seed commit
+                {branchName || 'canvas-main'} · checkpoint diff
               </span>
             </SheetTitle>
           </SheetHeader>
           <div className="min-h-0 flex-1">
-            {sessionId ? (
+            {changesSessionId ? (
               <PulseChangesDiff
-                sessionId={sessionId}
+                sessionId={changesSessionId}
                 hidePR
                 hideBranchPicker
-                sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
+                sourceLabel="Workspace diff between the latest Canvas checkpoints — pushed at each flow handoff."
               />
             ) : null}
           </div>

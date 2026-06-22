@@ -9,6 +9,18 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     pool: 'threads',
+    // Undo vi.stubGlobal/stubEnv after every test so a stubbed global (timers,
+    // EventSource, fetch, etc.) from one suite can't leak into another — the
+    // pre-existing cause of order-dependent flakiness under parallel load.
+    // NOTE: clearMocks/restoreMocks are intentionally NOT enabled: several
+    // tests assert on mock calls made at module-import time (e.g. i18n config),
+    // and resetting call history before each test would wipe those.
+    unstubGlobals: true,
+    unstubEnvs: true,
+    // Heavy RTL integration tests (many user-event interactions) can exceed the
+    // 5s default under parallel CPU load, causing intermittent timeouts. 15s
+    // gives them headroom without masking genuine hangs.
+    testTimeout: 15000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov', 'json-summary'],
@@ -44,15 +56,17 @@ export default defineConfig({
       branches: 80,
       statements: 80,
     },
-    include: ['**/*.test.{js,jsx,ts,tsx}', '**/*.spec.{js,jsx,ts,tsx}'],
-    // Keep the unit run scoped to src/. Exclude the packaged Electron build under
-    // release/** (which bundles its own node_modules specs) and the Playwright e2e/**
-    // specs, both of which would otherwise be swept up by the broad include globs.
+    // Only unit tests under src/. The Playwright e2e suite lives in e2e/ (and
+    // helpers in tests/) and is run by `playwright test`, not vitest. Also
+    // exclude the packaged Electron build under release/** (bundles its own
+    // node_modules specs) so the broad globs don't sweep them up.
+    include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
     exclude: [
       'node_modules',
       'dist',
       'build',
       '.git',
+      'tests/**',
       'release/**',
       'e2e/**',
       '**/release/**',

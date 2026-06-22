@@ -1,6 +1,6 @@
 // @ts-check
 /* global window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 
 // Interview scheduling UX on the session detail page: candidate room-link
 // lifecycle (mint / rotate / revoke), reschedule dialog, and the live-monitor
@@ -292,5 +292,48 @@ test.describe('Interview scheduling UX', () => {
       { timeout: 10000 }
     );
     await expect(page.getByText(candidate.name).first()).toBeVisible();
+  });
+
+  test('completed session can start the next interview round (L2)', async ({ page }) => {
+    const state = await setupMocks(page, { session: { status: 'completed', round: 'L1' } });
+    const newId = 'sess-2';
+    let reinterviewBody = null;
+    await page.route(`**/api/v1/ta/sessions/${SESSION_ID}/reinterview`, async (route) => {
+      reinterviewBody = route.request().postDataJSON();
+      await route.fulfill(
+        json({
+          id: newId,
+          application_id: 'app-1',
+          status: 'scheduled',
+          interview_type: reinterviewBody.interview_type,
+          round: reinterviewBody.round || 'L2',
+          round_index: 2,
+          parent_session_id: SESSION_ID,
+          participants: [],
+        })
+      );
+    });
+    // The page reloads on the new session id after navigation.
+    await page.route(`**/api/v1/ta/sessions/${newId}`, async (route) => {
+      await route.fulfill(
+        json({ ...state.session, id: newId, status: 'scheduled', round: 'L2', round_index: 2 })
+      );
+    });
+
+    await page.goto(`/interview/sessions/${SESSION_ID}`);
+
+    // The re-interview action is available for a completed session.
+    const reinterview = page.getByRole('button', { name: /re-interview \(next round\)/i });
+    await expect(reinterview).toBeVisible();
+    await reinterview.click();
+
+    // Pick a level + perspective and create the round.
+    await page.getByLabel(/round \/ level/i).fill('L2');
+    await page.getByLabel(/interview type/i).selectOption('system_design');
+    await page.getByRole('button', { name: /create next round/i }).click();
+
+    // Navigated to the new round's session.
+    await expect(page).toHaveURL(new RegExp(`/interview/sessions/${newId}`), { timeout: 10000 });
+    expect(reinterviewBody).toMatchObject({ round: 'L2', interview_type: 'system_design' });
   });
 });

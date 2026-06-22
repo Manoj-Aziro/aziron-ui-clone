@@ -22,6 +22,7 @@ export function VoiceMicButton({
   isListening = false,
   isProcessing = false,
   onClick,
+  disabled = false,
   className = '',
 }) {
   const Icon = isProcessing ? Loader2 : isActive ? Mic : MicOff;
@@ -34,6 +35,7 @@ export function VoiceMicButton({
       aria-label={isActive ? 'Stop voice session' : 'Start voice session'}
       aria-pressed={isActive}
       onClick={onClick}
+      disabled={disabled}
       className={[
         'relative h-8 w-8 shrink-0',
         isListening &&

@@ -1,5 +1,6 @@
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { joinBackendUrl } from '@/lib/backendUrl';
+import fileUploadService from '@/services/fileUploadService';
 
 /**
  * Utility functions for Agent Chat Sidebar
@@ -138,14 +139,6 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
         };
       });
 
-      // Log progress for debugging in development mode only
-      if (import.meta.env.DEV) {
-        console.log(
-          'Upload progress:',
-          updatedAttachments.map((a) => `${a.name}: ${a.uploadProgress}%`).join(', ')
-        );
-      }
-
       onUpdate(updatedAttachments);
     }
   };
@@ -268,6 +261,24 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
     }
   }
 
+  // Last resort: fetch from server when the file was sent via file_metadata_id (context files).
+  // The server's content_type is authoritative — the stored type may be 'unknown' or a bare
+  // extension (e.g. 'png') rather than a proper MIME type.
+  let serverContentType = null;
+  if (!fileData && fileAttachment.fileMetadataId) {
+    try {
+      const res = await fileUploadService.getFileContent(fileAttachment.fileMetadataId);
+      if (res?.base64_content && res?.content_type) {
+        fileData = `data:${res.content_type};base64,${res.base64_content}`;
+        serverContentType = res.content_type;
+      }
+    } catch (error) {
+      if (isDev) {
+        console.error('Server file fetch failed for preview:', error);
+      }
+    }
+  }
+
   // Check if we have any data source available
   if (!fileData) {
     return {
@@ -284,7 +295,7 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
     data: {
       originalFile: {
         name: fileAttachment.name,
-        type: fileAttachment.type,
+        type: serverContentType || fileAttachment.type,
         data: fileData,
         size: fileAttachment.size,
       },

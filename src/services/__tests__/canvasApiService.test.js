@@ -148,10 +148,11 @@ describe('canvasApiService', () => {
       expect(result).toBeNull();
     });
 
-    it('wraps non-JSON body text as an error payload', async () => {
+    it('throws when an ok Canvas API response is not JSON', async () => {
       mocks.authFetch.mockResolvedValue(makeResponse({ text: 'not-json' }));
-      const result = await canvasApi.listModels();
-      expect(result).toEqual({ error: 'not-json' });
+      await expect(canvasApi.listModels()).rejects.toThrow(
+        'Canvas request returned a non-JSON response'
+      );
     });
 
     it('throws using the payload error when response is not ok', async () => {

@@ -128,6 +128,7 @@ export function NotificationPanel({ isOpen, onClose }) {
               </button>
             )}
             <button
+              type="button"
               onClick={handleClose}
               className="flex size-8 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition-colors hover:bg-[#e2e8f0] dark:bg-[#334155] dark:text-[#94a3b8] dark:hover:bg-[#475569]"
               aria-label={t('notifications:panel.closeAriaLabel')}
@@ -205,6 +206,7 @@ export function NotificationPanel({ isOpen, onClose }) {
             })}
           </p>
           <button
+            type="button"
             onClick={handleNavigateToSettings}
             className="flex items-center gap-1.5 text-sm font-semibold text-[#0f172a] transition-colors hover:text-[#2563eb] dark:text-[#e2e8f0] dark:hover:text-[#60a5fa]"
             aria-label={t('notifications:panel.openSettingsAria')}

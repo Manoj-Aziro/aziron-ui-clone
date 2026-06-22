@@ -17,6 +17,7 @@
   "processingFiles": "ファイル処理中...",
   "chatSidebar": {
     "panelPlaceholder": "と会話を始めます {{agentName}}",
+    "enhancePrompt": "プロンプトを強化",
     "placeholder": {
       "isHumanApprovalPending": "続行するには、上で承認または拒否を選択してください...",
       "awaitingApproval": "上記の承認リクエストに応答します...",

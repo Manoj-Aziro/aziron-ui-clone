@@ -14,13 +14,9 @@ const getPreloadedState = () => {
     return undefined;
   }
 
-  // In Electron, always start unauthenticated so the login page (with server URL
-  // field) is shown on every launch instead of skipping straight to dashboard.
-  if (/electron/i.test(navigator?.userAgent ?? '')) {
-    clearAuthState();
-    return undefined;
-  }
-
+  // Restore the persisted session on every launch (web AND Electron). The desktop backend is the
+  // local bridge (window.electronAPI.backendUrl, getBackendBaseUrl priority #1), so there's no
+  // login-form server URL to force — keeping the session avoids logging the user out each restart.
   const authState = loadAuthState();
 
   if (!authState) {

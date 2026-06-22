@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   HashRouter,
@@ -22,6 +22,7 @@ import {
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
+import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
 import { INSURANCE_PAGES } from './components/insurance/common/constants';
@@ -58,6 +59,7 @@ const ProfileInsuranceOverviewPage = lazy(() => import('@/pages/ProfileInsurance
 const ProfileInsuranceEnrollmentPage = lazy(() => import('@/pages/ProfileInsuranceEnrollment'));
 const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranceSubmitted'));
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
+const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
@@ -65,6 +67,12 @@ const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail
 const PulseAgentPage = lazy(() => import('@/pages/Pulse/agent/PulseAgent'));
 const PulseFlowsPage = lazy(() => import('@/pages/Pulse/PulseFlows'));
 const PulseFlowRunDetailPage = lazy(() => import('@/pages/Pulse/PulseFlowRunDetail'));
+const PulseRunsPage = lazy(() => import('@/pages/Pulse/PulseRuns'));
+const PulseStartRunPage = lazy(() => import('@/pages/Pulse/PulseStartRun'));
+const PulseRunDetailPage = lazy(() => import('@/pages/Pulse/PulseRunDetail'));
+const PulseTestControlPage = lazy(() => import('@/pages/Pulse/PulseTestControlPage'));
+const PulseFleetPage = lazy(() => import('@/pages/Pulse/PulseFleet'));
+const PulseSettingsPage = lazy(() => import('@/pages/Pulse/PulseSettings'));
 const CanvasProjectsPage = lazy(() => import('@/pages/Canvas/CanvasProjects'));
 const CanvasBuilderPage = lazy(() => import('@/pages/Canvas/CanvasBuilder'));
 const CanvasStudioPage = lazy(() => import('@/pages/Canvas/CanvasStudio'));
@@ -128,6 +136,41 @@ const handleGlobalAppError = (error) => {
 
 const isElectronRuntime = () =>
   typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent ?? '');
+
+const getRumNow = () => window.performance?.now?.() ?? Date.now();
+
+function RumRouteTracker() {
+  const location = useLocation();
+  const routeStartedAtRef = useRef(0);
+
+  useEffect(() => {
+    const route = location.pathname;
+    recordPageView({ route });
+
+    const startedAt = routeStartedAtRef.current || getRumNow();
+    const nextFrame =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (callback) => window.setTimeout(callback, 0);
+
+    const cancelFrame =
+      typeof cancelAnimationFrame === 'function'
+        ? cancelAnimationFrame
+        : (id) => window.clearTimeout(id);
+
+    const frameId = nextFrame(() => {
+      recordPageLoad({
+        route,
+        durationMS: Math.max(getRumNow() - startedAt, 1),
+      });
+      routeStartedAtRef.current = getRumNow();
+    });
+
+    return () => cancelFrame(frameId);
+  }, [location.pathname]);
+
+  return null;
+}
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -315,6 +358,7 @@ function App() {
           v7_relativeSplatPath: true,
         }}
       >
+        <RumRouteTracker />
         <Suspense fallback={<LoadingScreen />}>
           <Routes>
             <Route element={<RequireGuest />}>
@@ -358,18 +402,33 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="marketplace" element={<MarketplacePage />} />
-                <Route path="pulse" element={<PulseDashboardPage />} />
-                <Route path="pulse/tickets" element={<PulseTicketsPage />} />
-                <Route path="pulse/tickets/:ticketId" element={<PulseTicketDetailPage />} />
-                <Route path="pulse/agent/:sessionId" element={<PulseAgentPage />} />
-                <Route path="pulse/flows" element={<PulseFlowsPage />} />
-                <Route
-                  path="pulse/flows/:flowId/runs/:runId"
-                  element={<PulseFlowRunDetailPage />}
-                />
-                <Route path="pulse/sessions/:sessionId" element={<PulseSessionDetailPage />} />
-                <Route path="pulse/settings" element={<Navigate to="/pulse" replace />} />
-                <Route path="pulse/code-search" element={<Navigate to="/pulse" replace />} />
+                <Route path="pulse" element={<PulseLayout />}>
+                  <Route index element={<PulseDashboardPage />} />
+                  <Route path="tickets" element={<PulseTicketsPage />} />
+                  <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />
+                  <Route path="agent/:sessionId" element={<PulseAgentPage />} />
+                  <Route path="flows" element={<PulseFlowsPage />} />
+                  <Route path="flows/:flowId/runs/:runId" element={<PulseFlowRunDetailPage />} />
+                  <Route path="runs" element={<PulseRunsPage />} />
+                  <Route path="runs/new" element={<PulseStartRunPage />} />
+                  <Route path="runs/:runId" element={<PulseRunDetailPage />} />
+                  <Route path="runs/:runId/:view" element={<PulseRunDetailPage />} />
+                  <Route path="flow" element={<PulseTestControlPage />} />
+                  <Route path="signalchain" element={<PulseTestControlPage />} />
+                  <Route path="selection" element={<PulseTestControlPage />} />
+                  <Route path="change-graph" element={<PulseTestControlPage />} />
+                  <Route path="coverage" element={<PulseTestControlPage />} />
+                  <Route path="flake" element={<PulseTestControlPage />} />
+                  <Route path="risk-model" element={<PulseTestControlPage />} />
+                  <Route path="code-intel" element={<PulseTestControlPage />} />
+                  <Route path="code-intelligence" element={<PulseTestControlPage />} />
+                  <Route path="shadow-replay" element={<PulseTestControlPage />} />
+                  <Route path="fleet" element={<PulseFleetPage />} />
+                  <Route path="settings" element={<PulseSettingsPage />} />
+                  <Route path="settings/:section" element={<PulseSettingsPage />} />
+                  <Route path="sessions/:sessionId" element={<PulseSessionDetailPage />} />
+                  <Route path="code-search" element={<Navigate to="/pulse" replace />} />
+                </Route>
                 <Route path="canvas" element={<CanvasProjectsPage />} />
                 <Route path="canvas/new" element={<Navigate to="/canvas" replace />} />
                 <Route

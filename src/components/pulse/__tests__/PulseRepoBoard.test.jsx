@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import PulseRepoBoard from '../PulseRepoBoard';
@@ -51,19 +51,99 @@ describe('PulseRepoBoard', () => {
     expect(screen.getByText('org/repo-a')).toBeInTheDocument();
     expect(screen.getByText('org/repo-b')).toBeInTheDocument();
     expect(screen.getByText('Fix auth bug')).toBeInTheDocument();
-    // PR-only Review button present
     expect(screen.getByRole('button', { name: /Review/i })).toBeInTheDocument();
   });
 
-  it('fires onStart for review, rca, and fix actions', () => {
+  it('stretches small repo sets across the board width', () => {
+    render(
+      <PulseRepoBoard
+        groups={[
+          { repo: 'MsysTechnologiesllc/aziron-ui', items: [] },
+          { repo: 'MsysTechnologiesllc/Aziron', items: [] },
+          { repo: 'MsysTechnologiesllc/frr', items: [] },
+        ]}
+        startingItem={null}
+        onStart={vi.fn()}
+        repoStatusByName={new Map()}
+        sessionByItemId={new Map()}
+        onViewSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('xl:grid-cols-3');
+    expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
+    expect(screen.getByText('MsysTechnologiesllc/Aziron')).toBeInTheDocument();
+    expect(screen.getByText('MsysTechnologiesllc/frr')).toBeInTheDocument();
+  });
+
+  it('uses horizontal lanes when more than three repos are visible', () => {
+    render(
+      <PulseRepoBoard
+        groups={Array.from({ length: 4 }, (_, index) => ({
+          repo: `MsysTechnologiesllc/repo-${index + 1}`,
+          items: [],
+        }))}
+        startingItem={null}
+        onStart={vi.fn()}
+        repoStatusByName={new Map()}
+        sessionByItemId={new Map()}
+        onViewSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('flex');
+    expect(screen.getByTestId('pulse-repo-board-lanes')).toHaveClass('w-max');
+  });
+
+  it('switches large repo sets into an accordion board', () => {
+    render(
+      <PulseRepoBoard
+        groups={Array.from({ length: 11 }, (_, index) => ({
+          repo: `MsysTechnologiesllc/repo-${index + 1}`,
+          items: [],
+        }))}
+        startingItem={null}
+        onStart={vi.fn()}
+        repoStatusByName={new Map()}
+        sessionByItemId={new Map()}
+        onViewSession={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('pulse-repo-board-accordion')).toBeInTheDocument();
+    expect(screen.queryByTestId('pulse-repo-board-lanes')).not.toBeInTheDocument();
+    expect(screen.getByText('11 repos · accordion view for large inboxes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /expand visible/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /collapse visible/i })).toBeInTheDocument();
+  });
+
+  it('fires Review for pull requests and RCA/Fix for non-PR items', () => {
     const onStart = vi.fn();
-    render(<PulseRepoBoard groups={[{ repo: 'org/r', items: [PR_ITEM] }]} onStart={onStart} />);
-    fireEvent.click(screen.getByRole('button', { name: /Review/i }));
-    fireEvent.click(screen.getByRole('button', { name: /RCA/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Fix/i }));
+    render(
+      <PulseRepoBoard
+        groups={[{ repo: 'org/r', items: [PR_ITEM, ISSUE_ITEM] }]}
+        onStart={onStart}
+        sessionByItemId={new Map()}
+      />
+    );
+
+    const prCard = screen.getByTitle(PR_ITEM.title).closest('.rounded-lg');
+    expect(within(prCard).getByRole('button', { name: /Review/i })).toBeInTheDocument();
+    expect(within(prCard).queryByRole('button', { name: /^RCA$/i })).not.toBeInTheDocument();
+    expect(within(prCard).queryByRole('button', { name: /^Fix$/i })).not.toBeInTheDocument();
+
+    const issueCard = screen.getByTitle(ISSUE_ITEM.title).closest('.rounded-lg');
+    expect(within(issueCard).queryByRole('button', { name: /Review/i })).not.toBeInTheDocument();
+    expect(within(issueCard).getByRole('button', { name: /^RCA$/i })).toBeInTheDocument();
+    expect(within(issueCard).getByRole('button', { name: /^Fix$/i })).toBeInTheDocument();
+
+    fireEvent.click(within(prCard).getByRole('button', { name: /Review/i }));
+    fireEvent.click(within(issueCard).getByRole('button', { name: /^RCA$/i }));
+    fireEvent.click(within(issueCard).getByRole('button', { name: /^Fix$/i }));
+
     expect(onStart).toHaveBeenCalledWith(PR_ITEM, 'pr_review');
-    expect(onStart).toHaveBeenCalledWith(PR_ITEM, 'rca');
-    expect(onStart).toHaveBeenCalledWith(PR_ITEM, 'fix');
+    expect(onStart).toHaveBeenCalledWith(ISSUE_ITEM, 'rca');
+    expect(onStart).toHaveBeenCalledWith(ISSUE_ITEM, 'fix');
   });
 
   it('shows starting spinners while an item action is busy', () => {

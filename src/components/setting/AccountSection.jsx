@@ -195,7 +195,9 @@ export default function AccountSection({ user }) {
                     </dt>
                     <dd className="text-md font-medium">
                       {activeSessions} devices{' '}
-                      <button className="text-blue-600 hover:text-blue-700 text-xs">Manage</button>
+                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
+                        Manage
+                      </button>
                     </dd>
                   </div>
                   <div className="space-y-1">
@@ -204,7 +206,7 @@ export default function AccountSection({ user }) {
                     </dt>
                     <dd className="text-md font-medium">
                       {loginMethod}{' '}
-                      <button className="text-blue-600 hover:text-blue-700 text-xs">
+                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
                         2FA Enabled
                       </button>
                     </dd>
@@ -226,7 +228,7 @@ export default function AccountSection({ user }) {
                       Account Status
                     </dt>
                     <dd className="text-md font-medium">
-                      <button className="text-blue-600 hover:text-blue-700 text-xs">
+                      <button type="button" className="text-blue-600 hover:text-blue-700 text-xs">
                         Active & Verified
                       </button>
                     </dd>

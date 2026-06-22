@@ -62,14 +62,17 @@ describe('PulseTimeline', () => {
     expect(screen.getByRole('button', { name: 'Raw' })).toBeInTheDocument();
   });
 
-  it('expands the newest step while streaming and collapses it when not', () => {
+  it('keeps agent reasoning inline and drops the live badge when not streaming', () => {
     const { rerender } = render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
-    // newest reasoning card is open by default → its detail is visible
+    // newest reasoning card streams its detail inline while live
     expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
+    expect(screen.getByText('live')).toBeInTheDocument();
 
-    // once the session is no longer active, the newest card is no longer auto-expanded
+    // once the session is no longer active, the live badge is gone but reasoning
+    // stays inline (PulseThoughtList always renders thought detail — no collapse).
     rerender(<PulseTimeline events={EVENTS} sessionId="s1" active={false} />);
-    expect(screen.queryByText(/Investigating the SSO provider registry/)).not.toBeInTheDocument();
+    expect(screen.queryByText('live')).not.toBeInTheDocument();
+    expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
   });
 
   it('sends a steer message via the composer', async () => {

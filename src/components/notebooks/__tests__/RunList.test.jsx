@@ -195,7 +195,12 @@ describe('RunList', () => {
         started_at: '2026-01-01T10:00:00Z',
       };
       render(<RunList {...defaultProps} runs={[oldRun]} />);
-      expect(screen.getByText(/Jan 1.*·.*\d{1,2}:\d{2}:\d{2}/)).toBeInTheDocument();
+      // Date is formatted via toLocaleDateString({ month: 'short', day: 'numeric' }),
+      // whose day/month ordering is locale-dependent (e.g. "1 Jan" or "Jan 1"),
+      // followed by a "·" separator and a localized time string.
+      expect(
+        screen.getByText(/Jan.*1.*·.*\d{1,2}:\d{2}:\d{2}|1.*Jan.*·.*\d{1,2}:\d{2}:\d{2}/)
+      ).toBeInTheDocument();
     });
   });
 

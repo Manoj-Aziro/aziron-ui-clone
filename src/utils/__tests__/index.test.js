@@ -5,6 +5,8 @@ import {
   isAbortError,
   sanitizeHTML,
   getFileExtension,
+  getExtensionFromMimeType,
+  ensureFileNameExtension,
   sanitizeFileName,
   normalizeFileType,
   getConvertedFilename,
@@ -125,6 +127,49 @@ describe('Utility Functions', () => {
       expect(getFileExtension('Document.PDF')).toBe('.pdf');
 
       expect(getFileExtension('Image.JPG')).toBe('.jpg');
+    });
+  });
+
+  describe('getExtensionFromMimeType', () => {
+    it('derives the extension from common image MIME types', () => {
+      expect(getExtensionFromMimeType('image/png')).toBe('png');
+      expect(getExtensionFromMimeType('image/jpeg')).toBe('jpg');
+      expect(getExtensionFromMimeType('image/svg+xml')).toBe('svg');
+      expect(getExtensionFromMimeType('image/webp')).toBe('webp');
+    });
+
+    it('falls back to the MIME embedded in a data URL', () => {
+      expect(getExtensionFromMimeType('', 'data:image/png;base64,abc')).toBe('png');
+      expect(getExtensionFromMimeType(undefined, 'data:image/gif;base64,abc')).toBe('gif');
+    });
+
+    it('returns empty string when the type cannot be determined', () => {
+      expect(getExtensionFromMimeType('')).toBe('');
+      expect(getExtensionFromMimeType(null)).toBe('');
+      expect(getExtensionFromMimeType('notamime')).toBe('');
+    });
+  });
+
+  describe('ensureFileNameExtension', () => {
+    it('appends an extension derived from the MIME type when missing', () => {
+      expect(ensureFileNameExtension('Card 1 — Green Nature template (1)', 'image/png')).toBe(
+        'Card 1 — Green Nature template (1).png'
+      );
+      expect(ensureFileNameExtension('photo', 'image/jpeg')).toBe('photo.jpg');
+    });
+
+    it('leaves a name that already has an extension unchanged', () => {
+      expect(ensureFileNameExtension('gold-classic.png', 'image/png')).toBe('gold-classic.png');
+      expect(ensureFileNameExtension('John W.pdf', 'application/pdf')).toBe('John W.pdf');
+    });
+
+    it('derives the extension from a data URL when type is absent', () => {
+      expect(ensureFileNameExtension('noext', '', 'data:image/webp;base64,abc')).toBe('noext.webp');
+    });
+
+    it('falls back to a default name and returns the bare name when undeterminable', () => {
+      expect(ensureFileNameExtension('', 'image/png')).toBe('document.png');
+      expect(ensureFileNameExtension('mystery', '')).toBe('mystery');
     });
   });
 

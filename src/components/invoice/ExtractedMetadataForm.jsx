@@ -68,6 +68,7 @@ export default function ExtractedMetadataForm({
       {!readOnly && (
         <div className="flex items-center gap-3 pt-2 border-t border-vscode-panel-border">
           <button
+            type="button"
             onClick={onSave}
             disabled={saving || !hasEdits}
             className="px-4 py-1.5 text-sm rounded bg-vscode-button-background text-vscode-button-foreground
