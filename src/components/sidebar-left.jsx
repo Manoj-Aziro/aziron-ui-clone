@@ -241,8 +241,8 @@ export function SidebarLeft({ data, ...props }) {
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
             items: [
-              { title: 'Overview', url: '/pulse', icon: LayoutDashboard },
-              { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
+              { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              { title: 'Runs', url: '/pulse/runs', icon: RadioTower, exact: true },
               { title: 'Start run', url: '/pulse/runs/new', icon: Play },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
