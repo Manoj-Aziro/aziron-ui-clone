@@ -259,6 +259,85 @@ describe('buildGraphModel — dense payload with cross-repo arm', () => {
   });
 });
 
+// Regression for run ce622285: the top callers are the CHANGED SOURCE files (Projects.jsx,
+// InvoiceProjectDetail.jsx), not test specs. They must be shown individually as ring-1 nodes (the
+// file→dependency structure), NOT collapsed/mislabeled as "changed test specs".
+describe('buildGraphModel — changed source-file callers are shown, not collapsed', () => {
+  const SRC_DATA = {
+    repo: null,
+    changed_files: 3,
+    changed_symbols: 29,
+    exported: 29,
+    cross_repo_impacts: [],
+    unlinked_dependencies: [],
+    served_routes: [],
+    impacted_services: [],
+    files: [
+      { path: 'src/pages/invoice/Projects.jsx', changes: 40, status: 'modified' },
+      { path: 'src/pages/invoice/InvoiceProjectDetail.jsx', changes: 30, status: 'modified' },
+      { path: 'src/pages/invoice/shared/projectCode.js', changes: 12, status: 'added' },
+    ],
+    edges: [
+      ...Array.from({ length: 29 }, (_, i) => ({
+        edge: `src/pages/invoice/Projects.jsx → @/m${i}`,
+      })),
+      ...Array.from({ length: 26 }, (_, i) => ({
+        edge: `src/pages/invoice/InvoiceProjectDetail.jsx → @/m${i}`,
+      })),
+    ],
+  };
+  const SRC_SELECTION = {
+    selected: 3,
+    suites: [
+      {
+        suite: 'InvoiceCreate.test.jsx',
+        file_path: 'src/InvoiceCreate.test.jsx',
+        state: 'run',
+        p_fail: 0.4,
+        result: 'fail',
+      },
+      {
+        suite: 'InvoiceList.test.jsx',
+        file_path: 'src/InvoiceList.test.jsx',
+        state: 'run',
+        p_fail: 0.35,
+        result: 'fail',
+      },
+      {
+        suite: 'AdvancePayments.test.jsx',
+        file_path: 'src/AdvancePayments.test.jsx',
+        state: 'run',
+        p_fail: 0.33,
+        result: 'fail',
+      },
+    ],
+  };
+  const model = buildGraphModel(SRC_DATA, denoiseEdges(SRC_DATA.edges), SRC_SELECTION);
+  // node.label is the untruncated basename; labelText is what's drawn (truncated past 22 chars).
+  const callerLabels = model.nodes.filter((n) => /^f\d$/.test(n.id)).map((n) => n.label);
+
+  it('shows both changed source files as their own nodes (no test-spec collapse)', () => {
+    expect(model.nodes.find((n) => n.id === 'f_self')).toBeUndefined();
+    expect(callerLabels).toContain('Projects.jsx');
+    expect(callerLabels).toContain('InvoiceProjectDetail.jsx');
+    expect(model.nodes.every((n) => !/changed test spec/.test(n.label || ''))).toBe(true);
+  });
+
+  it('does not put a dashed self-ring on changed source files (only on test specs)', () => {
+    const callers = model.nodes.filter((n) => /^f\d$/.test(n.id));
+    expect(callers).toHaveLength(2);
+    callers.forEach((n) => expect(n.changedSelf).toBe(false));
+  });
+
+  it('stays centered with no overlaps or clipped labels', () => {
+    const core = model.nodes.find((n) => n.id === 'core');
+    expect(Math.abs(core.sx - VIEW_W / 2)).toBeLessThan(15);
+    expect(anyNodeOverlap(model.nodes)).toBeNull();
+    expect(anyLabelOverlap(model.nodes)).toBeNull();
+    expect(anyLabelClipped(model.nodes)).toBeNull();
+  });
+});
+
 describe('buildGraphModel — determinism', () => {
   it('produces identical coordinates across rebuilds (no randomness)', () => {
     const a = buildGraphModel(DENSE_DATA, denoiseEdges(DENSE_DATA.edges), DENSE_SELECTION);

@@ -520,18 +520,18 @@ export function buildGraphModel(data, denoised, selection) {
   nodes.push(core);
 
   // ── Ring 1 — impacted source files (de-noised top callers) ──
-  // Detect callers that are themselves part of the diff (changed files / test specs). Showing a
-  // changed test spec as "impacted source" double-counts the change, so we mark them as "self" and —
-  // when EVERY caller is a changed test spec (the common case: e2e specs importing shared fixtures) —
-  // collapse them into one honest node instead of fanning out redundant duplicates of the diff.
+  // The top callers are usually the changed source files themselves (they have the most out-edges),
+  // and they ARE the blast-radius origin — always shown individually so the file→dependency structure
+  // is visible. The one exception: a caller that is a TEST SPEC (e.g. an e2e spec that only imports
+  // shared fixtures) is not independent impact; when EVERY caller is a test spec we collapse them into
+  // one honest node to avoid drawing the changed tests as their own downstream blast radius.
   const rawCallers = denoised.topCallers.slice(0, 6);
   const churnByFile = new Map((data.files || []).map((f) => [f.path, Number(f.changes ?? 0)]));
   const changedSet = new Set((data.files || []).map((f) => f.path));
-  const isChangedTest = (c) => changedSet.has(c.file) || isTestFile(c.file);
-  const allChangedTests = rawCallers.length > 0 && rawCallers.every(isChangedTest);
+  const allTestSpecs = rawCallers.length > 0 && rawCallers.every((c) => isTestFile(c.file));
 
   let callerNodes = [];
-  if (allChangedTests) {
+  if (allTestSpecs) {
     const n = rawCallers.length;
     callerNodes = [
       {
@@ -555,12 +555,15 @@ export function buildGraphModel(data, denoised, selection) {
   } else {
     callerNodes = rawCallers.map((c, i) => {
       const churn = churnByFile.get(c.file);
-      const self = isChangedTest(c);
-      const risk = self ? 'low' : c.out_edges > 900 ? 'high' : c.out_edges > 300 ? 'medium' : 'low';
+      const test = isTestFile(c.file);
+      const changed = changedSet.has(c.file);
+      const risk = test ? 'low' : c.out_edges > 900 ? 'high' : c.out_edges > 300 ? 'medium' : 'low';
       return {
         id: `f${i}`,
         kind: 'symbol',
-        changedSelf: self,
+        // Only a test-spec caller gets the dashed "self" ring — a changed source file is the real
+        // blast-radius origin and reads as a normal impacted-file node.
+        changedSelf: test,
         r: 9 + Math.min(15, c.out_edges / 130),
         risk,
         x: 0,
@@ -570,17 +573,21 @@ export function buildGraphModel(data, denoised, selection) {
         _path: c.file,
         data: {
           title: c.file,
-          sub: self
-            ? `changed file · ${c.out_edges.toLocaleString()} out-edges`
-            : `${c.out_edges.toLocaleString()} out-edges${churn ? ` · ${churn} churn` : ''}`,
+          sub: test
+            ? `changed test spec · ${c.out_edges.toLocaleString()} out-edges`
+            : changed
+              ? `changed file · ${c.out_edges.toLocaleString()} out-edges (imports)`
+              : `${c.out_edges.toLocaleString()} out-edges${churn ? ` · ${churn} churn` : ''}`,
           rows: [
             ['Out-edges', c.out_edges.toLocaleString()],
             ['Churn', churn ? `+${churn}` : '—'],
             ['Risk', risk],
           ],
-          note: self
-            ? 'This is one of the changed files itself (a test spec) — its out-edges point back into shared fixtures, so it is part of the diff, not independent downstream impact.'
-            : 'Impacted source file. Out-edges measure how much it calls into the rest of the graph.',
+          note: test
+            ? 'This caller is itself a changed test spec — its out-edges point back into shared fixtures, so it is part of the diff, not independent downstream impact.'
+            : changed
+              ? 'One of the changed files — the blast-radius origin. Its out-edges are the modules and functions it imports.'
+              : 'Impacted source file. Out-edges measure how much it calls into the rest of the graph.',
         },
       };
     });
