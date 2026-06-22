@@ -205,11 +205,12 @@ function VerdictHero({ output, usage, session }) {
 
 // ── F02 · Expandable walkthrough / TL;DR ─────────────────────────────────────
 function Walkthrough({ output }) {
+  const [open, setOpen] = useState(false);
   if (!output) return null;
 
   const f = output.findings || {};
-  // Always-expanded walkthrough: the TL;DR lead shows the FULL summary (no headline
-  // truncation), and the detail body renders unconditionally — no collapse toggle.
+  // Collapsed by default: the TL;DR lead always shows the FULL summary (no headline
+  // truncation); the Expand/Collapse toggle reveals the detail body (what_changed + cards).
   const summaryText = isNonEmptyString(output.summary)
     ? output.summary
     : isNonEmptyString(f.what_changed)
@@ -249,16 +250,28 @@ function Walkthrough({ output }) {
 
   return (
     <div className="rounded-xl border bg-background p-4 shadow-sm">
-      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-        <ScrollText className="h-3.5 w-3.5" />
-        Walkthrough · TL;DR
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <ScrollText className="h-3.5 w-3.5" />
+          Walkthrough · TL;DR
+        </div>
+        {hasWalkthroughBody ? (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted/40"
+          >
+            {open ? 'Collapse' : 'Expand'}
+            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+          </button>
+        ) : null}
       </div>
 
       <p className="mt-2.5 whitespace-pre-line text-[13.5px] leading-relaxed text-foreground">
         {summaryText || 'No walkthrough summary was produced for this review.'}
       </p>
 
-      {hasWalkthroughBody ? (
+      {open && hasWalkthroughBody ? (
         <div className="mt-3 space-y-3">
           {isNonEmptyString(whatChanged) && whatChanged !== summaryText ? (
             <div>

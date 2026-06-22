@@ -104,14 +104,17 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     expect(screen.queryByText('REQUEST CHANGES')).not.toBeInTheDocument();
   });
 
-  it('F02 · walkthrough is always expanded — full summary + real what_changed + 3 files, no toggle', () => {
+  it('F02 · walkthrough is collapsed by default — full summary shown, what_changed behind Expand', () => {
     renderDetail();
     // full summary (not a truncated headline) appears in the walkthrough and the rail summary
     expect(
       screen.getAllByText(/correctly deduplicates project-code helpers/i).length
     ).toBeGreaterThan(0);
-    // no collapse/expand control — the detail body renders unconditionally
-    expect(screen.queryByRole('button', { name: /expand|collapse/i })).not.toBeInTheDocument();
+    // collapsed by default: detail body (what_changed) is hidden until Expand is clicked
+    expect(
+      screen.queryByText(/removes duplicated project-code helper implementations/i)
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }));
     expect(
       screen.getByText(/removes duplicated project-code helper implementations/i)
     ).toBeInTheDocument();
