@@ -205,12 +205,17 @@ function VerdictHero({ output, usage, session }) {
 
 // ── F02 · Expandable walkthrough / TL;DR ─────────────────────────────────────
 function Walkthrough({ output }) {
-  const [open, setOpen] = useState(false);
   if (!output) return null;
 
   const f = output.findings || {};
-  const collapsed = headlineOf(output.summary) || headlineOf(f.what_changed);
-  const full = isNonEmptyString(f.what_changed) ? f.what_changed : output.summary || '';
+  // Always-expanded walkthrough: the TL;DR lead shows the FULL summary (no headline
+  // truncation), and the detail body renders unconditionally — no collapse toggle.
+  const summaryText = isNonEmptyString(output.summary)
+    ? output.summary
+    : isNonEmptyString(f.what_changed)
+      ? f.what_changed
+      : '';
+  const whatChanged = isNonEmptyString(f.what_changed) ? f.what_changed : '';
 
   const evidenceFiles = Array.isArray(output.evidence_refs?.files)
     ? output.evidence_refs.files
@@ -222,7 +227,7 @@ function Walkthrough({ output }) {
       ? {
           key: 'mt',
           icon: AlertTriangle,
-          text: headlineOf(f.missing_tests),
+          text: f.missing_tests,
           cls: 'text-amber-600 dark:text-amber-400',
         }
       : null,
@@ -230,47 +235,36 @@ function Walkthrough({ output }) {
       ? {
           key: 'fu',
           icon: ArrowRight,
-          text: headlineOf(f.follow_up),
+          text: f.follow_up,
           cls: 'text-sky-600 dark:text-sky-400',
         }
       : null,
     isNonEmptyString(f.completeness)
-      ? { key: 'cp', icon: Shield, text: headlineOf(f.completeness), cls: 'text-muted-foreground' }
+      ? { key: 'cp', icon: Shield, text: f.completeness, cls: 'text-muted-foreground' }
       : null,
   ].filter(Boolean);
 
-  const hasWalkthroughBody = isNonEmptyString(full) || isNonEmptyString(collapsed);
+  const hasWalkthroughBody =
+    (isNonEmptyString(whatChanged) && whatChanged !== summaryText) || card3.length > 0;
 
   return (
     <div className="rounded-xl border bg-background p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-          <ScrollText className="h-3.5 w-3.5" />
-          Walkthrough · TL;DR
-        </div>
-        {hasWalkthroughBody ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-muted/40"
-          >
-            {open ? 'Collapse' : 'Expand'}
-            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
-          </button>
-        ) : null}
+      <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+        <ScrollText className="h-3.5 w-3.5" />
+        Walkthrough · TL;DR
       </div>
 
-      <p className="mt-2.5 text-[13.5px] leading-relaxed text-foreground">
-        {collapsed || 'No walkthrough summary was produced for this review.'}
+      <p className="mt-2.5 whitespace-pre-line text-[13.5px] leading-relaxed text-foreground">
+        {summaryText || 'No walkthrough summary was produced for this review.'}
       </p>
 
-      {open && hasWalkthroughBody ? (
+      {hasWalkthroughBody ? (
         <div className="mt-3 space-y-3">
-          {isNonEmptyString(full) ? (
+          {isNonEmptyString(whatChanged) && whatChanged !== summaryText ? (
             <div>
               <SecHeader>What changed</SecHeader>
               <p className="m-0 whitespace-pre-line text-[12.5px] leading-relaxed text-foreground/85">
-                {full}
+                {whatChanged}
               </p>
             </div>
           ) : null}
@@ -334,12 +328,7 @@ function Walkthrough({ output }) {
                 Why it matters
               </div>
               {isNonEmptyString(f.risks) ? (
-                <p
-                  className="m-0 line-clamp-3 text-[12px] leading-relaxed text-muted-foreground"
-                  title={f.risks}
-                >
-                  {f.risks}
-                </p>
+                <p className="m-0 text-[12px] leading-relaxed text-muted-foreground">{f.risks}</p>
               ) : (
                 <p className="m-0 text-[11.5px] text-muted-foreground">No risks were flagged.</p>
               )}
