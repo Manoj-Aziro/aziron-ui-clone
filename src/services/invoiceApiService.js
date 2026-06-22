@@ -464,6 +464,16 @@ export const assignInvoiceAdminUserToGroup = async (userId, groupName) => {
   return response.data;
 };
 
+export const removeInvoiceAdminUserFromGroup = async (userId, groupName) => {
+  const response = await apiClient.delete(
+    API_ENDPOINTS.INVOICE.ADMIN_USER_GROUP(
+      ensureValidId(userId, 'user id'),
+      ensureValidId(groupName, 'group name')
+    )
+  );
+  return response.data;
+};
+
 export const getInvoiceAdminRoleAssignments = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.ADMIN_ROLES, {
     params: sanitizeQueryParams(params),

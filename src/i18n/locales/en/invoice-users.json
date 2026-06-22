@@ -24,13 +24,21 @@
     "count": "{{count}} members",
     "loadFailed": "Could not load members",
     "emptyTitle": "No members in this group",
-    "emptyDescription": "Use Add user to assign an existing Aziron user to this group."
+    "emptyDescription": "Use Add user to assign an existing Aziron user to this group.",
+    "remove": {
+      "action": "Remove",
+      "actionForUser": "Remove {{user}}",
+      "title": "Remove user from group?",
+      "description": "Remove {{user}} from {{group}}. They may lose invoice access if they have no other invoice groups.",
+      "confirm": "Remove user"
+    }
   },
   "table": {
     "user": "User",
     "status": "Status",
     "groups": "Invoice groups",
-    "createdAt": "Created"
+    "createdAt": "Created",
+    "actions": "Actions"
   },
   "add": {
     "title": "Add user to {{group}}",
@@ -48,6 +56,7 @@
   },
   "messages": {
     "assigned": "{{user}} was added to {{group}}.",
+    "removed": "{{user}} was removed from {{group}}.",
     "roleAssigned": "{{user}} was assigned as {{role}}.",
     "roleRemoved": "Role assignment removed."
   },
@@ -56,6 +65,7 @@
     "members": "Failed to load group members.",
     "search": "Failed to search users.",
     "assign": "Failed to add user to group.",
+    "remove": "Failed to remove user from group.",
     "roleCatalog": "Failed to load role assignment data.",
     "roleAssignments": "Failed to load role assignments.",
     "assignRole": "Failed to assign role.",

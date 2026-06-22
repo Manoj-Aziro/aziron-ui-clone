@@ -14,6 +14,8 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
         `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
       ADMIN_USERS: '/api/v1/ar/admin/users',
       ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+      ADMIN_USER_GROUP: (userId, groupName) =>
+        `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupName)}`,
       ADMIN_ROLES: '/api/v1/ar/admin/roles',
       ADMIN_ROLE: (assignmentId) => `/api/v1/ar/admin/roles/${encodeURIComponent(assignmentId)}`,
     },
@@ -183,11 +185,22 @@ describe('invoiceApiService', () => {
       group: 'ar_admin',
     });
 
+    await svc.removeInvoiceAdminUserFromGroup('user/1', 'ar_admin');
+    expect(apiClient.delete).toHaveBeenLastCalledWith(
+      '/api/v1/ar/admin/users/user%2F1/groups/ar_admin'
+    );
+
     await expect(svc.getInvoiceAdminGroupMembers('', {})).rejects.toThrow('Invalid group name');
     await expect(svc.assignInvoiceAdminUserToGroup('', 'ar_user')).rejects.toThrow(
       'Invalid user id'
     );
     await expect(svc.assignInvoiceAdminUserToGroup('user-1', '')).rejects.toThrow(
+      'Invalid group name'
+    );
+    await expect(svc.removeInvoiceAdminUserFromGroup('', 'ar_user')).rejects.toThrow(
+      'Invalid user id'
+    );
+    await expect(svc.removeInvoiceAdminUserFromGroup('user-1', '')).rejects.toThrow(
       'Invalid group name'
     );
   });

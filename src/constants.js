@@ -232,6 +232,8 @@ export const API_ENDPOINTS = {
       `/api/v1/ar/admin/groups/${encodeURIComponent(groupName)}/members`,
     ADMIN_USERS: '/api/v1/ar/admin/users',
     ADMIN_USER_GROUPS: (userId) => `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups`,
+    ADMIN_USER_GROUP: (userId, groupName) =>
+      `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupName)}`,
     ADMIN_ROLES: '/api/v1/ar/admin/roles',
     ADMIN_ROLE: (roleAssignmentId) =>
       `/api/v1/ar/admin/roles/${encodeURIComponent(roleAssignmentId)}`,

@@ -14,6 +14,14 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -80,6 +88,8 @@ export default function InvoiceUserManagement() {
 
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [assigningUserId, setAssigningUserId] = useState('');
+  const [memberRemoval, setMemberRemoval] = useState(null);
+  const [removingMemberId, setRemovingMemberId] = useState('');
   const addUserSearch = useInvoiceUserSearch(
     addDialogOpen,
     translate,
@@ -507,6 +517,50 @@ export default function InvoiceUserManagement() {
     [loadRoleAssignments, t]
   );
 
+  const handleRequestRemoveMember = useCallback(
+    (user) => {
+      const userId = getUserId(user);
+      if (!userId || !selectedGroupName) return;
+      setMemberRemoval({ user, groupName: selectedGroupName });
+    },
+    [selectedGroupName]
+  );
+
+  const handleMemberRemovalOpenChange = useCallback(
+    (open) => {
+      if (!open && !removingMemberId) {
+        setMemberRemoval(null);
+      }
+    },
+    [removingMemberId]
+  );
+
+  const handleConfirmRemoveMember = useCallback(async () => {
+    const user = memberRemoval?.user;
+    const groupName = memberRemoval?.groupName;
+    const userId = getUserId(user);
+
+    if (!userId || !groupName) return;
+
+    setRemovingMemberId(userId);
+    try {
+      await invoiceApi.removeInvoiceAdminUserFromGroup(userId, groupName);
+      toast.success(
+        t('messages.removed', {
+          user: getUserName(user),
+          group: groupName,
+        })
+      );
+      setMemberRemoval(null);
+      await loadGroups();
+      await loadMembers();
+    } catch (error) {
+      toast.error(getErrorMessage(error, t('errors.remove')));
+    } finally {
+      setRemovingMemberId('');
+    }
+  }, [loadGroups, loadMembers, memberRemoval, t]);
+
   const memberColumns = useMemo(
     () => [
       columnHelper.display({
@@ -569,8 +623,35 @@ export default function InvoiceUserManagement() {
           </span>
         ),
       }),
+      columnHelper.display({
+        id: 'actions',
+        header: t('table.actions'),
+        cell: ({ row }) => {
+          const user = row.original;
+          const userId = getUserId(user);
+          const isRemoving = removingMemberId === userId;
+
+          return (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => handleRequestRemoveMember(user)}
+              disabled={isRemoving}
+              aria-label={t('members.remove.actionForUser', { user: getUserName(user) })}
+            >
+              {isRemoving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          );
+        },
+      }),
     ],
-    [t]
+    [handleRequestRemoveMember, removingMemberId, t]
   );
 
   const roleAssignmentColumns = useMemo(
@@ -782,6 +863,10 @@ export default function InvoiceUserManagement() {
       teamCategory: selectedTeamCategory,
     });
 
+  const memberRemovalUserName = getUserName(memberRemoval?.user);
+  const memberRemovalGroupName = memberRemoval?.groupName || selectedGroupName;
+  const isRemovingMember = Boolean(removingMemberId);
+
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
@@ -934,6 +1019,41 @@ export default function InvoiceUserManagement() {
           selected: t('roles.user.selectedAction'),
         }}
       />
+
+      <Dialog open={Boolean(memberRemoval)} onOpenChange={handleMemberRemovalOpenChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('members.remove.title')}</DialogTitle>
+            <DialogDescription>
+              {t('members.remove.description', {
+                user: memberRemovalUserName,
+                group: memberRemovalGroupName,
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-6 gap-3 sm:items-center sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMemberRemoval(null)}
+              disabled={isRemovingMember}
+              className="min-w-28"
+            >
+              {t('invoice-common:common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmRemoveMember}
+              disabled={isRemovingMember}
+              className="min-w-36"
+            >
+              {isRemovingMember ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {t('members.remove.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

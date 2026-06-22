@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     getInvoiceAdminGroupMembers: vi.fn(),
     searchInvoiceAdminUsers: vi.fn(),
     assignInvoiceAdminUserToGroup: vi.fn(),
+    removeInvoiceAdminUserFromGroup: vi.fn(),
     getProjects: vi.fn(),
     getCustomers: vi.fn(),
     getInvoiceAdminRoleAssignments: vi.fn(),
@@ -51,6 +52,10 @@ const translations = {
   'table.status': 'Status',
   'table.groups': 'Invoice groups',
   'table.createdAt': 'Created',
+  'table.actions': 'Actions',
+  'members.remove.action': 'Remove',
+  'members.remove.title': 'Remove user from group?',
+  'members.remove.confirm': 'Remove user',
   'add.description':
     'Search existing Aziron users by name or email, then assign one to the selected invoice group.',
   'add.searchLabel': 'Search users',
@@ -132,6 +137,7 @@ const translations = {
   'errors.members': 'Failed to load group members.',
   'errors.search': 'Failed to search users.',
   'errors.assign': 'Failed to add user to group.',
+  'errors.remove': 'Failed to remove user from group.',
   'errors.roleCatalog': 'Failed to load role assignment data.',
   'errors.roleAssignments': 'Failed to load role assignments.',
   'errors.assignRole': 'Failed to assign role.',
@@ -143,8 +149,12 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, options = {}) => {
       if (key === 'members.count') return `${options.count} members`;
+      if (key === 'members.remove.actionForUser') return `Remove ${options.user}`;
+      if (key === 'members.remove.description')
+        return `Remove ${options.user} from ${options.group}. They may lose invoice access if they have no other invoice groups.`;
       if (key === 'add.title') return `Add user to ${options.group}`;
       if (key === 'messages.assigned') return `${options.user} was added to ${options.group}.`;
+      if (key === 'messages.removed') return `${options.user} was removed from ${options.group}.`;
       if (key === 'messages.roleAssigned') return `${options.user} was assigned as ${options.role}.`;
       if (key === 'messages.roleRemoved') return 'Role assignment removed.';
       if (key === 'roles.roleLabels.pm') return 'Project Manager';
@@ -223,6 +233,9 @@ const setupHappyPathApi = () => {
   });
   mocks.invoiceApi.assignInvoiceAdminUserToGroup.mockResolvedValue({
     message: 'user assigned to group successfully',
+  });
+  mocks.invoiceApi.removeInvoiceAdminUserFromGroup.mockResolvedValue({
+    message: 'user removed from group successfully',
   });
   mocks.invoiceApi.getProjects.mockResolvedValue({
     data: [
@@ -318,6 +331,56 @@ describe('InvoiceUserManagement', () => {
     expect(mocks.toast.success).toHaveBeenCalledWith('john.candidate was added to ar_admin.');
     expect(mocks.invoiceApi.getInvoiceAdminGroups).toHaveBeenCalledTimes(2);
     expect(mocks.invoiceApi.getInvoiceAdminGroupMembers).toHaveBeenCalledTimes(2);
+  });
+
+  it('confirms and removes a user from the selected access group', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+
+    await user.click(screen.getByRole('button', { name: 'Remove admin.user' }));
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByText('Remove user from group?')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Remove admin.user from ar_admin. They may lose invoice access if they have no other invoice groups.'
+      )
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove user' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.removeInvoiceAdminUserFromGroup).toHaveBeenCalledWith(
+        'u-admin',
+        'ar_admin'
+      );
+    });
+    expect(mocks.toast.success).toHaveBeenCalledWith('admin.user was removed from ar_admin.');
+    expect(mocks.invoiceApi.getInvoiceAdminGroups).toHaveBeenCalledTimes(2);
+    expect(mocks.invoiceApi.getInvoiceAdminGroupMembers).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an error toast when removing a user from an access group fails', async () => {
+    const user = userEvent.setup();
+    mocks.invoiceApi.removeInvoiceAdminUserFromGroup.mockRejectedValueOnce(null);
+
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+
+    await user.click(screen.getByRole('button', { name: 'Remove admin.user' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove user' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.removeInvoiceAdminUserFromGroup).toHaveBeenCalledWith(
+        'u-admin',
+        'ar_admin'
+      );
+    });
+    expect(mocks.toast.error).toHaveBeenCalledWith('Failed to remove user from group.');
   });
 
   it('shows a group loading error state', async () => {
