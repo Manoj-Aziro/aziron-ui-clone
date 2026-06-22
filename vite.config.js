@@ -62,6 +62,7 @@ const getManualChunkName = (id) => {
 
 export default defineConfig(({ mode }) => {
   const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
+  const isE2ECoverage = process.env.VITE_E2E_COVERAGE === 'true';
 
   return {
     base: isElectron ? './' : '/',
@@ -127,7 +128,7 @@ export default defineConfig(({ mode }) => {
 
       // Only instrument when explicitly running for E2E coverage — keeps normal dev and
       // production builds fast and uninstrumented. Start dev with VITE_E2E_COVERAGE=true to enable.
-      ...(process.env.VITE_E2E_COVERAGE === 'true'
+      ...(isE2ECoverage
         ? [
             istanbulPlugin({
               include: 'src/**/*',
@@ -150,6 +151,24 @@ export default defineConfig(({ mode }) => {
       port: Number(process.env.E2E_PORT) || 3000,
       strictPort: Boolean(process.env.E2E_PORT),
       host: true,
+      ...(isE2ECoverage
+        ? {
+            watch: {
+              // VM/Linux environments can have low inotify limits. Coverage runs do
+              // not need fast HMR, so polling avoids ENOSPC watcher crashes.
+              usePolling: true,
+              interval: 1000,
+              ignored: [
+                '**/node_modules/**',
+                '**/.git/**',
+                '**/coverage/**',
+                '**/.nyc_output/**',
+                '**/playwright-report/**',
+                '**/test-results/**',
+              ],
+            },
+          }
+        : {}),
     },
     resolve: {
       alias: {

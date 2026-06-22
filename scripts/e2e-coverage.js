@@ -64,6 +64,10 @@ const testResult = spawnSync('npx', ['playwright', 'test'], {
   },
 });
 
+if ((testResult.status ?? 1) !== 0) {
+  process.exit(testResult.status ?? 1);
+}
+
 // Step 3: Normalize .nyc_output files (fixes corrupted branchMap keys from vite-plugin-istanbul).
 const normalizeResult = spawnSync('node', ['scripts/coverage-normalize-nyc.js'], { stdio: 'inherit', shell: true });
 
