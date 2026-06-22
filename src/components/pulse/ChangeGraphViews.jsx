@@ -296,14 +296,30 @@ export function ChangeGraphKpiStrip({ data, denoised }) {
   );
 }
 
-// suiteShortName trims a selection suite label down to a legible ring node label. Suites arrive as
-// command strings ("go test ./internal/repository/postgres", "repo smoke around db/migrations"); the
-// last path-ish / whitespace segment is the most identifying part. Falls back to the file path.
-function suiteShortName(suite, filePath) {
-  const raw = (typeof suite === 'string' && suite.trim()) || filePath || '';
-  if (!raw) return '·';
-  const tail = raw.split('/').filter(Boolean).pop() || raw;
-  return tail.split(' ').filter(Boolean).pop() || tail;
+// basename returns the last slash-delimited segment of a path (or label), or ''.
+function basename(p) {
+  return (p || '').split('/').filter(Boolean).pop() || '';
+}
+
+// suiteLabel turns a selection suite into a legible ring node label. Prefer the file basename
+// ("e2e/studio-vite.config.js" → "studio-vite.config.js"); fall back to the suite's own basename
+// ("go test ./internal/repository/postgres" → "postgres"). Replaces the old suiteShortName, which
+// returned the last whitespace token and produced meaningless labels (suite "vitest e2e" → "e2e").
+function suiteLabel(suite, filePath) {
+  const b = basename(filePath) || basename(suite);
+  return b || '·';
+}
+
+// isTestFile recognizes a path as a test/spec across JS/TS, Go, and Python conventions. Used to
+// detect when a ring-1 "impacted source" caller is itself one of the changed test specs (so it
+// isn't double-counted as independent downstream impact).
+function isTestFile(p) {
+  return (
+    /(^|\/)(e2e|__tests__|tests?)\//.test(p) ||
+    /\.(spec|test)\.[jt]sx?$/.test(p) ||
+    /_test\.go$/.test(p) ||
+    /(^|\/)test_[^/]*\.py$/.test(p)
+  );
 }
 
 // pFailRisk maps a P(fail) onto the shared risk palette: high ≥0.3 (rose), ≥0.2 (amber), else low
@@ -315,28 +331,178 @@ function pFailRisk(pFail) {
 
 // ── Option A: Blast-Radius Graph ───────────────────────────────────────────
 // Radial node-link blast radius rendered as inline SVG. The changed core sits at center; ring 1 holds
-// the heaviest impacted source files (de-noised top callers, sized by out-edges), ring 2 the candidate
-// suites, and a highlighted rose arm reaches the unlinked cross-repo consumer. Clicking a node focuses
-// the right rail. All inputs guarded; degrades to core-only when arrays are empty.
-function buildGraphModel(data, denoised, selection) {
-  const CX = 286;
-  const CY = 372;
-  const RINGS = [120, 218, 316];
-  const polar = (r, deg) => {
-    const a = ((deg - 90) * Math.PI) / 180;
-    return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
-  };
+// the impacted source files (de-noised top callers, sized by out-edges), ring 2 the candidate suites,
+// and a rose arm reaches the unlinked cross-repo consumer when one exists. The layout is computed in a
+// MODEL space (core at the origin), chord-solved so node circles can never touch, then fit-to-bounds
+// and BAKED into screen coordinates — there is no scaled <g>, so stroke widths and font sizes stay
+// constant regardless of how far the fit zooms. Labels are placed in screen space, anchored by the
+// node's angle quadrant, truncated with a <title> tooltip, and de-collided by a deterministic global
+// vertical sweep. Everything is a pure function of the inputs (no randomness), so clicking a node to
+// focus never moves the layout. All inputs guarded; degrades to core-only when arrays are empty.
+const VIEW_W = 920;
+const VIEW_H = 720;
+const FIT_PAD = 64;
+const NODE_GAP = 22;
 
+// modelPolar: 0° = north (up), angle increases clockwise; origin is the core at (0,0).
+function modelPolar(r, deg) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [r * Math.cos(a), r * Math.sin(a)];
+}
+
+// ringAngles distributes n nodes for a tier. Without a cross arm the nodes spread the full circle
+// (ring 2 interleaved a half-step off ring 1 so spokes don't align); with a cross arm a wedge around
+// 0..70° is reserved for the rose arm, so ring nodes span 250°/230° centered on 225°.
+function ringAngles(n, tier, hasCross) {
+  if (n <= 0) return [];
+  if (n === 1) return [tier === 1 ? 180 : 0];
+  if (!hasCross) {
+    const step = 360 / n;
+    const phase = tier === 1 ? 180 : 180 + step / 2;
+    return Array.from({ length: n }, (_, i) => phase + step * i);
+  }
+  const span = tier === 1 ? 250 : 230;
+  const start = 225 - span / 2 + (tier === 2 ? 6 : 0);
+  return Array.from({ length: n }, (_, i) => start + (span / (n - 1)) * i);
+}
+
+// chordRadius returns the smallest ring radius ≥ base such that adjacent nodes (max node radius maxR)
+// keep at least NODE_GAP px between their edges. chord = 2·R·sin(stepDeg/2) must be ≥ 2·maxR + gap.
+function chordRadius(base, stepDeg, maxR, gap) {
+  const denom = 2 * Math.sin((stepDeg * Math.PI) / 360);
+  if (!denom) return base;
+  return Math.max(base, (2 * maxR + gap) / denom);
+}
+
+// disambiguateLabels relabels ring nodes that share a basename (e.g. two index.test.js) to their last
+// two path segments, so labels stay distinguishable. Operates in place on [{ node, path }] items.
+function disambiguateLabels(items) {
+  const counts = new Map();
+  items.forEach(({ node }) => counts.set(node.label, (counts.get(node.label) || 0) + 1));
+  items.forEach(({ node, path }) => {
+    if (counts.get(node.label) > 1) {
+      const segs = (path || '').split('/').filter(Boolean);
+      if (segs.length >= 2) node.label = segs.slice(-2).join('/');
+    }
+  });
+}
+
+// labelMetrics computes a node's label text (truncated), width, anchor, and offset from the node
+// center — plus the horizontal/vertical extent the label projects past the node. The extents depend
+// only on the label text + node angle (NOT on the fit scale), so the fit can reserve room for them
+// up front and side-anchored labels at the frame extremes never clip.
+function labelMetrics(n) {
+  const FS = 10;
+  const ADV = 0.62; // Space Mono em advance (safe upper bound)
+  const MAXCHARS = 22; // fits most filenames (e.g. "studio-vite.config.js"); longer ones get a tooltip
+  const trunc = (str) => (str.length <= MAXCHARS ? str : `${str.slice(0, MAXCHARS - 1)}…`);
+  const text = n.kind === 'core' ? n.label || '' : trunc(n.label || '');
+  const w = text.length * ADV * FS;
+  if (n.kind === 'core') {
+    return { text, w, anchor: 'middle', dx: 0, dy: 52, hExt: w / 2, vExt: 52 + FS };
+  }
+  const aa = (((n.ang ?? 0) % 360) + 360) % 360;
+  let anchor;
+  let dx;
+  let dy;
+  if (aa <= 32 || aa >= 328) {
+    anchor = 'middle';
+    dx = 0;
+    dy = -(n.r + 8);
+  } else if (aa >= 148 && aa <= 212) {
+    anchor = 'middle';
+    dx = 0;
+    dy = n.r + 14;
+  } else if (aa > 32 && aa < 148) {
+    anchor = 'start';
+    dx = n.r + 7;
+    dy = 4;
+  } else {
+    anchor = 'end';
+    dx = -(n.r + 7);
+    dy = 4;
+  }
+  const hExt = anchor === 'middle' ? w / 2 : Math.abs(dx) + w;
+  const vExt = Math.abs(dy) + FS;
+  return { text, w, anchor, dx, dy, hExt, vExt };
+}
+
+// placeLabels assigns each node a screen-space label position (via labelMetrics), de-collides every
+// label box with a deterministic global vertical sweep (sort by y,x,id; push the lower box down on
+// overlap; ≤24 idempotent passes), then nudges any residual horizontal overflow back into the frame.
+// Keeps the full string in labelFull for the <title> tooltip. Reads/writes the baked sx/sy coords.
+function placeLabels(nodes) {
+  const FS = 10;
+  const PADX = 4;
+  nodes.forEach((n) => {
+    const lm = labelMetrics(n);
+    n.labelText = lm.text;
+    // Full string for the <title> tooltip — prefer the full path, then the focus-card title.
+    n.labelFull = n._path || n.data?.title || n.label || '';
+    n._lw = lm.w;
+    n.labelAnchor = lm.anchor;
+    n.labelX = n.sx + lm.dx;
+    n.labelY = n.sy + lm.dy;
+  });
+
+  const box = (n) => {
+    const w = n._lw;
+    let x0;
+    let x1;
+    if (n.labelAnchor === 'start') {
+      x0 = n.labelX;
+      x1 = n.labelX + w;
+    } else if (n.labelAnchor === 'end') {
+      x0 = n.labelX - w;
+      x1 = n.labelX;
+    } else {
+      x0 = n.labelX - w / 2;
+      x1 = n.labelX + w / 2;
+    }
+    return { x0, x1, y0: n.labelY - FS, y1: n.labelY + 3 };
+  };
+  const order = [...nodes].sort(
+    (a, b) => a.labelY - b.labelY || a.labelX - b.labelX || (a.id < b.id ? -1 : 1)
+  );
+  for (let pass = 0; pass < 24; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < order.length; i += 1) {
+      for (let j = i + 1; j < order.length; j += 1) {
+        const A = box(order[i]);
+        const B = box(order[j]);
+        const xOverlap = !(A.x1 + PADX < B.x0 || B.x1 + PADX < A.x0);
+        const yOverlap = !(A.y1 < B.y0 || B.y1 < A.y0);
+        if (xOverlap && yOverlap) {
+          order[j].labelY += A.y1 - B.y0 + 2;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+
+  // Safety net: nudge any label whose box still pokes past the left/right frame edge back inside.
+  nodes.forEach((n) => {
+    const b = box(n);
+    if (b.x1 > VIEW_W - 2) n.labelX -= b.x1 - (VIEW_W - 2);
+    else if (b.x0 < 2) n.labelX += 2 - b.x0;
+  });
+}
+
+export function buildGraphModel(data, denoised, selection) {
   const nodes = [];
   const edges = [];
+  const hasCross = !!firstCrossRepo(data.cross_repo_impacts);
 
+  // Core at the model origin.
   const core = {
     id: 'core',
     kind: 'core',
-    x: CX,
-    y: CY,
+    x: 0,
+    y: 0,
     r: 30,
     risk: 'core',
+    ang: null,
     label: (data.repo || 'changed core').split('/').pop(),
     glyph: 'AZ',
     data: {
@@ -353,58 +519,94 @@ function buildGraphModel(data, denoised, selection) {
   };
   nodes.push(core);
 
-  // Ring 1 — heaviest impacted source files (de-noised callers).
-  const callers = denoised.topCallers.slice(0, 6);
+  // ── Ring 1 — impacted source files (de-noised top callers) ──
+  // Detect callers that are themselves part of the diff (changed files / test specs). Showing a
+  // changed test spec as "impacted source" double-counts the change, so we mark them as "self" and —
+  // when EVERY caller is a changed test spec (the common case: e2e specs importing shared fixtures) —
+  // collapse them into one honest node instead of fanning out redundant duplicates of the diff.
+  const rawCallers = denoised.topCallers.slice(0, 6);
   const churnByFile = new Map((data.files || []).map((f) => [f.path, Number(f.changes ?? 0)]));
-  const span1 = 168;
-  const start1 = -168;
-  callers.forEach((c, i) => {
-    const deg = callers.length > 1 ? start1 + (span1 / (callers.length - 1)) * i : -84;
-    const [x, y] = polar(RINGS[0], deg);
-    const churn = churnByFile.get(c.file);
-    const risk = c.out_edges > 900 ? 'high' : c.out_edges > 300 ? 'medium' : 'low';
-    const n = {
-      id: `f${i}`,
-      kind: 'symbol',
-      x,
-      y,
-      r: 9 + Math.min(15, c.out_edges / 130),
-      risk,
-      label: c.file.split('/').pop(),
-      data: {
-        title: c.file,
-        sub: `${c.out_edges.toLocaleString()} out-edges${churn ? ` · ${churn} churn` : ''}`,
-        rows: [
-          ['Out-edges', c.out_edges.toLocaleString()],
-          ['Churn', churn ? `+${churn}` : '—'],
-          ['Risk', risk],
-        ],
-        note: 'Impacted source file. Out-edges measure how much it calls into the rest of the graph.',
+  const changedSet = new Set((data.files || []).map((f) => f.path));
+  const isChangedTest = (c) => changedSet.has(c.file) || isTestFile(c.file);
+  const allChangedTests = rawCallers.length > 0 && rawCallers.every(isChangedTest);
+
+  let callerNodes = [];
+  if (allChangedTests) {
+    const n = rawCallers.length;
+    callerNodes = [
+      {
+        id: 'f_self',
+        kind: 'symbol',
+        changedSelf: true,
+        r: 11,
+        risk: 'low',
+        x: 0,
+        y: 0,
+        ang: 0,
+        label: `${n} changed test spec${n === 1 ? '' : 's'}`,
+        data: {
+          title: 'Changed test specs',
+          sub: `${n} file${n === 1 ? '' : 's'} · all top callers are the changed specs (→ shared fixtures)`,
+          rows: rawCallers.map((c) => [basename(c.file), 'changed']),
+          note: 'These top callers ARE the changed files themselves (test specs whose out-edges point back into shared fixtures) — so they are part of the diff, not independent downstream impact.',
+        },
       },
-    };
+    ];
+  } else {
+    callerNodes = rawCallers.map((c, i) => {
+      const churn = churnByFile.get(c.file);
+      const self = isChangedTest(c);
+      const risk = self ? 'low' : c.out_edges > 900 ? 'high' : c.out_edges > 300 ? 'medium' : 'low';
+      return {
+        id: `f${i}`,
+        kind: 'symbol',
+        changedSelf: self,
+        r: 9 + Math.min(15, c.out_edges / 130),
+        risk,
+        x: 0,
+        y: 0,
+        ang: 0,
+        label: basename(c.file),
+        _path: c.file,
+        data: {
+          title: c.file,
+          sub: self
+            ? `changed file · ${c.out_edges.toLocaleString()} out-edges`
+            : `${c.out_edges.toLocaleString()} out-edges${churn ? ` · ${churn} churn` : ''}`,
+          rows: [
+            ['Out-edges', c.out_edges.toLocaleString()],
+            ['Churn', churn ? `+${churn}` : '—'],
+            ['Risk', risk],
+          ],
+          note: self
+            ? 'This is one of the changed files itself (a test spec) — its out-edges point back into shared fixtures, so it is part of the diff, not independent downstream impact.'
+            : 'Impacted source file. Out-edges measure how much it calls into the rest of the graph.',
+        },
+      };
+    });
+    disambiguateLabels(callerNodes.map((node, i) => ({ node, path: rawCallers[i].file })));
+  }
+
+  const n1 = callerNodes.length;
+  const angles1 = ringAngles(n1, 1, hasCross);
+  const maxR1 = callerNodes.reduce((m, n) => Math.max(m, n.r), 9);
+  const stepDeg1 = hasCross ? (n1 > 1 ? 250 / (n1 - 1) : 360) : 360 / Math.max(1, n1);
+  const R1 = n1 > 1 ? chordRadius(130, stepDeg1, maxR1, NODE_GAP) : 130;
+  callerNodes.forEach((n, i) => {
+    n.ang = angles1[i];
+    const [x, y] = modelPolar(R1, angles1[i]);
+    n.x = x;
+    n.y = y;
     nodes.push(n);
     edges.push({ a: core, b: n, kind: 'core' });
   });
 
-  // Ring 2 — candidate suites. Prefer the REAL selection slice (the suites Pulse actually chose with
-  // their P(fail) + run/cache state + outcome); fall back to de-noised callees as a proxy only when no
-  // selection slice is present. Mirrors the ImpactFlow treatment (which reads selection.suites).
-  const span2 = 168;
-  const start2 = -168;
-  const srcFor = (i, count) => {
-    const srcIdx = callers.length
-      ? Math.min(
-          callers.length - 1,
-          Math.round((i * (callers.length - 1)) / Math.max(1, count - 1))
-        )
-      : -1;
-    return nodes.find((n) => n.id === `f${srcIdx}`) || core;
-  };
-
+  // ── Ring 2 — candidate suites ──
+  // Prefer the REAL selection slice (the suites Pulse actually chose, with their P(fail) + run/cache
+  // state + outcome); fall back to de-noised callees as a proxy only when no selection slice exists.
   const realSuites = Array.isArray(selection?.suites) ? selection.suites : [];
+  let suiteNodes = [];
   if (realSuites.length) {
-    // Prefer the suites that actually run (run/widen) over cached; skipped suites carry no signal in
-    // the ring. Cap at the ring's capacity so the radial layout stays legible.
     const ranked = [...realSuites]
       .filter((s) => s && (s.state || '').toLowerCase() !== 'skip')
       .sort((a, b) => {
@@ -420,10 +622,7 @@ function buildGraphModel(data, denoised, selection) {
         return (Number(b.p_fail) || 0) - (Number(a.p_fail) || 0);
       })
       .slice(0, 6);
-
-    ranked.forEach((s, i) => {
-      const deg = ranked.length > 1 ? start2 + (span2 / (ranked.length - 1)) * i : -84;
-      const [x, y] = polar(RINGS[1], deg);
+    suiteNodes = ranked.map((s, i) => {
       const pf = Number(s.p_fail) || 0;
       const risk = pFailRisk(pf);
       const cached = (s.state || '').toLowerCase() === 'cache' || s.from_cache;
@@ -431,16 +630,18 @@ function buildGraphModel(data, denoised, selection) {
       const result = (s.result || '').toLowerCase();
       const resultText =
         result === 'pass' ? 'pass' : result === 'fail' ? 'fail' : cached ? 'cached' : 'pending';
-      const src = srcFor(i, ranked.length);
-      const n = {
+      return {
         id: `s${i}`,
         kind: 'suite',
-        x,
-        y,
+        cached,
         // Node size scales with P(fail) so the riskiest selected suites read largest.
         r: 7 + Math.min(1, pf) * 18,
         risk,
-        label: suiteShortName(s.suite, s.file_path),
+        x: 0,
+        y: 0,
+        ang: 0,
+        label: suiteLabel(s.suite, s.file_path),
+        _path: s.file_path || s.suite || '',
         data: {
           title: s.suite || s.file_path || 'selected suite',
           sub: `${stateLabel} · p(fail) ${pf.toFixed(2)} · ${resultText}`,
@@ -455,27 +656,23 @@ function buildGraphModel(data, denoised, selection) {
             : 'A suite Pulse selected to run for this change. Node size + color scale with P(fail).',
         },
       };
-      nodes.push(n);
-      edges.push({ a: src, b: n, kind: 'suite' });
     });
   } else {
-    // Fallback — de-noised callees as a proxy when no selection slice is available.
     const callees = denoised.topCallees.slice(0, 6);
     const maxIn = callees[0]?.in_edges || 1;
-    callees.forEach((s, i) => {
-      const deg = callees.length > 1 ? start2 + (span2 / (callees.length - 1)) * i : -84;
-      const [x, y] = polar(RINGS[1], deg);
+    suiteNodes = callees.map((s, i) => {
       const ratio = s.in_edges / maxIn;
       const risk = ratio >= 0.6 ? 'high' : ratio >= 0.3 ? 'medium' : 'low';
-      const src = srcFor(i, callees.length);
-      const n = {
+      return {
         id: `s${i}`,
         kind: 'suite',
-        x,
-        y,
         r: 7 + ratio * 18,
         risk,
-        label: s.ref,
+        x: 0,
+        y: 0,
+        ang: 0,
+        label: basename(s.ref) || s.ref,
+        _path: s.ref,
         data: {
           title: s.ref,
           sub: `${s.in_edges} inbound edges`,
@@ -486,24 +683,51 @@ function buildGraphModel(data, denoised, selection) {
           note: 'Most-called symbol in this blast radius (call-graph proxy — no live selection slice). Node size scales with inbound edge count.',
         },
       };
-      nodes.push(n);
-      edges.push({ a: src, b: n, kind: 'suite' });
     });
   }
+  disambiguateLabels(suiteNodes.map((node) => ({ node, path: node._path })));
 
-  // Cross-repo arm — the single highest-risk unlinked consumer (rose, to the right).
+  const n2 = suiteNodes.length;
+  const angles2 = ringAngles(n2, 2, hasCross);
+  const maxR2 = suiteNodes.reduce((m, n) => Math.max(m, n.r), 7);
+  const R2base = R1 + Math.max(120, 20 * Math.ceil(n2 / 2));
+  const stepDeg2 = hasCross ? (n2 > 1 ? 230 / (n2 - 1) : 360) : 360 / Math.max(1, n2);
+  const R2 = n2 > 1 ? chordRadius(R2base, stepDeg2, maxR2, NODE_GAP) : R2base;
+  // Each suite links to its nearest ring-1 caller; when the callers collapsed to one self node every
+  // suite links to it (fallback core when there is no ring-1 node at all).
+  const srcFor = (i, count) => {
+    if (!callerNodes.length) return core;
+    const idx = Math.min(
+      callerNodes.length - 1,
+      Math.round((i * (callerNodes.length - 1)) / Math.max(1, count - 1))
+    );
+    return callerNodes[idx] || core;
+  };
+  suiteNodes.forEach((n, i) => {
+    n.ang = angles2[i];
+    const [x, y] = modelPolar(R2, angles2[i]);
+    n.x = x;
+    n.y = y;
+    nodes.push(n);
+    edges.push({ a: srcFor(i, n2), b: n, kind: 'suite' });
+  });
+
+  // ── Cross-repo arm — the single highest-risk unlinked consumer (rose) ──
+  // Placed inside the 0..70° wedge the ring arcs reserve, so it can never collide with a ring node.
   const cross = firstCrossRepo(data.cross_repo_impacts);
   if (cross) {
     const viaRoute = (cross.via_routes || [])[0] || 'served route';
     const callingFile = (cross.calling_files || [])[0] || '';
     const testCount = (cross.tests || []).length || cross.tests_total || 0;
+    const [rxRoute, ryRoute] = modelPolar(R1 + 40, 55);
     const route = {
       id: 'route',
       kind: 'route',
-      x: CX + 168,
-      y: CY - 58,
+      x: rxRoute,
+      y: ryRoute,
       r: 13,
       risk: 'cross',
+      ang: 55,
       label: 'served route',
       glyph: '{ }',
       data: {
@@ -516,14 +740,15 @@ function buildGraphModel(data, denoised, selection) {
         note: 'A route this change serves — but this one is consumed by an unlinked repo.',
       },
     };
-    const [rx, ry] = polar(RINGS[2] + 28, 72);
+    const [rxCross, ryCross] = modelPolar(R2 + 45, 60);
     const consumer = {
       id: 'cross',
       kind: 'cross',
-      x: rx,
-      y: ry,
+      x: rxCross,
+      y: ryCross,
       r: 26,
       risk: 'cross',
+      ang: 60,
       label: (cross.consumer_repo || 'consumer').split('/').pop(),
       glyph: 'UI',
       data: {
@@ -546,7 +771,51 @@ function buildGraphModel(data, denoised, selection) {
     edges.push({ a: route, b: consumer, kind: 'cross' });
   }
 
-  return { nodes, edges, rings: RINGS, cx: CX, cy: CY };
+  // ── Fit-to-bounds: center the model in the frame and BAKE the transform into screen coords ──
+  // Fit over node centers only (FIT_PAD reserves room for node radii + labels); cap the scale so a
+  // 1–2 node graph doesn't over-zoom. No scaled <g> — sx/sy are final screen pixels.
+  const xs = nodes.map((n) => n.x);
+  const ys = nodes.map((n) => n.y);
+  const minx = Math.min(...xs);
+  const maxx = Math.max(...xs);
+  const miny = Math.min(...ys);
+  const maxy = Math.max(...ys);
+  const e = 1e-6;
+  const bw = Math.max(maxx - minx, e);
+  const bh = Math.max(maxy - miny, e);
+  // Label-aware padding: reserve room for the widest label's projection so side-anchored labels at
+  // the left/right extremes (and top/bottom) never clip the frame. Capped so a label-heavy graph
+  // can't shrink the layout to nothing.
+  const metrics = nodes.filter((n) => n.kind !== 'core').map((n) => labelMetrics(n));
+  const maxHExt = metrics.reduce((m, lm) => Math.max(m, lm.hExt), 0);
+  const maxVExt = metrics.reduce((m, lm) => Math.max(m, lm.vExt), 0);
+  const padX = Math.min(VIEW_W * 0.3, FIT_PAD + maxHExt);
+  const padY = Math.min(VIEW_H * 0.22, FIT_PAD + maxVExt);
+  const s = Math.min((VIEW_W - 2 * padX) / bw, (VIEW_H - 2 * padY) / bh, 2.2);
+  const cxb = (minx + maxx) / 2;
+  const cyb = (miny + maxy) / 2;
+  const tx = VIEW_W / 2 - s * cxb;
+  const ty = VIEW_H / 2 - s * cyb;
+  nodes.forEach((n) => {
+    n.sx = s * n.x + tx;
+    n.sy = s * n.y + ty;
+  });
+
+  placeLabels(nodes);
+
+  // Ring guides at the baked screen radii around the core's screen point; suppress an empty ring.
+  const ringScreenRadii = [];
+  if (n1 > 0) ringScreenRadii.push(s * R1);
+  if (n2 > 0) ringScreenRadii.push(s * R2);
+
+  return {
+    nodes,
+    edges,
+    ringScreenRadii,
+    coreScreen: [core.sx, core.sy],
+    hasCross,
+    s,
+  };
 }
 
 function GraphFocusCard({ node }) {
@@ -885,11 +1154,11 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
             aria-label="Radial blast-radius graph of the change showing the changed core, impacted source files, top symbols, and a cross-repo branch"
           >
             <g>
-              {model.rings.map((r) => (
+              {model.ringScreenRadii.map((r, i) => (
                 <circle
-                  key={r}
-                  cx={model.cx}
-                  cy={model.cy}
+                  key={i}
+                  cx={model.coreScreen[0]}
+                  cy={model.coreScreen[1]}
                   r={r}
                   fill="none"
                   stroke="#e2e8f0"
@@ -897,17 +1166,36 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 />
               ))}
             </g>
+            {!model.hasCross ? (
+              <text
+                x={Math.min(
+                  VIEW_W - FIT_PAD,
+                  Math.max(FIT_PAD, model.coreScreen[0] + model.s * 200)
+                )}
+                y={Math.min(
+                  VIEW_H - FIT_PAD,
+                  Math.max(FIT_PAD, model.coreScreen[1] - model.s * 60)
+                )}
+                textAnchor="middle"
+                fontSize={11}
+                fontFamily="Space Mono, monospace"
+                fill="#94a3b8"
+                pointerEvents="none"
+              >
+                no external consumers
+              </text>
+            ) : null}
             <g>
               {model.edges.map((e, i) => {
                 const cross = e.kind === 'cross';
                 const on = e.a.id === focusId || e.b.id === focusId;
-                const mx = (e.a.x + e.b.x) / 2 + (cross ? 26 : 0);
-                const my = (e.a.y + e.b.y) / 2 + (cross ? -14 : 0);
+                const mx = (e.a.sx + e.b.sx) / 2 + (cross ? 26 : 0);
+                const my = (e.a.sy + e.b.sy) / 2 + (cross ? -14 : 0);
                 const baseOpacity = cross ? 0.85 : 0.5;
                 return (
                   <path
                     key={i}
-                    d={`M ${e.a.x} ${e.a.y} Q ${mx} ${my} ${e.b.x} ${e.b.y}`}
+                    d={`M ${e.a.sx} ${e.a.sy} Q ${mx} ${my} ${e.b.sx} ${e.b.sy}`}
                     fill="none"
                     stroke={cross ? RISK_STROKE.cross : '#cbd5e1'}
                     strokeWidth={
@@ -924,7 +1212,6 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 const dim = !isCore && !keep.has(n.id);
                 const stroke = RISK_STROKE[n.risk] || '#64748b';
                 const fill = n.kind === 'core' ? RISK_STROKE.core : RISK_FILL[n.risk] || '#f1f5f9';
-                const left = n.x < model.cx;
                 return (
                   <g
                     key={n.id}
@@ -944,10 +1231,11 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       transition: 'opacity .18s ease',
                     }}
                   >
+                    <title>{n.labelFull}</title>
                     {n.kind === 'cross' ? (
                       <circle
-                        cx={n.x}
-                        cy={n.y}
+                        cx={n.sx}
+                        cy={n.sy}
                         r={n.r + 7}
                         fill="none"
                         stroke={stroke}
@@ -955,9 +1243,21 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                         strokeWidth={2}
                       />
                     ) : null}
+                    {n.changedSelf ? (
+                      <circle
+                        cx={n.sx}
+                        cy={n.sy}
+                        r={n.r + 4}
+                        fill="none"
+                        stroke={stroke}
+                        strokeOpacity={0.5}
+                        strokeWidth={1.2}
+                        strokeDasharray="3 3"
+                      />
+                    ) : null}
                     <circle
-                      cx={n.x}
-                      cy={n.y}
+                      cx={n.sx}
+                      cy={n.sy}
                       r={n.r}
                       fill={fill}
                       stroke={stroke}
@@ -965,8 +1265,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     />
                     {n.kind === 'suite' ? (
                       <circle
-                        cx={n.x}
-                        cy={n.y}
+                        cx={n.sx}
+                        cy={n.sy}
                         r={Math.max(2.5, n.r * 0.32)}
                         fill={stroke}
                         fillOpacity={0.9}
@@ -974,8 +1274,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     ) : null}
                     {n.glyph ? (
                       <text
-                        x={n.x}
-                        y={n.y + (n.kind === 'core' ? 4 : 3.5)}
+                        x={n.sx}
+                        y={n.sy + (n.kind === 'core' ? 4 : 3.5)}
                         textAnchor="middle"
                         fill={n.kind === 'core' ? '#fff' : stroke}
                         fontSize={n.kind === 'core' ? 11 : 9.5}
@@ -989,9 +1289,9 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       </text>
                     ) : null}
                     <text
-                      x={n.x + (n.kind === 'core' ? 0 : left ? -(n.r + 6) : n.r + 6)}
-                      y={n.kind === 'core' ? n.y + 52 : n.y + 3}
-                      textAnchor={n.kind === 'core' ? 'middle' : left ? 'end' : 'start'}
+                      x={n.labelX}
+                      y={n.labelY}
+                      textAnchor={n.labelAnchor}
                       fontSize={n.kind === 'core' ? 12 : 10}
                       fontWeight={n.kind === 'core' || n.kind === 'cross' ? 700 : 500}
                       fontFamily="Space Mono, monospace"
@@ -1000,7 +1300,7 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       }
                       pointerEvents="none"
                     >
-                      {n.label}
+                      {n.labelText}
                     </text>
                   </g>
                 );
