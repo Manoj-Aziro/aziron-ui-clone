@@ -73,7 +73,10 @@ const initialState = {
   // single flat session. We track the run id (+ status) so the studio renders the nested
   // flow timeline + the shared flow-memory panel. Null on the classic single-session path.
   flowRunId: null,
+  flowRuns: [],
   flowStatus: null,
+  flowLookupPending: false,
+  flowLookupComplete: false,
   agentState: 'idle', // running | idle
   layoutMode: STUDIO_LAYOUT.CHAT, // chat | split | preview
   appStatus: null, // { ready, state, pod_name, port }
@@ -130,6 +133,16 @@ const canvasStudioSlice = createSlice({
         if (payload.kind === 'flow') {
           state.flowRunId = payload.flow_run_id || null;
           state.flowStatus = payload.status || 'queued';
+          state.flowRuns = state.flowRunId
+            ? [
+                {
+                  flow_run_id: state.flowRunId,
+                  status: state.flowStatus,
+                  title: payload.title || null,
+                  created_at: new Date().toISOString(),
+                },
+              ]
+            : [];
           // The flow's stage sessions are spawned by the orchestrator — there is no top-level
           // session id to attach to (the flow timeline reads per-stage session ids itself).
           state.sessionId = null;
@@ -154,6 +167,8 @@ const canvasStudioSlice = createSlice({
         state.startError = action.payload;
       })
       .addCase(loadActiveFlowRun.fulfilled, (state, action) => {
+        state.flowLookupPending = false;
+        state.flowLookupComplete = true;
         // Adopt the resolved flow run so a reload/navigation re-attaches the flow timeline.
         // A null payload (no flow run) must NOT clear a flowRunId a just-started build already set —
         // the start-build response wins over the load probe (it may resolve before the row is queryable).
@@ -161,7 +176,24 @@ const canvasStudioSlice = createSlice({
         if (payload?.flow_run_id) {
           state.flowRunId = payload.flow_run_id;
           state.flowStatus = payload.status || 'queued';
+          state.flowRuns = Array.isArray(payload.runs)
+            ? payload.runs
+            : [
+                {
+                  flow_run_id: payload.flow_run_id,
+                  status: payload.status || 'queued',
+                  title: payload.title || null,
+                },
+            ];
         }
+      })
+      .addCase(loadActiveFlowRun.pending, (state) => {
+        state.flowLookupPending = true;
+        state.flowLookupComplete = false;
+      })
+      .addCase(loadActiveFlowRun.rejected, (state) => {
+        state.flowLookupPending = false;
+        state.flowLookupComplete = true;
       })
       .addCase(fetchAppStatus.fulfilled, (state, action) => {
         // A successful probe resets the failure streak. Pod-gone returns 200

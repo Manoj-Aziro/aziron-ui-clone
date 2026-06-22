@@ -45,6 +45,9 @@ export const STUDIO_LAYOUT = {
 // localStorage key for the per-project Studio layout choice.
 export const studioLayoutStorageKey = (projectId) => `canvas-studio:layout:${projectId}`;
 
+// sessionStorage key used to pass image payloads from the prompt-first landing page into Studio.
+export const canvasImageAttachmentsStorageKey = (token) => `canvas:prompt-images:${token}`;
+
 export const DEVICE_SIZE = {
   DESKTOP: 'desktop',
   TABLET: 'tablet',

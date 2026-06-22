@@ -1,6 +1,6 @@
 // @ts-check
 /* global window */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/index.js';
 
 // Interview scheduling UX on the session detail page: candidate room-link
 // lifecycle (mint / rotate / revoke), reschedule dialog, and the live-monitor

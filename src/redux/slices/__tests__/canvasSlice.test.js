@@ -183,10 +183,11 @@ describe('canvasSlice extraReducers', () => {
     // generating
     state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'generating' }, 'r'));
     expect(state.generationStatus).toBe(GENERATION_STATUS.GENERATING);
-    // unknown -> idle, no slug keeps existing publishedUrl
+    // unknown -> idle, no slug clears stale published URL state
     state = reducer(state, fetchProject.fulfilled({ id: 'p1', status: 'weird' }, 'r'));
     expect(state.generationStatus).toBe(GENERATION_STATUS.IDLE);
-    expect(state.publishedUrl).toBe('/canvas/p/abc');
+    expect(state.publishedUrl).toBeNull();
+    expect(state.isPublished).toBe(false);
     state = reducer(state, fetchProject.rejected(null, 'r', undefined, 'err'));
     expect(state.error).toBe('err');
   });

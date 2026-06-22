@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   Code2,
   ExternalLink,
   Eye,
@@ -11,12 +12,14 @@ import {
   RefreshCw,
   Smartphone,
   Tablet,
+  XCircle,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { visualFor } from '@/components/pulse/PulseFlowTimeline';
 import { DEVICE_SIZE, DEVICE_DIMENSIONS } from '@/constants/canvas-constants';
 import { studioAppUrl } from '@/services/canvasApiService';
 
@@ -60,23 +63,171 @@ export function AppStateBadge({ sessionId, appStatus, className }) {
   );
 }
 
-function StateCard({ icon: Icon, iconClass, title, children, spin }) {
+function BrewingMark({ icon: Icon, spin }) {
   return (
-    <div className="grid h-full place-items-center p-4">
-      <div className="flex max-w-sm flex-col items-center gap-2.5 rounded-xl border bg-card px-8 py-7 text-center shadow-sm">
-        <span
-          className={cn(
-            'grid h-10 w-10 place-items-center rounded-xl',
-            iconClass || 'bg-primary/10 text-primary'
-          )}
-        >
-          <Icon className={cn('h-5 w-5', spin && 'animate-spin')} />
-        </span>
-        <span className="text-sm font-semibold">{title}</span>
-        <div className="text-xs leading-relaxed text-muted-foreground">{children}</div>
+    <div className="relative grid h-28 w-28 place-items-center">
+      <div className="absolute inset-0 rounded-full border border-cyan-200/20" />
+      <div className="absolute inset-3 animate-spin rounded-full border border-transparent border-r-teal-300/60 border-t-cyan-300/80" />
+      <div className="absolute inset-7 animate-[spin_3.5s_linear_infinite_reverse] rounded-full border border-transparent border-b-sky-300/70 border-l-teal-300/60" />
+      <div className="grid h-14 w-14 place-items-center rounded-2xl border border-white/15 bg-white/10 shadow-[0_0_35px_rgba(34,211,238,0.22)] backdrop-blur">
+        {Icon ? (
+          <Icon className={cn('h-5 w-5 text-cyan-100', spin && 'animate-spin')} />
+        ) : (
+          <span className="h-3 w-3 animate-pulse rounded-full bg-cyan-200 shadow-[0_0_16px_rgba(103,232,249,0.9)]" />
+        )}
       </div>
     </div>
   );
+}
+
+function StateCard({ icon: Icon, title, children, spin, footer }) {
+  return (
+    <div className="relative grid h-full min-h-[420px] place-items-center overflow-hidden bg-[#071016] p-4 text-white">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_18%,rgba(20,184,166,0.24),transparent_34%),radial-gradient(circle_at_78%_78%,rgba(56,189,248,0.18),transparent_30%),linear-gradient(135deg,#071016_0%,#111827_56%,#121212_100%)]" />
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/60 to-transparent" />
+      <div className="relative flex w-full max-w-lg flex-col items-center gap-4 text-center">
+        <BrewingMark icon={Icon} spin={spin} />
+        <div className="space-y-2">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-cyan-200/75">
+            FusionX workspace
+          </p>
+          <h2 className="text-3xl font-semibold tracking-normal">{title}</h2>
+          <div className="text-sm leading-relaxed text-slate-300">{children}</div>
+        </div>
+        {footer}
+      </div>
+    </div>
+  );
+}
+
+const STAGE_ACTIVE = new Set(['queued', 'dispatched', 'running']);
+const isStageActive = (status) => STAGE_ACTIVE.has(String(status || '').toLowerCase());
+const isStageDone = (status) => String(status || '').toLowerCase() === 'completed';
+const isStageFailed = (status) => String(status || '').toLowerCase() === 'failed';
+
+// Collapse stage runs to ONE entry per graph node (latest wins), in graph order, so the tracker shows
+// the FULL pipeline — including nodes that haven't started yet — and a loopback re-run updates the
+// node in place instead of appending a duplicate dot. Mirrors PulseFlowStepper's node ordering, tuned
+// for the dark brewing surface (the stepper's own chrome is built for light/dark page cards).
+function buildTrackerNodes(stages = [], graphNodes = []) {
+  const byNode = {};
+  for (const s of stages) {
+    if (!s?.node_id) continue;
+    const prev = byNode[s.node_id];
+    const ts = (x) => new Date(x?.started_at || x?.created_at || 0).getTime();
+    if (!prev || ts(s) >= ts(prev)) byNode[s.node_id] = s;
+  }
+  const order = graphNodes.length
+    ? graphNodes.map((n) => ({ id: n.id, mode: n.mode }))
+    : [...stages]
+        .sort(
+          (a, b) =>
+            new Date(a?.started_at || a?.created_at || 0).getTime() -
+            new Date(b?.started_at || b?.created_at || 0).getTime()
+        )
+        .map((s) => ({ id: s.node_id, mode: s.mode }));
+  return order.map(({ id, mode }) => {
+    const run = byNode[id];
+    const status = run?.status || 'pending';
+    const visual = visualFor(id, run?.mode || mode);
+    return { id, label: visual.label, Icon: visual.Icon, status };
+  });
+}
+
+// BuildStatusTracker — the live, compact pipeline shown inside the brewing card while a multi-stage
+// Canvas build runs. The active stage's human label leads ("Building · Builder"), an ordered dot rail
+// shows each node's status (done → check, active → pulsing ring, failed → ✕, pending → muted), and a
+// subtle secondary line carries the agent's most recent activity when it's available. Self-contained
+// on the dark glass surface — it reuses visualFor() for label/icon parity with the rest of the flow UI
+// but renders its own chrome so it sits coherently on the brewing hero (not a page card).
+function BuildStatusTracker({ buildStatus }) {
+  const nodes = useMemo(
+    () => buildTrackerNodes(buildStatus?.stages, buildStatus?.graphNodes),
+    [buildStatus?.stages, buildStatus?.graphNodes]
+  );
+  if (nodes.length < 2) return null;
+
+  const { activeLabel, activeRole, recentActivity } = buildStatus;
+  const doneCount = nodes.filter((n) => isStageDone(n.status)).length;
+  const headline = activeLabel ? `Building · ${activeLabel}` : 'Building';
+
+  return (
+    <div className="mt-1 w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-left shadow-[0_1px_0_rgba(255,255,255,0.05)_inset] backdrop-blur">
+      {/* Lead line: active stage label + its role, with a tiny N/M progress counter on the right. */}
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold text-cyan-50">{headline}</p>
+          {activeRole ? (
+            <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-400">{activeRole}</p>
+          ) : null}
+        </div>
+        <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-slate-400">
+          {doneCount}/{nodes.length}
+        </span>
+      </div>
+
+      {/* Dot rail: one node per pipeline stage with its live status. Horizontally scrolls if the
+          pipeline is long (Canvas data flows can be ~10 nodes) so the card never blows out. */}
+      <div className="mt-3 flex items-center overflow-x-auto pb-0.5">
+        {nodes.map((n, i) => {
+          const done = isStageDone(n.status);
+          const active = isStageActive(n.status);
+          const failed = isStageFailed(n.status);
+          const Glyph = done ? Check : failed ? XCircle : n.Icon;
+          const prevDone = i > 0 && isStageDone(nodes[i - 1].status);
+          const prevActive = i > 0 && isStageActive(nodes[i - 1].status);
+          return (
+            <Fragment key={n.id}>
+              {i > 0 ? (
+                <span
+                  className={cn(
+                    'h-px min-w-[10px] flex-1 rounded',
+                    prevDone ? 'bg-emerald-400/60' : prevActive ? 'bg-cyan-300/50' : 'bg-white/10'
+                  )}
+                />
+              ) : null}
+              <span
+                title={`${n.label}${active ? ' — in progress' : done ? ' — done' : failed ? ' — failed' : ' — pending'}`}
+                className={cn(
+                  'relative grid h-6 w-6 shrink-0 place-items-center rounded-full border',
+                  done && 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200',
+                  active && 'border-cyan-300/70 bg-cyan-300/15 text-cyan-100',
+                  failed && 'border-red-400/50 bg-red-400/15 text-red-200',
+                  !done && !active && !failed && 'border-white/12 bg-white/5 text-slate-500'
+                )}
+              >
+                {active ? (
+                  <span className="absolute -inset-0.5 animate-ping rounded-full ring-1 ring-cyan-300/40" />
+                ) : null}
+                <Glyph className="relative h-3 w-3" />
+              </span>
+            </Fragment>
+          );
+        })}
+      </div>
+
+      {/* Recent-activity line: the agent's latest move, best-effort from flow memory. Omitted when
+          unavailable — the stage rail above is the must-have, this is the texture on top. */}
+      {recentActivity ? (
+        <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-snug text-slate-400">
+          <span className="mt-1 h-1 w-1 shrink-0 animate-pulse rounded-full bg-cyan-300/80" />
+          <span className="min-w-0 truncate">{recentActivity}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function appRootLooksUnavailable(text, contentType = '') {
+  const body = String(text || '').trim();
+  const type = String(contentType || '').toLowerCase();
+  if (!body) return true;
+  if (/no route or bundle/i.test(body)) return true;
+  // The runtime serves an auto-refreshing "brewing" page (this marker) until the Vite dev server is
+  // up; keep showing the preparing card until the real app HTML serves, then mount the iframe once.
+  if (body.includes('aziron-brewing')) return true;
+  if (type.includes('application/json') && /"error"\s*:/.test(body)) return true;
+  return false;
 }
 
 export default function StudioPreview({
@@ -86,86 +237,85 @@ export default function StudioPreview({
   sessionEnded = false,
   onResume,
   resuming = false,
+  buildStatus = null,
 }) {
   const [deviceSize, setDeviceSize] = useState(DEVICE_SIZE.DESKTOP);
   const [iframeKey, setIframeKey] = useState(0);
   // Keyed by session so a stale URL from a previous session never feeds the iframe.
   const [resolved, setResolved] = useState(null); // { sid, url }
+  const [bundleProbe, setBundleProbe] = useState({ sid: null, state: 'idle', sig: null });
 
   // A terminal session (failed/cancelled/completed) has no live pod even if app/status still
   // reports a stale endpoint — treat it as not-ready so the "Workspace paused → Reconnect" card
   // surfaces (otherwise a lease-expired build looks live but is dead, with no way to re-provision).
-  const ready = Boolean(sessionId && appStatus?.ready && !sessionEnded);
+  const endpointReady = Boolean(sessionId && appStatus?.ready && !sessionEnded);
+  const bundleReady =
+    endpointReady && bundleProbe.sid === sessionId && bundleProbe.state === 'ready';
+  const ready = bundleReady;
+  const effectiveAppStatus =
+    endpointReady && !bundleReady
+      ? { ...(appStatus || {}), ready: false, state: 'preparing' }
+      : appStatus;
   // A restored ended session (history) has no live app — show the same "send a message to resume"
   // card as an idle-timeout pause rather than an endless provisioning spinner.
-  const paused = appStatus?.state === 'paused' || (sessionEnded && !ready);
+  const paused = effectiveAppStatus?.state === 'paused' || (sessionEnded && !ready);
   const dims = DEVICE_DIMENSIONS[deviceSize] || DEVICE_DIMENSIONS.desktop;
-
-  // Signature of the build currently shown in the iframe, so a post-turn reload can wait until the
-  // pod is serving the NEW build before swapping (see the reload effect below).
-  const loadedSigRef = useRef(null);
 
   // Fingerprint the served app by fetching its index.html: Vite embeds content-hashed asset names
   // that change on every build, so any rebuild changes the document. Returns null when the probe is
   // unavailable (cross-origin fetch blocked / offline) — the caller then falls back to a timed reload.
-  const fetchBuildSig = useCallback(async () => {
-    if (!sessionId) return null;
+  const probeBuild = useCallback(async () => {
+    if (!sessionId) return { state: 'idle', sig: null };
     try {
       const url = await studioAppUrl(sessionId);
-      if (!url) return null;
+      if (!url) return { state: 'preparing', sig: null };
       const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return null;
-      const html = await res.text();
+      const text = await res.text();
+      if (!res.ok || appRootLooksUnavailable(text, res.headers.get('content-type'))) {
+        return { state: 'preparing', sig: null };
+      }
+      const html = text;
       let h = 0;
       for (let i = 0; i < html.length; i += 1) h = (h * 31 + html.charCodeAt(i)) | 0;
-      return `${html.length}:${h}`;
+      return { state: 'ready', sig: `${html.length}:${h}` };
     } catch {
-      return null;
+      return { state: 'preparing', sig: null };
     }
   }, [sessionId]);
 
-  // The pod serves a STATIC `vite build` (no HMR); after the agent edits files, `vite build --watch`
-  // rebuilds dist, which LAGS the turn-complete signal. Reloading on a fixed timer (the old 800ms)
-  // shows the stale build until the user hits Refresh — the bug. Instead, poll the build signature
-  // and reload exactly when the NEW build is live, with a staggered fallback if the probe is blocked.
+  // The runner can report an app port before Vite has produced a route bundle. Probe the app root
+  // and keep showing the brewing screen while the proxy returns the known "no route or bundle" JSON.
   useEffect(() => {
-    if (!refreshKey || !ready) return undefined;
+    if (!endpointReady) {
+      setBundleProbe({ sid: sessionId || null, state: 'idle', sig: null });
+      return undefined;
+    }
     let cancelled = false;
-    let settled = false;
-    const timers = [];
-    const at = (ms, fn) => timers.push(window.setTimeout(fn, ms));
-    const reloadOnce = () => {
-      if (cancelled || settled) return;
-      settled = true;
-      setIframeKey((k) => k + 1); // remount → fresh navigation; the iframe onLoad re-baselines the sig
-    };
-    const reloadNow = () => {
-      if (!cancelled) setIframeKey((k) => k + 1);
-    };
-    const baseline = loadedSigRef.current;
-    const poll = async (attempt) => {
-      if (cancelled || settled) return;
-      const sig = await fetchBuildSig();
-      if (sig === null) {
-        // Probe unavailable — staggered reloads cover a fast rebuild and a slow one (new deps →
-        // npm install + full build) so the new build still surfaces without a manual Refresh.
-        at(2200, reloadNow);
-        at(6500, reloadNow);
-        return;
+    let timer;
+    const run = async () => {
+      const result = await probeBuild();
+      if (cancelled) return;
+      setBundleProbe({ sid: sessionId, ...result });
+      if (result.state !== 'ready') {
+        timer = window.setTimeout(run, 2000);
       }
-      if (baseline && sig !== baseline) {
-        reloadOnce(); // new build is being served — reload precisely once
-        return;
-      }
-      if (attempt < 20) at(1000, () => poll(attempt + 1));
-      else reloadOnce(); // ~20s budget exhausted — reload anyway
     };
-    at(700, () => poll(0));
+    setBundleProbe((prev) =>
+      prev.sid === sessionId && prev.state === 'ready'
+        ? prev
+        : { sid: sessionId, state: 'checking', sig: null }
+    );
+    run();
     return () => {
       cancelled = true;
-      timers.forEach((t) => window.clearTimeout(t));
+      if (timer) window.clearTimeout(timer);
     };
-  }, [refreshKey, ready, fetchBuildSig]);
+  }, [endpointReady, sessionId, probeBuild, iframeKey, refreshKey]);
+
+  // Live updates come from Vite HMR over the dev server (the runtime reverse-proxies the HMR
+  // websocket), so the iframe stays MOUNTED across turns and the app hot-reloads in place while the
+  // session is open — NO per-turn remount (a full reload would drop HMR + the app's own state). The
+  // brewing page's auto-refresh handles the first brewing→app flip; the manual Refresh button remains.
 
   // Resolve the authed iframe URL once the app reports ready (token is async).
   useEffect(() => {
@@ -190,6 +340,11 @@ export default function StudioPreview({
 
   const sidShort = sessionId ? String(sessionId).slice(0, 8) : '—';
 
+  // Live build tracker for the pre-ready "brewing" cards — only when a flow run is actually driving a
+  // multi-stage build. Null (single-agent / no flow) leaves the cards on their static copy. Never
+  // gates the flip to the live app: it's a footer on the not-yet-ready cards only.
+  const buildFooter = buildStatus ? <BuildStatusTracker buildStatus={buildStatus} /> : null;
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-muted/20">
       {/* Toolbar */}
@@ -209,7 +364,7 @@ export default function StudioPreview({
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        <AppStateBadge sessionId={sessionId} appStatus={appStatus} />
+        <AppStateBadge sessionId={sessionId} appStatus={effectiveAppStatus} />
 
         {/* Address chip */}
         <div className="mx-auto flex h-7 min-w-0 max-w-md flex-1 items-center gap-1.5 rounded-md border bg-background px-2.5 font-mono text-[11px] text-muted-foreground">
@@ -265,8 +420,9 @@ export default function StudioPreview({
       {/* Viewport */}
       <div className="min-h-0 flex-1 overflow-auto">
         {!sessionId ? (
-          <StateCard icon={Eye} title="No live preview yet">
-            Send the first prompt — a warm runner is leased and the generated app attaches here.
+          <StateCard icon={Eye} title="Something is brewing">
+            Send the first prompt. Aziron will lease a runner, FusionX will build the app, and the
+            preview will attach here when the bundle is ready.
           </StateCard>
         ) : ready ? (
           <div className="flex h-full w-full items-start justify-center p-4">
@@ -288,24 +444,13 @@ export default function StudioPreview({
                 className="h-full w-full"
                 style={{ border: 'none', minHeight: 480 }}
                 sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
-                onLoad={() => {
-                  // Baseline the build now showing, so the next turn's reload waits for a DIFFERENT
-                  // build before swapping (avoids reloading to the same stale dist).
-                  fetchBuildSig().then((s) => {
-                    if (s) loadedSigRef.current = s;
-                  });
-                }}
               />
             </div>
           </div>
         ) : paused ? (
-          <StateCard
-            icon={Pause}
-            iconClass="bg-amber-500/10 text-amber-600 dark:text-amber-300"
-            title="Workspace paused"
-          >
-            The pod lease was released. Your work is committed to the GitHub store — reconnect to a
-            fresh runner seeded from the latest snapshot.
+          <StateCard icon={Pause} title="Something is brewing">
+            The previous runner lease was released. Reconnect to continue from the latest
+            checkpointed app state.
             {onResume ? (
               <Button size="sm" className="mt-3 gap-1.5" onClick={onResume} disabled={resuming}>
                 {resuming ? (
@@ -317,10 +462,10 @@ export default function StudioPreview({
               </Button>
             ) : null}
           </StateCard>
-        ) : appStatus?.state === 'preparing' ? (
-          <StateCard icon={Hammer} title="Starting dev server">
-            The workspace is seeded from the Canvas starter and the dev server is booting — the
-            preview attaches as soon as the app reports ready.
+        ) : effectiveAppStatus?.state === 'preparing' ? (
+          <StateCard icon={Hammer} title="Something is brewing" footer={buildFooter}>
+            The workspace is being seeded and the Go runtime is attaching to the Vite build output.
+            The preview will switch to the app when it reports ready.
             {appStatus?.pod_name ? (
               <span className="mt-1.5 block font-mono text-[10.5px]">
                 {appStatus.pod_name}
@@ -329,9 +474,8 @@ export default function StudioPreview({
             ) : null}
           </StateCard>
         ) : (
-          <StateCard icon={Loader2} spin title="Provisioning remote environment">
-            Leasing a warm runner from the pool — FusionX boots headless and the workspace is seeded
-            from the Canvas starter.
+          <StateCard icon={Loader2} spin title="Something is brewing" footer={buildFooter}>
+            A warm runner is being leased and FusionX is preparing the app workspace.
           </StateCard>
         )}
       </div>

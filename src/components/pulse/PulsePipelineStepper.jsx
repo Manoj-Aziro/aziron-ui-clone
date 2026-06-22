@@ -27,13 +27,22 @@ export const FLOW_PIPELINE = [
 const ACTIVE = new Set(['running', 'dispatched', 'queued']);
 const LOOP_EDGE_LABEL = { reviewer: 'request changes', qa: 'qa fail' };
 
-// Per-mode status + attempt counts. With a stages array (flow-run page) the latest attempt wins;
+// Each pipeline item carries a stable identity in `p.mode` (the fix-flow modes rca/architect/…, or
+// for Canvas the per-node ids canvas_datasource/canvas_coder/…). A stage is matched to its pipeline
+// item by `matchKey` — `mode` for the fix flow (where node_id === mode), `node_id` for Canvas (where
+// several distinct nodes share one baked FusionX mode and would otherwise collapse onto each other).
+const stageKey = (stage, matchKey) => stage?.[matchKey];
+
+// Per-item status + attempt counts. With a stages array (flow-run page) the latest attempt wins;
 // without one (activity rows) the position relative to current_node_id decides.
-export function derivePipelineState(pipeline, { stages, runStatus = '', currentNodeId = '' } = {}) {
+export function derivePipelineState(
+  pipeline,
+  { stages, runStatus = '', currentNodeId = '', matchKey = 'mode' } = {}
+) {
   const lcRun = String(runStatus).toLowerCase();
   if (Array.isArray(stages) && stages.length) {
     return pipeline.map((p) => {
-      const attempts = stages.filter((s) => s.mode === p.mode);
+      const attempts = stages.filter((s) => stageKey(s, matchKey) === p.mode);
       const latest = attempts[attempts.length - 1];
       const st = String(latest?.status || '').toLowerCase();
       return {
@@ -56,25 +65,30 @@ export function derivePipelineState(pipeline, { stages, runStatus = '', currentN
 
 // Loopbacks from the chronological stage list: a stage whose pipeline position is not strictly
 // after its predecessor's was reached via a loop edge (reviewer→coder, qa→coder). Aggregated by
-// (from, to) with a count; `live` marks the loop whose re-run is currently active.
-export function deriveLoopArcs(pipeline, stages = []) {
+// (from, to) with a count; `live` marks the loop whose re-run is currently active. `loopEdgeLabel`
+// maps the loop's FROM identity to a human edge label ("request changes", "qa fail", …).
+export function deriveLoopArcs(
+  pipeline,
+  stages = [],
+  { matchKey = 'mode', loopEdgeLabel = LOOP_EDGE_LABEL } = {}
+) {
   const pos = new Map(pipeline.map((p, i) => [p.mode, i]));
   const arcs = new Map();
   for (let i = 1; i < stages.length; i += 1) {
-    const prev = stages[i - 1];
-    const cur = stages[i];
-    if (!pos.has(prev.mode) || !pos.has(cur.mode)) continue;
-    if (pos.get(cur.mode) > pos.get(prev.mode)) continue;
-    const key = `${prev.mode}->${cur.mode}`;
+    const prevKey = stageKey(stages[i - 1], matchKey);
+    const curKey = stageKey(stages[i], matchKey);
+    if (!pos.has(prevKey) || !pos.has(curKey)) continue;
+    if (pos.get(curKey) > pos.get(prevKey)) continue;
+    const key = `${prevKey}->${curKey}`;
     const entry = arcs.get(key) || {
-      from: prev.mode,
-      to: cur.mode,
+      from: prevKey,
+      to: curKey,
       count: 0,
       live: false,
-      label: LOOP_EDGE_LABEL[prev.mode] || 'loop',
+      label: loopEdgeLabel[prevKey] || 'loop',
     };
     entry.count += 1;
-    entry.live = ACTIVE.has(String(cur.status).toLowerCase());
+    entry.live = ACTIVE.has(String(stages[i].status).toLowerCase());
     arcs.set(key, entry);
   }
   return [...arcs.values()];
@@ -255,14 +269,19 @@ export default function PulsePipelineStepper({
   onSelect,
   focusedMode = '',
   size = 'rail',
+  // Canvas threads matchKey="node_id" + a node-keyed loopEdgeLabel; the fix-flow defaults keep the
+  // two existing Pulse usages byte-identical (node_id === mode there, so matching on mode is the same).
+  matchKey = 'mode',
+  loopEdgeLabel = LOOP_EDGE_LABEL,
 }) {
   const items = useMemo(
-    () => derivePipelineState(pipeline, { stages, runStatus, currentNodeId }),
-    [pipeline, stages, runStatus, currentNodeId]
+    () => derivePipelineState(pipeline, { stages, runStatus, currentNodeId, matchKey }),
+    [pipeline, stages, runStatus, currentNodeId, matchKey]
   );
   const arcs = useMemo(
-    () => (size === 'rail' ? deriveLoopArcs(pipeline, stages || []) : []),
-    [pipeline, stages, size]
+    () =>
+      size === 'rail' ? deriveLoopArcs(pipeline, stages || [], { matchKey, loopEdgeLabel }) : [],
+    [pipeline, stages, size, matchKey, loopEdgeLabel]
   );
 
   if (size === 'mini') return <MiniStepper items={items} loopCount={cycleCount} />;

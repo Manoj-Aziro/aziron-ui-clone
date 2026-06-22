@@ -1,0 +1,374 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import PulsePrReviewRunDetail from '../PulsePrReviewRunDetail';
+import pr686 from './fixtures/pr686Review.json';
+
+// Isolate the new PR-review surface: the left timeline + context-audit are exercised by
+// their own suites and pull in sonner / the pulse API client, so stub them here. The
+// Impact tab uses the real PulseImpactView (it is part of what we are asserting). The
+// sequence diagram renderer (streamdown) is stubbed since #686 has no diagram anyway.
+//
+// The PulseTimeline mock captures the props the parent wires in (F06) and renders the
+// Context-audit extraView so we can assert the parent forwards variant/output/events/
+// contextBundles into PulseRcaContextAudit — wiring, not just a testid.
+const timelineProps = vi.hoisted(() => ({ current: null }));
+const auditProps = vi.hoisted(() => ({ current: null }));
+vi.mock('@/components/pulse/PulseTimeline', () => ({
+  default: (props) => {
+    timelineProps.current = props;
+    const audit = props.extraViews?.find((v) => v.value === 'audit');
+    return (
+      <div data-testid="pulse-timeline">
+        timeline
+        {audit ? <div data-testid="timeline-audit-slot">{audit.render()}</div> : null}
+      </div>
+    );
+  },
+}));
+vi.mock('@/components/pulse/PulseRcaContextAudit', () => ({
+  default: (props) => {
+    auditProps.current = props;
+    return <div data-testid="context-audit">audit</div>;
+  },
+}));
+vi.mock('streamdown', () => ({
+  Streamdown: ({ children }) => <div data-testid="streamdown">{children}</div>,
+}));
+
+// Live session record for PR #686 (verified against pulse on :8081). started_at is null
+// on the real record — the started_at→created_at fallback is the real elapsed path.
+const SESSION = {
+  id: '945ed590-1dea-45cf-b6f6-3a4bcf599d78',
+  session_type: 'pr_review',
+  status: 'completed',
+  pr_number: 686,
+  pr_url: 'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686',
+  started_at: null,
+  created_at: '2026-06-22T03:53:51Z',
+  completed_at: '2026-06-22T03:54:58Z',
+  metadata: {
+    repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+    llm_usage: {
+      input_tokens: 38172,
+      output_tokens: 2372,
+      cache_read_tokens: 2432,
+      cache_write_tokens: 0,
+      cost_usd: 0.125538,
+      model: 'gpt-5.4',
+      provider: 'openai',
+      requests: 1,
+    },
+  },
+};
+
+function renderDetail(props = {}) {
+  return render(
+    <PulsePrReviewRunDetail
+      session={SESSION}
+      sessionId={SESSION.id}
+      events={[]}
+      output={pr686}
+      contextBundles={[]}
+      sessionActive={false}
+      onGenerateFix={vi.fn()}
+      fixingFindingID={null}
+      {...props}
+    />
+  );
+}
+
+describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
+  it('F01 · verdict hero renders REQUEST CHANGES with reviewer/elapsed/files sub-line', () => {
+    renderDetail();
+    expect(screen.getByText('REQUEST CHANGES')).toBeInTheDocument();
+    // sub-line clauses, each from a real field
+    expect(screen.getByText('gpt-5.4')).toBeInTheDocument();
+    expect(screen.getByText('1m 7s')).toBeInTheDocument(); // 03:53:51 → 03:54:58
+    expect(screen.getByText('3 files changed')).toBeInTheDocument();
+  });
+
+  it('F01 · hero omits elapsed cleanly when no parseable timestamps exist', () => {
+    renderDetail({
+      session: { ...SESSION, started_at: null, created_at: null, completed_at: null },
+    });
+    expect(screen.getByText('REQUEST CHANGES')).toBeInTheDocument();
+    expect(screen.queryByText('1m 7s')).not.toBeInTheDocument();
+    // no fabricated "0s" / "—"
+    expect(screen.queryByText('0s')).not.toBeInTheDocument();
+  });
+
+  it('F01 · unknown verdict degrades to a neutral REVIEW heading', () => {
+    renderDetail({ output: { ...pr686, verdict: '' } });
+    expect(screen.getByText('REVIEW')).toBeInTheDocument();
+    expect(screen.queryByText('REQUEST CHANGES')).not.toBeInTheDocument();
+  });
+
+  it('F02 · walkthrough is collapsed by default — full summary shown, what_changed behind Expand', () => {
+    renderDetail();
+    // full summary (not a truncated headline) appears in the walkthrough and the rail summary
+    expect(
+      screen.getAllByText(/correctly deduplicates project-code helpers/i).length
+    ).toBeGreaterThan(0);
+    // collapsed by default: detail body (what_changed) is hidden until Expand is clicked
+    expect(
+      screen.queryByText(/removes duplicated project-code helper implementations/i)
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /expand/i }));
+    expect(
+      screen.getByText(/removes duplicated project-code helper implementations/i)
+    ).toBeInTheDocument();
+    // exactly the 3 real files, no fabricated 4th
+    expect(screen.queryByText(/utils\/random\.js/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/CreateProject\.jsx/)).not.toBeInTheDocument();
+  });
+
+  it('F03 · confidence ledger shows medium 4/5 and a honest 1/1/2 severity grid', () => {
+    renderDetail();
+    expect(screen.getByText('medium')).toBeInTheDocument();
+    expect(screen.getByText('4/5')).toBeInTheDocument();
+    // derived driver, not fabricated cross-repo/security rows
+    expect(screen.getByText('Test coverage')).toBeInTheDocument();
+    expect(screen.queryByText(/Cross-repo impact/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Security: improved/i)).not.toBeInTheDocument();
+  });
+
+  it('F04 · outcome bar shows posted state, summary, real severity chips, and review deep-link', () => {
+    renderDetail();
+    expect(screen.getByText('posted to GitHub')).toBeInTheDocument();
+    // verbatim summary (appears in bar + rail; at least once)
+    expect(
+      screen.getAllByText(/does not fully eliminate the insecure token-generation path/i).length
+    ).toBeGreaterThan(0);
+    // deep-link to the posted review, not just the PR
+    const link = screen.getByRole('link', { name: /Open review on PR #686/i });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686#pullrequestreview-4540973825'
+    );
+  });
+
+  it('F04 · outcome-bar "More" expander toggles a decision_reasoning panel', () => {
+    renderDetail();
+    const reasoningMatcher = /is required because the root issue is not fully addressed/i;
+    // decision_reasoning is always visible in the F14 rationale callout; the OutcomeBar
+    // adds a SECOND copy behind its More expander. Count instances before/after toggle.
+    const before = screen.getAllByText(reasoningMatcher).length;
+    fireEvent.click(screen.getByRole('button', { name: /^More$/ }));
+    const afterOpen = screen.getAllByText(reasoningMatcher).length;
+    expect(afterOpen).toBe(before + 1);
+    // toggling closed removes the bar's copy again
+    fireEvent.click(screen.getByRole('button', { name: /^Less$/ }));
+    expect(screen.getAllByText(reasoningMatcher).length).toBe(before);
+  });
+
+  it('F11 · inline findings render exactly 2 cards in severity order with fix buttons, no green fence', () => {
+    renderDetail();
+    expect(screen.getByText('Inline findings')).toBeInTheDocument();
+    // both real comment bodies present (inline card shows the full body; the rail
+    // Findings tab also shows a headline of the same body, hence getAllByText)
+    expect(screen.getAllByText(/still falls back to/i).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/no focused tests are included in the diff/i).length
+    ).toBeGreaterThan(0);
+    // both fix_session → Generate fix; no one-click suggestion fence
+    expect(screen.getAllByRole('button', { name: /Generate fix/i }).length).toBeGreaterThanOrEqual(
+      2
+    );
+    expect(screen.queryByText('Suggested change')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Commit all/i })).not.toBeInTheDocument();
+    // skip-reason disclosure
+    expect(screen.getByText(/require a fix session/i)).toBeInTheDocument();
+    expect(screen.getByText(/fix_session_required/)).toBeInTheDocument();
+  });
+
+  it('F11 · clicking Generate fix calls onGenerateFix with the finding', () => {
+    const onGenerateFix = vi.fn();
+    renderDetail({ onGenerateFix });
+    fireEvent.click(screen.getAllByRole('button', { name: /Generate fix/i })[0]);
+    expect(onGenerateFix).toHaveBeenCalledTimes(1);
+    expect(onGenerateFix.mock.calls[0][0]).toHaveProperty('finding_id');
+  });
+
+  it('F14 · "why this verdict" callout renders decision_reasoning + risk/missing-tests, no cross-repo', () => {
+    const { container } = renderDetail();
+    const heading = screen.getByText('Why Pulse requests changes');
+    const callout = heading.closest('div.rounded-xl');
+    expect(callout).toBeTruthy();
+    expect(within(callout).getByText('1 blocking')).toBeInTheDocument();
+    expect(within(callout).getByText('1 warning')).toBeInTheDocument();
+    expect(within(callout).getByText('confidence 4/5')).toBeInTheDocument();
+    // HONESTY: none of the prototype's fabricated cross-repo strings anywhere in the DOM
+    const dom = container.textContent || '';
+    for (const banned of [
+      'aziron-server',
+      'aziron-mcp',
+      'ProjectsHandler',
+      'client.Projects.Create',
+      'mynexthire_create_project',
+      'downstream repos',
+      'contract boundary',
+      'cross-repo',
+      'multi-repo',
+      'CodeRabbit',
+      'blast radius',
+      'call-site',
+    ]) {
+      expect(dom).not.toContain(banned);
+    }
+  });
+
+  it('F08 · Files tab lists the 3 real changed files with real churn + finding badge', () => {
+    renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(screen.getByText('src/pages/invoice/shared/projectCode.js')).toBeInTheDocument();
+    expect(screen.getByText('src/pages/invoice/Projects.jsx')).toBeInTheDocument();
+    expect(screen.getByText('src/pages/invoice/InvoiceProjectDetail.jsx')).toBeInTheDocument();
+    // real churn for the new file (+46, no −del span) and a 2-finding badge
+    expect(screen.getByText('+46')).toBeInTheDocument();
+    expect(screen.getByText('2', { selector: 'span[title="2 finding(s)"]' })).toBeInTheDocument();
+    // no fabricated file
+    expect(screen.queryByText(/shared\/index\.js/)).not.toBeInTheDocument();
+  });
+
+  it('F13 · Impact tab is single-repo with zero fabricated cross-repo content', () => {
+    const { container } = renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Impact' }));
+    expect(screen.getByText(/MsysTechnologiesllc\//)).toBeInTheDocument();
+    expect(screen.getByText(/Single-repo change/i)).toBeInTheDocument();
+    expect(screen.getByText('symbol-graph edges (repo-wide index)')).toBeInTheDocument();
+    expect(screen.getByText('symbols indexed')).toBeInTheDocument();
+    // no fabricated second repo and no lane-graph diagram (lucide icon <svg>s are the
+    // only svgs; assert none carries a multi-lane viewBox like the prototype's 0 0 920 470)
+    container.querySelectorAll('svg').forEach((svg) => {
+      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    });
+    expect(container.textContent).not.toContain('aziron-server');
+    expect(container.textContent).not.toContain('aziron-mcp');
+    expect(container.textContent).not.toContain('call-site');
+  });
+
+  it('F09 · Tokens tab binds every figure to session.metadata.llm_usage', () => {
+    renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Tokens' }));
+    expect(screen.getByText('38.2k')).toBeInTheDocument(); // input
+    // 2.4k is both output_tokens and cache_read_tokens
+    expect(screen.getAllByText('2.4k').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('$0.126')).toBeInTheDocument(); // cost
+    expect(screen.getAllByText('gpt-5.4').length).toBeGreaterThan(0);
+    expect(screen.getByText('openai')).toBeInTheDocument();
+  });
+
+  it('F09 · Tokens tab shows empty state when no llm_usage', () => {
+    renderDetail({ session: { ...SESSION, metadata: {} } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tokens' }));
+    expect(screen.getByText('No usage recorded yet')).toBeInTheDocument();
+  });
+
+  it('F07 · Findings tab renders 2 cards, error sorted above warning, with fix buttons', () => {
+    renderDetail();
+    // Findings is the default tab in the rail
+    const wrenches = screen.getAllByTitle('Generate fix');
+    expect(wrenches.length).toBe(2);
+  });
+
+  it('F10/F12 · Review tab shows correctness, completeness, and narrative with normalizeProjectCode', () => {
+    const { container } = renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(screen.getByText('Correctness')).toBeInTheDocument();
+    expect(screen.getByText('Completeness')).toBeInTheDocument();
+    expect(screen.getByText('Review narrative')).toBeInTheDocument();
+    expect(screen.getByText('Why this verdict')).toBeInTheDocument();
+    const dom = container.textContent || '';
+    expect(dom).toContain('normalizeProjectCode');
+    expect(dom).not.toContain('normalizeProjectName'); // prototype's fabricated symbol
+  });
+
+  it('F15 · no Sequence tab when sequence_diagram is empty', () => {
+    renderDetail();
+    expect(screen.queryByRole('button', { name: 'Sequence' })).not.toBeInTheDocument();
+  });
+
+  it('F15 · a Sequence tab appears for a non-empty mermaid diagram', () => {
+    const withDiagram = {
+      ...pr686,
+      findings: { ...pr686.findings, sequence_diagram: 'sequenceDiagram\n  A->>B: x' },
+    };
+    renderDetail({ output: withDiagram });
+    fireEvent.click(screen.getByRole('button', { name: 'Sequence' }));
+    expect(screen.getByTestId('streamdown')).toHaveTextContent('mermaid');
+  });
+
+  it('F05 · review progress stepper reflects real derived stage state for #686', () => {
+    renderDetail();
+    // The "N / M done" stepper meta is computed by derivePrReviewStages, never literal.
+    // #686 is a completed session → every stage resolves done → "5 / 5 done".
+    const metaSummary = screen.getByText('5 / 5 done');
+    expect(metaSummary).toBeInTheDocument();
+    // Scope the stage labels to the "Review progress" stepper root (Findings/Post also
+    // appear as rail tab labels). The stepper root is the ancestor that holds both the
+    // "Review progress" label and the stage labels.
+    const stepper = screen.getByText('Review progress').closest('div.border-t');
+    expect(stepper).toBeTruthy();
+    expect(within(stepper).getByText(/Findings/)).toBeInTheDocument();
+    expect(within(stepper).getByText(/Post/)).toBeInTheDocument();
+  });
+
+  it('F05 · stepper degrades to 0 / 5 done with empty events on an un-started run', () => {
+    renderDetail({
+      output: null,
+      events: [],
+      sessionActive: false,
+      session: { ...SESSION, status: 'queued', completed_at: null },
+    });
+    // No output and a non-completed/non-active run → no stage resolves done.
+    expect(screen.getByText('0 / 5 done')).toBeInTheDocument();
+  });
+
+  it('F06 · parent wires variant/output/events/contextBundles into the Context-audit view', () => {
+    const events = [{ event_type: 'code_index.ready' }];
+    const contextBundles = [{ id: 'b1', bundle_type: 'pr_review' }];
+    renderDetail({ events, contextBundles });
+    // PulseTimeline received the real stream + the Context-audit extraView
+    expect(timelineProps.current.events).toBe(events);
+    expect(timelineProps.current.sessionId).toBe(SESSION.id);
+    const auditView = timelineProps.current.extraViews?.find((v) => v.value === 'audit');
+    expect(auditView).toBeTruthy();
+    // rendering that extraView forwards the right props into PulseRcaContextAudit
+    expect(auditProps.current).toMatchObject({
+      variant: 'pr_review',
+      output: pr686,
+      events,
+      contextBundles,
+    });
+  });
+
+  it('F12 · Review tab surfaces the real provenance note and sandbox observations', () => {
+    renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(screen.getByText('Sandbox observations')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Review based only on the provided bounded diff excerpts/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Sandbox\/MCP-assisted LLM review created/i)).toBeInTheDocument();
+  });
+
+  it('F12 · note/sandbox sections are absent when the fields are empty', () => {
+    const stripped = {
+      ...pr686,
+      findings: { ...pr686.findings, note: '', sandbox_observations: [] },
+    };
+    renderDetail({ output: stripped });
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    expect(screen.queryByText('Sandbox observations')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sandbox\/MCP-assisted LLM review created/i)).not.toBeInTheDocument();
+  });
+
+  it('degrades to no rich sections + working state when output is absent during an active run', () => {
+    renderDetail({ output: null, sessionActive: true });
+    expect(screen.queryByText('REQUEST CHANGES')).not.toBeInTheDocument();
+    expect(screen.queryByText('Inline findings')).not.toBeInTheDocument();
+    expect(screen.getByText(/Reviewing/i)).toBeInTheDocument();
+    expect(screen.getByTestId('pulse-timeline')).toBeInTheDocument();
+  });
+});

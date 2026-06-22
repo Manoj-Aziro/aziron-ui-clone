@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Bug,
   DownloadCloud,
   GitMerge,
   GitPullRequest,
@@ -12,7 +13,9 @@ import {
   RefreshCcw,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
+  TestTube2,
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,7 +35,6 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
-import PulseRepoManager from '@/components/pulse/PulseRepoManager';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
 import { deriveSparkline } from '@/lib/pulse/trends';
@@ -138,35 +140,63 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
   );
 }
 
-// Global Auto Mode control: a master switch + per-capability gates (PR Review / RCA / Fix).
-// These pause/resume the autonomous workers globally; per-repo flags (Manage Repos) still
-// apply on top (a capability runs only when global AND per-repo are on).
+// Global Auto Mode control: a master switch + per-capability gates. The core gates
+// (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
+// tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
+// test intelligence. These pause/resume globally; per-repo flags (Manage Repos) still
+// apply on top of the core gates (a capability runs only when global AND per-repo are on).
 const AUTO_CAPS = [
   { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
   { key: 'rca_enabled', label: 'RCA', icon: ShieldCheck },
   { key: 'fix_enabled', label: 'Fix', icon: Wrench },
 ];
+// Signal test-intelligence gates — folded into the same Auto Mode panel.
+const AUTO_SIGNAL_CAPS = [
+  { key: 'auto_select_enabled', label: 'Auto-select tests', icon: TestTube2 },
+  { key: 'merge_gate_enabled', label: 'Auto-enforce on merge-gate', icon: GitMerge },
+  { key: 'quarantine_enabled', label: 'Auto-quarantine flakes', icon: ShieldAlert },
+  { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
+];
+const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
+const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce(
+  (acc, c) => ({ ...acc, [c.key]: true }),
+  { auto_mode_enabled: true },
+);
+
+// One capability toggle row inside the Auto Mode popover. A cap is only operable when
+// the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
+function AutoCapRow({ cap, checked, master, saving, onToggle }) {
+  const Icon = cap.icon;
+  return (
+    <label className={cn('flex items-center justify-between gap-3', !master && 'opacity-50')}>
+      <span className="flex items-center gap-2 text-sm">
+        <Icon className="h-4 w-4 text-muted-foreground" />
+        {cap.label}
+      </span>
+      <Switch
+        checked={checked}
+        disabled={saving || !master}
+        onCheckedChange={(v) => onToggle({ [cap.key]: v })}
+      />
+    </label>
+  );
+}
 
 function AutoModeControl({ settings, saving, onToggle }) {
-  const s = settings || {
-    auto_mode_enabled: true,
-    review_enabled: true,
-    rca_enabled: true,
-    fix_enabled: true,
-  };
+  const s = settings || AUTO_CAP_DEFAULTS;
   const master = !!s.auto_mode_enabled;
-  const activeCount = AUTO_CAPS.filter((c) => master && s[c.key]).length;
+  const activeCount = ALL_AUTO_CAPS.filter((c) => master && s[c.key]).length;
   const statusLabel = !master
     ? 'Off'
-    : activeCount === AUTO_CAPS.length
+    : activeCount === ALL_AUTO_CAPS.length
       ? 'On'
       : activeCount === 0
         ? 'Paused'
-        : `${activeCount}/3`;
+        : `${activeCount}/${ALL_AUTO_CAPS.length}`;
   const dotClass =
     !master || activeCount === 0
       ? 'bg-muted-foreground'
-      : activeCount === AUTO_CAPS.length
+      : activeCount === ALL_AUTO_CAPS.length
         ? 'bg-emerald-500'
         : 'bg-amber-500';
   return (
@@ -180,7 +210,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
           </Badge>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="w-80">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -194,28 +224,22 @@ function AutoModeControl({ settings, saving, onToggle }) {
             />
           </div>
           <div className="space-y-3 border-t pt-3">
-            {AUTO_CAPS.map((c) => {
-              const Icon = c.icon;
-              return (
-                <label
-                  key={c.key}
-                  className={cn('flex items-center justify-between gap-3', !master && 'opacity-50')}
-                >
-                  <span className="flex items-center gap-2 text-sm">
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                    {c.label}
-                  </span>
-                  <Switch
-                    checked={master && !!s[c.key]}
-                    disabled={saving || !master}
-                    onCheckedChange={(v) => onToggle({ [c.key]: v })}
-                  />
-                </label>
-              );
-            })}
+            {AUTO_CAPS.map((c) => (
+              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+            ))}
+          </div>
+          <div className="space-y-3 border-t pt-3">
+            <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Signal · test intelligence
+            </div>
+            {AUTO_SIGNAL_CAPS.map((c) => (
+              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+            ))}
           </div>
           <p className="text-[11px] leading-snug text-muted-foreground">
-            Off pauses automation globally. Per-repo settings in Manage Repos still apply.
+            When on, Signal selects + runs the affected tests on every merge-gate build,
+            quarantines flakes, and (if enabled) opens fix PRs — without a human starting it.
+            Off pauses automation globally; per-repo settings in Manage Repos still apply.
           </p>
         </div>
       </PopoverContent>
@@ -271,6 +295,7 @@ function InboxItemRow({ item, startingItem, onStart }) {
   const owner = inboxOwner(item);
   const age = relativeTime(item.created_at);
   const reviewing = startingItem === `${item.id}:pr_review`;
+  const testing = startingItem === `${item.id}:run_ut`;
   const rcaing = startingItem === `${item.id}:rca`;
   const fixing = startingItem === `${item.id}:fix`;
   const busy = Boolean(startingItem && startingItem.startsWith(`${item.id}:`));
@@ -308,14 +333,29 @@ function InboxItemRow({ item, startingItem, onStart }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {isPR ? (
-          <Button size="sm" disabled={busy} onClick={() => onStart(item, 'pr_review')}>
-            {reviewing ? (
-              <RefreshCcw className="h-4 w-4 animate-spin" />
-            ) : (
-              <GitPullRequest className="h-4 w-4" />
-            )}
-            {reviewing ? 'Starting…' : 'Review'}
-          </Button>
+          <>
+            <Button size="sm" disabled={busy} onClick={() => onStart(item, 'run_ut')}>
+              {testing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <TestTube2 className="h-4 w-4" />
+              )}
+              {testing ? 'Leasing…' : 'Run UT'}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onStart(item, 'pr_review')}
+            >
+              {reviewing ? (
+                <RefreshCcw className="h-4 w-4 animate-spin" />
+              ) : (
+                <GitPullRequest className="h-4 w-4" />
+              )}
+              {reviewing ? 'Starting…' : 'Review'}
+            </Button>
+          </>
         ) : (
           <>
             <Button
@@ -436,10 +476,10 @@ export default function PulseDashboard() {
   const [inbox, setInbox] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [flowRuns, setFlowRuns] = useState([]);
+  const [testRuns, setTestRuns] = useState([]);
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
-  const [repoSheetOpen, setRepoSheetOpen] = useState(false);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
@@ -459,22 +499,32 @@ export default function PulseDashboard() {
     loadingRef.current = true;
     setLoading(true);
     try {
-      const [dash, inboxRes, sessionsRes, connectionsRes, repoIntelRes, autonomyRes, flowRunsRes] =
-        await Promise.all([
-          pulseApi.dashboard(),
-          // Load every inbox item (not just new/queued) so the client-side Status
-          // filter can surface completed/failed; the dropdown filters this set below.
-          pulseApi.inbox({ status: 'all', limit: 200 }),
-          pulseApi.sessions({ limit: 50 }),
-          pulseApi.gitConnections(),
-          pulseApi.repoIntelligence(),
-          pulseApi.autonomy().catch(() => null),
-          pulseApi.recentFlowRuns(20).catch(() => null),
-        ]);
+      const [
+        dash,
+        inboxRes,
+        sessionsRes,
+        connectionsRes,
+        repoIntelRes,
+        autonomyRes,
+        flowRunsRes,
+        testRunsRes,
+      ] = await Promise.all([
+        pulseApi.dashboard(),
+        // Load every inbox item (not just new/queued) so the client-side Status
+        // filter can surface completed/failed; the dropdown filters this set below.
+        pulseApi.inbox({ status: 'all', limit: 200 }),
+        pulseApi.sessions({ limit: 50 }),
+        pulseApi.gitConnections(),
+        pulseApi.repoIntelligence(),
+        pulseApi.autonomy().catch(() => null),
+        pulseApi.recentFlowRuns(20).catch(() => null),
+        pulseApi.testRuns({ limit: 100 }).catch(() => null),
+      ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
       setFlowRuns(flowRunsRes?.runs || []);
+      setTestRuns(testRunsRes?.runs || []);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
       if (autonomyRes) setAutonomy(autonomyRes);
@@ -672,6 +722,31 @@ export default function PulseDashboard() {
     ];
   }, [dashboard, inbox, repoIntelligence, sessions, openDrilldown]);
 
+  const testRunStats = useMemo(() => {
+    const today = new Date().toDateString();
+    const runsToday = testRuns.filter(
+      (run) => run.created_at && new Date(run.created_at).toDateString() === today
+    );
+    // Prefer the server-computed KPIs (estate-wide, reconciled with the Test-Control lenses); fall
+    // back to the loaded page of runs only when the server value is absent.
+    return {
+      runsToday: dashboard.test_runs_today ?? runsToday.length,
+      attention:
+        dashboard.standing_red ??
+        testRuns.filter((run) => ['blocked', 'failed'].includes(run.status)).length,
+      running: testRuns.filter((run) => ['queued', 'running'].includes(run.status)).length,
+      flakeQuarantined:
+        dashboard.flake_quarantined ??
+        testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
+      // Faulty-change recall requires a calibrated risk model trained on labeled merge-window
+      // outcomes. In shadow mode there is no merge-window outcome data yet, the estate risk models
+      // are still cold (empty_model), and the backend emits no recall field. So we surface the honest
+      // 'n/a' here — matching the risk-model lens (PulseTestControlPage) — instead of a fabricated
+      // number. Wire this to a server-computed metric once a calibrated model exists.
+      recall: 'n/a',
+    };
+  }, [testRuns, dashboard]);
+
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
     [repoIntelligence]
@@ -731,6 +806,41 @@ export default function PulseDashboard() {
   const startFromInbox = async (item, type) => {
     setStartingItem(`${item.id}:${type}`);
     try {
+      if (type === 'run_ut') {
+        if (!item.html_url) {
+          toast.error('This PR is missing a GitHub URL.');
+          return;
+        }
+        const bundle = await pulseApi.createTestRun({
+          triggerSource: 'manual',
+          source: {
+            type: 'pr',
+            repoId: item.git_connection_id || '',
+            prUrl: item.html_url,
+          },
+          scope: {
+            unit: true,
+            e2e: false,
+          },
+          selectionMode: 'pulse_selected',
+          riskBudget: 'balanced',
+          includeQuarantined: false,
+          runtime: {
+            pool: 'pulse-fleet-ut',
+            runnerCount: 4,
+          },
+          metadata: {
+            entryPoint: 'pulse_inbox_run_ut',
+            inboxItemId: item.id,
+            repoFullName: item.repo_full_name,
+            fleetLeaseRequested: true,
+          },
+        });
+        const runId = bundle?.run?.id || bundle?.id;
+        toast.success('Unit-test run queued from Fleet');
+        if (runId) navigate(`/pulse/runs/${runId}`);
+        return;
+      }
       const payload = {
         inbox_item_id: item.id,
         ...(type === 'pr_review' ? { force: true } : {}),
@@ -796,13 +906,17 @@ export default function PulseDashboard() {
             <LiveDot className="ml-2" />
           </h1>
           <p className="text-sm text-muted-foreground">
-            Engineering AI operations for PR review, RCA, and fix sessions.
+            Engineering AI operations — PR review, RCA, fix &amp; test runs across linked repos.
             {lastUpdated ? (
               <span className="ml-1">· Updated {relativeTime(lastUpdated.toISOString())}</span>
             ) : null}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => navigate('/pulse/runs/new')}>
+            <Play className="h-4 w-4" />
+            Start run
+          </Button>
           <Button variant="outline" onClick={() => setCmdOpen(true)} className="gap-2">
             <Search className="h-4 w-4" />
             Search
@@ -827,7 +941,7 @@ export default function PulseDashboard() {
             <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
-          <Button variant="outline" onClick={() => setRepoSheetOpen(true)}>
+          <Button variant="outline" onClick={() => navigate('/pulse/settings/repositories')}>
             <Settings className="h-4 w-4" />
             Manage Repos
             <Badge variant="secondary" className="ml-1">
@@ -836,6 +950,67 @@ export default function PulseDashboard() {
           </Button>
           <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
         </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {[
+          {
+            label: 'Runs today',
+            value: testRunStats.runsToday,
+            detail: `${testRunStats.running} queued/running`,
+            icon: TestTube2,
+            tone: 'text-emerald-600',
+            to: '/pulse/runs',
+          },
+          {
+            label: 'Standing red',
+            value: testRunStats.attention,
+            detail: 'blocked or failed manual runs',
+            icon: ShieldCheck,
+            tone: 'text-amber-600',
+            to: '/pulse/runs',
+          },
+          {
+            label: 'Flake-quarantined',
+            value: testRunStats.flakeQuarantined,
+            detail: 'from execution artifacts',
+            icon: GitMerge,
+            tone: 'text-blue-600',
+            to: '/pulse/flake',
+          },
+          {
+            label: 'Faulty-change recall',
+            value: testRunStats.recall,
+            detail: 'shadow — risk model not yet calibrated',
+            icon: ShieldCheck,
+            tone: 'text-muted-foreground',
+            to: '/pulse/risk-model',
+          },
+          {
+            label: 'Runtime',
+            value: 'k8s',
+            detail: 'manifest handoff',
+            icon: Wrench,
+            tone: 'text-primary',
+            to: '/pulse/settings/runtime',
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.label}
+              to={item.to}
+              className="rounded-xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                <Icon className={cn('h-4 w-4', item.tone)} />
+                {item.label}
+              </div>
+              <div className="mt-2 text-3xl font-bold tracking-tight">{item.value}</div>
+              <div className="mt-1 text-xs text-muted-foreground">{item.detail}</div>
+            </Link>
+          );
+        })}
       </div>
 
       {/* KPI strip + compact recent activity */}
@@ -847,7 +1022,7 @@ export default function PulseDashboard() {
         </div>
 
         {/* Recent activity, compact top-right rail */}
-        <section className="flex h-full min-h-[13rem] flex-col overflow-hidden rounded-xl border bg-background">
+        <section className="flex h-full min-h-[20rem] flex-col overflow-hidden rounded-xl border bg-background">
           {(() => {
             // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
             // fix flow does not flood the compact activity panel.
@@ -928,7 +1103,7 @@ export default function PulseDashboard() {
                     </Button>
                   )}
                 </div>
-                <div className="h-[10.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
+                <div className="h-[17.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
                   {rows.length === 0 ? (
                     <div className="p-6 text-sm text-muted-foreground">
                       {all.length === 0
@@ -1037,22 +1212,6 @@ export default function PulseDashboard() {
               Add Incident
             </Button>
           </form>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={repoSheetOpen} onOpenChange={setRepoSheetOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
-          <SheetHeader>
-            <SheetTitle>Pulse Repositories</SheetTitle>
-            <SheetDescription>
-              Connect, index, and manage repositories for PR review, RCA, and fix sessions.
-            </SheetDescription>
-          </SheetHeader>
-          {repoSheetOpen ? (
-            <div className="mt-4">
-              <PulseRepoManager onChanged={load} />
-            </div>
-          ) : null}
         </SheetContent>
       </Sheet>
 
