@@ -12,8 +12,9 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
   const [triggerWidth, setTriggerWidth] = React.useState(undefined);
 
   const registerTrigger = React.useCallback((el) => {
+    if (!el || triggerRef.current === el) return;
     triggerRef.current = el;
-    setTriggerWidth(el ? el.offsetWidth : undefined);
+    setTriggerWidth((current) => (current === el.offsetWidth ? current : el.offsetWidth));
   }, []);
 
   React.useEffect(() => {

@@ -1,19 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AlertCircle,
-  BriefcaseBusiness,
-  Building2,
-  ChevronsUpDown,
-  CheckCircle2,
-  Loader2,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { BriefcaseBusiness, Loader2, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 import {
   createColumnHelper,
   flexRender,
@@ -23,21 +10,9 @@ import {
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
-import { TEAM_CATEGORY_OPTIONS } from '@/constants';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   Empty,
   EmptyDescription,
@@ -45,292 +20,47 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
-import { DataTablePagination } from '@/components/ui/pagination';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { TableCell, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { cn } from '@/lib/utils';
 import * as invoiceApi from '@/services/invoiceApiService';
 
+import { AccessGroupsTab } from './user-management/AccessGroupsTab';
+import { ADMIN_TABS, DEFAULT_PAGE_SIZE, ROLE_TYPES } from './user-management/constants';
+import { RoleAssignmentsTab } from './user-management/RoleAssignmentsTab';
+import { UserSearchDialog } from './user-management/UserSearchDialog';
+import { useInvoiceUserSearch } from './user-management/useInvoiceUserSearch';
+import {
+  formatDate,
+  getInitials,
+  getUserEmail,
+  getUserGroups,
+  getUserId,
+  getUserName,
+  getUserStatus,
+  normalizeEntityOption,
+  normalizeGroup,
+  normalizeRoleAssignment,
+  normalizeSearchText,
+  pickPreferredGroup,
+  toArray,
+  toNumber,
+} from './user-management/utils';
+
 const columnHelper = createColumnHelper();
-const DEFAULT_PAGE_SIZE = 20;
-const USER_SEARCH_LIMIT = 20;
-const ADMIN_TABS = {
-  access: 'access',
-  roles: 'roles',
-};
-const ROLE_TYPES = {
-  pm: 'pm',
-  pmo: 'pmo',
-  salesPerson: 'sales_person',
-  buHead: 'bu_head',
-};
-
-const toArray = (payload, key) => {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.[key])) return payload[key];
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
-  return [];
-};
-
-const toNumber = (value, fallback = 0) => {
-  const next = Number(value);
-  return Number.isFinite(next) ? next : fallback;
-};
-
-const normalizeSearchText = (value) =>
-  String(value ?? '')
-    .trim()
-    .toLowerCase();
-
-const formatDate = (value) => {
-  if (!value) return '-';
-
-  try {
-    return new Date(value).toLocaleDateString('en-IN', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return '-';
-  }
-};
-
-const normalizeGroup = (group) => {
-  if (typeof group === 'string') {
-    return { name: group, description: '', member_count: 0 };
-  }
-
-  const name = String(group?.name ?? group?.group ?? group?.group_name ?? '').trim();
-  return {
-    name,
-    description: group?.description ?? '',
-    member_count: toNumber(group?.member_count ?? group?.members_count ?? group?.count, 0),
-  };
-};
-
-const normalizeEntityOption = (item, config = {}) => {
-  const value = String(item?.id ?? item?.value ?? '').trim();
-  if (!value) return null;
-
-  const label = String(item?.name ?? item?.label ?? item?.project_code ?? value).trim() || value;
-  const keywords = [item?.project_code, item?.customer_code, item?.email]
-    .filter(Boolean)
-    .map((entry) => String(entry));
-
-  return { value, label, keywords, raw: item, ...config };
-};
-
-const normalizeRoleAssignment = (assignment) => ({
-  id: String(assignment?.id ?? assignment?.assignment_id ?? '').trim(),
-  user_id: String(assignment?.user_id ?? assignment?.user?.id ?? '').trim(),
-  user_email: assignment?.user_email ?? assignment?.email ?? assignment?.user?.email ?? '-',
-  role_type: String(assignment?.role_type ?? '').trim(),
-  entity_type: String(assignment?.entity_type ?? '').trim(),
-  entity_id: assignment?.entity_id ? String(assignment.entity_id).trim() : '',
-  team_category: assignment?.team_category ?? '',
-  assigned_by: assignment?.assigned_by ?? '-',
-  assigned_at: assignment?.assigned_at ?? '',
-});
-
-const pickPreferredGroup = (groups) =>
-  groups.find((group) => group.name === 'ar_admin')?.name ?? groups[0]?.name ?? '';
-
-const getUserId = (user) => String(user?.id ?? user?.user_id ?? user?.uuid ?? '').trim();
-
-const getUserName = (user) => {
-  const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ').trim();
-  return (
-    user?.username || user?.name || fullName || user?.email || getUserId(user) || 'Unknown user'
-  );
-};
-
-const getUserEmail = (user) => user?.email || user?.mail || user?.user_email || '-';
-
-const getUserStatus = (user) => user?.status || user?.state || '-';
-
-const normalizeGroupAccessKey = (group) => {
-  if (typeof group === 'string') return group.trim();
-  return String(group?.name ?? group?.code ?? group?.slug ?? '').trim();
-};
-
-const getUserGroups = (user) => {
-  const groups = Array.isArray(user?.invoice_groups)
-    ? user.invoice_groups
-    : Array.isArray(user?.groups)
-      ? user.groups
-      : [];
-
-  return groups.map(normalizeGroupAccessKey).filter(Boolean);
-};
-
-const getInitials = (user) => {
-  const name = getUserName(user);
-  const parts = name.split(/\s+/).filter(Boolean).slice(0, 2);
-  return (parts.map((part) => part[0]).join('') || 'U').toUpperCase();
-};
-
-const isUserInGroup = (user, groupName, memberIds) => {
-  const userId = getUserId(user);
-  if (userId && memberIds.has(userId)) return true;
-  const selectedAccessKey = String(groupName || '')
-    .trim()
-    .toLowerCase();
-  return getUserGroups(user).some((group) => group.toLowerCase() === selectedAccessKey);
-};
-
-function EntityMultiSearchSelect({
-  values = [],
-  onValuesChange,
-  options = [],
-  placeholder = 'Select options',
-  searchPlaceholder = 'Search...',
-  emptyText = 'No options found',
-  disabled = false,
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const selectedValues = Array.isArray(values) ? values : [];
-  const selectedSet = useMemo(() => new Set(selectedValues), [selectedValues]);
-
-  const selectedOptions = useMemo(
-    () => options.filter((option) => selectedSet.has(option.value)),
-    [options, selectedSet]
-  );
-
-  const selectedLabel = useMemo(() => {
-    if (selectedOptions.length === 0) return placeholder;
-    return selectedOptions.map((option) => option.label).join(', ');
-  }, [placeholder, selectedOptions]);
-
-  const filteredOptions = useMemo(() => {
-    const normalizedQuery = normalizeSearchText(query);
-    if (!normalizedQuery) return options;
-
-    return options.filter((option) => {
-      const haystack = [
-        option.label,
-        option.value,
-        ...(Array.isArray(option.keywords) ? option.keywords : []),
-      ]
-        .map(normalizeSearchText)
-        .join(' ');
-
-      return haystack.includes(normalizedQuery);
-    });
-  }, [options, query]);
-
-  const handleOpenChange = (nextOpen) => {
-    setOpen(nextOpen);
-    if (!nextOpen) {
-      setQuery('');
-    }
-  };
-
-  const handleToggleValue = (nextValue) => {
-    const nextSelected = new Set(selectedValues);
-    if (nextSelected.has(nextValue)) {
-      nextSelected.delete(nextValue);
-    } else {
-      nextSelected.add(nextValue);
-    }
-    onValuesChange?.(Array.from(nextSelected));
-  };
-
-  return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          disabled={disabled}
-          className={cn(
-            'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-            'disabled:cursor-not-allowed disabled:opacity-50'
-          )}
-        >
-          <span
-            className={cn(
-              'truncate text-left',
-              selectedOptions.length === 0 && 'text-muted-foreground'
-            )}
-          >
-            {selectedLabel}
-          </span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
-        <div className="border-b p-2">
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
-              className="h-9 pl-8"
-            />
-          </div>
-        </div>
-        <div className="max-h-64 overflow-y-auto p-2" role="listbox" aria-multiselectable="true">
-          {filteredOptions.length === 0 ? (
-            <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
-          ) : (
-            <div className="space-y-1">
-              {filteredOptions.map((option) => {
-                const selected = selectedSet.has(option.value);
-
-                return (
-                  <label
-                    key={`${option.value}-${option.label}`}
-                    className={cn(
-                      'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 hover:bg-muted',
-                      option.disabled && 'pointer-events-none opacity-50'
-                    )}
-                  >
-                    <Checkbox
-                      checked={selected}
-                      disabled={option.disabled}
-                      onCheckedChange={() => handleToggleValue(option.value)}
-                    />
-                    <span className="truncate text-sm">{option.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export default function InvoiceUserManagement() {
   const { t } = useTranslation(['invoice-users', 'invoice-common']);
+  const tRef = useRef(t);
+
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
+
+  const translate = useCallback((...args) => tRef.current(...args), []);
 
   const [activeAdminTab, setActiveAdminTab] = useState(ADMIN_TABS.access);
 
@@ -349,11 +79,12 @@ export default function InvoiceUserManagement() {
   });
 
   const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [userSearch, setUserSearch] = useState('');
-  const [userSearchResults, setUserSearchResults] = useState([]);
-  const [userSearchLoading, setUserSearchLoading] = useState(false);
-  const [userSearchError, setUserSearchError] = useState('');
   const [assigningUserId, setAssigningUserId] = useState('');
+  const addUserSearch = useInvoiceUserSearch(
+    addDialogOpen,
+    translate,
+    invoiceApi.searchInvoiceAdminUsers
+  );
 
   const [roleCatalogLoading, setRoleCatalogLoading] = useState(false);
   const [roleCatalogLoaded, setRoleCatalogLoaded] = useState(false);
@@ -369,10 +100,11 @@ export default function InvoiceUserManagement() {
   const [removeRoleAssignmentId, setRemoveRoleAssignmentId] = useState('');
 
   const [roleUserDialogOpen, setRoleUserDialogOpen] = useState(false);
-  const [roleUserSearch, setRoleUserSearch] = useState('');
-  const [roleUserSearchResults, setRoleUserSearchResults] = useState([]);
-  const [roleUserSearchLoading, setRoleUserSearchLoading] = useState(false);
-  const [roleUserSearchError, setRoleUserSearchError] = useState('');
+  const roleUserSearch = useInvoiceUserSearch(
+    roleUserDialogOpen,
+    translate,
+    invoiceApi.searchInvoiceAdminUsers
+  );
 
   const [selectedProjectIds, setSelectedProjectIds] = useState([]);
   const [selectedProjectRoleType, setSelectedProjectRoleType] = useState(ROLE_TYPES.pm);
@@ -398,6 +130,17 @@ export default function InvoiceUserManagement() {
   );
 
   const getRoleLabel = useCallback((roleType) => t(`roles.roleLabels.${roleType}`, roleType), [t]);
+
+  const roleUserSearchResults = useMemo(() => {
+    const query = normalizeSearchText(roleUserSearch.query);
+    if (!query) return roleUserSearch.results;
+
+    return roleUserSearch.results.filter((user) =>
+      [getUserName(user), getUserEmail(user), getUserId(user)]
+        .map(normalizeSearchText)
+        .some((value) => value.includes(query))
+    );
+  }, [roleUserSearch.query, roleUserSearch.results]);
 
   const getRoleScopeLabel = useCallback(
     (assignment) => {
@@ -431,12 +174,12 @@ export default function InvoiceUserManagement() {
     } catch (error) {
       setGroups([]);
       setSelectedGroupName('');
-      setGroupsError(getErrorMessage(error, t('errors.groups')));
+      setGroupsError(getErrorMessage(error, translate('errors.groups')));
       return [];
     } finally {
       setGroupsLoading(false);
     }
-  }, [t]);
+  }, [translate]);
 
   const loadMembers = useCallback(async () => {
     if (!selectedGroupName) {
@@ -461,12 +204,12 @@ export default function InvoiceUserManagement() {
     } catch (error) {
       setMembers([]);
       setMembersTotal(0);
-      setMembersError(getErrorMessage(error, t('errors.members')));
+      setMembersError(getErrorMessage(error, translate('errors.members')));
       return [];
     } finally {
       setMembersLoading(false);
     }
-  }, [memberPagination.pageIndex, memberPagination.pageSize, selectedGroupName, t]);
+  }, [memberPagination.pageIndex, memberPagination.pageSize, selectedGroupName, translate]);
 
   const loadRoleCatalog = useCallback(async () => {
     setRoleCatalogLoading(true);
@@ -496,12 +239,12 @@ export default function InvoiceUserManagement() {
       setProjectOptions([]);
       setCustomerOptions([]);
       setRoleCatalogLoaded(false);
-      setRoleCatalogError(getErrorMessage(error, t('errors.roleCatalog')));
+      setRoleCatalogError(getErrorMessage(error, translate('errors.roleCatalog')));
       return { projects: [], customers: [] };
     } finally {
       setRoleCatalogLoading(false);
     }
-  }, [t]);
+  }, [translate]);
 
   const loadRoleAssignments = useCallback(async () => {
     const roleUserId = getUserId(selectedRoleUser);
@@ -525,12 +268,12 @@ export default function InvoiceUserManagement() {
       return nextAssignments;
     } catch (error) {
       setRoleAssignments([]);
-      setRoleAssignmentsError(getErrorMessage(error, t('errors.roleAssignments')));
+      setRoleAssignmentsError(getErrorMessage(error, translate('errors.roleAssignments')));
       return [];
     } finally {
       setRoleAssignmentsLoading(false);
     }
-  }, [selectedRoleUser, t]);
+  }, [selectedRoleUser, translate]);
 
   useEffect(() => {
     loadGroups();
@@ -563,112 +306,18 @@ export default function InvoiceUserManagement() {
     loadRoleAssignments();
   }, [activeAdminTab, loadRoleAssignments]);
 
-  useEffect(() => {
-    if (!addDialogOpen) return undefined;
-
-    const query = userSearch.trim();
-    setUserSearchError('');
-
-    if (query.length < 2) {
-      setUserSearchResults([]);
-      setUserSearchLoading(false);
-      return undefined;
-    }
-
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      setUserSearchLoading(true);
-      try {
-        const response = await invoiceApi.searchInvoiceAdminUsers({
-          q: query,
-          limit: USER_SEARCH_LIMIT,
-          offset: 0,
-        });
-        if (!active) return;
-        setUserSearchResults(toArray(response, 'users'));
-      } catch (error) {
-        if (!active) return;
-        setUserSearchResults([]);
-        setUserSearchError(getErrorMessage(error, t('errors.search')));
-      } finally {
-        if (active) {
-          setUserSearchLoading(false);
-        }
-      }
-    }, 300);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [addDialogOpen, t, userSearch]);
-
-  useEffect(() => {
-    if (!roleUserDialogOpen) return undefined;
-
-    const query = roleUserSearch.trim();
-    setRoleUserSearchError('');
-
-    if (query.length < 2) {
-      setRoleUserSearchResults([]);
-      setRoleUserSearchLoading(false);
-      return undefined;
-    }
-
-    let active = true;
-    const timer = window.setTimeout(async () => {
-      setRoleUserSearchLoading(true);
-      try {
-        const response = await invoiceApi.searchInvoiceAdminUsers({
-          q: query,
-          limit: USER_SEARCH_LIMIT,
-          offset: 0,
-        });
-        if (!active) return;
-        setRoleUserSearchResults(toArray(response, 'users'));
-      } catch (error) {
-        if (!active) return;
-        setRoleUserSearchResults([]);
-        setRoleUserSearchError(getErrorMessage(error, t('errors.search')));
-      } finally {
-        if (active) {
-          setRoleUserSearchLoading(false);
-        }
-      }
-    }, 300);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [roleUserDialogOpen, roleUserSearch, t]);
-
-  const resetAddDialog = () => {
-    setUserSearch('');
-    setUserSearchResults([]);
-    setUserSearchError('');
-    setUserSearchLoading(false);
-    setAssigningUserId('');
-  };
-
-  const resetRoleUserDialog = () => {
-    setRoleUserSearch('');
-    setRoleUserSearchResults([]);
-    setRoleUserSearchError('');
-    setRoleUserSearchLoading(false);
-  };
-
   const handleAddDialogOpenChange = (open) => {
     setAddDialogOpen(open);
     if (!open) {
-      resetAddDialog();
+      addUserSearch.reset();
+      setAssigningUserId('');
     }
   };
 
   const handleRoleUserDialogOpenChange = (open) => {
     setRoleUserDialogOpen(open);
     if (!open) {
-      resetRoleUserDialog();
+      roleUserSearch.reset();
     }
   };
 
@@ -840,20 +489,23 @@ export default function InvoiceUserManagement() {
     }
   };
 
-  const handleRemoveRoleAssignment = async (assignmentId) => {
-    if (!assignmentId) return;
+  const handleRemoveRoleAssignment = useCallback(
+    async (assignmentId) => {
+      if (!assignmentId) return;
 
-    setRemoveRoleAssignmentId(assignmentId);
-    try {
-      await invoiceApi.removeInvoiceAdminRoleAssignment(assignmentId);
-      toast.success(t('messages.roleRemoved'));
-      await loadRoleAssignments();
-    } catch (error) {
-      toast.error(getErrorMessage(error, t('errors.removeRole')));
-    } finally {
-      setRemoveRoleAssignmentId('');
-    }
-  };
+      setRemoveRoleAssignmentId(assignmentId);
+      try {
+        await invoiceApi.removeInvoiceAdminRoleAssignment(assignmentId);
+        toast.success(t('messages.roleRemoved'));
+        await loadRoleAssignments();
+      } catch (error) {
+        toast.error(getErrorMessage(error, t('errors.removeRole')));
+      } finally {
+        setRemoveRoleAssignmentId('');
+      }
+    },
+    [loadRoleAssignments, t]
+  );
 
   const memberColumns = useMemo(
     () => [
@@ -984,7 +636,7 @@ export default function InvoiceUserManagement() {
         ),
       }),
     ],
-    [getRoleLabel, getRoleScopeLabel, removeRoleAssignmentId, t]
+    [getRoleLabel, getRoleScopeLabel, handleRemoveRoleAssignment, removeRoleAssignmentId, t]
   );
 
   const memberTable = useReactTable({
@@ -1174,739 +826,114 @@ export default function InvoiceUserManagement() {
         </TabsList>
 
         <TabsContent value={ADMIN_TABS.access} className="space-y-6">
-          <div className="grid items-stretch gap-6 lg:grid-cols-[19rem,minmax(0,1fr)] xl:grid-cols-[20rem,minmax(0,1fr)]">
-            <aside className="min-w-0 self-stretch lg:h-[calc(100svh-14rem)] xl:h-[calc(100svh-12rem)]">
-              <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background">
-                <div className="border-b p-4">
-                  <h2 className="font-semibold text-foreground">{t('groups.title')}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{t('groups.subtitle')}</p>
-                </div>
-
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  {groupsError ? (
-                    <div className="p-4">
-                      <Alert variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertTitle>{t('groups.loadFailed')}</AlertTitle>
-                        <AlertDescription>{groupsError}</AlertDescription>
-                      </Alert>
-                    </div>
-                  ) : null}
-
-                  <div className="space-y-2 p-3">
-                    {groupsLoading
-                      ? Array.from({ length: 4 }).map((_, index) => (
-                          <Skeleton
-                            key={`group-loading-${index}`}
-                            className="h-20 w-full rounded-lg"
-                          />
-                        ))
-                      : groups.map((group) => {
-                          const selected = group.name === selectedGroupName;
-                          return (
-                            <button
-                              key={group.name}
-                              type="button"
-                              aria-pressed={selected}
-                              onClick={() => handleGroupSelect(group.name)}
-                              className={cn(
-                                'w-full rounded-lg border bg-background p-4 text-left transition-colors',
-                                'hover:border-primary/60 hover:bg-muted/50',
-                                selected && 'border-primary bg-primary/5 shadow-sm'
-                              )}
-                            >
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex items-center gap-2">
-                                    {group.name === 'ar_admin' ? (
-                                      <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                                    ) : (
-                                      <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                    )}
-                                    <p className="truncate font-medium text-foreground">
-                                      {group.name}
-                                    </p>
-                                  </div>
-                                  {group.description ? (
-                                    <p className="line-clamp-2 text-xs text-muted-foreground">
-                                      {group.description}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                <Badge
-                                  variant={selected ? 'default' : 'secondary'}
-                                  className="shrink-0"
-                                >
-                                  {group.member_count}
-                                </Badge>
-                              </div>
-                            </button>
-                          );
-                        })}
-                  </div>
-
-                  {!groupsLoading && groups.length === 0 && !groupsError ? (
-                    <div className="p-3 pt-0">
-                      <Empty className="border border-dashed bg-transparent p-6">
-                        <EmptyHeader>
-                          <EmptyTitle className="text-lg">{t('groups.emptyTitle')}</EmptyTitle>
-                          <EmptyDescription>{t('groups.emptyDescription')}</EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </aside>
-
-            <div className="min-w-0 self-stretch lg:h-[calc(100svh-14rem)] xl:h-[calc(100svh-12rem)]">
-              <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background">
-                <div className="flex flex-col gap-4 border-b p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 gap-2">
-                      <h2 className="truncate text-xl font-semibold text-foreground">
-                        {selectedGroup?.name || t('members.noGroupSelected')}
-                      </h2>
-                      {selectedGroup?.name === 'ar_admin' ? (
-                        <Badge variant="outline" className="gap-1">
-                          <ShieldCheck className="h-3 w-3" />
-                          {t('groups.arAdmin')}
-                        </Badge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center lg:justify-end">
-                    <Button
-                      onClick={() => setAddDialogOpen(true)}
-                      disabled={!selectedGroupName}
-                      className="w-full sm:w-auto"
-                    >
-                      <UserPlus className="mr-2 h-4 w-4" />
-                      {t('actions.addUser')}
-                    </Button>
-                  </div>
-                </div>
-
-                {membersError ? (
-                  <div className="p-4">
-                    <Alert variant="destructive">
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertTitle>{t('members.loadFailed')}</AlertTitle>
-                      <AlertDescription>{membersError}</AlertDescription>
-                    </Alert>
-                  </div>
-                ) : null}
-
-                <div className="min-h-0 flex-1 overflow-auto">
-                  <Table>
-                    <TableHeader>
-                      {memberTable.getHeaderGroups().map((headerGroup) => (
-                        <TableRow key={headerGroup.id}>
-                          {headerGroup.headers.map((header) => (
-                            <TableHead key={header.id}>
-                              {header.isPlaceholder
-                                ? null
-                                : flexRender(header.column.columnDef.header, header.getContext())}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      ))}
-                    </TableHeader>
-                    <TableBody>{renderMemberRows()}</TableBody>
-                  </Table>
-                </div>
-
-                <div className="border-t">
-                  <DataTablePagination table={memberTable} pageSizeOptions={[10, 20, 50, 100]} />
-                </div>
-              </div>
-            </div>
-          </div>
+          <AccessGroupsTab
+            t={t}
+            groups={groups}
+            groupsLoading={groupsLoading}
+            groupsError={groupsError}
+            selectedGroup={selectedGroup}
+            selectedGroupName={selectedGroupName}
+            membersError={membersError}
+            memberTable={memberTable}
+            renderMemberRows={renderMemberRows}
+            onGroupSelect={handleGroupSelect}
+            onAddUser={() => setAddDialogOpen(true)}
+          />
         </TabsContent>
 
         <TabsContent value={ADMIN_TABS.roles} className="space-y-6">
-          <div className="rounded-lg border bg-background p-5">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold text-foreground">{t('roles.title')}</h2>
-              <p className="text-sm text-muted-foreground">{t('roles.subtitle')}</p>
-            </div>
-          </div>
-
-          {roleCatalogError ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>{t('roles.catalogLoadFailed')}</AlertTitle>
-              <AlertDescription>{roleCatalogError}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className="rounded-lg border bg-background p-5">
-            <div className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-primary" />
-                    <h3 className="font-semibold text-foreground">{t('roles.user.title')}</h3>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{t('roles.user.subtitle')}</p>
-                </div>
-
-                <Button
-                  onClick={() => setRoleUserDialogOpen(true)}
-                  className="w-full shrink-0 sm:w-auto"
-                >
-                  <UserPlus className="mr-2 h-4 w-4" />
-                  {selectedRoleUser ? t('roles.user.changeAction') : t('roles.user.selectAction')}
-                </Button>
-              </div>
-
-              <div>
-                {selectedRoleUser ? (
-                  <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 p-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback className="text-xs font-semibold">
-                        {getInitials(selectedRoleUser)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {getUserName(selectedRoleUser)}
-                      </p>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {getUserEmail(selectedRoleUser)}
-                      </p>
-                    </div>
-                    {getUserGroups(selectedRoleUser).length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {getUserGroups(selectedRoleUser).map((group) => (
-                          <Badge key={group} variant="secondary">
-                            {group}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                    {t('roles.user.emptyDescription')}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-3 xl:items-stretch">
-            <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-              <div className="flex h-full flex-col gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <BriefcaseBusiness className="h-4 w-4 text-primary" />
-                    <h3 className="font-semibold text-foreground">
-                      {t('roles.cards.project.title')}
-                    </h3>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {t('roles.cards.project.description')}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('roles.dialog.roleLabel')}</label>
-                  <Select
-                    value={selectedProjectRoleType}
-                    onValueChange={setSelectedProjectRoleType}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={t('roles.dialog.roleLabel')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ROLE_TYPES.pm}>{getRoleLabel(ROLE_TYPES.pm)}</SelectItem>
-                      <SelectItem value={ROLE_TYPES.pmo}>{getRoleLabel(ROLE_TYPES.pmo)}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('roles.context.project')}</label>
-                  <EntityMultiSearchSelect
-                    values={selectedProjectIds}
-                    onValuesChange={setSelectedProjectIds}
-                    options={projectRoleOptions}
-                    placeholder={t('roles.context.selectProject')}
-                    searchPlaceholder={t('roles.context.selectProject')}
-                    emptyText={t('add.noResultsDescription')}
-                    disabled={roleCatalogLoading}
-                  />
-                </div>
-
-                <Button
-                  onClick={handleAssignProjectRole}
-                  disabled={isProjectRoleDisabled || assigningRoleScope === 'project'}
-                  className="mt-auto w-full"
-                >
-                  {assigningRoleScope === 'project' ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {t('actions.assignRole')}
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="mr-2 h-4 w-4" />
-                      {t('roles.cards.project.action')}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-              <div className="flex h-full flex-col gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-primary" />
-                    <h3 className="font-semibold text-foreground">
-                      {t('roles.cards.customer.title')}
-                    </h3>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {t('roles.cards.customer.description')}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('roles.context.customer')}</label>
-                  <EntitySearchSelect
-                    value={selectedCustomerId}
-                    onValueChange={setSelectedCustomerId}
-                    options={customerOptions}
-                    placeholder={t('roles.context.selectCustomer')}
-                    searchPlaceholder={t('roles.context.selectCustomer')}
-                    emptyText={t('add.noResultsDescription')}
-                    disabled={roleCatalogLoading}
-                  />
-                </div>
-
-                <Button
-                  onClick={handleAssignCustomerRole}
-                  disabled={isCustomerRoleDisabled || assigningRoleScope === 'customer'}
-                  className="mt-auto w-full"
-                >
-                  {assigningRoleScope === 'customer' ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {t('actions.assignRole')}
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="mr-2 h-4 w-4" />
-                      {t('roles.cards.customer.action')}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-              <div className="flex h-full flex-col gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-primary" />
-                    <h3 className="font-semibold text-foreground">
-                      {t('roles.cards.team_category.title')}
-                    </h3>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {t('roles.cards.team_category.description')}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('roles.context.team_category')}</label>
-                  <Select value={selectedTeamCategory} onValueChange={setSelectedTeamCategory}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={t('roles.context.selectTeamCategory')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TEAM_CATEGORY_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <Button
-                  onClick={handleAssignBuHead}
-                  disabled={isBuHeadDisabled || assigningRoleScope === 'team_category'}
-                  className="mt-auto w-full"
-                >
-                  {assigningRoleScope === 'team_category' ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {t('actions.assignRole')}
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="mr-2 h-4 w-4" />
-                      {t('roles.cards.team_category.action')}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          {roleAssignmentsError ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>{t('roles.assignmentsLoadFailed')}</AlertTitle>
-              <AlertDescription>{roleAssignmentsError}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className="overflow-hidden rounded-lg border bg-background">
-            <div className="border-b p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold text-foreground">{t('roles.table.title')}</h3>
-                {selectedRoleUser ? (
-                  <Badge variant="outline">{getUserName(selectedRoleUser)}</Badge>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="overflow-auto">
-              <Table>
-                <TableHeader>
-                  {roleTable.getHeaderGroups().map((headerGroup) => (
-                    <TableRow key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => (
-                        <TableHead key={header.id}>
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableHeader>
-                <TableBody>{renderRoleRows()}</TableBody>
-              </Table>
-            </div>
-          </div>
+          <RoleAssignmentsTab
+            t={t}
+            roleCatalogError={roleCatalogError}
+            selectedRoleUser={selectedRoleUser}
+            roleCatalogLoading={roleCatalogLoading}
+            projectRoleOptions={projectRoleOptions}
+            selectedProjectIds={selectedProjectIds}
+            selectedProjectRoleType={selectedProjectRoleType}
+            customerOptions={customerOptions}
+            selectedCustomerId={selectedCustomerId}
+            selectedTeamCategory={selectedTeamCategory}
+            assigningRoleScope={assigningRoleScope}
+            roleAssignmentsError={roleAssignmentsError}
+            roleTable={roleTable}
+            renderRoleRows={renderRoleRows}
+            getRoleLabel={getRoleLabel}
+            isProjectRoleDisabled={isProjectRoleDisabled}
+            isCustomerRoleDisabled={isCustomerRoleDisabled}
+            isBuHeadDisabled={isBuHeadDisabled}
+            onOpenRoleUserDialog={() => setRoleUserDialogOpen(true)}
+            onSelectedProjectIdsChange={setSelectedProjectIds}
+            onSelectedProjectRoleTypeChange={setSelectedProjectRoleType}
+            onSelectedCustomerIdChange={setSelectedCustomerId}
+            onSelectedTeamCategoryChange={setSelectedTeamCategory}
+            onAssignProjectRole={handleAssignProjectRole}
+            onAssignCustomerRole={handleAssignCustomerRole}
+            onAssignBuHead={handleAssignBuHead}
+          />
         </TabsContent>
       </Tabs>
 
-      <Dialog open={addDialogOpen} onOpenChange={handleAddDialogOpenChange}>
-        <DialogContent className="max-w-4xl p-0" bodyClassName="flex min-h-0 flex-col">
-          <div className="border-b bg-gradient-to-r from-primary/10 via-background to-background px-6 py-5 pr-14">
-            <DialogHeader className="space-y-3">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <DialogTitle>{t('add.title', { group: selectedGroupName })}</DialogTitle>
-                  <DialogDescription className="mt-2 max-w-2xl">
-                    {t('add.description')}
-                  </DialogDescription>
-                </div>
-                <Badge
-                  variant="secondary"
-                  className="max-w-[min(18rem,calc(100vw-14rem))] shrink-0 truncate"
-                >
-                  {selectedGroup?.name || selectedGroupName || t('members.noGroupSelected')}
-                </Badge>
-              </div>
-            </DialogHeader>
-          </div>
+      <UserSearchDialog
+        open={addDialogOpen}
+        onOpenChange={handleAddDialogOpenChange}
+        title={t('add.title', { group: selectedGroupName })}
+        description={t('add.description')}
+        badgeLabel={selectedGroup?.name || selectedGroupName || t('members.noGroupSelected')}
+        searchId="invoice-user-search"
+        searchLabel={t('add.searchLabel')}
+        searchPlaceholder={t('add.searchPlaceholder')}
+        searchHelp={t('add.startSearchDescription')}
+        query={addUserSearch.query}
+        onQueryChange={addUserSearch.setQuery}
+        error={addUserSearch.error}
+        errorTitle={t('add.searchFailed')}
+        loading={addUserSearch.loading}
+        results={addUserSearch.results}
+        startTitle={t('add.startSearchTitle')}
+        startDescription={t('add.startSearchDescription')}
+        emptyTitle={t('add.noResultsTitle')}
+        emptyDescription={t('add.noResultsDescription')}
+        cancelLabel={t('invoice-common:common.cancel')}
+        mode="add"
+        selectedGroupName={selectedGroupName}
+        memberIds={memberIds}
+        assigningUserId={assigningUserId}
+        onAssignUser={handleAssignUser}
+        labels={{
+          add: t('add.add'),
+          adding: t('add.adding'),
+          alreadyMember: t('add.alreadyMember'),
+        }}
+      />
 
-          <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
-            <div className="rounded-xl border bg-background p-4 shadow-sm">
-              <label htmlFor="invoice-user-search" className="mb-2 block text-sm font-medium">
-                {t('add.searchLabel')}
-              </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="invoice-user-search"
-                  value={userSearch}
-                  onChange={(event) => setUserSearch(event.target.value)}
-                  placeholder={t('add.searchPlaceholder')}
-                  className="pl-9"
-                  autoComplete="off"
-                />
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t('add.startSearchDescription')}
-              </p>
-            </div>
-
-            {userSearchError ? (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>{t('add.searchFailed')}</AlertTitle>
-                <AlertDescription>{userSearchError}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border bg-muted/20">
-              <div className="h-full min-h-0 overflow-y-auto">
-                {userSearch.trim().length < 2 ? (
-                  <Empty className="h-full min-h-[18rem] border-0 bg-transparent">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Search className="h-7 w-7" />
-                      </EmptyMedia>
-                      <EmptyTitle className="text-lg">{t('add.startSearchTitle')}</EmptyTitle>
-                      <EmptyDescription>{t('add.startSearchDescription')}</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : userSearchLoading ? (
-                  <div className="space-y-3 p-4">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                      <Skeleton key={`user-search-loading-${index}`} className="h-16 w-full" />
-                    ))}
-                  </div>
-                ) : userSearchResults.length === 0 ? (
-                  <Empty className="h-full min-h-[18rem] border-0 bg-transparent">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Users className="h-7 w-7" />
-                      </EmptyMedia>
-                      <EmptyTitle className="text-lg">{t('add.noResultsTitle')}</EmptyTitle>
-                      <EmptyDescription>{t('add.noResultsDescription')}</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <div className="divide-y">
-                    {userSearchResults.map((user) => {
-                      const userId = getUserId(user);
-                      const alreadyMember = isUserInGroup(user, selectedGroupName, memberIds);
-                      const assigning = assigningUserId === userId;
-
-                      return (
-                        <div
-                          key={userId || `${getUserEmail(user)}-${getUserName(user)}`}
-                          className="flex flex-col gap-3 p-4 transition-colors hover:bg-background/60 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Avatar className="h-10 w-10">
-                              <AvatarFallback className="text-xs font-semibold">
-                                {getInitials(user)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground">
-                                {getUserName(user)}
-                              </p>
-                              <p className="truncate text-sm text-muted-foreground">
-                                {getUserEmail(user)}
-                              </p>
-                              {getUserGroups(user).length > 0 ? (
-                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {getUserGroups(user).map((group) => (
-                                    <Badge key={group} variant="secondary">
-                                      {group}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                          <Button
-                            type="button"
-                            onClick={() => handleAssignUser(user)}
-                            disabled={!userId || alreadyMember || Boolean(assigningUserId)}
-                            className="sm:w-36"
-                            variant={alreadyMember ? 'outline' : 'default'}
-                          >
-                            {assigning ? (
-                              <>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                {t('add.adding')}
-                              </>
-                            ) : alreadyMember ? (
-                              <>
-                                <CheckCircle2 className="mr-2 h-4 w-4" />
-                                {t('add.alreadyMember')}
-                              </>
-                            ) : (
-                              <>
-                                <UserPlus className="mr-2 h-4 w-4" />
-                                {t('add.add')}
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="border-t bg-background px-6 py-4 sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {t('invoice-common:common.cancel')} or press Esc to close.
-            </p>
-            <DialogClose asChild>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full rounded-full px-5 font-medium shadow-sm transition-shadow hover:shadow-md sm:w-auto"
-              >
-                {t('invoice-common:common.cancel')}
-              </Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={roleUserDialogOpen} onOpenChange={handleRoleUserDialogOpenChange}>
-        <DialogContent className="max-w-4xl p-0" bodyClassName="flex min-h-0 flex-col">
-          <div className="border-b bg-gradient-to-r from-primary/10 via-background to-background px-6 py-5 pr-14">
-            <DialogHeader className="space-y-3">
-              <DialogTitle>{t('roles.user.dialogTitle')}</DialogTitle>
-              <DialogDescription className="mt-2 max-w-2xl">
-                {t('roles.user.dialogDescription')}
-              </DialogDescription>
-            </DialogHeader>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
-            <div className="rounded-xl border bg-background p-4 shadow-sm">
-              <label htmlFor="invoice-role-user-search" className="mb-2 block text-sm font-medium">
-                {t('roles.user.searchLabel')}
-              </label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="invoice-role-user-search"
-                  value={roleUserSearch}
-                  onChange={(event) => setRoleUserSearch(event.target.value)}
-                  placeholder={t('roles.user.searchPlaceholder')}
-                  className="pl-9"
-                  autoComplete="off"
-                />
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">{t('roles.user.searchHelp')}</p>
-            </div>
-
-            {roleUserSearchError ? (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>{t('add.searchFailed')}</AlertTitle>
-                <AlertDescription>{roleUserSearchError}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border bg-muted/20">
-              <div className="h-full min-h-0 overflow-y-auto">
-                {roleUserSearch.trim().length < 2 ? (
-                  <Empty className="h-full min-h-[18rem] border-0 bg-transparent">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Search className="h-7 w-7" />
-                      </EmptyMedia>
-                      <EmptyTitle className="text-lg">{t('add.startSearchTitle')}</EmptyTitle>
-                      <EmptyDescription>{t('roles.user.searchHelp')}</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : roleUserSearchLoading ? (
-                  <div className="space-y-3 p-4">
-                    {Array.from({ length: 4 }).map((_, index) => (
-                      <Skeleton key={`role-user-search-loading-${index}`} className="h-16 w-full" />
-                    ))}
-                  </div>
-                ) : roleUserSearchResults.length === 0 ? (
-                  <Empty className="h-full min-h-[18rem] border-0 bg-transparent">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Users className="h-7 w-7" />
-                      </EmptyMedia>
-                      <EmptyTitle className="text-lg">
-                        {t('roles.user.emptySearchTitle')}
-                      </EmptyTitle>
-                      <EmptyDescription>{t('roles.user.emptySearchDescription')}</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <div className="divide-y">
-                    {roleUserSearchResults.map((user) => {
-                      const userId = getUserId(user);
-                      const selected = getUserId(selectedRoleUser) === userId;
-
-                      return (
-                        <div
-                          key={userId || `${getUserEmail(user)}-${getUserName(user)}`}
-                          className="flex flex-col gap-3 p-4 transition-colors hover:bg-background/60 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <Avatar className="h-10 w-10">
-                              <AvatarFallback className="text-xs font-semibold">
-                                {getInitials(user)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground">
-                                {getUserName(user)}
-                              </p>
-                              <p className="truncate text-sm text-muted-foreground">
-                                {getUserEmail(user)}
-                              </p>
-                              {getUserGroups(user).length > 0 ? (
-                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {getUserGroups(user).map((group) => (
-                                    <Badge key={group} variant="secondary">
-                                      {group}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                          <Button
-                            type="button"
-                            onClick={() => handleSelectRoleUser(user)}
-                            className="sm:w-36"
-                            variant={selected ? 'outline' : 'default'}
-                          >
-                            {selected ? (
-                              <>
-                                <CheckCircle2 className="mr-2 h-4 w-4" />
-                                {t('roles.user.selectedAction')}
-                              </>
-                            ) : (
-                              <>
-                                <Users className="mr-2 h-4 w-4" />
-                                {t('roles.user.selectAction')}
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="border-t bg-background px-6 py-4 sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {t('invoice-common:common.cancel')} or press Esc to close.
-            </p>
-            <DialogClose asChild>
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full rounded-full px-5 font-medium shadow-sm transition-shadow hover:shadow-md sm:w-auto"
-              >
-                {t('invoice-common:common.cancel')}
-              </Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <UserSearchDialog
+        open={roleUserDialogOpen}
+        onOpenChange={handleRoleUserDialogOpenChange}
+        title={t('roles.user.dialogTitle')}
+        description={t('roles.user.dialogDescription')}
+        searchId="invoice-role-user-search"
+        searchLabel={t('roles.user.searchLabel')}
+        searchPlaceholder={t('roles.user.searchPlaceholder')}
+        searchHelp={t('roles.user.searchHelp')}
+        query={roleUserSearch.query}
+        onQueryChange={roleUserSearch.setQuery}
+        error={roleUserSearch.error}
+        errorTitle={t('add.searchFailed')}
+        loading={roleUserSearch.loading}
+        results={roleUserSearchResults}
+        startTitle={t('add.startSearchTitle')}
+        startDescription={t('roles.user.searchHelp')}
+        emptyTitle={t('roles.user.emptySearchTitle')}
+        emptyDescription={t('roles.user.emptySearchDescription')}
+        cancelLabel={t('invoice-common:common.cancel')}
+        mode="select"
+        selectedUser={selectedRoleUser}
+        onSelectUser={handleSelectRoleUser}
+        labels={{
+          select: t('roles.user.selectAction'),
+          selected: t('roles.user.selectedAction'),
+        }}
+      />
     </section>
   );
 }
