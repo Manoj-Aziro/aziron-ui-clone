@@ -176,7 +176,7 @@ describe('PulseSessionDetail', () => {
     });
   });
 
-  it('renders suggested changes and starts a fix session from a finding', async () => {
+  it('renders suggested changes and starts a multi-mode fix flow from a finding', async () => {
     mocks.pulseApi.session.mockResolvedValue({
       id: 'session-1',
       session_type: 'pr_review',
@@ -223,12 +223,17 @@ describe('PulseSessionDetail', () => {
     });
     mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
     mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
-    mocks.pulseApi.startFindingFix.mockResolvedValue({ id: 'fix-session-1' });
+    mocks.pulseApi.startFindingFix.mockResolvedValue({
+      kind: 'flow',
+      flow_definition_id: 'flow-def-1',
+      flow_run_id: 'flow-run-1',
+    });
 
     render(
       <MemoryRouter initialEntries={['/pulse/sessions/session-1']}>
         <Routes>
           <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+          <Route path="/pulse/flows/:flowId/runs/:runId" element={<div>flow run detail</div>} />
         </Routes>
       </MemoryRouter>
     );
@@ -255,6 +260,10 @@ describe('PulseSessionDetail', () => {
         auto_approve: true,
       });
     });
+    await waitFor(() => {
+      expect(screen.getByText('flow run detail')).toBeInTheDocument();
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Multi-mode fix flow started');
   });
 
   it('F16 · PR-review header binds repo/PR/branches/file-stats/pr_url to real #686 fields', async () => {
@@ -285,16 +294,21 @@ describe('PulseSessionDetail', () => {
     await waitFor(() => {
       expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
     });
-    expect(screen.getByText('#686')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Review PR #686' })).toBeInTheDocument();
 
     // base ← head from evidence_refs.base_ref / head_ref — head verbatim, NOT truncated
-    expect(screen.getByText('develop')).toBeInTheDocument();
-    expect(screen.getByText('fix/insecure-crypto-risks')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) => element?.textContent === 'develop ← fix/insecure-crypto-risks'
+      )
+    ).toBeInTheDocument();
 
     // file/diff chip computed from evidence_refs.files[] + changed_files: +56 −64 · 3 files
-    expect(screen.getByText('+56')).toBeInTheDocument();
-    expect(screen.getByText('−64')).toBeInTheDocument();
-    expect(screen.getByText('3 files')).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.textContent === '+56')).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.textContent === '−64')).toBeInTheDocument();
+    expect(
+      screen.getByText((_, element) => element?.textContent === '3 files')
+    ).toBeInTheDocument();
 
     // header "Open PR" link uses the real session.pr_url
     const openPr = screen.getByRole('link', { name: /Open PR/i });

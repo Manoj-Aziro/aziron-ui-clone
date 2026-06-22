@@ -9,10 +9,20 @@ import { cn } from '@/lib/utils';
 // expandable detail), a horizontal progress stepper, and a tab strip whose
 // panes scroll internally instead of stretching the page.
 
-export function RailCard({ children, className }) {
+export function RailCard({ children, className, panelClassName }) {
   return (
-    <aside className={cn('lg:sticky lg:top-4 lg:max-h-[calc(100vh-7rem)]', className)}>
-      <div className="flex max-h-full min-h-0 flex-col rounded-xl border bg-background shadow-sm">
+    <aside
+      className={cn(
+        'min-w-0 lg:sticky lg:top-4 lg:h-[calc(100vh-7rem)] lg:max-h-[calc(100vh-7rem)]',
+        className
+      )}
+    >
+      <div
+        className={cn(
+          'flex h-full max-h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-background shadow-sm',
+          panelClassName
+        )}
+      >
         {children}
       </div>
     </aside>
@@ -156,24 +166,26 @@ export function RailTabs({ tabs = [], initial }) {
   const current = tabs.find((t) => t.id === active) || tabs[0];
   return (
     <>
-      <div className="flex gap-0.5 border-t px-2.5 pt-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActive(t.id)}
-            className={cn(
-              'flex-1 rounded-t-lg border-b-2 px-1 py-1.5 text-[11px] font-bold transition',
-              t.id === (current?.id || active)
-                ? 'border-primary bg-primary/5 text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex-none overflow-x-auto border-t px-2.5 pt-2">
+        <div className="flex min-w-max gap-0.5 sm:min-w-0">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActive(t.id)}
+              className={cn(
+                'flex-1 rounded-t-lg border-b-2 px-1 py-1.5 text-[11px] font-bold transition',
+                t.id === (current?.id || active)
+                  ? 'border-primary bg-primary/5 text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="min-h-0 overflow-y-auto px-4 py-3 max-xl:max-h-[320px]">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 max-xl:max-h-[320px]">
         {current?.content}
       </div>
     </>

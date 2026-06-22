@@ -73,7 +73,7 @@ const PAGE_META = {
   },
   selection: {
     title: 'Selection',
-    subtitle: 'Changed files -> impacted suites -> cut-line selection across the unit estate',
+    subtitle: 'Review what changed, which tests Pulse picked, and what QA should check next',
     icon: Filter,
   },
   'change-graph': {
@@ -1512,84 +1512,310 @@ function SelectionPage() {
     skip: liveSuites.filter((s) => s.group === 'skip'),
   };
   const fmtDuration = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
-  const resultTone = (r) =>
-    r === 'fail' ? 'text-amber-600' : r === 'pass' ? 'text-emerald-600' : 'text-muted-foreground';
+  const selectedCount = data.selected ?? groupedSuites.run.length;
+  const cachedCount = data.cached ?? groupedSuites.cache.length;
+  const executed = data.executed ?? 0;
+  const passed = data.passed ?? 0;
+  const failed = data.failed ?? 0;
+  const outcome = selectionOutcome({
+    selectedCount,
+    executed,
+    passed,
+    failed,
+  });
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <LiveBadge run={run} />
-      </div>
+      <SelectionQaSummary
+        data={data}
+        run={run}
+        changed={changed}
+        groups={groupedSuites}
+        selectedCount={selectedCount}
+        cachedCount={cachedCount}
+        total={total}
+        executed={executed}
+        failed={failed}
+        fmtDuration={fmtDuration}
+      />
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi
           icon={Filter}
-          label="Selected"
-          value={`${data.selected ?? 0} / ${total}`}
-          detail="tests selected"
+          label="Needs QA"
+          value={String(selectedCount)}
+          detail={total ? `of ${total} candidate tests` : 'tests Pulse picked'}
         />
         <Kpi
           icon={FileDiff}
-          label="Changed files"
+          label="Files changed"
           value={String(changedFiles)}
-          detail={`risk budget: ${data.risk_budget}`}
+          detail={`PR ${data.pr_number ?? 'run'} impact`}
         />
         <Kpi
           icon={Target}
-          label="Cached"
-          value={String(data.cached ?? 0)}
-          detail="reused, not re-run"
+          label="Already checked"
+          value={String(cachedCount)}
+          detail="covered by cache"
         />
         <Kpi
-          icon={data.failed > 0 ? AlertTriangle : CheckCircle2}
-          label="Outcome"
-          value={`${data.passed ?? 0} / ${data.executed ?? 0}`}
-          detail={data.failed > 0 ? `${data.failed} failed` : 'all passed'}
-          tone={data.failed > 0 ? 'text-amber-600' : 'text-emerald-600'}
+          icon={failed > 0 ? AlertTriangle : executed > 0 ? CheckCircle2 : Info}
+          label="Run result"
+          value={outcome.value}
+          detail={outcome.detail}
+          tone={outcome.tone}
         />
         <Kpi
           icon={Activity}
-          label="Wall time"
-          value={fmtDuration(data.total_duration_ms ?? 0)}
-          detail="executed tests"
+          label="Time spent"
+          value={executed ? fmtDuration(data.total_duration_ms ?? 0) : 'Not started'}
+          detail={executed ? `${executed} tests executed` : 'waiting for runner output'}
         />
       </div>
 
-      <Panel icon={LineChart} title="P(fail) distribution — cut-line at this run's risk budget">
-        <SelectionPFailAxis
-          suites={liveSuites}
-          cut={cut}
-          budget={data.risk_budget}
-          cutSource={cutSource}
-        />
-      </Panel>
-
-      <div className="grid gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
-        <Panel icon={FileDiff} title="Changed files">
-          {changed.length ? (
-            <div className="divide-y">
-              {changed.map(([file, detail]) => (
-                <div key={file} className="px-4 py-3">
-                  <div className="truncate font-mono text-sm">{file}</div>
-                  <div className="text-xs text-muted-foreground">{detail}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="p-6 text-sm text-muted-foreground">
-              No changed-file detail recorded for this run.
-            </div>
-          )}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(24rem,0.9fr)]">
+        <ChangedFilesPanel changed={changed} fallbackCount={changedFiles} />
+        <Panel icon={LineChart} title="Why these tests were picked">
+          <SelectionPFailAxis
+            suites={liveSuites}
+            cut={cut}
+            budget={data.risk_budget}
+            cutSource={cutSource}
+          />
         </Panel>
-
-        <SelectionDecisionPanel
-          groups={groupedSuites}
-          cut={cut}
-          run={run}
-          resultTone={resultTone}
-          fmtDuration={fmtDuration}
-        />
       </div>
+
+      <SelectionDecisionPanel
+        groups={groupedSuites}
+        cut={cut}
+        run={run}
+        fmtDuration={fmtDuration}
+      />
     </div>
+  );
+}
+
+function selectionOutcome({ selectedCount, executed, passed, failed }) {
+  if (failed > 0) {
+    return {
+      value: `${failed} failed`,
+      detail: `${passed}/${executed || selectedCount} passed`,
+      tone: 'text-amber-600',
+    };
+  }
+  if (executed > 0) {
+    return {
+      value: 'Passed',
+      detail: `${passed}/${executed} tests passed`,
+      tone: 'text-emerald-600',
+    };
+  }
+  if (selectedCount > 0) {
+    return {
+      value: 'Not run',
+      detail: 'selected tests are waiting',
+      tone: 'text-muted-foreground',
+    };
+  }
+  return {
+    value: 'No run needed',
+    detail: 'no risky tests selected',
+    tone: 'text-emerald-600',
+  };
+}
+
+function selectionQaAction({ selectedCount, executed, failed }) {
+  if (failed > 0) {
+    return {
+      icon: AlertTriangle,
+      title: 'Review failed tests first',
+      detail: 'A selected test failed. QA should inspect the failure before approving this PR.',
+      tone: 'text-amber-600',
+      bg: 'bg-amber-500/10',
+    };
+  }
+  if (executed > 0) {
+    return {
+      icon: CheckCircle2,
+      title: 'Selected tests passed',
+      detail: 'The tests Pulse asked for have reported a passing result.',
+      tone: 'text-emerald-600',
+      bg: 'bg-emerald-500/10',
+    };
+  }
+  if (selectedCount > 0) {
+    return {
+      icon: Play,
+      title: 'Ready for QA run',
+      detail: `Run or wait for the ${selectedCount} selected test${selectedCount === 1 ? '' : 's'} before approval.`,
+      tone: 'text-primary',
+      bg: 'bg-primary/10',
+    };
+  }
+  return {
+    icon: ShieldCheck,
+    title: 'No QA run needed',
+    detail: 'Pulse did not find a test that needs to run for this change.',
+    tone: 'text-emerald-600',
+    bg: 'bg-emerald-500/10',
+  };
+}
+
+function SelectionQaSummary({
+  data,
+  run,
+  changed,
+  groups,
+  selectedCount,
+  cachedCount,
+  total,
+  executed,
+  failed,
+  fmtDuration,
+}) {
+  const skippedCount = groups.skip.length;
+  const action = selectionQaAction({ selectedCount, executed, failed });
+  const ActionIcon = action.icon;
+  const changedCount = changed.length || data.changed_files || 0;
+  const selectedPct = total ? Math.min(100, (selectedCount / total) * 100) : 0;
+  const cachedPct = total ? Math.min(100, (cachedCount / total) * 100) : 0;
+  const skippedPct = Math.max(0, 100 - selectedPct - cachedPct);
+  const preview = changed.slice(0, 3);
+
+  return (
+    <Panel icon={ShieldCheck} title="QA summary" action={<LiveBadge run={run} />}>
+      <div className="grid divide-y lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+        <div className="p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            What changed
+          </div>
+          <div className="mt-2 text-2xl font-bold tracking-tight">
+            {changedCount} file{changedCount === 1 ? '' : 's'}
+          </div>
+          <div className="mt-2 space-y-1.5">
+            {preview.length ? (
+              preview.map(([file, detail]) => {
+                const parts = splitFilePath(file);
+                return (
+                  <div key={file} className="min-w-0">
+                    <div className="truncate text-sm font-semibold" title={file}>
+                      {parts.name}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {parts.folder}
+                      {detail ? ` · ${detail}` : ''}
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="text-sm text-muted-foreground">
+                Changed-file details were not recorded for this run.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Pulse picked
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-bold tracking-tight">{selectedCount}</span>
+            <span className="text-sm text-muted-foreground">tests for QA</span>
+          </div>
+          <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-muted">
+            <span className="bg-primary" style={{ width: `${selectedPct}%` }} />
+            <span className="bg-blue-500" style={{ width: `${cachedPct}%` }} />
+            <span className="bg-slate-300" style={{ width: `${skippedPct}%` }} />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>{cachedCount} already checked</span>
+            <span>{skippedCount} not needed</span>
+            {total ? <span>{total} candidates</span> : null}
+          </div>
+        </div>
+
+        <div className="p-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            QA action
+          </div>
+          <div className="mt-3 flex items-start gap-3">
+            <span
+              className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-lg', action.bg)}
+            >
+              <ActionIcon className={cn('h-5 w-5', action.tone)} />
+            </span>
+            <div className="min-w-0">
+              <div className={cn('font-semibold', action.tone)}>{action.title}</div>
+              <div className="mt-1 text-sm text-muted-foreground">{action.detail}</div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="outline">
+                  <Link to={`/pulse/runs/${run}`}>Run detail</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link to={`/pulse/change-graph?run=${run}`}>Change map</Link>
+                </Button>
+              </div>
+              {executed ? (
+                <div className="mt-2 text-xs text-muted-foreground">
+                  Runtime reported {fmtDuration(data.total_duration_ms ?? 0)}.
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function splitFilePath(file = '') {
+  const parts = String(file).split('/').filter(Boolean);
+  const name = parts.pop() || file || 'Unknown file';
+  return {
+    name,
+    folder: parts.length ? parts.join('/') : 'repository root',
+  };
+}
+
+function ChangedFilesPanel({ changed, fallbackCount }) {
+  return (
+    <Panel icon={FileDiff} title="Changed in this PR">
+      {changed.length ? (
+        <div className="divide-y">
+          {changed.map(([file, detail]) => {
+            const parts = splitFilePath(file);
+            return (
+              <div key={file} className="flex items-start gap-3 px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                  <FileDiff className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold" title={file}>
+                    {parts.name}
+                  </div>
+                  <div className="truncate font-mono text-[11px] text-muted-foreground">
+                    {parts.folder}
+                  </div>
+                </div>
+                {detail ? (
+                  <Badge variant="secondary" className="shrink-0 capitalize">
+                    {detail}
+                  </Badge>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="p-6 text-sm text-muted-foreground">
+          {fallbackCount
+            ? `${fallbackCount} file${fallbackCount === 1 ? '' : 's'} changed, but file-level detail was not recorded.`
+            : 'No changed-file detail recorded for this run.'}
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -1603,8 +1829,8 @@ function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
   // the selector enforced exactly this number.
   const cutLabel =
     cutSource === 'budget_default'
-      ? `budget default ${Number(cut).toFixed(2)} (no applied cut recorded) · ${budget}`
-      : `cut-line ${Number(cut).toFixed(2)} · ${budget}`;
+      ? `default review line ${Number(cut).toFixed(2)} · ${budget || 'budget'}`
+      : `review line ${Number(cut).toFixed(2)} · ${budget || 'budget'}`;
   const stateColor = (s) =>
     s.cachedAboveCut
       ? 'bg-amber-500 ring-2 ring-amber-300'
@@ -1614,12 +1840,19 @@ function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
           ? 'bg-blue-500'
           : 'bg-slate-400';
   const flagged = suites.filter((s) => s.cachedAboveCut);
+  if (!suites.length) {
+    return (
+      <div className="p-4 text-sm text-muted-foreground">
+        No test decision details were recorded for this run.
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 p-4">
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>P(fail) 0.0</span>
+        <span>Low failure risk</span>
         <span>{cutLabel}</span>
-        <span>1.0</span>
+        <span>High failure risk</span>
       </div>
       <div className="relative h-14 rounded-lg border bg-muted/20">
         <span
@@ -1646,17 +1879,17 @@ function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
       </div>
       <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> run
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> will run
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> cached
+          <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> already checked
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-slate-400" /> skipped
+          <span className="h-2.5 w-2.5 rounded-full bg-slate-400" /> not needed
         </span>
         {flagged.length ? (
           <span className="flex items-center gap-1.5 text-amber-600">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> cached above cut-line
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> checked but high risk
           </span>
         ) : null}
       </div>
@@ -1664,8 +1897,8 @@ function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
         <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <div className="text-muted-foreground">
-            {flagged.length} cached decision{flagged.length > 1 ? 's' : ''} scored at or above the
-            cut-line — the selector reused a cached result the risk model flagged:{' '}
+            {flagged.length} already checked test{flagged.length > 1 ? 's' : ''} still scored at or
+            above the review line:{' '}
             <span className="font-mono">{flagged.map((s) => s.suite).join(', ')}</span>.
           </div>
         </div>
@@ -1674,113 +1907,204 @@ function SelectionPFailAxis({ suites, cut, budget, cutSource }) {
   );
 }
 
-// SelectionDecisionPanel renders the live selection grouped into Run / Cached / Skipped, each row
-// showing the predicted P(fail) next to the ACTUAL executed result (tests / pass·fail / duration).
-function SelectionDecisionPanel({ groups, cut, run, resultTone, fmtDuration }) {
+// SelectionDecisionPanel renders the live selection as a QA worklist. The model score remains visible
+// as supporting evidence, but the primary grouping is what QA should do with each test.
+function SelectionDecisionPanel({ groups, cut, run, fmtDuration }) {
   const sections = [
-    ['Run', groups.run, 'default'],
-    ['Cached', groups.cache, 'secondary'],
-    ['Skipped', groups.skip, 'outline'],
+    {
+      key: 'run',
+      title: 'Needs QA run',
+      detail: 'Run these selected tests, or wait for the runner to report them.',
+      list: groups.run,
+      icon: Play,
+      badge: 'Will run',
+      badgeVariant: 'default',
+    },
+    {
+      key: 'cache',
+      title: 'Already checked',
+      detail: 'Pulse reused a valid cached result instead of spending time again.',
+      list: groups.cache,
+      icon: PackageCheck,
+      badge: 'Cached',
+      badgeVariant: 'secondary',
+    },
+    {
+      key: 'skip',
+      title: 'Not needed for this PR',
+      detail: 'Pulse did not find enough impact to ask QA to run these tests.',
+      list: groups.skip,
+      icon: ShieldCheck,
+      badge: 'Not needed',
+      badgeVariant: 'outline',
+    },
   ];
+  const totalRows = sections.reduce((sum, section) => sum + section.list.length, 0);
   return (
     <Panel
       icon={TestTube2}
-      title="Selection decisions — predicted vs actual"
-      action={<LiveBadge run={run} />}
+      title="QA test worklist"
+      action={
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{groups.run.length} to run</span>
+          <span>{groups.cache.length} cached</span>
+          <span>{groups.skip.length} skipped</span>
+        </div>
+      }
     >
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
-            <tr>
-              <th className="px-4 py-2">Suite</th>
-              <th className="px-4 py-2 text-right">P(fail)</th>
-              <th className="px-4 py-2">Result</th>
-              <th className="px-4 py-2 text-right">Tests</th>
-              <th className="px-4 py-2 text-right">Duration</th>
-              <th className="px-4 py-2">Cached</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sections.map(([label, list, variant]) =>
-              list && list.length ? (
-                <Fragment key={label}>
-                  <tr className="bg-muted/40">
-                    <td
-                      colSpan={6}
-                      className="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+      <div className="divide-y">
+        {sections.map((section) => {
+          if (!section.list.length) return null;
+          const SectionIcon = section.icon;
+          return (
+            <section key={section.key}>
+              <div className="flex flex-wrap items-center gap-3 bg-muted/35 px-4 py-3">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-background text-muted-foreground">
+                  <SectionIcon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold">{section.title}</h3>
+                    <Badge variant={section.badgeVariant}>{section.list.length}</Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{section.detail}</p>
+                </div>
+              </div>
+              <div className="divide-y">
+                {section.list.map((s, i) => {
+                  const risk = decisionRisk(s.pFail, cut);
+                  const result = decisionResult(s);
+                  return (
+                    <div
+                      key={`${section.key}-${s.suite}-${i}`}
+                      className="grid gap-3 px-4 py-3 text-sm lg:grid-cols-[minmax(0,1fr)_8.5rem_8.5rem_8rem_7rem] lg:items-center"
                     >
-                      {label} · {list.length}
-                    </td>
-                  </tr>
-                  {list.map((s, i) => (
-                    <tr key={`${label}-${s.suite}-${i}`} className="border-b last:border-0">
-                      <td className="px-4 py-3">
+                      <div className="min-w-0">
                         {s.file ? (
                           <Link
                             to={`/pulse/coverage?run=${run}`}
-                            className="font-semibold text-primary hover:underline"
-                            title={s.file}
+                            className="block truncate font-semibold text-primary hover:underline"
+                            title={s.suite}
                           >
                             {s.suite}
                           </Link>
                         ) : (
-                          <span className="font-semibold">{s.suite}</span>
+                          <div className="truncate font-semibold" title={s.suite}>
+                            {s.suite}
+                          </div>
                         )}
                         <div className="truncate font-mono text-[11px] text-muted-foreground">
-                          {s.file || s.reason}
+                          {s.file || s.reason || 'No file path recorded'}
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">
-                        <span className={s.cachedAboveCut ? 'text-amber-600' : ''}>
-                          {s.pFail.toFixed(2)}
-                        </span>
-                        {s.pFail >= cut ? (
-                          <span className="ml-1 text-[10px] text-muted-foreground">≥cut</span>
+                        {s.reason && s.file ? (
+                          <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                            Why: {s.reason}
+                          </div>
                         ) : null}
-                      </td>
-                      <td className={cn('px-4 py-3 font-medium', resultTone(s.result))}>
-                        {s.result || '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
-                        {s.testsRun ? (
-                          <span>
-                            {s.passed}/{s.testsRun}
-                            {s.failed ? (
-                              <span className="text-amber-600"> ·{s.failed}✗</span>
-                            ) : null}
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Failure risk
+                        </div>
+                        <div className={cn('mt-0.5 font-semibold', risk.tone)}>
+                          {risk.label}{' '}
+                          <span className="font-mono text-xs tabular-nums">
+                            {s.pFail.toFixed(2)}
                           </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
-                        {s.durationMs ? fmtDuration(s.durationMs) : '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        {s.fromCache ? (
-                          <Badge variant="secondary" className="text-[10px]">
-                            cached
-                          </Badge>
-                        ) : (
-                          <Badge variant={variant} className="text-[10px]">
-                            {s.state}
-                          </Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </Fragment>
-              ) : null
-            )}
-          </tbody>
-        </table>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Result
+                        </div>
+                        <div className={cn('mt-0.5 font-semibold', result.tone)}>
+                          {result.label}
+                        </div>
+                        {result.detail ? (
+                          <div className="text-xs text-muted-foreground">{result.detail}</div>
+                        ) : null}
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Tests
+                        </div>
+                        <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                          {s.testsRun ? `${s.passed}/${s.testsRun}` : '-'}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {s.durationMs ? fmtDuration(s.durationMs) : 'no runtime yet'}
+                        </div>
+                      </div>
+
+                      <div className="lg:text-right">
+                        <Badge variant={section.badgeVariant} className="text-[11px]">
+                          {section.badge}
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+        {!totalRows ? (
+          <div className="p-6 text-sm text-muted-foreground">
+            No test decisions were recorded for this run.
+          </div>
+        ) : null}
       </div>
       <div className="border-t px-4 py-3 text-xs text-muted-foreground">
-        Cut-line: P(fail) &gt;= {Number(cut).toFixed(2)}. Predicted P(fail) shown next to the actual
-        executed result for this run.
+        Failure risk is the model score used by Pulse. Scores at or above {Number(cut).toFixed(2)}{' '}
+        are treated as needing QA attention for this run.
       </div>
     </Panel>
   );
+}
+
+function decisionRisk(score, cut) {
+  if (score >= cut) return { label: 'High', tone: 'text-amber-600' };
+  if (score >= Math.max(0.2, cut * 0.65)) return { label: 'Medium', tone: 'text-blue-600' };
+  return { label: 'Low', tone: 'text-emerald-600' };
+}
+
+function decisionResult(s) {
+  if (s.result === 'fail') {
+    return {
+      label: 'Failed',
+      detail: s.failed ? `${s.failed} failed` : '',
+      tone: 'text-amber-600',
+    };
+  }
+  if (s.result === 'pass') {
+    return {
+      label: 'Passed',
+      detail: s.testsRun ? `${s.passed}/${s.testsRun}` : '',
+      tone: 'text-emerald-600',
+    };
+  }
+  if (s.fromCache || s.group === 'cache') {
+    return {
+      label: 'Already checked',
+      detail: 'cached result',
+      tone: 'text-blue-600',
+    };
+  }
+  if (s.group === 'skip') {
+    return {
+      label: 'Not needed',
+      detail: 'outside this PR impact',
+      tone: 'text-muted-foreground',
+    };
+  }
+  return {
+    label: 'Not run yet',
+    detail: 'waiting for runner',
+    tone: 'text-muted-foreground',
+  };
 }
 
 // ChangeGraphPage redesigns the live change-graph lens around a Graph ⟷ Flow segmented toggle. Both
