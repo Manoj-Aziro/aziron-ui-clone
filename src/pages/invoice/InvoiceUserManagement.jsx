@@ -1156,9 +1156,21 @@ export default function InvoiceUserManagement() {
       />
 
       <Tabs value={activeAdminTab} onValueChange={setActiveAdminTab}>
-        <TabsList variant="line">
-          <TabsTrigger value={ADMIN_TABS.access}>{t('tabs.access')}</TabsTrigger>
-          <TabsTrigger value={ADMIN_TABS.roles}>{t('tabs.roles')}</TabsTrigger>
+        <TabsList className="h-auto w-full max-w-md justify-start gap-1.5 rounded-full bg-muted/70 p-1.5 sm:w-fit">
+          <TabsTrigger
+            value={ADMIN_TABS.access}
+            className="flex-1 gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-none data-[state=inactive]:bg-transparent data-[state=inactive]:text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:flex-none"
+          >
+            <Users className="h-4 w-4" />
+            {t('tabs.access')}
+          </TabsTrigger>
+          <TabsTrigger
+            value={ADMIN_TABS.roles}
+            className="flex-1 gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-none data-[state=inactive]:bg-transparent data-[state=inactive]:text-muted-foreground data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:flex-none"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {t('tabs.roles')}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value={ADMIN_TABS.access} className="space-y-6">
