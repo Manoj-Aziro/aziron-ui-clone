@@ -48,6 +48,9 @@ export function RoleAssignmentsTab({
   onAssignCustomerRole,
   onAssignBuHead,
 }) {
+  const assignmentControlsDisabled =
+    !selectedRoleUser || roleCatalogLoading || Boolean(assigningRoleScope);
+
   return (
     <>
       <div className="rounded-lg border bg-background p-5">
@@ -135,8 +138,13 @@ export function RoleAssignmentsTab({
               <Select
                 value={selectedProjectRoleType}
                 onValueChange={onSelectedProjectRoleTypeChange}
+                disabled={assignmentControlsDisabled}
               >
-                <SelectTrigger>
+                <SelectTrigger
+                  role="combobox"
+                  aria-label={t('roles.dialog.roleLabel')}
+                  className="disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   <SelectValue placeholder={t('roles.dialog.roleLabel')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -155,7 +163,7 @@ export function RoleAssignmentsTab({
                 placeholder={t('roles.context.selectProject')}
                 searchPlaceholder={t('roles.context.selectProject')}
                 emptyText={t('add.noResultsDescription')}
-                disabled={roleCatalogLoading}
+                disabled={assignmentControlsDisabled}
               />
             </div>
 
@@ -197,7 +205,8 @@ export function RoleAssignmentsTab({
                 placeholder={t('roles.context.selectCustomer')}
                 searchPlaceholder={t('roles.context.selectCustomer')}
                 emptyText={t('add.noResultsDescription')}
-                disabled={roleCatalogLoading}
+                disabled={assignmentControlsDisabled}
+                aria-label={t('roles.context.selectCustomer')}
               />
             </div>
 
@@ -234,8 +243,16 @@ export function RoleAssignmentsTab({
 
             <div className="space-y-2">
               <label className="text-sm font-medium">{t('roles.context.team_category')}</label>
-              <Select value={selectedTeamCategory} onValueChange={onSelectedTeamCategoryChange}>
-                <SelectTrigger>
+              <Select
+                value={selectedTeamCategory}
+                onValueChange={onSelectedTeamCategoryChange}
+                disabled={assignmentControlsDisabled}
+              >
+                <SelectTrigger
+                  role="combobox"
+                  aria-label={t('roles.context.selectTeamCategory')}
+                  className="disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   <SelectValue placeholder={t('roles.context.selectTeamCategory')} />
                 </SelectTrigger>
                 <SelectContent>

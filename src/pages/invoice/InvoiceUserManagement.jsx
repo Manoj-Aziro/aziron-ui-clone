@@ -371,6 +371,11 @@ export default function InvoiceUserManagement() {
   };
 
   const handleSelectRoleUser = (user) => {
+    if (getUserId(user) !== getUserId(selectedRoleUser)) {
+      setSelectedProjectIds([]);
+      setSelectedCustomerId('');
+      setSelectedTeamCategory('');
+    }
     setSelectedRoleUser(user);
     handleRoleUserDialogOpenChange(false);
   };

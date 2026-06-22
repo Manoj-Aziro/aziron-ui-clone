@@ -454,6 +454,24 @@ describe('InvoiceUserManagement', () => {
     expect(screen.getByText('Apollo Project')).toBeInTheDocument();
   });
 
+  it('disables role assignment selectors until a user is selected', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await waitFor(() => {
+      expect(mocks.invoiceApi.getProjects).toHaveBeenCalledTimes(1);
+      expect(mocks.invoiceApi.getCustomers).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.getByRole('combobox', { name: 'Role' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select project' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select customer' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).toBeDisabled();
+  });
+
   it('assigns a project role to multiple selected projects', async () => {
     const user = userEvent.setup();
     render(<InvoiceUserManagement />);
@@ -477,7 +495,12 @@ describe('InvoiceUserManagement', () => {
       });
     });
 
-    await user.click(screen.getByRole('combobox', { name: 'Select project' }));
+    const projectCombobox = screen.getByRole('combobox', { name: 'Select project' });
+    expect(projectCombobox).not.toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select customer' })).not.toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).not.toBeDisabled();
+
+    await user.click(projectCombobox);
     await user.click(await screen.findByRole('checkbox', { name: 'Apollo Project' }));
     await user.click(screen.getByRole('checkbox', { name: 'Zeus Project' }));
 
