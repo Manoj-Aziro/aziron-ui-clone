@@ -464,7 +464,7 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-6 lg:self-start">
+        <aside className={cn('lg:sticky lg:self-start', embedded ? 'lg:top-0' : 'lg:top-6')}>
           <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
             <div className="border-b px-4 py-3">
               <h2 className="text-sm font-semibold">Run preview</h2>
