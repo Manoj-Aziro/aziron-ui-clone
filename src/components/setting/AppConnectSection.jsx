@@ -172,6 +172,34 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     configuredState: 'configured',
   },
   {
+    id: 'codex_cli',
+    provider: 'codex_cli',
+    connectionProvider: 'codex_cli',
+    name: 'Codex CLI',
+    providerLabel: 'API token',
+    description: 'OpenAI Codex CLI access token for per-user LLM transport.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'api_token',
+    setupFields: [],
+    credentialFields: [secretField('access_token', 'Access token', true)],
+    configuredState: 'needs_account_setup',
+  },
+  {
+    id: 'claude_cli',
+    provider: 'claude_cli',
+    connectionProvider: 'claude_cli',
+    name: 'Claude CLI',
+    providerLabel: 'API token',
+    description: 'Claude CLI OAuth token for per-user LLM transport.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'api_token',
+    setupFields: [],
+    credentialFields: [secretField('oauth_token', 'OAuth token', true)],
+    configuredState: 'needs_account_setup',
+  },
+  {
     id: 'slack',
     provider: 'slack',
     connectionProvider: 'slack',
@@ -705,6 +733,19 @@ function AppIcon({ app, className }) {
         )}
       >
         <FaGithub className="h-6 w-6" />
+      </span>
+    );
+  }
+
+  if (app.id === 'codex_cli' || app.id === 'claude_cli') {
+    return (
+      <span
+        className={cn(
+          'flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700',
+          className
+        )}
+      >
+        <KeyRound className="h-5 w-5" />
       </span>
     );
   }
