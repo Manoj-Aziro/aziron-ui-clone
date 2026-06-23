@@ -21,6 +21,9 @@ import { cn } from '@/lib/utils';
 //     served_routes: [string],
 //     cross_repo_impacts: [{consumer_repo, via_routes:[string], calling_files:[string],
 //                           tests_total:int, risk_level:string, linked:bool, indexed:bool}],
+//     api_contract_impacts: [{provider_repo, service_name, via_routes:[string],
+//                             calling_files:[string], handler_files:[string],
+//                             risk_level:string, linked:bool, indexed:bool}],
 //     unlinked_dependencies: [{service, reason}],
 //     related_prs: [{repo_full_name, pr_number, title, current}]
 //   }
@@ -45,6 +48,7 @@ const relatedPRTitle = (pr) => String(pr?.title || '').trim();
 // Build the lane/node/edge graph model purely from a cross_repo payload.
 function buildGraph(cr) {
   const impacts = Array.isArray(cr?.cross_repo_impacts) ? cr.cross_repo_impacts : [];
+  const apiContractImpacts = Array.isArray(cr?.api_contract_impacts) ? cr.api_contract_impacts : [];
   const changedSymbols = Array.isArray(cr?.changed_symbols) ? cr.changed_symbols : [];
 
   const LANE_W = 260;
@@ -93,23 +97,36 @@ function buildGraph(cr) {
     });
   });
 
-  // One downstream lane per consumer repo.
-  impacts.forEach((imp, li) => {
-    const laneIdx = li + 1;
+  const addLane = (laneIdx, laneId, repo, role, meta = {}) => {
     const colorIdx = laneIdx % LANE_COLORS.length;
     const lane = {
-      id: `c${li}`,
-      repo: imp.consumer_repo || `consumer ${li + 1}`,
-      role: 'downstream',
+      id: laneId,
+      repo,
+      role,
       x: laneIdx * (LANE_W + LANE_GAP),
       w: LANE_W,
       colorIdx,
-      riskLevel: imp.risk_level || '',
-      testsTotal: Number(imp.tests_total) || 0,
-      linked: Boolean(imp.linked),
-      indexed: Boolean(imp.indexed),
+      ...meta,
     };
     lanes.push(lane);
+    return lane;
+  };
+
+  // One downstream lane per consumer repo.
+  impacts.forEach((imp, li) => {
+    const lane = addLane(
+      li + 1,
+      `c${li}`,
+      imp.consumer_repo || `consumer ${li + 1}`,
+      'downstream',
+      {
+        riskLevel: imp.risk_level || '',
+        testsTotal: Number(imp.tests_total) || 0,
+        linked: Boolean(imp.linked),
+        indexed: Boolean(imp.indexed),
+      }
+    );
+    const colorIdx = lane.colorIdx;
 
     // Downstream nodes: API routes (via_routes) and SDK call-sites (calling_files).
     const viaRoutes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
@@ -146,6 +163,60 @@ function buildGraph(cr) {
     });
   });
 
+  // Provider lanes: client/API-call changes in this repo that rely on a backend route contract.
+  apiContractImpacts.forEach((imp, ii) => {
+    const laneIdx = impacts.length + ii + 1;
+    const providerRepo = imp.provider_repo || imp.service_name || `provider ${ii + 1}`;
+    const lane = addLane(laneIdx, `a${ii}`, providerRepo, 'provider API', {
+      serviceName: imp.service_name || '',
+      dependencyType: imp.dependency_type || 'rest-http',
+      riskLevel: imp.risk_level || '',
+      linked: Boolean(imp.linked),
+      indexed: Boolean(imp.indexed),
+    });
+    const colorIdx = lane.colorIdx;
+    const viaRoutes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
+    const handlerFiles = Array.isArray(imp.handler_files) ? imp.handler_files : [];
+    const handlerLabel = handlerFiles.length
+      ? `handler ${repoShort(handlerFiles[0])}`
+      : 'provider route → handler';
+    const list = viaRoutes.length
+      ? viaRoutes.map((r) => ({
+          label: r,
+          sub: handlerLabel,
+          edgeType: 'route',
+        }))
+      : [
+          {
+            label: repoShort(providerRepo),
+            sub: 'REST API provider',
+            edgeType: 'route',
+          },
+        ];
+
+    list.forEach((item, ni) => {
+      const nodeId = `${lane.id}-${ni}`;
+      nodes.push({
+        id: nodeId,
+        laneId: lane.id,
+        label: item.label,
+        sub: item.sub,
+        kind: 'api-contract',
+        colorIdx,
+        x: lane.x + NODE_PAD_X,
+        y: LANE_TOP + ni * (NODE_H + NODE_GAP),
+        w: NODE_W,
+        h: NODE_H,
+      });
+      edges.push({
+        id: `e-${nodeId}`,
+        from: 'src-0',
+        to: nodeId,
+        type: item.edgeType,
+      });
+    });
+  });
+
   // canvas height = tallest lane
   const maxNodesPerLane = lanes.reduce((max, lane) => {
     const n = nodes.filter((x) => x.laneId === lane.id).length;
@@ -154,7 +225,14 @@ function buildGraph(cr) {
   const height = LANE_TOP + maxNodesPerLane * (NODE_H + NODE_GAP) + 12;
   const width = lanes.length * (LANE_W + LANE_GAP) - LANE_GAP;
 
-  return { lanes, nodes, edges, width: Math.max(width, LANE_W), height, LANE_W };
+  const mode =
+    impacts.length > 0 && apiContractImpacts.length > 0
+      ? 'mixed'
+      : apiContractImpacts.length > 0
+        ? 'api_contracts'
+        : 'downstream_consumers';
+
+  return { lanes, nodes, edges, width: Math.max(width, LANE_W), height, LANE_W, mode };
 }
 
 function currentRelatedPR(relatedPRs, repoFullName) {
@@ -258,6 +336,38 @@ function buildRelatedPRGraph(cr) {
   };
 }
 
+function crossRepoFromCorrelatedEvents(events) {
+  const correlated = Array.isArray(events)
+    ? [...events]
+        .reverse()
+        .find(
+          (event) =>
+            event?.event_type === 'cross_repo_impact.correlated' &&
+            Array.isArray(event?.metadata?.related_prs) &&
+            event.metadata.related_prs.length > 1
+        )
+    : null;
+  if (!correlated) return null;
+
+  const relatedPRs = correlated.metadata.related_prs;
+  const current = currentRelatedPR(relatedPRs);
+  return {
+    repo_full_name: relatedPRRepo(current) || relatedPRRepo(relatedPRs[0]),
+    index_status: 'correlated_pr_set',
+    max_depth: 0,
+    changed_symbols: [],
+    served_routes: [],
+    cross_repo_impacts: [],
+    unlinked_dependencies: [],
+    related_prs: relatedPRs,
+    correlation: {
+      kind: correlated.metadata?.trace_id ? 'shared_trace' : 'explicit_pr_references',
+      trace_id: correlated.metadata?.trace_id || '',
+      source: correlated.metadata?.source || 'github_open_prs',
+    },
+  };
+}
+
 function nodeCenter(n) {
   return { cx: n.x + n.w / 2, cy: n.y + n.h / 2, lx: n.x, rx: n.x + n.w };
 }
@@ -297,6 +407,60 @@ function basename(path) {
 function truncateLabel(value, max = 24) {
   const text = String(value || '').trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function truncateSvgText(value, max = 30, mode = 'end') {
+  const text = String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text || text.length <= max) return text;
+  if (max <= 1) return '…';
+  return mode === 'start' ? `…${text.slice(-(max - 1))}` : `${text.slice(0, max - 1)}…`;
+}
+
+function wrapSvgText(value, maxChars = 32, maxLines = 2) {
+  const text = String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return [];
+  if (maxLines <= 1) return [truncateSvgText(text, maxChars)];
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const next = line ? `${line} ${word}` : word;
+    if (next.length <= maxChars) {
+      line = next;
+      continue;
+    }
+    if (line && lines.length < maxLines - 1) {
+      lines.push(line);
+      line = word;
+      continue;
+    }
+    const rest = [line, ...words.slice(i)].filter(Boolean).join(' ');
+    lines.push(truncateSvgText(rest, maxChars));
+    return lines;
+  }
+
+  if (line) {
+    lines.push(truncateSvgText(line, maxChars));
+  }
+  return lines.slice(0, maxLines);
+}
+
+function nodeTitleText(node) {
+  return truncateSvgText(node?.label, node?.kind === 'related-pr' ? 26 : 30);
+}
+
+function nodeSubtitleLines(node) {
+  const sub = String(node?.sub || '').trim();
+  if (!sub) return [];
+  if (node.kind === 'related-pr') return wrapSvgText(sub, 31, 2);
+  if (node.kind === 'route' || node.kind === 'api-contract') return wrapSvgText(sub, 34, 1);
+  return [truncateSvgText(sub, 34, 'start')];
 }
 
 function commentRisk(comment) {
@@ -691,7 +855,8 @@ export default function PulseCrossRepoImpact({
   sessionActive = false,
   events = [],
 }) {
-  const cr = output?.findings?.cross_repo || null;
+  const eventCrossRepo = useMemo(() => crossRepoFromCorrelatedEvents(events), [events]);
+  const cr = output?.findings?.cross_repo || eventCrossRepo || null;
   const [activeRepo, setActiveRepo] = useState('all');
   const [traced, setTraced] = useState(false);
 
@@ -699,10 +864,16 @@ export default function PulseCrossRepoImpact({
     () => (Array.isArray(cr?.cross_repo_impacts) ? cr.cross_repo_impacts : []),
     [cr]
   );
+  const apiContractImpacts = useMemo(
+    () => (Array.isArray(cr?.api_contract_impacts) ? cr.api_contract_impacts : []),
+    [cr]
+  );
   const relatedPRs = useMemo(() => (Array.isArray(cr?.related_prs) ? cr.related_prs : []), [cr]);
-  const hasCodeIntelCrossRepo = impacts.length > 0;
+  const hasAPIContractCrossRepo = apiContractImpacts.length > 0;
+  const hasCodeIntelCrossRepo = impacts.length > 0 || hasAPIContractCrossRepo;
   const hasRelatedPRSet = !hasCodeIntelCrossRepo && relatedPRs.length > 1;
   const hasCrossRepo = hasCodeIntelCrossRepo || hasRelatedPRSet;
+  const traceId = String(cr?.correlation?.trace_id || '').trim();
 
   const graph = useMemo(() => {
     if (hasCodeIntelCrossRepo) return buildGraph(cr);
@@ -755,11 +926,35 @@ export default function PulseCrossRepoImpact({
         list.push({ repo: imp.consumer_repo || '', file: f });
       });
     });
+    apiContractImpacts.forEach((imp) => {
+      const repo = imp.provider_repo || imp.service_name || '';
+      const routes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
+      const callers = Array.isArray(imp.calling_files) ? imp.calling_files : [];
+      if (callers.length) {
+        callers.forEach((f) => {
+          list.push({ repo, file: f, title: routes[0] || 'REST API contract' });
+        });
+        return;
+      }
+      routes.forEach((route) => {
+        list.push({ repo, file: route, title: 'REST API contract' });
+      });
+    });
     return list;
-  }, [cr, hasRelatedPRSet, impacts, relatedPRs]);
+  }, [apiContractImpacts, cr, hasRelatedPRSet, impacts, relatedPRs]);
 
-  const repoCount = hasRelatedPRSet ? relatedPRs.length : 1 + impacts.length;
+  const repoCount = hasRelatedPRSet
+    ? relatedPRs.length
+    : graph?.lanes?.length || 1 + impacts.length;
   const callSiteCount = callSites.length;
+  const hasOnlyAPIContracts = hasAPIContractCrossRepo && impacts.length === 0;
+  const edgeLabel = hasRelatedPRSet
+    ? 'related PRs'
+    : hasOnlyAPIContracts
+      ? 'API contract edges'
+      : hasAPIContractCrossRepo
+        ? 'impact edges'
+        : 'downstream call-sites';
 
   // ── State 1 · running, no impact computed yet ──
   if (!cr) {
@@ -846,7 +1041,19 @@ export default function PulseCrossRepoImpact({
           repo: relatedPRRepo(pr),
           key: `${relatedPRRepo(pr)}#${relatedPRNumber(pr)}`,
         }))
-    : impacts.map((imp) => ({ repo: imp.consumer_repo, key: imp.consumer_repo }));
+    : Array.from(
+        new Map(
+          [
+            ...impacts.map((imp) => ({ repo: imp.consumer_repo, key: imp.consumer_repo })),
+            ...apiContractImpacts.map((imp) => {
+              const repo = imp.provider_repo || imp.service_name;
+              return { repo, key: repo };
+            }),
+          ]
+            .filter((tab) => tab.repo)
+            .map((tab) => [tab.repo, tab])
+        ).values()
+      );
   const lanesToShow =
     activeRepo === 'all'
       ? graph.lanes
@@ -876,8 +1083,10 @@ export default function PulseCrossRepoImpact({
             </div>
             <div className="text-[11px] text-muted-foreground">
               {hasRelatedPRSet
-                ? 'Shared trace graph — sibling pull requests participating in this multi-repo change.'
-                : 'Code-intelligence impact graph — what the changed symbol can break beyond this repo.'}
+                ? `Shared trace graph — sibling pull requests participating in this multi-repo change${traceId ? ` · ${traceId}` : ''}.`
+                : hasOnlyAPIContracts
+                  ? 'API contract graph — changed client calls and the backend routes/handlers they rely on.'
+                  : 'Code-intelligence impact graph — what the changed symbol can break beyond this repo.'}
             </div>
           </div>
         </div>
@@ -920,7 +1129,7 @@ export default function PulseCrossRepoImpact({
           <svg
             viewBox={`0 0 ${graph.width} ${graph.height}`}
             className="block w-full"
-            style={{ minHeight: 360 }}
+            style={{ minHeight: 360, minWidth: Math.min(graph.width, 860) }}
             role="img"
             aria-label="Cross-repo impact graph"
           >
@@ -969,16 +1178,27 @@ export default function PulseCrossRepoImpact({
               const y2 = b.cy;
               const mx = (x1 + x2) / 2;
               const isRoute = e.type === 'route';
+              const dash = hasRelatedPRSet ? '8 7' : isRoute ? '5 4' : '7 5';
               return (
                 <path
                   key={e.id}
+                  data-testid="cross-repo-flow-edge"
                   d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
                   fill="none"
                   stroke={isRoute ? '#3b82f6' : '#8b5cf6'}
                   strokeWidth={traced ? 2 : 1.5}
                   strokeOpacity={0.7}
-                  strokeDasharray={isRoute ? '5 4' : undefined}
-                />
+                  strokeDasharray={dash}
+                  strokeLinecap="round"
+                >
+                  <animate
+                    attributeName="stroke-dashoffset"
+                    from="15"
+                    to="0"
+                    dur={hasRelatedPRSet ? '1.15s' : '1.4s'}
+                    repeatCount="indefinite"
+                  />
+                </path>
               );
             })}
 
@@ -986,12 +1206,14 @@ export default function PulseCrossRepoImpact({
             {nodesToShow.map((n) => {
               const c = LANE_COLORS[n.colorIdx] || LANE_COLORS[0];
               const highlight = traced && (n.seed || n.laneId !== 'src');
+              const subLines = nodeSubtitleLines(n);
               return (
                 <g
                   key={n.id}
                   className={n.seed ? 'cursor-pointer' : undefined}
                   onClick={n.seed ? () => setTraced((v) => !v) : undefined}
                 >
+                  <title>{[n.label, n.sub].filter(Boolean).join(' — ')}</title>
                   <rect
                     x={n.x}
                     y={n.y}
@@ -1004,9 +1226,9 @@ export default function PulseCrossRepoImpact({
                     strokeOpacity={highlight || n.seed ? 0.9 : 0.5}
                   />
                   <text x={n.x + 12} y={n.y + 18} fontSize={11.5} fontWeight={700} fill={c.stroke}>
-                    {n.label.length > 30 ? `${n.label.slice(0, 29)}…` : n.label}
+                    {nodeTitleText(n)}
                   </text>
-                  {n.sub ? (
+                  {subLines.length ? (
                     <text
                       x={n.x + 12}
                       y={n.y + 33}
@@ -1014,8 +1236,11 @@ export default function PulseCrossRepoImpact({
                       fill="currentColor"
                       className="text-muted-foreground"
                     >
-                      {n.sub.length > 36 ? `…${n.sub.slice(-35)}` : n.sub}
-                      {n.seed ? ' · click to trace' : ''}
+                      {subLines.map((line, idx) => (
+                        <tspan key={`${n.id}-sub-${idx}`} x={n.x + 12} dy={idx === 0 ? 0 : 11}>
+                          {line}
+                        </tspan>
+                      ))}
                     </text>
                   ) : null}
                 </g>
@@ -1027,7 +1252,11 @@ export default function PulseCrossRepoImpact({
           <div className="absolute bottom-2 left-3 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-px w-4" style={{ background: '#8b5cf6' }} />
-              {hasRelatedPRSet ? 'shared trace' : 'SDK function call'}
+              {hasRelatedPRSet
+                ? 'shared trace'
+                : hasOnlyAPIContracts
+                  ? 'client REST call'
+                  : 'SDK function call'}
             </span>
             {!hasRelatedPRSet ? (
               <span className="inline-flex items-center gap-1.5">
@@ -1035,7 +1264,7 @@ export default function PulseCrossRepoImpact({
                   className="inline-block h-px w-4"
                   style={{ borderTop: '1px dashed #3b82f6' }}
                 />
-                API route → handler
+                {hasOnlyAPIContracts ? 'provider route → handler' : 'API route → handler'}
               </span>
             ) : null}
             <span className="inline-flex items-center gap-1.5">
@@ -1057,8 +1286,7 @@ export default function PulseCrossRepoImpact({
             <div className="pb-1.5 text-xs text-muted-foreground">
               repos
               <br />
-              <span className="font-mono text-foreground">{callSiteCount}</span>{' '}
-              {hasRelatedPRSet ? 'related PRs' : 'downstream call-sites'}
+              <span className="font-mono text-foreground">{callSiteCount}</span> {edgeLabel}
             </div>
           </div>
           <div className="mb-3 rounded-lg border bg-muted/20 p-2.5 text-[12px] leading-relaxed text-muted-foreground">
@@ -1070,7 +1298,7 @@ export default function PulseCrossRepoImpact({
                 </span>{' '}
                 propagates across <b>{repoCount} repos</b> and{' '}
                 <b>
-                  {callSiteCount} {hasRelatedPRSet ? 'related PRs' : 'call-sites'}
+                  {callSiteCount} {edgeLabel}
                 </b>
                 .
               </>
@@ -1083,12 +1311,18 @@ export default function PulseCrossRepoImpact({
                 in the <b>{repoShort(graph.lanes[0]?.repo || cr.repo_full_name)}</b> lane to trace{' '}
                 {hasRelatedPRSet
                   ? 'the sibling pull requests in this shared change.'
-                  : 'everything it can break downstream.'}
+                  : hasOnlyAPIContracts
+                    ? 'the backend API contracts this client change depends on.'
+                    : 'everything it can break downstream.'}
               </>
             )}
           </div>
           <div className="mb-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            {hasRelatedPRSet ? 'Related pull requests' : 'Downstream call-sites'}
+            {hasRelatedPRSet
+              ? 'Related pull requests'
+              : hasOnlyAPIContracts
+                ? 'Provider API contracts'
+                : 'Downstream call-sites'}
           </div>
           {callSiteCount ? (
             <ul className="space-y-1.5">
@@ -1109,7 +1343,9 @@ export default function PulseCrossRepoImpact({
             </ul>
           ) : (
             <p className="m-0 text-[11px] text-muted-foreground">
-              No direct call-sites resolved — impact is via routed contracts only.
+              {hasOnlyAPIContracts
+                ? 'No client call-site files resolved — impact is via provider routes only.'
+                : 'No direct call-sites resolved — impact is via routed contracts only.'}
             </p>
           )}
           <div className="my-3 border-t" />

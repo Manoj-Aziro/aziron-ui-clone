@@ -171,6 +171,7 @@ describe('PulseCrossRepoImpact', () => {
 
     expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
     expect(screen.getByText('PR set')).toBeInTheDocument();
+    expect(screen.getByText(/pulse-multi-repo-review-demo-20260622/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All repos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Aziron' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'aziron-ui' })).toBeInTheDocument();
@@ -184,6 +185,111 @@ describe('PulseCrossRepoImpact', () => {
     expect(screen.getAllByText('PR #375').length).toBeGreaterThan(0);
     expect(screen.getAllByText('PR #694').length).toBeGreaterThan(0);
     expect(screen.getAllByText('PR #14').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('[data-testid="cross-repo-flow-edge"] animate')).toHaveLength(
+      3
+    );
+  });
+
+  it('wraps and truncates long PR-set node titles inside SVG nodes', () => {
+    const correlated = {
+      ...pr686,
+      findings: {
+        ...pr686.findings,
+        cross_repo: {
+          repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+          index_status: 'correlated_pr_set',
+          max_depth: 0,
+          changed_symbols: [],
+          served_routes: [],
+          cross_repo_impacts: [],
+          unlinked_dependencies: [],
+          related_prs: [
+            {
+              repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+              pr_number: 694,
+              title: '[codex] Add multi-repo review demo manifest with a very long UI title',
+              current: true,
+            },
+            {
+              repo_full_name: 'MsysTechnologiesllc/Aziron',
+              pr_number: 375,
+              title: '[codex] Add multi-repo review demo manifest with a very long API title',
+            },
+          ],
+        },
+      },
+    };
+
+    const { container } = render(
+      <PulseCrossRepoImpact output={correlated} sessionActive={false} />
+    );
+    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
+      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
+    );
+    expect(graphSvg).toBeTruthy();
+
+    const subtitleRows = Array.from(graphSvg.querySelectorAll('text tspan')).map(
+      (node) => node.textContent || ''
+    );
+    expect(subtitleRows.length).toBeGreaterThan(0);
+    expect(subtitleRows.every((row) => row.length <= 31)).toBe(true);
+    expect(subtitleRows.join(' ')).not.toContain('click to trace');
+  });
+
+  it('renders provider API contract impacts for UI REST calls to Aziron backend routes', () => {
+    const apiContract = {
+      ...pr686,
+      findings: {
+        ...pr686.findings,
+        cross_repo: {
+          repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+          index_status: 'file_dependency_graph_changed_symbol_identity',
+          max_depth: 2,
+          changed_symbols: [
+            {
+              name: 'loadPulseSession',
+              file: 'src/services/pulseApiService.js',
+              kind: 'function',
+            },
+          ],
+          served_routes: [],
+          cross_repo_impacts: [],
+          api_contract_impacts: [
+            {
+              provider_repo: 'MsysTechnologiesllc/Aziron',
+              service_name: 'aziron-server',
+              dependency_type: 'rest-http',
+              via_routes: ['GET /api/v1/pulse/sessions/{id}'],
+              calling_files: ['src/services/pulseApiService.js'],
+              handler_files: ['internal/handlers/pulse_sessions.go'],
+              risk_level: 'high',
+              confidence: 'high',
+              linked: true,
+              indexed: true,
+            },
+          ],
+          unlinked_dependencies: [],
+        },
+      },
+    };
+
+    const { container } = render(
+      <PulseCrossRepoImpact output={apiContract} sessionActive={false} />
+    );
+
+    expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
+    expect(screen.getByText(/API contract graph/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aziron' })).toBeInTheDocument();
+    expect(screen.getByText('Provider API contracts')).toBeInTheDocument();
+    expect(screen.queryByText(/Single-repo change/i)).not.toBeInTheDocument();
+
+    const graphSvg = Array.from(container.querySelectorAll('svg')).find(
+      (s) => s.getAttribute('viewBox') !== '0 0 24 24'
+    );
+    expect(graphSvg).toBeTruthy();
+    expect(graphSvg.textContent).toContain('loadPulseSession');
+    expect(graphSvg.textContent).toContain('GET /api/v1/pulse/sessions');
+    expect(container.textContent).toContain('src/services/pulseApiService.js');
   });
 
   it('shows unavailable instead of claiming single-repo when the cross-repo step failed', () => {
@@ -211,5 +317,56 @@ describe('PulseCrossRepoImpact', () => {
     const { container } = render(<PulseCrossRepoImpact output={null} sessionActive />);
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole('button', { name: 'All repos' })).not.toBeInTheDocument();
+  });
+
+  it('renders the animated PR-set graph while running once correlation event metadata arrives', () => {
+    const { container } = render(
+      <PulseCrossRepoImpact
+        output={null}
+        sessionActive
+        events={[
+          {
+            event_type: 'cross_repo_impact.correlated',
+            status: 'success',
+            title: 'Multi-repo PR set detected',
+            message: '4 open PR(s) share trace pulse-multi-repo-review-demo-20260622',
+            metadata: {
+              trace_id: 'pulse-multi-repo-review-demo-20260622',
+              source: 'explicit_pr_reference+github_open_prs',
+              related_prs: [
+                {
+                  repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+                  pr_number: 694,
+                  title: '[codex] Add multi-repo review demo manifest',
+                  current: true,
+                },
+                {
+                  repo_full_name: 'MsysTechnologiesllc/Aziron',
+                  pr_number: 375,
+                  title: '[codex] Add multi-repo review demo manifest',
+                },
+                {
+                  repo_full_name: 'MsysTechnologiesllc/aziron-canvas',
+                  pr_number: 1,
+                  title: '[codex] Add multi-repo review demo manifest',
+                },
+                {
+                  repo_full_name: 'MsysTechnologiesllc/aziron-pulse',
+                  pr_number: 14,
+                  title: '[codex] Add multi-repo review demo manifest',
+                },
+              ],
+            },
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Cross-repo blast radius')).toBeInTheDocument();
+    expect(screen.getByText('PR set')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'aziron-pulse' })).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-testid="cross-repo-flow-edge"] animate')).toHaveLength(
+      3
+    );
   });
 });
