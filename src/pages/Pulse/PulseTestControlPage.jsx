@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
-import { pulseApi } from '@/services/pulseApiService';
+import { pulseApi, pulseTestRunEventsUrl } from '@/services/pulseApiService';
 import {
   Activity,
   AlertTriangle,
@@ -14,12 +14,14 @@ import {
   ChevronsUpDown,
   Code2,
   Database,
+  ExternalLink,
   FileDiff,
   Filter,
   FolderX,
   Gauge,
   Gavel,
   GitBranch,
+  GitCommitHorizontal,
   GitFork,
   GitMerge,
   History,
@@ -29,15 +31,18 @@ import {
   LineChart,
   MousePointerClick,
   Network,
+  NotebookPen,
   PackageCheck,
   Percent,
   Play,
   RotateCcw,
+  RotateCw,
   Scale,
   ScanSearch,
   Search,
   ServerOff,
   ShieldCheck,
+  Sparkles,
   Sigma,
   Target,
   TestTube2,
@@ -132,12 +137,15 @@ function useRunLens(lensKey, estateKey) {
   const [data, setData] = useState(null);
   const [estate, setEstate] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const refresh = useCallback(() => setRefreshToken((n) => n + 1), []);
   useEffect(() => {
     let cancelled = false;
     if (!run) {
       if (!estateKey) {
         setData(null);
         setEstate(false);
+        setLoading(false);
         return undefined;
       }
       setLoading(true);
@@ -160,8 +168,8 @@ function useRunLens(lensKey, estateKey) {
     return () => {
       cancelled = true;
     };
-  }, [run, lensKey, estateKey]);
-  return { data, loading, run, estate };
+  }, [run, lensKey, estateKey, refreshToken]);
+  return { data, loading, run, estate, refresh };
 }
 
 // useRunSubtitle derives a TRUTHFUL header subtitle for the selection/signalchain lenses when a run
@@ -879,6 +887,159 @@ const fmtTokens = (n) => {
 };
 const fmtUSD = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 
+const SIGNAL_EVENT_TYPES = ['signal_stage', 'signal_loopback', 'signal_verdict', 'test_progress'];
+const TERMINAL_SIGNAL_STATUSES = new Set(['completed', 'failed', 'blocked', 'cancelled']);
+
+function firstSignalValue(...values) {
+  return values.find((v) => v !== undefined && v !== null && v !== '');
+}
+
+function formatSignalCount(value, fallback = '0') {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString() : fallback;
+}
+
+function signalCompactSha(value) {
+  const sha = typeof value === 'string' ? value.trim() : '';
+  return sha ? sha.slice(0, 7) : '';
+}
+
+function signalHumanize(value, fallback = 'unknown') {
+  if (!value) return fallback;
+  return String(value).replace(/_/g, ' ');
+}
+
+function formatSignalVerdict(value) {
+  if (!value) return '—';
+  return String(value).replace(/_/g, ' ').toUpperCase();
+}
+
+function signalVerdictTone(verdict, status) {
+  const v = String(verdict || '').toLowerCase();
+  const s = String(status || '').toLowerCase();
+  if (v === 'pass') return 'bg-emerald-500/15 text-emerald-600';
+  if (v.includes('fail') || s === 'failed') return 'bg-red-500/15 text-red-600';
+  if (v.includes('blocked') || s === 'blocked') return 'bg-amber-500/15 text-amber-600';
+  return 'bg-muted text-muted-foreground';
+}
+
+function signalStatusLabel(status) {
+  if (status === 'completed') return 'Complete';
+  return signalHumanize(status, 'running');
+}
+
+function signalRunSubtitle(data) {
+  const parts = [
+    'Multi-mode test-intelligence pipeline',
+    data.repo_full_name,
+    data.pr_number ? `PR #${data.pr_number}` : null,
+    data.pr_title,
+    signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha)),
+    data.trigger_source,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+function signalDistinctModels(tiers) {
+  return [...new Set(tiers.map((t) => t.model).filter(Boolean))];
+}
+
+function signalSpendLabel(usage) {
+  if (usage?.priced) return fmtUSD(usage.cost_usd);
+  if (usage?.total_tokens) return `${fmtTokens(usage.total_tokens)} tok`;
+  return '—';
+}
+
+function signalTokenDetail(usage) {
+  if (usage?.total_tokens) return `~${fmtTokens(usage.total_tokens)} tokens`;
+  return 'no token data';
+}
+
+function formatSignalMetadataValue(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (Array.isArray(value)) {
+    if (!value.length) return null;
+    const first = value[0] == null ? '' : String(value[0]);
+    return `${value.length} item${value.length === 1 ? '' : 's'}${first ? ` · ${first}` : ''}`;
+  }
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return null;
+    }
+  }
+  return String(value);
+}
+
+function signalMetadataRows(metadata) {
+  if (!metadata || typeof metadata !== 'object') return [];
+  return Object.entries(metadata)
+    .map(([key, value]) => ({ key, value: formatSignalMetadataValue(value) }))
+    .filter((row) => row.value)
+    .slice(0, 5);
+}
+
+function useSignalChainRunEvents(run, onSignalEvent, enabled = true) {
+  const [stream, setStream] = useState({ connected: false, lastEvent: null, error: null });
+
+  useEffect(() => {
+    if (!run || !enabled || typeof window === 'undefined' || !window.EventSource) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let source = null;
+    let removeListeners = [];
+
+    pulseTestRunEventsUrl(run, { history: false })
+      .then((url) => {
+        if (cancelled) return;
+        source = new window.EventSource(url);
+        const onOpen = () => setStream((s) => ({ ...s, connected: true, error: null }));
+        const onError = () =>
+          setStream((s) => ({ ...s, connected: false, error: 'stream disconnected' }));
+        source.addEventListener('open', onOpen);
+        source.addEventListener('error', onError);
+        removeListeners = [
+          ['open', onOpen],
+          ['error', onError],
+        ];
+        SIGNAL_EVENT_TYPES.forEach((type) => {
+          const handler = (event) => {
+            let payload = null;
+            try {
+              payload = event?.data ? JSON.parse(event.data) : null;
+            } catch {
+              payload = { raw: event?.data || '' };
+            }
+            setStream({ connected: true, lastEvent: { type, payload }, error: null });
+            onSignalEvent?.(payload, type);
+          };
+          source.addEventListener(type, handler);
+          removeListeners.push([type, handler]);
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setStream({ connected: false, lastEvent: null, error: error?.message || 'stream error' });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (source) {
+        removeListeners.forEach(([type, handler]) => {
+          source.removeEventListener?.(type, handler);
+        });
+        source.close?.();
+      }
+    };
+  }, [enabled, onSignalEvent, run]);
+
+  return stream;
+}
+
 // SignalStatusPill renders a tier/run status as a tinted pill (matches the prototype's status badges).
 function SignalStatusPill({ status }) {
   const map = {
@@ -929,6 +1090,7 @@ function SignalTierTokens({ tier }) {
 function SignalTierCard({ tier, index, total, open, onToggle, run, nextTier }) {
   const pres = signalTier(tier.key);
   const Ico = pres.Icon;
+  const metaRows = signalMetadataRows(tier.metadata);
   const durLabel =
     typeof tier.durationMs === 'number' ? `${(tier.durationMs / 1000).toFixed(1)}s` : null;
   const steps = tier.steps != null ? tier.steps : tier.requests;
@@ -1010,9 +1172,59 @@ function SignalTierCard({ tier, index, total, open, onToggle, run, nextTier }) {
           </div>
         ) : (
           <div className="border-t px-4 py-3.5">
-            <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 px-3 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              {tier.evidence || tier.summary || 'No stage evidence recorded yet.'}
+            <div className="relative pl-6">
+              <span
+                className="absolute left-0.5 top-0.5 grid h-3.5 w-3.5 place-items-center rounded-full"
+                style={{ background: `${pres.color}1f`, color: pres.color }}
+              >
+                <Sparkles className="h-2 w-2" />
+              </span>
+              <div className="whitespace-pre-wrap rounded-lg border bg-muted/30 px-3 py-2.5 text-[12.5px] leading-relaxed text-muted-foreground">
+                <div
+                  className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"
+                  style={{ color: pres.color }}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {tier.stage}
+                </div>
+                {tier.evidence || tier.summary || 'No stage evidence recorded yet.'}
+              </div>
             </div>
+            {metaRows.length ? (
+              <div className="relative mt-3 pl-6">
+                <span
+                  className="absolute left-0.5 top-0.5 grid h-3.5 w-3.5 place-items-center rounded-full"
+                  style={{ background: `${pres.color}1f`, color: pres.color }}
+                >
+                  <Code2 className="h-2 w-2" />
+                </span>
+                <div className="overflow-hidden rounded-lg border bg-muted/30">
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <span
+                      className="rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold"
+                      style={{ borderColor: `${pres.color}55`, color: pres.color }}
+                    >
+                      persisted stage · {tier.stageKey || tier.key}
+                    </span>
+                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                      {metaRows.length} rows
+                    </span>
+                  </div>
+                  <table className="w-full border-t text-[11px]">
+                    <tbody>
+                      {metaRows.map((row) => (
+                        <tr key={row.key} className="border-b last:border-0">
+                          <td className="w-40 px-3 py-1.5 font-mono font-semibold">{row.key}</td>
+                          <td className="px-3 py-1.5 font-mono text-muted-foreground">
+                            {row.value}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
             <div className="mt-3 flex items-center justify-between gap-2 border-t pt-3">
               <span className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
                 per-tier spend
@@ -1053,12 +1265,13 @@ function SignalTierCard({ tier, index, total, open, onToggle, run, nextTier }) {
 
 // SignalMiniMap is the right-rail navigator: one row per tier (glyph + model + status), each jumping to
 // (and opening) that tier on the spine, plus any real loopback edges. Pure render of the lens tiers.
-function SignalMiniMap({ tiers, loopbacks, onJump }) {
+function SignalMiniMap({ tiers, loopbacks, capabilities, onJump }) {
   return (
     <div className="p-2">
       {tiers.map((t, i) => {
         const pres = signalTier(t.key);
         const Ico = pres.Icon;
+        const tierCaps = capabilities.filter((cap) => cap.from === t.key);
         return (
           <Fragment key={t.key}>
             <button
@@ -1103,6 +1316,19 @@ function SignalMiniMap({ tiers, loopbacks, onJump }) {
                 )}
               />
             ) : null}
+            {tierCaps.map((cap) => (
+              <div
+                key={`${cap.from}-${cap.to}-${cap.kind}`}
+                className={cn(
+                  'mb-0.5 ml-7 flex items-center gap-1.5 font-mono text-[10px]',
+                  cap.fired ? 'text-amber-600' : 'text-muted-foreground'
+                )}
+              >
+                <RotateCcw className="h-3 w-3" />
+                {cap.title || `${cap.from} → ${cap.to}`} ·{' '}
+                {cap.fired ? `×${cap.count}` : 'not taken'}
+              </div>
+            ))}
           </Fragment>
         );
       })}
@@ -1205,9 +1431,72 @@ function SignalTokenMeter({ usage, tiers }) {
   );
 }
 
+function SignalMetaStrip({ items }) {
+  return (
+    <div className="grid gap-px overflow-hidden rounded-xl border bg-border text-sm sm:grid-cols-2 lg:grid-cols-5">
+      {items.map((m) => (
+        <div key={m.label} className="bg-card px-4 py-3">
+          <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            {m.label}
+          </div>
+          <div className={cn('mt-1 text-[15px] font-semibold', m.tone)}>{m.value}</div>
+          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{m.detail}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SignalRunSummaryCard({ stats, runLabel, data, loopbackCapabilities }) {
+  const available = loopbackCapabilities.length;
+  const fired = loopbackCapabilities.filter((cap) => cap.fired).length;
+  const loopbackCopy = available
+    ? `${fired} of ${available} bounded loopbacks fired on this run. Available loopbacks that did not fire stay visible as not taken.`
+    : 'No loopback capability metadata was recorded for this run.';
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="grid h-7 w-7 place-items-center rounded-md bg-primary/10 text-primary">
+          <GitFork className="h-4 w-4" />
+        </span>
+        <h2 className="text-sm font-semibold">This run · SignalChain</h2>
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+            signalVerdictTone(data.verdict, data.status)
+          )}
+        >
+          <CheckCircle2 className="h-3 w-3" />
+          {formatSignalVerdict(data.verdict)}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <GitCommitHorizontal className="h-3 w-3" />
+          {fired ? `${fired} loopback${fired === 1 ? '' : 's'}` : 'linear · 0 loopbacks'}
+        </span>
+        <span className="ml-auto font-mono text-[11px] text-muted-foreground">{runLabel}</span>
+      </div>
+      <div className="mt-3 grid gap-px overflow-hidden rounded-lg border bg-border text-sm sm:grid-cols-2 lg:grid-cols-4">
+        {stats.map((m) => (
+          <div key={m.label} className="bg-card px-3 py-2.5">
+            <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              {m.label}
+            </div>
+            <div className={cn('mt-1 text-[15px] font-semibold', m.tone)}>{m.value}</div>
+            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{m.detail}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">{loopbackCopy}</p>
+    </div>
+  );
+}
+
 function SignalChainPage() {
-  const { data, loading, run, estate } = useRunLens('signalchain', 'signalchain');
+  const { data, loading, run, estate, refresh } = useRunLens('signalchain', 'signalchain');
   const [openTiers, setOpenTiers] = useState(null);
+  const [replaying, setReplaying] = useState(false);
+  const onSignalEvent = useCallback(() => refresh(), [refresh]);
+  const stream = useSignalChainRunEvents(run, onSignalEvent, !!run && !estate);
   if (estate && data)
     return <RunsEstate data={data} lens="signalchain" title="SignalChain" icon={GitFork} />;
   const live = !!data;
@@ -1237,6 +1526,7 @@ function SignalChainPage() {
     stageKey: t.stage_key,
     durationMs: t.duration_ms,
     lens: t.lens,
+    metadata: t.metadata,
     deterministic: !!t.deterministic,
     // Real, backed per-tier accounting (null when the tier reported none).
     tokens_in: t.tokens_in,
@@ -1246,9 +1536,21 @@ function SignalChainPage() {
     cost_usd: t.cost_usd,
   }));
   const loopbacks = data.loopbacks || [];
+  const loopbackCapabilities = data.loopback_capabilities || [];
   const signalMemory = data.signal_memory || '';
   const usage = data.usage || {};
   const doneCount = tiers.filter((t) => t.status === 'completed').length;
+  const firedLoopbacks = loopbackCapabilities.filter((cap) => cap.fired).length || loopbacks.length;
+  const distinctModels = signalDistinctModels(tiers);
+  const shortSha = signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha));
+  const runLabel = [
+    data.pr_number ? `PR #${data.pr_number}` : run ? `run ${String(run).slice(0, 8)}` : null,
+    shortSha,
+    data.trigger_source,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const streamSettled = TERMINAL_SIGNAL_STATUSES.has(String(data.status || '').toLowerCase());
 
   // Open-tier set: default to every tier that actually ran (completed/running/skipped — i.e. not
   // pending), so the spine opens with its evidence visible like the prototype. `null` means "use the
@@ -1270,80 +1572,178 @@ function SignalChainPage() {
     const el = typeof document !== 'undefined' && document.getElementById(`signal-tier-${k}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
+  const replayFlow = () => {
+    setReplaying(true);
+    setOpenTiers(new Set(tiers.map((t) => t.key)));
+    window.setTimeout(() => {
+      if (tiers[0]) jumpTier(tiers[0].key);
+      setReplaying(false);
+    }, 160);
+  };
 
   const flowSpend = usage.priced
     ? fmtUSD(usage.cost_usd)
     : usage.total_tokens
       ? `${fmtTokens(usage.total_tokens)} tok`
       : 'n/a';
-  const kpis = [
-    [Workflow, 'Tiers', `${doneCount} / ${tiers.length}`, 'Impact through Auditor'],
-    [Activity, 'Selected', `${data.selected ?? 0} / ${data.candidates ?? 0}`, 'candidates ranked'],
-    [BarChart3, 'Verdict', data.verdict || '—', `status ${data.status || ''}`],
-    [ShieldCheck, 'Attested', data.attested ? 'yes' : 'pending', 'auditor sign-off'],
-    [
-      Sigma,
-      'Flow spend',
-      flowSpend,
-      usage.requests
+  const metaItems = [
+    {
+      label: 'Trigger',
+      value: signalHumanize(data.trigger_source, 'manual'),
+      detail: [data.source_type, data.pr_number ? `PR #${data.pr_number}` : null, data.pr_title]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    {
+      label: 'Flow',
+      value: `${tiers.length}-tier SignalChain`,
+      detail: `${firedLoopbacks} of ${loopbackCapabilities.length || 2} loopbacks fired`,
+    },
+    {
+      label: 'Selected / ran',
+      value: `${formatSignalCount(data.selected)} / ${formatSignalCount(data.executed)}`,
+      detail: `${formatSignalCount(data.cached)} cached · budget ${data.risk_budget || 'n/a'}`,
+    },
+    {
+      label: 'Models',
+      value: `${distinctModels.length} distinct`,
+      detail: distinctModels.length ? distinctModels.join(' · ') : 'no model evidence',
+    },
+    {
+      label: 'Verdict',
+      value: formatSignalVerdict(data.verdict),
+      detail: `${signalSpendLabel(usage)} · ${signalTokenDetail(usage)} · ${
+        data.attested ? 'attested' : 'not attested'
+      }`,
+      tone: data.verdict === 'pass' ? 'text-emerald-600' : undefined,
+    },
+  ];
+  const runStats = [
+    {
+      label: 'Chain',
+      value: `${doneCount} / ${tiers.length} tiers`,
+      detail: streamSettled
+        ? signalStatusLabel(data.status)
+        : stream.connected
+          ? 'live stream'
+          : 'polling lens',
+    },
+    {
+      label: 'Verdict',
+      value: formatSignalVerdict(data.verdict),
+      detail: `${formatSignalCount(data.failed)} real fail · ${formatSignalCount(data.flake)} flake`,
+      tone: data.verdict === 'pass' ? 'text-emerald-600' : undefined,
+    },
+    {
+      label: 'Selected',
+      value: `${formatSignalCount(data.selected)} / ${formatSignalCount(data.candidates)}`,
+      detail: `${formatSignalCount(data.cached)} cached · ${formatSignalCount(data.skipped)} skipped`,
+    },
+    {
+      label: 'Spend',
+      value: flowSpend,
+      detail: usage.requests
         ? `${usage.requests} LLM call${usage.requests === 1 ? '' : 's'}`
-        : 'per-tier accounting',
-    ],
+        : signalTokenDetail(usage),
+    },
   ];
 
-  const verdictTone =
-    data.verdict === 'pass'
-      ? 'bg-emerald-500/15 text-emerald-600'
-      : data.verdict === 'fail_real'
-        ? 'bg-red-500/15 text-red-600'
-        : 'bg-amber-500/15 text-amber-600';
-
   return (
-    <div className="space-y-4">
-      {/* status pill row + live badge */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-            verdictTone
-          )}
-        >
-          <CheckCircle2 className="h-3 w-3" />
-          {data.status === 'completed' ? 'Complete' : data.status || 'running'} ·{' '}
-          {(data.verdict || '—').toUpperCase()}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
-          <GitFork className="h-3 w-3" />
-          {tiers.length}-tier multi-agent flow
-        </span>
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-            loopbacks.length ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'
-          )}
-        >
-          <RotateCcw className="h-3 w-3" />
-          {loopbacks.length
-            ? `${loopbacks.length} loopback${loopbacks.length === 1 ? '' : 's'} fired`
-            : 'linear · 0 loopbacks'}
-        </span>
-        <div className="ml-auto">
-          <LiveBadge run={run} />
+    <div className="space-y-5">
+      <Link
+        to={run ? `/pulse/runs/${run}` : '/pulse/runs'}
+        className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+      >
+        <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+        {run ? `Run ${String(run).slice(0, 8)}` : 'Runs'}
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight">SignalChain</h1>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                signalVerdictTone(data.verdict, data.status)
+              )}
+            >
+              <CheckCircle2 className="h-3 w-3" />
+              {signalStatusLabel(data.status)} · {formatSignalVerdict(data.verdict)}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+              <GitFork className="h-3 w-3" />
+              {tiers.length}-tier multi-agent flow
+            </span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                firedLoopbacks ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'
+              )}
+            >
+              <RotateCcw className="h-3 w-3" />
+              {firedLoopbacks
+                ? `${firedLoopbacks} loopback${firedLoopbacks === 1 ? '' : 's'} fired`
+                : 'linear · 0 loopbacks taken'}
+            </span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                stream.connected
+                  ? 'bg-emerald-500/15 text-emerald-600'
+                  : 'bg-muted text-muted-foreground'
+              )}
+            >
+              <Activity className="h-3 w-3" />
+              {stream.connected ? 'streaming' : stream.error ? 'stream fallback' : 'lens backed'}
+            </span>
+          </div>
+          <p className="mt-0.5 text-sm text-muted-foreground">{signalRunSubtitle(data)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {run ? (
+            <Button asChild variant="outline" size="sm">
+              <Link to={`/pulse/runs/${run}`}>
+                <ExternalLink className="h-4 w-4" />
+                Open run
+              </Link>
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              document.getElementById('signal-flow-memory')?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
+          >
+            <NotebookPen className="h-4 w-4" />
+            Flow memory
+          </Button>
+          <Button type="button" size="sm" onClick={replayFlow}>
+            <RotateCw className={cn('h-3.5 w-3.5', replaying && 'animate-spin')} />
+            Replay
+          </Button>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {kpis.map(([Icon, label, value, detail]) => (
-          <Kpi key={label} icon={Icon} label={label} value={value} detail={detail} />
-        ))}
-      </div>
+      <SignalMetaStrip items={metaItems} />
+      <SignalRunSummaryCard
+        stats={runStats}
+        runLabel={runLabel}
+        data={data}
+        loopbackCapabilities={loopbackCapabilities}
+      />
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {/* ============ FLOW SPINE ============ */}
         <Panel
           className="lg:col-span-2"
           icon={Workflow}
-          title="SignalChain flow"
+          title={run ? `Run ${String(run).slice(0, 8)} · this run's chain` : 'SignalChain flow'}
           action={
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-600">
@@ -1387,6 +1787,22 @@ function SignalChainPage() {
                       </span>
                     </div>
                   ))}
+                {loopbackCapabilities
+                  .filter((cap) => cap.from === t.key && !cap.fired)
+                  .map((cap) => (
+                    <div
+                      key={`cap-${cap.from}-${cap.to}-${cap.kind}`}
+                      className="mb-4 ml-10 flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {cap.title || `${cap.from} → ${cap.to}`} · {cap.detail}
+                      </span>
+                      <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 font-mono text-[9.5px] font-semibold">
+                        not taken
+                      </span>
+                    </div>
+                  ))}
               </Fragment>
             ))}
           </div>
@@ -1395,16 +1811,19 @@ function SignalChainPage() {
             <span className="font-mono">.signal/flow-memory.md</span> and hands off to the next —
             Impact → Risk → Selector → Flake → Auditor. Bounded loopbacks let the chain
             self-correct;{' '}
-            {loopbacks.length
-              ? 'this run fired at least one.'
-              : 'this run was a clean linear pass.'}
+            {firedLoopbacks ? 'this run fired at least one.' : 'this run was a clean linear pass.'}
           </div>
         </Panel>
 
         {/* ============ RIGHT RAIL ============ */}
         <aside className="space-y-4">
           <Panel icon={GitMerge} title="SignalChain">
-            <SignalMiniMap tiers={tiers} loopbacks={loopbacks} onJump={jumpTier} />
+            <SignalMiniMap
+              tiers={tiers}
+              loopbacks={loopbacks}
+              capabilities={loopbackCapabilities}
+              onJump={jumpTier}
+            />
             <div className="flex items-center justify-between border-t px-4 py-3">
               <div>
                 <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -1414,7 +1833,7 @@ function SignalChainPage() {
                   {usage.total_tokens
                     ? `~${fmtTokens(usage.total_tokens)} tokens`
                     : 'no token data'}
-                  {loopbacks.length ? ` · ${loopbacks.length} loopback` : ''}
+                  {firedLoopbacks ? ` · ${firedLoopbacks} loopback` : ' · 0 loopbacks'}
                 </div>
               </div>
               <div className="text-right">
@@ -1434,23 +1853,32 @@ function SignalChainPage() {
             <SignalTokenMeter usage={usage} tiers={tiers} />
           </Panel>
 
-          {signalMemory ? (
-            <Panel
-              icon={ShieldCheck}
-              title="Signal memory"
-              action={
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  .signal/flow-memory.md
-                </span>
-              }
-            >
-              <div className="p-4">
-                <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border bg-background px-3 py-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
-                  {signalMemory}
-                </pre>
-              </div>
-            </Panel>
-          ) : null}
+          <Panel
+            icon={NotebookPen}
+            title="Flow memory"
+            action={
+              <span className="font-mono text-[11px] text-muted-foreground">
+                .signal/flow-memory.md
+              </span>
+            }
+            className="scroll-mt-20"
+          >
+            <div id="signal-flow-memory" className="p-4">
+              <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg border bg-background px-3 py-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
+                {signalMemory || 'No shared SignalChain memory recorded for this run yet.'}
+              </pre>
+            </div>
+            <div className="border-t px-4 py-2.5 text-[11px] text-muted-foreground">
+              Shared, append-only · committed to the run ledger
+              {shortSha ? (
+                <>
+                  {' '}
+                  for <span className="font-mono">{shortSha}</span>
+                </>
+              ) : null}
+              .
+            </div>
+          </Panel>
         </aside>
       </div>
     </div>
@@ -3334,19 +3762,320 @@ function RiskModelPage() {
   return <RiskStatic />;
 }
 
+const RISK_RUN_STATES = new Set(['run', 'widen']);
+
+function riskFirst(...values) {
+  return values.find((v) => v !== undefined && v !== null && v !== '');
+}
+
+function riskNumber(value) {
+  const normalized =
+    typeof value === 'string' ? value.trim().replace(/,/g, '').replace(/%$/, '') : value;
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : null;
+}
+
+function riskProbability(value) {
+  const n = riskNumber(value);
+  if (n == null) return null;
+  if (n > 1 && n <= 100) return n / 100;
+  return n;
+}
+
+function riskPctNumber(value) {
+  const n = riskNumber(value);
+  if (n == null) return null;
+  return Math.abs(n) <= 1 ? n * 100 : n;
+}
+
+function riskClampPct(value) {
+  const n = riskNumber(value);
+  if (n == null) return 0;
+  return Math.max(0, Math.min(100, n));
+}
+
+function riskFormatDecimal(value, decimals = 3) {
+  const n = riskNumber(value);
+  return n == null ? 'n/a' : n.toFixed(decimals);
+}
+
+function riskFormatPct(value, decimals = 1) {
+  const n = riskPctNumber(value);
+  return n == null ? 'n/a' : `${n.toFixed(decimals)}%`;
+}
+
+function riskFormatProbability(value) {
+  const p = riskProbability(value);
+  return p == null ? 'n/a' : p.toFixed(3);
+}
+
+function riskFormatCount(value) {
+  const n = riskNumber(value);
+  return n == null ? 'n/a' : n.toLocaleString();
+}
+
+function riskFormatDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function normalizeRiskScored(scored) {
+  if (!Array.isArray(scored)) return [];
+  return scored
+    .map((s, i) => {
+      const pFail = riskProbability(
+        riskFirst(s.p_fail, s.pFail, s.probability, s.probability_fail)
+      );
+      return {
+        id: riskFirst(s.id, s.suite, s.test, s.test_id, `candidate-${i}`),
+        suite: riskFirst(s.suite, s.test, s.test_id, s.file_path, 'unknown test'),
+        pFail: pFail ?? 0,
+        state: riskFirst(s.state, s.action, s.decision, 'scored'),
+        reason: riskFirst(s.reason, s.rationale, s.detail),
+      };
+    })
+    .sort((a, b) => b.pFail - a.pFail);
+}
+
+function normalizeRiskFeatureRows(source) {
+  let entries = [];
+  if (Array.isArray(source)) {
+    entries = source;
+  } else if (source && typeof source === 'object') {
+    const nested = riskFirst(source.features, source.rows, source.importance);
+    if (Array.isArray(nested)) {
+      entries = nested;
+    } else {
+      entries = Object.entries(source).map(([feature, value]) => ({ feature, value }));
+    }
+  }
+
+  return entries
+    .map((entry, i) => {
+      if (Array.isArray(entry)) {
+        const [feature, value, detail] = entry;
+        const numeric =
+          riskNumber(value) ??
+          riskNumber(value?.contribution) ??
+          riskNumber(value?.importance) ??
+          riskNumber(value?.share);
+        return {
+          feature: String(feature || `feature-${i}`),
+          value: numeric,
+          detail: detail || value?.detail || value?.description || '',
+          delta: riskNumber(value?.delta_logit ?? value?.logit_delta ?? value?.dl),
+        };
+      }
+      if (!entry || typeof entry !== 'object') return null;
+      const valueObject = entry.value && typeof entry.value === 'object' ? entry.value : {};
+      const feature = riskFirst(
+        entry.feature,
+        valueObject.feature,
+        entry.name,
+        valueObject.name,
+        entry.key,
+        entry.f,
+        `feature-${i}`
+      );
+      const numeric = riskNumber(
+        riskFirst(
+          entry.contribution,
+          valueObject.contribution,
+          entry.importance,
+          valueObject.importance,
+          entry.value,
+          entry.share,
+          valueObject.share,
+          entry.weight,
+          valueObject.weight
+        )
+      );
+      return {
+        feature: String(feature),
+        value: numeric,
+        detail: riskFirst(
+          entry.detail,
+          valueObject.detail,
+          entry.description,
+          valueObject.description,
+          entry.value_label,
+          entry.d,
+          ''
+        ),
+        delta: riskNumber(
+          riskFirst(
+            entry.delta_logit,
+            valueObject.delta_logit,
+            entry.logit_delta,
+            valueObject.logit_delta,
+            entry.delta,
+            valueObject.delta,
+            entry.dl,
+            valueObject.dl
+          )
+        ),
+      };
+    })
+    .filter((row) => row && row.value != null)
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+}
+
+function normalizeRiskPairs(source) {
+  if (!Array.isArray(source)) return [];
+  return source
+    .map((p, i) => {
+      const pFail = riskProbability(
+        riskFirst(p.p_fail, p.pFail, p.probability, p.probability_fail)
+      );
+      const rows = normalizeRiskFeatureRows(riskFirst(p.features, p.contributions, p.rows));
+      if (!rows.length) return null;
+      return {
+        id: riskFirst(p.id, p.test, p.suite, `pair-${i}`),
+        test: riskFirst(p.test, p.suite, p.test_id, 'candidate'),
+        change: riskFirst(p.change, p.diff, p.pr, p.file),
+        via: riskFirst(p.via, p.path, p.reason),
+        outcome: riskFirst(p.outcome, p.result, p.state),
+        pFail,
+        rows,
+      };
+    })
+    .filter(Boolean);
+}
+
+function normalizeRiskCalibration(source) {
+  if (!source) return [];
+  let entries = [];
+  const buckets = riskFirst(source.buckets, source.rows, source.calibration, source);
+  if (Array.isArray(buckets)) {
+    entries = buckets;
+  } else if (buckets && typeof buckets === 'object') {
+    entries = Object.entries(buckets).map(([bucket, value]) => ({ bucket, value }));
+  }
+
+  return entries
+    .map((entry, i) => {
+      if (Array.isArray(entry)) {
+        return {
+          bucket: String(entry[0] ?? `bucket-${i}`),
+          predicted: riskPctNumber(entry[1]),
+          actual: riskPctNumber(entry[2]),
+        };
+      }
+      if (!entry || typeof entry !== 'object') return null;
+      const value = entry.value && typeof entry.value === 'object' ? entry.value : entry;
+      return {
+        bucket: String(
+          riskFirst(entry.bucket, value.bucket, value.range, value.label, `bucket-${i}`)
+        ),
+        predicted: riskPctNumber(
+          riskFirst(
+            value.predicted_pct,
+            value.predicted_percent,
+            value.predicted,
+            value.expected,
+            value.p
+          )
+        ),
+        actual: riskPctNumber(
+          riskFirst(value.actual_pct, value.actual_percent, value.actual, value.observed, value.a)
+        ),
+      };
+    })
+    .filter((row) => row && row.predicted != null && row.actual != null);
+}
+
+function normalizeRiskLabelSources(source) {
+  if (!Array.isArray(source)) return [];
+  return source.map((s, i) => ({
+    id: riskFirst(s.id, s.source, s.name, `source-${i}`),
+    source: riskFirst(s.source, s.name, 'label source'),
+    signal: riskFirst(s.signal, s.detail, s.description, ''),
+    labels: riskFirst(s.labels, s.count, s.n),
+    last: riskFirst(s.last, s.last_seen, s.updated_at, ''),
+  }));
+}
+
+function normalizeRiskAreaRows(source) {
+  if (!Array.isArray(source)) return [];
+  return source.map((a, i) => ({
+    id: riskFirst(a.id, a.area, a.path, `area-${i}`),
+    area: riskFirst(a.area, a.path, a.name, 'area'),
+    recall: riskFirst(a.recall, a.recall_pct),
+    precision: riskFirst(a.precision, a.precision_pct),
+    brier: riskFirst(a.brier, a.brier_score),
+    drift: riskFirst(a.drift, a.status, ''),
+  }));
+}
+
+function normalizeRiskDriftRows(source) {
+  if (!source) return [];
+  const entries = Array.isArray(source)
+    ? source
+    : Object.entries(source).map(([feature, value]) =>
+        value && typeof value === 'object' ? { feature, ...value } : { feature, psi: value }
+      );
+  return entries
+    .map((d, i) => ({
+      id: riskFirst(d.id, d.feature, d.name, `drift-${i}`),
+      feature: riskFirst(d.feature, d.name, d.key, `feature-${i}`),
+      psi: riskNumber(riskFirst(d.psi, d.psi_drift, d.value)),
+    }))
+    .filter((d) => d.psi != null);
+}
+
+function normalizeRiskHistory(source) {
+  if (!Array.isArray(source)) return [];
+  return source.map((h, i) => ({
+    id: riskFirst(h.id, h.version, `history-${i}`),
+    version: riskFirst(h.version, h.model_version, h.v),
+    when: riskFirst(h.when, h.trained_at, h.created_at, h.updated_at),
+    note: riskFirst(h.note, h.summary, h.reason, ''),
+    current: Boolean(h.current || h.cur || h.serving),
+  }));
+}
+
+function riskFeatureWidth(row, maxFeature) {
+  if (!row || row.value == null) return 0;
+  const value = Math.abs(row.value);
+  if (value <= 1 && maxFeature <= 1) return riskClampPct(value * 100);
+  return riskClampPct((value / (maxFeature || 1)) * 100);
+}
+
+function riskFeatureValue(row) {
+  if (!row || row.value == null) return 'n/a';
+  const value = row.value;
+  const abs = Math.abs(value);
+  if (abs <= 1) return `${(value * 100).toFixed(1)}%`;
+  return value.toFixed(abs >= 10 ? 1 : 2);
+}
+
+function riskDecisionVariant(state) {
+  return RISK_RUN_STATES.has(String(state).toLowerCase()) ? 'default' : 'secondary';
+}
+
 // RiskLive projects the REAL risk payload. A trained model carries features/calibration/metrics — only
 // then do we render AUC, feature-contribution and calibration. Until a model exists (empty_model), the
 // run scored candidates with the per-PR Risk Oracle: show that cold-start state with the real per-suite
 // P(fail), never a fabricated AUC/feature chart.
 function RiskLive({ data, run }) {
   const metrics = data.metrics || {};
-  const features = data.features || null;
-  const calibration = data.calibration || null;
+  const features = normalizeRiskFeatureRows(data.features);
+  const calibration = normalizeRiskCalibration(data.calibration);
+  const scored = normalizeRiskScored(data.scored);
   const hasModel =
-    !data.empty_model && (features || calibration || Object.keys(metrics).length > 0);
-  const scored = (data.scored || [])
-    .map((s) => ({ suite: s.suite, pFail: Number(s.p_fail || 0), state: s.state }))
-    .sort((a, b) => b.pFail - a.pFail);
+    !data.empty_model &&
+    (data.model_version != null ||
+      features.length > 0 ||
+      calibration.length > 0 ||
+      Object.keys(metrics).length > 0);
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -3354,7 +4083,13 @@ function RiskLive({ data, run }) {
       </div>
 
       {hasModel ? (
-        <RiskTrained data={data} metrics={metrics} features={features} calibration={calibration} />
+        <RiskTrained
+          data={data}
+          metrics={metrics}
+          features={features}
+          calibration={calibration}
+          scored={scored}
+        />
       ) : (
         <RiskColdStart data={data} scored={scored} />
       )}
@@ -3365,6 +4100,8 @@ function RiskLive({ data, run }) {
 // RiskColdStart: no trained model yet. Surface the Oracle's per-suite P(fail) for THIS run and the
 // honest note — no AUC, no feature contributions, no calibration buckets.
 function RiskColdStart({ data, scored }) {
+  const selected = scored.filter((s) => RISK_RUN_STATES.has(String(s.state).toLowerCase())).length;
+  const peak = scored[0]?.pFail;
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -3379,9 +4116,14 @@ function RiskColdStart({ data, scored }) {
           icon={Sigma}
           label="Scored"
           value={String(data.candidates_scored ?? 0)}
-          detail={`budget ${data.risk_budget || 'balanced'}`}
+          detail={`${selected} selected · budget ${data.risk_budget || 'balanced'}`}
         />
-        <Kpi icon={Database} label="Labels" value="0" detail="trains after labeled runs" />
+        <Kpi
+          icon={Gauge}
+          label="Peak P(fail)"
+          value={peak != null ? riskFormatProbability(peak) : 'n/a'}
+          detail="highest scored candidate"
+        />
       </div>
       <Panel icon={BrainCircuit} title="Risk model — cold start">
         <div className="flex items-start gap-3 border-b p-4 text-sm text-muted-foreground">
@@ -3399,16 +4141,20 @@ function RiskColdStart({ data, scored }) {
                   <th className="px-4 py-2">Suite</th>
                   <th className="px-4 py-2 text-right">Oracle P(fail)</th>
                   <th className="px-4 py-2">Decision</th>
+                  <th className="px-4 py-2">Reason</th>
                 </tr>
               </thead>
               <tbody>
                 {scored.map((s, i) => (
-                  <tr key={`${s.suite}-${i}`} className="border-b last:border-0">
+                  <tr key={`${s.id}-${i}`} className="border-b last:border-0">
                     <td className="px-4 py-3 font-mono text-xs font-semibold">{s.suite}</td>
-                    <td className="px-4 py-3 text-right font-mono">{s.pFail.toFixed(2)}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant={s.state === 'run' ? 'default' : 'secondary'}>{s.state}</Badge>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {riskFormatProbability(s.pFail)}
                     </td>
+                    <td className="px-4 py-3">
+                      <Badge variant={riskDecisionVariant(s.state)}>{s.state}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{s.reason || '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -3425,99 +4171,632 @@ function RiskColdStart({ data, scored }) {
 }
 
 // RiskTrained: a real model exists — render its actual metrics, feature contributions and calibration.
-function RiskTrained({ data, metrics, features, calibration }) {
-  const featureRows = features
-    ? Object.entries(features)
-        .map(([k, v]) => [k, Number(v)])
-        .sort((a, b) => b[1] - a[1])
-    : [];
-  const maxFeature = featureRows.reduce((m, [, v]) => Math.max(m, v), 0) || 1;
-  const calRows = calibration
-    ? Object.entries(calibration).map(([bucket, v]) => ({
-        bucket,
-        predicted: Number(v?.predicted ?? v?.[0] ?? 0),
-        actual: Number(v?.actual ?? v?.[1] ?? 0),
-      }))
-    : [];
+function RiskTrained({ data, metrics, features, calibration, scored }) {
+  const selected = scored.filter((s) => RISK_RUN_STATES.has(String(s.state).toLowerCase())).length;
+  const peak = scored[0]?.pFail;
+  const modelVersion = data.model_version != null ? `v${data.model_version}` : 'trained';
+  const modelName = riskFirst(data.model_name, metrics.model_name, 'risk-oracle');
+  const trainedAt = riskFormatDate(
+    riskFirst(data.model_trained_at, data.trained_at, metrics.trained_at, data.model_created_at)
+  );
+  const labelSources = normalizeRiskLabelSources(
+    riskFirst(data.label_sources, data.training_label_sources, metrics.label_sources)
+  );
+  const areaRows = normalizeRiskAreaRows(
+    riskFirst(data.area_accuracy, metrics.area_accuracy, metrics.areas)
+  );
+  const driftRows = normalizeRiskDriftRows(
+    riskFirst(data.feature_drift, metrics.feature_drift, data.drift, metrics.drift)
+  );
+  const historyRows = normalizeRiskHistory(
+    riskFirst(
+      data.retrain_history,
+      data.model_history,
+      metrics.retrain_history,
+      metrics.model_history
+    )
+  );
+  const pairRows = normalizeRiskPairs(
+    riskFirst(data.feature_contributions, data.pair_contributions, data.pairs)
+  );
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <Kpi
           icon={BrainCircuit}
           label="AUC"
-          value={metrics.auc != null ? String(metrics.auc) : 'n/a'}
-          detail="shadow"
+          value={riskFormatDecimal(riskFirst(metrics.auc, metrics.roc_auc), 3)}
+          detail="held-out"
         />
         <Kpi
           icon={Target}
           label="Recall"
-          value={metrics.recall != null ? String(metrics.recall) : 'n/a'}
-          detail="caught"
+          value={riskFormatPct(riskFirst(metrics.recall, metrics.faulty_change_recall), 1)}
+          detail="faulty changes"
         />
         <Kpi
           icon={Sigma}
           label="Scored"
-          value={String(data.candidates_scored ?? 0)}
-          detail={`budget ${data.risk_budget || ''}`}
+          value={riskFormatCount(data.candidates_scored)}
+          detail={`${selected} selected · budget ${data.risk_budget || 'balanced'}`}
         />
         <Kpi
           icon={Activity}
           label="Drift"
-          value={metrics.psi_drift != null ? String(metrics.psi_drift) : 'n/a'}
+          value={riskFormatDecimal(riskFirst(metrics.psi_drift, metrics.drift_psi), 2)}
           detail="PSI"
         />
         <Kpi
           icon={Database}
           label="Labels"
-          value={metrics.labels_count != null ? String(metrics.labels_count) : 'n/a'}
-          detail="history"
+          value={riskFormatCount(riskFirst(metrics.labels_count, metrics.training_labels))}
+          detail="training outcomes"
         />
-        <Kpi
-          icon={History}
-          label="Model"
-          value={data.model_version != null ? `v${data.model_version}` : 'n/a'}
-          detail="trained"
-        />
+        <Kpi icon={History} label="Model" value={modelVersion} detail={trainedAt || 'trained'} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        {featureRows.length ? (
-          <Panel icon={Sigma} title="Feature contribution">
-            <div className="space-y-3 p-4">
-              {featureRows.map(([feature, value]) => {
-                const pct = Math.round((value / maxFeature) * 100);
-                return (
-                  <div
-                    key={feature}
-                    className="grid gap-2 sm:grid-cols-[14rem_1fr_4rem] sm:items-center"
-                  >
-                    <div className="text-sm font-semibold">{feature}</div>
-                    <ProgressBar value={pct} />
-                    <div className="text-right font-mono text-xs">{value.toFixed(2)}</div>
-                  </div>
-                );
-              })}
-            </div>
-          </Panel>
-        ) : null}
-        {calRows.length ? (
-          <Panel icon={LineChart} title="Calibration">
-            <div className="space-y-3 p-4">
-              {calRows.map((c) => (
-                <div key={c.bucket} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span>{c.bucket}</span>
-                    <span className="font-mono">
-                      {c.predicted}% predicted / {c.actual}% actual
-                    </span>
-                  </div>
-                  <ProgressBar value={c.actual} tone="bg-emerald-600" />
-                </div>
-              ))}
-            </div>
-          </Panel>
-        ) : null}
+
+      <RiskModelStatusBanner
+        modelName={modelName}
+        modelVersion={modelVersion}
+        trainedAt={trainedAt}
+        metrics={metrics}
+        repo={data.repo}
+      />
+
+      <RiskRunSummary data={data} scored={scored} peak={peak} features={features} />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <RiskFeaturePanel pairs={pairRows} features={features} />
+        <RiskCalibrationPanel rows={calibration} metrics={metrics} />
       </div>
+
+      {labelSources.length || areaRows.length ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {labelSources.length ? <RiskLabelSources rows={labelSources} /> : null}
+          {areaRows.length ? <RiskAreaAccuracy rows={areaRows} /> : null}
+        </div>
+      ) : null}
+
+      {driftRows.length || historyRows.length ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {driftRows.length ? <RiskFeatureDrift rows={driftRows} /> : null}
+          {historyRows.length ? <RiskRetrainHistory rows={historyRows} /> : null}
+        </div>
+      ) : null}
     </>
+  );
+}
+
+function RiskModelStatusBanner({ modelName, modelVersion, trainedAt, metrics, repo }) {
+  const brier = riskFirst(metrics.brier, metrics.brier_score);
+  const ece = riskFirst(metrics.ece, metrics.expected_calibration_error);
+  const labels = riskFirst(metrics.labels_count, metrics.training_labels);
+  const builds = riskFirst(metrics.builds_count, metrics.training_builds, metrics.builds);
+  const drift = riskNumber(riskFirst(metrics.psi_drift, metrics.drift_psi));
+  const driftClass =
+    drift == null
+      ? 'text-muted-foreground'
+      : drift >= 0.25
+        ? 'text-red-600'
+        : drift >= 0.15
+          ? 'text-amber-600'
+          : 'text-emerald-600';
+  return (
+    <div className="rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="grid h-8 w-8 place-items-center rounded-md bg-emerald-500/15 text-emerald-600">
+            <BrainCircuit className="h-4 w-4" />
+          </span>
+          <div className="leading-tight">
+            <div className="text-sm font-semibold">
+              {modelName} <span className="font-mono">{modelVersion}</span>
+            </div>
+            <div className="text-xs text-muted-foreground">{repo || 'repo'} · calibrated model</div>
+          </div>
+        </div>
+        <RiskStatusDatum label="Last retrain" value={trainedAt || 'n/a'} />
+        <RiskStatusDatum
+          label="Training labels"
+          value={
+            labels != null
+              ? `${riskFormatCount(labels)}${builds != null ? ` outcomes · ${riskFormatCount(builds)} builds` : ''}`
+              : 'n/a'
+          }
+        />
+        <RiskStatusDatum
+          label="Brier / ECE"
+          value={`${brier != null ? riskFormatDecimal(brier, 3) : 'n/a'} · ${
+            ece != null ? riskFormatDecimal(ece, 3) : 'n/a'
+          }`}
+        />
+        <RiskStatusDatum
+          label="Drift"
+          value={drift != null ? `${riskFormatDecimal(drift, 2)} PSI` : 'n/a'}
+          className={driftClass}
+        />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" className="bg-blue-500/15 text-blue-600">
+            <ShieldCheck className="h-3 w-3" />
+            live lens
+          </Badge>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RiskStatusDatum({ label, value, className }) {
+  return (
+    <div className="leading-tight">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div className={cn('font-mono text-[13px]', className)}>{value}</div>
+    </div>
+  );
+}
+
+function RiskRunSummary({ data, scored, peak, features }) {
+  const selected = scored.filter((s) => RISK_RUN_STATES.has(String(s.state).toLowerCase())).length;
+  const cached = scored.filter((s) => String(s.state).toLowerCase() === 'cache').length;
+  const cut = riskFirst(data.cut_value, data.cutoff, data.p_fail_cutoff);
+  const topFeatures = normalizeRiskFeatureRows(riskFirst(data.top_features, data.slice_features));
+  const featureChips = topFeatures.length ? topFeatures.slice(0, 3) : features.slice(0, 3);
+  return (
+    <Panel
+      icon={BrainCircuit}
+      title="This run · Risk Oracle scoring"
+      action={
+        <Badge variant="default" className="bg-primary">
+          {selected} selected
+        </Badge>
+      }
+    >
+      <div className="grid divide-y border-b text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <RiskSummaryCell
+          label="Scored"
+          value={`${riskFormatCount(data.candidates_scored)} candidates`}
+          detail={`${selected} selected${cached ? ` · ${cached} cached` : ''}`}
+        />
+        <RiskSummaryCell
+          label="Cut line"
+          value={
+            cut != null ? `P >= ${riskFormatProbability(cut)}` : data.risk_budget || 'balanced'
+          }
+          detail={cut != null ? data.risk_budget || 'risk budget' : 'risk budget'}
+        />
+        <RiskSummaryCell
+          label="Peak P(fail)"
+          value={peak != null ? riskFormatProbability(peak) : 'n/a'}
+          detail={scored[0]?.suite || 'no scored candidates'}
+        />
+      </div>
+      {featureChips.length ? (
+        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs">
+          <span className="font-medium text-muted-foreground">Top model features</span>
+          {featureChips.map((f) => (
+            <Badge key={f.feature} variant="secondary" className="bg-amber-500/15 text-amber-600">
+              {f.feature}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+      {scored.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2">Top scored candidate</th>
+                <th className="px-4 py-2 text-right">P(fail)</th>
+                <th className="px-4 py-2">Decision</th>
+                <th className="px-4 py-2">Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scored.slice(0, 6).map((s, i) => (
+                <tr key={`${s.id}-${i}`} className="border-b last:border-0">
+                  <td className="px-4 py-3 font-mono text-xs font-semibold">{s.suite}</td>
+                  <td className="px-4 py-3 text-right font-mono">
+                    {riskFormatProbability(s.pFail)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge variant={riskDecisionVariant(s.state)}>{s.state}</Badge>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground">{s.reason || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="p-6 text-sm text-muted-foreground">No candidates scored for this run.</div>
+      )}
+    </Panel>
+  );
+}
+
+function RiskSummaryCell({ label, value, detail }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div className="mt-1 font-mono text-base font-semibold">{value}</div>
+      <div className="mt-1 truncate text-xs text-muted-foreground">{detail}</div>
+    </div>
+  );
+}
+
+function RiskFeaturePanel({ pairs, features }) {
+  const [selected, setSelected] = useState(0);
+  const pair = pairs[selected] || null;
+  const rows = pair ? pair.rows : features;
+  if (!rows.length) return null;
+  const maxFeature = rows.reduce((m, row) => Math.max(m, Math.abs(row.value)), 0) || 1;
+  return (
+    <Panel
+      icon={Sigma}
+      title={pair ? 'Feature contribution' : 'Global importance'}
+      className="lg:col-span-2"
+      action={
+        pair ? (
+          <select
+            className="h-8 max-w-[18rem] rounded-md border bg-background px-2 text-xs"
+            value={selected}
+            onChange={(event) => setSelected(Number(event.target.value))}
+            aria-label="Risk feature contribution candidate"
+          >
+            {pairs.map((p, i) => (
+              <option key={p.id} value={i}>
+                {p.test}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <Badge variant="secondary">{rows.length} features</Badge>
+        )
+      }
+    >
+      {pair ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-3 text-xs">
+          <span className="font-mono font-semibold">{pair.test}</span>
+          {pair.pFail != null ? (
+            <Badge variant="default">P(fail) {riskFormatProbability(pair.pFail)}</Badge>
+          ) : null}
+          {pair.change ? <span className="text-muted-foreground">{pair.change}</span> : null}
+          {pair.via ? (
+            <span className="text-muted-foreground">
+              via <span className="font-mono">{pair.via}</span>
+            </span>
+          ) : null}
+          {pair.outcome ? (
+            <span className="font-medium text-foreground">{pair.outcome}</span>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="px-4 py-2">Feature</th>
+              <th className="px-4 py-2">Value</th>
+              <th className="px-4 py-2">Contribution</th>
+              <th className="px-4 py-2 text-right">Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const width = riskFeatureWidth(row, maxFeature);
+              return (
+                <tr key={row.feature} className="border-b last:border-0">
+                  <td className="px-4 py-3 text-sm font-semibold">{row.feature}</td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground">{row.detail || '—'}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <ProgressBar value={width} />
+                      <span className="w-14 text-right font-mono text-xs text-muted-foreground">
+                        {riskFeatureValue(row)}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono text-xs">
+                    {row.delta != null ? `${row.delta > 0 ? '+' : ''}${row.delta.toFixed(2)}` : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-start gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>
+          Feature rows come from the trained Risk Oracle payload. Pair-level rows are shown only
+          when the API returns per-candidate contribution data; otherwise this panel shows
+          model-level importance.
+        </span>
+      </div>
+    </Panel>
+  );
+}
+
+function RiskCalibrationPanel({ rows, metrics }) {
+  if (!rows.length) return null;
+  const brier = riskFirst(metrics.brier, metrics.brier_score);
+  const ece = riskFirst(metrics.ece, metrics.expected_calibration_error);
+  return (
+    <Panel
+      icon={LineChart}
+      title="Calibration"
+      action={<Badge variant="secondary">{rows.length} bins</Badge>}
+    >
+      <div className="p-4">
+        <RiskCalibrationChart rows={rows} />
+        <div className="mt-3 grid grid-cols-3 divide-x rounded-md border text-center text-xs">
+          <RiskMiniMetric
+            label="Brier"
+            value={brier != null ? riskFormatDecimal(brier, 3) : 'n/a'}
+          />
+          <RiskMiniMetric label="ECE" value={ece != null ? riskFormatDecimal(ece, 3) : 'n/a'} />
+          <RiskMiniMetric label="Bins" value={String(rows.length)} />
+        </div>
+      </div>
+      <div className="divide-y border-t">
+        {rows.map((c) => (
+          <div key={c.bucket} className="px-4 py-2 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-medium">{c.bucket}</span>
+              <span className="font-mono text-muted-foreground">
+                {riskFormatPct(c.predicted / 100, 1)} predicted / {riskFormatPct(c.actual / 100, 1)}{' '}
+                actual
+              </span>
+            </div>
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              <ProgressBar value={riskClampPct(c.predicted)} />
+              <ProgressBar value={riskClampPct(c.actual)} tone="bg-emerald-600" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function RiskMiniMetric({ label, value }) {
+  return (
+    <div className="px-3 py-2">
+      <div className="font-mono text-sm font-semibold">{value}</div>
+      <div className="text-muted-foreground">{label}</div>
+    </div>
+  );
+}
+
+function RiskCalibrationChart({ rows }) {
+  const width = 320;
+  const height = 210;
+  const pad = 30;
+  const x = (v) => pad + (riskClampPct(v) / 100) * (width - pad - 12);
+  const y = (v) => height - pad - (riskClampPct(v) / 100) * (height - pad - 12);
+  const path = rows
+    .map((d, i) => `${i ? 'L' : 'M'}${x(d.predicted).toFixed(1)} ${y(d.actual).toFixed(1)}`)
+    .join(' ');
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-full"
+      role="img"
+      aria-label="Risk calibration curve"
+    >
+      {[0, 25, 50, 75, 100].map((tick) => (
+        <Fragment key={tick}>
+          <line
+            x1={x(0)}
+            y1={y(tick)}
+            x2={x(100)}
+            y2={y(tick)}
+            className="stroke-border"
+            strokeWidth="1"
+          />
+          <line
+            x1={x(tick)}
+            y1={y(0)}
+            x2={x(tick)}
+            y2={y(100)}
+            className="stroke-border"
+            strokeWidth="1"
+          />
+        </Fragment>
+      ))}
+      <line
+        x1={x(0)}
+        y1={y(0)}
+        x2={x(100)}
+        y2={y(100)}
+        className="stroke-muted-foreground/60"
+        strokeWidth="1.5"
+        strokeDasharray="4 4"
+      />
+      <path d={path} fill="none" className="stroke-primary" strokeWidth="2.5" />
+      {rows.map((d) => (
+        <circle
+          key={d.bucket}
+          cx={x(d.predicted)}
+          cy={y(d.actual)}
+          r="3.5"
+          className="fill-primary"
+        />
+      ))}
+      <text x={pad} y={height - 8} className="fill-muted-foreground" fontSize="10">
+        predicted P(fail)
+      </text>
+      <text x="4" y={y(100) + 4} className="fill-muted-foreground" fontSize="10">
+        actual
+      </text>
+    </svg>
+  );
+}
+
+function RiskLabelSources({ rows }) {
+  return (
+    <Panel
+      icon={Database}
+      title="Training-label sources"
+      action={<Badge variant="secondary">{rows.length} sources</Badge>}
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="px-4 py-2">Source</th>
+              <th className="px-4 py-2">Signal</th>
+              <th className="px-4 py-2 text-right">Labels</th>
+              <th className="px-4 py-2 text-right">Last</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b last:border-0">
+                <td className="px-4 py-3 text-sm font-semibold">{row.source}</td>
+                <td className="px-4 py-3 text-xs text-muted-foreground">{row.signal || '—'}</td>
+                <td className="px-4 py-3 text-right font-mono text-xs">
+                  {row.labels != null ? riskFormatCount(row.labels) : '—'}
+                </td>
+                <td className="px-4 py-3 text-right text-xs text-muted-foreground">
+                  {row.last || '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function RiskAreaAccuracy({ rows }) {
+  return (
+    <Panel
+      icon={Target}
+      title="Per-area accuracy"
+      action={<Badge variant="secondary">{rows.length} areas</Badge>}
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="px-4 py-2">Area</th>
+              <th className="px-4 py-2 text-right">Recall</th>
+              <th className="px-4 py-2 text-right">Precision</th>
+              <th className="px-4 py-2 text-right">Brier</th>
+              <th className="px-4 py-2 text-center">Drift</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b last:border-0">
+                <td className="px-4 py-3 font-mono text-xs font-semibold">{row.area}</td>
+                <td className="px-4 py-3 text-right font-mono text-xs">
+                  {row.recall != null ? riskFormatPct(row.recall, 1) : '—'}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs">
+                  {row.precision != null ? riskFormatPct(row.precision, 1) : '—'}
+                </td>
+                <td className="px-4 py-3 text-right font-mono text-xs">
+                  {row.brier != null ? riskFormatDecimal(row.brier, 3) : '—'}
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <Badge variant="outline" className="capitalize">
+                    {row.drift || 'n/a'}
+                  </Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function RiskFeatureDrift({ rows }) {
+  return (
+    <Panel
+      icon={Activity}
+      title="Feature drift"
+      className="lg:col-span-2"
+      action={<Badge variant="secondary">PSI alert &gt;= 0.25</Badge>}
+    >
+      <div className="space-y-3 p-4">
+        {rows.map((row) => {
+          const tone =
+            row.psi >= 0.25 ? 'bg-red-500' : row.psi >= 0.15 ? 'bg-amber-500' : 'bg-emerald-500';
+          const text =
+            row.psi >= 0.25
+              ? 'text-red-600'
+              : row.psi >= 0.15
+                ? 'text-amber-600'
+                : 'text-emerald-600';
+          return (
+            <div key={row.id}>
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <span className="font-medium">{row.feature}</span>
+                <span className={cn('font-mono', text)}>PSI {riskFormatDecimal(row.psi, 2)}</span>
+              </div>
+              <div className="relative h-2.5 overflow-hidden rounded-full bg-muted">
+                <span
+                  className={cn('block h-full', tone)}
+                  style={{ width: `${riskClampPct((row.psi / 0.4) * 100)}%` }}
+                />
+                <span
+                  className="absolute top-0 h-full w-px bg-foreground/40"
+                  style={{ left: `${riskClampPct((0.25 / 0.4) * 100)}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+function RiskRetrainHistory({ rows }) {
+  return (
+    <Panel
+      icon={History}
+      title="Retrain history"
+      action={<Badge variant="secondary">{rows.length} snapshots</Badge>}
+    >
+      <div className="divide-y">
+        {rows.map((row) => (
+          <div key={row.id} className="flex gap-3 px-4 py-3">
+            <RotateCcw
+              className={cn(
+                'mt-0.5 h-3.5 w-3.5 shrink-0',
+                row.current ? 'text-primary' : 'text-muted-foreground'
+              )}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm font-semibold">
+                  {row.version != null ? `v${row.version}` : 'model'}
+                </span>
+                {row.current ? <Badge variant="secondary">serving</Badge> : null}
+              </div>
+              {row.note ? (
+                <div className="mt-1 text-xs text-muted-foreground">{row.note}</div>
+              ) : null}
+              {row.when ? (
+                <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                  {riskFormatDate(row.when)}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }
 

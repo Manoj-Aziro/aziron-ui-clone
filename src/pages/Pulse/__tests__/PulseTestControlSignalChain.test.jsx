@@ -1,16 +1,21 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PulseTestControlPage from '@/pages/Pulse/PulseTestControlPage';
 
-const mocks = vi.hoisted(() => ({ runLens: vi.fn(), testControlLens: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runLens: vi.fn(),
+  testControlLens: vi.fn(),
+  pulseTestRunEventsUrl: vi.fn(),
+}));
 
 vi.mock('@/services/pulseApiService', () => ({
   pulseApi: {
     runLens: (...a) => mocks.runLens(...a),
     testControlLens: (...a) => mocks.testControlLens(...a),
   },
+  pulseTestRunEventsUrl: (...a) => mocks.pulseTestRunEventsUrl(...a),
 }));
 
 const RUN = '47b3554a-56fa-4387-a0f1-01ff3af5ad25';
@@ -20,8 +25,22 @@ const RUN = '47b3554a-56fa-4387-a0f1-01ff3af5ad25';
 const PAYLOAD = {
   run_id: RUN,
   pr_number: 80,
+  repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+  pr_title: 'refactor(appconnect): token-cache',
+  trigger_source: 'manual',
+  source_type: 'pr',
+  selection_mode: 'pulse_selected',
+  risk_budget: 'balanced',
+  head_sha: 'a41f0c2abcd1234',
+  short_head_sha: 'a41f0c2',
   selected: 1,
   candidates: 3,
+  cached: 1,
+  skipped: 1,
+  executed: 1,
+  passed: 1,
+  failed: 0,
+  flake: 1,
   verdict: 'pass',
   status: 'completed',
   attested: true,
@@ -35,6 +54,28 @@ const PAYLOAD = {
       detail: '1 test quarantined as flake',
     },
   ],
+  loopback_capabilities: [
+    {
+      from: 'flake',
+      to: 'selection',
+      kind: 'retry_or_quarantine',
+      title: 'Flake Judge → Selector/Runner',
+      detail: 'available when a failing suite needs retry or quarantine reconciliation',
+      available: true,
+      fired: true,
+      count: 1,
+    },
+    {
+      from: 'auditor',
+      to: 'risk',
+      kind: 'audit_disagreement',
+      title: 'Auditor → Risk Oracle',
+      detail: 'available when audit disagrees with the risk cut-line',
+      available: true,
+      fired: false,
+      count: 0,
+    },
+  ],
   tiers: [
     {
       key: 'impact',
@@ -45,6 +86,7 @@ const PAYLOAD = {
       evidence: 'Impacted 11 symbols.',
       summary: '11 symbols',
       stage_key: 'change_graph',
+      metadata: { impacted_symbols: ['TokenCache.Get'], contract_deltas: ['Provider.Token'] },
       duration_ms: 5100,
       lens: 'coverage',
       tokens_in: 14200,
@@ -62,6 +104,7 @@ const PAYLOAD = {
       evidence: 'Ranked candidates.',
       summary: '3 candidates scored',
       stage_key: 'risk_oracle',
+      metadata: { risk_budget: 'balanced' },
       duration_ms: 4800,
       lens: 'risk-model',
       tokens_in: 48600,
@@ -79,6 +122,7 @@ const PAYLOAD = {
       evidence: 'Ran selected suites.',
       summary: '1 ran',
       stage_key: 'selection',
+      metadata: { selected: 1, cached: 1 },
       duration_ms: 275000,
       lens: 'selection',
       deterministic: true,
@@ -93,6 +137,7 @@ const PAYLOAD = {
       evidence: 'Classified flake.',
       summary: '1 flake',
       stage_key: 'flake_judge',
+      metadata: { quarantined: 1 },
       duration_ms: 6300,
       lens: 'flake',
       tokens_in: 31400,
@@ -110,6 +155,7 @@ const PAYLOAD = {
       evidence: 'Signed off.',
       summary: '0 escapes',
       stage_key: 'report',
+      metadata: { attested: true },
       duration_ms: 3900,
       lens: 'shadow-replay',
       tokens_in: 14800,
@@ -203,6 +249,108 @@ const SELECTION_PAYLOAD = {
   ],
 };
 
+const RISK_COLD_PAYLOAD = {
+  run_id: RUN,
+  repo: 'MsysTechnologiesllc/aziron-ui',
+  candidates_scored: 3,
+  risk_budget: 'balanced',
+  empty_model: true,
+  note: 'Risk model trains after enough labeled runs; live scoring uses the Risk Oracle per run.',
+  scored: [
+    {
+      suite: 'invoice/__tests__/InvoiceCreate.test.jsx',
+      p_fail: 0.72,
+      state: 'run',
+      reason: 'Invoice project creation changed.',
+    },
+    {
+      suite: 'invoice/__tests__/Projects.test.jsx',
+      p_fail: 0.41,
+      state: 'widen',
+      reason: 'Project list behavior changed.',
+    },
+    {
+      suite: 'invoice/__tests__/InvoiceList.test.jsx',
+      p_fail: 0.08,
+      state: 'cache',
+      reason: 'No new impact since last successful run.',
+    },
+  ],
+};
+
+const RISK_TRAINED_PAYLOAD = {
+  run_id: RUN,
+  repo: 'MsysTechnologiesllc/aziron-ui',
+  candidates_scored: 880,
+  risk_budget: 'safe',
+  cut_value: 0.07,
+  model_version: '2.4.8',
+  model_trained_at: '2026-06-14T03:14:00Z',
+  metrics: {
+    auc: 0.974,
+    recall: 0.999,
+    psi_drift: 0.07,
+    labels_count: 4182,
+    builds_count: 96,
+    brier: 0.041,
+    ece: 0.018,
+  },
+  features: [
+    { feature: 'Symbol proximity', contribution: 0.28, detail: '1 import hop' },
+    { feature: 'Code-impact risk (Pulse)', contribution: 0.16, detail: 'high risk' },
+  ],
+  calibration: {
+    buckets: [
+      { range: '0.00-0.20', predicted_pct: 0.12, actual_pct: 0.1 },
+      { range: '0.80-1.00', predicted_pct: 0.88, actual_pct: 0.91 },
+    ],
+  },
+  scored: [
+    {
+      suite: 'src/pages/interview/__tests__/InterviewSettings.test.jsx',
+      p_fail: 0.94,
+      state: 'run',
+      reason: '1 import hop from changed detail helper.',
+    },
+    {
+      suite: 'src/pages/insurance/__tests__/Configuration.test.jsx',
+      p_fail: 0.71,
+      state: 'widen',
+      reason: 'Same module changed.',
+    },
+  ],
+  label_sources: [
+    {
+      source: 'CI build outcomes',
+      signal: 'pass/fail per suite per SHA',
+      labels: 3041,
+      last: '12m ago',
+    },
+  ],
+  area_accuracy: [
+    { area: 'src/pages/interview', recall: 1, precision: 0.91, brier: 0.038, drift: 'watch' },
+  ],
+  feature_drift: [{ feature: 'Symbol proximity', psi: 0.06 }],
+  retrain_history: [
+    {
+      version: '2.4.8',
+      when: '2026-06-14T03:14:00Z',
+      note: '+code-impact risk feature',
+      current: true,
+    },
+  ],
+};
+
+const RISK_ESTATE_PAYLOAD = {
+  lens: 'risk-model',
+  estate: true,
+  repos: 2,
+  models: [
+    { repo: 'MsysTechnologiesllc/aziron-ui', status: 'calibrated', version: 8 },
+    { repo: 'MsysTechnologiesllc/Aziron', status: 'cold', version: 0 },
+  ],
+};
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={[`/pulse/signalchain?run=${RUN}`]}>
@@ -223,11 +371,39 @@ function renderSelectionPage() {
   );
 }
 
+function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/pulse/risk-model" element={<PulseTestControlPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
 describe('SignalChain lens — spine + backed token/cost', () => {
   beforeEach(() => {
     mocks.runLens.mockReset();
     mocks.testControlLens.mockReset();
+    mocks.pulseTestRunEventsUrl.mockReset().mockResolvedValue('http://pulse.test/events');
+    Element.prototype.scrollIntoView = vi.fn();
     mocks.runLens.mockResolvedValue(PAYLOAD);
+  });
+
+  it('renders the prototype header, meta strip, this-run card, and run actions from backed data', async () => {
+    renderPage();
+
+    expect(await screen.findByText('This run · SignalChain')).toBeInTheDocument();
+    expect(screen.getAllByText('Trigger').length).toBeGreaterThan(0);
+    expect(screen.getByText('Selected / ran')).toBeInTheDocument();
+    expect(screen.getByText('manual')).toBeInTheDocument();
+    expect(screen.getAllByText(/refactor\(appconnect\): token-cache/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Open run/i })).toHaveAttribute(
+      'href',
+      `/pulse/runs/${RUN}`
+    );
+    expect(screen.getByRole('button', { name: /Flow memory/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Replay$/i })).toBeInTheDocument();
   });
 
   it('renders every tier (spine + mini-map) with its real per-run model, not a fabricated n/a', async () => {
@@ -265,6 +441,8 @@ describe('SignalChain lens — spine + backed token/cost', () => {
     renderPage();
     await screen.findAllByText('Impact Analyst');
     expect(screen.getByText(/test quarantined as flake/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Auditor → Risk Oracle/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/not taken/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Collapse all|Expand all/)).toBeInTheDocument();
   });
 
@@ -272,6 +450,63 @@ describe('SignalChain lens — spine + backed token/cost', () => {
     renderPage();
     await screen.findAllByText('Impact Analyst');
     expect(screen.getByText(/11 symbols · 1 contract delta/)).toBeInTheDocument();
+  });
+
+  it('supports Flow memory jump and replaying the expanded spine', async () => {
+    renderPage();
+    await screen.findAllByText('Impact Analyst');
+
+    fireEvent.click(screen.getByRole('button', { name: /Flow memory/i }));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Collapse all/i }));
+    expect(screen.queryByText('Impacted 11 symbols.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Replay$/i }));
+    expect(await screen.findByText('Impacted 11 symbols.')).toBeInTheDocument();
+  });
+
+  it('refreshes the backed lens when a SignalChain SSE event arrives', async () => {
+    class FakeEventSource {
+      static instances = [];
+
+      constructor(url) {
+        this.url = url;
+        this.listeners = {};
+        FakeEventSource.instances.push(this);
+      }
+
+      addEventListener(type, handler) {
+        this.listeners[type] = [...(this.listeners[type] || []), handler];
+      }
+
+      removeEventListener(type, handler) {
+        this.listeners[type] = (this.listeners[type] || []).filter((h) => h !== handler);
+      }
+
+      close() {}
+
+      emit(type, data) {
+        (this.listeners[type] || []).forEach((handler) =>
+          handler({ type, data: JSON.stringify(data) })
+        );
+      }
+    }
+    const original = window.EventSource;
+    window.EventSource = FakeEventSource;
+    try {
+      renderPage();
+      await screen.findAllByText('Impact Analyst');
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+      FakeEventSource.instances[0].emit('signal_stage', {
+        kind: 'signal_stage',
+        stage: 'risk',
+        status: 'running',
+      });
+      await waitFor(() => expect(mocks.runLens.mock.calls.length).toBeGreaterThan(2));
+      expect(mocks.pulseTestRunEventsUrl).toHaveBeenCalledWith(RUN, { history: false });
+    } finally {
+      window.EventSource = original;
+    }
   });
 
   it('does not crash on a legacy run with no usage block', async () => {
@@ -315,5 +550,53 @@ describe('Selection lens — QA-friendly summary', () => {
     expect(screen.getByText('Needs QA run')).toBeInTheDocument();
     expect(screen.getByText('Why these tests were picked')).toBeInTheDocument();
     expect(screen.queryByText(/all passed/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('Risk model lens', () => {
+  beforeEach(() => {
+    mocks.runLens.mockReset();
+    mocks.testControlLens.mockReset();
+  });
+
+  it('renders cold-start per-run scoring without fabricated trained-model sections', async () => {
+    mocks.runLens.mockResolvedValue(RISK_COLD_PAYLOAD);
+
+    renderRiskPage();
+
+    expect(await screen.findByText('Risk model — cold start')).toBeInTheDocument();
+    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'risk');
+    expect(mocks.testControlLens).not.toHaveBeenCalled();
+    expect(screen.getByText('invoice/__tests__/InvoiceCreate.test.jsx')).toBeInTheDocument();
+    expect(screen.getAllByText('0.720').length).toBeGreaterThan(0);
+    expect(screen.queryByText('AUC')).not.toBeInTheDocument();
+    expect(screen.queryByText('Feature contribution')).not.toBeInTheDocument();
+    expect(screen.queryByText('Calibration')).not.toBeInTheDocument();
+  });
+
+  it('renders trained-model metrics, feature importance, and calibration from the API payload', async () => {
+    mocks.runLens.mockResolvedValue(RISK_TRAINED_PAYLOAD);
+
+    renderRiskPage();
+
+    expect(await screen.findByText('This run · Risk Oracle scoring')).toBeInTheDocument();
+    expect(screen.getByText('0.974')).toBeInTheDocument();
+    expect(screen.getAllByText('Symbol proximity').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Code-impact risk (Pulse)').length).toBeGreaterThan(0);
+    expect(screen.getByText(/12.0% predicted \/ 10.0% actual/)).toBeInTheDocument();
+    expect(screen.getByText('Training-label sources')).toBeInTheDocument();
+    expect(screen.getByText('Per-area accuracy')).toBeInTheDocument();
+    expect(screen.getByText('Retrain history')).toBeInTheDocument();
+  });
+
+  it('fetches the estate risk-model rollup when no run is selected', async () => {
+    mocks.testControlLens.mockResolvedValue(RISK_ESTATE_PAYLOAD);
+
+    renderRiskPage('/pulse/risk-model');
+
+    expect(await screen.findByText('Risk models — estate')).toBeInTheDocument();
+    expect(mocks.testControlLens).toHaveBeenCalledWith('risk-model');
+    expect(mocks.runLens).not.toHaveBeenCalled();
+    expect(screen.getByText('MsysTechnologiesllc/aziron-ui')).toBeInTheDocument();
   });
 });

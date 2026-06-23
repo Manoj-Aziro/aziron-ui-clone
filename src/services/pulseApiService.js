@@ -247,6 +247,15 @@ export const pulseEventsUrl = async (sessionId) => {
   return pulseUrl(`/api/v1/pulse/sessions/${sessionId}/events/stream?${params.toString()}`);
 };
 
+export const pulseTestRunEventsUrl = async (runId, options = {}) => {
+  const token = await getValidAccessToken();
+  const params = new URLSearchParams({ token });
+  if (options.history === false) {
+    params.set('history', 'false');
+  }
+  return pulseUrl(`/api/v1/pulse/test-runs/${runId}/events/stream?${params.toString()}`);
+};
+
 export const pulseIndexEventsUrl = async (connectionId, options = {}) => {
   const token = await getValidAccessToken();
   const params = new URLSearchParams({ token });
