@@ -14,6 +14,11 @@ import {
   getVscodeCallbackUri,
   isVscodeRedirect,
 } from '@/utils/oauth';
+import {
+  DEFAULT_POST_AUTH_REDIRECT,
+  getPostAuthRedirectFromLocation,
+  normalizePostAuthRedirect,
+} from '@/utils/authRedirect';
 import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
@@ -31,25 +36,36 @@ export default function Login() {
   const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
   const authCode = params.get('code');
   const stateParam = params.get('state');
+  const oauthState = useMemo(() => {
+    if (!stateParam) return null;
+    try {
+      return JSON.parse(window.atob(stateParam));
+    } catch {
+      return null;
+    }
+  }, [stateParam]);
+  const postAuthRedirect = useMemo(() => {
+    if (authCode) {
+      return normalizePostAuthRedirect(oauthState?.returnTo);
+    }
+
+    return getPostAuthRedirectFromLocation(location);
+  }, [authCode, location, oauthState]);
+
   // -----------------------------
   // Decode VS Code flow from state
   // -----------------------------
   const { isVscodeFlow, vscodeRedirectUri } = useMemo(() => {
-    if (!stateParam) return { isVscodeFlow: false, vscodeRedirectUri: null };
-    try {
-      const decoded = JSON.parse(window.atob(stateParam));
-      // Only honor a vscode:// redirect target; otherwise fall back to the safe
-      // default so an attacker-supplied URL can't become the post-login
-      // navigation target (and leak the auth token appended to it).
-      const candidate = decoded.redirectUri;
-      return {
-        isVscodeFlow: decoded.vscode || false,
-        vscodeRedirectUri: isVscodeRedirect(candidate) ? candidate : getVscodeCallbackUri(),
-      };
-    } catch {
-      return { isVscodeFlow: false, vscodeRedirectUri: null };
-    }
-  }, [stateParam]);
+    if (!oauthState) return { isVscodeFlow: false, vscodeRedirectUri: null };
+    // Only honor a vscode:// redirect target; otherwise fall back to the safe
+    // default so an attacker-supplied URL can't become the post-login
+    // navigation target (and leak the auth token appended to it).
+    const candidate = oauthState.redirectUri;
+    return {
+      isVscodeFlow: oauthState.vscode || false,
+      vscodeRedirectUri: isVscodeRedirect(candidate) ? candidate : getVscodeCallbackUri(),
+    };
+  }, [oauthState]);
   const hasProcessedRef = useRef(false);
   const vscodeTimerRef = useRef(null);
   const [vscodeDone, setVscodeDone] = useState(false);
@@ -84,7 +100,7 @@ export default function Login() {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
-          navigate('/dashboard', { replace: true });
+          navigate(postAuthRedirect, { replace: true });
         }
       })
       .catch((err) => {
@@ -103,7 +119,7 @@ export default function Login() {
         vscodeTimerRef.current = null;
       }
     };
-  }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
+  }, [authCode, dispatch, isVscodeFlow, postAuthRedirect, stateParam, vscodeRedirectUri, navigate]);
 
   // -----------------------------
   // Normal username/password form
@@ -185,7 +201,11 @@ export default function Login() {
 
     const errs = validateAll(values);
     setErrors(errs);
-    setTouched(isElectron ? { serverUrl: true, username: true, password: true } : { username: true, password: true });
+    setTouched(
+      isElectron
+        ? { serverUrl: true, username: true, password: true }
+        : { username: true, password: true }
+    );
 
     if (Object.values(errs).some(Boolean)) return;
 
@@ -200,7 +220,7 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
-        navigate('/dashboard', { replace: true });
+        navigate(postAuthRedirect, { replace: true });
       } else {
         setFormError(result.payload || 'unable to login');
       }
@@ -237,9 +257,14 @@ export default function Login() {
     const redirectUri = `${window.location.origin}/auth/callback`;
 
     const vscodeCandidate = extractRedirectUriFromSearch(location.search);
+    const returnTo = getPostAuthRedirectFromLocation(location);
     const stateObj = vscodeCandidate
       ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
-      : { nonce: createOAuthStateNonce(), vscode: false };
+      : {
+          nonce: createOAuthStateNonce(),
+          vscode: false,
+          ...(returnTo !== DEFAULT_POST_AUTH_REDIRECT ? { returnTo } : {}),
+        };
 
     const state = window.btoa(JSON.stringify(stateObj));
     window.sessionStorage.setItem(MS_OAUTH_STATE_STORAGE_KEY, state);

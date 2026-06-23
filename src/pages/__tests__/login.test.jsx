@@ -1,13 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Login from '../Login';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
   navigate: vi.fn(),
-  location: { search: '' },
+  location: { search: '', state: null },
   toastError: vi.fn(),
   useAuth: vi.fn(),
   loginThunk: vi.fn((payload) => ({ type: 'auth/login', payload })),
@@ -86,6 +86,22 @@ vi.mock('@/constants', () => ({
 
 vi.mock('@/assets/gif/aziron-logo.gif', () => ({ default: 'logo.gif' }));
 
+const MICROSOFT_ENV_KEYS = [
+  'VITE_MICROSOFT_CLIENT_ID',
+  'VITE_MICROSOFT_TENANT_ID',
+  'VITE_MICROSOFT_SCOPE',
+];
+
+const setEnv = (env) => {
+  vi.unstubAllEnvs();
+  for (const key of MICROSOFT_ENV_KEYS) {
+    vi.stubEnv(key, '');
+  }
+  for (const [key, value] of Object.entries(env)) {
+    vi.stubEnv(key, value);
+  }
+};
+
 describe('Login page', () => {
   beforeEach(() => {
     mocks.dispatch.mockReset();
@@ -96,16 +112,14 @@ describe('Login page', () => {
     mocks.LoginForm.mockClear();
     mocks.extractRedirectUriFromSearch.mockReset();
     mocks.location.search = '';
+    mocks.location.state = null;
     mocks.useAuth.mockReturnValue({ isAuthenticated: false, token: 'final-token' });
     mocks.extractRedirectUriFromSearch.mockReturnValue(null);
 
-    Object.defineProperty(import.meta, 'env', {
-      value: {
-        VITE_MICROSOFT_CLIENT_ID: 'client-id',
-        VITE_MICROSOFT_TENANT_ID: 'tenant-1',
-        VITE_MICROSOFT_SCOPE: 'openid profile',
-      },
-      configurable: true,
+    setEnv({
+      VITE_MICROSOFT_CLIENT_ID: 'client-id',
+      VITE_MICROSOFT_TENANT_ID: 'tenant-1',
+      VITE_MICROSOFT_SCOPE: 'openid profile',
     });
 
     Object.defineProperty(window, 'location', {
@@ -114,6 +128,10 @@ describe('Login page', () => {
     });
 
     window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('redirects authenticated users to dashboard when no oauth code exists', () => {
@@ -154,6 +172,30 @@ describe('Login page', () => {
     });
   });
 
+  it('returns sso users to the route captured in oauth state', async () => {
+    const state = window.btoa(
+      JSON.stringify({
+        nonce: 'nonce-1',
+        vscode: false,
+        returnTo: '/profile/insurance?cycle=2026#family',
+      })
+    );
+    mocks.location.search = `?code=code-2&state=${encodeURIComponent(state)}`;
+    window.sessionStorage.setItem('ms_oauth_state', state);
+    mocks.dispatch.mockReturnValue({
+      unwrap: () => Promise.resolve({ token: 'token-result' }),
+    });
+
+    render(<Login />);
+
+    await waitFor(() => {
+      expect(mocks.ssoThunk).toHaveBeenCalledWith('code-2');
+      expect(mocks.navigate).toHaveBeenCalledWith('/profile/insurance?cycle=2026#family', {
+        replace: true,
+      });
+    });
+  });
+
   it('validates form and dispatches login thunk', async () => {
     const user = userEvent.setup();
     mocks.dispatch.mockResolvedValue({ type: 'auth/login/fulfilled' });
@@ -167,6 +209,30 @@ describe('Login page', () => {
     await waitFor(() => {
       expect(mocks.loginThunk).toHaveBeenCalledWith({ username: 'john_doe', password: 'secret' });
       expect(mocks.navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
+    });
+  });
+
+  it('returns password login users to the protected route from router state', async () => {
+    const user = userEvent.setup();
+    mocks.location.state = {
+      from: {
+        pathname: '/profile/insurance',
+        search: '?cycle=2026',
+        hash: '#family',
+      },
+    };
+    mocks.dispatch.mockResolvedValue({ type: 'auth/login/fulfilled' });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/profile/insurance?cycle=2026#family', {
+        replace: true,
+      });
     });
   });
 
@@ -240,6 +306,27 @@ describe('Login page', () => {
     expect(window.location.href).toContain('response_type=code');
   });
 
+  it('starts Microsoft SSO with a safe app return path in oauth state', async () => {
+    const user = userEvent.setup();
+    mocks.location.state = {
+      from: {
+        pathname: '/profile/insurance',
+        search: '?cycle=2026',
+        hash: '#family',
+      },
+    };
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'SSO' }));
+
+    const storedState = window.sessionStorage.getItem('ms_oauth_state');
+    expect(storedState).toBeTruthy();
+    const decoded = JSON.parse(window.atob(storedState));
+    expect(decoded.vscode).toBe(false);
+    expect(decoded.returnTo).toBe('/profile/insurance?cycle=2026#family');
+  });
+
   it('starts Microsoft SSO with a vscode redirect candidate', async () => {
     const user = userEvent.setup();
     mocks.extractRedirectUriFromSearch.mockReturnValue('vscode://app/cb');
@@ -255,6 +342,7 @@ describe('Login page', () => {
     const decoded = JSON.parse(window.atob(storedState));
     expect(decoded.vscode).toBe(true);
     expect(decoded.redirectUri).toBe('vscode://app/cb');
+    expect(decoded.returnTo).toBeUndefined();
   });
 
   it('shows a vscode finishing-sign-in spinner while processing the code', () => {
@@ -270,22 +358,26 @@ describe('Login page', () => {
   });
 
   it('completes the vscode oauth flow and shows the success UI with open button', async () => {
-    const user = userEvent.setup();
-    const state = window.btoa(JSON.stringify({ vscode: true, redirectUri: 'vscode://app/cb' }));
-    mocks.location.search = `?code=vs-code&state=${state}`;
-    window.sessionStorage.setItem('ms_oauth_state', state);
-    mocks.dispatch.mockReturnValue({
-      unwrap: () => Promise.resolve({ token: 'vs-token' }),
-    });
+    vi.useFakeTimers();
+    try {
+      const state = window.btoa(JSON.stringify({ vscode: true, redirectUri: 'vscode://app/cb' }));
+      mocks.location.search = `?code=vs-code&state=${state}`;
+      window.sessionStorage.setItem('ms_oauth_state', state);
+      mocks.dispatch.mockReturnValue({
+        unwrap: () => Promise.resolve({ token: 'vs-token' }),
+      });
 
-    render(<Login />);
+      render(<Login />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Signed in to FusionX')).toBeInTheDocument();
-    });
+      await vi.waitFor(() => {
+        expect(screen.getByText('Signed in to FusionX')).toBeInTheDocument();
+      });
 
-    await user.click(screen.getByRole('button', { name: 'Open VS Code' }));
-    expect(window.location.href).toBe('vscode://app/cb?token=final-token');
+      screen.getByRole('button', { name: 'Open VS Code' }).click();
+      expect(window.location.href).toBe('vscode://app/cb?token=final-token');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('handles a vscode oauth rejection with the error message', async () => {
