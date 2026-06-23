@@ -30,6 +30,7 @@ import {
   Scale,
   SlidersHorizontal,
   Target,
+  Tickets,
 } from 'lucide-react';
 
 import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
@@ -246,8 +247,8 @@ export function SidebarLeft({ data, ...props }) {
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
             items: [
-              { title: 'Overview', url: '/pulse', icon: LayoutDashboard },
-              { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
+              { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              { title: 'Runs', url: '/pulse/runs', icon: RadioTower, exact: true },
               { title: 'Start run', url: '/pulse/runs/new', icon: Play },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
@@ -259,8 +260,8 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Shadow replay', url: '/pulse/shadow-replay', icon: History },
               { title: 'Fleet', url: '/pulse/fleet', icon: Layers },
               { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
-              { title: 'Tickets', url: '/pulse/tickets' },
-              { title: 'Flows', url: '/pulse/flows' },
+              { title: 'Tickets', url: '/pulse/tickets', icon: Tickets },
+              { title: 'Flows', url: '/pulse/flows', icon: FlowTileIcon },
             ],
           },
           {

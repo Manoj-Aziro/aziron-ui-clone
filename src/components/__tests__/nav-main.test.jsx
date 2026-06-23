@@ -285,6 +285,60 @@ describe('NavMain', () => {
 
       expect(screen.getByRole('link', { name: 'Pinned' })).toBeInTheDocument();
     });
+
+    it('does not mark exact submenu items active on nested sibling routes', () => {
+      useSidebar.mockReturnValue({ state: 'expanded', isMobile: false });
+
+      render(
+        <MemoryRouter initialEntries={['/pulse/fleet']}>
+          <NavMain
+            items={[
+              {
+                title: 'Pulse',
+                url: '/pulse',
+                items: [
+                  { title: 'Overview', url: '/pulse', exact: true },
+                  { title: 'Fleet', url: '/pulse/fleet' },
+                ],
+              },
+            ]}
+          />
+        </MemoryRouter>
+      );
+
+      const overview = screen.getByRole('link', { name: 'Overview' }).closest('a');
+      const fleet = screen.getByRole('link', { name: 'Fleet' }).closest('a');
+
+      expect(overview).not.toHaveAttribute('data-active', 'true');
+      expect(fleet).toHaveAttribute('data-active', 'true');
+    });
+
+    it('keeps an exact sibling inactive when a more specific submenu route is active', () => {
+      useSidebar.mockReturnValue({ state: 'expanded', isMobile: false });
+
+      render(
+        <MemoryRouter initialEntries={['/pulse/runs/new']}>
+          <NavMain
+            items={[
+              {
+                title: 'Pulse',
+                url: '/pulse',
+                items: [
+                  { title: 'Runs', url: '/pulse/runs', exact: true },
+                  { title: 'Start run', url: '/pulse/runs/new' },
+                ],
+              },
+            ]}
+          />
+        </MemoryRouter>
+      );
+
+      const runs = screen.getByRole('link', { name: 'Runs' }).closest('a');
+      const startRun = screen.getByRole('link', { name: 'Start run' }).closest('a');
+
+      expect(runs).not.toHaveAttribute('data-active', 'true');
+      expect(startRun).toHaveAttribute('data-active', 'true');
+    });
   });
 
   describe('Collapsed desktop interactions', () => {

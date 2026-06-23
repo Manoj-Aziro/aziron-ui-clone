@@ -99,7 +99,7 @@ export function SelectValue({ placeholder, children }) {
   return <span className={cn('truncate text-left')}>{resolvedValue}</span>;
 }
 
-export function SelectContent({ children, sideOffset = 4, ...props }) {
+export function SelectContent({ children, fixedContent, sideOffset = 4, ...props }) {
   const scrollRef = React.useRef(null);
 
   const handleWheel = (e) => {
@@ -122,6 +122,7 @@ export function SelectContent({ children, sideOffset = 4, ...props }) {
       onWheel={handleWheel}
       {...props}
     >
+      {fixedContent}
       <div ref={scrollRef} className="max-h-64 overflow-y-auto py-0">
         {children}
       </div>
