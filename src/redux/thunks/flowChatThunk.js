@@ -715,7 +715,7 @@ export const sendFlowMessage = createAsyncThunk(
                           config: parsed.event.node_input?.node_config,
                         };
                       }
-                    }
+
                     if (flowEventType === 'node_progress' && parsed.event?.panel) {
                       // Live panel emission from ml_notebook_stream_run.
                       // Append to (or create) the flow-node-result card for this nodeId.
