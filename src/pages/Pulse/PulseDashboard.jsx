@@ -158,10 +158,9 @@ const AUTO_SIGNAL_CAPS = [
   { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
 ];
 const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
-const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce(
-  (acc, c) => ({ ...acc, [c.key]: true }),
-  { auto_mode_enabled: true },
-);
+const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {
+  auto_mode_enabled: true,
+});
 
 // One capability toggle row inside the Auto Mode popover. A cap is only operable when
 // the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
@@ -202,10 +201,10 @@ function AutoModeControl({ settings, saving, onToggle }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="gap-2" title="Global Auto Mode">
+        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" title="Global Auto Mode">
           <span className={cn('h-2 w-2 rounded-full', dotClass)} />
           Auto Mode
-          <Badge variant="secondary" className="ml-1">
+          <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
             {statusLabel}
           </Badge>
         </Button>
@@ -225,7 +224,14 @@ function AutoModeControl({ settings, saving, onToggle }) {
           </div>
           <div className="space-y-3 border-t pt-3">
             {AUTO_CAPS.map((c) => (
-              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+              <AutoCapRow
+                key={c.key}
+                cap={c}
+                checked={master && !!s[c.key]}
+                master={master}
+                saving={saving}
+                onToggle={onToggle}
+              />
             ))}
           </div>
           <div className="space-y-3 border-t pt-3">
@@ -233,13 +239,20 @@ function AutoModeControl({ settings, saving, onToggle }) {
               Signal · test intelligence
             </div>
             {AUTO_SIGNAL_CAPS.map((c) => (
-              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+              <AutoCapRow
+                key={c.key}
+                cap={c}
+                checked={master && !!s[c.key]}
+                master={master}
+                saving={saving}
+                onToggle={onToggle}
+              />
             ))}
           </div>
           <p className="text-[11px] leading-snug text-muted-foreground">
-            When on, Signal selects + runs the affected tests on every merge-gate build,
-            quarantines flakes, and (if enabled) opens fix PRs — without a human starting it.
-            Off pauses automation globally; per-repo settings in Manage Repos still apply.
+            When on, Signal selects + runs the affected tests on every merge-gate build, quarantines
+            flakes, and (if enabled) opens fix PRs — without a human starting it. Off pauses
+            automation globally; per-repo settings in Manage Repos still apply.
           </p>
         </div>
       </PopoverContent>
@@ -913,23 +926,32 @@ export default function PulseDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => navigate('/pulse/runs/new')}>
-            <Play className="h-4 w-4" />
+          <Button onClick={() => navigate('/pulse/runs/new')} className="h-8 px-2.5 text-xs">
+            <Play className="h-3.5 w-3.5" />
             Start run
           </Button>
-          <Button variant="outline" onClick={() => setCmdOpen(true)} className="gap-2">
-            <Search className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => setCmdOpen(true)}
+            className="h-8 gap-1.5 px-2.5 text-xs"
+          >
+            <Search className="h-3.5 w-3.5" />
             Search
             <kbd className="rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">
               ⌘K
             </kbd>
           </Button>
-          <Button onClick={() => setIncidentSheetOpen(true)}>
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => setIncidentSheetOpen(true)} className="h-8 px-2.5 text-xs">
+            <Plus className="h-3.5 w-3.5" />
             New Incident
           </Button>
-          <Button variant="outline" onClick={load} disabled={loading}>
-            <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            variant="outline"
+            onClick={load}
+            disabled={loading}
+            className="h-8 px-2.5 text-xs"
+          >
+            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
@@ -937,14 +959,19 @@ export default function PulseDashboard() {
             onClick={syncInbox}
             disabled={syncingInbox || connections.length === 0}
             title="Pull open PRs & issues from all linked repos into the inbox"
+            className="h-8 px-2.5 text-xs"
           >
-            <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
+            <DownloadCloud className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
-          <Button variant="outline" onClick={() => navigate('/pulse/settings/repositories')}>
-            <Settings className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => navigate('/pulse/settings/repositories')}
+            className="h-7 px-2 text-[11px] md:text-[11px]"
+          >
+            <Settings className="h-3.5 w-3.5" />
             Manage Repos
-            <Badge variant="secondary" className="ml-1">
+            <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
               {readyRepos}/{connections.length}
             </Badge>
           </Button>
