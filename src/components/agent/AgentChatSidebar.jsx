@@ -11,6 +11,7 @@ import {
   Send,
   Square,
   X,
+  SearchIcon,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -78,15 +79,11 @@ import {
   revokeMessageBlobUrls,
   validateFileSize,
 } from './utils';
-import {
-  normalizeConversationMessages,
-  processConversationHistory,
-} from '@/utils/conversation-util';
+import { normalizeConversationMessages } from '@/utils/conversation-util';
 import {
   buildDocumentPreviewPayload,
   normalizePreviewContent,
 } from '@/redux/slices/chat/preview-utils';
-import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
@@ -102,6 +99,8 @@ import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
 import StickToBottom from '../stick-to-bottom';
 import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';
 import { useFileStatusPoller } from '@/hooks/useFileStatusPoller';
+import { groupImportantEvents } from './utils-sec';
+import SeparatorIcon from '@/assets/svg/separator-icon.svg';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -124,236 +123,6 @@ const hasMissingRequiredFlowVariables = (variables) =>
     const value = getFlowVariableValue(variable);
     return value === undefined || value === null || (typeof value === 'string' && !value.trim());
   });
-
-// Helper function to extract reasoning from thinking event content
-export function extractReasoning(content) {
-  if (!content || typeof content !== 'string') {
-    return content;
-  }
-
-  try {
-    // Try to find JSON block in the content
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch && jsonMatch[1]) {
-      const parsed = JSON.parse(jsonMatch[1].trim());
-      if (parsed.reasoning) {
-        return parsed.reasoning;
-      }
-    }
-
-    // Try to find JSON object directly
-    const objectMatch = content.match(/\{[\s\S]*\}/);
-    if (objectMatch) {
-      const parsed = JSON.parse(objectMatch[0]);
-      if (parsed.reasoning) {
-        return parsed.reasoning;
-      }
-    }
-  } catch (error) {
-    // If parsing fails, return original content
-    console.debug('Failed to extract reasoning from content:', error);
-  }
-
-  return content;
-}
-
-// Helper function to group important streaming events by user message and event type
-// Group events by their association with a user message and event type
-export function groupImportantEvents(messages) {
-  const result = [];
-  let currentUserMessageIndex = -1;
-  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
-
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-
-    if (msg.sender === 'user') {
-      currentUserMessageIndex = i;
-      result.push({ ...msg, originalIndex: i });
-      continue;
-    }
-
-    const isThinkingEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
-
-    const isToolExecutionEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'tool_execution_start' ||
-        msg.metadata?.eventType === 'tool_execution_complete');
-
-    let eventType;
-    if (isThinkingEvent) {
-      eventType = VITAL_EVENTS_GROUPS.REASONING;
-    } else if (isToolExecutionEvent) {
-      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
-    } else {
-      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
-    }
-
-    if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
-      result.push(msg);
-      continue;
-    }
-
-    if (!eventGroupsByMessage[currentUserMessageIndex]) {
-      eventGroupsByMessage[currentUserMessageIndex] = {};
-    }
-    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
-      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
-    }
-    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
-  }
-
-  const finalResult = [];
-  for (let i = 0; i < result.length; i++) {
-    const currentMsg = result[i];
-    const { originalIndex, ...msgWithoutIndex } = currentMsg;
-    const messageIndex = originalIndex;
-
-    finalResult.push(msgWithoutIndex);
-
-    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
-        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
-        finalResult.push({
-          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-          eventType: VITAL_EVENTS_GROUPS.REASONING,
-          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
-          eventGroupSteps: thinkingEvents.map((step) => ({
-            id: step.id,
-            content: extractReasoning(step.data),
-            timestamp: step.metadata?.timestamp,
-          })),
-        });
-      }
-
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
-        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-
-        const groupedByToolName = [];
-        let currentGroup = null;
-
-        toolEvents.forEach((step) => {
-          const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name || 'tool';
-
-          if (eventType === 'tool_execution_start') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (eventType === 'tool_execution_complete') {
-            if (currentGroup && currentGroup.toolName === toolName) {
-              currentGroup.steps.push(step);
-            } else {
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = { toolName, steps: [step] };
-            }
-            return;
-          }
-
-          if (currentGroup) {
-            groupedByToolName.push(currentGroup);
-            currentGroup = null;
-          }
-        });
-
-        if (currentGroup) {
-          groupedByToolName.push(currentGroup);
-        }
-
-        const allToolSteps = [];
-
-        groupedByToolName.forEach((group) => {
-          const startEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_start'
-          );
-          const completeEvents = group.steps.filter(
-            (s) => s.metadata?.eventType === 'tool_execution_complete'
-          );
-
-          if (completeEvents.length > 0) {
-            const combinedData = [];
-            let hasNonJsonContent = false;
-            const allContents = [];
-
-            completeEvents.forEach((step) => {
-              allContents.push(
-                typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
-              );
-
-              try {
-                let contentToParse = step.data;
-                if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                  const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                  if (jsonMatch && jsonMatch[1]) {
-                    contentToParse = jsonMatch[1].trim();
-                  }
-                }
-
-                const parsed = JSON.parse(contentToParse);
-                combinedData.push(parsed);
-              } catch {
-                hasNonJsonContent = true;
-              }
-            });
-
-            let content;
-            if (hasNonJsonContent) {
-              content = allContents.join('\n\n---\n\n');
-            } else {
-              const formattedJson = JSON.stringify(
-                combinedData.length === 1 ? combinedData[0] : combinedData,
-                null,
-                2
-              );
-              content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-            }
-
-            allToolSteps.push({
-              id: completeEvents[0].id,
-              title: `${group.toolName} executed`,
-              content,
-              eventType: 'tool_execution_complete',
-              timestamp: completeEvents[0].metadata?.timestamp,
-            });
-          } else if (startEvents.length > 0) {
-            allToolSteps.push({
-              id: startEvents[0].id,
-              title: group.toolName,
-              content: undefined,
-              eventType: 'tool_execution_start',
-              timestamp: startEvents[0].metadata?.timestamp,
-            });
-          }
-        });
-
-        if (allToolSteps.length > 0) {
-          finalResult.push({
-            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
-            eventGroupSteps: allToolSteps,
-          });
-        }
-      }
-    }
-  }
-
-  return finalResult;
-}
 
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 const MIN_EDITOR_HEIGHT = 50;
@@ -1998,16 +1767,7 @@ export function AgentChatSidebar({
           </Panel>
 
           <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              height="24px"
-              viewBox="0 0 24 24"
-              width="24px"
-              fill="currentColor"
-              className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
-            >
-              <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
-            </svg>
+            <img src={SeparatorIcon} alt="separator-icon" />
           </Separator>
         </>
       )}
@@ -2044,13 +1804,6 @@ export function AgentChatSidebar({
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
-                    {/* <VoiceOverlay */}
-                    {/*   isOpen={voice.isActive} */}
-                    {/*   isListening={voice.isListening} */}
-                    {/*   isSpeaking={voice.isSpeaking} */}
-                    {/*   transcript={voice.transcript} */}
-                    {/*   interimTranscript={voice.interimTranscript} */}
-                    {/* /> */}
                     <SidebarContent
                       ref={messagesContainerRef}
                       className={cn(
