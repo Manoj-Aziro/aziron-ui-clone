@@ -586,7 +586,7 @@ export default function PulseDashboard() {
         pulseApi.autonomy().catch(() => null),
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
-        pulseApi.fleet?.().catch(() => null) ?? null,
+        pulseApi.fleet().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
