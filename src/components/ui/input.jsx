@@ -45,9 +45,25 @@ function Input({ ref, className, type, onClick, isError = false, ...props }) {
       {inputElement}
       <div
         className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+        role="button"
+        tabIndex={0}
+        aria-label="Open picker"
         onClick={(e) => {
           e.preventDefault();
           const input = e.currentTarget.previousElementSibling;
+          if (input && typeof input.showPicker === 'function') {
+            try {
+              input.showPicker();
+            } catch {
+              // ignore picker errors for unsupported browsers/input states
+            }
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+
+          event.preventDefault();
+          const input = event.currentTarget.previousElementSibling;
           if (input && typeof input.showPicker === 'function') {
             try {
               input.showPicker();

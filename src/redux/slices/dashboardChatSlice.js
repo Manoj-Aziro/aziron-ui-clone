@@ -269,9 +269,7 @@ const dashboardChatSlice = createSlice({
             ? 'failed'
             : displayEvent.status === 'pending'
               ? 'pending'
-              : displayEvent.status === 'running'
-                ? 'running'
-                : 'running');
+              : 'running');
       const resolvedProgress = progress || displayEvent.progress || null;
 
       const existingIdx = conversation.messages.findIndex(

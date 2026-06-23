@@ -432,7 +432,7 @@ export default function InsuranceEnrollment({ showSubmittedOnly = false, submitt
       return;
     }
 
-    const prefillDraft = buildPrefillDraft(prefillData, policyData);
+    const prefillDraft = buildPrefillDraft(prefillData);
 
     if (prefillDraft.familyMembers.length > 0) {
       setInitialFamilyMembers(prefillDraft.familyMembers);
