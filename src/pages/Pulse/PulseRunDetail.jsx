@@ -792,9 +792,16 @@ export default function PulseRunDetail() {
             <Activity className="h-4 w-4" />
           </div>
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Pulse</span>
+            <Link className="text-muted-foreground hover:text-primary hover:underline" to="/pulse">
+              Pulse
+            </Link>
             <span className="text-muted-foreground/50">/</span>
-            <span className="text-muted-foreground">Runs</span>
+            <Link
+              className="text-muted-foreground hover:text-primary hover:underline"
+              to="/pulse/runs"
+            >
+              Runs
+            </Link>
             <span className="text-muted-foreground/50">/</span>
             <span className="truncate font-mono font-bold">{shortSha(run.id) || runId}</span>
             <span className={cn('font-mono text-xs font-semibold', vv.accent)}>{run.verdict}</span>

@@ -209,7 +209,7 @@ function RepoHeader({ lane, repoStatus, compact = false }) {
 
 function RepoLaneCards({ lane, startingItem, onStart, sessionByItemId, onViewSession }) {
   return (
-    <div className="grid grid-cols-1 gap-2.5 p-2.5">
+    <div className="grid min-h-0 grid-cols-1 gap-2.5 overflow-y-auto p-2.5">
       {lane.items.length === 0 ? (
         <div className="rounded-lg border border-dashed bg-background/60 p-6 text-center text-sm text-muted-foreground">
           No matching inbox items for this repository.
@@ -323,9 +323,9 @@ export default function PulseRepoBoard({
 
   const scrollableLanes = groups.length > 3;
   const laneGridClass = scrollableLanes
-    ? 'flex w-max min-w-full gap-4 pb-3'
+    ? 'flex w-max min-w-full snap-x items-start gap-4 pb-3'
     : cn(
-        'grid min-w-full grid-cols-1 gap-4 pb-3',
+        'grid min-w-full grid-cols-1 items-start gap-4 pb-3',
         groups.length === 2 && 'xl:grid-cols-2',
         groups.length === 3 && 'xl:grid-cols-3'
       );
@@ -337,8 +337,10 @@ export default function PulseRepoBoard({
           <div
             key={lane.repo}
             className={cn(
-              'flex flex-col rounded-xl border bg-muted/30',
-              scrollableLanes ? 'w-[340px] shrink-0 sm:w-[380px] xl:w-[420px]' : 'min-w-0 w-full'
+              'flex max-h-[42rem] min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/30',
+              scrollableLanes
+                ? 'w-[340px] shrink-0 snap-start sm:w-[380px] xl:w-[420px]'
+                : 'w-full'
             )}
           >
             <div className="flex items-center gap-2 rounded-t-xl border-b bg-card/95 px-3 py-2.5 backdrop-blur">

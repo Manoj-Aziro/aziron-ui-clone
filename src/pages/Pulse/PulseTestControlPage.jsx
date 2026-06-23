@@ -5312,7 +5312,11 @@ export default function PulseTestControlPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="mb-2 text-sm text-muted-foreground">
-            Aziron / <span className="text-primary">Pulse</span> / Test Control
+            Aziron /{' '}
+            <Link className="text-primary hover:underline" to="/pulse">
+              Pulse
+            </Link>{' '}
+            / Test Control
           </div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <Icon className="h-5 w-5 text-muted-foreground" />

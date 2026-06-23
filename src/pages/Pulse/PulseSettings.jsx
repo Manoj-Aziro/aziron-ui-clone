@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Archive,
@@ -1292,7 +1292,11 @@ export default function PulseSettings() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="mb-2 text-sm text-muted-foreground">
-            Aziron / <span className="text-primary">Pulse</span> / Settings
+            Aziron /{' '}
+            <Link className="text-primary hover:underline" to="/pulse">
+              Pulse
+            </Link>{' '}
+            / Settings
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
           <p className="text-sm text-muted-foreground">
