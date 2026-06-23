@@ -26,7 +26,6 @@ import {
   History,
   Layers,
   Network,
-  Play,
   Scale,
   SlidersHorizontal,
   Target,
@@ -248,8 +247,7 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
-              { title: 'Runs', url: '/pulse/runs', icon: RadioTower, exact: true },
-              { title: 'Start run', url: '/pulse/runs/new', icon: Play },
+              { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
               { title: 'Change graph', url: '/pulse/change-graph', icon: Network },

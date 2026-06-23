@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Archive,
   Bell,
+  BookLock,
   Bug,
   Cable,
   Check,
@@ -38,19 +39,12 @@ import {
   Users,
   Webhook,
   Workflow,
+  Wrench,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { startGitHubConnection } from '@/lib/appConnections';
@@ -141,7 +135,7 @@ function PanelCard({ icon: Icon, title, action, children, className }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex items-center gap-2">
           {Icon ? <Icon className="h-4 w-4 text-muted-foreground" /> : null}
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="text-base font-semibold">{title}</h2>
         </div>
         {action}
       </div>
@@ -157,121 +151,8 @@ function DataTile({ icon: Icon, label, value, detail, tone }) {
         <Icon className={cn('h-4 w-4', tone)} />
         {label}
       </div>
-      <div className="mt-2 text-lg font-semibold tracking-tight">{value}</div>
+      <div className="mt-2 text-xl font-bold tracking-tight">{value}</div>
       <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
-    </div>
-  );
-}
-
-function DataTileSkeleton() {
-  return (
-    <div className="rounded-lg border bg-background p-3">
-      <div className="flex items-center gap-2">
-        <Skeleton className="h-4 w-4 rounded" />
-        <Skeleton className="h-3 w-24" />
-      </div>
-      <Skeleton className="mt-3 h-5 w-28" />
-      <Skeleton className="mt-2 h-3 w-36" />
-    </div>
-  );
-}
-
-function ConnectionRowSkeleton() {
-  return (
-    <div className="md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch">
-      <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <Skeleton className="h-10 w-10 rounded-lg" />
-          <div className="min-w-0 space-y-2">
-            <Skeleton className="h-4 w-24" />
-            <div className="flex gap-1.5">
-              <Skeleton className="h-5 w-20 rounded-full" />
-              <Skeleton className="h-5 w-10 rounded-md" />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="space-y-2 px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
-        <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-2/3" />
-      </div>
-      <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3">
-        <Skeleton className="h-8 w-24 rounded-md" />
-      </div>
-    </div>
-  );
-}
-
-function ProjectRepoSkeleton() {
-  return (
-    <div>
-      <div className="border-b bg-muted/25 px-4 py-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <Skeleton className="h-9 w-9 rounded-lg" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2 px-4 py-3 md:hidden">
-        <Skeleton className="h-12 rounded-md" />
-        <Skeleton className="h-12 rounded-md" />
-      </div>
-    </div>
-  );
-}
-
-function BridgeRowSkeleton() {
-  return (
-    <div>
-      <div className="border-b bg-muted/25 px-4 py-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <Skeleton className="h-9 w-9 rounded-lg" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-3 w-56 max-w-full" />
-          </div>
-        </div>
-      </div>
-      <div className="flex justify-end bg-muted/15 px-4 py-2.5">
-        <Skeleton className="h-5 w-24 rounded-full" />
-      </div>
-    </div>
-  );
-}
-
-function SettingsPanelSkeleton() {
-  return (
-    <div className="space-y-4">
-      <PanelCard
-        icon={CircleDashed}
-        title="Loading settings"
-        action={<Skeleton className="h-5 w-16 rounded-full" />}
-      >
-        <div className="border-b px-4 py-3">
-          <Skeleton className="h-3 w-full" />
-          <Skeleton className="mt-2 h-3 w-2/3" />
-        </div>
-        <div className="divide-y">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex items-start gap-3">
-                  <Skeleton className="h-8 w-8 rounded-lg" />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-3 w-3/4" />
-                  </div>
-                </div>
-              </div>
-              <div className="flex justify-end bg-muted/15 px-4 py-2.5">
-                <Skeleton className="h-8 w-28 rounded-md" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </PanelCard>
     </div>
   );
 }
@@ -332,12 +213,7 @@ function ConnectionsPanel() {
         icon={Plug}
         title="Connections"
         action={
-          <Button
-            size="sm"
-            onClick={connectGitHub}
-            disabled={connecting}
-            className="h-8 px-2.5 text-xs"
-          >
+          <Button size="sm" onClick={connectGitHub} disabled={connecting}>
             {connecting ? (
               <RefreshCw className="h-4 w-4 animate-spin" />
             ) : (
@@ -353,22 +229,34 @@ function ConnectionsPanel() {
           optional trigger and artifact bridges. Selected tests execute on Pulse-leased k8s runtime.
         </div>
         <div className="divide-y">
-          {loading ? (
-            <>
-              <ConnectionRowSkeleton />
-              <ConnectionRowSkeleton />
-            </>
-          ) : (
-            rows.map((connection) => {
-              const Icon = connection.icon;
-              const actionNode =
-                connection.name === 'GitHub' ? (
+          {rows.map((connection) => {
+            const Icon = connection.icon;
+            return (
+              <div key={connection.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="grid h-10 w-10 place-items-center rounded-lg bg-muted text-muted-foreground">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{connection.name}</span>
+                    <ToneBadge tone={connection.tone}>{connection.status}</ToneBadge>
+                    {connection.live ? (
+                      <Badge variant="outline" className="text-[10px]">
+                        live
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{connection.detail}</div>
+                  <div className="mt-1 font-mono text-[11px] text-muted-foreground/75">
+                    {connection.meta}
+                  </div>
+                </div>
+                {connection.name === 'GitHub' ? (
                   connection.action === 'manage' ? (
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => navigate('/pulse/settings/repositories')}
-                      className="h-7 px-2 text-[11px] md:text-[11px]"
                     >
                       Manage repos
                     </Button>
@@ -378,61 +266,18 @@ function ConnectionsPanel() {
                       size="sm"
                       onClick={connectGitHub}
                       disabled={connecting}
-                      className="h-7 px-2 text-[11px] md:text-[11px]"
                     >
                       Connect
                     </Button>
                   )
                 ) : (
-                  <DisabledAction
-                    title="Connection management for this provider needs its App Connect settings API."
-                    className="h-7 px-2 text-[11px] md:text-[11px]"
-                  >
+                  <DisabledAction title="Connection management for this provider needs its App Connect settings API.">
                     {connection.status === 'not configured' ? 'Connect' : 'Manage'}
                   </DisabledAction>
-                );
-
-              return (
-                <div
-                  key={connection.name}
-                  className="transition-colors md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch md:hover:bg-muted/25"
-                >
-                  <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                        <Icon className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="font-semibold leading-5">{connection.name}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <ToneBadge tone={connection.tone}>{connection.status}</ToneBadge>
-                          {connection.live ? (
-                            <Badge
-                              variant="outline"
-                              className="rounded-md bg-background text-[10px]"
-                            >
-                              live
-                            </Badge>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-1 px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
-                    <div className="text-xs leading-relaxed text-muted-foreground">
-                      {connection.detail}
-                    </div>
-                    <div className="text-[11px] leading-relaxed text-muted-foreground/75">
-                      {connection.meta}
-                    </div>
-                  </div>
-                  <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3">
-                    {actionNode}
-                  </div>
-                </div>
-              );
-            })
-          )}
+                )}
+              </div>
+            );
+          })}
         </div>
       </PanelCard>
 
@@ -480,75 +325,6 @@ function shortRepo(name) {
   return idx >= 0 ? name.slice(idx + 1) : name;
 }
 
-function ProjectRepoCard({ repo }) {
-  const cr = repo.cross_repo || {};
-  const statusDot =
-    repo.status === 'ready'
-      ? 'bg-emerald-500'
-      : repo.status === 'failed'
-        ? 'bg-red-500'
-        : 'bg-muted-foreground/40';
-
-  return (
-    <div>
-      <div className="border-b bg-muted/25 px-4 py-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-            <FolderGit2 className="h-4 w-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="break-words text-sm font-semibold leading-5">
-              {shortRepo(repo.repo)}
-            </div>
-            <div className="mt-1 break-words text-xs text-muted-foreground">{repo.branch}</div>
-          </div>
-        </div>
-      </div>
-      <div className="space-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-            <span className={cn('h-1.5 w-1.5 rounded-full', statusDot)} />
-            {repo.status}
-          </span>
-          {cr.role ? (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold',
-                ROLE_TONE[cr.role] || ROLE_TONE.leaf
-              )}
-            >
-              <GitFork className="h-3 w-3" />
-              {cr.role}
-            </span>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-md border bg-background px-2 py-1.5">
-            <div className="text-sm font-semibold tabular-nums leading-none">{repo.files}</div>
-            <div className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-              Files
-            </div>
-          </div>
-          <div className="rounded-md border bg-background px-2 py-1.5">
-            <div className="text-sm font-semibold tabular-nums leading-none">{repo.symbols}</div>
-            <div className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-              Symbols
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="flex justify-end bg-muted/15 px-4 py-2.5">
-        <DisabledAction
-          className="h-8 px-2.5 text-xs"
-          title="Per-project rollout configuration is read-only until the project settings API lands."
-        >
-          Configure
-        </DisabledAction>
-      </div>
-    </div>
-  );
-}
-
 function ProjectsPanel() {
   const [query, setQuery] = useState('');
   const [fleet, setFleet] = useState(null);
@@ -589,7 +365,7 @@ function ProjectsPanel() {
         icon={FolderGit2}
         title="Projects"
         action={
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -601,7 +377,6 @@ function ProjectsPanel() {
             </div>
             <DisabledAction
               variant="default"
-              className="h-8 w-full px-2.5 text-xs sm:w-auto"
               title="Project onboarding is pending the Pulse project configuration API."
             >
               <Plus className="h-4 w-4" />
@@ -610,57 +385,19 @@ function ProjectsPanel() {
           </div>
         }
       >
-        {loadingFleet ? (
+        {live ? (
           <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex items-start gap-2">
-                <Skeleton className="mt-0.5 h-4 w-4 rounded" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-                <Skeleton className="h-5 w-28 rounded-md" />
-              </div>
-              <Skeleton className="h-9 w-full sm:hidden" />
+            <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
+              <Layers className="h-4 w-4" />
+              <span>
+                Live index posture from the Pulse fleet — files, symbols, and cross-repo role read
+                straight from each repo&apos;s AST snapshot.
+              </span>
+              <Badge variant="secondary" className="ml-auto text-[10px]">
+                {fleet.repos_indexed} indexed · {fleet.repos_total} linked
+              </Badge>
             </div>
-            <div className="divide-y">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <ProjectRepoSkeleton key={index} />
-              ))}
-            </div>
-            <div className="border-t px-4 py-3">
-              <Skeleton className="h-3 w-48" />
-            </div>
-          </>
-        ) : live ? (
-          <>
-            <div className="space-y-3 border-b px-4 py-3">
-              <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
-                <Layers className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  Live index posture from the Pulse fleet. Files, symbols, and cross-repo role read
-                  from each repo&apos;s AST snapshot.
-                </span>
-                <Badge variant="secondary" className="rounded-md text-[10px]">
-                  {fleet.repos_indexed} indexed · {fleet.repos_total} linked
-                </Badge>
-              </div>
-              <div className="relative sm:hidden">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Filter projects"
-                  className="h-9 pl-8"
-                />
-              </div>
-            </div>
-            <div className="divide-y md:hidden">
-              {liveRepos.map((repo, i) => (
-                <ProjectRepoCard key={`${repo.repo}-${i}`} repo={repo} />
-              ))}
-            </div>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -681,7 +418,7 @@ function ProjectsPanel() {
                         className="border-b last:border-0 hover:bg-muted/40"
                       >
                         <td className="px-4 py-3">
-                          <div className="font-semibold">{shortRepo(repo.repo)}</div>
+                          <div className="font-mono font-semibold">{shortRepo(repo.repo)}</div>
                           <div className="text-xs text-muted-foreground">{repo.branch}</div>
                         </td>
                         <td className="px-4 py-3">
@@ -699,8 +436,12 @@ function ProjectsPanel() {
                             {repo.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.files}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{repo.symbols}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {repo.files}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {repo.symbols}
+                        </td>
                         <td className="px-4 py-3">
                           {cr.role ? (
                             <span
@@ -726,22 +467,28 @@ function ProjectsPanel() {
                   })}
                 </tbody>
               </table>
+              {liveRepos.length === 0 ? (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No repositories match this filter.
+                </div>
+              ) : null}
             </div>
-            {liveRepos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                No repositories match this filter.
-              </div>
-            ) : null}
             <div className="border-t px-4 py-3 text-xs text-muted-foreground">
               {fleet.repos_indexed} of {fleet.repos_total} linked repositories indexed
             </div>
           </>
         ) : (
           <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium">Live fleet unavailable</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Per-repo index posture loads from the fleet API — no sample data is shown.
-            </p>
+            {loadingFleet ? (
+              <p className="text-sm text-muted-foreground">Loading live fleet index posture…</p>
+            ) : (
+              <>
+                <p className="text-sm font-medium">Live fleet unavailable</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Per-repo index posture loads from the fleet API — no sample data is shown.
+                </p>
+              </>
+            )}
           </div>
         )}
       </PanelCard>
@@ -760,16 +507,12 @@ function ProjectsPanel() {
             </label>
           ))}
         </div>
-        <div className="flex flex-col justify-end gap-2 border-t bg-muted/15 px-4 py-3 sm:flex-row">
-          <DisabledAction
-            className="h-8 px-2.5 text-xs"
-            title="No draft project form is active in the integrated UI yet."
-          >
+        <div className="flex justify-end gap-2 border-t px-4 py-3">
+          <DisabledAction title="No draft project form is active in the integrated UI yet.">
             Cancel
           </DisabledAction>
           <DisabledAction
             variant="default"
-            className="h-8 px-2.5 text-xs"
             title="Project onboarding is pending the Pulse project configuration API."
           >
             <Check className="h-4 w-4" />
@@ -787,16 +530,6 @@ function RiskPanel({ settings, onPatch }) {
   const selected = Math.max(1, Math.round(8 - (cut / 100) * 14));
   const tia = Math.max(4, Math.round(28 - (cut / 100) * 40));
   const skipped = Math.max(0, 100 - selected - tia);
-  const profiles = [
-    ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
-    ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
-    ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
-  ];
-  const budgetMix = [
-    ['Selected', `${selected}%`, 'bg-primary'],
-    ['File-TIA reach', `${tia}%`, 'bg-blue-500'],
-    ['Skipped', `${skipped}%`, 'bg-muted-foreground/30'],
-  ];
 
   return (
     <div className="space-y-4">
@@ -805,46 +538,13 @@ function RiskPanel({ settings, onPatch }) {
         title="Risk budget"
         action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
-            so the Sonar new-code coverage gate remains satisfied.
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/75">
-            The per-branch profile is an illustrative reference. Only the merge-gate cut-line slider
-            is persisted.
-          </p>
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          Pulse selects tests above the cut-line until the budget is spent, then stitches coverage
+          so the Sonar new-code coverage gate remains satisfied. The per-branch profile below is an
+          illustrative reference, not live policy &mdash; only the merge-gate cut-line slider is
+          persisted.
         </div>
-        <div className="divide-y pointer-events-none select-none opacity-60 md:hidden">
-          {profiles.map(([branch, pFail, budget, max, stitch, median]) => (
-            <div key={branch}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="text-sm font-semibold">{branch}</div>
-                  <Badge variant="outline" className="rounded-md bg-background text-[10px]">
-                    cut {pFail}
-                  </Badge>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 px-4 py-3">
-                {[
-                  ['Time budget', budget],
-                  ['Max select', max],
-                  ['Coverage stitch', stitch],
-                  ['Median select', median],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-md border bg-background px-2 py-1.5">
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                      {label}
-                    </div>
-                    <div className="mt-1 text-xs font-semibold text-foreground">{value}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="hidden overflow-x-auto pointer-events-none select-none opacity-60 md:block">
+        <div className="overflow-x-auto pointer-events-none select-none opacity-60">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -857,14 +557,18 @@ function RiskPanel({ settings, onPatch }) {
               </tr>
             </thead>
             <tbody>
-              {profiles.map(([branch, pFail, budget, max, stitch, median]) => (
+              {[
+                ['merge-gate', '0.08', '90s', '~3% of suite', 'on', '2 files'],
+                ['main', '0.04', '240s', '~8% of suite', 'on', '9 files'],
+                ['release', '0.00', 'full', '100%', 'n/a', '325 files'],
+              ].map(([branch, pFail, budget, max, stitch, median]) => (
                 <tr key={branch} className="border-b last:border-0">
-                  <td className="px-4 py-3 font-semibold">{branch}</td>
-                  <td className="px-4 py-3 tabular-nums">{pFail}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{budget}</td>
+                  <td className="px-4 py-3 font-mono font-semibold">{branch}</td>
+                  <td className="px-4 py-3 font-mono">{pFail}</td>
+                  <td className="px-4 py-3 font-mono text-muted-foreground">{budget}</td>
                   <td className="px-4 py-3 text-muted-foreground">{max}</td>
                   <td className="px-4 py-3">{stitch}</td>
-                  <td className="px-4 py-3 text-right text-muted-foreground">{median}</td>
+                  <td className="px-4 py-3 text-right font-mono text-muted-foreground">{median}</td>
                 </tr>
               ))}
             </tbody>
@@ -874,16 +578,9 @@ function RiskPanel({ settings, onPatch }) {
 
       <PanelCard icon={Gauge} title="merge-gate cut-line">
         <div className="space-y-4 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold">P(fail) threshold</div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
-                Higher thresholds select fewer tests before coverage stitch fills the gap.
-              </div>
-            </div>
-            <span className="rounded-md border bg-background px-2 py-1 text-sm font-semibold tabular-nums">
-              {(cut / 100).toFixed(2)}
-            </span>
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">P(fail) threshold</span>
+            <span className="font-mono font-semibold">{(cut / 100).toFixed(2)}</span>
           </div>
           <input
             type="range"
@@ -898,16 +595,10 @@ function RiskPanel({ settings, onPatch }) {
             <span className="bg-blue-500" style={{ width: `${tia}%` }} />
             <span className="bg-muted-foreground/30" style={{ width: `${skipped}%` }} />
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {budgetMix.map(([label, value, color]) => (
-              <div key={label} className="rounded-md border bg-background px-2 py-1.5">
-                <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                  <span className={cn('h-1.5 w-1.5 rounded-full', color)} />
-                  {label}
-                </div>
-                <div className="mt-1 text-sm font-semibold tabular-nums">{value}</div>
-              </div>
-            ))}
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span>{selected}% selected</span>
+            <span>{tia}% file-TIA reach</span>
+            <span>{skipped}% skipped</span>
           </div>
         </div>
       </PanelCard>
@@ -927,11 +618,6 @@ function RolloutPanel({ settings, onPatch }) {
   const modes = { ...ROLLOUT_DEFAULTS, ...(settings?.rollout || {}) };
   const setMode = (repo, mode) =>
     onPatch?.('rollout', { ...(settings?.rollout || {}), [repo]: mode });
-  const modeTone = {
-    shadow: 'bg-card text-foreground shadow-sm',
-    advisory: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
-    enforce: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  };
   const MODE_NOTES = {
     shadow: 'shadow - observes only, no selection posted',
     advisory: 'advisory - selection posted, full suite still runs',
@@ -959,50 +645,38 @@ function RolloutPanel({ settings, onPatch }) {
           <span className="text-xs text-muted-foreground">shadow to advisory to enforce</span>
         }
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Shadow observes, advisory posts selection while full suite still runs, and enforce makes
-            Pulse selection the build source of truth.
-          </p>
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          shadow observes, advisory posts selection while full suite still runs, and enforce makes
+          Pulse selection the build source of truth.
         </div>
         <div className="divide-y">
           {rows.map(([repo, note]) => (
-            <div key={repo}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="break-words text-sm font-semibold leading-5">{repo}</div>
-                    <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{note}</div>
-                  </div>
-                  <span
+            <div key={repo} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-sm font-semibold">{repo}</div>
+                <div className="text-xs text-muted-foreground">{note}</div>
+              </div>
+              <div className="inline-flex rounded-lg border bg-muted/30 p-1">
+                {['shadow', 'advisory', 'enforce'].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setMode(repo, mode)}
+                    title={`Set ${repo} rollout mode to ${mode}`}
                     className={cn(
-                      'shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase',
-                      modeTone[modes[repo]] || modeTone.shadow
+                      'rounded-md px-2.5 py-1 text-xs font-semibold transition',
+                      modes[repo] === mode
+                        ? mode === 'enforce'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : mode === 'advisory'
+                            ? 'bg-blue-500/15 text-blue-700'
+                            : 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground/60 hover:text-foreground'
                     )}
                   >
-                    {modes[repo] || 'shadow'}
-                  </span>
-                </div>
-              </div>
-              <div className="bg-muted/15 px-4 py-2.5">
-                <div className="grid grid-cols-3 rounded-lg border bg-background p-1">
-                  {['shadow', 'advisory', 'enforce'].map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setMode(repo, mode)}
-                      title={`Set ${repo} rollout mode to ${mode}`}
-                      className={cn(
-                        'rounded-md px-2 py-1.5 text-xs font-semibold transition',
-                        modes[repo] === mode
-                          ? modeTone[mode] || modeTone.shadow
-                          : 'text-muted-foreground/60 hover:bg-muted hover:text-foreground'
-                      )}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+                    {mode}
+                  </button>
+                ))}
               </div>
             </div>
           ))}
@@ -1014,27 +688,17 @@ function RolloutPanel({ settings, onPatch }) {
         title="enforce promotion checklist"
         action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            The criteria a repo should clear before flipping to enforce. Live per-repo readiness is
-            not wired yet, so these render as a static rubric rather than checked-off state.
-          </p>
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          The criteria a repo should clear before flipping to enforce. Live per-repo readiness is
+          not wired yet, so these render as a static rubric rather than checked-off state.
         </div>
         <div className="divide-y pointer-events-none select-none opacity-60">
           {checklist.map(([title, detail]) => (
-            <div key={title}>
-              <div className="bg-muted/25 px-4 py-3">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                    <CircleDashed className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold leading-5">{title}</div>
-                    <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      {detail}
-                    </div>
-                  </div>
-                </div>
+            <div key={title} className="flex items-start gap-3 px-4 py-3">
+              <CircleDashed className="mt-0.5 h-4 w-4 text-muted-foreground" />
+              <div>
+                <div className="text-sm font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{detail}</div>
               </div>
             </div>
           ))}
@@ -1107,63 +771,62 @@ function RuntimePanel() {
           )
         }
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Pulse owns the test run: it leases a pod from the warm pool, checks out the ref, runs
-            the selected suites, captures artifacts, and signs the report.
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/75">
-            Jenkins and GitHub Actions can trigger or forward artifacts, but they are not the
-            execution source of truth.
-          </p>
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Pulse owns the test run: it leases a pod from the warm pool, checks out the ref, runs the
+          selected suites, captures artifacts, and signs the report. Jenkins and GitHub Actions can
+          trigger or forward artifacts, but they are not the execution source of truth.
         </div>
         <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
-          {loadingFleet ? (
-            Array.from({ length: 4 }).map((_, index) => <DataTileSkeleton key={index} />)
-          ) : (
-            <>
-              <DataTile
-                icon={Flame}
-                label="Warm pool"
-                value={
-                  fleetLive ? `${slotsFree} free slot${slotsFree === 1 ? '' : 's'}` : 'unavailable'
-                }
-                detail={
-                  fleetLive
-                    ? `${slotsBusy} in use · ${slotsTotal} total slots`
-                    : 'fleet API unreachable'
-                }
-              />
-              <DataTile
-                icon={RefreshCw}
-                label="Lease recovery"
-                value="on"
-                detail={
-                  staleAfter
-                    ? `reclaim ${staleAfter} stale → down · lease ${leaseTtl || '—'}`
-                    : 'orphan reclaim of stale runners + lease requeue'
-                }
-              />
-              <DataTile
-                icon={Cpu}
-                label="Runners"
-                value={
-                  fleetLive ? `${runnersLive} runner${runnersLive === 1 ? '' : 's'}` : 'unavailable'
-                }
-                detail={
-                  fleetLive
-                    ? `${runnersReady} ready · ${runnersBusy} busy${perRunner ? ` · ${perRunner} slots each` : ''}`
-                    : 'no live runners'
-                }
-              />
-              <DataTile
-                icon={PackageCheck}
-                label="Heartbeat"
-                value={heartbeat || '—'}
-                detail={heartbeat ? 'runner report cadence' : 'cadence not reported'}
-              />
-            </>
-          )}
+          <DataTile
+            icon={Flame}
+            label="Warm pool"
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${slotsFree} free slot${slotsFree === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
+            detail={
+              loadingFleet
+                ? 'reading live fleet…'
+                : fleetLive
+                  ? `${slotsBusy} in use · ${slotsTotal} total slots`
+                  : 'fleet API unreachable'
+            }
+          />
+          <DataTile
+            icon={RefreshCw}
+            label="Lease recovery"
+            value="on"
+            detail={
+              staleAfter
+                ? `reclaim ${staleAfter} stale → down · lease ${leaseTtl || '—'}`
+                : 'orphan reclaim of stale runners + lease requeue'
+            }
+          />
+          <DataTile
+            icon={Cpu}
+            label="Runners"
+            value={
+              loadingFleet
+                ? '—'
+                : fleetLive
+                  ? `${runnersLive} runner${runnersLive === 1 ? '' : 's'}`
+                  : 'unavailable'
+            }
+            detail={
+              fleetLive
+                ? `${runnersReady} ready · ${runnersBusy} busy${perRunner ? ` · ${perRunner} slots each` : ''}`
+                : 'no live runners'
+            }
+          />
+          <DataTile
+            icon={PackageCheck}
+            label="Heartbeat"
+            value={heartbeat || '—'}
+            detail={heartbeat ? 'runner report cadence' : 'cadence not reported'}
+          />
         </div>
       </PanelCard>
 
@@ -1172,7 +835,7 @@ function RuntimePanel() {
         title="Artifact capture"
         action={<ToneBadge tone="amber">WIP</ToneBadge>}
       >
-        <div className="grid pointer-events-none select-none opacity-60 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 pointer-events-none select-none opacity-60">
           {[
             ['JUnit XML', 'per-suite results - 30d retention'],
             ['Coverage', 'LCOV + Cobertura - stitched'],
@@ -1181,14 +844,12 @@ function RuntimePanel() {
             ['Raw logs', 'per-stage - streamed live'],
             ['Signed report', 'Auditor attestation - immutable'],
           ].map(([name, detail]) => (
-            <div key={name} className="border-b p-4 sm:border-r">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold leading-5">{name}</div>
-                  <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{detail}</div>
-                </div>
+            <div key={name} className="border-b border-r p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold">{name}</span>
                 <ToneBadge tone="slate">policy</ToneBadge>
               </div>
+              <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
             </div>
           ))}
         </div>
@@ -1202,44 +863,32 @@ function RuntimePanel() {
         }
       >
         <div className="divide-y">
-          {loadingFleet
-            ? Array.from({ length: 2 }).map((_, index) => <BridgeRowSkeleton key={index} />)
-            : (bridges.length
-                ? bridges
-                : [
-                    {
-                      key: 'github',
-                      name: 'GitHub',
-                      status: loadingFleet ? 'checking…' : 'unknown',
-                      configured: false,
-                      detail: 'fleet API unreachable',
-                    },
-                  ]
-              ).map((b) => {
-                const Icon = b.key === 'jenkins' ? Server : Github;
-                return (
-                  <div key={b.key || b.name}>
-                    <div className="border-b bg-muted/25 px-4 py-3">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold leading-5">{b.name}</div>
-                          <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                            {b.detail}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex justify-end bg-muted/15 px-4 py-2.5">
-                      <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
-                        {b.status || (b.configured ? 'connected' : 'not configured')}
-                      </ToneBadge>
-                    </div>
-                  </div>
-                );
-              })}
+          {(bridges.length
+            ? bridges
+            : [
+                {
+                  key: 'github',
+                  name: 'GitHub',
+                  status: loadingFleet ? 'checking…' : 'unknown',
+                  configured: false,
+                  detail: 'fleet API unreachable',
+                },
+              ]
+          ).map((b) => {
+            const Icon = b.key === 'jenkins' ? Server : Github;
+            return (
+              <div key={b.key || b.name} className="flex items-center gap-3 px-4 py-3">
+                <Icon className="h-5 w-5 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{b.name}</div>
+                  <div className="text-xs text-muted-foreground">{b.detail}</div>
+                </div>
+                <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
+                  {b.status || (b.configured ? 'connected' : 'not configured')}
+                </ToneBadge>
+              </div>
+            );
+          })}
         </div>
       </PanelCard>
     </div>
@@ -1275,81 +924,10 @@ const SIGNALCHAIN_MODEL_OPTIONS = [
   'gpt-5.4-nano',
 ];
 
-function ModelSelect({ value, options, onValueChange, label, className }) {
-  return (
-    <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger
-        className={cn('h-9 justify-between text-xs', className)}
-        showChevron
-        aria-label={label}
-      >
-        <SelectValue>{value}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((model) => (
-          <SelectItem key={model} value={model}>
-            <span className="text-xs">{model}</span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function SignalStageCard({
-  stageKey,
-  number,
-  stage,
-  role,
-  current,
-  options,
-  custom,
-  onModelChange,
-}) {
-  return (
-    <div>
-      <div className="border-b bg-muted/25 px-4 py-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
-            {number}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold leading-5">{stage}</div>
-            <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{role}</div>
-          </div>
-          <Badge variant="outline" className="rounded-md bg-background text-[10px]">
-            {custom ? 'custom' : 'default'}
-          </Badge>
-        </div>
-      </div>
-      <div className="space-y-1 px-4 py-3">
-        <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          Model
-        </label>
-        <ModelSelect
-          value={current}
-          options={options}
-          onValueChange={(model) => onModelChange(stageKey, model)}
-          label={`${stage} model`}
-        />
-      </div>
-    </div>
-  );
-}
-
 function PipelinePanel({ settings, onPatch }) {
   const stageModels = settings?.signalchain_models || {};
   const setModel = (stageKey, model) =>
     onPatch?.('signalchain_models', { ...stageModels, [stageKey]: model });
-  const stages = SIGNALCHAIN_STAGES.map(([key, number, stage, role]) => {
-    const current =
-      stageModels[key] || SIGNALCHAIN_STAGE_DEFAULTS[key] || SIGNALCHAIN_DEFAULT_MODEL;
-    const options = SIGNALCHAIN_MODEL_OPTIONS.includes(current)
-      ? SIGNALCHAIN_MODEL_OPTIONS
-      : [current, ...SIGNALCHAIN_MODEL_OPTIONS];
-    return { key, number, stage, role, current, options, custom: Boolean(stageModels[key]) };
-  });
-
   return (
     <div className="space-y-4">
       <PanelCard
@@ -1357,28 +935,11 @@ function PipelinePanel({ settings, onPatch }) {
         title="SignalChain"
         action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Runs through warm-pool/FusionX runners. Model per stage is configurable and saved to
-            your tenant settings.
-          </p>
+        <div className="border-b px-4 py-3 text-xs text-muted-foreground">
+          Runs through warm-pool/FusionX runners. Model per stage is configurable and saved to your
+          tenant settings.
         </div>
-        <div className="divide-y md:hidden">
-          {stages.map(({ key, number, stage, role, current, options, custom }) => (
-            <SignalStageCard
-              key={key}
-              stageKey={key}
-              number={number}
-              stage={stage}
-              role={role}
-              current={current}
-              options={options}
-              custom={custom}
-              onModelChange={setModel}
-            />
-          ))}
-        </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -1390,28 +951,38 @@ function PipelinePanel({ settings, onPatch }) {
               </tr>
             </thead>
             <tbody>
-              {stages.map(({ key, number, stage, role, current, options, custom }) => {
+              {SIGNALCHAIN_STAGES.map(([key, number, stage, role]) => {
+                const current =
+                  stageModels[key] || SIGNALCHAIN_STAGE_DEFAULTS[key] || SIGNALCHAIN_DEFAULT_MODEL;
+                const options = SIGNALCHAIN_MODEL_OPTIONS.includes(current)
+                  ? SIGNALCHAIN_MODEL_OPTIONS
+                  : [current, ...SIGNALCHAIN_MODEL_OPTIONS];
                 return (
                   <tr key={key} className="border-b last:border-0">
                     <td className="px-4 py-3">
-                      <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
+                      <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
                         {number}
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold">{stage}</td>
                     <td className="px-4 py-3 text-muted-foreground">{role}</td>
                     <td className="px-4 py-3">
-                      <ModelSelect
+                      <select
                         value={current}
-                        options={options}
-                        onValueChange={(model) => setModel(key, model)}
-                        label={`${stage} model`}
-                        className="w-56"
-                      />
+                        onChange={(event) => setModel(key, event.target.value)}
+                        className="rounded-md border bg-background px-2 py-1 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        aria-label={`${stage} model`}
+                      >
+                        {options.map((model) => (
+                          <option key={model} value={model}>
+                            {model}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <span className="text-xs text-muted-foreground">
-                        {custom ? 'custom' : 'default'}
+                        {stageModels[key] ? 'custom' : 'default'}
                       </span>
                     </td>
                   </tr>
@@ -1432,7 +1003,7 @@ function PipelinePanel({ settings, onPatch }) {
             [ShieldCheck, 'Coverage stitch', 'keeps Sonar gate satisfied'],
             [Cpu, 'Runner', 'warm-pool / FusionX'],
           ].map(([Icon, label, value]) => (
-            <div key={label} className="border-b p-4 sm:border-r">
+            <div key={label} className="border-b border-r p-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
                 <Icon className="h-4 w-4" />
                 {label}
@@ -1483,29 +1054,16 @@ function NotificationsPanel({ settings, onPatch }) {
             ],
             [Github, 'GitHub checks', 'selection summary posted as a PR check', 'shadow'],
           ].map(([Icon, title, detail, status]) => (
-            <div key={title}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold leading-5">{title}</div>
-                    <div className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
-                      {detail}
-                    </div>
-                  </div>
-                </div>
+            <div key={title} className="flex items-center gap-3 px-4 py-3">
+              <Icon className="h-5 w-5 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{title}</div>
+                <div className="text-xs text-muted-foreground">{detail}</div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/15 px-4 py-2.5">
-                <ToneBadge tone={status === 'receiving' ? 'emerald' : 'amber'}>{status}</ToneBadge>
-                <DisabledAction
-                  className="h-8 px-2.5 text-xs"
-                  title="Webhook bridge configuration needs backend settings persistence."
-                >
-                  Configure
-                </DisabledAction>
-              </div>
+              <ToneBadge tone={status === 'receiving' ? 'emerald' : 'amber'}>{status}</ToneBadge>
+              <DisabledAction title="Webhook bridge configuration needs backend settings persistence.">
+                Configure
+              </DisabledAction>
             </div>
           ))}
         </div>
@@ -1522,28 +1080,16 @@ function NotificationsPanel({ settings, onPatch }) {
       >
         <div className="divide-y">
           {notifications.map(([event, channel, enabled]) => (
-            <div key={event}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold leading-5">{event}</div>
-                    <div className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
-                      {channel}
-                    </div>
-                  </div>
-                </div>
+            <div key={event} className="flex items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <div className="font-semibold">{event}</div>
+                <div className="font-mono text-xs text-muted-foreground">{channel}</div>
               </div>
-              <div className="flex items-center justify-between gap-3 bg-muted/15 px-4 py-2.5">
-                <span className="text-xs text-muted-foreground">
-                  {enabled ? 'Enabled' : 'Disabled'}
-                </span>
-                <Switch
-                  checked={enabled}
-                  title={`Toggle "${event}" notification`}
-                  onCheckedChange={(checked) => setNotification(event, checked)}
-                />
-              </div>
+              <Switch
+                checked={enabled}
+                title={`Toggle "${event}" notification`}
+                onCheckedChange={(checked) => setNotification(event, checked)}
+              />
             </div>
           ))}
         </div>
@@ -1557,78 +1103,42 @@ function GovernancePanel() {
   // it renders its real shape DISABLED, badged WIP, with neutral "—" placeholders (never the old
   // fabricated metrics: Days-clean 142, 99.9% recall, sample audit log / attestation grid).
   const wip = <ToneBadge tone="amber">WIP</ToneBadge>;
-  const governanceTiles = [
-    [ShieldCheck, 'Days clean'],
-    [Lock, 'Escaped to prod'],
-    [Target, 'Faulty-change recall'],
-    [CheckCircle2, 'Coverage retained'],
-  ];
-  const attestationRows = [
-    'Sonar new-code coverage',
-    'Coverage delta vs full run',
-    'Attested by',
-    'Last attestation',
-  ];
-
   return (
     <div className="space-y-4">
       <PanelCard icon={ShieldCheck} title="Governance &amp; attestation" action={wip}>
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Work in progress. The governance-audit and attestation APIs are not wired yet, so these
-            panels are disabled and show no sample metrics.
-          </p>
-        </div>
-        <div className="grid gap-2 p-4 sm:grid-cols-3">
-          {[
-            ['State', 'Read-only placeholder'],
-            ['Source', 'No live governance API'],
-            ['Samples', 'Hidden'],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background px-3 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {label}
-              </div>
-              <div className="mt-1 text-sm font-semibold">{value}</div>
-            </div>
-          ))}
+        <div className="px-4 py-3 text-xs text-muted-foreground">
+          Work in progress — the governance-audit and attestation APIs are not wired yet, so these
+          panels are disabled and show no data (no sample metrics).
         </div>
       </PanelCard>
       <div aria-disabled className="pointer-events-none select-none space-y-4 opacity-60">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {governanceTiles.map(([Icon, label]) => (
-            <div key={label} className="rounded-lg border bg-background p-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <Icon className="h-4 w-4" />
-                {label}
-              </div>
-              <div className="mt-2 text-lg font-semibold tracking-tight">—</div>
-              <div className="mt-1 text-xs text-muted-foreground">WIP</div>
-            </div>
+          {[
+            [ShieldCheck, 'Days clean'],
+            [Lock, 'Escaped to prod'],
+            [Target, 'Faulty-change recall'],
+            [CheckCircle2, 'Coverage retained'],
+          ].map(([Icon, label]) => (
+            <DataTile key={label} icon={Icon} label={label} value="—" detail="WIP" />
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
           <PanelCard icon={Archive} title="Audit log" action={wip}>
-            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-              <span className="grid h-10 w-10 place-items-center rounded-lg border bg-background text-muted-foreground">
-                <Archive className="h-5 w-5" />
-              </span>
-              <div>
-                <div className="text-sm font-semibold">No audit entries yet</div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  Audit entries appear here once the governance-audit API is wired.
-                </div>
-              </div>
+            <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+              Audit entries appear here once the governance-audit API is wired.
             </div>
           </PanelCard>
           <PanelCard icon={CheckCircle2} title="Retained-coverage attestation" action={wip}>
-            <div className="divide-y">
-              {attestationRows.map((label) => (
-                <div key={label} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <span className="text-sm text-muted-foreground">{label}</span>
-                  <span className="rounded-md border bg-background px-2 py-1 text-xs text-muted-foreground">
-                    —
-                  </span>
+            <div className="space-y-3 p-4 text-sm">
+              {[
+                'Sonar new-code coverage',
+                'Coverage delta vs full run',
+                'Attested by',
+                'Last attestation',
+              ].map((label) => (
+                <div key={label} className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">{label}</span>
+                  <span className="font-mono text-muted-foreground">—</span>
                 </div>
               ))}
             </div>
@@ -1639,21 +1149,6 @@ function GovernancePanel() {
   );
 }
 function TeamPanel() {
-  const principalDetails = [
-    ['Principal', 'pulse-service (IsService)'],
-    ['Org binding', 'MsysTechnologies'],
-    ['Proxy slug -> route', 'aziron-pulse -> /pulse'],
-    ['Token scope', 'org - run-only'],
-    ['Last rotated', '2026-06-12'],
-    ['Resolved creds', 'Jenkins - GitHub - Jira'],
-    ['Runner claim', 'pulse-fleet-ut'],
-  ];
-  const members = [
-    ['Dominic', 'aziron@aziro.com', 'Owner', 'now'],
-    ['pulse-service', 'M2M - IsService', 'Service', '2026-06-15 09:41'],
-    ['CI bot', 'ci@aziro.com', 'Reader', '2026-06-15 09:38'],
-  ];
-
   return (
     <div className="space-y-4">
       <PanelCard
@@ -1661,30 +1156,36 @@ function TeamPanel() {
         title="Service principal"
         action={<ToneBadge tone="emerald">active</ToneBadge>}
       >
-        <div className="border-b px-4 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Pulse uses a service principal for run-only automation. Rotation and credential
-            resolution are read-only until the secure workflow API is wired.
-          </p>
-        </div>
-        <div className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
-          {principalDetails.map(([label, value]) => (
-            <div key={label} className="rounded-md border bg-background px-3 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {label}
+        <div className="grid gap-4 p-4 md:grid-cols-2">
+          <div className="space-y-3 text-sm">
+            {[
+              ['Principal', 'pulse-service (IsService)'],
+              ['Org binding', 'MsysTechnologies'],
+              ['Proxy slug -> route', 'aziron-pulse -> /pulse'],
+              ['Token scope', 'org - run-only'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-mono text-xs">{value}</span>
               </div>
-              <div className="mt-1 break-words text-xs text-foreground">{value}</div>
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-end bg-muted/15 px-4 py-2.5">
-          <DisabledAction
-            className="h-8 px-2.5 text-xs"
-            title="Service-principal rotation needs secure credential workflow integration."
-          >
-            <RefreshCw className="h-4 w-4" />
-            Rotate token
-          </DisabledAction>
+            ))}
+          </div>
+          <div className="space-y-3 text-sm">
+            {[
+              ['Last rotated', '2026-06-12'],
+              ['Resolved creds', 'Jenkins - GitHub - Jira'],
+              ['Runner claim', 'pulse-fleet-ut'],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{label}</span>
+                <span className="font-mono text-xs">{value}</span>
+              </div>
+            ))}
+            <DisabledAction title="Service-principal rotation needs secure credential workflow integration.">
+              <RefreshCw className="h-4 w-4" />
+              Rotate token
+            </DisabledAction>
+          </div>
         </div>
       </PanelCard>
 
@@ -1692,39 +1193,13 @@ function TeamPanel() {
         icon={Users}
         title="Team & access"
         action={
-          <DisabledAction
-            className="h-8 px-2.5 text-xs"
-            title="Team invitation management is not connected to the access API yet."
-          >
+          <DisabledAction title="Team invitation management is not connected to the access API yet.">
             <UserPlus className="h-4 w-4" />
             Invite
           </DisabledAction>
         }
       >
-        <div className="divide-y md:hidden">
-          {members.map(([name, email, role, last]) => (
-            <div key={name}>
-              <div className="border-b bg-muted/25 px-4 py-3">
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="break-words text-sm font-semibold leading-5">{name}</div>
-                    <div className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
-                      {email}
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="rounded-md bg-background text-[10px]">
-                    {role}
-                  </Badge>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-3 bg-muted/15 px-4 py-2.5">
-                <span className="text-xs text-muted-foreground">Last active</span>
-                <span className="text-xs text-muted-foreground">{last}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -1735,12 +1210,18 @@ function TeamPanel() {
               </tr>
             </thead>
             <tbody>
-              {members.map(([name, email, role, last]) => (
+              {[
+                ['Dominic', 'aziron@aziro.com', 'Owner', 'now'],
+                ['pulse-service', 'M2M - IsService', 'Service', '2026-06-15 09:41'],
+                ['CI bot', 'ci@aziro.com', 'Reader', '2026-06-15 09:38'],
+              ].map(([name, email, role, last]) => (
                 <tr key={name} className="border-b last:border-0">
                   <td className="px-4 py-3 font-semibold">{name}</td>
-                  <td className="px-4 py-3 text-xs text-muted-foreground">{email}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{email}</td>
                   <td className="px-4 py-3">{role}</td>
-                  <td className="px-4 py-3 text-right text-xs text-muted-foreground">{last}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
+                    {last}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -1751,11 +1232,7 @@ function TeamPanel() {
   );
 }
 
-function CurrentPanel({ active, settings, onPatch, loadingSettings }) {
-  if (loadingSettings && ['risk', 'rollout', 'pipeline', 'notifications'].includes(active)) {
-    return <SettingsPanelSkeleton />;
-  }
-
+function CurrentPanel({ active, settings, onPatch }) {
   switch (active) {
     case 'projects':
       return <ProjectsPanel />;
@@ -1784,7 +1261,6 @@ export default function PulseSettings() {
   const { section } = useParams();
   const navigate = useNavigate();
   const active = TABS.some((tab) => tab.id === section) ? section : 'connections';
-  const tabRefs = useRef({});
 
   const [settings, setSettings] = useState({});
   const [savedSettings, setSavedSettings] = useState({});
@@ -1807,15 +1283,6 @@ export default function PulseSettings() {
     loadSettings();
   }, []);
 
-  useEffect(() => {
-    const activeTab = tabRefs.current[active];
-    activeTab?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'center',
-    });
-  }, [active]);
-
   const patch = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
 
@@ -1836,39 +1303,18 @@ export default function PulseSettings() {
     <div className="flex min-h-full flex-col gap-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span className="text-foreground">MsysTechnologies</span>
-            <span className="text-muted-foreground/60">·</span>
-            <span>5 projects</span>
-            <span className="text-muted-foreground/60">·</span>
-            <span className="text-emerald-600">3 connected</span>
-            <span className="text-muted-foreground/60">·</span>
-            <span className="text-amber-600">1 pending</span>
-            <span className="text-muted-foreground/60">·</span>
-            <span>
-              service principal <span className="text-foreground">pulse-service</span>
-            </span>
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground">
+            org/MsysTechnologies - 5 projects - 3 connected - 1 pending - M2M service principal
+            pulse-service
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadSettings}
-            disabled={loading || saving}
-            className="h-8 px-2.5 text-xs"
-          >
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={loadSettings} disabled={loading || saving}>
             <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
             Re-sync
           </Button>
-          <Button
-            variant={dirty ? 'default' : 'outline'}
-            size="sm"
-            onClick={save}
-            disabled={!dirty || saving}
-            className="h-8 px-2.5 text-xs"
-          >
+          <Button variant="default" onClick={save} disabled={!dirty || saving}>
             <Save className="h-4 w-4" />
             {saving ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </Button>
@@ -1880,44 +1326,31 @@ export default function PulseSettings() {
         governance, and credential rotation remain read-only until their APIs are wired.
       </div>
 
-      <div className="space-y-4">
-        <nav
-          aria-label="Pulse settings sections"
-          className="overflow-x-auto rounded-lg border border-input bg-background p-1 shadow-sm [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          <div className="flex min-w-max items-center gap-1">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const selected = active === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={(node) => {
-                    if (node) tabRefs.current[tab.id] = node;
-                  }}
-                  type="button"
-                  onClick={() => navigate(`/pulse/settings/${tab.id}`)}
-                  className={cn(
-                    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
-                    selected
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground hover:bg-accent/70 hover:text-accent-foreground'
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span className="whitespace-nowrap">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+      <div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]">
+        <nav className="h-fit rounded-xl border bg-card p-2 shadow-sm xl:sticky xl:top-6">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const selected = active === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => navigate(`/pulse/settings/${tab.id}`)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition',
+                  selected
+                    ? 'bg-muted font-semibold text-foreground'
+                    : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+              </button>
+            );
+          })}
         </nav>
         <div className="min-w-0">
-          <CurrentPanel
-            active={active}
-            settings={settings}
-            onPatch={patch}
-            loadingSettings={loading}
-          />
+          <CurrentPanel active={active} settings={settings} onPatch={patch} />
         </div>
       </div>
     </div>

@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
+import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 // Default per-stage models (mirror of the backend stageDefaultModel + Settings → Pipeline defaults):
 // reasoning-heavy stages run on Opus 4.8; the deterministic Selector stays on the lighter default
@@ -512,6 +513,7 @@ export default function PulseRuns() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState(() => new Set());
+  const [startRunOpen, setStartRunOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -616,7 +618,7 @@ export default function PulseRuns() {
   return (
     <div className="flex min-h-full flex-col bg-muted/20">
       <div className="border-b bg-background/80 px-6 py-4">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-[1500px] items-center justify-end gap-3">
           <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground/50" />
@@ -649,11 +651,9 @@ export default function PulseRuns() {
               <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
               Refresh
             </Button>
-            <Button asChild>
-              <Link to="/pulse/runs/new">
-                <Play className="h-4 w-4" />
-                Start run
-              </Link>
+            <Button onClick={() => setStartRunOpen(true)}>
+              <Play className="h-4 w-4" />
+              Start run
             </Button>
             {latestLiveRun ? (
               <Button asChild variant="outline">
@@ -850,11 +850,14 @@ export default function PulseRuns() {
                 <>
                   <Radio className="mx-auto h-7 w-7 text-muted-foreground" />
                   <p className="mt-2 text-sm text-muted-foreground">No Pulse test runs yet.</p>
-                  <Button asChild variant="outline" size="sm" className="mt-3">
-                    <Link to="/pulse/runs/new">
-                      <Play className="h-4 w-4" />
-                      Start a run
-                    </Link>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setStartRunOpen(true)}
+                  >
+                    <Play className="h-4 w-4" />
+                    Start a run
                   </Button>
                 </>
               ) : (
@@ -888,6 +891,7 @@ export default function PulseRuns() {
           Risk-model slice. Preview rows (no persisted run) keep their lens icons greyed out.
         </div>
       </main>
+      <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
     </div>
   );
 }
