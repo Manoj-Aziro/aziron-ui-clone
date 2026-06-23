@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   HashRouter,
@@ -22,6 +22,7 @@ import {
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
+import { consumeStoredPostAuthRedirect, rememberPostAuthRedirect } from '@/utils/authRedirect';
 import { recordPageLoad, recordPageView } from '@/lib/rumClient';
 import { ENV_VALUE, DISABLE_FEATURES, ROOT_PAGES } from '@/constants';
 import InsuranceLayout from './components/insurance/common/InsuranceLayout';
@@ -171,12 +172,35 @@ function RumRouteTracker() {
   return null;
 }
 
-function RequireAuth() {
-  const { isAuthenticated } = useAuth();
+function LoginRedirect() {
   const location = useLocation();
 
+  useLayoutEffect(() => {
+    rememberPostAuthRedirect(location);
+  }, [location]);
+
+  return <Navigate to="/login" replace state={{ from: location }} />;
+}
+
+function StoredPostAuthRedirect() {
+  const [target, setTarget] = useState(null);
+
+  useLayoutEffect(() => {
+    setTarget((currentTarget) => currentTarget || consumeStoredPostAuthRedirect());
+  }, []);
+
+  if (!target) {
+    return null;
+  }
+
+  return <Navigate to={target} replace />;
+}
+
+function RequireAuth() {
+  const { isAuthenticated } = useAuth();
+
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   return <Outlet />;
@@ -184,10 +208,9 @@ function RequireAuth() {
 
 function RequireFinance() {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   if (!isFinanceUser(user)) {
@@ -199,10 +222,9 @@ function RequireFinance() {
 
 function RequireArAdmin() {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   if (!isArAdmin(user)) {
@@ -214,10 +236,9 @@ function RequireArAdmin() {
 
 function RequireInvoiceReportsAccess() {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   if (!isFinanceUser(user) && !isStakeholdersUser(user)) {
@@ -229,10 +250,9 @@ function RequireInvoiceReportsAccess() {
 
 function RequireInterviewAdmin() {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   if (!isInterviewAdminUser(user)) {
@@ -244,10 +264,9 @@ function RequireInterviewAdmin() {
 
 function RequireAdmin() {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <LoginRedirect />;
   }
 
   if (!isAdminUser(user)) {
@@ -281,7 +300,7 @@ function RequireGuest() {
   }
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <StoredPostAuthRedirect />;
   }
 
   return <Outlet />;
@@ -337,7 +356,7 @@ function AuthCallbackRedirect() {
 
   // Normal SSO flow
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <StoredPostAuthRedirect />;
   }
 
   return <Navigate to={`/login${location.search}`} replace />;

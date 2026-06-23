@@ -118,11 +118,20 @@ vi.mock('@/pages/ProfileInsuranceOverview', () => pageStub('ProfileInsuranceOver
 vi.mock('@/pages/ProfileInsuranceEnrollment', () => pageStub('ProfileInsuranceEnrollmentPage'));
 vi.mock('@/pages/ProfileInsuranceSubmitted', () => pageStub('ProfileInsuranceSubmittedPage'));
 vi.mock('@/pages/Marketplace', () => pageStub('MarketplacePage'));
+vi.mock('@/pages/Pulse/PulseLayout', () => ({
+  default: () => (
+    <div>
+      PulseLayout
+      <Outlet />
+    </div>
+  ),
+}));
 vi.mock('@/pages/Pulse/PulseDashboard', () => pageStub('PulseDashboardPage'));
 vi.mock('@/pages/Pulse/PulseSessionDetail', () => pageStub('PulseSessionDetailPage'));
 vi.mock('@/pages/Pulse/PulseTickets', () => pageStub('PulseTicketsPage'));
 vi.mock('@/pages/Pulse/PulseTicketDetail', () => pageStub('PulseTicketDetailPage'));
 vi.mock('@/pages/Pulse/agent/PulseAgent', () => pageStub('PulseAgentPage'));
+vi.mock('@/pages/Pulse/PulseSettings', () => pageStub('PulseSettingsPage'));
 vi.mock('@/pages/Canvas/CanvasProjects', () => pageStub('CanvasProjectsPage'));
 vi.mock('@/pages/Canvas/CanvasBuilder', () => pageStub('CanvasBuilderPage'));
 vi.mock('@/pages/Canvas/CanvasPublished', () => pageStub('CanvasPublishedPage'));
@@ -188,6 +197,7 @@ describe('App.jsx complementary coverage', () => {
     authState.isFinance = false;
     authState.isStakeholder = false;
     authState.isInterview = false;
+    window.sessionStorage.clear();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -263,6 +273,16 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText('DashboardPage')).toBeInTheDocument();
   });
 
+  it('redirects authenticated login visits to a stored post-auth target', async () => {
+    authState.isAuthenticated = true;
+    window.sessionStorage.setItem('aziron-post-auth-redirect', '/profile/insurance');
+
+    renderAt('/login');
+
+    expect(await screen.findByText('ProfileInsuranceOverviewPage')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('aziron-post-auth-redirect')).toBeNull();
+  });
+
   // --- RequireAdmin / Insurance routes (lines 185-196, 383-392) ---
   it('redirects non-admin users away from insurance routes', async () => {
     authState.isAuthenticated = true;
@@ -274,6 +294,15 @@ describe('App.jsx complementary coverage', () => {
   it('redirects unauthenticated users from insurance routes to login', async () => {
     renderAt('/insurance/overview');
     expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+  });
+
+  it('stores protected profile insurance deep links before redirecting to login', async () => {
+    renderAt('/profile/insurance?cycle=2026#family');
+
+    expect(await screen.findByText('LoginLayout')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('aziron-post-auth-redirect')).toBe(
+      '/profile/insurance?cycle=2026#family'
+    );
   });
 
   it('routes admin users through insurance index to overview', async () => {
@@ -456,11 +485,11 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
-  it('redirects pulse/settings and pulse/code-search back to pulse', async () => {
+  it('renders pulse settings and redirects pulse/code-search back to pulse', async () => {
     authState.isAuthenticated = true;
 
     renderAt('/pulse/settings');
-    expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();
+    expect(await screen.findByText('PulseSettingsPage')).toBeInTheDocument();
 
     renderAt('/pulse/code-search');
     expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();

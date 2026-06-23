@@ -15,6 +15,7 @@ import {
   isVscodeRedirect,
 } from '@/utils/oauth';
 import {
+  clearPostAuthRedirect,
   DEFAULT_POST_AUTH_REDIRECT,
   getPostAuthRedirectFromLocation,
   normalizePostAuthRedirect,
@@ -100,6 +101,7 @@ export default function Login() {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
+          clearPostAuthRedirect();
           navigate(postAuthRedirect, { replace: true });
         }
       })
@@ -220,6 +222,7 @@ export default function Login() {
         login({ username: values.username.trim(), password: values.password })
       );
       if (login.fulfilled.match(result)) {
+        clearPostAuthRedirect();
         navigate(postAuthRedirect, { replace: true });
       } else {
         setFormError(result.payload || 'unable to login');

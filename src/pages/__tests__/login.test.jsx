@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Login from '../Login';
+import { POST_AUTH_REDIRECT_STORAGE_KEY } from '@/utils/authRedirect';
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
@@ -236,6 +237,28 @@ describe('Login page', () => {
     });
   });
 
+  it('returns password login users to the protected route from session storage', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(
+      POST_AUTH_REDIRECT_STORAGE_KEY,
+      '/profile/insurance?cycle=2026#family'
+    );
+    mocks.dispatch.mockResolvedValue({ type: 'auth/login/fulfilled' });
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'Username' }));
+    await user.click(screen.getByRole('button', { name: 'Password' }));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/profile/insurance?cycle=2026#family', {
+        replace: true,
+      });
+    });
+    expect(window.sessionStorage.getItem(POST_AUTH_REDIRECT_STORAGE_KEY)).toBeNull();
+  });
+
   it('sets form error when login is rejected', async () => {
     const user = userEvent.setup();
     mocks.dispatch.mockResolvedValue({
@@ -315,6 +338,24 @@ describe('Login page', () => {
         hash: '#family',
       },
     };
+
+    render(<Login />);
+
+    await user.click(screen.getByRole('button', { name: 'SSO' }));
+
+    const storedState = window.sessionStorage.getItem('ms_oauth_state');
+    expect(storedState).toBeTruthy();
+    const decoded = JSON.parse(window.atob(storedState));
+    expect(decoded.vscode).toBe(false);
+    expect(decoded.returnTo).toBe('/profile/insurance?cycle=2026#family');
+  });
+
+  it('starts Microsoft SSO with the stored app return path when router state is missing', async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem(
+      POST_AUTH_REDIRECT_STORAGE_KEY,
+      '/profile/insurance?cycle=2026#family'
+    );
 
     render(<Login />);
 

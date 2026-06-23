@@ -184,6 +184,7 @@ describe('App routing and guards', () => {
     authState.dashboardThrows = false;
     authState.recoverFromChunkLoadError.mockReset();
     authState.recoverFromChunkLoadError.mockResolvedValue(false);
+    window.sessionStorage.clear();
     vi.unstubAllEnvs();
   });
 
