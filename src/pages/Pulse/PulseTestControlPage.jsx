@@ -702,7 +702,7 @@ function EstateDashboard({ lens, title, icon: Icon, runs, kpis, feedCap = 12 }) 
 }
 
 // EstateHeader is the context band that opens the estate view. The page shell already renders the
-// lens <h1> + breadcrumb, so this deliberately does NOT repeat a competing title — it sits as a
+// lens <h1>, so this deliberately does NOT repeat a competing title — it sits as a
 // distinct surface carrying the "Estate overview" eyebrow, the explicit "no run selected" explainer
 // (how to drill in), and a live meta badge summarizing the window (run count · repo count · freshness).
 // A primary left accent ties it to the lens. Pure render of the precomputed stats.
@@ -5311,13 +5311,6 @@ export default function PulseTestControlPage() {
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="mb-2 text-sm text-muted-foreground">
-            Aziron /{' '}
-            <Link className="text-primary hover:underline" to="/pulse">
-              Pulse
-            </Link>{' '}
-            / Test Control
-          </div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <Icon className="h-5 w-5 text-muted-foreground" />
             {meta.title}

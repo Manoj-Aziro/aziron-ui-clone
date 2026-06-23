@@ -617,13 +617,6 @@ export default function PulseRuns() {
     <div className="flex min-h-full flex-col bg-muted/20">
       <div className="border-b bg-background/80 px-6 py-4">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3">
-          <div className="text-sm text-muted-foreground">
-            Aziron /{' '}
-            <Link className="text-primary hover:underline" to="/pulse">
-              Pulse
-            </Link>{' '}
-            / <span className="font-semibold text-foreground">Runs</span>
-          </div>
           <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground/50" />
