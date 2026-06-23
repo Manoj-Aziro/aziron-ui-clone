@@ -9,7 +9,12 @@ export function FlowSettingsDialog({
 
   return (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Close flow settings"
+        className="absolute inset-0 bg-black/30 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
       <div
         className="relative w-[420px] overflow-hidden rounded-2xl bg-card dark:bg-[#111827]"
         style={{ boxShadow: '0 24px 60px rgba(0,0,0,0.18), 0 4px 16px rgba(0,0,0,0.08)' }}

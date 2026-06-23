@@ -866,7 +866,15 @@ export default function InvoiceProjectUpload() {
                           'flex cursor-pointer items-center justify-between rounded-md border p-2 text-sm',
                           idx === activeIndex ? 'border-primary bg-primary/5' : 'border-border'
                         )}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => setActiveIndex(idx)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setActiveIndex(idx);
+                          }
+                        }}
                       >
                         <div className="flex items-center gap-2">
                           <FileText className="h-4 w-4 text-muted-foreground" />

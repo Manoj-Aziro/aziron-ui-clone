@@ -68,7 +68,15 @@ export function UploadDialog({ open, onOpenChange, onUploaded }) {
               ? 'border-primary bg-primary/5'
               : 'border-muted-foreground/30 hover:border-primary/50'
           }`}
+          role="button"
+          tabIndex={0}
           onClick={() => inputRef.current?.click()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);

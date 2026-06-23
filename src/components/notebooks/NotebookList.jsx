@@ -55,6 +55,14 @@ export function NotebookList({
               <li
                 key={nb.name}
                 onClick={() => onSelect(nb)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelect(nb);
+                  }
+                }}
+                role="button"
+                tabIndex={0}
                 className={`flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors ${
                   selectedName === nb.name ? 'bg-muted' : ''
                 }`}
