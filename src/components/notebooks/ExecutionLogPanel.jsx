@@ -57,6 +57,7 @@ export function ExecutionLogPanel({ run }) {
         )}
         <div className="ml-auto flex items-center gap-1">
           <button
+            type="button"
             onClick={handleCopy}
             disabled={!log}
             title="Copy full log"
@@ -66,6 +67,7 @@ export function ExecutionLogPanel({ run }) {
             {copied ? 'Copied' : 'Copy'}
           </button>
           <button
+            type="button"
             onClick={handleDownload}
             disabled={!log}
             title={`Download as execution-${shortId}.log`}

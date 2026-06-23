@@ -217,7 +217,17 @@ export default function EnvironmentRail({
   const [connecting, setConnecting] = useState(false);
   // Multi-agent flow path: the shared, append-only flow-memory doc, refetched as stages complete.
   const [flowMemory, setFlowMemory] = useState('');
+  // Single-agent path: FusionX keeps its working memory in ./fusionx/{PLAN,TODO,DECISIONS,AUDIT}.md.
+  const [fusionxDocs, setFusionxDocs] = useState([]);
   const [metricsTab, setMetricsTab] = useState('tokens'); // Usage pane: Tokens | Context
+  const devServerReady = Boolean(sessionId && appStatus?.ready && !sessionEnded);
+  const ideDisabledTip = sessionEnded
+    ? 'Reconnect the runner before opening the IDE.'
+    : !sessionId
+      ? 'Start a session first.'
+      : appStatus?.state === 'paused'
+        ? 'Reconnect the runner before opening the IDE.'
+        : 'Wait for the dev server to finish starting.';
 
   // Activity-bar state: which section's flyout is open, and whether the flyout is collapsed to the
   // bare icon strip. Both persist so the rail reopens the way the user left it.
@@ -294,9 +304,9 @@ export default function EnvironmentRail({
   }
 
   // Compact changes list (full diff lives in the sheet via PulseChangesDiff).
-  // Flow-mode builds do not write diffs to the preview/resume session; each stage session reports
-  // its own seed..HEAD diff. Walk newest stage first so later read-only stages do not hide the last
-  // real app edit, then fall back to the preview session for classic/single-agent paths.
+  // Flow-mode builds do not write diffs to the preview/resume session; the runner reports the
+  // latest checkpoint diff from the stage session. Walk newest stage first so later read-only stages
+  // do not hide the last real app edit, then fall back to the preview session for classic paths.
   useEffect(() => {
     if (!sessionId && !flowRunId) {
       setFiles([]);
@@ -305,11 +315,15 @@ export default function EnvironmentRail({
       return undefined;
     }
     let cancelled = false;
+    let timer;
     const load = async () => {
       const candidateSessionIds = [];
+      let activeFlow = false;
       if (flowRunId) {
         try {
           const data = await canvasApi.getFlowRun(flowRunId);
+          const status = String(data?.run?.status || '').toLowerCase();
+          activeFlow = status === 'queued' || status === 'running';
           const stages = Array.isArray(data?.stages) ? data.stages : [];
           const stageSessionIds = stages
             .filter((s) => s?.session_id)
@@ -319,7 +333,9 @@ export default function EnvironmentRail({
               return tb - ta;
             })
             .map((s) => s.session_id);
-          candidateSessionIds.push(...stageSessionIds);
+          for (const id of stageSessionIds) {
+            if (!candidateSessionIds.includes(id)) candidateSessionIds.push(id);
+          }
         } catch {
           /* fall back to sessionId below */
         }
@@ -328,7 +344,7 @@ export default function EnvironmentRail({
         candidateSessionIds.push(sessionId);
       }
       if (candidateSessionIds.length === 0) {
-        return { payload: { files: [] }, sourceSessionId: null };
+        return { payload: { files: [] }, sourceSessionId: null, activeFlow };
       }
       let last = { files: [] };
       let lastSessionId = null;
@@ -338,32 +354,44 @@ export default function EnvironmentRail({
           const res = await pulseApi.getChanges(id);
           last = res || { files: [] };
           lastSessionId = id;
-          if ((res?.files || []).length > 0) return { payload: res, sourceSessionId: id };
+          if ((res?.files || []).length > 0)
+            return { payload: res, sourceSessionId: id, activeFlow };
         } catch (e) {
           lastError = e;
         }
       }
       if (lastError && (last?.files || []).length === 0) throw lastError;
-      return { payload: last, sourceSessionId: lastSessionId };
+      return { payload: last, sourceSessionId: lastSessionId, activeFlow };
     };
-    load()
-      .then(({ payload, sourceSessionId }) => {
-        if (cancelled) return;
-        setFiles(payload?.files || []);
-        setChangesSessionId(sourceSessionId || null);
-        setChangesError(null);
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setChangesSessionId(null);
-          setChangesError(e?.message || 'Failed to load changes');
-        }
-      });
+    const tick = () => {
+      load()
+        .then(({ payload, sourceSessionId, activeFlow }) => {
+          if (cancelled) return;
+          setFiles(payload?.files || []);
+          setChangesSessionId(sourceSessionId || null);
+          setChangesError(null);
+          if (activeFlow) timer = window.setTimeout(tick, 4000);
+        })
+        .catch((e) => {
+          if (!cancelled) {
+            setChangesSessionId(null);
+            setChangesError(e?.message || 'Failed to load changes');
+            if (flowRunId) timer = window.setTimeout(tick, 8000);
+          }
+        });
+    };
+    tick();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [sessionId, flowRunId, changesRefreshKey]);
 
+  /*
+   * The effect above owns both one-shot and running-flow refreshes. Keep the dependency on
+   * changesRefreshKey so terminal flow completion and classic turn completion still force an
+   * immediate re-read; the internal timer handles per-stage handoff updates while the flow runs.
+   */
   // GitHub-store versions: refetched after every completed turn (the runner pushes a
   // checkpoint tag per turn, so changesRefreshKey is the right invalidation signal).
   useEffect(() => {
@@ -372,7 +400,8 @@ export default function EnvironmentRail({
     canvasApi
       .getVersions(projectId)
       .then((res) => {
-        if (!cancelled) setGitStore(res?.data || null);
+        if (cancelled) return;
+        setGitStore(res?.data || null);
       })
       .catch(() => {
         // A transient fetch failure must not flip the panel to "Not linked" — keep the
@@ -407,25 +436,78 @@ export default function EnvironmentRail({
   }, [projectId, changesRefreshKey]);
 
   // Flow-memory doc (multi-agent path): the shared .pulse/flow-memory.md grows as each stage hands
-  // off, so refetch on mount + after every completed turn (changesRefreshKey is the right signal).
+  // off MID-FLOW, so a one-shot fetch only ever shows the early header (Request + Pipeline Plan).
+  // Poll while the flow is active so Datasource/Data/Layout/… appear as they complete; self-stop at
+  // a terminal status. changesRefreshKey re-arms across turn boundaries.
   useEffect(() => {
     if (!flowRunId) {
       setFlowMemory('');
       return undefined;
     }
     let cancelled = false;
-    canvasApi
-      .getFlowRun(flowRunId)
-      .then((res) => {
-        if (!cancelled) setFlowMemory(res?.memory || '');
-      })
-      .catch(() => {
-        /* best-effort; the next turn's refetch self-heals */
-      });
+    let timer;
+    const TERMINAL = ['completed', 'failed', 'cancelled'];
+    const load = async () => {
+      try {
+        const res = await canvasApi.getFlowRun(flowRunId);
+        if (cancelled) return;
+        setFlowMemory(res?.memory || '');
+        const status = String(res?.run?.status || res?.status || '').toLowerCase();
+        if (!TERMINAL.includes(status)) timer = setTimeout(load, 4000);
+      } catch {
+        // best-effort; back off and retry so a blip doesn't strand the panel
+        if (!cancelled) timer = setTimeout(load, 8000);
+      }
+    };
+    load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [flowRunId, changesRefreshKey]);
+
+  // Single-agent path: FusionX maintains working memory in ./fusionx/{PLAN,TODO,DECISIONS,AUDIT}.md.
+  // There is no multi-agent flow memory here, so read those files from the project store (committed
+  // with each checkpoint) and surface them in the Memory pane. Best-effort: a file that isn't present
+  // yet (or an unbound local-only project whose store has no copy) is simply skipped.
+  useEffect(() => {
+    if (flowRunId || !projectId) {
+      setFusionxDocs([]);
+      return undefined;
+    }
+    let cancelled = false;
+    let timer;
+    let rounds = 0;
+    const FILES = [
+      { name: 'PLAN.md', path: 'fusionx/PLAN.md' },
+      { name: 'TODO.md', path: 'fusionx/TODO.md' },
+      { name: 'DECISIONS.md', path: 'fusionx/DECISIONS.md' },
+      { name: 'AUDIT.md', path: 'fusionx/AUDIT.md' },
+    ];
+    const load = async () => {
+      const docs = [];
+      for (const f of FILES) {
+        try {
+          const res = await canvasApi.getFileContent(projectId, f.path);
+          const content = String(res?.data?.content || '').trim();
+          if (content) docs.push({ name: f.name, content });
+        } catch {
+          /* not present yet (or store has no copy) — skip */
+        }
+      }
+      if (cancelled) return;
+      setFusionxDocs(docs);
+      rounds += 1;
+      // Poll while the build is live so PLAN/TODO appear as FusionX writes them; stop once the
+      // session has ended or we've polled long enough.
+      if (sessionId && !sessionEnded && rounds < 40) timer = setTimeout(load, 6000);
+    };
+    load();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [flowRunId, projectId, sessionId, sessionEnded]);
 
   // Save a configured source — stores it in project memory; NO agent run. The endpoint returns the
   // updated list so the panel updates without a re-fetch.
@@ -463,7 +545,7 @@ export default function EnvironmentRail({
   };
 
   const openIde = async () => {
-    if (!sessionId) return;
+    if (!devServerReady) return;
     try {
       const url = await studioIdeUrl(sessionId);
       if (url) window.open(url, '_blank', 'noopener');
@@ -523,14 +605,16 @@ export default function EnvironmentRail({
               ['Memory', formatPodMem(appStatus.runner.mem_mb)],
               ['Image', podImageTag(appStatus.runner.image)],
               ['Uptime', formatUptime(appStatus.runner.registered_at)],
-            ].filter(([, v]) => v && v !== '—').map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between gap-2">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="truncate font-mono text-foreground" title={String(v)}>
-                  {v}
-                </dd>
-              </div>
-            ))}
+            ]
+              .filter(([, v]) => v && v !== '—')
+              .map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-2">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="truncate font-mono text-foreground" title={String(v)}>
+                    {v}
+                  </dd>
+                </div>
+              ))}
           </dl>
         ) : null}
         {onResume && (sessionEnded || appStatus?.state === 'paused') ? (
@@ -610,7 +694,7 @@ export default function EnvironmentRail({
         <p className="px-2 py-3 text-center text-xs leading-relaxed text-muted-foreground">
           {changesError && (sessionId || flowRunId)
             ? changesError
-            : 'No changes yet — the agent commits a checkpoint after every turn.'}
+            : 'No checkpoint diff yet — each flow handoff commits and pushes the workspace.'}
         </p>
       ) : (
         files.map((f) => {
@@ -748,20 +832,31 @@ export default function EnvironmentRail({
     </div>
   );
 
-  // Memory pane: the shared flow-memory doc (per-stage handoff sections). Gated to the multi-agent
-  // flow path — a flat single-agent build keeps no flow memory, so show a calm empty state.
+  // Memory pane. Multi-agent flow → the shared per-stage flow-memory doc. Single-agent → FusionX's
+  // own working memory under ./fusionx/ (PLAN/TODO/DECISIONS/AUDIT), which it keeps current as it builds.
   const memoryBody = (
-    <div className="p-3">
-      {!flowRunId ? (
-        <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-          No flow memory yet — the shared agent memory appears when a build runs as a multi-agent
-          flow (intent → data → design → build → QA → review).
-        </p>
-      ) : flowMemory ? (
-        <MemoryDoc doc={flowMemory} />
+    <div className="space-y-3 p-3">
+      {flowRunId ? (
+        flowMemory ? (
+          <MemoryDoc doc={flowMemory} />
+        ) : (
+          <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+            The agents are starting — each stage appends its findings to the shared memory.
+          </p>
+        )
+      ) : fusionxDocs.length ? (
+        fusionxDocs.map((d) => (
+          <div key={d.name}>
+            <p className="mb-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-primary">
+              ./fusionx/{d.name}
+            </p>
+            <MemoryDoc doc={d.content} />
+          </div>
+        ))
       ) : (
         <p className="px-1 py-3 text-center text-xs leading-relaxed text-muted-foreground">
-          The agents are starting — each stage appends its findings to the shared memory.
+          FusionX keeps its working memory in <code>./fusionx/</code> — PLAN, TODO, DECISIONS, and
+          AUDIT. They appear here as the build writes them.
         </p>
       )}
     </div>
@@ -774,8 +869,8 @@ export default function EnvironmentRail({
         label="Open in IDE"
         hint="/ide"
         onClick={openIde}
-        disabled={!sessionId}
-        disabledTip="Start a session first."
+        disabled={!devServerReady}
+        disabledTip={ideDisabledTip}
       />
       <ActionButton
         icon={GitCommitHorizontal}
@@ -855,12 +950,16 @@ export default function EnvironmentRail({
       : appStatus?.state === 'paused'
         ? 'remote pod · paused'
         : 'remote pod · preparing',
-    changes: `${files.length} file${files.length === 1 ? '' : 's'} · this turn`,
+    changes: `${files.length} file${files.length === 1 ? '' : 's'} · latest checkpoint`,
     versions: gitStore?.bound
       ? `${versions.length} restore point${versions.length === 1 ? '' : 's'}`
       : 'not linked',
     sources: `${sources.length} connected`,
-    memory: flowRunId ? 'shared agent memory' : 'multi-agent only',
+    memory: flowRunId
+      ? 'shared agent memory'
+      : fusionxDocs.length
+        ? `./fusionx · ${fusionxDocs.length} file${fusionxDocs.length === 1 ? '' : 's'}`
+        : './fusionx working notes',
     usage: usageHasData
       ? `$${flowMetrics.totals.cost.toFixed(2)} · ${flowMetrics.totals.stages} stage${flowMetrics.totals.stages === 1 ? '' : 's'}`
       : flowRunId
@@ -968,7 +1067,7 @@ export default function EnvironmentRail({
             <SheetTitle className="flex items-center gap-2 text-sm">
               <FileDiff className="h-4 w-4 text-primary" /> Changes
               <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                {branchName || 'canvas-main'} · vs seed commit
+                {branchName || 'canvas-main'} · checkpoint diff
               </span>
             </SheetTitle>
           </SheetHeader>
@@ -978,7 +1077,7 @@ export default function EnvironmentRail({
                 sessionId={changesSessionId}
                 hidePR
                 hideBranchPicker
-                sourceLabel="Workspace diff vs the seed commit — checkpointed to canvas-main after each turn."
+                sourceLabel="Workspace diff between the latest Canvas checkpoints — pushed at each flow handoff."
               />
             ) : null}
           </div>

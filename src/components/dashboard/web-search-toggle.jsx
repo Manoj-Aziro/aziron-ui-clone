@@ -1,11 +1,11 @@
 import PropTypes from 'prop-types';
-import { Globe2 } from 'lucide-react';
+import { Globe } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-function WebSearchToggle({ enabled, onToggle }) {
+function WebSearchToggle({ enabled, onToggle, className }) {
   const label = enabled ? 'Web search on' : 'Web search off';
 
   return (
@@ -13,23 +13,22 @@ function WebSearchToggle({ enabled, onToggle }) {
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label={label}
           aria-pressed={enabled}
           onClick={() => onToggle(!enabled)}
           className={cn(
-            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
-            enabled
-              ? 'border-transparent bg-[#4468AE] text-white shadow-sm sm:border-transparent'
-              : null
+            'h-10 w-10 flex-shrink-0 rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground',
+            enabled && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary',
+            className
           )}
         >
-          <Globe2 className="h-4 w-4" />
+          <Globe className="h-4 w-4" strokeWidth={1.75} />
           <span className="sr-only">{label}</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
+      <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -37,10 +36,12 @@ function WebSearchToggle({ enabled, onToggle }) {
 WebSearchToggle.propTypes = {
   enabled: PropTypes.bool,
   onToggle: PropTypes.func.isRequired,
+  className: PropTypes.string,
 };
 
 WebSearchToggle.defaultProps = {
   enabled: false,
+  className: '',
 };
 
 export default WebSearchToggle;

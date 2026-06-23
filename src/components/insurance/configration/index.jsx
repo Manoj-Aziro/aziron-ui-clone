@@ -30,6 +30,7 @@ function PageHeader() {
   return (
     <div className="flex flex-col items-start justify-between gap-1">
       <button
+        type="button"
         onClick={() => nav(-1)}
         className="flex items-center gap-1.5 mb-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
       >

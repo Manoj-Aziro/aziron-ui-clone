@@ -178,6 +178,7 @@ export default function Payments() {
         if (normalizedInvoiceId) {
           return (
             <button
+              type="button"
               onClick={() => navigate(`/invoices/${normalizedInvoiceId}`)}
               className="font-medium text-az-primary hover:underline"
             >

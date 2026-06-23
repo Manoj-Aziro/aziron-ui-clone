@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import DocumentControls from './DocumentControls';
 import { usePanZoom } from '@/hooks/usePanZoom';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { ensureFileNameExtension } from '@/utils';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
@@ -202,7 +203,9 @@ export default function OriginalDocumentViewer({ file }) {
     if (!file) return;
     const link = document.createElement('a');
     link.href = file.data;
-    link.download = file.name || 'document';
+    // Generated/previewed files (e.g. images) may carry a name without an
+    // extension; derive one from the MIME type so the download is usable.
+    link.download = ensureFileNameExtension(file.name, file.type, file.data);
     link.click();
   };
 

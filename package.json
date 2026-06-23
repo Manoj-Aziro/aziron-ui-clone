@@ -18,6 +18,7 @@
     "format:check": "prettier --check \"src/**/*.{js,jsx,json,css,md}\" \"*.{js,json,md}\" \".vscode/*.json\"",
     "test:unit": "vitest",
     "test:unit:ui": "vitest --ui",
+    "test:unit:run": "vitest run --reporter=dot",
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
@@ -27,7 +28,9 @@
     "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
-    "watch": "vite build --watch --outDir dist-watch"
+    "watch": "vite build --watch --outDir dist-watch",
+    "prepare": "husky",
+    "doctor": "react-doctor --no-telemetry"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.2",
@@ -172,14 +175,17 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.26",
+    "husky": "^9.1.7",
     "istanbul-lib-coverage": "^3.2.2",
     "istanbul-lib-report": "^3.0.1",
     "istanbul-reports": "^3.2.0",
     "jscpd": "^4.0.8",
     "jsdom": "^27.4.0",
+    "lint-staged": "^17.0.8",
     "nyc": "^18.0.0",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",
+    "react-doctor": "^0.5.8",
     "sharp": "^0.34.5",
     "sharp-ico": "^0.1.5",
     "tailwindcss": "^3.4.15",
@@ -190,6 +196,15 @@
     "wait-on": "^9.0.10",
     "workbox-window": "^7.4.0"
   },
+  "lint-staged": {
+    "**/*.{js,jsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "**/*.{json,css,md}": [
+      "prettier --write"
+    ]
+  },
   "overrides": {
     "react-simple-maps": {
       "react": "$react",
@@ -197,20 +212,37 @@
     }
   },
   "nyc": {
+    "all": true,
     "include": [
       "src/**/*.js",
       "src/**/*.jsx"
+    ],
+    "extension": [
+      ".js",
+      ".jsx"
     ],
     "exclude": [
       "**/*.spec.*",
       "**/*.test.*",
       "src/__tests__/**",
-      "src/test/**"
+      "**/__tests__/**",
+      "src/test/**",
+      "src/main.jsx",
+      "src/polyfills.js",
+      "src/sw.js",
+      "src/data/*",
+      "src/hooks/use-live-voice.js",
+      "src/hooks/use-voice-recognition.js",
+      "src/hooks/use-voice-synthesis.js",
+      "src/hooks/use-voice-realtime.js",
+      "src/hooks/use-voice-dashboard.js",
+      "src/hooks/use-wake-word.js",
+      "src/config/telemetry.js",
+      "src/utils/generators/document-pdf-generator.js"
     ],
     "reporter": [
       "html",
       "text",
-      "lcov",
       "json-summary"
     ],
     "report-dir": "coverage/e2e",

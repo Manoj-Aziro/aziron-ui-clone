@@ -62,6 +62,7 @@ const getManualChunkName = (id) => {
 
 export default defineConfig(({ mode }) => {
   const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
+  const isE2ECoverage = process.env.VITE_E2E_COVERAGE === 'true';
 
   return {
     base: isElectron ? './' : '/',
@@ -127,7 +128,7 @@ export default defineConfig(({ mode }) => {
 
       // Only instrument when explicitly running for E2E coverage — keeps normal dev and
       // production builds fast and uninstrumented. Start dev with VITE_E2E_COVERAGE=true to enable.
-      ...(process.env.VITE_E2E_COVERAGE === 'true'
+      ...(isE2ECoverage
         ? [
             istanbulPlugin({
               include: 'src/**/*',
@@ -145,6 +146,14 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       host: true,
+      // Allow access through a public tunnel (e.g. a Cloudflare quick tunnel) so Pulse comment links
+      // resolve. Defaults to any *.trycloudflare.com subdomain; override with VITE_ALLOWED_HOSTS
+      // (comma-separated) for a named tunnel/host. A leading dot matches the host and its subdomains.
+      allowedHosts: process.env.VITE_ALLOWED_HOSTS
+        ? process.env.VITE_ALLOWED_HOSTS.split(',')
+            .map((h) => h.trim())
+            .filter(Boolean)
+        : ['.trycloudflare.com'],
     },
     resolve: {
       alias: {
@@ -154,10 +163,7 @@ export default defineConfig(({ mode }) => {
         // PdfPreview and OriginalDocumentViewer uses the same version as the
         // react-pdf pdfjs API (otherwise a root-level pdfjs-dist install at a
         // different semver causes an API/Worker version mismatch error).
-        'pdfjs-dist': path.resolve(
-          __dirname,
-          'node_modules/react-pdf/node_modules/pdfjs-dist'
-        ),
+        'pdfjs-dist': path.resolve(__dirname, 'node_modules/react-pdf/node_modules/pdfjs-dist'),
         ...(isProfilingBuild ? { 'react-dom/client': 'react-dom/profiling' } : {}),
       },
     },

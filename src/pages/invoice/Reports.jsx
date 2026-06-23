@@ -81,6 +81,7 @@ export default function Reports() {
           const Icon = report.icon;
           return (
             <button
+              type="button"
               key={report.id}
               onClick={() => navigate(report.path)}
               className="group rounded-lg border bg-card p-6 text-left transition-all hover:border-az-primary hover:shadow-md"

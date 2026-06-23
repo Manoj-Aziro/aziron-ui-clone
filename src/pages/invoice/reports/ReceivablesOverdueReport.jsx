@@ -19,6 +19,13 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Table,
   TableBody,
   TableCell,
@@ -53,6 +60,7 @@ const resolveCustomerBillingBook = (customer) =>
 const createInitialFilters = () => ({
   customerIds: [],
   billingBooks: [],
+  overdueBucket: '',
 });
 
 const applyBillingBookFilter = (currentFilters, billingBooks, customerOptions) => {
@@ -79,6 +87,10 @@ const buildReceivablesQueryParams = (filters, page, limit) => {
     billing_books: filters.billingBooks,
   };
 
+  if (filters.overdueBucket) {
+    params.overdue_bucket = filters.overdueBucket;
+  }
+
   if (page != null) {
     const normalizedPage = Number(page);
     if (Number.isFinite(normalizedPage) && normalizedPage > 0) {
@@ -95,6 +107,12 @@ const buildReceivablesQueryParams = (filters, page, limit) => {
 
   return params;
 };
+
+const OVERDUE_BUCKET_OPTIONS = [
+  { value: 'over_60', labelKey: 'receivables.overdueBucketOver60' },
+  { value: '30_to_60', labelKey: 'receivables.overdueBucket30To60' },
+  { value: 'under_30', labelKey: 'receivables.overdueBucketUnder30' },
+];
 
 const formatAmountForCsv = (value) => {
   const numericValue = typeof value === 'number' ? value : Number(value);
@@ -445,6 +463,12 @@ export default function ReceivablesOverdueReport() {
       label: billingBook,
     }));
   }, [allCustomers]);
+  const selectedOverdueBucketLabel = useMemo(() => {
+    const selectedOption = OVERDUE_BUCKET_OPTIONS.find(
+      (option) => option.value === draftFilters.overdueBucket
+    );
+    return selectedOption ? t(selectedOption.labelKey) : undefined;
+  }, [draftFilters.overdueBucket, t]);
   const overdueRows = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const totalRevenue = useMemo(
     () => overdueRows.reduce((sum, row) => sum + Number(row.amount ?? row.total_amount ?? 0), 0),
@@ -651,7 +675,7 @@ export default function ReceivablesOverdueReport() {
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           <MultiSelectFilter
             label={t('receivables.billingBook')}
             placeholder={t('receivables.allBillingBooks')}
@@ -674,6 +698,28 @@ export default function ReceivablesOverdueReport() {
             onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
             emptyText={t('receivables.noCustomersFound')}
           />
+          <div className="space-y-2">
+            <label className="text-sm font-medium">{t('receivables.overdueBucket')}</label>
+            <Select
+              value={draftFilters.overdueBucket}
+              onValueChange={(overdueBucket) =>
+                setDraftFilters((current) => ({ ...current, overdueBucket }))
+              }
+            >
+              <SelectTrigger aria-label={t('receivables.overdueBucket')}>
+                <SelectValue placeholder={t('receivables.allOverdueBuckets')}>
+                  {selectedOverdueBucketLabel}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {OVERDUE_BUCKET_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {t(option.labelKey)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">

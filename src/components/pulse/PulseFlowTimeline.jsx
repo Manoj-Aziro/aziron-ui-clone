@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownCircle,
+  ArrowDownRight,
   BarChart3,
   Check,
   ChevronRight,
@@ -23,7 +23,8 @@ import {
 
 import { cn } from '@/lib/utils';
 import { sectionHeadline } from '@/lib/pulse/flowMemory';
-import { formatDuration } from '@/lib/pulse/flowStats';
+import { formatDuration, computeStageStats } from '@/lib/pulse/flowStats';
+import { partitionEventsByStageNode } from '@/lib/pulseTimeline';
 import PulseStageConversation from '@/components/pulse/PulseStageConversation';
 
 // Per-mode presentation: glyph, role caption, theme-aware accent (light + dark), handoff target.
@@ -214,11 +215,81 @@ const CANVAS_NODE = {
 
 // Resolve a stage's presentation: prefer its node_id (distinct per Canvas stage), then its mode
 // (fix-flow nodes have node_id === mode, e.g. 'coder'), then the generic fallback.
-const visualFor = (nodeId, mode) =>
+export const visualFor = (nodeId, mode) =>
   CANVAS_NODE[nodeId] || FLOW_MODE[nodeId] || FLOW_MODE[mode] || FALLBACK_MODE;
+
+// Icon-dot tone (a `text-*` class) per Canvas node, derived from the same palette family as the
+// CANVAS_NODE badge above so the horizontal PulsePipelineStepper reads as one component family with
+// the nested timeline below it. Falls back to a muted tone for unknown nodes.
+const CANVAS_NODE_TONE = {
+  canvas_intent: 'text-indigo-500',
+  canvas_datasource: 'text-amber-500',
+  canvas_dq_profiler: 'text-orange-500',
+  canvas_metric_semantics: 'text-cyan-500',
+  canvas_data: 'text-teal-500',
+  canvas_viz_chartpick: 'text-fuchsia-500',
+  canvas_ux_layout: 'text-pink-500',
+  canvas_coder: 'text-sky-500',
+  canvas_qa_smoke: 'text-emerald-500',
+  canvas_data_validator: 'text-green-500',
+  canvas_review_data: 'text-violet-500',
+  canvas_review_spec: 'text-violet-500',
+  canvas_rca: 'text-amber-500',
+  canvas_selfheal: 'text-sky-500',
+};
+const canvasTone = (nodeId, mode) =>
+  CANVAS_NODE_TONE[nodeId] ||
+  (mode === 'coder' || mode === 'canvas_coder'
+    ? 'text-sky-500'
+    : mode === 'qa'
+      ? 'text-emerald-500'
+      : mode === 'reviewer'
+        ? 'text-violet-500'
+        : 'text-muted-foreground');
+
+// Loop edges in the Canvas flow that mean "go back to the Builder": each verdict/test node that
+// can REQUEST_CHANGES or FAIL maps to the human label the stepper's dashed return arc shows.
+export const CANVAS_LOOP_EDGE_LABEL = {
+  canvas_review_spec: 'request changes',
+  canvas_review_data: 'data changes',
+  canvas_qa_smoke: 'qa fail',
+  canvas_data_validator: 'data fail',
+};
+
+// buildCanvasPipeline — turn the run's graph_nodes into the ordered pipeline the PulsePipelineStepper
+// consumes ({ mode, label, sub, Icon, tone }). Identity (`mode`) is the NODE id so distinct Canvas
+// stages sharing a baked FusionX mode stay separate; labels/icons come from the same visualFor map the
+// nested timeline uses, so both steppers share one source of truth. Pair with matchKey="node_id".
+export function buildCanvasPipeline(graphNodes = []) {
+  return graphNodes.map((n) => {
+    const v = visualFor(n.id, n.mode);
+    return {
+      mode: n.id,
+      label: v.label,
+      sub: v.role,
+      Icon: v.Icon,
+      tone: canvasTone(n.id, n.mode),
+    };
+  });
+}
 
 const ACTIVE = new Set(['running', 'dispatched', 'queued']);
 const isActive = (s) => ACTIVE.has(String(s || '').toLowerCase());
+
+// State-driven node-glyph palette — replaces the per-stage rainbow (`mode.node`: amber/teal/pink/
+// sky/…), which read off-brand. A stage's identity now comes from its ICON; color signals STATUS
+// only (emerald = done, sky = running, red = failed, muted = pending), matching StatusBadge and the
+// PulseFlowStepper so the whole card reads in one coherent aziron palette.
+const nodeStateClass = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed')
+    return 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300';
+  if (s === 'failed')
+    return 'border-red-300 bg-red-100 text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-300';
+  if (isActive(s))
+    return 'border-sky-400 bg-sky-100 text-sky-700 dark:border-sky-500/50 dark:bg-sky-500/15 dark:text-sky-300';
+  return 'border-border bg-muted text-muted-foreground';
+};
 
 // Stable DOM id for a stage card so the rail's pipeline mini-map can scroll to it.
 export const stageDomId = (stage) => `flow-stage-${stage.node_id}-${stage.id || 'pending'}`;
@@ -378,9 +449,10 @@ function collapsedSummary(stage, mode, memorySection) {
     : mode.role || 'Stage not started yet.';
 }
 
-function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats, now }) {
+function StageGroup({ stage, mode, open, onToggle, register, events, memorySection, stats, now }) {
   const active = isActive(stage.status);
   const placeholder = !stage.session_id && !stage.id;
+  const completed = String(stage.status).toLowerCase() === 'completed';
   const headline = sectionHeadline(memorySection);
   const Icon = mode.Icon;
 
@@ -406,12 +478,32 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
         .filter(Boolean)
         .join(' · ');
 
+  // The emerald "Handed to X" capsule shows for every COMPLETED stage — collapsed OR open — so the
+  // pipeline reads as a run of handoff batons down the spine (prototype parity).
+  const handoffCapsule = completed ? (
+    <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-gradient-to-r from-emerald-50 to-transparent px-3 py-2 text-xs dark:border-emerald-500/40 dark:from-emerald-500/10">
+      <ArrowDownRight className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+      <span className="min-w-0">
+        <b className="font-semibold">Handed to {mode.handoffTo}</b>
+        {headline ? ` — ${headline}` : ''}
+      </span>
+      <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-muted-foreground">
+        ## {mode.label} → memory
+      </span>
+    </div>
+  ) : null;
+
   return (
-    <div className="relative mb-4" id={stageDomId(stage)}>
+    <div
+      ref={register}
+      className={cn('relative mb-4', placeholder && 'opacity-60')}
+      id={stageDomId(stage)}
+    >
       <div
         className={cn(
           'absolute -left-[34px] top-0 z-10 grid h-7 w-7 place-items-center rounded-lg border-[1.5px] shadow-sm sm:-left-[44px] sm:h-8 sm:w-8',
-          mode.node,
+          nodeStateClass(stage.status),
+          placeholder && 'border-dashed',
           active && 'ring-2 ring-sky-400/40'
         )}
       >
@@ -419,9 +511,17 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
       </div>
       <div
         className={cn(
-          'overflow-hidden rounded-xl border bg-card shadow-sm',
-          active && 'border-sky-300 dark:border-sky-500/40'
+          'overflow-hidden rounded-xl border',
+          !active && !placeholder && 'bg-card shadow-sm',
+          active && 'border-sky-300 bg-sky-50/40 dark:border-sky-500/40 dark:bg-sky-500/[0.05]',
+          completed && 'border-l-2 border-l-emerald-300 dark:border-l-emerald-500/40',
+          placeholder && 'border-dashed bg-muted/30'
         )}
+        style={
+          active
+            ? { boxShadow: '0 0 0 1px rgba(56,189,248,0.26), 0 0 22px rgba(56,189,248,0.08)' }
+            : undefined
+        }
       >
         <button
           type="button"
@@ -440,7 +540,7 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
           {stage.attempt > 1 ? (
             <span className="font-mono text-[11px] text-muted-foreground">·{stage.attempt}</span>
           ) : null}
-          <span className="ml-auto whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+          <span className="ml-auto whitespace-nowrap font-mono tabular-nums text-[10.5px] text-muted-foreground">
             {meta}
           </span>
           <ChevronRight
@@ -451,11 +551,7 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
           />
         </button>
 
-        {!open ? (
-          <div className="px-4 pb-3 text-xs text-muted-foreground">
-            {collapsedSummary(stage, mode, memorySection)}
-          </div>
-        ) : (
+        {open ? (
           <div className="px-4 pb-4">
             {stage.session_id ? (
               <div className="border-l-2 border-border pl-3">
@@ -467,17 +563,13 @@ function StageGroup({ stage, mode, open, onToggle, events, memorySection, stats,
                 {collapsedSummary(stage, mode, memorySection)}
               </div>
             )}
-            {headline && String(stage.status).toLowerCase() === 'completed' ? (
-              <div className="mt-3 flex items-center gap-2 rounded-md border border-emerald-300 bg-gradient-to-r from-emerald-50 to-transparent px-3 py-2 text-xs dark:border-emerald-500/40 dark:from-emerald-500/10">
-                <ArrowDownCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span className="min-w-0">
-                  <b className="font-semibold">Handed to {mode.handoffTo}</b> — {headline}
-                </span>
-                <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-muted-foreground">
-                  ## {mode.label} → memory
-                </span>
-              </div>
-            ) : null}
+            {completed ? <div className="mt-3">{handoffCapsule}</div> : null}
+          </div>
+        ) : completed ? (
+          <div className="px-4 pb-4">{handoffCapsule}</div>
+        ) : (
+          <div className="px-4 pb-3 text-xs text-muted-foreground">
+            {collapsedSummary(stage, mode, memorySection)}
           </div>
         )}
       </div>
@@ -514,22 +606,91 @@ export default function PulseFlowTimeline({
   // order), so the whole pipeline is visible like the prototype.
   const ordered = useMemo(() => buildOrderedStages(stages, graphNodes), [stages, graphNodes]);
 
+  // Canvas one-runner mode streams every stage of a run on ONE session, so a stage card keyed only by
+  // session_id would render the WHOLE run's events (e.g. the Layout & UX directive under the Datasource
+  // card). Partition each session's events into per-node slices keyed by node_id, cutting at each
+  // `agent.flowStage` boundary. We only need this when ≥2 stage rows share a session_id (one-runner);
+  // legacy per-stage sessions have one node each, so the partition is a no-op and stage cards fall back
+  // to the full session list. Keyed by `${session_id}::${node_id}`.
+  const eventsByStageNode = useMemo(() => {
+    const sharedSessions = new Map(); // session_id -> entry node_id (first stage on that session)
+    const counts = new Map();
+    for (const s of ordered) {
+      if (!s.session_id) continue;
+      counts.set(s.session_id, (counts.get(s.session_id) || 0) + 1);
+      if (!sharedSessions.has(s.session_id)) sharedSessions.set(s.session_id, s.node_id);
+    }
+    const out = {};
+    for (const [sid, entryNode] of sharedSessions) {
+      if ((counts.get(sid) || 0) < 2) continue; // not shared → no need to partition
+      const partitioned = partitionEventsByStageNode(eventsByStage[sid] || [], entryNode);
+      for (const [nodeId, evs] of Object.entries(partitioned)) {
+        out[`${sid}::${nodeId}`] = evs;
+      }
+    }
+    return out;
+  }, [ordered, eventsByStage]);
+  // stageEvents picks the events a single stage card should render: its per-node slice in one-runner
+  // mode, else the whole session's events (legacy one-session-per-stage). Returns { events, sliced }
+  // so the caller knows whether to recompute stats from the slice (one-runner) or reuse the
+  // session-level stats (legacy).
+  const stageEvents = (stage) => {
+    if (!stage.session_id) return { events: [], sliced: false };
+    const slice = eventsByStageNode[`${stage.session_id}::${stage.node_id}`];
+    if (slice) return { events: slice, sliced: true };
+    return { events: eventsByStage[stage.session_id] || [], sliced: false };
+  };
+  // stageStats: in one-runner mode the session-level statsByStage[session_id] is the WHOLE run's stats,
+  // so recompute from the stage's own event slice; legacy single-session stages reuse the session stat.
+  const stageStats = (stage, ev) =>
+    ev.sliced ? computeStageStats(ev.events) : statsByStage[stage.session_id] || null;
+
+  // Living spine: measure the last completed stage's node and fill the spine up to it
+  // (indigo→emerald), mirroring the approved prototype's progress fill. Re-measures when the
+  // pipeline, any open accordion, streamed events, or the duration tick shift node offsets.
+  const wrapRef = useRef(null);
+  const nodeRefs = useRef({});
+  const [fillH, setFillH] = useState(0);
+  useLayoutEffect(() => {
+    if (!wrapRef.current) return;
+    const doneKeys = ordered
+      .filter((s) => String(s.status).toLowerCase() === 'completed')
+      .map((s) => s.id || `pending-${s.node_id}`);
+    const lastKey = doneKeys[doneKeys.length - 1];
+    const el = lastKey && nodeRefs.current[lastKey];
+    // Measure-then-commit is the legitimate use of setState in a LAYOUT effect: it runs before
+    // paint (no flicker) and bails out when the height is unchanged, so it can't cascade.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFillH(el ? el.offsetTop + 6 : 0);
+  }, [ordered, openByKey, eventsByStage, now]);
+
   if (!ordered.length) {
     return (
       <div className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-        Waiting for the first stage (Architect) to start…
+        Waiting for the first stage to start…
       </div>
     );
   }
 
   return (
-    <div className="relative pl-[34px] sm:pl-[44px]">
-      <div className="pointer-events-none absolute bottom-3 left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-indigo-300/60 via-sky-300/60 to-violet-300/60 dark:from-indigo-500/30 dark:via-sky-500/30 dark:to-violet-500/30 sm:left-[15px]" />
+    <div ref={wrapRef} className="relative pl-[34px] sm:pl-[44px]">
+      {/* Living spine: a muted base track + an indigo→emerald progress fill whose height is
+          measured (fillH) to the last completed stage's node, like the approved prototype. */}
+      <div className="pointer-events-none absolute bottom-3 left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-muted-foreground/20 to-muted-foreground/25 sm:left-[15px]" />
+      <div
+        className="pointer-events-none absolute left-[13px] top-2 w-0.5 rounded bg-gradient-to-b from-indigo-400/70 to-emerald-500/70 sm:left-[15px]"
+        style={{
+          height: fillH,
+          transition: 'height .6s cubic-bezier(.4,0,.2,1)',
+          boxShadow: '0 0 8px rgba(99,102,241,.25)',
+        }}
+      />
       {ordered.map((stage, i) => {
         const mode = visualFor(stage.node_id, stage.mode);
         const key = stage.id || `pending-${stage.node_id}`;
         const open = key in openByKey ? openByKey[key] : isActive(stage.status);
         const prev = ordered[i - 1];
+        const ev = stageEvents(stage);
         // A real loopback occurrence: a repeat coder run directly after a qa/reviewer run (fix flow
         // uses node_id 'coder'; Canvas uses 'canvas_coder' after a qa/validator/review verdict).
         const isLoopback =
@@ -562,9 +723,13 @@ export default function PulseFlowTimeline({
               mode={mode}
               open={open}
               onToggle={() => onToggle && onToggle(key, !open)}
-              events={stage.session_id ? eventsByStage[stage.session_id] || [] : []}
+              register={(node) => {
+                if (node) nodeRefs.current[key] = node;
+                else delete nodeRefs.current[key];
+              }}
+              events={ev.events}
               memorySection={memory[stage.mode]}
-              stats={stage.session_id ? statsByStage[stage.session_id] : null}
+              stats={stage.session_id ? stageStats(stage, ev) : null}
               now={now}
             />
             {/* Static pipeline-shape hints (prototype): the loop edges, shown only while the stage

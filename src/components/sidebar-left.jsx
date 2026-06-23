@@ -20,6 +20,16 @@ import {
   RadioTower,
   LayoutDashboard,
   Database,
+  BrainCircuit,
+  Filter,
+  GitFork,
+  History,
+  Layers,
+  Network,
+  Play,
+  Scale,
+  SlidersHorizontal,
+  Target,
 } from 'lucide-react';
 
 import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
@@ -91,8 +101,13 @@ export function SidebarLeft({ data, ...props }) {
         app?.slug === 'aziron-pulse' ||
         app?.route_prefix === '/pulse')
   );
+  // VITE_ENABLE_PULSE=true force-enables the Pulse nav item (local/dev override) even when
+  // the Pulse app is not registered or the user lacks a Pulse role. In production leave it
+  // unset so visibility falls back to the registered-app + role-based checks below.
+  const pulseEnabledByEnv = import.meta.env.VITE_ENABLE_PULSE === 'true';
   const canAccessPulse =
-    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+    pulseEnabledByEnv ||
+    (Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user)));
 
   useEffect(() => {
     let mounted = true;
@@ -230,7 +245,23 @@ export function SidebarLeft({ data, ...props }) {
             icon: RadioTower,
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
-            hidden: true,
+            items: [
+              { title: 'Overview', url: '/pulse', icon: LayoutDashboard },
+              { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
+              { title: 'Start run', url: '/pulse/runs/new', icon: Play },
+              { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
+              { title: 'Selection', url: '/pulse/selection', icon: Filter },
+              { title: 'Change graph', url: '/pulse/change-graph', icon: Network },
+              { title: 'Coverage', url: '/pulse/coverage', icon: Target },
+              { title: 'Flake docket', url: '/pulse/flake', icon: Scale },
+              { title: 'Risk model', url: '/pulse/risk-model', icon: BrainCircuit },
+              { title: 'Code intelligence', url: '/pulse/code-intelligence', icon: Database },
+              { title: 'Shadow replay', url: '/pulse/shadow-replay', icon: History },
+              { title: 'Fleet', url: '/pulse/fleet', icon: Layers },
+              { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
+              { title: 'Tickets', url: '/pulse/tickets' },
+              { title: 'Flows', url: '/pulse/flows' },
+            ],
           },
           {
             title: 'Canvas',
@@ -238,7 +269,6 @@ export function SidebarLeft({ data, ...props }) {
             icon: LayoutDashboard,
             description: 'Build dashboards from a prompt — live preview and publish.',
             canvasOnly: true,
-            hidden: true,
           },
           // {
           //   title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
@@ -310,7 +340,7 @@ export function SidebarLeft({ data, ...props }) {
             ],
           },
         ],
-        hidden: true,
+        hidden: false,
       },
       {
         label: 'TALENT ACQUISITION',
@@ -382,7 +412,7 @@ export function SidebarLeft({ data, ...props }) {
       {
         label: t('navigation:sidebar.groups.admin', 'ADMIN'),
         adminOnly: true,
-        hidden: true,
+        hidden: false,
         items: [
           {
             title: t('navigation:sidebar.items.insurance.label', 'Insurance'),

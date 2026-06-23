@@ -551,6 +551,7 @@ function ReasoningRow({ row, isLast, isStreaming, isRowExpanded, onToggle }) {
             </div>
             {showButton && (
               <button
+                type="button"
                 onClick={onToggle}
                 className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors mt-1"
               >
@@ -603,6 +604,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        type="button"
         data-testid="chat-status-reasoning-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
@@ -705,6 +707,7 @@ function StepContent({
       {isCollapsible && codeReady && (
         <div className="flex justify-end">
           <button
+            type="button"
             onClick={onCollapse}
             className="flex items-center gap-1 text-[10px] font-medium text-foreground/65 hover:text-foreground transition-colors"
           >
@@ -801,6 +804,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Header */}
       <button
+        type="button"
         data-testid="chat-status-toolcall-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
@@ -838,6 +842,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
             const triggerRow = (
               <button
+                type="button"
                 data-testid={`chat-status-step-trigger-${i}`}
                 onClick={() => toggle(step.id || i)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
@@ -1066,6 +1071,7 @@ function FlowProgressBlock({
     <div className="w-full">
       <style>{TL_KEYFRAMES}</style>
       <button
+        type="button"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
@@ -1138,6 +1144,7 @@ function FlowProgressBlock({
 
             const triggerRow = (
               <button
+                type="button"
                 data-testid={`chat-status-flow-step-trigger-${i}`}
                 onClick={() => toggle(stepKey, step)}
                 className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
@@ -1467,6 +1474,17 @@ const getPulseStepConfig = (step) => {
       bgClass: '',
       ringClass: 'ring-primary',
       iconClassName: 'text-primary',
+    };
+  }
+
+  // Directive: sky/info-tinted marker (matches its info-card). Re-applied AFTER the tone spread
+  // because directive steps carry tone:'muted', which would otherwise grey the tile out.
+  if (kindKey === 'directive') {
+    baseConfig = {
+      ...baseConfig,
+      bgClass: 'bg-sky-500/10',
+      ringClass: 'ring-sky-500/15',
+      iconClassName: 'text-sky-600 dark:text-sky-400',
     };
   }
 
@@ -1867,7 +1885,13 @@ function PulseTimelineBlock({ steps, isStreaming, defaultOpen, pulseStatus = '' 
                       "Task directive" shows its body. Other kinds keep thoughts behind the toggle. */}
                   {(step.pulseKind === 'thought' || step.pulseKind === 'directive' || isOpen) &&
                   step.pulseThoughts?.length ? (
-                    <PulseThoughtList thoughts={step.pulseThoughts} />
+                    step.pulseKind === 'directive' ? (
+                      <div className="rounded-[9px] border border-border border-l-[2.5px] border-l-sky-500/45 bg-muted/30 px-3 py-2.5 text-[11.5px] leading-relaxed">
+                        <PulseThoughtList thoughts={step.pulseThoughts} />
+                      </div>
+                    ) : (
+                      <PulseThoughtList thoughts={step.pulseThoughts} />
+                    )
                   ) : null}
 
                   {isOpen && stepContent && (

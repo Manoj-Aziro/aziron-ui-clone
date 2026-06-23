@@ -6,7 +6,7 @@ import { Card, CardFooter, CardHeader } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 
-export function AgentStatsSkeleton() {
+function AgentStatsSkeleton() {
   return (
     <div className="flex h-6 flex-wrap items-center gap-3 text-sm">
       <Skeleton className="h-5 w-20 rounded-md bg-secondary" />

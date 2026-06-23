@@ -62,14 +62,87 @@ describe('PulseTimeline', () => {
     expect(screen.getByRole('button', { name: 'Raw' })).toBeInTheDocument();
   });
 
-  it('expands the newest step while streaming and collapses it when not', () => {
-    const { rerender } = render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
-    // newest reasoning card is open by default → its detail is visible
-    expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
+  it('renders the docked timeline footer with run, model, elapsed, and status', () => {
+    render(
+      <PulseTimeline
+        events={EVENTS}
+        sessionId="a9f3c12e-1111-2222-3333-444444444444"
+        session={{
+          id: 'a9f3c12e-1111-2222-3333-444444444444',
+          status: 'completed',
+          created_at: '2026-06-22T03:53:51Z',
+          completed_at: '2026-06-22T03:54:58Z',
+          metadata: { llm_usage: { model: 'gpt-5.4' } },
+        }}
+        active={false}
+        sessionStatus="completed"
+        steerEnabled={false}
+      />
+    );
 
-    // once the session is no longer active, the newest card is no longer auto-expanded
+    expect(screen.getByText('run')).toBeInTheDocument();
+    expect(screen.getByText('a9f3c12e')).toBeInTheDocument();
+    expect(screen.getByText('gpt-5.4')).toBeInTheDocument();
+    expect(screen.getByText('elapsed')).toBeInTheDocument();
+    expect(screen.getByText('1:07')).toBeInTheDocument();
+    expect(screen.getAllByText('completed').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders the footer model from queued session metadata before usage is recorded', () => {
+    render(
+      <PulseTimeline
+        events={EVENTS}
+        sessionId="50e94e13-1111-2222-3333-444444444444"
+        session={{
+          id: '50e94e13-1111-2222-3333-444444444444',
+          status: 'running',
+          created_at: '2026-06-22T03:53:51Z',
+          metadata: { llm_model: 'claude-sonnet-4-6' },
+        }}
+        active
+        sessionStatus="running"
+        steerEnabled={false}
+      />
+    );
+
+    expect(screen.getByText('50e94e13')).toBeInTheDocument();
+    expect(screen.getByText('claude-sonnet-4-6')).toBeInTheDocument();
+    expect(screen.getByText('agent working')).toBeInTheDocument();
+  });
+
+  it('falls back to the llm.usage event when the session metadata has no model yet', () => {
+    render(
+      <PulseTimeline
+        events={[
+          ...EVENTS,
+          {
+            id: 'usage',
+            event_type: 'llm.usage',
+            message: 'pulse_pr_review · in 2 · out 2344 · cache r0/w7356 · gpt-5.4',
+          },
+        ]}
+        sessionId="s1"
+        session={{ id: 's1', status: 'running', created_at: '2026-06-22T03:53:51Z' }}
+        active
+        sessionStatus="running"
+        steerEnabled={false}
+      />
+    );
+
+    expect(screen.getByText('gpt-5.4')).toBeInTheDocument();
+  });
+
+  it('keeps agent reasoning inline and drops the live badge when not streaming', () => {
+    const { rerender } = render(<PulseTimeline events={EVENTS} sessionId="s1" active />);
+    // newest reasoning card streams its detail inline while live
+    expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
+    expect(screen.getByText('live')).toBeInTheDocument();
+
+    // once the session is no longer active, the live badge is gone but reasoning
+    // stays inline (PulseThoughtList always renders thought detail — no collapse).
     rerender(<PulseTimeline events={EVENTS} sessionId="s1" active={false} />);
-    expect(screen.queryByText(/Investigating the SSO provider registry/)).not.toBeInTheDocument();
+    expect(screen.queryByText('live')).not.toBeInTheDocument();
+    expect(screen.getByText(/Investigating the SSO provider registry/)).toBeInTheDocument();
   });
 
   it('sends a steer message via the composer', async () => {

@@ -478,7 +478,7 @@ export function CreateApiKeyCard({
                 </p>
                 {apiKeyError && <p className="text-xs text-destructive mt-1">{apiKeyError}</p>}
               </div>
-              <p className="text-sm flex gap-4">
+              <div className="text-sm flex gap-4">
                 <div className="h-3 w-3">
                   {validationStatus === 'validating' && (
                     <Loader2 className="h-4 w-4 animate-spin mt-2" />
@@ -497,14 +497,14 @@ export function CreateApiKeyCard({
                     <>
                       {' '}
                       <span className="">API key validated successfully.</span>
-                      <p> {(availableProviderModels.length || 0) + ' models available'}</p>
+                      <span> {(availableProviderModels.length || 0) + ' models available'}</span>
                     </>
                   )}
                   {validationStatus === 'failed' && (
                     <span className="text-destructive">Validation Failed</span>
                   )}
                 </div>
-              </p>
+              </div>
             </div>
           </div>
 

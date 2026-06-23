@@ -92,6 +92,7 @@ export default function PolicyPreviewSheet({ policyOpen, setPolicyOpen, handlePr
           </div>
 
           <button
+            type="button"
             onClick={() => {
               setPolicyOpen(false);
               handleProceed();

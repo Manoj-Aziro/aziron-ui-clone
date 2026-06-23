@@ -1,0 +1,226 @@
+{
+  "id": "ecdcc0ff-dc32-4c43-b649-9a89c0f55645",
+  "session_id": "945ed590-1dea-45cf-b6f6-3a4bcf599d78",
+  "repo_full_name": "MsysTechnologiesllc/aziron-ui",
+  "pr_number": 686,
+  "pr_url": "https://github.com/MsysTechnologiesllc/aziron-ui/pull/686",
+  "base_sha": "274e3a96d74ce5f6246d74b1d10ce2e3cdada6f9",
+  "head_sha": "8d0b0ef924d26c053b848d4204157f0c1c6c2421",
+  "changed_files": 3,
+  "review_status": "posted",
+  "verdict": "request_changes",
+  "summary": "This PR correctly deduplicates project-code helpers into `src/pages/invoice/shared/projectCode.js` and prefers `crypto.getRandomValues()` when available, but it does not fully eliminate the insecure token-generation path. The remaining `Math.random()` fallback means the stated security issue is still present in runtimes where Web Crypto is unavailable, and the new helper was introduced without focused test coverage.",
+  "findings": {
+    "comment_mapping": {
+      "fix_session_candidates": 2,
+      "inline_comments_count": 2,
+      "input_count": 2,
+      "mapped_count": 2,
+      "non_fixable_count": 0,
+      "skipped_count": 0,
+      "skipped_reasons": {},
+      "suggested_changes_count": 0,
+      "suggestion_mapping": {
+        "downgraded": 0,
+        "posted": 0,
+        "skipped": 2,
+        "skipped_reasons": {
+          "fix_session_required": 2
+        }
+      }
+    },
+    "comments": [
+      {
+        "body": "`createRandomCodeToken()` still falls back to `Math.random()` on lines 25-28 when `globalThis.crypto.getRandomValues` is unavailable. That means the predictable RNG path remains reachable even after this PR, while both `src/pages/invoice/Projects.jsx` and `src/pages/invoice/InvoiceProjectDetail.jsx` use this helper to generate project code suffixes for user-visible identifiers. If the intent of this PR is to remove insecure randomness, the root issue is not fully fixed in runtimes without Web Crypto. Replace the fallback with a secure source available in all supported runtimes, or fail closed and delegate suffix generation to a trusted server-side path instead of silently reverting to `Math.random()`.",
+        "confidence": "high",
+        "finding_id": "project-code-insecure-fallback",
+        "fix_mode": "fix_session",
+        "fix_prompt": "Remove the `Math.random()` fallback from `createRandomCodeToken()` and replace it with an implementation that guarantees cryptographically secure randomness in all supported environments, or explicitly surface an error / server-generated fallback when Web Crypto is unavailable. Update affected callers and tests accordingly.",
+        "line": 25,
+        "path": "src/pages/invoice/shared/projectCode.js",
+        "severity": "error",
+        "side": "RIGHT"
+      },
+      {
+        "body": "This new shared helper changes behavior from unconditional `Math.random()` to a conditional crypto path, but no focused tests are included in the diff for `createRandomCodeToken()`, `generateProjectCode()`, or `normalizeProjectCode()`. Because both `src/pages/invoice/Projects.jsx` and `src/pages/invoice/InvoiceProjectDetail.jsx` now depend on this single module, an untested regression here would break auto-generated project codes in both flows. Add unit coverage for the token character set/length, formatting rules, and the expected behavior when `globalThis.crypto.getRandomValues` is present or absent.",
+        "confidence": "medium",
+        "finding_id": "project-code-helper-missing-tests",
+        "fix_mode": "fix_session",
+        "fix_prompt": "Add unit tests for `src/pages/invoice/shared/projectCode.js` and integration assertions in the invoice project page tests to cover generated suffix format, project-code assembly, normalization, and crypto-availability behavior.",
+        "line": 8,
+        "path": "src/pages/invoice/shared/projectCode.js",
+        "severity": "warning",
+        "side": "RIGHT"
+      }
+    ],
+    "completeness": "The consolidation of duplicated logic is complete across the three changed files included in the diff, and both invoice project entry points now share a single implementation. The security hardening is not complete, because the fallback path in `src/pages/invoice/shared/projectCode.js` preserves the predictable RNG the PR appears intended to remove. Test coverage is also incomplete: no changed test files accompany the new shared helper despite the behavior change from unconditional `Math.random()` to a conditional crypto path.",
+    "confidence_reasoning": "The changed code is small and the relevant call sites are included in the context, so the security and coverage gaps are visible with relatively high confidence. Confidence is not maximal because the broader runtime guarantees for `globalThis.crypto` in this application are not shown in the provided evidence.",
+    "confidence_score": 4,
+    "correctness": "The refactor itself is mechanically correct: the removed helpers in `src/pages/invoice/InvoiceProjectDetail.jsx` and `src/pages/invoice/Projects.jsx` match the exported behavior now provided by `src/pages/invoice/shared/projectCode.js` for `toCodeToken`, `normalizeProjectCode`, and `generateProjectCode`, so the consuming pages continue to call the same symbols (`updateAutoProjectCode`, `openEditDialog`, and initial `projectCodeSuffix` state). However, the security fix is incomplete in `src/pages/invoice/shared/projectCode.js`: lines 25-28 still generate tokens with `Math.random()` when `globalThis.crypto.getRandomValues` is absent. Because both `Projects.jsx` and `InvoiceProjectDetail.jsx` initialize `projectCodeSuffix` from this helper and use it to build project codes, the insecure path remains reachable in non-Web-Crypto environments, so the root issue is not fully resolved.",
+    "decision_reasoning": "`request_changes` is required because the root issue is not fully addressed: the new shared helper still contains an insecure `Math.random()` fallback in `src/pages/invoice/shared/projectCode.js`, so the security concern remains reachable. Test coverage is also inadequate for a newly introduced shared helper with branched randomness behavior, which increases the chance of regressions or future reintroduction of the same issue. The deduplication aspect is sound, but the decision criteria for approval are not met because there is still a significant security concern and missing focused tests.",
+    "files": [
+      {
+        "filename": "src/pages/invoice/shared/projectCode.js",
+        "overview": "Introduces the shared project-code helpers and adds a crypto-based random-token path, but still retains a `Math.random()` fallback that leaves the security hardening incomplete."
+      },
+      {
+        "filename": "src/pages/invoice/Projects.jsx",
+        "overview": "Removes local project-code helper implementations and imports the shared module; runtime behavior now depends on the new shared token generator for auto-generated project codes."
+      },
+      {
+        "filename": "src/pages/invoice/InvoiceProjectDetail.jsx",
+        "overview": "Removes duplicate helper logic and switches the detail/edit page to the shared project-code module; inherits the same remaining RNG risk from the shared helper."
+      }
+    ],
+    "follow_up": "After fixing the insecure fallback, a follow-up task should standardize whether project-code randomness is generated client-side at all or should come from a backend-issued identifier if uniqueness/security matters beyond cosmetics. A second follow-up should add dedicated tests for the shared project-code helper so future changes do not reintroduce predictable randomness or alter formatting semantics across the two invoice project screens.",
+    "missing_tests": "Focused unit tests should exist for `src/pages/invoice/shared/projectCode.js` covering `normalizeProjectCode`, `generateProjectCode`, and especially `createRandomCodeToken`. At minimum, tests should verify that the crypto branch produces only allowed characters and requested length, and should define the expected behavior when `globalThis.crypto.getRandomValues` is unavailable so the security requirement is enforced instead of silently regressing to `Math.random()`. Integration coverage in `src/pages/invoice/__tests__/Projects.test.jsx` and `src/pages/invoice/__tests__/InvoiceProjectDetail.test.jsx` should also assert that auto-generated project codes still populate correctly after the helper extraction.",
+    "note": "Sandbox/MCP-assisted LLM review created for autonomous GitHub PR review posting.",
+    "risks": "The primary risk is security and predictability: in any runtime lacking `globalThis.crypto.getRandomValues`, project code suffixes remain generated by `Math.random()` in `src/pages/invoice/shared/projectCode.js`, which is not suitable if the goal is to remove insecure randomness. There is also a compatibility/testability risk because the helper now has two behavior branches (crypto and fallback) but no focused tests proving both the output format and branch selection behavior used by `Projects.jsx` and `InvoiceProjectDetail.jsx`. Functional regression risk from the refactor is otherwise low because the imported helpers preserve the same normalization and code-shaping logic as the deleted inline implementations.",
+    "sandbox_observations": [
+      "Review based only on the provided bounded diff excerpts, symbol/context bundle, and comment targets; no additional repository reads or test execution were available in the sandbox."
+    ],
+    "sequence_diagram": "",
+    "what_changed": "The change removes duplicated project-code helper implementations from `src/pages/invoice/InvoiceProjectDetail.jsx` and `src/pages/invoice/Projects.jsx` and centralizes them in a new shared module, `src/pages/invoice/shared/projectCode.js`. Both invoice project screens now import `createRandomCodeToken`, `generateProjectCode`, and `normalizeProjectCode` from the shared module instead of maintaining local copies. Within the new helper, `createRandomCodeToken` now attempts to use `globalThis.crypto.getRandomValues()` before falling back to `Math.random()`."
+  },
+  "evidence_refs": {
+    "base_ref": "develop",
+    "base_sha": "274e3a96d74ce5f6246d74b1d10ce2e3cdada6f9",
+    "changed_files": 3,
+    "context_bundle_id": "c1037b5e-0883-44b2-978d-7e12d47c979a",
+    "context_files": [
+      "src/pages/invoice/InvoiceProjectDetail.jsx",
+      "src/pages/invoice/Projects.jsx",
+      "src/pages/invoice/shared/projectCode.js",
+      "src/pages/invoice/InvoiceCustomerDetail.jsx",
+      "src/pages/invoice/InvoiceProjectUpload.jsx",
+      "e2e/fixtures/common-deep-coverage-exerciser.jsx",
+      "e2e/fixtures/finance-insurance-coverage-exerciser.jsx",
+      "e2e/fixtures/invoice-branch-sweep-coverage-exerciser.jsx",
+      "e2e/fixtures/invoice-pages-deep-coverage-exerciser.jsx",
+      "e2e/fixtures/invoice-project-upload-deep-coverage-exerciser.jsx",
+      "src/components/dashboard/chat-view.jsx",
+      "src/components/flow-builder/__tests__/FlowModeProvider.test.jsx",
+      "src/components/flow-builder/hooks/useFlowSubmit.js",
+      "src/components/form-wizard/ConfigurationDialog.jsx",
+      "src/components/form-wizard/__tests__/ToolCategoryModalContent.coverage.test.jsx",
+      "src/components/form-wizard/__tests__/ToolCategoryModalContent.test.jsx",
+      "src/components/invoice/__tests__/CreditNoteCreateDialog.coverage.test.jsx",
+      "src/components/invoice/__tests__/CreditNoteCreateDialog.test.jsx",
+      "src/components/invoice/__tests__/PaymentRecordDialog.test.jsx",
+      "src/components/knowledge-hub/__tests__/edit-list.coverage.test.jsx",
+      "src/components/knowledge-hub/__tests__/edit-list.test.jsx",
+      "src/components/knowledge-hub/__tests__/kh-upload.coverage.test.jsx",
+      "src/components/knowledge-hub/__tests__/kh-upload.test.jsx",
+      "src/components/knowledge-hub/comp/tabs-list.jsx",
+      "src/components/marketplace/fork-asset-modal.jsx",
+      "src/pages/__tests__/Dashboard.coverage.test.jsx",
+      "src/pages/__tests__/Marketplace.coverage.test.jsx",
+      "src/pages/__tests__/dashboard.test.jsx",
+      "src/pages/__tests__/login.test.jsx",
+      "src/pages/invoice/__tests__/AdvancePayments.coverage.test.jsx",
+      "src/pages/invoice/__tests__/AdvancePayments.test.jsx",
+      "src/pages/invoice/__tests__/CurrencyRates.test.jsx",
+      "src/pages/invoice/__tests__/Customers.coverage.test.jsx",
+      "src/pages/invoice/__tests__/Customers.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceCreate.coverage.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceCreate.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceCustomerDetail.coverage.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceCustomerDetail.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceEdit.coverage.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceEdit.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceProjectDetail.coverage.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceProjectDetail.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceProjectUpload.coverage.test.jsx",
+      "src/pages/invoice/__tests__/InvoiceProjectUpload.test.jsx",
+      "src/pages/invoice/__tests__/Projects.coverage.test.jsx",
+      "src/pages/invoice/__tests__/Projects.test.jsx",
+      "src/pages/invoice/__tests__/invoiceRouteSmoke.test.jsx",
+      "e2e/agent-chat-attachments.spec.js",
+      "e2e/agent-chat-document-preview.spec.js",
+      "e2e/agent-chat-execution.spec.js",
+      "e2e/agent-chat-rendering.spec.js",
+      "e2e/agent-chat-save-to-kb.spec.js",
+      "e2e/agent-chat.spec.js",
+      "e2e/agents-publish.spec.js",
+      "e2e/agents.spec.js",
+      "e2e/canvas-demo.spec.js",
+      "e2e/canvas-projects.spec.js",
+      "e2e/canvas-studio-create-flow.spec.js",
+      "e2e/canvas-studio-features.spec.js",
+      "e2e/canvas-studio-session.spec.js"
+    ],
+    "context_tokens": 6326,
+    "dependency_edges": 168440,
+    "files": [
+      {
+        "additions": 5,
+        "changes": 37,
+        "deletions": 32,
+        "filename": "src/pages/invoice/InvoiceProjectDetail.jsx",
+        "patch": "@@ -47,6 +47,11 @@ import {\n   toOptionalNumber,\n   toTrimmedString,\n } from './shared/formValueTransforms';\n+import {\n+  createRandomCodeToken,\n+  generateProjectCode,\n+  normalizeProjectCode,\n+} from './shared/projectCode';\n import { getValidAccessToken } from '@/lib/apiClient';\n import { getBackendBaseUrl } from '@/lib/backendUrl';\n import { buildProjectTimelineEntries } from './projectTimelineEntries';\n@@ -74,38 +79,6 @@ const PROJECT_DEFAULT_VALUES = {\n   priority: 'medium',\n };\n \n-const toCodeToken = (value) =>\n-  toTrimmedString(value)\n-    .toUpperCase()\n-    .replace(/[^A-Z0-9]/g, '');\n-\n-const createRandomCodeToken = (length = 4) => {\n-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n-  let token = '';\n-\n-  for (let i = 0; i < length; i += 1) {\n-    token += chars[Math.floor(Math.random() * chars.length)];\n-  }\n-\n-  return token;\n-};\n-\n-const normalizeProjectCode = (value) =>\n-  toTrimmedString(value)\n-    .toUpperCase()\n-    .replace(/[^A-Z0-9-]+/g, '-')\n-    .replace(/^-+|-+$/g, '')\n-    .replace(/-{2,}/g, '-')\n-    .slice(0, 50);\n-\n-const generateProjectCode = ({ projectName, customerName, randomToken }) => {\n-  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';\n-  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';\n-  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);\n-\n-  return `${customerToken}-${projectToken}-${suffixToken}`;\n-};\n-\n const normalizeProjectStatus = (project) => {\n   if (project.status) return project.status;\n   if (typeof project.is_active === 'boolean') {",
+        "previous_filename": "",
+        "raw_url": "https://github.com/MsysTechnologiesllc/aziron-ui/raw/8d0b0ef924d26c053b848d4204157f0c1c6c2421/src%2Fpages%2Finvoice%2FInvoiceProjectDetail.jsx",
+        "status": "modified"
+      },
+      {
+        "additions": 5,
+        "changes": 37,
+        "deletions": 32,
+        "filename": "src/pages/invoice/Projects.jsx",
+        "patch": "@@ -79,6 +79,11 @@ import {\n   toIsoDateStart,\n   toInputDate,\n } from './shared/formValueTransforms';\n+import {\n+  createRandomCodeToken,\n+  generateProjectCode,\n+  normalizeProjectCode,\n+} from './shared/projectCode';\n import * as invoiceApi from '@/services/invoiceApiService';\n import { generateCsv, downloadCsv } from '@/utils/csvHelper';\n \n@@ -105,38 +110,6 @@ const PROJECT_DEFAULT_VALUES = {\n   priority: 'medium',\n };\n \n-const toCodeToken = (value) =>\n-  toTrimmedString(value)\n-    .toUpperCase()\n-    .replace(/[^A-Z0-9]/g, '');\n-\n-const createRandomCodeToken = (length = 4) => {\n-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n-  let token = '';\n-\n-  for (let i = 0; i < length; i += 1) {\n-    token += chars[Math.floor(Math.random() * chars.length)];\n-  }\n-\n-  return token;\n-};\n-\n-const normalizeProjectCode = (value) =>\n-  toTrimmedString(value)\n-    .toUpperCase()\n-    .replace(/[^A-Z0-9-]+/g, '-')\n-    .replace(/^-+|-+$/g, '')\n-    .replace(/-{2,}/g, '-')\n-    .slice(0, 50);\n-\n-const generateProjectCode = ({ projectName, customerName, randomToken }) => {\n-  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';\n-  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';\n-  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);\n-\n-  return `${customerToken}-${projectToken}-${suffixToken}`;\n-};\n-\n const normalizeProjectStatus = (project) => {\n   if (project.status) return project.status;\n   if (typeof project.is_active === 'boolean') {",
+        "previous_filename": "",
+        "raw_url": "https://github.com/MsysTechnologiesllc/aziron-ui/raw/8d0b0ef924d26c053b848d4204157f0c1c6c2421/src%2Fpages%2Finvoice%2FProjects.jsx",
+        "status": "modified"
+      },
+      {
+        "additions": 46,
+        "changes": 46,
+        "deletions": 0,
+        "filename": "src/pages/invoice/shared/projectCode.js",
+        "patch": "@@ -0,0 +1,46 @@\n+import { toTrimmedString } from './formValueTransforms';\n+\n+export const toCodeToken = (value) =>\n+  toTrimmedString(value)\n+    .toUpperCase()\n+    .replace(/[^A-Z0-9]/g, '');\n+\n+export const createRandomCodeToken = (length = 4) => {\n+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n+  const charCount = chars.length;\n+  let result = '';\n+\n+  if (\n+    typeof globalThis !== 'undefined' &&\n+    globalThis.crypto &&\n+    typeof globalThis.crypto.getRandomValues === 'function'\n+  ) {\n+    const randomValues = new Uint32Array(length);\n+    globalThis.crypto.getRandomValues(randomValues);\n+    for (let i = 0; i < length; i += 1) {\n+      result += chars[randomValues[i] % charCount];\n+    }\n+    return result;\n+  }\n+\n+  for (let i = 0; i < length; i += 1) {\n+    result += chars[Math.floor(Math.random() * charCount)];\n+  }\n+  return result;\n+};\n+\n+export const normalizeProjectCode = (value) =>\n+  toTrimmedString(value)\n+    .toUpperCase()\n+    .replace(/[^A-Z0-9-]+/g, '-')\n+    .replace(/^-+|-+$/g, '')\n+    .replace(/-{2,}/g, '-')\n+    .slice(0, 50);\n+\n+export const generateProjectCode = ({ projectName, customerName, randomToken }) => {\n+  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';\n+  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';\n+  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);\n+\n+  return `${customerToken}-${projectToken}-${suffixToken}`;\n+};",
+        "previous_filename": "",
+        "raw_url": "https://github.com/MsysTechnologiesllc/aziron-ui/raw/8d0b0ef924d26c053b848d4204157f0c1c6c2421/src%2Fpages%2Finvoice%2Fshared%2FprojectCode.js",
+        "status": "added"
+      }
+    ],
+    "github_inline_comments_count": 2,
+    "github_review_event": "REQUEST_CHANGES",
+    "github_review_id": 4540973825,
+    "github_review_state": "CHANGES_REQUESTED",
+    "github_review_url": "https://github.com/MsysTechnologiesllc/aziron-ui/pull/686#pullrequestreview-4540973825",
+    "head_ref": "fix/insecure-crypto-risks",
+    "head_repo": "MsysTechnologiesllc/aziron-ui",
+    "head_sha": "8d0b0ef924d26c053b848d4204157f0c1c6c2421",
+    "indexed_files": 1984,
+    "indexed_symbols": 6319,
+    "pr_number": 686,
+    "pr_url": "https://github.com/MsysTechnologiesllc/aziron-ui/pull/686",
+    "repo_full_name": "MsysTechnologiesllc/aziron-ui",
+    "repo_index_id": "ac5a5495-e7be-45a5-a3bc-e2e809988308",
+    "repo_snapshot_id": "e29a6914-2d3c-476b-a7fb-167b25704e8b",
+    "review_comment_mapping": {
+      "fix_session_candidates": 2,
+      "inline_comments_count": 2,
+      "input_count": 2,
+      "mapped_count": 2,
+      "non_fixable_count": 0,
+      "skipped_count": 0,
+      "skipped_reasons": {},
+      "suggested_changes_count": 0,
+      "suggestion_mapping": {
+        "downgraded": 0,
+        "posted": 0,
+        "skipped": 2,
+        "skipped_reasons": {
+          "fix_session_required": 2
+        }
+      }
+    },
+    "runner": "native_pulse",
+    "sandbox": {}
+  },
+  "confidence": "medium",
+  "posted_at": "2026-06-22T03:54:58.248642Z",
+  "created_at": "2026-06-22T03:54:56.492792Z",
+  "updated_at": "2026-06-22T03:54:58.248642Z"
+}

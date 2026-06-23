@@ -73,6 +73,7 @@ export function FlowSettingsDialog({
           </div>
           <div className="mt-6 flex gap-2.5">
             <button
+              type="button"
               onClick={onClose}
               className="h-10 flex-1 rounded-[8px] border border-border bg-card text-sm font-medium text-muted-foreground transition-colors hover:bg-background dark:border-border dark:bg-[#1e293b] dark:text-muted-foreground dark:hover:bg-slate-950"
             >
