@@ -171,7 +171,7 @@ const createMicPreprocessingPipeline = ({
     const tuning = getLiveVoiceSuppressionTuning(suppressionProfile);
     const audioContext = new AudioContextCtor({ sampleRate: 24000 });
     if (audioContext.state === 'suspended') {
-      void audioContext.resume().catch(() => {});
+      audioContext.resume().catch(() => {});
     }
 
     const source = audioContext.createMediaStreamSource(rawStream);
@@ -232,7 +232,7 @@ const createMicPreprocessingPipeline = ({
 
     const loop = () => {
       if (audioContext.state === 'suspended') {
-        void audioContext.resume().catch(() => {});
+        audioContext.resume().catch(() => {});
       }
 
       analyser.getFloatTimeDomainData(samples);
@@ -950,7 +950,7 @@ export function useLiveVoice({
     const persistedAgentId = currentAgentIdRef.current;
     const persistedConversationId = currentConversationIdRef.current;
     if (persistedAgentId && persistedConversationId && lastSubmittedUserTurnRef.current) {
-      void doFetch(
+      doFetch(
         `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.CONTEXT_TURN({
           agentId: persistedAgentId,
           conversationId: persistedConversationId,
