@@ -252,10 +252,10 @@ function AutoModeControl({ settings, saving, onToggle }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="gap-2" title="Global Auto Mode">
+        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" title="Global Auto Mode">
           <span className={cn('h-2 w-2 rounded-full', dotClass)} />
           Auto Mode
-          <Badge variant="secondary" className="ml-1">
+          <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
             {statusLabel}
           </Badge>
         </Button>
@@ -983,23 +983,32 @@ export default function PulseDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => navigate('/pulse/runs/new')}>
-            <Play className="h-4 w-4" />
+          <Button onClick={() => navigate('/pulse/runs/new')} className="h-8 px-2.5 text-xs">
+            <Play className="h-3.5 w-3.5" />
             Start run
           </Button>
-          <Button variant="outline" onClick={() => setCmdOpen(true)} className="gap-2">
-            <Search className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => setCmdOpen(true)}
+            className="h-8 gap-1.5 px-2.5 text-xs"
+          >
+            <Search className="h-3.5 w-3.5" />
             Search
             <kbd className="rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">
               ⌘K
             </kbd>
           </Button>
-          <Button onClick={() => setIncidentSheetOpen(true)}>
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => setIncidentSheetOpen(true)} className="h-8 px-2.5 text-xs">
+            <Plus className="h-3.5 w-3.5" />
             New Incident
           </Button>
-          <Button variant="outline" onClick={load} disabled={loading}>
-            <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            variant="outline"
+            onClick={load}
+            disabled={loading}
+            className="h-8 px-2.5 text-xs"
+          >
+            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
@@ -1007,14 +1016,19 @@ export default function PulseDashboard() {
             onClick={syncInbox}
             disabled={syncingInbox || connections.length === 0}
             title="Pull open PRs & issues from all linked repos into the inbox"
+            className="h-8 px-2.5 text-xs"
           >
-            <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
+            <DownloadCloud className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
-          <Button variant="outline" onClick={() => navigate('/pulse/settings/repositories')}>
-            <Settings className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => navigate('/pulse/settings/repositories')}
+            className="h-7 px-2 text-[11px] md:text-[11px]"
+          >
+            <Settings className="h-3.5 w-3.5" />
             Manage Repos
-            <Badge variant="secondary" className="ml-1">
+            <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
               {readyRepos}/{connections.length}
             </Badge>
           </Button>
