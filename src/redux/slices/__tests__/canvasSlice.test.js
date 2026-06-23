@@ -140,10 +140,11 @@ describe('canvasSlice extraReducers', () => {
     expect(state.modelsLoaded).toBe(true);
   });
 
-  it('fetchModels.fulfilled handles non-array data payloads', () => {
-    const state = reducer(initial(), fetchModels.fulfilled({ data: {} }, 'r'));
+  it('fetchModels.fulfilled coerces non-array data to an empty model list', () => {
+    const state = reducer(initial(), fetchModels.fulfilled({ data: {}, default: 'x' }, 'r'));
     expect(state.models).toEqual([]);
     expect(state.modelsLoaded).toBe(true);
+    expect(state.model).toBe(initial().model);
   });
 
   it('fetchProjects pending/fulfilled/rejected', () => {
