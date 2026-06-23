@@ -69,6 +69,7 @@ import {
 } from '@/components/pulse/CoverageViews';
 import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
+import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const PAGE_META = {
   signalchain: {
@@ -134,41 +135,36 @@ function pageKeyFromPath(pathname) {
 function useRunLens(lensKey, estateKey) {
   const [params] = useSearchParams();
   const run = params.get('run');
-  const [data, setData] = useState(null);
-  const [estate, setEstate] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState({ key: '', data: null, estate: false });
   const [refreshToken, setRefreshToken] = useState(0);
   const refresh = useCallback(() => setRefreshToken((n) => n + 1), []);
+  const requestKey = `${run || 'estate'}:${lensKey}:${estateKey || ''}:${refreshToken}`;
+  const shouldFetch = Boolean(run || estateKey);
   useEffect(() => {
     let cancelled = false;
     if (!run) {
       if (!estateKey) {
-        setData(null);
-        setEstate(false);
-        setLoading(false);
         return undefined;
       }
-      setLoading(true);
       pulseApi
         .testControlLens(estateKey)
-        .then((d) => !cancelled && (setData(d), setEstate(true)))
-        .catch(() => !cancelled && (setData(null), setEstate(false)))
-        .finally(() => !cancelled && setLoading(false));
+        .then((data) => !cancelled && setResult({ key: requestKey, data, estate: true }))
+        .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
       return () => {
         cancelled = true;
       };
     }
-    setLoading(true);
-    setEstate(false);
     pulseApi
       .runLens(run, lensKey)
-      .then((d) => !cancelled && setData(d))
-      .catch(() => !cancelled && setData(null))
-      .finally(() => !cancelled && setLoading(false));
+      .then((data) => !cancelled && setResult({ key: requestKey, data, estate: false }))
+      .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
     return () => {
       cancelled = true;
     };
-  }, [run, lensKey, estateKey, refreshToken]);
+  }, [run, lensKey, estateKey, requestKey]);
+  const current = result.key === requestKey ? result : { data: null, estate: false };
+  const loading = shouldFetch && result.key !== requestKey;
+  const { data, estate } = current;
   return { data, loading, run, estate, refresh };
 }
 
@@ -180,22 +176,23 @@ function useRunLens(lensKey, estateKey) {
 function useRunSubtitle(lensKey) {
   const [params] = useSearchParams();
   const run = params.get('run');
-  const [data, setData] = useState(null);
+  const [result, setResult] = useState({ key: '', data: null });
+  const requestKey = `${run || ''}:${lensKey}`;
   useEffect(() => {
     let cancelled = false;
-    setData(null);
     if (!run || (lensKey !== 'selection' && lensKey !== 'signalchain')) {
       return undefined;
     }
     pulseApi
       .runLens(run, lensKey)
-      .then((d) => !cancelled && setData(d))
-      .catch(() => !cancelled && setData(null));
+      .then((data) => !cancelled && setResult({ key: requestKey, data }))
+      .catch(() => !cancelled && setResult({ key: requestKey, data: null }));
     return () => {
       cancelled = true;
     };
-  }, [run, lensKey]);
+  }, [run, lensKey, requestKey]);
 
+  const data = result.key === requestKey ? result.data : null;
   if (!run || !data) return null;
   // An estate rollup (no run-scoped slice) won't carry pr_number; bail to the static subtitle then.
   if (data.pr_number == null && data.selected == null) return null;
@@ -307,6 +304,12 @@ function LensSkeleton({ rows = 4 }) {
   );
 }
 
+const START_RUN_EVENT = 'pulse:start-run';
+
+function requestStartRun() {
+  window.dispatchEvent(new window.CustomEvent(START_RUN_EVENT));
+}
+
 // LensEmpty is the honest empty state for a lens opened from the menu when the estate genuinely holds
 // no runs yet. It states the truth and links to the runs list / new-run flow instead of inventing
 // numbers. `icon`, `title`, and `hint` let each lens phrase its own empty copy.
@@ -321,11 +324,9 @@ function LensEmpty({ icon: Icon = TestTube2, title = 'No runs yet', hint }) {
           {hint || 'No runs yet — start a run or pick a recent run to populate this lens.'}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button asChild size="sm">
-            <Link to="/pulse/runs/new">
-              <Play className="h-4 w-4" />
-              Start a run
-            </Link>
+          <Button size="sm" onClick={requestStartRun}>
+            <Play className="h-4 w-4" />
+            Start a run
           </Button>
           <Button asChild size="sm" variant="outline">
             <Link to="/pulse/runs">Pick a recent run</Link>
@@ -590,11 +591,9 @@ function EstateEmpty({ icon: Icon = TestTube2, title, lens }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button asChild size="sm">
-            <Link to="/pulse/runs/new">
-              <Play className="h-4 w-4" />
-              Start a run
-            </Link>
+          <Button size="sm" onClick={requestStartRun}>
+            <Play className="h-4 w-4" />
+            Start a run
           </Button>
           <Button asChild size="sm" variant="outline">
             <Link to={lens ? `/pulse/${lens}` : '/pulse/runs'}>Browse runs</Link>
@@ -2545,23 +2544,25 @@ function ChangeGraphPage() {
   // Also pull the run's SELECTION slice so the views show the REAL selected/cached suites + outcomes
   // (run/cache · p(fail) · pass/fail), not a call-graph proxy. Fetched here (before any early return)
   // to respect the rules of hooks.
-  const [selection, setSelection] = useState(null);
+  const [selectionResult, setSelectionResult] = useState({ run: '', data: null });
   useEffect(() => {
     if (!run) {
-      setSelection(null);
       return undefined;
     }
     let cancelled = false;
     pulseApi
       .runLens(run, 'selection')
-      .then((d) => {
-        if (!cancelled) setSelection(d);
+      .then((data) => {
+        if (!cancelled) setSelectionResult({ run, data });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setSelectionResult({ run, data: null });
+      });
     return () => {
       cancelled = true;
     };
   }, [run]);
+  const selection = selectionResult.run === run ? selectionResult.data : null;
   if (estate && data)
     return <RunsEstate data={data} lens="change-graph" title="Change graph" icon={Network} />;
   const live = !!data;
@@ -5279,12 +5280,19 @@ function ShadowStatic() {
 export default function PulseTestControlPage() {
   const location = useLocation();
   const key = pageKeyFromPath(location.pathname);
+  const [startRunOpen, setStartRunOpen] = useState(false);
   const meta = PAGE_META[key];
   const Icon = meta.icon;
   // For run-scoped views the static subtitle embeds fabricated run numbers; replace it with live
   // run figures when a ?run= slice is available, else keep the generic static subtitle.
   const liveSubtitle = useRunSubtitle(key);
   const subtitle = liveSubtitle || meta.subtitle;
+
+  useEffect(() => {
+    const openStartRun = () => setStartRunOpen(true);
+    window.addEventListener(START_RUN_EVENT, openStartRun);
+    return () => window.removeEventListener(START_RUN_EVENT, openStartRun);
+  }, []);
 
   const content = useMemo(() => {
     switch (key) {
@@ -5325,11 +5333,9 @@ export default function PulseTestControlPage() {
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button asChild>
-            <Link to="/pulse/runs/new">
-              <Play className="h-4 w-4" />
-              Start run
-            </Link>
+          <Button onClick={() => setStartRunOpen(true)}>
+            <Play className="h-4 w-4" />
+            Start run
           </Button>
           <DisabledButton title="Export/replay actions need artifact-backed test-run evidence.">
             Export
@@ -5337,6 +5343,7 @@ export default function PulseTestControlPage() {
         </div>
       </div>
       {content}
+      <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
     </div>
   );
 }

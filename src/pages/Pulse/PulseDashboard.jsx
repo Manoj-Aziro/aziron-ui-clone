@@ -51,6 +51,7 @@ import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import KpiSparkline from '@/components/pulse/KpiSparkline';
 import { emptyFilters } from '@/lib/pulse/filters';
+import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const initialIncidentForm = {
   title: '',
@@ -547,6 +548,7 @@ export default function PulseDashboard() {
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
+  const [startRunOpen, setStartRunOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
   const [activityFilter, setActivityFilter] = useState('all');
@@ -983,8 +985,8 @@ export default function PulseDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => navigate('/pulse/runs/new')} className="h-8 px-2.5 text-xs">
-            <Play className="h-3.5 w-3.5" />
+          <Button onClick={() => setStartRunOpen(true)}>
+            <Play className="h-4 w-4" />
             Start run
           </Button>
           <Button
@@ -1310,6 +1312,8 @@ export default function PulseDashboard() {
         startingItem={startingItem}
         onStart={startFromInbox}
       />
+
+      <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
 
       {cmdOpen ? (
         <PulseCommandPalette
