@@ -17,7 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import ConfirmDialog from '../ui/ConfirmDialog';
 import Text from '../ui/text';
 import { deleteKnowledgeHub, ACTIVE_STATUSES } from './comp/const';
-import { getVecDbOrDispatch, formatToDDMMYYYY } from './utils';
+import { formatToDDMMYYYY } from './utils';
+import { getVecDbOrDispatch } from './utils/resource-fetcher';
 import FileStatusRows from './comp/FileStatusRows';
 import HubProgressBadge from './comp/HubProgressBadge';
 import KHubActions from './comp/KHubActions';

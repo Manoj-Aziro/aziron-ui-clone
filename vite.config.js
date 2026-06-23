@@ -169,6 +169,14 @@ export default defineConfig(({ mode }) => {
             },
           }
         : {}),
+      // Allow access through a public tunnel (e.g. a Cloudflare quick tunnel) so Pulse comment links
+      // resolve. Defaults to any *.trycloudflare.com subdomain; override with VITE_ALLOWED_HOSTS
+      // (comma-separated) for a named tunnel/host. A leading dot matches the host and its subdomains.
+      allowedHosts: process.env.VITE_ALLOWED_HOSTS
+        ? process.env.VITE_ALLOWED_HOSTS.split(',')
+            .map((h) => h.trim())
+            .filter(Boolean)
+        : ['.trycloudflare.com'],
     },
     resolve: {
       alias: {

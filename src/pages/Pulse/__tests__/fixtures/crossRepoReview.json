@@ -1,0 +1,106 @@
+{
+  "id": "f1d2c3b4-0000-4000-8000-aaaaaaaaaaaa",
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "repo_full_name": "MsysTechnologiesllc/aziron-ui",
+  "pr_number": 692,
+  "pr_url": "https://github.com/MsysTechnologiesllc/aziron-ui/pull/692",
+  "changed_files": 2,
+  "review_status": "posted",
+  "verdict": "request_changes",
+  "summary": "This PR changes the project-code format helper that two downstream services consume; the output format is a cross-repo contract and the boundary is unguarded by a contract test.",
+  "findings": {
+    "comment_mapping": {
+      "inline_comments_count": 2,
+      "suggested_changes_count": 0,
+      "suggestion_mapping": { "skipped": 2, "skipped_reasons": { "fix_session_required": 2 } }
+    },
+    "comments": [
+      {
+        "body": "generateProjectCode() output format is consumed by two downstream repos; a format change here breaks them.",
+        "confidence": "high",
+        "finding_id": "cross-repo-contract-boundary",
+        "fix_mode": "fix_session",
+        "fix_prompt": "Add a cross-repo contract test for the project-code format.",
+        "line": 12,
+        "path": "src/pages/invoice/shared/projectCode.js",
+        "severity": "error",
+        "side": "RIGHT"
+      },
+      {
+        "body": "No focused tests accompany this shared helper change.",
+        "confidence": "medium",
+        "finding_id": "cross-repo-missing-tests",
+        "fix_mode": "fix_session",
+        "fix_prompt": "Add unit tests for the shared helper.",
+        "line": 8,
+        "path": "src/pages/invoice/shared/projectCode.js",
+        "severity": "warning",
+        "side": "RIGHT"
+      }
+    ],
+    "what_changed": "Refactors the project-code generation helper into a shared module consumed by two services.",
+    "risks": "The output format is a cross-repo contract; changing it breaks downstream consumers.",
+    "decision_reasoning": "request_changes because the cross-repo contract boundary is unguarded by any contract test.",
+    "confidence_score": 4,
+    "files": [
+      {
+        "filename": "src/pages/invoice/shared/projectCode.js",
+        "overview": "Shared project-code helper whose output format is a cross-repo contract."
+      }
+    ],
+    "cross_repo": {
+      "repo_full_name": "MsysTechnologiesllc/aziron-ui",
+      "index_status": "indexed",
+      "max_depth": 3,
+      "changed_symbols": [
+        { "name": "generateProjectCode", "file": "src/pages/invoice/shared/projectCode.js", "kind": "function" },
+        { "name": "normalizeProjectCode", "file": "src/pages/invoice/shared/projectCode.js", "kind": "function" }
+      ],
+      "served_routes": ["POST /api/v1/projects"],
+      "cross_repo_impacts": [
+        {
+          "consumer_repo": "MsysTechnologiesllc/aziron-server",
+          "via_routes": ["POST /api/v1/projects"],
+          "calling_files": ["internal/projects/handler.go", "internal/projects/validate.go"],
+          "tests_total": 7,
+          "risk_level": "high",
+          "linked": true,
+          "indexed": true
+        },
+        {
+          "consumer_repo": "MsysTechnologiesllc/aziron-mcp",
+          "via_routes": [],
+          "calling_files": ["client/projects.go"],
+          "tests_total": 3,
+          "risk_level": "medium",
+          "linked": true,
+          "indexed": true
+        }
+      ],
+      "unlinked_dependencies": [
+        { "service": "MsysTechnologiesllc/legacy-importer", "reason": "repository not linked to this org" }
+      ]
+    }
+  },
+  "evidence_refs": {
+    "repo_full_name": "MsysTechnologiesllc/aziron-ui",
+    "head_repo": "MsysTechnologiesllc/aziron-ui",
+    "changed_files": 2,
+    "files": [
+      {
+        "additions": 12,
+        "deletions": 4,
+        "filename": "src/pages/invoice/shared/projectCode.js",
+        "status": "modified"
+      }
+    ],
+    "context_files": ["src/pages/invoice/shared/projectCode.js"],
+    "dependency_edges": 168440,
+    "indexed_files": 1984,
+    "indexed_symbols": 6319
+  },
+  "confidence": "medium",
+  "posted_at": "2026-06-22T05:10:00.000000Z",
+  "created_at": "2026-06-22T05:09:00.000000Z",
+  "updated_at": "2026-06-22T05:10:00.000000Z"
+}

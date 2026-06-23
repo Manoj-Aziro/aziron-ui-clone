@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { fetchAppConnections, fetchGitHubRepositories } from '@/lib/appConnections';
+import {
+  fetchAppConnections,
+  fetchGitHubAppRepositories,
+  fetchGitHubRepositories,
+  getGitHubAppConfigs,
+} from '@/lib/appConnections';
 import { pulseApi, pulseIndexEventsUrl } from '@/services/pulseApiService';
 
 // usePulseRepos is the single source of truth for Pulse repository management — linked git
@@ -63,19 +68,48 @@ export function usePulseRepos() {
       setPackageDependencies(dependenciesRes?.dependencies || []);
       setGithubAccounts(githubOnly);
 
-      if (githubOnly.length === 0) {
-        setGithubRepos([]);
-        return;
+      // Repos come from two sources: per-user OAuth connections AND installed GitHub Apps (many).
+      // GitHub App repos work without any OAuth account (installation-token based); each is tagged
+      // with the app it belongs to so linking can pick the right installation.
+      const appReposPromise = getGitHubAppConfigs()
+        .then((appList) =>
+          Promise.all(
+            (appList || [])
+              .filter((a) => a.installed)
+              .map((a) =>
+                fetchGitHubAppRepositories(a.app_id)
+                  .then((repos) =>
+                    (repos || []).map((r) => ({
+                      ...r,
+                      source: 'github_app',
+                      github_app_id: a.app_id,
+                      github_app_name: a.app_name || a.app_slug,
+                    }))
+                  )
+                  .catch(() => [])
+              )
+          ).then((lists) => lists.flat())
+        )
+        .catch(() => []);
+
+      let oauthRepos = [];
+      if (githubOnly.length > 0) {
+        try {
+          const results = await Promise.all(
+            githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
+          );
+          oauthRepos = results.flat().map((r) => ({ ...r, source: 'oauth' }));
+        } catch (error) {
+          setGithubError(error.message || 'Failed to load repositories from GitHub');
+        }
       }
-      try {
-        const results = await Promise.all(
-          githubOnly.map((c) => fetchGitHubRepositories(c.id).catch(() => []))
-        );
-        setGithubRepos(results.flat());
-      } catch (error) {
-        setGithubRepos([]);
-        setGithubError(error.message || 'Failed to load repositories from GitHub');
-      }
+      const appRepos = await appReposPromise;
+      // De-dupe by full_name; prefer the OAuth entry when a repo is reachable both ways.
+      const seen = new Set(oauthRepos.map((r) => r.full_name?.toLowerCase()));
+      setGithubRepos([
+        ...oauthRepos,
+        ...appRepos.filter((r) => !seen.has(r.full_name?.toLowerCase())),
+      ]);
     } catch (error) {
       toast.error(error.message || 'Failed to load repositories');
     } finally {
@@ -133,14 +167,25 @@ export function usePulseRepos() {
     async (repo) => {
       setImportingRepo(repo.full_name);
       try {
-        const connection = await pulseApi.createGitConnectionFromAppConnection({
-          app_connection_id: repo.app_connection_id,
+        const payload = {
           repo_full_name: repo.full_name,
           repo_url: repo.clone_url,
           default_branch: repo.default_branch || 'main',
           review_enabled: true,
           fix_enabled: false,
-        });
+        };
+        // GitHub App repos link via the installation (no per-user token); OAuth repos carry an
+        // app_connection_id. Both produce a git_connection that fetches PRs/issues + indexes.
+        const connection =
+          repo.source === 'github_app'
+            ? await pulseApi.createGitConnectionFromGitHubApp({
+                ...payload,
+                github_app_id: repo.github_app_id,
+              })
+            : await pulseApi.createGitConnectionFromAppConnection({
+                ...payload,
+                app_connection_id: repo.app_connection_id,
+              });
         toast.success(`${repo.full_name} added to Pulse`);
         if (connection?.id) {
           noteIndex(connection.id, {

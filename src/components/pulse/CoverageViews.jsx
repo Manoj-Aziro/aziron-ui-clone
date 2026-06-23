@@ -165,9 +165,8 @@ export function CoverageRiskBanner({ data, changedAreas }) {
   const hasMeasured = (data?.changed_files_measured ?? 0) > 0;
   const changedTotal = data?.changed_files ?? 0;
   const measured = data?.changed_files_measured ?? 0;
-  // Changed files for which we surfaced retained coverage are not "not measured" — they have a number,
-  // just a carried-forward one. Subtract them so the "N not measured" tail doesn't contradict the
-  // "retained X% available" lead.
+  // Retained rows have a historical number, but are still not current-run measurements. The banner
+  // separates "measured this run" from "retained historical" and only calls the remainder not measured.
   const retainedChanged = (changedAreas || []).filter((a) => a.retained);
   const retainedCount = retainedChanged.length;
   const notMeasured = Math.max(0, changedTotal - measured - retainedCount);
@@ -181,16 +180,10 @@ export function CoverageRiskBanner({ data, changedAreas }) {
         ? 'whole-file (changed set)'
         : 'no coverage rows';
 
-  // RETAINED fallback — only relevant when this run measured no changed-file coverage. We surface the
-  // carried-forward (retained) coverage for changed files so the banner reads "diff coverage n/a this
-  // run · retained X% available" instead of a bare n/a. The retained percent is the mean line coverage
-  // across the changed files that have a retained value — an honest "last we knew" figure, never sold as
-  // fresh. Gated on data.has_retained AND the presence of retained changed rows so a stray flag can't
-  // conjure a number.
-  const showRetained = !hasMeasured && !!data?.has_retained && retainedCount > 0;
-  const retainedPct = showRetained
-    ? retainedChanged.reduce((s, a) => s + (Number(a.pct) || 0), 0) / retainedCount
-    : null;
+  // RETAINED fallback — retained rows are historical context only. They stay visible in the changed-file
+  // list, but they must not create a top-line percentage or measured/covered count while the pod has not
+  // posted this run's coverage rows yet.
+  const hasRetainedContext = !!data?.has_retained && retainedCount > 0;
 
   // The band is "at risk" when there is measured changed code that no test covers. A fully-covered diff
   // (or a diff with nothing measured) relaxes to a calm reading.
@@ -229,7 +222,7 @@ export function CoverageRiskBanner({ data, changedAreas }) {
               {atRisk ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
               {atRisk ? 'DIFF COVERAGE AT RISK' : 'DIFF COVERAGE'}
             </span>
-            {data?.empty ? (
+            {!hasMeasured ? (
               <Badge variant="secondary" className="text-[11px]">
                 populates after pod execution
               </Badge>
@@ -238,15 +231,7 @@ export function CoverageRiskBanner({ data, changedAreas }) {
 
           <h1 className="text-[22px] font-extrabold leading-tight tracking-tight text-slate-900 lg:text-[26px]">
             {!hasMeasured ? (
-              showRetained ? (
-                <>
-                  Changed files weren&apos;t re-measured — showing{' '}
-                  <span style={{ color: '#b45309' }}>retained</span>{' '}
-                  <span className="tabular-nums">{pct1(retainedPct)}%</span> coverage.
-                </>
-              ) : (
-                <>No changed-file coverage measured for this run.</>
-              )
+              <>Coverage pending — changed files have not been re-measured yet.</>
             ) : uncovered > 0 ? (
               <>
                 Changed code is <span style={{ color: tone.accent }}>under-covered</span> — diff
@@ -264,21 +249,13 @@ export function CoverageRiskBanner({ data, changedAreas }) {
           </h1>
 
           <p className="mt-2 max-w-[60ch] text-[13px] leading-relaxed text-slate-600">
-            {showRetained ? (
-              <>
-                <b className="text-slate-800">diff coverage n/a this run</b>
-                {' · '}
-                <b className="text-amber-700">retained {pct1(retainedPct)}% available</b>
-              </>
-            ) : (
-              <b className="text-slate-800">
-                diff coverage {hasMeasured ? `${pct1(diff)}%` : 'n/a'}
-              </b>
-            )}
+            <b className="text-slate-800">
+              diff coverage {hasMeasured ? `${pct1(diff)}%` : 'n/a this run'}
+            </b>
             {' · '}
             <b className="text-slate-800">{fmtInt(changedTotal)}</b> changed{' '}
             {changedTotal === 1 ? 'file' : 'files'}
-            {showRetained ? null : (
+            {hasMeasured ? (
               <>
                 {' · '}
                 <b className={cn(uncovered > 0 ? 'text-rose-600' : 'text-slate-800')}>
@@ -286,7 +263,19 @@ export function CoverageRiskBanner({ data, changedAreas }) {
                 </b>{' '}
                 with no covering test
               </>
-            )}
+            ) : null}
+            {!hasMeasured ? (
+              <>
+                {' · '}
+                <b className="text-slate-800">{fmtInt(measured)}</b> measured this run
+              </>
+            ) : null}
+            {!hasMeasured && hasRetainedContext ? (
+              <>
+                {' · '}
+                <b className="text-amber-700">{fmtInt(retainedCount)} retained historical</b>
+              </>
+            ) : null}
             {notMeasured > 0 ? (
               <>
                 {' · '}
@@ -295,8 +284,8 @@ export function CoverageRiskBanner({ data, changedAreas }) {
             ) : null}
             {hasMeasured ? (
               <span className="text-slate-400"> — gated on {sourceLabel}.</span>
-            ) : showRetained ? (
-              <span className="text-slate-400"> — carried from a prior run, not re-measured.</span>
+            ) : hasRetainedContext ? (
+              <span className="text-slate-400"> — historical rows are context only.</span>
             ) : null}
           </p>
         </div>
@@ -306,24 +295,20 @@ export function CoverageRiskBanner({ data, changedAreas }) {
           className="col-span-12 flex items-center gap-5 border-t p-5 lg:col-span-4 lg:border-l lg:border-t-0 lg:p-6"
           style={{ borderColor: tone.line }}
         >
-          <DiffGauge
-            pct={hasMeasured ? diff : showRetained ? retainedPct : null}
-            accent={showRetained ? '#b45309' : tone.accent}
-            retained={showRetained}
-          />
+          <DiffGauge pct={hasMeasured ? diff : null} accent={tone.accent} retained={false} />
           <div className="flex-1">
             <RatioRow big={fmtInt(changedTotal)} label="files changed" />
-            <RatioRow
-              big={showRetained ? fmtInt(retainedChanged.length) : fmtInt(measured)}
-              label={showRetained ? 'retained' : 'measured'}
-              color={showRetained ? '#b45309' : '#0f172a'}
-            />
+            <RatioRow big={fmtInt(measured)} label="measured" color="#0f172a" />
             <div className="my-2 border-t" style={{ borderColor: '#eef1f6' }} />
-            <RatioRow
-              big={fmtInt(data?.changed_files_covered ?? 0)}
-              label="covered"
-              color={(data?.changed_files_covered ?? 0) > 0 ? '#059669' : '#e11d48'}
-            />
+            {!hasMeasured && hasRetainedContext ? (
+              <RatioRow big={fmtInt(retainedCount)} label="retained" color="#b45309" />
+            ) : (
+              <RatioRow
+                big={fmtInt(data?.changed_files_covered ?? 0)}
+                label="covered"
+                color={(data?.changed_files_covered ?? 0) > 0 ? '#059669' : '#e11d48'}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -343,9 +328,7 @@ function RatioRow({ big, label, color = '#0f172a' }) {
 }
 
 // DiffGauge is the compact diff-coverage donut for the banner. `null` pct (nothing measured) renders an
-// 'n/a' face on a neutral track rather than a misleading 0%. When `retained` is set the donut shows the
-// carried-forward percent on an amber track and labels itself "retained" so it is never confused with a
-// freshly measured diff. Pure inline SVG — no chart dependency.
+// 'n/a' face on a neutral track rather than a misleading 0%. Pure inline SVG — no chart dependency.
 function DiffGauge({ pct, accent, retained = false }) {
   const has = pct != null && Number.isFinite(Number(pct));
   const value = has ? Math.min(100, Math.max(0, Number(pct))) : 0;
@@ -612,7 +595,12 @@ export function ChangedFilesFocus({ data, changedAreas, onShowChangedOnly }) {
 // they're folded client-side from the same rows the table shows. Gives the "how cold is the estate"
 // read without iterating 210 rows in the banner.
 export function CoverageDistribution({ rows, coverageRows, distribution }) {
-  const buckets = useMemo(() => computeBuckets(rows, distribution), [rows, distribution]);
+  const measuredRows = useMemo(() => (rows || []).filter((r) => !r.retained), [rows]);
+  const measuredCount = coverageRows ?? measuredRows.length;
+  const buckets = useMemo(
+    () => computeBuckets(measuredRows, measuredCount > 0 ? distribution : null),
+    [measuredRows, measuredCount, distribution]
+  );
   const legend = [
     { k: '0%', n: buckets.z, fg: '#e11d48' },
     { k: '1–50%', n: buckets.low, fg: '#d97706' },
@@ -621,10 +609,9 @@ export function CoverageDistribution({ rows, coverageRows, distribution }) {
   ];
   const total = buckets.z + buckets.low + buckets.mid + buckets.high;
   const max = Math.max(1, ...legend.map((r) => r.n));
-  const measuredCount = coverageRows ?? total;
   const top = useMemo(
-    () => rows.reduce((best, r) => (r.pct > (best?.pct ?? -1) ? r : best), null),
-    [rows]
+    () => measuredRows.reduce((best, r) => (r.pct > (best?.pct ?? -1) ? r : best), null),
+    [measuredRows]
   );
 
   return (
@@ -1083,15 +1070,48 @@ export function CoverageSymbolMap({ data }) {
   );
 }
 
+// groupTestsByFile collapses the per-it()-block test list to one row per test FILE. A symbol's covering
+// tests arrive as one entry per `it()` block (test_id = "file::case name"), so the same test_file repeats
+// dozens of times — useless noise. We dedupe to the file, count its cases, keep the strongest confidence
+// and (first) coverage_type, and stash up to a few case names for the row tooltip.
+function groupTestsByFile(tests) {
+  const confRank = { high: 3, medium: 2, low: 1 };
+  const order = [];
+  const map = new Map();
+  for (const t of tests || []) {
+    const file = t.test_file || t.test_id || '';
+    if (!file) continue;
+    let g = map.get(file);
+    if (!g) {
+      g = { file, count: 0, coverage_type: t.coverage_type, confidence: t.confidence, cases: [] };
+      map.set(file, g);
+      order.push(g);
+    }
+    g.count += 1;
+    if (
+      (confRank[(t.confidence || '').toLowerCase()] || 0) >
+      (confRank[(g.confidence || '').toLowerCase()] || 0)
+    ) {
+      g.confidence = t.confidence;
+    }
+    const caseName = (t.test_id || '').split('::').slice(1).join('::').trim();
+    if (caseName && g.cases.length < 12) g.cases.push(caseName);
+  }
+  for (const g of order) g.titleText = g.cases.length ? g.cases.join('\n') : g.file;
+  return order;
+}
+
 // SymbolRow is a single collapsible symbol entry. The test list is mounted only when expanded so a
 // 317-test symbol costs nothing until opened. `test_count` is the TRUE total; when the rendered tests
 // array is shorter (per-symbol cap / tests_truncated) we summarize the remainder honestly instead of
-// implying the symbol only has the few we show.
+// implying the symbol only has the few we show. The expanded list is grouped by test FILE so a file
+// that covers the symbol through many cases shows once (with its case count), not once per case.
 function SymbolRow({ symbol, testCap }) {
   const [open, setOpen] = useState(false);
   const tests = symbol.tests || [];
   const trueCount = symbol.test_count ?? tests.length;
   const hidden = Math.max(0, trueCount - tests.length);
+  const groups = useMemo(() => groupTestsByFile(tests), [tests]);
 
   return (
     <div className="border-b" style={{ borderColor: '#eef1f6' }}>
@@ -1140,12 +1160,11 @@ function SymbolRow({ symbol, testCap }) {
             </div>
           ) : (
             <div className="overflow-hidden rounded-lg border bg-white">
-              {tests.map((t, i) => {
-                const badge = coverageTypeBadge(t.coverage_type);
-                const id = t.test_file || t.test_id || '';
+              {groups.map((g, i) => {
+                const badge = coverageTypeBadge(g.coverage_type);
                 return (
                   <div
-                    key={`${symbol.symbol_ref}-${t.test_id || id}-${i}`}
+                    key={`${symbol.symbol_ref}-${g.file}`}
                     className={cn('flex items-center gap-2 px-3 py-1.5', i ? 'border-t' : '')}
                     style={i ? { borderColor: '#eef1f6' } : undefined}
                   >
@@ -1161,13 +1180,19 @@ function SymbolRow({ symbol, testCap }) {
                     </span>
                     <span
                       className="flex-1 truncate font-mono text-[11px] text-slate-600"
-                      title={id}
+                      title={g.titleText}
                     >
-                      {id}
+                      <span className="text-slate-400">{dirName(g.file)}</span>
+                      {fileName(g.file)}
                     </span>
-                    {t.confidence ? (
+                    {g.count > 1 ? (
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-px text-[10px] font-medium tabular-nums text-slate-500">
+                        {fmtInt(g.count)} cases
+                      </span>
+                    ) : null}
+                    {g.confidence ? (
                       <span className="shrink-0 text-[10px] text-slate-400">
-                        {t.confidence} conf
+                        {g.confidence} conf
                       </span>
                     ) : null}
                   </div>
@@ -1178,7 +1203,8 @@ function SymbolRow({ symbol, testCap }) {
           {hidden > 0 ? (
             <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
               <span className="text-slate-300">⋯</span>
-              {fmtInt(hidden)} more linked test{hidden === 1 ? '' : 's'}
+              {fmtInt(groups.length)} file{groups.length === 1 ? '' : 's'} shown · {fmtInt(hidden)}{' '}
+              more linked case{hidden === 1 ? '' : 's'}
               {testCap ? ` · capped at ${fmtInt(testCap)} per symbol` : ''}
             </div>
           ) : null}

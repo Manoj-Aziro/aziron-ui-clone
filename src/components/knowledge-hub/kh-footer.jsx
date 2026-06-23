@@ -6,7 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { useDispatch, useSelector } from 'react-redux';
-import { tabsList } from './comp/tabs-list';
+import { tabsList } from './comp/tab-config';
 import { setTabValue } from '@/redux/slices/kHubSlice';
 import { useTranslation } from 'react-i18next';
 

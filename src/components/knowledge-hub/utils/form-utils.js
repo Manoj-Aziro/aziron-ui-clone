@@ -25,7 +25,7 @@ import DOMPurify from 'dompurify';
 import { toast } from 'sonner';
 import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
 import { checkFileExtensionsAndSize, initDB, storeFile } from './index';
-import { tabsList } from '../comp/tabs-list';
+import { tabsList } from '../comp/tab-config';
 
 export async function uploadFiles(formData, dbId) {
   await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {

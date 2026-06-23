@@ -38,6 +38,50 @@ export async function startGitHubConnection(options = {}) {
   return startAppConnection('github', options);
 }
 
+const GITHUB_APP_PATH = '/api/v1/github-app';
+
+// Starts GitHub's app-manifest creation flow. Returns { post_url, manifest, state };
+// the caller auto-submits a hidden form POSTing `manifest` to post_url (github.com).
+export async function startGitHubAppManifest(options = {}) {
+  const payload = options.returnPath ? { return_path: options.returnPath } : {};
+  const res = await apiClient.post(`${GITHUB_APP_PATH}/manifest`, payload);
+  if (!res.data?.post_url || !res.data?.manifest) {
+    throw new Error('Missing GitHub App manifest params');
+  }
+  return res.data;
+}
+
+// Submits the manifest to GitHub via an auto-submitting form (full-page navigation).
+export function submitGitHubAppManifest({ post_url, manifest }) {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = post_url;
+  const input = document.createElement('input');
+  input.type = 'hidden';
+  input.name = 'manifest';
+  input.value = JSON.stringify(manifest);
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+}
+
+// Returns ALL configured GitHub Apps (multiple supported). Each: app_id, app_slug, app_name,
+// html_url, install_url, installed.
+export async function getGitHubAppConfigs() {
+  const res = await apiClient.get(`${GITHUB_APP_PATH}/config`);
+  return Array.isArray(res.data?.apps) ? res.data.apps : [];
+}
+
+export async function removeGitHubApp(appId) {
+  await apiClient.delete(`${GITHUB_APP_PATH}/${encodeURIComponent(appId)}`);
+}
+
+// Repos a SPECIFIC installed GitHub App can access (installation token) — no per-user OAuth needed.
+export async function fetchGitHubAppRepositories(appId) {
+  const res = await apiClient.get(`${GITHUB_APP_PATH}/${encodeURIComponent(appId)}/repositories`);
+  return Array.isArray(res.data?.repositories) ? res.data.repositories : [];
+}
+
 export async function connectAppConnection(provider, payload) {
   const res = await apiClient.post(`${APP_CONNECTIONS_PATH}/${provider}/connect`, payload);
   return res.data?.connection ?? null;

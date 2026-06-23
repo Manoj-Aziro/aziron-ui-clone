@@ -3,7 +3,7 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
-import { addAgentStreamEvent, setVoiceSummary } from '../slices/agentChatSlice';
+import { addAgentStreamEvent, setVoiceSummary } from '../slices/agentChatActions';
 import {
   resolveAgentStreamContent,
   resolveAgentStreamEventType,
