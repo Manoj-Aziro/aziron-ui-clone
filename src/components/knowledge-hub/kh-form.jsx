@@ -14,7 +14,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import Text from '../ui/text';
 import { Textarea } from '../ui/textarea';
-import { tabsList } from './comp/tabs-list';
+import { tabsList } from './comp/tab-config';
 import { handleSubmit } from './utils/form-utils';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { useTranslation } from 'react-i18next';

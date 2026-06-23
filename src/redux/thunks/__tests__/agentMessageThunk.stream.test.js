@@ -20,7 +20,7 @@ vi.mock('@/utils/chat-error-utils', () => ({
   extractErrorMessage: (...a) => mocks.extractErrorMessage(...a),
   isAbortError: (...a) => mocks.isAbortError(...a),
 }));
-vi.mock('@/redux/slices/agentChatSlice', () => ({
+vi.mock('@/redux/slices/agentChatActions', () => ({
   addAgentStreamEvent: vi.fn((payload) => ({ type: 'addAgentStreamEvent', payload })),
   setVoiceSummary: vi.fn((payload) => ({ type: 'setVoiceSummary', payload })),
 }));

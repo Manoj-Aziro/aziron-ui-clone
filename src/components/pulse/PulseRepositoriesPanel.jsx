@@ -509,20 +509,33 @@ export default function PulseRepositoriesPanel() {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
                 const importing = busy.importing === repo.full_name;
                 return (
-                  <div key={`${repo.app_connection_id}-${repo.full_name}`}>
+                  <div key={`${repo.source || repo.app_connection_id}-${repo.full_name}`}>
                     <div className="border-b bg-muted/25 px-4 py-3">
                       <div className="flex min-w-0 items-start gap-3">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
                           <GitBranch className="h-4 w-4" />
                         </span>
+
                         <div className="min-w-0 flex-1">
-                          <div className="break-words text-sm font-semibold leading-5">
-                            {repo.full_name}
+                          <div className="flex items-center gap-2">
+                            <div className="break-words text-sm font-semibold leading-5">
+                              {repo.full_name}
+                            </div>
+
+                            {repo.source === 'github_app' ? (
+                              <Badge variant="outline" className="shrink-0 text-[10px]">
+                                {repo.github_app_name
+                                  ? `GitHub App · ${repo.github_app_name}`
+                                  : 'GitHub App'}
+                              </Badge>
+                            ) : null}
                           </div>
+
                           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <span>{repo.default_branch || 'main'}</span>
                             <span className="text-muted-foreground/50">·</span>
                             <span>{repo.private ? 'private' : 'public'}</span>
+
                             {repo.language ? (
                               <>
                                 <span className="text-muted-foreground/50">·</span>
@@ -533,6 +546,7 @@ export default function PulseRepositoriesPanel() {
                         </div>
                       </div>
                     </div>
+
                     <div className="flex justify-end bg-muted/15 px-4 py-2.5">
                       {connected ? (
                         <Badge variant="secondary" className="h-8 gap-1 rounded-md px-2.5">

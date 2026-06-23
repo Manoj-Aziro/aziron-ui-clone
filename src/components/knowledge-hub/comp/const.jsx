@@ -22,7 +22,7 @@ import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice'
 import { logIfNotProd } from '@/utils';
 import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
-import { tabsList } from './tabs-list';
+import { tabsList } from './tab-config';
 import { queryClient } from '@/lib/queryUtils';
 
 export const sortObj = {

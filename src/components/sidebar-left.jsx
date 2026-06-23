@@ -102,8 +102,13 @@ export function SidebarLeft({ data, ...props }) {
         app?.slug === 'aziron-pulse' ||
         app?.route_prefix === '/pulse')
   );
+  // VITE_ENABLE_PULSE=true force-enables the Pulse nav item (local/dev override) even when
+  // the Pulse app is not registered or the user lacks a Pulse role. In production leave it
+  // unset so visibility falls back to the registered-app + role-based checks below.
+  const pulseEnabledByEnv = import.meta.env.VITE_ENABLE_PULSE === 'true';
   const canAccessPulse =
-    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+    pulseEnabledByEnv ||
+    (Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user)));
 
   useEffect(() => {
     let mounted = true;

@@ -140,6 +140,57 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
   );
 }
 
+function compactRepoLabel(value) {
+  const label = String(value || '');
+  const parts = label.split('/');
+  return parts.at(-1) || label;
+}
+
+function compactActivityTitle(value) {
+  return String(value || 'Session').replace(
+    /MsysTechnologiesllc\/([A-Za-z0-9._-]+)/g,
+    (_, repo) => repo
+  );
+}
+
+function sortRepoGroups(groups) {
+  return [...groups].sort((a, b) => {
+    const itemDelta = Number(b.items.length > 0) - Number(a.items.length > 0);
+    if (itemDelta) return itemDelta;
+    const countDelta = b.items.length - a.items.length;
+    if (countDelta) return countDelta;
+    return String(a.repo || '').localeCompare(String(b.repo || ''));
+  });
+}
+
+function formatRuntimeStatus(fleet) {
+  if (!fleet) {
+    return {
+      value: 'k8s',
+      detail: 'runtime status unavailable',
+    };
+  }
+
+  const runnersLive =
+    typeof fleet.runners_live === 'number' ? fleet.runners_live : (fleet.runners || []).length;
+  const slotsFree = fleet.capacity?.slots_free;
+
+  if (runnersLive > 0) {
+    const slotText =
+      typeof slotsFree === 'number' ? ` · ${slotsFree} free slot${slotsFree === 1 ? '' : 's'}` : '';
+    return {
+      value: 'k8s',
+      detail: `${runnersLive} runner${runnersLive === 1 ? '' : 's'} live${slotText}`,
+    };
+  }
+
+  const githubBridge = (fleet.bridges || []).find((bridge) => bridge.key === 'github');
+  return {
+    value: 'k8s',
+    detail: githubBridge?.configured ? 'warm pool offline · GitHub connected' : 'warm pool offline',
+  };
+}
+
 // Global Auto Mode control: a master switch + per-capability gates. The core gates
 // (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
 // tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
@@ -410,6 +461,7 @@ function SessionRow({ session }) {
     session.status === 'failed' && session.error_message
       ? `${session.title || 'Session'} - ${session.error_message}`
       : session.title;
+  const displayTitle = compactActivityTitle(session.title);
   return (
     <Link
       to={`/pulse/sessions/${session.id}`}
@@ -418,7 +470,7 @@ function SessionRow({ session }) {
     >
       <IconChip icon={tone.icon} className={tone.chip} />
       <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="truncate text-sm font-medium">{session.title}</div>
+        <div className="truncate text-sm font-medium">{displayTitle}</div>
         <div className="text-xs text-muted-foreground">
           {session.session_type}
           {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
@@ -436,7 +488,7 @@ function FlowRunRow({ run }) {
   const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
   const running = run.status === 'running' || run.status === 'queued';
   const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
-    run.repo_full_name ? ` - ${run.repo_full_name}` : ''
+    run.repo_full_name ? ` - ${compactRepoLabel(run.repo_full_name)}` : ''
   }`;
   const rowTitle =
     run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title;
@@ -454,7 +506,7 @@ function FlowRunRow({ run }) {
           </span>
           <span className="truncate text-sm font-medium">
             {issue ? `issue #${issue}` : 'manual trigger'}
-            {run.repo_full_name ? ` · ${run.repo_full_name}` : ''}
+            {run.repo_full_name ? ` · ${compactRepoLabel(run.repo_full_name)}` : ''}
           </span>
         </div>
         <div className="mt-1 flex items-center gap-2">
@@ -490,6 +542,7 @@ export default function PulseDashboard() {
   const [sessions, setSessions] = useState([]);
   const [flowRuns, setFlowRuns] = useState([]);
   const [testRuns, setTestRuns] = useState([]);
+  const [fleet, setFleet] = useState(null);
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
@@ -521,6 +574,7 @@ export default function PulseDashboard() {
         autonomyRes,
         flowRunsRes,
         testRunsRes,
+        fleetRes,
       ] = await Promise.all([
         pulseApi.dashboard(),
         // Load every inbox item (not just new/queued) so the client-side Status
@@ -532,12 +586,14 @@ export default function PulseDashboard() {
         pulseApi.autonomy().catch(() => null),
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
+        pulseApi.fleet().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
       setFlowRuns(flowRunsRes?.runs || []);
       setTestRuns(testRunsRes?.runs || []);
+      setFleet(fleetRes);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
       if (autonomyRes) setAutonomy(autonomyRes);
@@ -759,6 +815,7 @@ export default function PulseDashboard() {
       recall: 'n/a',
     };
   }, [testRuns, dashboard]);
+  const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -798,7 +855,7 @@ export default function PulseDashboard() {
     );
   }, [connections, filters.repos]);
   const groups = useMemo(
-    () => groupByRepo(filteredInbox, boardConnections, boardRepoNames),
+    () => sortRepoGroups(groupByRepo(filteredInbox, boardConnections, boardRepoNames)),
     [filteredInbox, boardConnections, boardRepoNames]
   );
   const sortedFiltered = useMemo(() => sortInbox(filteredInbox), [filteredInbox]);
@@ -1015,8 +1072,8 @@ export default function PulseDashboard() {
           },
           {
             label: 'Runtime',
-            value: 'k8s',
-            detail: 'manifest handoff',
+            value: runtimeStatus.value,
+            detail: runtimeStatus.detail,
             icon: Wrench,
             tone: 'text-primary',
             to: '/pulse/settings/runtime',
@@ -1092,7 +1149,7 @@ export default function PulseDashboard() {
               <>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                   <History className="h-4 w-4 text-muted-foreground" />
-                  <h2 className="mr-1 text-base font-semibold">Recent activity</h2>
+                  <h2 className="mr-1 shrink-0 text-base font-semibold">Recent activity</h2>
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                     {filterChips.map((chip) => (
                       <button
@@ -1101,7 +1158,7 @@ export default function PulseDashboard() {
                         onClick={() => setActivityFilter(chip.id)}
                         title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
                         className={cn(
-                          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
                           activityFilter === chip.id
                             ? 'border-primary/50 bg-primary/10 text-primary'
                             : 'border-border text-muted-foreground hover:bg-muted/50'
@@ -1112,7 +1169,7 @@ export default function PulseDashboard() {
                       </button>
                     ))}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
                     <LiveDot size="h-1.5 w-1.5" />
                     live
                   </span>

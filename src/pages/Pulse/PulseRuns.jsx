@@ -112,6 +112,28 @@ function normalizeResult(run) {
   return run.verdict === 'unknown' ? 'running' : 'pass';
 }
 
+function formatDurationMs(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '-';
+  const totalSeconds = Math.max(1, Math.round(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+function formatRunDuration(startedAt, completedAt, running) {
+  const started = startedAt ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(started)) return '-';
+
+  const ended = completedAt ? Date.parse(completedAt) : running ? Date.now() : NaN;
+  if (!Number.isFinite(ended)) return '-';
+
+  return formatDurationMs(ended - started);
+}
+
 function mapApiRun(run, index) {
   const summary = run.report_summary || {};
   const selected = summary.selected ?? summary.selected_count ?? null;
@@ -155,7 +177,7 @@ function mapApiRun(run, index) {
         : run.verdict === 'fail_flake_quarantined'
           ? 'flake'
           : undefined,
-    duration: summary.duration || (run.completed_at ? relativeTime(run.completed_at) : '-'),
+    duration: summary.duration || formatRunDuration(run.created_at, run.completed_at, running),
     started: createdAt,
     runtimePool: run.runtime_pool,
     flag: run.error_message || summary.reason || '',
@@ -596,8 +618,11 @@ export default function PulseRuns() {
       <div className="border-b bg-background/80 px-6 py-4">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3">
           <div className="text-sm text-muted-foreground">
-            Aziron / <span className="text-primary">Pulse</span> /{' '}
-            <span className="font-semibold text-foreground">Runs</span>
+            Aziron /{' '}
+            <Link className="text-primary hover:underline" to="/pulse">
+              Pulse
+            </Link>{' '}
+            / <span className="font-semibold text-foreground">Runs</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
@@ -734,8 +759,8 @@ export default function PulseRuns() {
                   <th className="px-4 py-2 font-semibold">Selected</th>
                   <th className="px-4 py-2 font-semibold">Result</th>
                   <th className="px-4 py-2 font-semibold">Lenses</th>
-                  <th className="px-4 py-2 text-right font-semibold">Duration</th>
-                  <th className="px-4 py-2 text-right font-semibold">Started</th>
+                  <th className="w-24 px-4 py-2 text-right font-semibold">Duration</th>
+                  <th className="w-32 px-4 py-2 text-right font-semibold">Started</th>
                 </tr>
               </thead>
               <tbody>
@@ -799,10 +824,10 @@ export default function PulseRuns() {
                         <td className="px-4 py-3 align-top">
                           <LensesCell run={run} />
                         </td>
-                        <td className="px-4 py-3 text-right align-top font-mono text-xs text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top font-mono text-xs text-muted-foreground">
                           {run.duration}
                         </td>
-                        <td className="px-4 py-3 text-right align-top text-xs text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top text-xs text-muted-foreground">
                           {run.started}
                         </td>
                       </tr>
@@ -831,9 +856,7 @@ export default function PulseRuns() {
               ) : rows.length === 0 ? (
                 <>
                   <Radio className="mx-auto h-7 w-7 text-muted-foreground" />
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    No Pulse test runs yet.
-                  </p>
+                  <p className="mt-2 text-sm text-muted-foreground">No Pulse test runs yet.</p>
                   <Button asChild variant="outline" size="sm" className="mt-3">
                     <Link to="/pulse/runs/new">
                       <Play className="h-4 w-4" />

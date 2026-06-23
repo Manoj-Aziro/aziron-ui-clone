@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -161,8 +162,8 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     provider: 'github',
     connectionProvider: 'github',
     name: 'GitHub',
-    providerLabel: 'OAuth',
-    description: 'GitHub accounts for repository workflows and developer automation.',
+    providerLabel: 'OAuth App',
+    description: 'Per-user GitHub OAuth — each user connects their own account to access repos.',
     scopes: ['repo', 'read:user', 'user:email'],
     isAvailable: true,
     authType: 'oauth_auth_code',
@@ -1429,6 +1430,15 @@ export default function AppConnectSection() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* GitHub App (org-wide) management — separate section below the per-user OAuth
+                  connections so a connected OAuth account is never shown under the GitHub App card.
+                  Only rendered within the GitHub provider detail. */}
+              {selectedApp.provider === 'github' && (
+                <div className="mt-6 border-t border-border/70 pt-4">
+                  <GitHubAppCard />
                 </div>
               )}
             </div>

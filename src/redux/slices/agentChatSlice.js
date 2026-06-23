@@ -3,6 +3,11 @@ import { createSlice } from '@reduxjs/toolkit';
 import { fileRegistry } from './chat/fileRegistry';
 import { sendAgentMessage } from '../thunks/agentMessageThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
+import {
+  addAgentStreamEvent,
+  setVoiceSummary,
+  updateFilesUploadProgress,
+} from './agentChatActions';
 
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
@@ -47,6 +52,103 @@ const initialState = {
   chats: {},
 };
 
+const addAgentStreamEventReducer = (state, action) => {
+  const { agentId, requestId, event } = action.payload;
+  const agentState = ensureAgentChatState(state, agentId);
+
+  if (requestId && agentState.activeRequestId !== requestId) {
+    return;
+  }
+
+  const eventType = event?.event_type || '';
+  let content = event?.content || '';
+  const visualStatus = event?.visual_status || '';
+
+  if (eventType === 'thinking' || eventType === 'agent_thinking') {
+    if (content) {
+      const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+      if (jsonMatch) {
+        try {
+          const thinkingData = JSON.parse(jsonMatch[1]);
+          if (thinkingData.tool_calls && thinkingData.reasoning) {
+            content = thinkingData.reasoning;
+          }
+        } catch {
+          // Failed to parse JSON, keep the full content
+        }
+      }
+    }
+  }
+
+  const importantEvents = [
+    'thinking',
+    'agent_thinking',
+    'tool_execution_start',
+    'tool_execution_complete',
+    'vector_search_complete',
+  ];
+
+  if (importantEvents.includes(eventType) && content) {
+    const metadata = {
+      eventType,
+      visualStatus,
+      progressPct: event?.progress_pct,
+      eventContext: event?.event_context,
+      timestamp: event?.timestamp || new Date().toISOString(),
+    };
+
+    if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+      if (event?.metadata?.tool_name) {
+        metadata.tool_name = event.metadata.tool_name;
+      } else if (event?.tool_name) {
+        metadata.tool_name = event.tool_name;
+      } else {
+        try {
+          let contentToParse = content;
+          if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+            const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+            if (jsonMatch && jsonMatch[1]) {
+              contentToParse = jsonMatch[1].trim();
+            }
+          }
+          const parsed = JSON.parse(contentToParse);
+          metadata.tool_name =
+            parsed.tool_name ||
+            parsed.metadata?.tool_name ||
+            parsed.result?.tool_name ||
+            parsed.result?.metadata?.tool_name;
+        } catch {
+          // If parsing fails, tool_name will remain undefined
+        }
+      }
+    }
+
+    agentState.messages.push({
+      id: event?.card_id || event?.id || generateId(),
+      sender: 'agent',
+      data: content,
+      model: 'stream-event',
+      error: false,
+      metadata,
+    });
+  }
+};
+
+const updateFilesUploadProgressReducer = (state, action) => {
+  const { agentId, fileIds, progress } = action.payload;
+  const agentState = state.chats[agentId];
+  if (!agentState) return;
+  agentState.uploadedFiles = agentState.uploadedFiles.map((file) =>
+    fileIds.includes(file.id) ? { ...file, progress } : file
+  );
+};
+
+const setVoiceSummaryReducer = (state, action) => {
+  const { agentId, summary } = action.payload;
+  const agentState = ensureAgentChatState(state, agentId);
+  agentState.voiceSummary = summary;
+};
+
 const agentChatSlice = createSlice({
   name: 'agentChat',
   initialState,
@@ -81,87 +183,6 @@ const agentChatSlice = createSlice({
       const nextConversationId = response?.conversation_id ?? response?.conversationId;
       if (nextConversationId) {
         agentState.conversationId = nextConversationId;
-      }
-    },
-    addAgentStreamEvent(state, action) {
-      const { agentId, requestId, event } = action.payload;
-      const agentState = ensureAgentChatState(state, agentId);
-
-      if (requestId && agentState.activeRequestId !== requestId) {
-        return;
-      }
-
-      const eventType = event?.event_type || '';
-      let content = event?.content || '';
-      const visualStatus = event?.visual_status || '';
-
-      if (eventType === 'thinking' || eventType === 'agent_thinking') {
-        if (content) {
-          const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-          if (jsonMatch) {
-            try {
-              const thinkingData = JSON.parse(jsonMatch[1]);
-              if (thinkingData.tool_calls && thinkingData.reasoning) {
-                content = thinkingData.reasoning;
-              }
-            } catch {
-              // Failed to parse JSON, keep the full content
-            }
-          }
-        }
-      }
-
-      const importantEvents = [
-        'thinking',
-        'agent_thinking',
-        'tool_execution_start',
-        'tool_execution_complete',
-        'vector_search_complete',
-      ];
-
-      if (importantEvents.includes(eventType) && content) {
-        const metadata = {
-          eventType,
-          visualStatus,
-          progressPct: event?.progress_pct,
-          eventContext: event?.event_context,
-          timestamp: event?.timestamp || new Date().toISOString(),
-        };
-
-        if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
-          if (event?.metadata?.tool_name) {
-            metadata.tool_name = event.metadata.tool_name;
-          } else if (event?.tool_name) {
-            metadata.tool_name = event.tool_name;
-          } else {
-            try {
-              let contentToParse = content;
-              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                if (jsonMatch && jsonMatch[1]) {
-                  contentToParse = jsonMatch[1].trim();
-                }
-              }
-              const parsed = JSON.parse(contentToParse);
-              metadata.tool_name =
-                parsed.tool_name ||
-                parsed.metadata?.tool_name ||
-                parsed.result?.tool_name ||
-                parsed.result?.metadata?.tool_name;
-            } catch {
-              // If parsing fails, tool_name will remain undefined
-            }
-          }
-        }
-
-        agentState.messages.push({
-          id: event?.card_id || event?.id || generateId(),
-          sender: 'agent',
-          data: content,
-          model: 'stream-event',
-          error: false,
-          metadata,
-        });
       }
     },
     updateAgentStreamingMessage(state, action) {
@@ -242,14 +263,6 @@ const agentChatSlice = createSlice({
       const { agentId, files } = action.payload;
       const agentState = ensureAgentChatState(state, agentId);
       agentState.uploadedFiles = [...agentState.uploadedFiles, ...files];
-    },
-    updateFilesUploadProgress(state, action) {
-      const { agentId, fileIds, progress } = action.payload;
-      const agentState = state.chats[agentId];
-      if (!agentState) return;
-      agentState.uploadedFiles = agentState.uploadedFiles.map((file) =>
-        fileIds.includes(file.id) ? { ...file, progress } : file
-      );
     },
     clearUploadedFiles(state, action) {
       const { agentId, preserveRegistry = false } = action.payload;
@@ -393,11 +406,6 @@ const agentChatSlice = createSlice({
       agentState.status = 'idle';
       agentState.voiceSummary = null;
     },
-    setVoiceSummary(state, action) {
-      const { agentId, summary } = action.payload;
-      const agentState = ensureAgentChatState(state, agentId);
-      agentState.voiceSummary = summary;
-    },
     setAgentConversationId(state, action) {
       const { agentId, conversationId = null } = action.payload;
       const agentState = ensureAgentChatState(state, agentId);
@@ -406,6 +414,9 @@ const agentChatSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase(addAgentStreamEvent, addAgentStreamEventReducer)
+      .addCase(updateFilesUploadProgress, updateFilesUploadProgressReducer)
+      .addCase(setVoiceSummary, setVoiceSummaryReducer)
       .addCase(sendAgentMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments, fileMetadataIds } = action.meta.arg;
         const agentState = ensureAgentChatState(state, agentId);
@@ -637,13 +648,11 @@ const agentChatSlice = createSlice({
 export const {
   addUserMessage,
   addAgentMessage,
-  addAgentStreamEvent,
   updateAgentStreamingMessage,
   updateFileUploadProgress,
   addErrorMessage,
   setCurrentQuery,
   setUploadingFiles,
-  updateFilesUploadProgress,
   clearUploadedFiles,
   removeUploadedFile,
   setFileUploadError,
@@ -655,8 +664,13 @@ export const {
   setAgentConversationHistory,
   resetChat,
   stopMessage,
-  setVoiceSummary,
   setAgentConversationId,
 } = agentChatSlice.actions;
+
+export {
+  addAgentStreamEvent,
+  setVoiceSummary,
+  updateFilesUploadProgress,
+} from './agentChatActions';
 
 export default agentChatSlice.reducer;

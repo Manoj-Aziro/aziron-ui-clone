@@ -48,8 +48,11 @@ vi.mock('@/redux/slices/kHubSlice', () => ({
 }));
 
 vi.mock('../utils', () => ({
-  getVecDbOrDispatch: (...args) => mocks.getVecDbOrDispatch(...args),
   formatToDDMMYYYY: (input) => (input ? `fmt(${input})` : ''),
+}));
+
+vi.mock('../utils/resource-fetcher', () => ({
+  getVecDbOrDispatch: (...args) => mocks.getVecDbOrDispatch(...args),
 }));
 
 // Real ACTIVE_STATUSES so the interval re-poll branch is meaningful.

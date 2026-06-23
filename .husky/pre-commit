@@ -1,0 +1,2 @@
+npx lint-staged
+npx react-doctor --staged --no-telemetry

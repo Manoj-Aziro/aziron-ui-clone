@@ -31,7 +31,7 @@ import { Button } from '../ui/button';
 import { TableBody, TableCell, TableRow } from '../ui/table';
 import Text from '../ui/text';
 import { sortObj } from './comp/const';
-import { tabsList } from './comp/tabs-list';
+import { tabsList } from './comp/tab-config';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
 import { useTranslation } from 'react-i18next';

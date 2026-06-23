@@ -769,6 +769,60 @@ body,
   background: var(--pulse-spine);
 }
 
+.pulse-live-scan {
+  position: relative;
+}
+
+.pulse-stage-underline {
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), transparent);
+  background-size: 200% 100%;
+  animation: pulseStageWipe 1.8s linear infinite;
+}
+
+.pulse-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklch, var(--foreground) 10%, transparent);
+}
+
+.pulse-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--background) 42%, transparent),
+    transparent
+  );
+  animation: pulseSkeletonShimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes pulseStageWipe {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -40% 0;
+  }
+}
+
+@keyframes pulseSkeletonShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-stage-underline,
+  .pulse-skeleton::after {
+    animation: none;
+  }
+}
+
 /* ── Streamdown code blocks in tool-call step content ───────────────────── */
 /* Scoped to .tl-step-code to avoid affecting code blocks in chat messages  */
 
@@ -848,6 +902,134 @@ body,
   font-size: 11px !important;
   font-style: normal !important;
   font-weight: 400 !important;
+}
+
+/* PR review sequence diagrams: Mermaid emits its own SVG classes and default
+   text colors are too dim on Pulse's dark rail. Keep the override local to the
+   Sequence tab so chat/agent Streamdown diagrams retain their own theme. */
+.pulse-sequence-diagram [data-streamdown='mermaid-block'] {
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0.5rem !important;
+}
+
+.pulse-sequence-diagram [data-streamdown='mermaid-block'] > .relative {
+  min-height: 26rem;
+}
+
+.pulse-sequence-diagram [role='application'] {
+  min-height: 26rem;
+}
+
+.pulse-sequence-diagram [aria-label='Mermaid chart'] {
+  min-width: 42rem;
+}
+
+.pulse-sequence-diagram svg {
+  max-width: none !important;
+}
+
+.pulse-sequence-diagram svg .messageText,
+.pulse-sequence-diagram svg .loopText,
+.pulse-sequence-diagram svg .labelText,
+.pulse-sequence-diagram svg .noteText,
+.pulse-sequence-diagram svg .sequenceNumber,
+.pulse-sequence-diagram svg .sectionTitle {
+  fill: oklch(0.208 0.04 266) !important;
+  color: oklch(0.208 0.04 266) !important;
+}
+
+.pulse-sequence-diagram svg .messageLine0,
+.pulse-sequence-diagram svg .messageLine1,
+.pulse-sequence-diagram svg .loopLine,
+.pulse-sequence-diagram svg .actor-line {
+  stroke: oklch(0.37 0.04 257) !important;
+}
+
+.pulse-sequence-diagram svg marker path,
+.pulse-sequence-diagram svg marker polygon {
+  fill: oklch(0.37 0.04 257) !important;
+  stroke: oklch(0.37 0.04 257) !important;
+}
+
+.dark .pulse-sequence-diagram [data-streamdown='mermaid-block'] {
+  color: oklch(0.88 0.025 255) !important;
+}
+
+.dark .pulse-sequence-diagram svg,
+.dark .pulse-sequence-diagram svg g {
+  color: oklch(0.88 0.025 255) !important;
+}
+
+.dark .pulse-sequence-diagram svg text,
+.dark .pulse-sequence-diagram svg tspan,
+.dark .pulse-sequence-diagram svg .messageText,
+.dark .pulse-sequence-diagram svg .loopText,
+.dark .pulse-sequence-diagram svg .sectionTitle {
+  fill: oklch(0.9 0.025 255) !important;
+  color: oklch(0.9 0.025 255) !important;
+}
+
+.dark .pulse-sequence-diagram svg .messageLine0,
+.dark .pulse-sequence-diagram svg .messageLine1,
+.dark .pulse-sequence-diagram svg .loopLine,
+.dark .pulse-sequence-diagram svg .actor-line {
+  stroke: oklch(0.78 0.055 270) !important;
+}
+
+.dark .pulse-sequence-diagram svg marker path,
+.dark .pulse-sequence-diagram svg marker polygon {
+  fill: oklch(0.78 0.055 270) !important;
+  stroke: oklch(0.78 0.055 270) !important;
+}
+
+.dark .pulse-sequence-diagram svg rect.actor,
+.dark .pulse-sequence-diagram svg rect.actor-top,
+.dark .pulse-sequence-diagram svg rect.actor-bottom,
+.dark .pulse-sequence-diagram svg rect.actorBox {
+  fill: oklch(0.93 0.022 270) !important;
+  stroke: oklch(0.78 0.055 270) !important;
+}
+
+.dark .pulse-sequence-diagram svg text.actor,
+.dark .pulse-sequence-diagram svg text.actor-top,
+.dark .pulse-sequence-diagram svg text.actor-bottom,
+.dark .pulse-sequence-diagram svg text.actor tspan,
+.dark .pulse-sequence-diagram svg text.actor-top tspan,
+.dark .pulse-sequence-diagram svg text.actor-bottom tspan {
+  fill: oklch(0.17 0.03 266) !important;
+  color: oklch(0.17 0.03 266) !important;
+}
+
+.dark .pulse-sequence-diagram svg .activation0,
+.dark .pulse-sequence-diagram svg .activation1,
+.dark .pulse-sequence-diagram svg .activation2 {
+  fill: oklch(0.24 0.045 266) !important;
+  stroke: oklch(0.7 0.06 270) !important;
+}
+
+.dark .pulse-sequence-diagram svg .note,
+.dark .pulse-sequence-diagram svg .noteBox {
+  fill: oklch(0.91 0.12 95) !important;
+  stroke: oklch(0.74 0.12 80) !important;
+}
+
+.dark .pulse-sequence-diagram svg .noteText,
+.dark .pulse-sequence-diagram svg .noteText tspan {
+  fill: oklch(0.18 0.04 70) !important;
+  color: oklch(0.18 0.04 70) !important;
+}
+
+.dark .pulse-sequence-diagram svg .labelBox {
+  fill: oklch(0.95 0.018 270) !important;
+  stroke: oklch(0.78 0.055 270) !important;
+}
+
+.dark .pulse-sequence-diagram svg .labelText,
+.dark .pulse-sequence-diagram svg .labelText tspan {
+  fill: oklch(0.16 0.035 266) !important;
+  color: oklch(0.16 0.035 266) !important;
 }
 
 @layer base {
