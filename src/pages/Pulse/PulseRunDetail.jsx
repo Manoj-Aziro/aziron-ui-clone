@@ -774,7 +774,7 @@ export default function PulseRunDetail() {
 
   return (
     <div className="flex min-h-full flex-col gap-4 p-6">
-      {/* breadcrumb / actions */}
+      {/* run identity / actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Button
@@ -792,17 +792,6 @@ export default function PulseRunDetail() {
             <Activity className="h-4 w-4" />
           </div>
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <Link className="text-muted-foreground hover:text-primary hover:underline" to="/pulse">
-              Pulse
-            </Link>
-            <span className="text-muted-foreground/50">/</span>
-            <Link
-              className="text-muted-foreground hover:text-primary hover:underline"
-              to="/pulse/runs"
-            >
-              Runs
-            </Link>
-            <span className="text-muted-foreground/50">/</span>
             <span className="truncate font-mono font-bold">{shortSha(run.id) || runId}</span>
             <span className={cn('font-mono text-xs font-semibold', vv.accent)}>{run.verdict}</span>
           </div>
@@ -1473,8 +1462,8 @@ export default function PulseRunDetail() {
                           </table>
                           {realEdges.length > 40 ? (
                             <div className="border-t px-3 py-2 text-xs text-muted-foreground">
-                              +{realEdges.length - 40} more edges — open the change-graph page for the
-                              full graph.
+                              +{realEdges.length - 40} more edges — open the change-graph page for
+                              the full graph.
                             </div>
                           ) : null}
                         </div>
@@ -1497,7 +1486,11 @@ export default function PulseRunDetail() {
                             : cov.diff_coverage_source || 'this run',
                         ],
                         ['Changed files measured', cov.changed_files_measured ?? '—', 'this run'],
-                        ['Changed files covered', cov.changed_files_covered ?? '—', 'have coverage'],
+                        [
+                          'Changed files covered',
+                          cov.changed_files_covered ?? '—',
+                          'have coverage',
+                        ],
                         ['Files covered (repo)', cov.files_covered ?? '—', 'whole-repo'],
                       ].map(([label, value, sub]) => (
                         <div key={label} className="rounded-lg border bg-muted/20 px-3 py-3">
@@ -1566,10 +1559,7 @@ export default function PulseRunDetail() {
                         {metrics.length ? (
                           <div className="grid gap-2 sm:grid-cols-3">
                             {metrics.map(([label, val]) => (
-                              <div
-                                key={label}
-                                className="rounded-lg border bg-muted/20 px-3 py-2"
-                              >
+                              <div key={label} className="rounded-lg border bg-muted/20 px-3 py-2">
                                 <div className="text-xs text-muted-foreground">{label}</div>
                                 <div className="text-lg font-semibold">{val}</div>
                               </div>
