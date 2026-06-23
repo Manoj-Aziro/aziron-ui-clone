@@ -54,24 +54,21 @@ export function NotebookList({
             {notebooks.map((nb) => (
               <li
                 key={nb.name}
-                onClick={() => onSelect(nb)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onSelect(nb);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                className={`flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors ${
+                className={`flex items-center gap-2 px-3 py-2 hover:bg-muted/50 transition-colors ${
                   selectedName === nb.name ? 'bg-muted' : ''
                 }`}
               >
-                <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{nb.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatBytes(nb.size_bytes)}</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelect(nb)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                >
+                  <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium truncate">{nb.name}</p>
+                    <p className="text-xs text-muted-foreground">{formatBytes(nb.size_bytes)}</p>
+                  </div>
+                </button>
                 <button
                   type="button"
                   title="Edit in JupyterLab"
