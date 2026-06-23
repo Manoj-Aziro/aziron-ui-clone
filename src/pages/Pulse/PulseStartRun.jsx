@@ -22,6 +22,13 @@ import {
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
@@ -186,7 +193,7 @@ function RuntimeTile({ icon: Icon, label, value, note }) {
   );
 }
 
-export default function PulseStartRun() {
+function PulseStartRunForm({ embedded = false, onCreated }) {
   const navigate = useNavigate();
   const [source, setSource] = useState('pr');
   const [prUrl, setPrUrl] = useState('');
@@ -267,6 +274,7 @@ export default function PulseStartRun() {
       });
       const runId = bundle?.run?.id || bundle?.id;
       toast.success(overrideMode === 'dry_run' ? 'Dry-run selection queued' : 'Test run queued');
+      onCreated?.(runId);
       navigate(runId ? `/pulse/runs/${runId}` : '/pulse/runs');
     } catch (error) {
       toast.error(error.message || 'Failed to start test run');
@@ -276,23 +284,29 @@ export default function PulseStartRun() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 p-6">
-      <Link
-        to="/pulse/runs"
-        className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Runs
-      </Link>
+    <div
+      className={cn('flex w-full flex-col gap-5', embedded ? 'p-0' : 'mx-auto max-w-[1100px] p-6')}
+    >
+      {!embedded ? (
+        <>
+          <Link
+            to="/pulse/runs"
+            className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Runs
+          </Link>
 
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Start a test run</h1>
-        <p className="mt-1 max-w-4xl text-sm leading-relaxed text-muted-foreground">
-          Pulse owns the run: pick the source and scope, Pulse selects affected tests, leases k8s
-          runtime, executes, judges flakes, and publishes a signed report. Jenkins and GitHub
-          Actions are optional bridges.
-        </p>
-      </div>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Start a test run</h1>
+            <p className="mt-1 max-w-4xl text-sm leading-relaxed text-muted-foreground">
+              Pulse owns the run: pick the source and scope, Pulse selects affected tests, leases
+              k8s runtime, executes, judges flakes, and publishes a signed report. Jenkins and
+              GitHub Actions are optional bridges.
+            </p>
+          </div>
+        </>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
@@ -450,7 +464,7 @@ export default function PulseStartRun() {
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-6 lg:self-start">
+        <aside className={cn('lg:sticky lg:self-start', embedded ? 'lg:top-0' : 'lg:top-6')}>
           <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
             <div className="border-b px-4 py-3">
               <h2 className="text-sm font-semibold">Run preview</h2>
@@ -518,4 +532,26 @@ export default function PulseStartRun() {
       </div>
     </div>
   );
+}
+
+export function PulseStartRunDialog({ open, onOpenChange, onCreated }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[1180px] p-0 lg:w-[86%]" bodyClassName="flex flex-col">
+        <DialogHeader className="shrink-0 border-b bg-background px-6 py-4 pr-12">
+          <DialogTitle>Start a test run</DialogTitle>
+          <DialogDescription>
+            Pick the source and scope, then let Pulse select affected tests and lease runtime.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <PulseStartRunForm embedded onCreated={onCreated} />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function PulseStartRun() {
+  return <PulseStartRunForm />;
 }
