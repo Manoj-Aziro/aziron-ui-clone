@@ -47,9 +47,9 @@ import {
   Target,
   TestTube2,
   TrendingDown,
-  Workflow,
 } from 'lucide-react';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -861,7 +861,7 @@ const SIGNALCHAIN_TIERS = {
   flake: { color: '#35D6A0', Icon: Scale, badge: 'judge' },
   auditor: { color: '#A78BFA', Icon: Gavel, badge: 'frontier' },
 };
-const SIGNAL_TIER_FALLBACK = { color: '#94A3B8', Icon: Workflow, badge: 'tier' };
+const SIGNAL_TIER_FALLBACK = { color: '#94A3B8', Icon: FlowTileIcon, badge: 'tier' };
 const signalTier = (key) => SIGNALCHAIN_TIERS[key] || SIGNAL_TIER_FALLBACK;
 
 // LENS_LABEL maps the per-tier lens slug the backend returns to its human label for the "View in <lens>"
@@ -1741,7 +1741,7 @@ function SignalChainPage() {
         {/* ============ FLOW SPINE ============ */}
         <Panel
           className="lg:col-span-2"
-          icon={Workflow}
+          icon={FlowTileIcon}
           title={run ? `Run ${String(run).slice(0, 8)} · this run's chain` : 'SignalChain flow'}
           action={
             <div className="flex items-center gap-2">
@@ -2610,7 +2610,7 @@ function ChangeGraphPage() {
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            <Workflow className="h-4 w-4" /> Flow
+            <FlowTileIcon className="h-4 w-4" /> Flow
           </button>
         </div>
         <div className="flex items-center gap-2">

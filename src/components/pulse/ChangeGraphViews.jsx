@@ -1344,6 +1344,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     role="button"
                     tabIndex={0}
                     aria-label={n.data.title || n.label}
+                    className="focus:outline-none"
+                    onMouseDown={(ev) => ev.preventDefault()}
                     onClick={() => setFocusId(n.id)}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Enter' || ev.key === ' ') {
@@ -1354,6 +1356,7 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     style={{
                       cursor: 'pointer',
                       opacity: dim ? 0.16 : 1,
+                      outline: 'none',
                       transition: 'opacity .18s ease',
                     }}
                   >

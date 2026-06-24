@@ -721,22 +721,23 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
             </text>
 
             {plotted.map((node) => {
-              const active = focusedKey === node.key;
               return (
                 <g
                   key={node.key}
-                  className="cursor-pointer"
+                  className="cursor-pointer focus:outline-none"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setFocusedKey(node.key)}
                   role="button"
                   tabIndex="0"
+                  style={{ outline: 'none' }}
                 >
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={node.riskStyle.radius + (active ? 5 : 0)}
+                    r={node.riskStyle.radius}
                     fill={node.riskStyle.fill}
                     stroke={node.riskStyle.stroke}
-                    strokeWidth={active ? 2.5 : 2}
+                    strokeWidth={2}
                   />
                   <circle cx={node.x} cy={node.y} r={6} fill={node.riskStyle.stroke} />
                   <text

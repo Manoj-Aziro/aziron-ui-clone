@@ -37,7 +37,6 @@ import {
   Target,
   TestTube2,
   Unlink,
-  Workflow,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +44,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
@@ -291,7 +291,7 @@ function SignalChainStepper({ sig }) {
     <div className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-indigo-500" />
+          <FlowTileIcon className="h-4 w-4 text-indigo-500" />
           <h2 className="text-[15px] font-bold">SignalChain</h2>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600">
             {tiers.length || SIGNALCHAIN_AGENTS.length} agents

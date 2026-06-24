@@ -37,9 +37,9 @@ import {
   UserPlus,
   Users,
   Webhook,
-  Workflow,
 } from 'lucide-react';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,7 +65,7 @@ const TABS = [
   { id: 'risk', label: 'Risk budget', icon: SlidersHorizontal },
   { id: 'rollout', label: 'Rollout mode', icon: ToggleRight },
   { id: 'runtime', label: 'Runtime', icon: ServerCog },
-  { id: 'pipeline', label: 'Pipeline', icon: Workflow },
+  { id: 'pipeline', label: 'Pipeline', icon: FlowTileIcon },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'governance', label: 'Governance', icon: ShieldCheck },
   { id: 'team', label: 'Team & access', icon: KeyRound },
@@ -1353,7 +1353,7 @@ function PipelinePanel({ settings, onPatch }) {
   return (
     <div className="space-y-4">
       <PanelCard
-        icon={Workflow}
+        icon={FlowTileIcon}
         title="SignalChain"
         action={<span className="text-xs text-muted-foreground">5-agent selection pipeline</span>}
       >
