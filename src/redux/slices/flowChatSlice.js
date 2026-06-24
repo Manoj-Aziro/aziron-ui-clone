@@ -37,12 +37,21 @@ const extractJsonFenceContent = (content) => {
   return jsonMatch?.[1] ? jsonMatch[1].trim() : content;
 };
 
+const extractThinkingJsonFenceContent = (content) => {
+  if (typeof content !== 'string') {
+    return content;
+  }
+
+  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  return jsonMatch?.[1] || content;
+};
+
 const resolveThinkingStreamContent = (eventType, content) => {
   if (eventType !== 'thinking' && eventType !== 'agent_thinking') {
     return content;
   }
 
-  const jsonContent = extractJsonFenceContent(content);
+  const jsonContent = extractThinkingJsonFenceContent(content);
   if (jsonContent === content) {
     return content;
   }
