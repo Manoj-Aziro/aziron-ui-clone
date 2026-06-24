@@ -134,6 +134,23 @@ describe('PulseFilterBar', () => {
     );
   });
 
+  it('can uncheck and reselect all repositories', () => {
+    render(<FilterHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
+
+    expect(screen.getByText('No repos selected')).toBeInTheDocument();
+    FULL_REPO_OPTIONS.forEach((repo) => {
+      expect(screen.getByRole('button', { name: repo.label })).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'All repositories' }));
+    expect(screen.getByText('All 3 repos included')).toBeInTheDocument();
+  });
+
   it('deselects from the all-repos shorthand and normalizes a full selection back to all', () => {
     const { setFilters } = setup();
     fireEvent.click(screen.getByText('org/repo-a'));
@@ -144,6 +161,18 @@ describe('PulseFilterBar', () => {
 
     const allSelected = updater(makeFilters({ repos: new Set(['org/repo-b']) }));
     expect(allSelected.repos.size).toBe(0);
+  });
+
+  it('keeps a true none state when the last selected repository is unchecked', () => {
+    const { setFilters } = setup({
+      filters: makeFilters({ repos: new Set(['org/repo-a']) }),
+    });
+    fireEvent.click(screen.getAllByText('org/repo-a')[0]);
+
+    const updater = setFilters.mock.calls[0][0];
+    const next = updater(makeFilters({ repos: new Set(['org/repo-a']) }));
+    expect(next.repos.size).toBe(1);
+    expect([...next.repos][0]).toContain('no_repos_selected');
   });
 
   it('filters multiselect options by the in-popover search box', () => {

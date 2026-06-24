@@ -161,10 +161,11 @@ function AutoCapRow({ cap, checked, master, saving, onToggle }) {
 
 function AutoModeControl({ settings, saving, loading, onToggle }) {
   const available = Boolean(settings);
+  const isLoading = loading && !available;
   const master = available && !!settings.auto_mode_enabled;
   const activeCount = ALL_AUTO_CAPS.filter((c) => master && settings[c.key]).length;
   const statusLabel = !available
-    ? loading
+    ? isLoading
       ? 'Loading'
       : 'Unavailable'
     : !master
@@ -183,10 +184,21 @@ function AutoModeControl({ settings, saving, loading, onToggle }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" title="Global Auto Mode">
-          <span className={cn('h-2 w-2 rounded-full', dotClass)} />
-          Auto Mode
-          <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
+        <Button
+          variant="outline"
+          className="h-8 min-w-36 justify-between gap-0 overflow-hidden px-0 py-0 pl-1 pr-0 text-xs"
+          title="Global Auto Mode"
+          disabled={isLoading}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className={cn('h-2 w-2 rounded-full', isLoading && 'animate-pulse', dotClass)} />
+            Auto Mode
+          </span>
+          <Badge
+            variant="secondary"
+            className="ml-2 flex h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px]"
+          >
+            {isLoading ? <RefreshCcw className="h-3 w-3 animate-spin" /> : null}
             {statusLabel}
           </Badge>
         </Button>
@@ -1526,7 +1538,7 @@ export default function PulseDashboard() {
           </div>
 
           <aside className="min-w-0">
-            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-[84px] xl:h-[calc(100vh-104px)]">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
               <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Radio className="h-4 w-4 text-muted-foreground" />
