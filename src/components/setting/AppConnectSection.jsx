@@ -16,6 +16,7 @@ import {
   Server,
   Trash2,
   Unplug,
+  Upload,
   UserRound,
 } from 'lucide-react';
 import { FaGithub } from 'react-icons/fa';
@@ -40,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   connectAppConnection,
@@ -86,6 +88,16 @@ const secretField = (key, label, required) => ({
   label,
   type: 'password',
   required,
+  secret: true,
+});
+
+const jsonSecretField = (key, label, required, placeholder = '', help = '') => ({
+  key,
+  label,
+  type: 'json',
+  required,
+  placeholder,
+  help,
   secret: true,
 });
 
@@ -177,12 +189,20 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     connectionProvider: 'codex_cli',
     name: 'Codex CLI',
     providerLabel: 'API token',
-    description: 'OpenAI Codex CLI access token for per-user LLM transport.',
+    description: 'OpenAI Codex CLI auth JSON for org-scoped LLM transport.',
     scopes: [],
     isAvailable: true,
     authType: 'api_token',
     setupFields: [],
-    credentialFields: [secretField('access_token', 'Access token', true)],
+    credentialFields: [
+      jsonSecretField(
+        'auth_json',
+        'Codex auth.json',
+        true,
+        '{"auth_mode":"chatgpt","tokens":{"id_token":"...","access_token":"...","refresh_token":"...","account_id":"..."}}',
+        'Paste the full Codex auth.json content or upload the auth.json file.'
+      ),
+    ],
     configuredState: 'needs_account_setup',
   },
   {
@@ -890,13 +910,59 @@ function ProviderStateBadge({ state }) {
 
 function FormField({ field, value, onChange }) {
   const inputId = `app-connect-${field.key}`;
+  const fileInputId = `${inputId}-file`;
+  const handleJSONFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    try {
+      onChange(await file.text());
+    } catch {
+      toast.error('Failed to read JSON file');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
   return (
-    <div className="space-y-1.5">
+    <div className={cn('space-y-1.5', field.type === 'json' && 'sm:col-span-2')}>
       <Label htmlFor={inputId} className="text-xs">
         {field.label}
         {field.required && <span className="text-destructive"> *</span>}
       </Label>
-      {field.type === 'select' ? (
+      {field.type === 'json' ? (
+        <div className="space-y-2">
+          <Textarea
+            id={inputId}
+            value={value || ''}
+            placeholder={field.placeholder || ''}
+            required={field.required}
+            aria-required={field.required}
+            autoComplete="off"
+            spellCheck={false}
+            rows={8}
+            className="min-h-40 font-mono text-xs leading-5"
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <div>
+            <Label
+              htmlFor={fileInputId}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium shadow-sm transition hover:bg-accent hover:text-accent-foreground"
+            >
+              <Upload className="h-4 w-4" />
+              Upload auth.json
+            </Label>
+            <Input
+              id={fileInputId}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              onChange={handleJSONFile}
+            />
+          </div>
+        </div>
+      ) : field.type === 'select' ? (
         <select
           id={inputId}
           value={value || ''}
