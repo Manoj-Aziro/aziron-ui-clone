@@ -372,6 +372,7 @@ describe('BlastRadiusGraph — renders and stays stable on focus', () => {
     // The suite label is fixed and the collapsed self node is present in the SVG.
     expect(getAllByText('studio-vite.config.js').length).toBeGreaterThan(0);
     expect(getAllByText('3 changed test specs').length).toBeGreaterThan(0);
+    expect(container).not.toHaveTextContent('no external consumers');
     expect(container.querySelector('text')).not.toBeNull();
 
     // Clicking a node must not move the layout. Capture the suite label position, click the core,

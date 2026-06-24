@@ -1501,25 +1501,6 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 />
               ))}
             </g>
-            {!model.hasCross ? (
-              <text
-                x={Math.min(
-                  VIEW_W - FIT_PAD,
-                  Math.max(FIT_PAD, model.coreScreen[0] + model.s * 200)
-                )}
-                y={Math.min(
-                  VIEW_H - FIT_PAD,
-                  Math.max(FIT_PAD, model.coreScreen[1] - model.s * 60)
-                )}
-                textAnchor="middle"
-                fontSize={11}
-                fontFamily="Space Mono, monospace"
-                fill="#94a3b8"
-                pointerEvents="none"
-              >
-                {/* no external consumers */}
-              </text>
-            ) : null}
             <g>
               {model.edges.map((e, i) => {
                 const cross = e.kind === 'cross';
