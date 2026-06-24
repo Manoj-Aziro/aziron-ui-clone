@@ -39,7 +39,7 @@ import {
   DecoratorNode,
   $nodesOfType,
 } from 'lexical';
-import { Loader2 } from 'lucide-react';
+import { Bot, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Local imports
@@ -346,7 +346,9 @@ class UserMentionNode extends DecoratorNode {
   }
 
   createDOM() {
-    return document.createElement('span');
+    const dom = document.createElement('span');
+    dom.className = 'inline-flex align-baseline';
+    return dom;
   }
 
   updateDOM() {
@@ -380,6 +382,447 @@ class UserMentionNode extends DecoratorNode {
 function $createUserMentionNode(name, email) {
   return new UserMentionNode(name, email);
 }
+
+function AgentMentionChip({ name }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+      <Bot className="h-3 w-3" aria-hidden />
+      <span>/{name}</span>
+    </span>
+  );
+}
+
+AgentMentionChip.propTypes = {
+  name: PropTypes.string.isRequired,
+};
+
+class AgentMentionNode extends DecoratorNode {
+  static getType() {
+    return 'agent-mention';
+  }
+
+  static clone(node) {
+    return new AgentMentionNode(node.__id, node.__name, node.__key);
+  }
+
+  static isInline() {
+    return true;
+  }
+
+  constructor(id, name, key) {
+    super(key);
+    this.__id = id;
+    this.__name = name;
+  }
+
+  createDOM() {
+    return document.createElement('span');
+  }
+
+  updateDOM() {
+    return false;
+  }
+
+  getTextContent() {
+    return '';
+  }
+
+  getAgent() {
+    return {
+      id: this.__id,
+      name: this.__name,
+    };
+  }
+
+  static importJSON(serializedNode) {
+    return new AgentMentionNode(serializedNode.id, serializedNode.name);
+  }
+
+  exportJSON() {
+    return {
+      ...super.exportJSON(),
+      type: 'agent-mention',
+      version: 1,
+      id: this.__id,
+      name: this.__name,
+    };
+  }
+
+  decorate() {
+    return <AgentMentionChip name={this.__name} />;
+  }
+}
+
+function $createAgentMentionNode(agent) {
+  return new AgentMentionNode(agent.id, agent.name);
+}
+
+function normalizePickerOption(agent) {
+  const id = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+  const name = agent?.name ?? agent?.title ?? agent?.display_name ?? agent?.displayName;
+
+  if (!id || !name) {
+    return null;
+  }
+
+  return {
+    ...agent,
+    id: String(id),
+    name: String(name),
+    description: agent?.description ?? agent?.summary ?? '',
+    status: agent?.status ?? '',
+    provider: agent?.provider ?? '',
+    model: agent?.model ?? '',
+    optionKey: `agent:${id}`,
+  };
+}
+
+function AgentPickerDropdown({ agents, activeIndex, onSelect, isLoading }) {
+  return (
+    <div className="w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+      <div className="max-h-[220px] overflow-y-auto py-1">
+        {isLoading && (
+          <div className="flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            <span>Loading agents...</span>
+          </div>
+        )}
+        {!isLoading && agents.length === 0 && (
+          <div className="px-3 py-2.5 text-sm text-muted-foreground">No agents found</div>
+        )}
+        {agents.map((agent, index) => {
+          const isActive = index === activeIndex;
+          const sectionChanged = index === 0;
+          const agentStatus = String(agent.status || '').toLowerCase();
+          return (
+            <div key={agent.optionKey || `agent:${agent.id}`}>
+              {sectionChanged && (
+                <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Agents
+                </div>
+              )}
+              <button
+                type="button"
+                className={cn(
+                  'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+                  'hover:bg-accent hover:text-accent-foreground',
+                  'focus:bg-accent focus:text-accent-foreground focus:outline-none',
+                  isActive && 'bg-accent text-accent-foreground'
+                )}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  onSelect(agent);
+                }}
+              >
+                <span
+                  className={cn(
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                    'bg-primary/10 text-primary'
+                  )}
+                >
+                  <Bot className="h-3.5 w-3.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{agent.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {agent.description || agent.model || agent.provider || agent.id}
+                  </span>
+                </span>
+                {agentStatus && (
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                    {agentStatus}
+                  </span>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+AgentPickerDropdown.propTypes = {
+  agents: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      name: PropTypes.string.isRequired,
+      description: PropTypes.string,
+      status: PropTypes.string,
+      provider: PropTypes.string,
+      model: PropTypes.string,
+      optionKey: PropTypes.string,
+    })
+  ).isRequired,
+  activeIndex: PropTypes.number.isRequired,
+  onSelect: PropTypes.func.isRequired,
+  isLoading: PropTypes.bool,
+};
+
+function AgentSlashPickerPlugin({
+  agents,
+  isLoading = false,
+  onAgentSelect,
+  isMentionMenuOpenRef,
+}) {
+  const [editor] = useLexicalComposerContext();
+  const [pickerState, setPickerState] = useState(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const dropdownRef = useRef(null);
+  const filteredAgentsRef = useRef([]);
+  const activeIndexRef = useRef(0);
+  const selectedOptionKeyRef = useRef(null);
+  const pickerQueryRef = useRef(null);
+
+  const agentOptions = useMemo(
+    () =>
+      Array.isArray(agents)
+        ? agents.map((agent) => normalizePickerOption(agent)).filter(Boolean)
+        : [],
+    [agents]
+  );
+  const query = pickerState?.query ?? '';
+  const filteredAgents = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) {
+      return agentOptions;
+    }
+
+    return agentOptions.filter((agent) =>
+      [agent.name, agent.id, agent.description, agent.provider, agent.model]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(normalizedQuery))
+    );
+  }, [agentOptions, query]);
+
+  useLayoutEffect(() => {
+    filteredAgentsRef.current = filteredAgents;
+    activeIndexRef.current = activeIndex;
+  });
+
+  useEffect(() => {
+    if (isMentionMenuOpenRef) {
+      isMentionMenuOpenRef.current = Boolean(pickerState);
+    }
+    return () => {
+      if (isMentionMenuOpenRef) {
+        isMentionMenuOpenRef.current = false;
+      }
+    };
+  }, [isMentionMenuOpenRef, pickerState]);
+
+  useLayoutEffect(() => {
+    const el = dropdownRef.current;
+    if (!el || !pickerState) return;
+
+    const { x, y } = pickerState;
+    const vpWidth = window.innerWidth;
+    const elH = el.offsetHeight;
+    const elW = el.offsetWidth;
+    const gap = 6;
+    const lineHeight = 22;
+    const top = y - elH - gap >= 0 ? y - elH - gap : y + lineHeight + gap;
+    let left = x;
+
+    if (left + elW > vpWidth - 8) left = vpWidth - elW - 8;
+    left = Math.max(8, left);
+
+    el.style.top = `${top}px`;
+    el.style.left = `${left}px`;
+    el.style.visibility = 'visible';
+  }, [pickerState, filteredAgents.length, isLoading]);
+
+  useEffect(() => {
+    return editor.registerUpdateListener(({ editorState }) => {
+      let nextPickerState = null;
+      let nextAgent = null;
+
+      editorState.read(() => {
+        const existingAgentNode = $nodesOfType(AgentMentionNode)[0];
+        nextAgent = existingAgentNode?.getAgent?.() ?? null;
+
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+          return;
+        }
+
+        const anchor = selection.anchor;
+        if (anchor.type !== 'text') {
+          return;
+        }
+
+        const node = anchor.getNode();
+        const textUpToCursor = node.getTextContent().slice(0, anchor.offset);
+        const slashIndex = textUpToCursor.lastIndexOf('/');
+
+        if (slashIndex === -1) {
+          return;
+        }
+
+        const previousChar = slashIndex > 0 ? textUpToCursor[slashIndex - 1] : '';
+        if (previousChar && !/\s/.test(previousChar)) {
+          return;
+        }
+
+        const slashQuery = textUpToCursor.slice(slashIndex + 1);
+        if (/[\s/{]/.test(slashQuery)) {
+          return;
+        }
+
+        const domSelection = window.getSelection();
+        if (!domSelection || domSelection.rangeCount === 0) {
+          return;
+        }
+        const rect = domSelection.getRangeAt(0).getBoundingClientRect();
+
+        nextPickerState = {
+          query: slashQuery,
+          x: rect.left,
+          y: rect.top,
+          nodeKey: node.getKey(),
+          slashIndex,
+        };
+      });
+
+      setPickerState(nextPickerState);
+      const nextPickerQuery = nextPickerState ? nextPickerState.query : null;
+      if (pickerQueryRef.current !== nextPickerQuery) {
+        pickerQueryRef.current = nextPickerQuery;
+        if (nextPickerQuery !== null) {
+          setActiveIndex(0);
+        }
+      }
+
+      const nextOptionKey = nextAgent ? `agent:${nextAgent.id}` : null;
+      if (selectedOptionKeyRef.current !== nextOptionKey) {
+        selectedOptionKeyRef.current = nextOptionKey;
+        onAgentSelect?.(nextAgent);
+      }
+    });
+  }, [editor, onAgentSelect]);
+
+  const handleSelect = useCallback(
+    (agent) => {
+      if (!agent || !pickerState) {
+        return;
+      }
+
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+
+        const anchor = selection.anchor;
+        const node = anchor.getNode();
+        if (node.getKey() !== pickerState.nodeKey) return;
+
+        const fullText = node.getTextContent();
+        const before = fullText.slice(0, pickerState.slashIndex);
+        const after = fullText.slice(anchor.offset);
+        const mentionNode = $createAgentMentionNode(agent);
+        const afterNode = $createTextNode(after || ' ');
+
+        if (before) {
+          node.setTextContent(before);
+          node.insertAfter(mentionNode);
+        } else {
+          node.replace(mentionNode);
+        }
+
+        mentionNode.insertAfter(afterNode);
+        afterNode.select(after ? 0 : 1, after ? 0 : 1);
+
+        for (const existingNode of $nodesOfType(AgentMentionNode)) {
+          if (existingNode.getKey() !== mentionNode.getKey()) {
+            existingNode.remove();
+          }
+        }
+      });
+
+      selectedOptionKeyRef.current = agent.optionKey || `agent:${agent.id}`;
+      onAgentSelect?.(agent);
+      setPickerState(null);
+    },
+    [editor, onAgentSelect, pickerState]
+  );
+
+  useEffect(() => {
+    if (!pickerState) return undefined;
+    const removeDown = editor.registerCommand(
+      KEY_ARROW_DOWN_COMMAND,
+      (event) => {
+        const len = filteredAgentsRef.current.length;
+        if (len === 0) return false;
+        event?.preventDefault();
+        setActiveIndex((current) => (current + 1) % len);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+    const removeUp = editor.registerCommand(
+      KEY_ARROW_UP_COMMAND,
+      (event) => {
+        const len = filteredAgentsRef.current.length;
+        if (len === 0) return false;
+        event?.preventDefault();
+        setActiveIndex((current) => (current - 1 + len) % len);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+    const removeEnter = editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (event) => {
+        const agent =
+          filteredAgentsRef.current[activeIndexRef.current] ?? filteredAgentsRef.current[0];
+        if (!agent) return false;
+        event?.preventDefault();
+        handleSelect(agent);
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    );
+    const removeEscape = editor.registerCommand(
+      KEY_ESCAPE_COMMAND,
+      () => {
+        setPickerState(null);
+        return true;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+
+    return () => {
+      removeDown();
+      removeUp();
+      removeEnter();
+      removeEscape();
+    };
+  }, [editor, handleSelect, pickerState]);
+
+  if (!pickerState) return null;
+
+  return createPortal(
+    <div
+      ref={dropdownRef}
+      className="fixed z-[10000]"
+      style={{ visibility: 'hidden', top: 0, left: 0 }}
+    >
+      <AgentPickerDropdown
+        agents={filteredAgents}
+        activeIndex={activeIndex}
+        onSelect={handleSelect}
+        isLoading={isLoading}
+      />
+    </div>,
+    document.body
+  );
+}
+
+AgentSlashPickerPlugin.propTypes = {
+  agents: PropTypes.array,
+  isLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
+  isMentionMenuOpenRef: PropTypes.object,
+};
 
 /**
  * Plugin that detects `@` typing and shows UserPickerDropdown at the cursor.
@@ -875,7 +1318,7 @@ CustomEditorRefPlugin.propTypes = {
  * Plugin to sync external value changes to the editor
  */
 
-function CustomValueSyncPlugin({ value, mentionData }) {
+function CustomValueSyncPlugin({ value, mentionData, mentionTriggers = [] }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -887,17 +1330,20 @@ function CustomValueSyncPlugin({ value, mentionData }) {
 
         // Build the valid mention keys set early so we can use it in the skip check below
         const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
+        const allowSlashMentions = Array.isArray(mentionTriggers) && mentionTriggers.includes('/');
 
         if (currentText === normalizedValue) {
-          // Even when text matches, pasted /VAR or {{VAR}} tokens may still be
+          // Even when text matches, pasted {{VAR}} tokens may still be
           // plain text nodes rather than mention nodes.  Check both patterns.
           const pendingMentions =
             validMentionKeys.size > 0
               ? [
                   ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
-                  ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
-                    (m) => m[1]
-                  ),
+                  ...(allowSlashMentions
+                    ? [...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]*)/g)].map(
+                        (m) => m[1]
+                      )
+                    : []),
                 ].filter((key) => validMentionKeys.has(key))
               : [];
 
@@ -935,19 +1381,21 @@ function CustomValueSyncPlugin({ value, mentionData }) {
         const paragraph = $createParagraphNode();
 
         if (normalizedValue.length > 0) {
-          // Parse the text for mentions (both "{{KEY}}" and "/KEY") and create appropriate nodes
+          // Parse the text for configured vault mentions and create appropriate nodes.
 
           const braceRegex = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
-          const slashRegex = /\/([A-Z_][A-Z0-9_]*)/g;
+          const slashRegex = allowSlashMentions ? /\/([A-Z_][A-Z0-9_]*)/g : null;
 
           let index = 0;
 
           while (index < normalizedValue.length) {
             braceRegex.lastIndex = index;
-            slashRegex.lastIndex = index;
+            if (slashRegex) {
+              slashRegex.lastIndex = index;
+            }
 
             const braceMatch = braceRegex.exec(normalizedValue);
-            const slashMatch = slashRegex.exec(normalizedValue);
+            const slashMatch = slashRegex ? slashRegex.exec(normalizedValue) : null;
 
             let nextMatch = null;
             let matchType = null; // 'brace' or 'slash'
@@ -1011,7 +1459,7 @@ function CustomValueSyncPlugin({ value, mentionData }) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [editor, value, mentionData]);
+  }, [editor, value, mentionData, mentionTriggers]);
 
   return null;
 }
@@ -1019,6 +1467,7 @@ function CustomValueSyncPlugin({ value, mentionData }) {
 CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
   mentionData: PropTypes.array,
+  mentionTriggers: PropTypes.arrayOf(PropTypes.string),
 };
 
 /**
@@ -1104,6 +1553,9 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     className,
     mentionData = [],
     mentionTriggers,
+    agentOptions = [],
+    agentOptionsLoading = false,
+    onAgentSelect,
     menuHeader = 'List',
     onVaultCreated,
     testId,
@@ -1118,8 +1570,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     if (Array.isArray(mentionTriggers) && mentionTriggers.length > 0) {
       return mentionTriggers;
     }
-    // Default vault triggers: support both "/" and "{{"
-    return ['/', '{{'];
+    return ['{{'];
   }, [mentionTriggers]);
 
   // Vault dialog state
@@ -1244,7 +1695,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       onError: (error) => {
         console.error('Lexical error:', error);
       },
-      nodes: [CustomMentionNode, replacement, UserMentionNode],
+      nodes: [CustomMentionNode, replacement, UserMentionNode, AgentMentionNode],
     };
   }, []);
 
@@ -1366,11 +1817,23 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
             <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
           )}
           <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-          <CustomValueSyncPlugin value={value} mentionData={mentionData} />
-          <VaultMentionConvertPlugin mentionData={mentionData} />
+          <CustomValueSyncPlugin
+            value={value}
+            mentionData={mentionData}
+            mentionTriggers={triggers}
+          />
+          <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={triggers} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
           <ClipboardPlugin onFilePaste={onFilePaste} />
           <AtMentionPlugin />
+          {(agentOptions.length > 0 || agentOptionsLoading) && (
+            <AgentSlashPickerPlugin
+              agents={agentOptions}
+              isLoading={agentOptionsLoading}
+              onAgentSelect={onAgentSelect}
+              isMentionMenuOpenRef={isMentionMenuOpen}
+            />
+          )}
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
           <BeautifulMentionsPlugin
@@ -1413,6 +1876,9 @@ CustomMentionsEditor.propTypes = {
     })
   ),
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
+  agentOptions: PropTypes.arrayOf(PropTypes.object),
+  agentOptionsLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
 };

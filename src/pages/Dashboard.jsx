@@ -17,6 +17,7 @@ import {
   getDiscoveryTools,
   getVectorDatabases,
   getVectorDatabaseCollections,
+  getAgents,
 } from '@/services/apiService';
 import {
   createConversationId,
@@ -58,6 +59,36 @@ function resolveSelectedTool(previous, categories) {
   return selectionExists ? previous : '';
 }
 
+const normalizeAgentPickerOptions = (value) => {
+  const rawAgents =
+    value?.data?.data ?? value?.data?.agents ?? value?.data ?? value?.agents ?? value ?? [];
+
+  if (!Array.isArray(rawAgents)) {
+    return [];
+  }
+
+  return rawAgents
+    .map((agent) => {
+      const id = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+      const name = agent?.name ?? agent?.title ?? agent?.display_name ?? agent?.displayName;
+
+      if (!id || !name) {
+        return null;
+      }
+
+      return {
+        ...agent,
+        id: String(id),
+        name: String(name),
+        description: agent?.description ?? agent?.summary ?? '',
+        status: agent?.status ?? '',
+        provider: agent?.provider ?? '',
+        model: agent?.model ?? '',
+      };
+    })
+    .filter((agent) => agent && agent.isFlow !== true && !String(agent.id).startsWith('mock-'));
+};
+
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -81,6 +112,9 @@ export default function Dashboard() {
   const [isToolLoading, setIsToolLoading] = useState(true);
   const [databaseOptions, setDatabaseOptions] = useState([]);
   const [isDatabaseLoading, setIsDatabaseLoading] = useState(true);
+  const [agentOptions, setAgentOptions] = useState([]);
+  const [isAgentLoading, setIsAgentLoading] = useState(true);
+  const [attachedAgent, setAttachedAgent] = useState(null);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -238,10 +272,11 @@ export default function Dashboard() {
     let isMounted = true;
 
     const loadDiscoveryData = async () => {
-      const [modelsResult, databasesResult, toolsResult] = await Promise.allSettled([
+      const [modelsResult, databasesResult, toolsResult, agentsResult] = await Promise.allSettled([
         getDiscoveryModels(),
         getVectorDatabases(),
         getDiscoveryTools(),
+        getAgents(),
       ]);
 
       if (!isMounted) return;
@@ -283,6 +318,14 @@ export default function Dashboard() {
         setSelectedTool('');
       }
       setIsToolLoading(false);
+
+      if (agentsResult.status === 'fulfilled') {
+        setAgentOptions(normalizeAgentPickerOptions(agentsResult.value));
+      } else {
+        console.error('Failed to load agents:', agentsResult.reason);
+        setAgentOptions([]);
+      }
+      setIsAgentLoading(false);
     };
 
     loadDiscoveryData();
@@ -442,6 +485,10 @@ export default function Dashboard() {
     setInputValue(event.target.value);
   }, []);
 
+  const handleAttachAgent = useCallback((agent) => {
+    setAttachedAgent(agent || null);
+  }, []);
+
   const handleStopMessage = useCallback(() => {
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
@@ -505,10 +552,14 @@ export default function Dashboard() {
             webSearchEnabled,
             vaultKeys: allVaults?.map((v) => v.key) || [],
             voiceMode,
+            attachedAgent: voiceMode ? null : attachedAgent,
           })
         );
         activeRequestRef.current = request;
         await request;
+        if (!voiceMode) {
+          setAttachedAgent(null);
+        }
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;
@@ -531,6 +582,7 @@ export default function Dashboard() {
       toolCategories,
       webSearchEnabled,
       allVaults,
+      attachedAgent,
     ]
   );
 
@@ -651,6 +703,12 @@ export default function Dashboard() {
           const originalAllowedTools = originalMetadata.allowedTools || [];
           const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
           const originalVaultKeys = allVaults?.map((v) => v.key) || [];
+          const originalAttachedAgent = originalMetadata.attachedAgentId
+            ? {
+                id: originalMetadata.attachedAgentId,
+                name: originalMetadata.attachedAgentName || 'Agent',
+              }
+            : null;
 
           // Send the previous user message with original configuration
           setIsSending(true);
@@ -665,6 +723,7 @@ export default function Dashboard() {
               allowedTools: originalAllowedTools,
               webSearchEnabled: originalWebSearchEnabled,
               vaultKeys: originalVaultKeys,
+              attachedAgent: originalAttachedAgent,
             })
           ).finally(() => {
             setIsSending(false);
@@ -723,6 +782,9 @@ export default function Dashboard() {
         fullName={fullName}
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
+        agentOptions={agentOptions}
+        isAgentLoading={isAgentLoading}
+        onAgentSelect={handleAttachAgent}
         isVoiceActive={voice.isVoiceActive}
         isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
@@ -764,6 +826,9 @@ export default function Dashboard() {
       getEnhanceMetadata={getEnhanceMetadata}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
+      agentOptions={agentOptions}
+      isAgentLoading={isAgentLoading}
+      onAgentSelect={handleAttachAgent}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}

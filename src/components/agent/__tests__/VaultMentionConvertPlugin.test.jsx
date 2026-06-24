@@ -50,8 +50,10 @@ function makeNode(text) {
   };
 }
 
-function renderPlugin(mentionData = MENTION_DATA) {
-  return render(<VaultMentionConvertPlugin mentionData={mentionData} />);
+function renderPlugin(mentionData = MENTION_DATA, mentionTriggers = ['{{']) {
+  return render(
+    <VaultMentionConvertPlugin mentionData={mentionData} mentionTriggers={mentionTriggers} />
+  );
 }
 
 describe('VaultMentionConvertPlugin', () => {
@@ -94,21 +96,21 @@ describe('VaultMentionConvertPlugin', () => {
   });
 
   it('converts a /VAR slash token into a mention node', () => {
-    renderPlugin();
+    renderPlugin(MENTION_DATA, ['/', '{{']);
     const node = makeNode('/API_KEY');
     registeredTransform(node);
     expect($createBeautifulMentionNode).toHaveBeenCalledWith('/', 'API_KEY', expect.any(Object));
   });
 
   it('prefers the brace token when it appears before the slash token', () => {
-    renderPlugin();
+    renderPlugin(MENTION_DATA, ['/', '{{']);
     const node = makeNode('{{API_KEY}} and /K8_HOST');
     registeredTransform(node);
     expect($createBeautifulMentionNode).toHaveBeenCalledWith('{{', 'API_KEY', expect.any(Object));
   });
 
   it('prefers the slash token when it appears before the brace token', () => {
-    renderPlugin();
+    renderPlugin(MENTION_DATA, ['/', '{{']);
     const node = makeNode('/K8_HOST then {{API_KEY}}');
     registeredTransform(node);
     expect($createBeautifulMentionNode).toHaveBeenCalledWith('/', 'K8_HOST', expect.any(Object));
@@ -143,7 +145,7 @@ describe('VaultMentionConvertPlugin', () => {
   });
 
   it('ignores slash tokens preceded by a letter or digit (URLs)', () => {
-    renderPlugin();
+    renderPlugin(MENTION_DATA, ['/', '{{']);
     const node = makeNode('example.com/K8_HOST');
     registeredTransform(node);
     expect($createBeautifulMentionNode).not.toHaveBeenCalled();

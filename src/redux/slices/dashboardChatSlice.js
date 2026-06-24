@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
+import { sendAgentStreamMessage } from '@/services/agentStreamService';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
@@ -191,6 +192,36 @@ const addDashboardRejectedMessage = (conversation, streamingMessageId, errorMess
   }
 
   conversation.messages.push(createDashboardErrorMessage(errorMessage));
+};
+
+const findLatestAgentConversationId = (conversation, agentId) => {
+  if (!conversation || !agentId || !Array.isArray(conversation.messages)) {
+    return null;
+  }
+
+  for (let index = conversation.messages.length - 1; index >= 0; index -= 1) {
+    const metadata = conversation.messages[index]?.metadata;
+    if (metadata?.attachedAgentId === agentId && metadata?.conversationId) {
+      return metadata.conversationId;
+    }
+  }
+
+  return null;
+};
+
+const buildAttachedDisplayMessage = ({ message, attachedName }) => {
+  const baseMessage = typeof message === 'string' ? message.trim() : '';
+  const name = typeof attachedName === 'string' ? attachedName.trim() : '';
+  if (!baseMessage || !name) {
+    return baseMessage;
+  }
+
+  const label = `/${name}`;
+  if (baseMessage.startsWith(label) || baseMessage.includes(label)) {
+    return baseMessage;
+  }
+
+  return `${label} ${baseMessage}`;
 };
 
 const dashboardChatSlice = createSlice({
@@ -516,6 +547,7 @@ export const sendDashboardMessage = createAsyncThunk(
       timeout,
       vaultKeys = null,
       voiceMode = false,
+      attachedAgent = null,
     },
     thunkAPI
   ) => {
@@ -531,9 +563,16 @@ export const sendDashboardMessage = createAsyncThunk(
     // Only converts valid vault mentions, not URLs or file paths
     const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
     const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
-
-    // displayMessage: what appears in the UI (defaults to trimmed if not provided)
-    const uiMessage = displayMessage?.trim() || trimmed;
+    const attachedOptionId =
+      attachedAgent?.id || attachedAgent?.agent_id || attachedAgent?.uuid || null;
+    const attachedOptionName =
+      attachedAgent?.name || attachedAgent?.title || attachedAgent?.display_name || '';
+    const attachedAgentId = attachedOptionId;
+    const attachedAgentName = attachedOptionName;
+    const uiMessage = buildAttachedDisplayMessage({
+      message: displayMessage?.trim() || trimmed,
+      attachedName: attachedOptionName,
+    });
 
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(
@@ -557,16 +596,22 @@ export const sendDashboardMessage = createAsyncThunk(
       })
     );
 
-    if (!model) {
+    const state = getState();
+    const userId = getUserIdFromState(state);
+    const token = getAuthTokenFromState(state);
+
+    if (!attachedAgentId && !model) {
       return rejectWithValue({
         conversationId: id,
         error: 'Please select a model before sending a message.',
       });
     }
 
-    const state = getState();
-    const userId = getUserIdFromState(state);
-    const token = getAuthTokenFromState(state);
+    const currentConversation = state?.dashboardChat?.conversations?.[id] ?? null;
+    const existingAgentConversationId = findLatestAgentConversationId(
+      currentConversation,
+      attachedAgentId
+    );
 
     const normalizedToolCategories = Array.isArray(toolCategories)
       ? toolCategories
@@ -612,88 +657,106 @@ export const sendDashboardMessage = createAsyncThunk(
       let streamedMetadata = null;
       let streamedBackendMessageId = null;
 
-      const response = await sendSearchMessage(payload, {
-        token,
-        signal,
-        onChunk: (chunk) => {
-          const chunkEventType =
-            chunk?.eventType || chunk?.raw?.event_type || chunk?.raw?.type || '';
-          const chunkVoiceContent =
-            typeof chunk?.raw?.content === 'string'
-              ? chunk.raw.content
-              : typeof chunk?.content === 'string'
-                ? chunk.content
-                : '';
+      const handleChunk = (chunk) => {
+        const chunkEventType = chunk?.eventType || chunk?.raw?.event_type || chunk?.raw?.type || '';
+        const chunkVoiceContent =
+          typeof chunk?.raw?.content === 'string'
+            ? chunk.raw.content
+            : typeof chunk?.content === 'string'
+              ? chunk.content
+              : '';
 
-          // voice_summary events are forwarded to Redux for Realtime TTS injection
-          if (chunkEventType === 'voice_summary' && chunkVoiceContent) {
+        // voice_summary events are forwarded to Redux for Realtime TTS injection
+        if (chunkEventType === 'voice_summary' && chunkVoiceContent) {
+          dispatch(setConversationVoiceSummary({ conversationId: id, summary: chunkVoiceContent }));
+          return;
+        }
+
+        if (chunk?.isFlowEvent) {
+          const displayEvent = normalizeFlowStreamDisplayEvent(chunk.flowEvent || chunk.raw);
+          if (displayEvent) {
             dispatch(
-              setConversationVoiceSummary({ conversationId: id, summary: chunkVoiceContent })
-            );
-            return;
-          }
-
-          if (chunk?.isFlowEvent) {
-            const displayEvent = normalizeFlowStreamDisplayEvent(chunk.flowEvent || chunk.raw);
-            if (displayEvent) {
-              dispatch(
-                upsertDashboardFlowProgressEvent({
-                  conversationId: id,
-                  displayEvent,
-                  executionId: chunk.flowEvent?.execution_id || displayEvent?.raw?.executionId,
-                  flowStatus: chunk.flowEvent?.status?.flow_status || null,
-                  progress: chunk.flowEvent?.status?.progress || null,
-                })
-              );
-            }
-            return;
-          }
-
-          // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
-          if (chunk?.isStreamEvent) {
-            dispatch(
-              addDashboardStreamEvent({
+              upsertDashboardFlowProgressEvent({
                 conversationId: id,
-                event: chunk,
+                displayEvent,
+                executionId: chunk.flowEvent?.execution_id || displayEvent?.raw?.executionId,
+                flowStatus: chunk.flowEvent?.status?.flow_status || null,
+                progress: chunk.flowEvent?.status?.progress || null,
               })
             );
-            return;
           }
+          return;
+        }
 
-          const chunkContent =
-            typeof chunk?.content === 'string' ? chunk.content : streamedContent || '';
-
-          streamedContent = chunkContent;
-          streamedModel = chunk?.model || streamedModel;
-          streamedConversationId = chunk?.conversationId || streamedConversationId;
-          streamedUsage = chunk?.usage || streamedUsage;
-          streamedMetadata = chunk?.metadata || streamedMetadata;
-          streamedBackendMessageId = chunk?.id || streamedBackendMessageId;
-
+        // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
+        if (chunk?.isStreamEvent) {
           dispatch(
-            upsertStreamingAssistantMessage({
+            addDashboardStreamEvent({
               conversationId: id,
-              messageId: assistantMessageId,
-              content: chunkContent,
-              metadata: {
-                provider: payload.provider,
-                model: streamedModel || payload.model,
-                requestId,
-                toolCategories: normalizedToolCategories,
-                allowedTools: normalizedAllowedTools,
-                toolsEnabled,
-                webSearchEnabled: payload.web_search_enabled,
-                databaseId: payload.database_id,
-                streaming: true,
-                conversationId: streamedConversationId,
-                usage: streamedUsage,
-                backendMessageId: streamedBackendMessageId,
-                streamMetadata: streamedMetadata,
-              },
+              event: chunk,
             })
           );
-        },
-      });
+          return;
+        }
+
+        const chunkContent =
+          typeof chunk?.content === 'string' ? chunk.content : streamedContent || '';
+
+        streamedContent = chunkContent;
+        streamedModel = chunk?.model || streamedModel;
+        streamedConversationId = chunk?.conversationId || streamedConversationId;
+        streamedUsage = chunk?.usage || streamedUsage;
+        streamedMetadata = chunk?.metadata || streamedMetadata;
+        streamedBackendMessageId = chunk?.id || streamedBackendMessageId;
+
+        dispatch(
+          upsertStreamingAssistantMessage({
+            conversationId: id,
+            messageId: assistantMessageId,
+            content: chunkContent,
+            metadata: {
+              provider: payload.provider,
+              model: streamedModel || payload.model,
+              requestId,
+              attachedAgentId,
+              attachedAgentName,
+              toolCategories: normalizedToolCategories,
+              allowedTools: normalizedAllowedTools,
+              toolsEnabled,
+              webSearchEnabled: payload.web_search_enabled,
+              databaseId: payload.database_id,
+              streaming: true,
+              conversationId: streamedConversationId,
+              usage: streamedUsage,
+              backendMessageId: streamedBackendMessageId,
+              streamMetadata: streamedMetadata,
+            },
+          })
+        );
+      };
+
+      const response = attachedAgentId
+        ? await sendAgentStreamMessage(
+            {
+              agentId: attachedAgentId,
+              message: apiMessage,
+              conversationId: existingAgentConversationId,
+              webSearchEnabled: payload.web_search_enabled,
+              databaseIds: databaseIdValue ? [databaseIdValue] : [],
+              vectordbCollections: payload.vectordb_collections,
+              voiceMode,
+            },
+            {
+              token,
+              signal,
+              onChunk: handleChunk,
+            }
+          )
+        : await sendSearchMessage(payload, {
+            token,
+            signal,
+            onChunk: handleChunk,
+          });
       const responseContent =
         streamedContent ||
         response?.response?.content ||
@@ -719,6 +782,8 @@ export const sendDashboardMessage = createAsyncThunk(
             provider: payload.provider,
             model: resolvedModel,
             requestId,
+            attachedAgentId,
+            attachedAgentName,
             toolCategories: normalizedToolCategories,
             allowedTools: normalizedAllowedTools,
             toolsEnabled,
