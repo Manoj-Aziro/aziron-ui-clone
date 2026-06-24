@@ -57,11 +57,11 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   const hasAppliedWideFlowWrapRef = useRef(false);
   const baselineFlowStateRef = useRef(null);
 
-  // ── Flow execution (from Redux flowChat slice) ───────────────────────────
-  const flowExecution = useAppSelector((state) => {
-    if (!flowId) return null;
-    return state.flowChat?.chats?.[String(flowId)]?.flowExecution || null;
-  });
+  // ── Flow execution (from the unified chat slice's active conversation) ────
+  // Mirrors ExecutionLogsPanel / FlowExecutionDock, which already read here.
+  const flowExecution = useAppSelector((state) =>
+    flowId ? state.chat?.chat?.flowExecution || null : null
+  );
 
   // ── Initial graph ────────────────────────────────────────────────────────
   const initialFlow = useMemo(() => {

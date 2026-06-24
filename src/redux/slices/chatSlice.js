@@ -110,6 +110,23 @@ const toEpoch = (value) => {
   return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
 };
 
+// Map a raw flow stream event type to the semantic node status label the canvas
+// renders (the `data-status` attribute that drives the rotating "Executing"
+// border). Unknown/progress events keep the node's existing status.
+const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
+  switch (eventType) {
+    case 'node_started':
+      return 'Executing';
+    case 'node_completed':
+      return 'Completed';
+    case 'node_failed':
+    case 'node_error':
+      return 'Failed';
+    default:
+      return existingStatus || 'Idle';
+  }
+};
+
 const parseNodeOutputPayload = (value) => {
   if (!value) return null;
   if (typeof value === 'object') return value;
@@ -235,12 +252,23 @@ const chatSlice = createSlice({
     // --- agent / conversation lifecycle ---
     setActiveAgent(state, action) {
       const { agent, flowId } = action.payload ?? {};
+      const nextAgentId = agent?.id ?? null;
+      // Only reset the conversation when switching to a *different* agent.
+      // Re-activating the already-active agent (which happens on every send via
+      // sendAgentMessage, on session reload, and on component re-renders) must
+      // preserve the existing messages — otherwise continuous chat gets wiped and
+      // each new message would replace the prior conversation.
+      const isSameAgent = nextAgentId !== null && state.activeAgentId === nextAgentId;
+
       state.activeAgent = agent ?? null;
-      state.activeAgentId = agent?.id ?? null;
+      state.activeAgentId = nextAgentId;
       state.activeFlowId = flowId ?? null;
-      state.webSearchEnabled = false;
-      state.selectedDatabaseIds = [];
-      state.chat = createInitialChatState();
+
+      if (!isSameAgent) {
+        state.webSearchEnabled = false;
+        state.selectedDatabaseIds = [];
+        state.chat = createInitialChatState();
+      }
     },
 
     setActiveFlowId(state, action) {
@@ -648,7 +676,10 @@ const chatSlice = createSlice({
       flowExecution.updatedAt = timestamp;
 
       if (nodeId) {
-        flowExecution.nodeStatuses[nodeId] = eventType;
+        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
+          eventType,
+          flowExecution.nodeStatuses[nodeId]
+        );
       }
 
       const eventId =

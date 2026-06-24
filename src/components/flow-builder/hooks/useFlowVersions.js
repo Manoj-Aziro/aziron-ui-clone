@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 
 import { getFlowVersions, getFlowVersion } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
+import { setFlowExecutionSnapshot } from '@/redux/slices/chatSlice';
 import { normalizeFlowVersionOptions } from '../normalizers';
 import { unwrapFlowResponse } from '../utils';
 

@@ -39,7 +39,7 @@ vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => dispatchMock,
 }));
 
-vi.mock('@/redux/slices/flowChatSlice', () => ({
+vi.mock('@/redux/slices/chatSlice', () => ({
   __esModule: true,
   setFlowExecutionSnapshot: setFlowExecutionSnapshotMock,
 }));

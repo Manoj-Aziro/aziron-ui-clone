@@ -11,6 +11,7 @@ import {
   clearActiveStream,
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
+  setAgentConversationId,
   setStreamingStatus,
   setVoiceSummary,
   upsertFlowProgressEvent,
@@ -112,6 +113,7 @@ export function ChatStreamer() {
       let generatedImage = null;
       let lastFlowStatus = null;
       let lastFlowError = null;
+      let lastConversationId = null;
       let hasReceivedData = false;
 
       try {
@@ -137,6 +139,12 @@ export function ChatStreamer() {
             if (event.messageId) lastMessageId = event.messageId;
             if (event.model) lastModel = event.model;
             if (event.usage) usageData = event.usage;
+            // Capture the backend conversation id so the next message reuses the
+            // same conversation instead of creating a new one each send.
+            if (event.conversationId && event.conversationId !== lastConversationId) {
+              lastConversationId = event.conversationId;
+              dispatch(setAgentConversationId(event.conversationId));
+            }
             if (event.generatedImage) generatedImage = event.generatedImage;
             if (event.status?.flow_status) lastFlowStatus = event.status.flow_status;
             if (event.status?.error_message) lastFlowError = event.status.error_message;
@@ -171,6 +179,11 @@ export function ChatStreamer() {
 
               case 'flow_notification':
                 dispatch(addFlowNotification({ notification: event.raw }));
+                break;
+
+              case 'conversation_meta':
+                // Lifecycle metadata only (create_conversation / stream_complete);
+                // the id was captured above. Nothing to render.
                 break;
 
               case 'error':

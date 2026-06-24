@@ -16,6 +16,10 @@ export const AGENT_FINAL_EVENT_TYPES = new Set([
   'final_response',
 ]);
 
+// Metadata-only lifecycle events. They carry the conversation id but have no
+// user-facing content — they must never be rendered as agent text.
+export const CONVERSATION_META_EVENT_TYPES = new Set(['create_conversation', 'stream_complete']);
+
 export const FLOW_EXECUTION_EVENT_TYPES = new Set([
   'node_started',
   'node_progress',
@@ -116,6 +120,13 @@ export const classifyStreamEvent = (event) => {
 
   if (event.eventType === 'voice_summary') {
     return 'voice_summary';
+  }
+
+  // Conversation lifecycle metadata (create_conversation / stream_complete):
+  // capture the id, never display. Checked before the agent_final / agent_chunk
+  // fallbacks so a `done: true` or content-bearing payload can't leak as text.
+  if (CONVERSATION_META_EVENT_TYPES.has(event.eventType)) {
+    return 'conversation_meta';
   }
 
   if (AGENT_STREAM_EVENT_TYPES.has(event.eventType)) {

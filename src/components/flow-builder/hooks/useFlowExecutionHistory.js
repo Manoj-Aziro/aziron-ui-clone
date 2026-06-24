@@ -8,10 +8,7 @@ import {
 } from '@/services/apiService';
 import { stopExecution as stopExecutionApi } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
-import {
-  setAgentConversationHistory,
-  setFlowExecutionSnapshot,
-} from '@/redux/slices/flowChatSlice';
+import { setAgentConversationHistory, setFlowExecutionSnapshot } from '@/redux/slices/chatSlice';
 import {
   setFlowExecutionsRaw,
   setExecutionHistory as setExecutionHistoryRedux,
