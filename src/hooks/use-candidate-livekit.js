@@ -19,6 +19,25 @@ const MIC_CONSTRAINTS = {
   autoGainControl: true,
 };
 
+function applyTranscriptMessage(state, msg) {
+  const text = (msg.text || '').trim();
+  if (!text) return state;
+
+  const role = msg.role === 'candidate' ? 'candidate' : 'interviewer';
+  const item = { role, text, final: msg.final !== false, at: Date.now() };
+  const last = state.transcript[state.transcript.length - 1];
+  const transcript =
+    last && !last.final && last.role === role
+      ? state.transcript.slice(0, -1).concat(item)
+      : state.transcript.concat(item);
+
+  return {
+    ...state,
+    transcript,
+    caption: role === 'interviewer' ? text : state.caption,
+  };
+}
+
 // applyAgentMessage is a pure reducer over the hook's render state — exported for
 // unit testing without a live room.
 export function applyAgentMessage(state, msg) {
@@ -34,27 +53,8 @@ export function applyAgentMessage(state, msg) {
         questionCount:
           typeof msg.question_count === 'number' ? msg.question_count : state.questionCount,
       };
-    case 'transcript': {
-      const text = (msg.text || '').trim();
-      if (!text) return state;
-      const role = msg.role === 'candidate' ? 'candidate' : 'interviewer';
-      const item = { role, text, final: msg.final !== false, at: Date.now() };
-      // Coalesce consecutive non-final updates from the same speaker.
-      const last = state.transcript[state.transcript.length - 1];
-      if (last && !last.final && last.role === role) {
-        const next = state.transcript.slice(0, -1).concat(item);
-        return {
-          ...state,
-          transcript: next,
-          caption: role === 'interviewer' ? text : state.caption,
-        };
-      }
-      return {
-        ...state,
-        transcript: state.transcript.concat(item),
-        caption: role === 'interviewer' ? text : state.caption,
-      };
-    }
+    case 'transcript':
+      return applyTranscriptMessage(state, msg);
     case 'done':
       return { ...state, done: true, agentState: 'listening' };
     default:

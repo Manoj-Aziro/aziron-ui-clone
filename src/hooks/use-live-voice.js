@@ -1086,7 +1086,7 @@ export function useLiveVoice({
       }
 
       pendingToolCallArgsRef.current.delete(callId);
-      void executeRealtimeTool({ toolName, callId, rawArguments });
+      executeRealtimeTool({ toolName, callId, rawArguments });
     },
     [executeRealtimeTool]
   );
@@ -1637,7 +1637,7 @@ export function useLiveVoice({
           error: null,
         }));
 
-        void (async () => {
+        (async () => {
           try {
             const liveKitSession =
               sessionData?.livekit_session ||
