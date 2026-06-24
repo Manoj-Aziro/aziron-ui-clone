@@ -6,14 +6,14 @@ import {
   GitPullRequest,
   ShieldAlert,
   ShieldX,
-  Workflow,
 } from 'lucide-react';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 
 export const NOTIFICATION_ICONS = {
   approval: GitPullRequest,
   security: ShieldAlert,
   agent_event: Bot,
-  flow_event: Workflow,
+  flow_event: FlowTileIcon,
   custom: Bell,
   success: CheckCircle2,
   warning: AlertTriangle,

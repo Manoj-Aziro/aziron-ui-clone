@@ -51,6 +51,32 @@ import {
 
 const roundCurrencyAmount = (value) => Math.round(value * 100) / 100;
 
+const toNumber = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const mergeRecordsById = (...recordGroups) => {
+  const mergedRecordsMap = new Map();
+  recordGroups.flat().forEach((record) => {
+    if (!record || !record.id) return;
+    mergedRecordsMap.set(record.id, record);
+  });
+  return Array.from(mergedRecordsMap.values());
+};
+
+const calculateCreditNoteTotals = (invoiceCreditNotes) =>
+  invoiceCreditNotes.reduce((sum, note) => {
+    const status = String(note.status || '').toLowerCase();
+    return status === 'cancelled' ? sum : sum + toNumber(note.amount);
+  }, 0);
+
+const calculatePaymentTotal = (invoicePayments) =>
+  invoicePayments.reduce((sum, payment) => {
+    const amount = toNumber(payment.payment_amount ?? payment.amount);
+    return payment.is_reversal ? sum - amount : sum + amount;
+  }, 0);
+
 export default function InvoiceDetail() {
   const { t } = useTranslation(['invoice-detail', 'invoice-common']);
   const { invoiceId: routeInvoiceId } = useParams();
@@ -112,32 +138,16 @@ export default function InvoiceDetail() {
   );
 
   const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
-  const mergedInvoicePaymentsMap = new Map();
-
-  [...embeddedInvoicePayments, ...fetchedInvoicePayments].forEach((payment) => {
-    if (!payment || !payment.id) return;
-    mergedInvoicePaymentsMap.set(payment.id, payment);
-  });
-
-  const invoicePayments = Array.from(mergedInvoicePaymentsMap.values());
+  const invoicePayments = mergeRecordsById(embeddedInvoicePayments, fetchedInvoicePayments);
 
   const fetchedInvoiceCreditNotes = Array.isArray(creditNotes) ? creditNotes : [];
   const embeddedInvoiceCreditNotes = Array.isArray(invoice?.credit_notes)
     ? invoice.credit_notes
     : [];
-  const mergedInvoiceCreditNotesMap = new Map();
-
-  [...embeddedInvoiceCreditNotes, ...fetchedInvoiceCreditNotes].forEach((creditNote) => {
-    if (!creditNote || !creditNote.id) return;
-    mergedInvoiceCreditNotesMap.set(creditNote.id, creditNote);
-  });
-
-  const invoiceCreditNotes = Array.from(mergedInvoiceCreditNotesMap.values());
-
-  const toNumber = (value) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
+  const invoiceCreditNotes = mergeRecordsById(
+    embeddedInvoiceCreditNotes,
+    fetchedInvoiceCreditNotes
+  );
 
   // Original invoice values
   const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
@@ -152,10 +162,7 @@ export default function InvoiceDetail() {
     originalSaleValue > 0 && totalInvoiceAmount > 0 ? totalInvoiceAmount / originalSaleValue : 1;
 
   // Credit notes total (exclude cancelled)
-  const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
-    const status = String(note.status || '').toLowerCase();
-    return status === 'cancelled' ? sum : sum + toNumber(note.amount);
-  }, 0);
+  const totalCreditedAmount = calculateCreditNoteTotals(invoiceCreditNotes);
 
   const hasCreditNotes = totalCreditedAmount > 0;
   const backendOutstandingAmount = toNumber(invoice?.outstanding_amount ?? invoice?.outstanding);
@@ -165,10 +172,7 @@ export default function InvoiceDetail() {
       : Math.max(totalInvoiceAmount - backendOutstandingAmount, 0);
 
   // Payments
-  const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
-    const amount = toNumber(payment.payment_amount ?? payment.amount);
-    return payment.is_reversal ? sum - amount : sum + amount;
-  }, 0);
+  const totalReceivedFromPayments = calculatePaymentTotal(invoicePayments);
   const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
 
   const creditAdjustmentFromSettlement = Math.max(settledAmountFromInvoice - totalReceived, 0);

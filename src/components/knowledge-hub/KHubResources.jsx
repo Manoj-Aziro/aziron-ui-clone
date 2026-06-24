@@ -25,6 +25,11 @@ import KHubActions from './comp/KHubActions';
 import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/ui/sort-icons';
 import { useTranslation } from 'react-i18next';
 
+const shouldPollHubFiles = (hubId, fileStatusMap) => {
+  const files = fileStatusMap[hubId];
+  return !files || files.some((file) => ACTIVE_STATUSES.has(file.status));
+};
+
 export default function KHubResources() {
   const dispatch = useDispatch();
   const [sorting, setSorting] = useState([]);
@@ -57,9 +62,7 @@ export default function KHubResources() {
 
     const id = window.setInterval(() => {
       data.forEach((h) => {
-        const files = fileStatusMapRef.current[h.id];
-        // Re-poll if not yet fetched (undefined) or has at least one active file.
-        if (!files || files.some((f) => ACTIVE_STATUSES.has(f.status))) {
+        if (shouldPollHubFiles(h.id, fileStatusMapRef.current)) {
           dispatch(fetchFileStatuses(h.id));
         }
       });

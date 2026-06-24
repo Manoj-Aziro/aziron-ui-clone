@@ -724,9 +724,9 @@ export default function PulseRuns() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="max-h-[min(64vh,46rem)] overflow-auto">
             <table className="w-full min-w-[1120px] text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-muted/70 shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80">
                 <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
                   <th className="w-8 px-3 py-2" />
                   <th className="px-4 py-2 font-semibold">Run</th>

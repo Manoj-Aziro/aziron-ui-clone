@@ -87,6 +87,36 @@ function formatRoomExpiry(iso) {
     : `expired ${relative} ago (${date.toLocaleString()})`;
 }
 
+async function loadSessionDetailData(id) {
+  const sessionRes = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION(id));
+  const nextSession = sessionRes.data;
+  const [appRes, evalRes] = await Promise.all([
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATION(nextSession.application_id)),
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS),
+  ]);
+  const liveBotRes = await interviewApiClient
+    .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id))
+    .catch(() => null);
+  const manifestRes = await interviewApiClient
+    .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id))
+    .catch(() => null);
+  const app = appRes.data;
+  const [candidateRes, requisitionRes] = await Promise.all([
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
+    interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
+  ]);
+
+  return {
+    session: nextSession,
+    teamsJoinUrl: nextSession.teams_join_url || nextSession.join_url || '',
+    candidate: candidateRes.data,
+    requisition: requisitionRes.data,
+    evaluations: normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id),
+    liveBot: liveBotRes?.data || null,
+    botManifest: manifestRes?.data || null,
+  };
+}
+
 function SessionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -121,30 +151,14 @@ function SessionDetail() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const sessionRes = await interviewApiClient.get(API_ENDPOINTS.INTERVIEW.SESSION(id));
-      const nextSession = sessionRes.data;
-      setSession(nextSession);
-      setTeamsJoinUrl(nextSession.teams_join_url || nextSession.join_url || '');
-      const [appRes, evalRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.APPLICATION(nextSession.application_id)),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.EVALUATIONS),
-      ]);
-      const liveBotRes = await interviewApiClient
-        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_STATUS(id))
-        .catch(() => null);
-      const manifestRes = await interviewApiClient
-        .get(API_ENDPOINTS.INTERVIEW.SESSION_LIVE_BOT_MANIFEST(id))
-        .catch(() => null);
-      const app = appRes.data;
-      const [candidateRes, requisitionRes] = await Promise.all([
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.CANDIDATE(app.candidate_id)),
-        interviewApiClient.get(API_ENDPOINTS.INTERVIEW.REQUISITION(app.requisition_id)),
-      ]);
-      setCandidate(candidateRes.data);
-      setRequisition(requisitionRes.data);
-      setEvaluations(normalizeList(evalRes).filter((evaluation) => evaluation.session_id === id));
-      setLiveBot(liveBotRes?.data || null);
-      setBotManifest(manifestRes?.data || null);
+      const data = await loadSessionDetailData(id);
+      setSession(data.session);
+      setTeamsJoinUrl(data.teamsJoinUrl);
+      setCandidate(data.candidate);
+      setRequisition(data.requisition);
+      setEvaluations(data.evaluations);
+      setLiveBot(data.liveBot);
+      setBotManifest(data.botManifest);
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Failed to load session'));
       setSession(null);
@@ -654,7 +668,7 @@ function SessionDetail() {
     liveBot?.status === 'joined' ||
     Boolean(
       latestJoin &&
-        (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
+      (!latestLeave || new Date(latestJoin.created_at) > new Date(latestLeave.created_at))
     );
   const botEnabled = Boolean(liveBot?.enabled);
   const botTranscriptSegments = Number(liveBot?.transcript_segments || 0);

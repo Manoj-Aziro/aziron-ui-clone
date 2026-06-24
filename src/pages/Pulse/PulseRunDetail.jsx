@@ -37,7 +37,6 @@ import {
   Target,
   TestTube2,
   Unlink,
-  Workflow,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +44,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
@@ -68,7 +68,12 @@ const RUN_TONE = {
   cancelled: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+
 const ACTIVE = new Set(['queued', 'running']);
+const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'blocked']);
 
 // Builtin / stdlib call targets that dominate the raw edge list as pure noise (e.g.
 // "main_with_db.go → append" ×N). The change-graph lens returns 6k+ edges, mostly these.
@@ -162,10 +167,77 @@ const baseName = (path) =>
     .split('/')
     .pop() || String(path || '');
 
+const lower = (value) => String(value || '').toLowerCase();
+
+function firstNumber(...values) {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function knownVerdict(value) {
+  const v = lower(value);
+  return v && v !== 'unknown' ? v : '';
+}
+
+function deriveDisplayVerdict(run, report = {}, signal = {}, metrics = {}) {
+  const stored = knownVerdict(run?.verdict);
+  if (stored) return stored;
+
+  const reported = knownVerdict(report?.verdict);
+  if (reported) return reported;
+
+  const signaled = knownVerdict(signal?.verdict);
+  if (signaled) return signaled;
+
+  const status = lower(run?.status);
+  if (!TERMINAL.has(status)) return lower(run?.verdict) || 'pending';
+  if (status === 'failed') return 'failed';
+  if (status === 'blocked') return 'blocked_infra';
+  if (status === 'cancelled') return 'cancelled';
+
+  const failed = firstNumber(
+    metrics.failed,
+    report.failed,
+    report.real_failures_total,
+    report.real_failures,
+    report.change_induced_failures
+  );
+  if (failed && failed > 0) return 'fail_real';
+
+  if (run?.selection_mode === 'dry_run' || report.report_source === 'selection_dry_run') {
+    return 'selection_only';
+  }
+
+  const executed = firstNumber(metrics.executed, report.executed);
+  const passed = firstNumber(metrics.passed, report.passed);
+  const selected = firstNumber(metrics.selected, report.selected);
+  const candidates = firstNumber(
+    metrics.totalCandidates,
+    report.total_candidates,
+    report.total_candidates_ranked
+  );
+
+  if (executed === 0 && (failed == null || failed === 0)) return 'pass';
+  if (
+    executed != null &&
+    passed != null &&
+    passed === executed &&
+    (failed == null || failed === 0)
+  ) {
+    return 'pass';
+  }
+  if (selected === 0 && candidates === 0 && (failed == null || failed === 0)) return 'pass';
+
+  return lower(run?.verdict) || 'unknown';
+}
+
 // Verdict presenter — test-run verdicts (pass / fail_real / fail_flaky / ...) are distinct from the
-// PR-review verdicts in format.js, so we map them locally. Unknown verdicts degrade to a neutral card.
+// PR-review verdicts in format.js, so we map them locally. Derived terminal verdicts avoid showing raw
+// "unknown" for completed zero-failure runs whose stored row predates final-verdict backfills.
 function verdictView(verdict) {
-  const v = String(verdict || '').toLowerCase();
+  const v = lower(verdict);
   if (v === 'pass' || v === 'pass_clean' || v === 'clean') {
     return {
       label: 'PASS',
@@ -176,7 +248,27 @@ function verdictView(verdict) {
         'radial-gradient(120% 130% at 0% 0%, #ecfdf5 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
     };
   }
-  if (v.startsWith('fail') || v === 'blocked') {
+  if (v === 'selection_only') {
+    return {
+      label: 'SELECTION ONLY',
+      Icon: Filter,
+      accent: 'text-blue-600',
+      iconWrap: 'border-blue-200 bg-blue-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #eff6ff 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v.startsWith('blocked')) {
+    return {
+      label: v === 'blocked_infra' ? 'BLOCKED · INFRA' : 'BLOCKED',
+      Icon: ShieldAlert,
+      accent: 'text-amber-600',
+      iconWrap: 'border-amber-200 bg-amber-50',
+      banner:
+        'radial-gradient(120% 130% at 0% 0%, #fffbeb 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v.startsWith('fail')) {
     const flaky = v.includes('flak');
     return {
       label: flaky ? 'FAIL · FLAKE' : v === 'fail_real' ? 'FAIL · REAL' : 'FAIL',
@@ -185,6 +277,15 @@ function verdictView(verdict) {
       iconWrap: 'border-rose-200 bg-rose-50',
       banner:
         'radial-gradient(120% 130% at 0% 0%, #fff5f6 0%, transparent 46%), radial-gradient(120% 130% at 100% 0%, #f3f5fd 0%, transparent 42%), #fff',
+    };
+  }
+  if (v === 'cancelled') {
+    return {
+      label: 'CANCELLED',
+      Icon: MinusCircle,
+      accent: 'text-slate-600',
+      iconWrap: 'border-slate-200 bg-slate-50',
+      banner: '#fff',
     };
   }
   return {
@@ -227,14 +328,6 @@ function Kpi({ icon: Icon, label, value, sub, accent = 'text-primary', rule, ton
       </div>
       {sub ? <div className="pl-2 text-[10.5px] text-muted-foreground">{sub}</div> : null}
     </div>
-  );
-}
-
-function JsonBlock({ value }) {
-  return (
-    <pre className="max-h-[32rem] overflow-auto rounded-xl border bg-muted/30 p-3 text-xs leading-relaxed">
-      {JSON.stringify(value || {}, null, 2)}
-    </pre>
   );
 }
 
@@ -291,7 +384,7 @@ function SignalChainStepper({ sig }) {
     <div className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-indigo-500" />
+          <FlowTileIcon className="h-4 w-4 text-indigo-500" />
           <h2 className="text-[15px] font-bold">SignalChain</h2>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600">
             {tiers.length || SIGNALCHAIN_AGENTS.length} agents
@@ -666,6 +759,12 @@ export default function PulseRunDetail() {
   const selectionRows = useMemo(() => bundle?.selection || [], [bundle?.selection]);
   const report = useMemo(() => run?.report_summary || {}, [run?.report_summary]);
   const isActive = run && ACTIVE.has(run.status);
+  const timelineActive =
+    Boolean(isActive) ||
+    stages.some((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase()));
+  const activeTimelineStage =
+    stages.find((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase())) ||
+    stages.find((stage) => String(stage?.status || '').toLowerCase() === 'pending');
   const wasActiveRef = useRef(false);
 
   // While the run is active, poll BOTH the bundle (status/stages/verdict) and the lens panels every 3s
@@ -748,7 +847,6 @@ export default function PulseRunDetail() {
     );
   }
 
-  const vv = verdictView(run.verdict);
   const baseSha = run.base_sha || graph?.base_sha;
   const headSha = run.head_sha || graph?.head_sha;
   const indexStatus = graph?.index_status || run.change_graph?.index_status;
@@ -771,6 +869,14 @@ export default function PulseRunDetail() {
   const attested = report.attested ?? sig?.attested ?? false;
   const realFailures = typeof failed === 'number' ? failed : null;
   const adjudicator = sig?.tiers?.find((t) => t?.model)?.model || 'claude-sonnet-4-6';
+  const displayVerdict = deriveDisplayVerdict(run, report, sig, {
+    selected,
+    totalCandidates,
+    executed,
+    passed,
+    failed,
+  });
+  const vv = verdictView(displayVerdict);
 
   return (
     <div className="flex min-h-full flex-col gap-4 p-6">
@@ -793,7 +899,9 @@ export default function PulseRunDetail() {
           </div>
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <span className="truncate font-mono font-bold">{shortSha(run.id) || runId}</span>
-            <span className={cn('font-mono text-xs font-semibold', vv.accent)}>{run.verdict}</span>
+            <span className={cn('font-mono text-xs font-semibold', vv.accent)}>
+              {displayVerdict}
+            </span>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -827,7 +935,20 @@ export default function PulseRunDetail() {
       </div>
 
       {/* HERO verdict banner */}
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div
+        className={cn(
+          'relative overflow-hidden rounded-xl border bg-card shadow-sm',
+          timelineActive && 'border-primary/20'
+        )}
+      >
+        {timelineActive ? (
+          <div
+            className="pointer-events-none absolute inset-x-3 top-0 z-10 overflow-hidden rounded-b-full [mask-image:linear-gradient(90deg,transparent,black_7%,black_93%,transparent)]"
+            aria-label={activeTimelineStage?.name || 'Run timeline'}
+          >
+            <div data-testid="pulse-run-active-progress" className="pulse-stage-underline" />
+          </div>
+        ) : null}
         <div className="p-6" style={{ background: vv.banner }}>
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="min-w-0">
@@ -1251,7 +1372,7 @@ export default function PulseRunDetail() {
                   {attested ? 'Attested' : 'Not attested'}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
-                  verdict <span className="font-mono">{run.verdict}</span>
+                  verdict <span className="font-mono">{displayVerdict}</span>
                   {realFailures
                     ? ` · ${realFailures} real failure${realFailures === 1 ? '' : 's'}`
                     : ''}
@@ -1322,9 +1443,9 @@ export default function PulseRunDetail() {
               </TabsList>
 
               <TabsContent value="selection" className="mt-4">
-                <div className="overflow-hidden rounded-xl border">
+                <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                    <thead className={PULSE_TABLE_HEAD}>
                       <tr>
                         <th className="px-3 py-2">Action</th>
                         <th className="px-3 py-2">Scope</th>
@@ -1439,9 +1560,9 @@ export default function PulseRunDetail() {
                         </div>
                       ) : null}
                       {realEdges.length ? (
-                        <div className="overflow-hidden rounded-xl border">
+                        <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                           <table className="w-full text-left text-sm">
-                            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                            <thead className={PULSE_TABLE_HEAD}>
                               <tr>
                                 <th className="px-3 py-2">From file</th>
                                 <th className="px-3 py-2">Edge</th>
@@ -1519,7 +1640,7 @@ export default function PulseRunDetail() {
                 <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
                   {(() => {
                     const r = run.report_summary || {};
-                    const v = r.verdict || run.verdict;
+                    const v = r.verdict && r.verdict !== 'unknown' ? r.verdict : displayVerdict;
                     const tone =
                       v === 'pass'
                         ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'

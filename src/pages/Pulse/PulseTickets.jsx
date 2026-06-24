@@ -71,6 +71,26 @@ function TicketSkeleton() {
   );
 }
 
+function TicketColumnSkeleton({ label }) {
+  return (
+    <Card
+      hoverable={false}
+      className="flex w-80 shrink-0 flex-col rounded-lg bg-muted/25 shadow-sm"
+    >
+      <CardHeader className="flex-row items-center gap-2 space-y-0 border-b bg-card/95 px-3 py-2.5">
+        <Skeleton className="h-2 w-2 rounded-full" />
+        <span className="text-sm font-semibold text-muted-foreground">{label}</span>
+        <Skeleton className="ml-auto h-5 w-7 rounded-md" />
+      </CardHeader>
+      <div className="flex max-h-[68vh] flex-col gap-2.5 overflow-y-auto p-2.5">
+        {Array.from({ length: 2 }).map((_, index) => (
+          <TicketSkeleton key={index} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function TicketCard({ ticket, onOpen, onLaunch, launching }) {
   const priorityTone = PRIORITY_TONE[String(ticket.priority || '').toLowerCase()];
 
@@ -271,51 +291,7 @@ export default function PulseTickets() {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {connections.length > 0 ? (
-            <Select value={syncConnId || connections[0]?.id} onValueChange={setSyncConnId}>
-              <SelectTrigger className="h-9 w-full min-w-80 sm:w-[28rem]" showChevron>
-                <SelectValue placeholder="Repo to sync">
-                  {selectedConnection?.repo_full_name || 'Repo to sync'}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent
-                fixedContent={
-                  <div className="border-b bg-popover p-2">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={repoQuery}
-                        onChange={(event) => setRepoQuery(event.target.value)}
-                        placeholder="Search repositories"
-                        className="h-8 pl-8 text-sm"
-                      />
-                    </div>
-                  </div>
-                }
-              >
-                {filteredConnections.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.repo_full_name}
-                  </SelectItem>
-                ))}
-                {filteredConnections.length === 0 ? (
-                  <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    No repositories found
-                  </div>
-                ) : null}
-              </SelectContent>
-            </Select>
-          ) : null}
-          <Button
-            variant="outline"
-            onClick={syncGitHub}
-            disabled={syncing || connections.length === 0}
-            className="h-9 w-56"
-          >
-            <Github className={cn('h-4 w-4', syncing && 'animate-pulse')} />
-            {syncing ? 'Syncing…' : 'Sync GitHub'}
-          </Button>
+        <div className="flex items-center gap-2">
           <Button onClick={() => setCreateOpen(true)} className="h-9">
             <Plus className="h-4 w-4" />
             New ticket
@@ -324,7 +300,81 @@ export default function PulseTickets() {
       </div>
 
       <Card hoverable={false} className="rounded-lg shadow-sm">
-        <CardContent className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center lg:justify-between">
+        <CardContent className="flex flex-col gap-3 p-3">
+          <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center">
+            <div className="relative w-full min-w-0 sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search tickets, repo, or issue"
+                className="h-9 pl-9"
+              />
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-9 w-full min-w-0 justify-between sm:w-44">
+                  <span className="truncate">{selectedStatusLabel}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => setStatusFilter(ALL_STATUSES)}>
+                  All statuses
+                </DropdownMenuItem>
+                {COLUMNS.map((col) => (
+                  <DropdownMenuItem key={col.key} onSelect={() => setStatusFilter(col.key)}>
+                    {col.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {loading ? (
+              <Skeleton className="h-9 w-full min-w-0 rounded-md sm:w-[28rem]" />
+            ) : connections.length > 0 ? (
+              <Select value={syncConnId || connections[0]?.id} onValueChange={setSyncConnId}>
+                <SelectTrigger className="h-9 w-full min-w-0 sm:w-[28rem]" showChevron>
+                  <SelectValue placeholder="Repo to sync">
+                    {selectedConnection?.repo_full_name || 'Repo to sync'}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent
+                  fixedContent={
+                    <div className="border-b bg-popover p-2">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          value={repoQuery}
+                          onChange={(event) => setRepoQuery(event.target.value)}
+                          placeholder="Search repositories"
+                          className="h-8 pl-8 text-sm"
+                        />
+                      </div>
+                    </div>
+                  }
+                >
+                  {filteredConnections.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.repo_full_name}
+                    </SelectItem>
+                  ))}
+                  {filteredConnections.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-sm text-muted-foreground">
+                      No repositories found
+                    </div>
+                  ) : null}
+                </SelectContent>
+              </Select>
+            ) : null}
+            <Button
+              variant="outline"
+              onClick={syncGitHub}
+              disabled={syncing || connections.length === 0}
+              className="h-9 w-full sm:w-56"
+            >
+              <Github className={cn('h-4 w-4', syncing && 'animate-pulse')} />
+              {syncing ? 'Syncing…' : 'Sync GitHub'}
+            </Button>
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-md border bg-background px-3 py-2">
               <div className="text-xs text-muted-foreground">Total</div>
@@ -343,45 +393,14 @@ export default function PulseTickets() {
               <div className="text-sm font-semibold">{ticketStats.blocked}</div>
             </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search tickets, repo, or issue"
-                className="h-9 pl-9"
-              />
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="h-9 justify-between sm:w-44">
-                  {selectedStatusLabel}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem onSelect={() => setStatusFilter(ALL_STATUSES)}>
-                  All statuses
-                </DropdownMenuItem>
-                {COLUMNS.map((col) => (
-                  <DropdownMenuItem key={col.key} onSelect={() => setStatusFilter(col.key)}>
-                    {col.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
         </CardContent>
       </Card>
 
       {loading ? (
-        <div className="space-y-3">
-          <div className="text-center text-sm text-muted-foreground">Loading tickets…</div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <TicketSkeleton key={index} />
-            ))}
-          </div>
+        <div className="flex gap-4 overflow-x-auto pb-3">
+          {COLUMNS.map((col) => (
+            <TicketColumnSkeleton key={col.key} label={col.label} />
+          ))}
         </div>
       ) : tickets.length === 0 ? (
         <Card hoverable={false} className="rounded-lg border-dashed shadow-sm">

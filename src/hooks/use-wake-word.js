@@ -13,6 +13,22 @@ const WAKE_STARTS = ['hey', 'hi', 'hello', 'ok', 'okay'];
 // Rival AI names — triggers onRivalDetected with a snarky response
 const RIVAL_NAMES = ['siri', 'seri', 'alexa', 'cortana', 'bixby', 'gemini', 'copilot', 'google'];
 
+const getWakeWordMatch = (text, isFinal) => {
+  const rivalHit = isFinal && RIVAL_NAMES.find((name) => text.includes(name));
+  if (rivalHit) {
+    return { type: 'rival', rivalHit };
+  }
+
+  const isWakeName = isFinal && WAKE_NAMES.some((name) => text.includes(name));
+  const isWakeStart = WAKE_STARTS.some((word) => text === word || text.startsWith(word + ' '));
+
+  if (isWakeName || isWakeStart) {
+    return { type: 'wake', isFinal };
+  }
+
+  return { type: 'none' };
+};
+
 /**
  * useWakeWord — always-on background listener that calls onDetected()
  * when the user says "hey aziron" (or just "hi" / "hello" / "hey").
@@ -33,6 +49,7 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
   const disabledRef = useRef(disabled);
   const onDetectedRef = useRef(onDetected);
   const onRivalDetectedRef = useRef(onRivalDetected);
+  const startRef = useRef(null);
   // Session counter: incremented on every stop(). An onend callback that holds
   // a stale session ID will not restart — fixes the React StrictMode double-mount
   // cascade where cleanup aborts recognition but the old onend still fires.
@@ -106,27 +123,18 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
 
         // Rival AI check — notify but don't activate wake.
         // Only fires once per rival per utterance (isFinal) to avoid interim spam.
-        const rivalHit = isFinal && RIVAL_NAMES.find((name) => text.includes(name));
-        if (rivalHit) {
+        const match = getWakeWordMatch(text, isFinal);
+        if (match.type === 'rival') {
           if (import.meta.env.DEV) {
-            console.log('[WakeWord] 😤 rival detected:', rivalHit);
+            console.log('[WakeWord] 😤 rival detected:', match.rivalHit);
           }
-          onRivalDetectedRef.current?.(rivalHit, text);
+          onRivalDetectedRef.current?.(match.rivalHit, text);
           continue;
         }
 
         // Wake-name check (aziron / azeron): fire on final results only to
         // avoid substring false positives from interim partials like "a".
-        const isWakeName = isFinal && WAKE_NAMES.some((name) => text.includes(name));
-
-        // Wake-start check: fire as soon as an interim result starts with a
-        // trigger word so activation feels instant ("hey" → immediate).
-        // Whole-word boundary: text equals the word OR starts with "word ".
-        const isWakeStart = WAKE_STARTS.some(
-          (word) => text === word || text.startsWith(word + ' ')
-        );
-
-        if (isWakeName || isWakeStart) {
+        if (match.type === 'wake') {
           if (import.meta.env.DEV) {
             console.log('[WakeWord] ✅ WAKE WORD DETECTED', isFinal ? '(final)' : '(interim)');
           }
@@ -169,7 +177,7 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
         if (import.meta.env.DEV) {
           console.log('[WakeWord] restarting in 500ms...');
         }
-        window.setTimeout(start, 500);
+        window.setTimeout(() => startRef.current?.(), 500);
       }
     };
 
@@ -180,6 +188,10 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
       recognitionRef.current = null;
     }
   }, [stop]);
+
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   useEffect(() => {
     if (import.meta.env.DEV) {

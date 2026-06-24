@@ -131,7 +131,6 @@ vi.mock('lucide-react', () => ({
   Share2: () => <div data-testid="share-icon" />,
   MoreHorizontal: () => <div data-testid="more-icon" />,
   Wrench: () => <div data-testid="wrench-icon" />,
-  Workflow: () => <div data-testid="workflow-icon" />,
   Download: () => <div data-testid="download-icon" />,
   Eye: () => <div data-testid="eye-icon" />,
   FileText: () => <div data-testid="file-text-icon" />,

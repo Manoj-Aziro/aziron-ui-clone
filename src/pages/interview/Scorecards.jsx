@@ -58,26 +58,42 @@ function ReviewStateBadge({ status }) {
   return <Badge variant={STATUS_VARIANT[status] || 'secondary'}>{formatLabel(status)}</Badge>;
 }
 
+function getCalibrationSummary(evaluations) {
+  const counts = { pending: 0, reviewed: 0, finalized: 0 };
+  const scores = [];
+
+  evaluations.forEach((evaluation) => {
+    if (counts[evaluation.reviewer_status] !== undefined) {
+      counts[evaluation.reviewer_status] += 1;
+    }
+
+    const score = Number(evaluation.overall_score);
+    if (Number.isFinite(score) && score > 0) {
+      scores.push(score);
+    }
+  });
+
+  return {
+    counts,
+    avgScore: scores.length
+      ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
+      : null,
+  };
+}
+
+const getCalibrationSegments = (counts) => [
+  { key: 'pending', label: 'Awaiting review', value: counts.pending, color: 'bg-amber-500' },
+  { key: 'reviewed', label: 'Reviewed', value: counts.reviewed, color: 'bg-blue-600' },
+  { key: 'finalized', label: 'Finalized', value: counts.finalized, color: 'bg-emerald-600' },
+];
+
 // Calibration summary across the loaded evaluations (client-side).
 function CalibrationCard({ evaluations }) {
   if (evaluations.length === 0) return null;
-  const counts = { pending: 0, reviewed: 0, finalized: 0 };
-  evaluations.forEach((evaluation) => {
-    if (counts[evaluation.reviewer_status] !== undefined) counts[evaluation.reviewer_status] += 1;
-  });
   const total = evaluations.length;
   const pct = (value) => Math.round((value / total) * 100);
-  const scores = evaluations
-    .map((evaluation) => Number(evaluation.overall_score))
-    .filter((score) => Number.isFinite(score) && score > 0);
-  const avgScore = scores.length
-    ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
-    : null;
-  const segments = [
-    { key: 'pending', label: 'Awaiting review', value: counts.pending, color: 'bg-amber-500' },
-    { key: 'reviewed', label: 'Reviewed', value: counts.reviewed, color: 'bg-blue-600' },
-    { key: 'finalized', label: 'Finalized', value: counts.finalized, color: 'bg-emerald-600' },
-  ];
+  const { counts, avgScore } = getCalibrationSummary(evaluations);
+  const segments = getCalibrationSegments(counts);
   return (
     <Card hoverable={false} className="rounded-lg">
       <CardContent className="flex flex-wrap items-center gap-6 p-5">

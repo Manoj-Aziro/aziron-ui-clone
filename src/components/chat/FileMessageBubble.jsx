@@ -4,6 +4,45 @@ import { FileText, File, Image as ImageIcon, Loader2, Check } from 'lucide-react
 import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
 
+const formatFileSize = (bytes) => {
+  if (!bytes) return 'Unknown size';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const getFileType = ({ name, type }) => {
+  if (!type && !name) return null;
+
+  const fileExt = name?.split('.').pop()?.toUpperCase();
+  if (fileExt && fileExt.length <= 4 && fileExt !== name.toUpperCase()) {
+    return fileExt;
+  }
+
+  if (type) {
+    if (type.includes('pdf')) return 'PDF';
+    if (type.includes('word') || type.includes('document')) return 'DOCX';
+    if (type.includes('sheet') || type.includes('excel')) return 'XLSX';
+    if (type.includes('presentation') || type.includes('powerpoint')) return 'PPTX';
+    if (type.includes('text/plain')) return 'TXT';
+    if (type.includes('image/')) return type.split('/')[1]?.toUpperCase();
+
+    const typePart = type.split('/')[1];
+    if (typePart && typePart.length <= 10) {
+      return typePart.toUpperCase();
+    }
+  }
+
+  return null;
+};
+
+const getFileIcon = ({ isDocument, isImage, isPDF }) => {
+  if (isImage) return <ImageIcon className="h-5 w-5 text-blue-500" />;
+  if (isPDF) return <FileText className="h-5 w-5 text-red-500" />;
+  if (isDocument) return <FileText className="h-5 w-5 text-blue-600" />;
+  return <File className="h-5 w-5 text-gray-500" />;
+};
+
 /**
  * FileMessageBubble - Rich file display component for chat messages
  * Displays file icon/thumbnail, name, and size in a styled bubble
@@ -22,53 +61,8 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
   const isImage = type?.startsWith('image/');
   const isPDF = type === 'application/pdf' || name?.endsWith('.pdf');
   const isDocument = type?.includes('word') || name?.endsWith('.docx') || name?.endsWith('.doc');
-
-  // Format file size
-  const formatFileSize = (bytes) => {
-    if (!bytes) return 'Unknown size';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
-  // Get file extension or simplified type
-  const getFileType = () => {
-    if (!type && !name) return null;
-
-    // Try to get extension from filename first
-    const fileExt = name?.split('.').pop()?.toUpperCase();
-    if (fileExt && fileExt.length <= 4 && fileExt !== name.toUpperCase()) {
-      return fileExt;
-    }
-
-    // Handle common MIME types with cleaner names
-    if (type) {
-      if (type.includes('pdf')) return 'PDF';
-      if (type.includes('word') || type.includes('document')) return 'DOCX';
-      if (type.includes('sheet') || type.includes('excel')) return 'XLSX';
-      if (type.includes('presentation') || type.includes('powerpoint')) return 'PPTX';
-      if (type.includes('text/plain')) return 'TXT';
-      if (type.includes('image/')) return type.split('/')[1]?.toUpperCase();
-
-      // Default: get part after /
-      const typePart = type.split('/')[1];
-      if (typePart && typePart.length <= 10) {
-        return typePart.toUpperCase();
-      }
-    }
-
-    return null;
-  };
-
-  const fileType = getFileType();
-
-  // Get appropriate icon
-  const getFileIcon = () => {
-    if (isImage) return <ImageIcon className="h-5 w-5 text-blue-500" />;
-    if (isPDF) return <FileText className="h-5 w-5 text-red-500" />;
-    if (isDocument) return <FileText className="h-5 w-5 text-blue-600" />;
-    return <File className="h-5 w-5 text-gray-500" />;
-  };
+  const fileType = getFileType({ name, type });
+  const fileIcon = getFileIcon({ isDocument, isImage, isPDF });
 
   return (
     <div
@@ -96,7 +90,7 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
             }}
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">{getFileIcon()}</div>
+          <div className="flex h-full w-full items-center justify-center">{fileIcon}</div>
         )}
       </div>
 

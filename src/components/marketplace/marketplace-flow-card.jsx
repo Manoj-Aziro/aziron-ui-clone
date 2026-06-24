@@ -1,7 +1,8 @@
-import { ArrowRight, GitFork, GlobeLock, MoreVertical, Users, Workflow } from 'lucide-react';
+import { ArrowRight, GitFork, GlobeLock, MoreVertical, Users } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -57,7 +58,7 @@ export function MarketplaceFlowCard({ flow, onFork, onUnpublish, onSelect }) {
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
-                <Workflow className="size-4" aria-hidden />
+                <FlowTileIcon className="size-4" aria-hidden />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">

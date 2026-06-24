@@ -9,7 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import { Brain, Workflow, Wrench } from 'lucide-react';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
+import { Brain, Wrench } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 import { Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
@@ -613,7 +614,7 @@ export const EVENT_CONFIG = {
     iconColor: 'text-blue-600 dark:text-blue-400',
   },
   FLOW_GENERATION: {
-    icon: Workflow,
+    icon: FlowTileIcon,
     label: 'Generating flow',
     labelDone: 'Flow generated',
     iconColor: 'text-purple-500 dark:text-purple-400',

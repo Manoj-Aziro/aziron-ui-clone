@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Database, ChevronDown, ChevronRight } from 'lucide-react';
+import { Database } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -549,6 +549,36 @@ function RegisterDialog({ onClose, onSuccess }) {
   );
 }
 
+function getModelTimestamp(model) {
+  const updatedAt = model.updated_at || model.promoted_at || model.created_at;
+  return updatedAt ? Date.parse(updatedAt) : 0;
+}
+
+function isNewerModelVersion(candidate, current) {
+  if (!current) return true;
+
+  const currentVersion = Number(current.version ?? 0);
+  const nextVersion = Number(candidate.version ?? 0);
+  if (nextVersion !== currentVersion) {
+    return nextVersion > currentVersion;
+  }
+
+  return getModelTimestamp(candidate) > getModelTimestamp(current);
+}
+
+function getLatestModels(models) {
+  const byName = new Map();
+
+  for (const model of models) {
+    const current = byName.get(model.name);
+    if (isNewerModelVersion(model, current)) {
+      byName.set(model.name, model);
+    }
+  }
+
+  return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export default function Models() {
   const [models, setModels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -572,36 +602,7 @@ export default function Models() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stageFilter]);
 
-  const latestModels = useMemo(() => {
-    const byName = new Map();
-
-    for (const model of models) {
-      const current = byName.get(model.name);
-      if (!current) {
-        byName.set(model.name, model);
-        continue;
-      }
-
-      const currentVersion = Number(current.version ?? 0);
-      const nextVersion = Number(model.version ?? 0);
-      if (nextVersion > currentVersion) {
-        byName.set(model.name, model);
-        continue;
-      }
-
-      if (nextVersion === currentVersion) {
-        const currentUpdatedAt = current.updated_at || current.promoted_at || current.created_at;
-        const nextUpdatedAt = model.updated_at || model.promoted_at || model.created_at;
-        const currentTs = currentUpdatedAt ? Date.parse(currentUpdatedAt) : 0;
-        const nextTs = nextUpdatedAt ? Date.parse(nextUpdatedAt) : 0;
-        if (nextTs > currentTs) {
-          byName.set(model.name, model);
-        }
-      }
-    }
-
-    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [models]);
+  const latestModels = useMemo(() => getLatestModels(models), [models]);
 
   return (
     <div className="flex flex-col gap-4 p-6">

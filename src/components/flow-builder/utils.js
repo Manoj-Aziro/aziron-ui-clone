@@ -99,48 +99,49 @@ export const getRawDynamicIcon = (name, type) => {
   return null;
 };
 
-export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
-  // 1. Determine the "ideal" icon for THIS node
-  let idealIcon = getRawDynamicIcon(name, type);
+const getLibraryIcon = (type) =>
+  type && NODE_LIBRARY_MAP[type] ? NODE_LIBRARY_MAP[type].icon : null;
 
-  if (!idealIcon && type && NODE_LIBRARY_MAP[type]) {
-    idealIcon = NODE_LIBRARY_MAP[type].icon;
+const getIdealDynamicIcon = (name, type) => getRawDynamicIcon(name, type) || getLibraryIcon(type);
+
+const addNodeIconToSet = (usedIcons, node) => {
+  if (node.data?.icon) {
+    usedIcons.add(node.data.icon);
+    return;
   }
 
+  const idealIcon = getIdealDynamicIcon(node.data?.label, node.data?.nodeType);
+  if (idealIcon) {
+    usedIcons.add(idealIcon);
+  }
+};
+
+const getUsedDynamicIcons = (currentId, allNodes) => {
   const usedIcons = new Set();
+  if (!Array.isArray(allNodes)) {
+    return usedIcons;
+  }
 
-  if (allNodes && Array.isArray(allNodes)) {
-    for (const node of allNodes) {
-      if (node.id === currentId) continue;
-
-      if (node.data?.icon) {
-        usedIcons.add(node.data.icon);
-        continue;
-      }
-
-      let otherIdeal = getRawDynamicIcon(node.data?.label, node.data?.nodeType);
-      if (!otherIdeal && node.data?.nodeType && NODE_LIBRARY_MAP[node.data.nodeType]) {
-        otherIdeal = NODE_LIBRARY_MAP[node.data.nodeType].icon;
-      }
-      if (otherIdeal) {
-        usedIcons.add(otherIdeal);
-      }
+  for (const node of allNodes) {
+    if (node.id !== currentId) {
+      addNodeIconToSet(usedIcons, node);
     }
   }
 
-  // 2. If we have an ideal icon and it's NOT used, return it!
-  if (idealIcon && !usedIcons.has(idealIcon)) {
-    return idealIcon;
-  }
+  return usedIcons;
+};
 
-  // 3. Find a FALLBACK_ICON that isn't used
+const getFallbackIconStartIndex = (currentId) => {
   const hash = currentId
     ? String(currentId)
         .split('')
         .reduce((acc, char) => acc + char.charCodeAt(0), 0)
     : 0;
-  const startIndex = Math.abs(hash) % FALLBACK_ICONS.length;
 
+  return Math.abs(hash) % FALLBACK_ICONS.length;
+};
+
+const getAvailableFallbackIcon = (usedIcons, startIndex) => {
   for (let i = 0; i < FALLBACK_ICONS.length; i++) {
     const fallback = FALLBACK_ICONS[(startIndex + i) % FALLBACK_ICONS.length];
     if (!usedIcons.has(fallback)) {
@@ -148,8 +149,21 @@ export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
     }
   }
 
-  // 4. Ultimate fallback if everything is used
-  return idealIcon || FALLBACK_ICONS[startIndex];
+  return null;
+};
+
+export const getUniqueDynamicIcon = (currentId, name, type, allNodes) => {
+  const idealIcon = getIdealDynamicIcon(name, type);
+  const usedIcons = getUsedDynamicIcons(currentId, allNodes);
+
+  if (idealIcon && !usedIcons.has(idealIcon)) {
+    return idealIcon;
+  }
+
+  const startIndex = getFallbackIconStartIndex(currentId);
+  const fallbackIcon = getAvailableFallbackIcon(usedIcons, startIndex);
+
+  return fallbackIcon || idealIcon || FALLBACK_ICONS[startIndex];
 };
 
 /**
@@ -268,6 +282,18 @@ const getBranchHandleFromNodes = (sourceNode, targetNode) => {
   return deltaY >= verticalThreshold ? branchConfig.bottom : branchConfig.right;
 };
 
+const getTargetHandleForSide = (side) => {
+  const targetHandleBySide = {
+    bottom: 'target-top',
+    top: 'target-bottom',
+    left: 'target-right',
+  };
+
+  return targetHandleBySide[side] || 'target';
+};
+
+const getSourceHandleForSide = (side) => (side === 'left' ? 'source-left' : 'source');
+
 export function resolveConnectionHandles(connection, nodeLookup) {
   const sourceHandle = normalizeHandlePort(
     connection?.sourceHandle || connection?.source_port,
@@ -332,14 +358,7 @@ export function resolveRenderableEdgeHandles({
   if (isBranchSourceHandle) {
     return {
       sourceHandle: normalizedSourceHandle,
-      targetHandle:
-        preferredSide === 'bottom'
-          ? 'target-top'
-          : preferredSide === 'top'
-            ? 'target-bottom'
-            : preferredSide === 'left'
-              ? 'target-right'
-              : 'target',
+      targetHandle: getTargetHandleForSide(preferredSide),
     };
   }
 
@@ -358,8 +377,8 @@ export function resolveRenderableEdgeHandles({
   }
 
   return {
-    sourceHandle: preferredSide === 'left' ? 'source-left' : 'source',
-    targetHandle: preferredSide === 'left' ? 'target-right' : 'target',
+    sourceHandle: getSourceHandleForSide(preferredSide),
+    targetHandle: getTargetHandleForSide(preferredSide),
   };
 }
 
@@ -442,14 +461,13 @@ export const normalizeFlowVariableTypeLabel = (type) => {
 
 const variableDescriptionImpliesArray = (description) => {
   const text = String(description || '').toLowerCase();
-  return (
-    text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text)
-  );
+  return text.includes('comma-separated') || /\(\s*array\b/.test(text) || /\barray or\b/.test(text);
 };
 
 export const reconcileFlowVariableType = (variable) => {
   const value = variable?.value ?? variable?.default_value ?? variable?.defaultValue;
-  const declaredType = normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
+  const declaredType =
+    normalizeFlowVariableTypeLabel(variable?.type) || normalizeVariableType(value);
 
   if (declaredType === 'object') {
     if (Array.isArray(value)) {

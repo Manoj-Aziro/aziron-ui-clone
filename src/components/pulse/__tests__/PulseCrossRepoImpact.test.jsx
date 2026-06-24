@@ -82,6 +82,23 @@ describe('PulseCrossRepoImpact', () => {
     }
   });
 
+  it('keeps a visible selected treatment on the focused single-repo node', () => {
+    render(<PulseCrossRepoImpact output={pr686} sessionActive={false} />);
+
+    const graphSvg = screen.getByRole('img', { name: /single-repo blast radius graph/i });
+    const firstNode = within(graphSvg).getByText('projectCode.js').closest('g');
+    const nextNode = within(graphSvg).getByText('Projects.jsx').closest('g');
+
+    expect(firstNode).toHaveAttribute('data-selected', 'true');
+    expect(firstNode.querySelector('circle[stroke-width="3.5"]')).toBeTruthy();
+
+    fireEvent.focus(nextNode);
+
+    expect(firstNode).not.toHaveAttribute('data-selected');
+    expect(nextNode).toHaveAttribute('data-selected', 'true');
+    expect(nextNode.querySelector('circle[stroke-width="3.5"]')).toBeTruthy();
+  });
+
   it('also degrades to single-repo when cross_repo_impacts is an empty array', () => {
     const emptyImpacts = {
       ...pr686,

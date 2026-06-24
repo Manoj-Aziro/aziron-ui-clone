@@ -30,6 +30,67 @@ import {
   DEFAULT_EMBEDDING_PROVIDER,
 } from '@/constants';
 
+const isFlowMessage = (message) =>
+  message?.model === 'flow' || message?.model === 'flow-notification';
+
+const getSingleMessageContent = (message) => {
+  if (typeof message?.data === 'string') {
+    return message.data;
+  }
+  if (typeof message?.content === 'string') {
+    return message.content;
+  }
+  return '';
+};
+
+const getFlowMessageStartIndex = (allMessages, currentIndex) => {
+  for (let i = currentIndex - 1; i >= 0; i--) {
+    if (allMessages[i]?.sender === 'user') {
+      return i + 1;
+    }
+  }
+
+  return currentIndex;
+};
+
+const collectFlowMessages = (allMessages, startIndex, currentIndex) => {
+  const flowMessages = [];
+
+  for (let i = startIndex; i <= currentIndex; i++) {
+    const msg = allMessages[i];
+    if (msg?.sender === 'user') {
+      break;
+    }
+    if (msg?.sender === 'agent' && isFlowMessage(msg)) {
+      flowMessages.push(msg);
+    }
+  }
+
+  return flowMessages;
+};
+
+const getResolvedMessageContent = (message, allMessages) => {
+  if (!isFlowMessage(message) || !allMessages?.length) {
+    return getSingleMessageContent(message);
+  }
+
+  const currentIndex = allMessages.findIndex((msg) => msg.id === message.id);
+  if (currentIndex === -1) {
+    return getSingleMessageContent(message);
+  }
+
+  const startIndex = getFlowMessageStartIndex(allMessages, currentIndex);
+  const flowMessages = collectFlowMessages(allMessages, startIndex, currentIndex);
+  if (flowMessages.length === 0) {
+    return getSingleMessageContent(message);
+  }
+
+  return flowMessages
+    .map(getSingleMessageContent)
+    .filter((content) => content.trim())
+    .join('\n\n');
+};
+
 /**
  * MessageActionBar - Shows contextual actions for chat messages
  * User messages: Edit, Copy, (3-dot menu with KB save when files attached)
@@ -58,66 +119,8 @@ export function MessageActionBar({
 
   const hasFiles = !isAgentMessage && fileAttachments.length > 0;
 
-  // Extract message content
-  const getMessageContent = () => {
-    // For flow messages (model: 'flow' or 'flow-notification'), collect all related messages
-    const isFlowMessage = message?.model === 'flow' || message?.model === 'flow-notification';
-
-    if (isFlowMessage && allMessages?.length > 0) {
-      // Find the current message index
-      const currentIndex = allMessages.findIndex((msg) => msg.id === message.id);
-
-      if (currentIndex !== -1) {
-        // Look backwards to find the previous user message
-        let startIndex = currentIndex;
-        for (let i = currentIndex - 1; i >= 0; i--) {
-          if (allMessages[i]?.sender === 'user') {
-            startIndex = i + 1; // Start from the message after the user message
-            break;
-          }
-        }
-
-        // Collect all agent messages from startIndex to currentIndex (or until next user message)
-        const flowMessages = [];
-        for (let i = startIndex; i <= currentIndex; i++) {
-          const msg = allMessages[i];
-          if (
-            msg?.sender === 'agent' &&
-            (msg?.model === 'flow-notification' || msg?.model === 'flow')
-          ) {
-            flowMessages.push(msg);
-          } else if (msg?.sender === 'user') {
-            // Stop if we hit another user message
-            break;
-          }
-        }
-
-        if (flowMessages.length > 0) {
-          // Concatenate all flow notification messages
-          return flowMessages
-            .map((msg) => {
-              if (typeof msg?.data === 'string') return msg.data;
-              if (typeof msg?.content === 'string') return msg.content;
-              return '';
-            })
-            .filter((content) => content.trim())
-            .join('\n\n');
-        }
-      }
-    }
-
-    // Default: return single message content
-    if (typeof message?.data === 'string') {
-      return message.data;
-    }
-    if (typeof message?.content === 'string') {
-      return message.content;
-    }
-    return '';
-  };
-
   const handleCopy = async () => {
-    const content = getMessageContent();
+    const content = getResolvedMessageContent(message, allMessages);
     if (content) {
       await copyToClipboard(content, {
         successMessage: 'Message copied to clipboard',

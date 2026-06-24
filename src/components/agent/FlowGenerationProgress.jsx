@@ -1,7 +1,8 @@
-import { CheckCircle2, ChevronDown, Circle, Play, Workflow, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Circle, Play, XCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 
@@ -176,7 +177,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
             ) : isStreaming && !isDone ? (
               <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-5 w-5" />
             ) : (
-              <Workflow className="h-5 w-5 text-primary stroke-[2.5]" />
+              <FlowTileIcon className="h-5 w-5 text-primary" />
             )}
             <div className="py-3 rounded-full flex gap-5 items-center bg-transparent">
               <span>{headerLabel}</span>

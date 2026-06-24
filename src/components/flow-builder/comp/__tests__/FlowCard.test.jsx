@@ -92,7 +92,6 @@ vi.mock('lucide-react', () => ({
   Lock: () => <span data-testid="icon-lock" />,
   Pencil: () => <span data-testid="icon-pencil" />,
   Trash2: () => <span data-testid="icon-trash" />,
-  Workflow: () => <span data-testid="icon-workflow" />,
   Zap: () => <span data-testid="icon-zap" />,
 }));
 

@@ -32,7 +32,6 @@ import {
   ShieldAlert,
   Sparkles,
   Terminal,
-  Workflow,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -55,6 +54,7 @@ import {
   PulseThoughtList,
 } from '@/components/pulse/PulseToolCard';
 import { FlowExecutionPayloadSections } from '@/components/flow/FlowExecutionPayloadSections';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { resolveExecutionPayloadSections } from '@/utils/flow-execution-payload';
 import gearGif from '@/assets/gif/gear.gif';
 import botGif from '@/assets/gif/bot.gif';
@@ -1082,9 +1082,8 @@ function FlowProgressBlock({
         className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
       >
-        <Workflow
-          size={16}
-          className="text-primary flex-shrink-0"
+        <FlowTileIcon
+          className="h-4 w-4 flex-shrink-0 text-primary"
           style={isStreaming ? { animation: 'rmPulse 1.8s ease-in-out infinite' } : undefined}
         />
         <span className="text-xs font-medium text-foreground">

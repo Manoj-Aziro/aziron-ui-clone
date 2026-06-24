@@ -1,5 +1,15 @@
 import { useMemo } from 'react';
-import { Boxes, Coins, Database, FileDiff, GitFork, Layers, Network } from 'lucide-react';
+import {
+  AlertTriangle,
+  Boxes,
+  CheckCircle2,
+  Coins,
+  Database,
+  FileDiff,
+  GitFork,
+  Layers,
+  Network,
+} from 'lucide-react';
 
 import { EmptyState } from '@/components/pulse/atoms';
 import { formatTokens } from '@/components/pulse/RunRail';
@@ -118,6 +128,115 @@ function PathList({ paths, limit = 10 }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function evidenceRepo(item, fallbackRepo = '') {
+  const payload = item?.payload || {};
+  return (
+    payload.repo ||
+    payload.repo_full_name ||
+    payload.repository ||
+    item?.repo_full_name ||
+    fallbackRepo ||
+    'repository unavailable'
+  );
+}
+
+function evidenceResultSummary(item) {
+  const payload = item?.payload || {};
+  const parts = [];
+  if (payload.query) parts.push(`query ${payload.query}`);
+  if (payload.result_count != null) parts.push(`${payload.result_count} result(s)`);
+  if (payload.conclusion) parts.push(payload.conclusion);
+  if (Array.isArray(payload.files_touched) && payload.files_touched.length) {
+    parts.push(`${payload.files_touched.length} file(s) touched`);
+  }
+  return parts.join(' · ') || item?.summary || '';
+}
+
+function GroundingLedger({ evidenceItems = [], output = null, contextBundles = [] }) {
+  const fallbackRepo =
+    output?.evidence_refs?.repo_full_name ||
+    output?.findings?.cross_repo?.repo_full_name ||
+    contextBundles.find((b) => b?.metadata?.repo_full_name)?.metadata?.repo_full_name ||
+    '';
+  const groups = new Map();
+  evidenceItems.forEach((item) => {
+    const repo = evidenceRepo(item, fallbackRepo);
+    const list = groups.get(repo) || [];
+    list.push(item);
+    groups.set(repo, list);
+  });
+  const blindSpots = Array.isArray(output?.findings?.cross_repo?.unlinked_dependencies)
+    ? output.findings.cross_repo.unlinked_dependencies
+    : [];
+  if (!groups.size && !blindSpots.length) return null;
+
+  return (
+    <AuditCard
+      icon={Database}
+      title="Grounding ledger"
+      subtitle="retrievals, verified citations, and blind spots persisted by the RCA run"
+      chips={[
+        groups.size ? (
+          <Tag key="repos" tone="sky">
+            {groups.size} repo{groups.size === 1 ? '' : 's'}
+          </Tag>
+        ) : null,
+        blindSpots.length ? (
+          <Tag key="blind" tone="warn">
+            {blindSpots.length} blind spot{blindSpots.length === 1 ? '' : 's'}
+          </Tag>
+        ) : null,
+      ].filter(Boolean)}
+    >
+      <div className="space-y-3">
+        {Array.from(groups.entries()).map(([repo, rows]) => (
+          <div key={repo} className="rounded-lg border bg-muted/10">
+            <div className="flex items-center gap-2 border-b px-3 py-2">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+              <span className="min-w-0 truncate font-mono text-[11px] font-bold">{repo}</span>
+              <span className="ml-auto text-[10px] font-semibold text-muted-foreground">
+                {rows.length} item{rows.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            <div className="divide-y">
+              {rows.map((item) => (
+                <div key={item.id} className="px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag tone={item.evidence_type === 'blind_spot' ? 'warn' : 'muted'}>
+                      {item.evidence_type || 'evidence'}
+                    </Tag>
+                    {item.confidence ? <Tag tone="sky">{item.confidence}</Tag> : null}
+                    <span className="text-[11.5px] font-bold">{item.title || item.source}</span>
+                  </div>
+                  {evidenceResultSummary(item) ? (
+                    <div className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">
+                      {evidenceResultSummary(item)}
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        {blindSpots.map((spot, i) => (
+          <div
+            key={`${spot?.service || 'blind'}-${i}`}
+            className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-800 dark:text-amber-200"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" />
+            <div>
+              <div className="font-bold">{spot?.service || spot?.repo || 'Unindexed service'}</div>
+              <div className="text-amber-800/80 dark:text-amber-200/80">
+                {spot?.reason || 'Pulse could not inspect this dependency for the RCA.'}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </AuditCard>
   );
 }
 
@@ -271,6 +390,7 @@ function PrReviewContextAudit({ output, indexEvent, indexTimedOut }) {
 export default function PulseRcaContextAudit({
   events = [],
   contextBundles = [],
+  evidenceItems = [],
   variant = 'rca',
   output = null,
 }) {
@@ -335,8 +455,19 @@ export default function PulseRcaContextAudit({
     );
   }
 
+  const ledger =
+    variant === 'rca' ? (
+      <GroundingLedger
+        evidenceItems={evidenceItems}
+        output={output}
+        contextBundles={contextBundles}
+      />
+    ) : null;
+
   if (!indexEvent && !bundle) {
-    return (
+    return ledger ? (
+      <div className="pb-1">{ledger}</div>
+    ) : (
       <EmptyState icon={Database} title="No audit data yet">
         Index phase timings and the context bundle appear here once indexing runs.
       </EmptyState>
@@ -345,6 +476,8 @@ export default function PulseRcaContextAudit({
 
   return (
     <div className="pb-1">
+      {ledger}
+
       {/* ── code index phase audit ── */}
       <AuditCard
         icon={Database}
