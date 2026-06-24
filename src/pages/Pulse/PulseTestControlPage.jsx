@@ -779,7 +779,7 @@ function EstateDashboard({ lens, title, icon: Icon, runs, kpis, feedCap = 12 }) 
           </Link>
         }
       >
-        <div className="flex flex-col">
+        <div className={cn('flex flex-col', PULSE_TABLE_SCROLL)}>
           {feed.map((r) => (
             <EstateRunRow key={r.run_id} run={r} lens={lens} />
           ))}
@@ -3477,7 +3477,7 @@ function CoverageEstate({ data }) {
           title="Coverage face-off · by repository"
           className="col-span-12 lg:col-span-7"
         >
-          <div className="space-y-4 p-5">
+          <div className="max-h-[min(56vh,34rem)] space-y-4 overflow-auto p-5">
             {repos.map(([repo, repoRuns]) => (
               <CoverageFaceOffRow key={repo} repo={repo} runs={repoRuns} />
             ))}
@@ -3569,7 +3569,7 @@ function CoverageEstate({ data }) {
           {runs.length} run{runs.length === 1 ? '' : 's'} · select one to drill into per-file &amp;
           per-symbol coverage
         </div>
-        <div className="flex flex-col">
+        <div className={cn('flex flex-col', PULSE_TABLE_SCROLL)}>
           {feed.map((r) => (
             <CoverageRunPickerRow key={r.run_id} run={r} />
           ))}
@@ -3842,7 +3842,7 @@ function RiskEstate({ data }) {
         title="Risk models — estate"
         action={<Badge variant="secondary">{models.length} repos</Badge>}
       >
-        <div className="divide-y">
+        <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
           {models.map((m) => (
             <div
               key={m.repo}
@@ -4989,7 +4989,7 @@ function CodeIntelEstate({ data }) {
         title="Cross-repo topology"
         action={<Badge variant="secondary">{repos.length} repos</Badge>}
       >
-        <div className="divide-y">
+        <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
           {repos.map((r) => (
             <div
               key={r.repo}
@@ -5224,7 +5224,7 @@ function ShadowEstate({ data }) {
             No runs yet — the shadow record accrues as runs execute.
           </div>
         ) : (
-          <div className="divide-y">
+          <div className={cn('divide-y', PULSE_TABLE_SCROLL)}>
             {replay.slice(0, 30).map((r) => (
               <div
                 key={r.run_id}

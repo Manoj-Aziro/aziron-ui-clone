@@ -291,7 +291,7 @@ export default function PulseFilterBar({
           />
         </div>
 
-        <div className="absolute top-[10px] right-[10px] flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-muted-foreground">
             {shown}
             {typeof total === 'number' && total !== shown ? ` / ${total}` : ''} items
