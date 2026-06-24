@@ -12,7 +12,6 @@ import {
   StopCircle,
   RefreshCcw,
   Search,
-  Settings,
   ShieldAlert,
   ShieldCheck,
   TestTube2,
@@ -195,7 +194,7 @@ function formatRuntimeStatus(fleet) {
 // Global Auto Mode control: a master switch + per-capability gates. The core gates
 // (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
 // tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
-// test intelligence. These pause/resume globally; per-repo flags (Manage Repos) still
+// test intelligence. These pause/resume globally; per-repo flags in repository settings still
 // apply on top of the core gates (a capability runs only when global AND per-repo are on).
 const AUTO_CAPS = [
   { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
@@ -304,7 +303,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
           <p className="text-[11px] leading-snug text-muted-foreground">
             When on, Signal selects + runs the affected tests on every merge-gate build, quarantines
             flakes, and (if enabled) opens fix PRs — without a human starting it. Off pauses
-            automation globally; per-repo settings in Manage Repos still apply.
+            automation globally; per-repo repository settings still apply.
           </p>
         </div>
       </PopoverContent>
@@ -966,7 +965,6 @@ export default function PulseDashboard() {
     setIncidentForm((current) => ({ ...current, [field]: value }));
 
   const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
-  const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
 
   return (
     <div className="pulse-root pulse-grid flex min-h-full flex-col gap-5 p-6">
@@ -1022,17 +1020,6 @@ export default function PulseDashboard() {
           >
             <DownloadCloud className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => navigate('/pulse/settings/repositories')}
-            className="h-7 px-2 text-[11px] md:text-[11px]"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            Manage Repos
-            <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
-              {readyRepos}/{connections.length}
-            </Badge>
           </Button>
           <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
         </div>

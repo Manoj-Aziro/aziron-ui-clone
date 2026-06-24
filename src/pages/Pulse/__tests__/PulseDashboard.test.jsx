@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     sessions: vi.fn(),
     gitConnections: vi.fn(),
     repoIntelligence: vi.fn(),
+    fleet: vi.fn(),
     autonomy: vi.fn(),
     recentFlowRuns: vi.fn(),
     updateAutonomy: vi.fn(),
@@ -128,6 +129,9 @@ function flushApi(overrides = {}) {
   mocks.pulseApi.sessions.mockResolvedValue(overrides.sessions ?? { sessions: [] });
   mocks.pulseApi.gitConnections.mockResolvedValue(overrides.connections ?? { connections: [] });
   mocks.pulseApi.repoIntelligence.mockResolvedValue(overrides.repoIntel ?? { repositories: [] });
+  mocks.pulseApi.fleet.mockResolvedValue(
+    overrides.fleet ?? { repos: [], runners: [], bridges: [] }
+  );
   mocks.pulseApi.autonomy.mockResolvedValue(
     overrides.autonomy ?? {
       auto_mode_enabled: true,
@@ -479,12 +483,11 @@ describe('PulseDashboard', () => {
     });
   });
 
-  it('navigates to Settings → Repositories from Manage Repos (repo linking moved to settings)', async () => {
+  it('does not render the Manage Repos dashboard action', async () => {
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Aziron Pulse'));
-    mocks.navigate.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: /Manage Repos/i }));
-    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
+    expect(screen.getByRole('button', { name: /Sync inbox/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Manage Repos/i })).not.toBeInTheDocument();
   });
 
   it('opens the command palette via the Search button and exercises its callbacks', async () => {
