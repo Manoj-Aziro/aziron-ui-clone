@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
 import LanguageSelect from './LanguageSelect';
+import ThemeControls from './ThemeControls';
 import { AgentSidebarContext } from './useAgentSidebar';
 import {
   Breadcrumb,
@@ -279,7 +280,12 @@ export function AppLayout({ children }) {
                         </Breadcrumb>
                       </div>
                     </div>
-                    {!headerRightContent && showLanguageSelector && <LanguageSelect />}
+                    {!headerRightContent && (
+                      <div className="flex items-center gap-2">
+                        <ThemeControls />
+                        {showLanguageSelector && <LanguageSelect />}
+                      </div>
+                    )}
                   </div>
 
                   {/* Right-aligned slot for per-page header controls (e.g. flow header) */}

@@ -105,7 +105,7 @@ export default defineConfig({
     {
       name: 'pulse-live',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: /pulse-pipelines\.spec\.js/,
+      testMatch: /pulse-(pipelines|overview-live)\.spec\.js/,
     },
   ],
 
