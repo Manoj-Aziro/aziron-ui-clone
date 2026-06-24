@@ -1,38 +1,27 @@
-import { Eye, X } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo } from 'react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { AgentChatConversation } from '@/components/agent/AgentChatConversation';
-import DocumentViewer from '@/components/document/DocumentViewer';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { useAppSelector } from '@/hooks/useRedux';
 import { selectSelectedNode } from '@/redux/slices/flowBuilderSlice';
-import {
-  closeDocumentPreview,
-  clearSelectedFiles,
-  selectPreviewData,
-  selectPreviewSelectedFiles,
-} from '@/redux/slices/documentPreviewSlice';
 import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { Group, Panel, Separator } from 'react-resizable-panels';
-import { getChatSidebarClasses, revokeBlobUrls } from './utils';
-import { useAgentSidebar, useHeaderActions } from '../app-layout';
+import { getChatSidebarClasses } from './utils';
+import { useHeaderActions } from '../app-layout';
 
-import SeparatorIcon from '@/assets/svg/separator-icon.svg';
-
-function showLeftPanel(isRpan, isMob) {
-  if (isMob) {
-    return !isRpan;
-  }
-  return true;
-}
-
+/**
+ * AgentChatSidebar's single responsibility is the right-hand chat sidebar:
+ * the SidebarRight chrome (header / tabs / expand-collapse) wrapping the
+ * standalone AgentChatConversation. It owns no resize layout and no document
+ * preview — the hosting view (e.g. Agents.jsx) is responsible for the overall
+ * layout (which panel shows the list vs. the document preview).
+ */
 export function AgentChatSidebar({
   agent,
   executeAgent = null,
@@ -49,11 +38,9 @@ export function AgentChatSidebar({
   ...props
 }) {
   const { onToggle, closePan, isFullWidth } = useResizableLayout();
-  const isMob = useIsMobile(1024);
 
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
-  const dispatch = useAppDispatch();
 
   // Resolve flow-specific props from FlowBuilderContext when not provided directly.
   // useFlowBuilderContext() returns null outside a flow page, so this is safe for
@@ -78,14 +65,6 @@ export function AgentChatSidebar({
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
 
-  const authenticatedUserId = useAppSelector(
-    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
-  );
-
-  const previewData = useAppSelector(selectPreviewData);
-  const selectedFiles = useAppSelector(selectPreviewSelectedFiles);
-
-  const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
 
@@ -105,31 +84,7 @@ export function AgentChatSidebar({
     };
   }, [isExpanded, isFlowContext, setHideAppHeader]);
 
-  // Automatically collapse/expand left sidebar based on preview state
-  useEffect(() => {
-    if (previewData && isExpanded) {
-      setLeftSidebarOpen(false);
-    }
-  }, [previewData, isExpanded, setLeftSidebarOpen]);
-
-  // Reset document preview when the conversation target changes.
-  useEffect(() => {
-    dispatch(closeDocumentPreview());
-    dispatch(clearSelectedFiles());
-  }, [activeConversationAgent?.id, authenticatedUserId, dispatch]);
-
-  // Cleanup preview file URLs when component unmounts.
-  useEffect(() => {
-    return () => {
-      revokeBlobUrls(selectedFiles);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const classes = useMemo(
-    () => getChatSidebarClasses(isExpanded, previewData, cn),
-    [isExpanded, previewData]
-  );
+  const classes = useMemo(() => getChatSidebarClasses(isExpanded, false, cn), [isExpanded]);
 
   if (!activeConversationAgent) {
     return null;
@@ -171,91 +126,44 @@ export function AgentChatSidebar({
     ) : null;
 
   return (
-    <Group orientation="horizontal">
-      {previewData && (
-        <>
-          <Panel defaultSize="70%">
-            <div className="h-full">
-              <div className={classes.previewPanel}>
-                {/* Header with close button */}
-                <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                  <h2 className="text-lg font-semibold">
-                    {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
-                  </h2>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => dispatch(closeDocumentPreview())}
-                    aria-label="Close preview"
-                  >
-                    <X className="h-5 w-5" />
-                  </Button>
-                </div>
-                {/* Document Viewer */}
-                <div className="flex-1 overflow-hidden">
-                  <DocumentViewer
-                    file={previewData?.originalFile}
-                    convertedData={previewData?.convertedData}
-                    showOriginal={previewData?.showOriginal}
-                    documentType={previewData?.documentType}
-                    documentTemplate={previewData?.documentTemplate}
-                  />
-                </div>
-              </div>
-            </div>
-          </Panel>
-
-          <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
-            <img src={SeparatorIcon} alt="separator-icon" />
-          </Separator>
-        </>
-      )}
-
-      {showLeftPanel(previewData, isMob) && (
-        <Panel defaultSize="30%" minSize="30%" maxSize="50%">
-          <SidebarRight
-            isExpanded={isExpanded}
-            onClose={() => {
-              dispatch(closeDocumentPreview());
-              closePan();
-              onClose();
-            }}
-            onToggleExpand={() => {
-              onToggle();
-              dispatch(closeDocumentPreview());
-            }}
-            headerContent={headerContent}
-            headerActions={headerActions}
-            showHeader={!isFlowContext}
-            floatingCloseIcon={isFlowContext}
-            selectedNode={resolvedSelectedNode}
-            currentExecutingNode={resolvedCurrentExecutingNode}
-            handleUpdateNode={resolvedHandleUpdateNode}
-            activeTab={activeTab}
-            onActiveTabChange={onActiveTabChange}
-            chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
-            showExecuteTab={showExecuteTab}
-            flowContext={resolvedFlowContext}
-            onSelectedNodeChange={onSelectedNodeChange}
-            {...props}
-          >
-            <AgentChatConversation
-              agent={activeConversationAgent}
-              flowId={flowBuilderCtx?.flowId ?? null}
-              isCreateFlowAgent={isCreateFlowAgent}
-              onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
-              contentClassName={classes.contentContainer}
-              classNames={{
-                contentWrapper: classes.contentWrapper,
-                chatSection: classes.chatSection,
-                quickPromptsOuter: classes.quickPromptsOuter,
-                quickPromptsInner: classes.quickPromptsInner,
-              }}
-            />
-          </SidebarRight>
-        </Panel>
-      )}
-    </Group>
+    <SidebarRight
+      isExpanded={isExpanded}
+      onClose={() => {
+        closePan();
+        onClose?.();
+      }}
+      onToggleExpand={() => {
+        onToggle();
+      }}
+      headerContent={headerContent}
+      headerActions={headerActions}
+      showHeader={!isFlowContext}
+      floatingCloseIcon={isFlowContext}
+      selectedNode={resolvedSelectedNode}
+      currentExecutingNode={resolvedCurrentExecutingNode}
+      handleUpdateNode={resolvedHandleUpdateNode}
+      activeTab={activeTab}
+      onActiveTabChange={onActiveTabChange}
+      chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
+      showExecuteTab={showExecuteTab}
+      flowContext={resolvedFlowContext}
+      onSelectedNodeChange={onSelectedNodeChange}
+      {...props}
+    >
+      <AgentChatConversation
+        agent={activeConversationAgent}
+        flowId={flowBuilderCtx?.flowId ?? null}
+        isCreateFlowAgent={isCreateFlowAgent}
+        onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
+        contentClassName={classes.contentContainer}
+        classNames={{
+          contentWrapper: classes.contentWrapper,
+          chatSection: classes.chatSection,
+          quickPromptsOuter: classes.quickPromptsOuter,
+          quickPromptsInner: classes.quickPromptsInner,
+        }}
+      />
+    </SidebarRight>
   );
 }
 

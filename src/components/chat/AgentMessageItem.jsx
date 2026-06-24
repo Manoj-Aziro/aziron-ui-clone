@@ -4,6 +4,7 @@ import { memo, useCallback } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { useAppDispatch } from '@/hooks/useRedux';
+import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
 import { downloadPdf } from '@/utils/download-util';
 
@@ -94,6 +95,7 @@ export const AgentMessageItem = memo(function AgentMessageItem({
   isStreaming = false,
 }) {
   const dispatch = useAppDispatch();
+  const { closePan, isFullWidth } = useResizableLayout();
   const { resolvedTheme } = useTheme();
 
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
@@ -156,7 +158,12 @@ export const AgentMessageItem = memo(function AgentMessageItem({
         documentTemplate: documentData.metadata?.template || 'professional',
       })
     );
-  }, [dispatch, documentData]);
+    // The preview renders in the layout's left panel, which is collapsed to zero
+    // width while the chat sidebar is full-width. Exit full-width so it's visible.
+    if (isFullWidth) {
+      closePan?.();
+    }
+  }, [dispatch, documentData, isFullWidth, closePan]);
 
   const handleDocumentDownload = useCallback(async () => {
     if (!documentData) return;

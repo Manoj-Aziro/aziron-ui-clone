@@ -9,15 +9,23 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { AgentsListView } from '@/components/agent/AgentsListView';
 import { AgentsLoadingSkeleton } from '@/components/agent/AgentsSkeleton';
+import { revokeBlobUrls } from '@/components/agent/utils';
 import { useAgentListFilters } from '@/components/agent/useAgentListFilters';
 import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
+import DocumentPreviewPanel from '@/components/document/DocumentPreviewPanel';
 import StickToBottom from '@/components/stick-to-bottom';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAppDispatch } from '@/hooks/useRedux';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
+import {
+  closeDocumentPreview,
+  clearSelectedFiles,
+  selectPreviewData,
+  selectPreviewSelectedFiles,
+} from '@/redux/slices/documentPreviewSlice';
 import { getAgents } from '@/services/apiService';
 import { AGNTS_KEY } from '@/constants/agents-constants';
 
@@ -118,6 +126,26 @@ export default function Agents() {
 
   const isSidebarOpen = Boolean(selectedAgent);
 
+  // The left panel shows either the agents list or, when a chat message opens a
+  // document preview, the DocumentViewer. Owning this here keeps AgentChatSidebar
+  // a pure sidebar (single responsibility).
+  const previewData = useAppSelector(selectPreviewData);
+  const selectedFiles = useAppSelector(selectPreviewSelectedFiles);
+
+  // Reset the preview whenever the active agent changes (or is cleared).
+  useEffect(() => {
+    dispatch(closeDocumentPreview());
+    dispatch(clearSelectedFiles());
+  }, [selectedAgent?.id, dispatch]);
+
+  // Cleanup any preview blob URLs on unmount.
+  useEffect(() => {
+    return () => {
+      revokeBlobUrls(selectedFiles);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     if (!pendingHistorySelection?.id) {
       return;
@@ -176,12 +204,19 @@ export default function Agents() {
   return (
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
-        <SuspenseWithErrBry
-          fallback={<AgentsLoadingSkeleton />}
-          errorFallback={({ error }) => <ErrorFallback error={error} />}
-        >
-          <AgentsContent />
-        </SuspenseWithErrBry>
+        {previewData ? (
+          <DocumentPreviewPanel
+            previewData={previewData}
+            onClose={() => dispatch(closeDocumentPreview())}
+          />
+        ) : (
+          <SuspenseWithErrBry
+            fallback={<AgentsLoadingSkeleton />}
+            errorFallback={({ error }) => <ErrorFallback error={error} />}
+          >
+            <AgentsContent />
+          </SuspenseWithErrBry>
+        )}
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (

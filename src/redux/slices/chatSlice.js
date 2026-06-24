@@ -60,12 +60,16 @@ const FLOW_APPROVAL_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
 
 const normalizeApprovalActionType = ({ actionType = '', inputValue = '' }) => {
-  const normalizedActionType = String(actionType || '').trim().toLowerCase();
+  const normalizedActionType = String(actionType || '')
+    .trim()
+    .toLowerCase();
   if (isFlowApprovalActionType(normalizedActionType)) {
     return normalizedActionType;
   }
 
-  const normalizedInputValue = String(inputValue || '').trim().toLowerCase();
+  const normalizedInputValue = String(inputValue || '')
+    .trim()
+    .toLowerCase();
   if (!normalizedInputValue) {
     return '';
   }
@@ -641,7 +645,11 @@ const chatSlice = createSlice({
       let messageContent = '';
       if (typeof rawMessage === 'string') {
         messageContent = rawMessage;
-      } else if (rawMessage && typeof rawMessage === 'object' && typeof rawMessage.content === 'string') {
+      } else if (
+        rawMessage &&
+        typeof rawMessage === 'object' &&
+        typeof rawMessage.content === 'string'
+      ) {
         messageContent = rawMessage.content;
       }
       const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
@@ -1047,11 +1055,10 @@ const chatSlice = createSlice({
       const messageContent = resolveExecutionConversationContent(message);
       const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
       const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
-      const messageExecutionId = String(
-        message?.execution_id || message?.executionId || ''
-      ).trim();
+      const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
       const sender =
-        message?.sender === 'user' || message?.role === 'user' ||
+        message?.sender === 'user' ||
+        message?.role === 'user' ||
         (message?.event_type || message?.eventType) === 'user_prompt'
           ? 'user'
           : 'agent';
