@@ -137,8 +137,12 @@ describe('invoiceApiService', () => {
     expect(overduePayload.page).toBe(2);
     expect(overduePayload.limit).toBe(20);
 
+    await svc.getReceivablesOverdueReport({ overdue_bucket: 'over_60' });
+    const overdueBucketPayload = apiClient.post.mock.calls[2][1];
+    expect(overdueBucketPayload.overdue_bucket).toBe('over_60');
+
     await svc.getReceivablesOverdueReport({ page: 'bad', limit: -2 });
-    const overdueInvalid = apiClient.post.mock.calls[2][1];
+    const overdueInvalid = apiClient.post.mock.calls[3][1];
     expect(overdueInvalid.page).toBeUndefined();
     expect(overdueInvalid.limit).toBeUndefined();
 

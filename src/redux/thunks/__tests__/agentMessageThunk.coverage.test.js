@@ -48,7 +48,7 @@ vi.mock('@/utils/mergeStreamText', () => ({
   default: (...args) => mocks.mergeStreamText(...args),
 }));
 vi.mock('@/constants/agents-constants', () => ({ EMPTY_RESPONSE_FALLBACK: 'fallback' }));
-vi.mock('@/redux/slices/agentChatSlice', () => ({
+vi.mock('@/redux/slices/agentChatActions', () => ({
   addAgentStreamEvent: (...args) => mocks.addAgentStreamEvent(...args),
   setVoiceSummary: (...args) => mocks.setVoiceSummary(...args),
 }));

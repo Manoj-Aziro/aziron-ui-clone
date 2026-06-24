@@ -353,6 +353,10 @@ export const getReceivablesOverdueReport = async (params = {}) => {
     as_on_date: params.as_on_date ?? params.as_of_date,
   };
 
+  if (params.overdue_bucket) {
+    payload.overdue_bucket = params.overdue_bucket;
+  }
+
   if (params.page != null) {
     const normalizedPage = Number(params.page);
     if (Number.isFinite(normalizedPage) && normalizedPage > 0) {

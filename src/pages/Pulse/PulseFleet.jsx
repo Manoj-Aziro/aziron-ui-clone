@@ -22,6 +22,15 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
 
@@ -200,9 +209,24 @@ const MODE_TONE = {
 };
 
 const SUITE_TONE = {
-  standing: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  mis_collected: 'bg-red-500/15 text-red-700 dark:text-red-300',
-  healthy: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  standing:
+    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200',
+  mis_collected:
+    'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-200',
+  healthy:
+    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-200',
+};
+
+const SUITE_LABEL = {
+  standing: 'Standing red',
+  mis_collected: 'Mis-collected',
+  healthy: 'Healthy',
+};
+
+const SUITE_BAR_TONE = {
+  standing: 'bg-amber-500',
+  mis_collected: 'bg-rose-500',
+  healthy: 'bg-emerald-500',
 };
 
 const MODE_FILTERS = [
@@ -220,18 +244,119 @@ const SUITE_FILTERS = [
   { value: 'healthy', label: 'Healthy' },
 ];
 
+function parseAnimatedValue(value) {
+  const text = String(value ?? '');
+  const match = text.match(/^(-?\d[\d,]*(?:\.\d+)?)(.*)$/);
+  if (!match) return null;
+
+  const numericText = match[1];
+  const target = Number.parseFloat(numericText.replace(/,/g, ''));
+  if (!Number.isFinite(target)) return null;
+
+  const decimals = numericText.includes('.') ? numericText.split('.')[1].length : 0;
+  return {
+    decimals,
+    suffix: match[2] || '',
+    target,
+    useGrouping: numericText.includes(','),
+  };
+}
+
+function formatAnimatedValue(parsed, current) {
+  return `${current.toLocaleString(undefined, {
+    maximumFractionDigits: parsed.decimals,
+    minimumFractionDigits: parsed.decimals,
+    useGrouping: parsed.useGrouping,
+  })}${parsed.suffix}`;
+}
+
+function AnimatedKpiValue({ value, className }) {
+  const parsed = useMemo(() => parseAnimatedValue(value), [value]);
+  const [displayNumber, setDisplayNumber] = useState(0);
+
+  useEffect(() => {
+    if (!parsed) return undefined;
+
+    let animationFrame;
+    const startedAt = performance.now();
+    const duration = 850;
+
+    const tick = (now) => {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = parsed.target * eased;
+      setDisplayNumber(current);
+
+      if (progress < 1) animationFrame = requestAnimationFrame(tick);
+    };
+
+    animationFrame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [parsed]);
+
+  return (
+    <div className={className}>
+      {parsed ? formatAnimatedValue(parsed, displayNumber) : String(value ?? '')}
+    </div>
+  );
+}
+
 function KpiCard({ icon: Icon, label, value, detail, tone, sample }) {
   return (
     <div className="rounded-xl border bg-card p-4 shadow-sm">
-      <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="h-4 w-4" />
-        </span>
-        {label}
-        {sample ? <SampleBadge className="ml-auto" /> : null}
+      <div className="flex min-w-0 items-center gap-2 text-xs font-semibold text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+            <Icon className="h-4 w-4" />
+          </span>
+          <span className="truncate">{label}</span>
+        </div>
       </div>
-      <div className={cn('mt-2 text-3xl font-bold tracking-tight', tone)}>{value}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{detail}</div>
+      <AnimatedKpiValue
+        key={String(value ?? '')}
+        className={cn('mt-2 text-2xl font-bold tracking-tight', tone)}
+        value={value}
+      />
+      <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <span className="truncate">{detail}</span>
+        {sample ? <SampleBadge /> : null}
+      </div>
+    </div>
+  );
+}
+
+function KpiSkeleton() {
+  return (
+    <div className="rounded-xl border bg-card p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        <Skeleton className="h-8 w-8" />
+        <Skeleton className="h-3 w-24" />
+      </div>
+      <Skeleton className="mt-3 h-7 w-20" />
+      <Skeleton className="mt-2 h-3 w-32" />
+    </div>
+  );
+}
+
+function TableSkeleton({ columns = 6, rows = 5 }) {
+  return (
+    <div className="p-4">
+      <div className="space-y-3">
+        {Array.from({ length: rows }).map((_, rowIndex) => (
+          <div
+            key={rowIndex}
+            className="grid gap-3"
+            style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: columns }).map((__, columnIndex) => (
+              <Skeleton
+                key={columnIndex}
+                className={cn('h-4', columnIndex === 0 ? 'w-full' : 'w-3/4 justify-self-end')}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -259,29 +384,29 @@ function SampleBadge({ className }) {
     <span
       title="Illustrative model — not yet wired to live fleet telemetry"
       className={cn(
-        'inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300',
+        'inline-flex shrink-0 items-center gap-1 rounded border border-amber-200/70 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200',
         className
       )}
     >
-      <FlaskConical className="h-3 w-3" />
-      Sample model
+      <FlaskConical className="h-3 w-3 text-amber-600 dark:text-amber-300" />
+      sample
     </span>
   );
 }
 
 function SegmentedFilter({ options, value, onChange }) {
   return (
-    <div className="inline-flex flex-wrap gap-1 rounded-lg border bg-muted/30 p-1">
+    <div className="inline-flex flex-wrap gap-1 rounded-md border border-input bg-background p-1 shadow-sm">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           onClick={() => onChange(option.value)}
           className={cn(
-            'rounded-md px-2.5 py-1 text-xs font-semibold transition',
+            'rounded-sm px-2.5 py-1 text-xs font-medium transition-colors',
             value === option.value
-              ? 'bg-card text-foreground shadow-sm'
-              : 'text-muted-foreground hover:text-foreground'
+              ? 'bg-accent text-accent-foreground'
+              : 'text-muted-foreground hover:bg-accent/70 hover:text-accent-foreground'
           )}
         >
           {option.label}
@@ -369,62 +494,101 @@ export default function PulseFleet() {
     <div className="flex min-h-full flex-col gap-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Fleet</h1>
-          <p className="text-sm text-muted-foreground">
-            {live
-              ? `${fleet.repos_total} repos · ${fleet.repos_indexed} indexed · ${fleet.runners_live} warm-pool runner${fleet.runners_live === 1 ? '' : 's'} live`
-              : '16 repos - Go + TS + Python - 5 onboarded - 2 enforcing - 1 advisory - 1 shadow - 1 warming'}
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight">Fleet</h1>
+          {loadingFleet ? (
+            <Skeleton className="mt-2 h-4 w-96 max-w-full" />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {live
+                ? `${fleet.repos_total} repos · ${fleet.repos_indexed} indexed · ${fleet.runners_live} warm-pool runner${fleet.runners_live === 1 ? '' : 's'} live`
+                : '16 repos - Go + TS + Python - 5 onboarded - 2 enforcing - 1 advisory - 1 shadow - 1 warming'}
+            </p>
+          )}
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={loadFleet} disabled={loadingFleet}>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadFleet}
+            disabled={loadingFleet}
+            className="h-8 px-2.5 text-xs md:text-xs"
+          >
             <RefreshCw className={cn('h-4 w-4', loadingFleet && 'animate-spin')} />
             Refresh
           </Button>
-          <Button variant="outline" onClick={exportCsv}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCsv}
+            disabled={loadingFleet}
+            className="h-8 px-2.5 text-xs md:text-xs"
+          >
             <Download className="h-4 w-4" />
-            Export CSV
+            Export
           </Button>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          icon={Layers}
-          label="Repos indexed"
-          value={live ? String(fleet.repos_indexed) : '5'}
-          detail={live ? `of ${fleet.repos_total} linked` : 'of 16 in estate'}
-        />
-        <KpiCard
-          icon={Server}
-          label="Warm-pool runners"
-          value={live ? String(fleet.runners_live) : '—'}
-          detail={live ? 'live + heartbeating' : 'k8s lease pool'}
-          tone={live && fleet.runners_live > 0 ? 'text-emerald-600' : undefined}
-        />
-        <KpiCard
-          icon={Target}
-          label="Fleet recall"
-          value="99.9%"
-          detail="aziron-ui - faulty-change"
-          tone="text-emerald-600"
-          sample
-        />
-        <KpiCard
-          icon={Flame}
-          label="Standing-red suites"
-          value="23"
-          detail="aziron-ui - invisible to gate"
-          tone="text-amber-600"
-          sample
-        />
+        {loadingFleet ? (
+          Array.from({ length: 4 }).map((_, index) => <KpiSkeleton key={index} />)
+        ) : (
+          <>
+            <KpiCard
+              icon={Layers}
+              label="Repos indexed"
+              value={live ? String(fleet.repos_indexed) : '5'}
+              detail={live ? `of ${fleet.repos_total} linked` : 'of 16 in estate'}
+            />
+            <KpiCard
+              icon={Server}
+              label="Warm-pool runners"
+              value={live ? String(fleet.runners_live) : '—'}
+              detail={live ? 'live + heartbeating' : 'k8s lease pool'}
+              tone={live && fleet.runners_live > 0 ? 'text-emerald-600' : undefined}
+            />
+            <KpiCard
+              icon={Target}
+              label="Fleet recall"
+              value="99.9%"
+              detail="aziron-ui - faulty-change"
+              tone="text-emerald-600"
+              sample
+            />
+            <KpiCard
+              icon={Flame}
+              label="Standing-red suites"
+              value="23"
+              detail="aziron-ui - invisible to gate"
+              tone="text-amber-600"
+              sample
+            />
+          </>
+        )}
       </div>
 
-      {live && fleet.runners?.length ? (
+      {loadingFleet ? (
+        <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div className="flex items-center gap-2 border-b px-4 py-3">
+            <Skeleton className="h-4 w-4" />
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-5 w-14" />
+          </div>
+          <div className="divide-y">
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div key={index} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-5 w-16" />
+                <Skeleton className="h-3 w-28" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : live && fleet.runners?.length ? (
         <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <Server className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Warm-pool runners</h2>
+            <h2 className="text-sm font-semibold">Warm-pool runners</h2>
             <Badge variant="secondary">{fleet.runners.length} live</Badge>
           </div>
           <div className="divide-y">
@@ -454,12 +618,16 @@ export default function PulseFleet() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Repositories</h2>
-            <Badge variant="secondary">
-              {live
-                ? `${fleet.repos_indexed} indexed · ${fleet.repos_total} linked`
-                : '5 onboarded - 11 not yet'}
-            </Badge>
+            <h2 className="text-sm font-semibold">Repositories</h2>
+            {loadingFleet ? (
+              <Skeleton className="h-5 w-32" />
+            ) : (
+              <Badge variant="secondary">
+                {live
+                  ? `${fleet.repos_indexed} indexed · ${fleet.repos_total} linked`
+                  : '5 onboarded - 11 not yet'}
+              </Badge>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
@@ -474,26 +642,28 @@ export default function PulseFleet() {
             <SegmentedFilter options={MODE_FILTERS} value={modeFilter} onChange={setModeFilter} />
           </div>
         </div>
-        {live ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-2 font-semibold">Repo</th>
-                  <th className="px-4 py-2 font-semibold">Index</th>
-                  <th className="px-4 py-2 text-right font-semibold">Files</th>
-                  <th className="px-4 py-2 text-right font-semibold">Symbols</th>
-                  <th className="px-4 py-2 font-semibold">Cross-repo role</th>
-                  <th className="px-4 py-2 text-right font-semibold">Routes served</th>
-                  <th className="px-4 py-2 text-right font-semibold">Service calls</th>
-                </tr>
-              </thead>
-              <tbody>
+        {loadingFleet ? (
+          <TableSkeleton columns={7} rows={5} />
+        ) : live ? (
+          <>
+            <Table className="min-w-[900px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
+                  <TableHead className="text-left text-xs font-semibold">Index</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Files</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Symbols</TableHead>
+                  <TableHead className="text-left text-xs font-semibold">Cross-repo role</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Routes served</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Service calls</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {liveRepos.map((repo, i) => {
                   const cr = repo.cross_repo || {};
                   return (
-                    <tr key={`${repo.repo}-${i}`} className="border-b last:border-0 hover:bg-muted/40">
-                      <td className="px-4 py-3">
+                    <TableRow key={`${repo.repo}-${i}`} className="last:border-0 hover:bg-muted/40">
+                      <TableCell className="text-left">
                         <Link
                           to="/pulse/runs"
                           className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
@@ -501,8 +671,8 @@ export default function PulseFleet() {
                           {repo.repo}
                         </Link>
                         <div className="text-xs text-muted-foreground">{repo.branch}</div>
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell className="text-left">
                         <span className="inline-flex items-center gap-1.5 text-xs">
                           <span
                             className={cn(
@@ -516,12 +686,14 @@ export default function PulseFleet() {
                           />
                           {repo.status}
                         </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">{repo.files}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {repo.files}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
                         {repo.symbols}
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell className="text-left">
                         {cr.role ? (
                           <span
                             className={cn(
@@ -535,43 +707,43 @@ export default function PulseFleet() {
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
                         {cr.contracts ?? 0}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
                         {cr.dependencies ?? 0}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {liveRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
-                {loadingFleet ? 'Loading fleet…' : 'No repositories match this filter.'}
+                No repositories match this filter.
               </div>
             ) : null}
-          </div>
+          </>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-2 font-semibold">Repo</th>
-                  <th className="px-4 py-2 font-semibold">Lang</th>
-                  <th className="px-4 py-2 text-right font-semibold">Suite</th>
-                  <th className="px-4 py-2 text-right font-semibold">Avg selected</th>
-                  <th className="px-4 py-2 text-right font-semibold">Flake rate</th>
-                  <th className="px-4 py-2 text-right font-semibold">Recall</th>
-                  <th className="px-4 py-2 font-semibold">Mode</th>
-                  <th className="px-4 py-2 text-right font-semibold">Last run</th>
-                </tr>
-              </thead>
-              <tbody>
+          <>
+            <Table className="min-w-[920px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
+                  <TableHead className="text-left text-xs font-semibold">Lang</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Suite</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Avg selected</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Flake rate</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Recall</TableHead>
+                  <TableHead className="text-left text-xs font-semibold">Mode</TableHead>
+                  <TableHead className="text-right text-xs font-semibold">Last run</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filteredRepos.map((repo) => (
-                  <tr key={repo.name} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="px-4 py-3">
+                  <TableRow key={repo.name} className="last:border-0 hover:bg-muted/40">
+                    <TableCell className="text-left">
                       <Link
                         to="/pulse/runs"
                         className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
@@ -579,37 +751,37 @@ export default function PulseFleet() {
                         {repo.name}
                       </Link>
                       <div className="text-xs text-muted-foreground">{repo.runner}</div>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="text-left">
                       <Badge variant="secondary" className="font-mono">
                         {repo.language}
                       </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       <div className="font-mono font-semibold">{repo.suite}</div>
                       <div className="text-xs text-muted-foreground">{repo.suiteDetail}</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-600">
+                    </TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-emerald-600">
                       {repo.avgSelected}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono">{repo.flakeRate}</td>
-                    <td className="px-4 py-3 text-right font-mono">{repo.recall}</td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{repo.flakeRate}</TableCell>
+                    <TableCell className="text-right font-mono">{repo.recall}</TableCell>
+                    <TableCell className="text-left">
                       <ModeBadge mode={repo.mode} />
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs text-muted-foreground">
                       {repo.lastRun}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {filteredRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
                 No repositories match this filter.
               </div>
             ) : null}
-          </div>
+          </>
         )}
         <div className="border-t">
           <button
@@ -652,7 +824,7 @@ export default function PulseFleet() {
         <section className="rounded-xl border bg-card shadow-sm">
           <div className="flex items-center gap-2 border-b px-4 py-3">
             <Code2 className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Polyglot breakdown</h2>
+            <h2 className="text-sm font-semibold">Polyglot breakdown</h2>
             {live ? <SampleBadge className="ml-auto" /> : null}
           </div>
           <div className="space-y-4 p-4">
@@ -686,7 +858,7 @@ export default function PulseFleet() {
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-              <h2 className="text-base font-semibold">Rollout maturity</h2>
+              <h2 className="text-sm font-semibold">Rollout maturity</h2>
               {live ? <SampleBadge /> : null}
             </div>
             <Link to="/pulse/settings/rollout" className="text-xs font-semibold text-primary">
@@ -708,7 +880,7 @@ export default function PulseFleet() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <Icon className={cn('h-5 w-5', tone)} />
-                  <span className="font-mono text-2xl font-bold">{value}</span>
+                  <span className="font-mono text-xl font-bold">{value}</span>
                 </div>
                 <div className="mt-2 text-sm font-semibold">{label}</div>
                 <div className="text-xs text-muted-foreground">{detail}</div>
@@ -727,7 +899,7 @@ export default function PulseFleet() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
           <div className="flex items-center gap-2">
             <FlaskConical className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Suite health - aziron-ui</h2>
+            <h2 className="text-sm font-semibold">Suite health - aziron-ui</h2>
             <span className="text-xs text-muted-foreground">352 suites - 325 unit files</span>
             {live ? <SampleBadge /> : null}
           </div>
@@ -748,42 +920,95 @@ export default function PulseFleet() {
             </div>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-2 font-semibold">Suite</th>
-                <th className="px-4 py-2 text-right font-semibold">Tests</th>
-                <th className="px-4 py-2 text-right font-semibold">Flake rate</th>
-                <th className="px-4 py-2 text-right font-semibold">Defect-catch</th>
-                <th className="px-4 py-2 text-right font-semibold">Selected</th>
-                <th className="px-4 py-2 text-right font-semibold">Slowest</th>
-                <th className="px-4 py-2 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="bg-background/30">
+          <Table className="min-w-[920px]">
+            <TableHeader className="bg-muted/45">
+              <TableRow className="border-y border-border/80 text-left hover:bg-transparent">
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-left text-xs font-semibold text-foreground">
+                  <span className="block">Suite path</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Expand for reason
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-right text-xs font-semibold text-foreground">
+                  <span className="block">Tests</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Count
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-right text-xs font-semibold text-foreground">
+                  <span className="block">Flake rate</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    30 day
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-right text-xs font-semibold text-foreground">
+                  <span className="block">Defect catch</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Replay
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-right text-xs font-semibold text-foreground">
+                  <span className="block">Pick rate</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Pulse selected
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-right text-xs font-semibold text-foreground">
+                  <span className="block">Slowest</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Runtime
+                  </span>
+                </TableHead>
+                <TableHead className="h-auto px-4 py-3 text-left text-xs font-semibold text-foreground">
+                  <span className="block">Status</span>
+                  <span className="mt-0.5 block text-[10px] font-medium text-muted-foreground">
+                    Health band
+                  </span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border/70 bg-card">
               {filteredSuites.map((suite) => {
                 const open = expandedSuite === suite.path;
                 return (
                   <Fragment key={suite.path}>
-                    <tr
-                      className="cursor-pointer border-b hover:bg-muted/40"
+                    <TableRow
+                      className={cn(
+                        'cursor-pointer transition hover:bg-muted/35',
+                        open && 'bg-muted/25'
+                      )}
                       onClick={() => setExpandedSuite(open ? null : suite.path)}
                     >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <ChevronRight className={cn('h-4 w-4 transition', open && 'rotate-90')} />
-                          <span className="font-mono text-sm">{suite.path}</span>
+                      <TableCell className="text-left">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border bg-background text-muted-foreground">
+                            <ChevronRight
+                              className={cn('h-3.5 w-3.5 transition', open && 'rotate-90')}
+                            />
+                          </span>
+                          <span className="min-w-0 break-all font-mono text-sm font-medium leading-5">
+                            {suite.path}
+                          </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">{suite.tests || '-'}</td>
-                      <td className="px-4 py-3 text-right font-mono">{suite.flake}</td>
-                      <td className="px-4 py-3 text-right font-mono">{suite.catchRate}</td>
-                      <td className="px-4 py-3 text-right">
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {suite.tests || '-'}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {suite.flake}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">
+                        {suite.catchRate}
+                      </TableCell>
+                      <TableCell className="text-right">
                         <div className="ml-auto flex w-28 items-center gap-2">
-                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                          <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted shadow-inner">
                             <span
-                              className="block h-full rounded-full bg-primary"
+                              className={cn(
+                                'block h-full rounded-full',
+                                SUITE_BAR_TONE[suite.type] || 'bg-primary'
+                              )}
                               style={{ width: `${suite.selected}%` }}
                             />
                           </span>
@@ -791,33 +1016,35 @@ export default function PulseFleet() {
                             {suite.selected}%
                           </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground">
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground">
                         {suite.slowest}
-                      </td>
-                      <td className="px-4 py-3">
+                      </TableCell>
+                      <TableCell className="text-left">
                         <span
                           className={cn(
-                            'inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
+                            'inline-flex whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium',
                             SUITE_TONE[suite.type]
                           )}
                         >
-                          {suite.type.replace('_', '-')}
+                          {SUITE_LABEL[suite.type] || suite.type.replace('_', '-')}
                         </span>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                     {open ? (
-                      <tr className="border-b bg-muted/20">
-                        <td colSpan={7} className="px-4 py-3 text-xs text-muted-foreground">
-                          {suite.note}
-                        </td>
-                      </tr>
+                      <TableRow className="bg-muted/20 hover:bg-muted/20">
+                        <TableCell colSpan={7} className="text-left">
+                          <div className="rounded-lg border bg-background px-3 py-2 text-xs leading-relaxed text-muted-foreground shadow-sm">
+                            {suite.note}
+                          </div>
+                        </TableCell>
+                      </TableRow>
                     ) : null}
                   </Fragment>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
           <span>
