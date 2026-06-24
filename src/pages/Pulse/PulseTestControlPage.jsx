@@ -128,6 +128,19 @@ function pageKeyFromPath(pathname) {
   return 'signalchain';
 }
 
+function enrichRunLensData(data, bundle) {
+  if (!data || !bundle) return data;
+  const run = bundle.run || bundle;
+  if (!run || typeof run !== 'object') return data;
+  return {
+    ...data,
+    pr_number: data.pr_number ?? run.pr_number,
+    pr_url: data.pr_url || run.pr_url,
+    pr_title: data.pr_title || run.pr_title,
+    repo_full_name: data.repo_full_name || run.repo_full_name || run.repo,
+  };
+}
+
 // useRunLens fetches a run-scoped lens slice when ?run=<id> is present. When no run is selected and
 // the caller opts in (estateKey), it instead fetches the estate-wide rollup for that lens — pages
 // that don't opt in fall back to the static v2.6 model. `estate` is true when the returned data is
@@ -154,9 +167,15 @@ function useRunLens(lensKey, estateKey) {
         cancelled = true;
       };
     }
-    pulseApi
-      .runLens(run, lensKey)
-      .then((data) => !cancelled && setResult({ key: requestKey, data, estate: false }))
+    Promise.all([
+      pulseApi.runLens(run, lensKey),
+      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
+    ])
+      .then(
+        ([data, bundle]) =>
+          !cancelled &&
+          setResult({ key: requestKey, data: enrichRunLensData(data, bundle), estate: false })
+      )
       .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
     return () => {
       cancelled = true;
@@ -168,53 +187,114 @@ function useRunLens(lensKey, estateKey) {
   return { data, loading, run, estate, refresh };
 }
 
+function prLinkHref(data) {
+  if (!data?.pr_number) return '';
+  if (data.pr_url) return data.pr_url;
+  const repo = data.repo_full_name || data.repo;
+  return repo ? `https://github.com/${repo}/pull/${data.pr_number}` : '';
+}
+
+function PrLink({ data, label }) {
+  const href = prLinkHref(data);
+  if (!data?.pr_number) return null;
+  const text = label || `PR ${data.pr_number}`;
+  if (!href) return <span>{text}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-medium text-primary underline-offset-2 hover:underline"
+    >
+      {text}
+    </a>
+  );
+}
+
+function InlineParts({ parts }) {
+  const visible = parts.filter(Boolean);
+  return (
+    <>
+      {visible.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 ? ' · ' : null}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 // useRunSubtitle derives a TRUTHFUL header subtitle for the selection/signalchain lenses when a run
 // is selected via ?run=<id>. The page header would otherwise render a static PAGE_META.subtitle that
 // embeds fabricated run numbers (PR/selected/loopbacks) which contradict the live run. We reuse the
 // same lens slice the body renders, so the header can never drift from the body. Returns null until a
 // run-scoped slice is available; callers fall back to the static (generic) subtitle in that case.
-function useRunSubtitle(lensKey) {
+function runSubtitleLensKey(pageKey) {
+  if (pageKey === 'risk-model') return 'risk';
+  if (pageKey === 'code-intelligence') return 'code-intel';
+  return pageKey;
+}
+
+function useRunSubtitle(lensKey, fallbackSubtitle) {
   const [params] = useSearchParams();
   const run = params.get('run');
   const [result, setResult] = useState({ key: '', data: null });
   const requestKey = `${run || ''}:${lensKey}`;
+  const apiLensKey = runSubtitleLensKey(lensKey);
   useEffect(() => {
     let cancelled = false;
-    if (!run || (lensKey !== 'selection' && lensKey !== 'signalchain')) {
+    if (!run) {
       return undefined;
     }
-    pulseApi
-      .runLens(run, lensKey)
-      .then((data) => !cancelled && setResult({ key: requestKey, data }))
+    Promise.all([
+      pulseApi.runLens(run, apiLensKey),
+      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
+    ])
+      .then(
+        ([data, bundle]) =>
+          !cancelled && setResult({ key: requestKey, data: enrichRunLensData(data, bundle) })
+      )
       .catch(() => !cancelled && setResult({ key: requestKey, data: null }));
     return () => {
       cancelled = true;
     };
-  }, [run, lensKey, requestKey]);
+  }, [run, apiLensKey, requestKey]);
 
   const data = result.key === requestKey ? result.data : null;
   if (!run || !data) return null;
   // An estate rollup (no run-scoped slice) won't carry pr_number; bail to the static subtitle then.
   if (data.pr_number == null && data.selected == null) return null;
 
-  const pr = data.pr_number != null ? `PR ${data.pr_number}` : null;
+  const pr =
+    data.pr_number != null ? <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> : null;
   if (lensKey === 'selection') {
     const total = data.total_unit ?? 0;
     const changed = data.changed_files ?? 0;
-    return [pr, `${changed} files changed`, `${data.selected ?? 0} of ${total} unit tests selected`]
-      .filter(Boolean)
-      .join(' · ');
+    const parts = [
+      pr,
+      `${changed} files changed`,
+      `${data.selected ?? 0} of ${total} unit tests selected`,
+    ].filter(Boolean);
+    return <InlineParts parts={parts} />;
+  }
+  if (lensKey !== 'signalchain') {
+    return pr ? <InlineParts parts={[pr, fallbackSubtitle]} /> : null;
   }
   // signalchain
   const candidates = data.candidates ?? 0;
   const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : 0;
-  return [
+  const parts = [
     pr,
     `${data.selected ?? 0} of ${candidates} ranked`,
     loopbacks === 1 ? '1 loopback fired' : `${loopbacks} loopbacks fired`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
+  return <InlineParts parts={parts} />;
+}
+
+function useRunPageSubtitle(lensKey, fallbackSubtitle) {
+  const runSubtitle = useRunSubtitle(lensKey, fallbackSubtitle);
+  return runSubtitle || fallbackSubtitle;
 }
 
 function LiveBadge({ run }) {
@@ -223,6 +303,19 @@ function LiveBadge({ run }) {
     <Badge variant="default" className="bg-emerald-600">
       live · run {String(run).slice(0, 8)}
     </Badge>
+  );
+}
+
+function RunBackLink({ run }) {
+  if (!run) return null;
+  return (
+    <Link
+      to={`/pulse/runs/${run}`}
+      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+    >
+      <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+      Run {String(run).slice(0, 8)}
+    </Link>
   );
 }
 
@@ -927,16 +1020,16 @@ function signalStatusLabel(status) {
   return signalHumanize(status, 'running');
 }
 
-function signalRunSubtitle(data) {
+function SignalRunSubtitle({ data }) {
   const parts = [
     'Multi-mode test-intelligence pipeline',
     data.repo_full_name,
-    data.pr_number ? `PR #${data.pr_number}` : null,
+    data.pr_number ? <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} /> : null,
     data.pr_title,
     signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha)),
     data.trigger_source,
-  ].filter(Boolean);
-  return parts.join(' · ');
+  ];
+  return <InlineParts parts={parts} />;
 }
 
 function signalDistinctModels(tiers) {
@@ -1543,12 +1636,21 @@ function SignalChainPage() {
   const distinctModels = signalDistinctModels(tiers);
   const shortSha = signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha));
   const runLabel = [
-    data.pr_number ? `PR #${data.pr_number}` : run ? `run ${String(run).slice(0, 8)}` : null,
+    data.pr_number ? (
+      <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} />
+    ) : run ? (
+      `run ${String(run).slice(0, 8)}`
+    ) : null,
     shortSha,
     data.trigger_source,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 ? ' · ' : null}
+        {part}
+      </Fragment>
+    ));
   const streamSettled = TERMINAL_SIGNAL_STATUSES.has(String(data.status || '').toLowerCase());
 
   // Open-tier set: default to every tier that actually ran (completed/running/skipped — i.e. not
@@ -1589,9 +1691,15 @@ function SignalChainPage() {
     {
       label: 'Trigger',
       value: signalHumanize(data.trigger_source, 'manual'),
-      detail: [data.source_type, data.pr_number ? `PR #${data.pr_number}` : null, data.pr_title]
-        .filter(Boolean)
-        .join(' · '),
+      detail: (
+        <InlineParts
+          parts={[
+            data.source_type,
+            data.pr_number ? <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} /> : null,
+            data.pr_title,
+          ]}
+        />
+      ),
     },
     {
       label: 'Flow',
@@ -1649,14 +1757,6 @@ function SignalChainPage() {
 
   return (
     <div className="space-y-5">
-      <Link
-        to={run ? `/pulse/runs/${run}` : '/pulse/runs'}
-        className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ArrowRight className="h-3.5 w-3.5 rotate-180" />
-        {run ? `Run ${String(run).slice(0, 8)}` : 'Runs'}
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1697,7 +1797,9 @@ function SignalChainPage() {
               {stream.connected ? 'streaming' : stream.error ? 'stream fallback' : 'lens backed'}
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-muted-foreground">{signalRunSubtitle(data)}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <SignalRunSubtitle data={data} />
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {run ? (
@@ -1977,7 +2079,15 @@ function SelectionPage() {
           icon={FileDiff}
           label="Files changed"
           value={String(changedFiles)}
-          detail={`PR ${data.pr_number ?? 'run'} impact`}
+          detail={
+            data.pr_number ? (
+              <>
+                <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> impact
+              </>
+            ) : (
+              'run impact'
+            )
+          }
         />
         <Kpi
           icon={Target}
@@ -5279,14 +5389,15 @@ function ShadowStatic() {
 
 export default function PulseTestControlPage() {
   const location = useLocation();
+  const [params] = useSearchParams();
   const key = pageKeyFromPath(location.pathname);
+  const run = params.get('run');
   const [startRunOpen, setStartRunOpen] = useState(false);
   const meta = PAGE_META[key];
   const Icon = meta.icon;
   // For run-scoped views the static subtitle embeds fabricated run numbers; replace it with live
   // run figures when a ?run= slice is available, else keep the generic static subtitle.
-  const liveSubtitle = useRunSubtitle(key);
-  const subtitle = liveSubtitle || meta.subtitle;
+  const subtitle = useRunPageSubtitle(key, meta.subtitle);
 
   useEffect(() => {
     const openStartRun = () => setStartRunOpen(true);
@@ -5324,6 +5435,7 @@ export default function PulseTestControlPage() {
             {meta.title}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+          <RunBackLink run={run} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => setStartRunOpen(true)}>
