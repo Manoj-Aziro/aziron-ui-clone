@@ -1,12 +1,4 @@
-import {
-  ChevronDown,
-  Database,
-  Download,
-  Paperclip,
-  Plus,
-  Send,
-  Square,
-} from 'lucide-react';
+import { ChevronDown, Database, Download, Paperclip, Plus, Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -81,13 +73,7 @@ export function ChatComposer({
   isKbInvalid,
 }) {
   const dispatch = useAppDispatch();
-  const {
-    chatState,
-    activeAgent,
-    webSearchEnabled,
-    selectedDatabaseIds,
-    actions,
-  } = useChatState();
+  const { chatState, activeAgent, webSearchEnabled, selectedDatabaseIds, actions } = useChatState();
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
 
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
@@ -180,16 +166,12 @@ export function ChatComposer({
   const voiceSettingsOpen = useAppSelector(selectVoiceSettingsOpen);
 
   const configuredDatabaseIds = useMemo(
-    () =>
-      activeAgent?.database_ids ||
-      (activeAgent?.database_id ? [activeAgent.database_id] : []),
+    () => activeAgent?.database_ids || (activeAgent?.database_id ? [activeAgent.database_id] : []),
     [activeAgent?.database_id, activeAgent?.database_ids]
   );
   const allowedCollectionIds = useMemo(
     () =>
-      Array.isArray(activeAgent?.vectordb_collections)
-        ? activeAgent.vectordb_collections
-        : [],
+      Array.isArray(activeAgent?.vectordb_collections) ? activeAgent.vectordb_collections : [],
     [activeAgent?.vectordb_collections]
   );
 
@@ -608,9 +590,7 @@ export function ChatComposer({
           {!isFlowContext && (conversationHistory.items.length > 0 || conversationId) && (
             <HistoryPopover
               isHistoryOpen={conversationHistory.isOpen}
-              setIsHistoryOpen={(open) =>
-                dispatch(open ? openHistory() : closeHistory())
-              }
+              setIsHistoryOpen={(open) => dispatch(open ? openHistory() : closeHistory())}
               conversationHistory={conversationHistory}
               handleHistorySelect={handleHistorySelect}
               historyLoadingId={conversationHistory.loadingId}
@@ -725,7 +705,10 @@ export function ChatComposer({
                   }
                 }}
               />
-              <Popover open={voiceSettingsOpen} onOpenChange={(open) => dispatch(open ? openVoiceSettings() : closeVoiceSettings())}>
+              <Popover
+                open={voiceSettingsOpen}
+                onOpenChange={(open) => dispatch(open ? openVoiceSettings() : closeVoiceSettings())}
+              >
                 <PopoverTrigger asChild>
                   <Button
                     type="button"
@@ -820,7 +803,12 @@ export function ChatComposer({
                     }
                   }}
                 />
-                <Popover open={voiceSettingsOpen} onOpenChange={(open) => dispatch(open ? openVoiceSettings() : closeVoiceSettings())}>
+                <Popover
+                  open={voiceSettingsOpen}
+                  onOpenChange={(open) =>
+                    dispatch(open ? openVoiceSettings() : closeVoiceSettings())
+                  }
+                >
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <PopoverTrigger asChild>

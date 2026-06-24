@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
@@ -9,7 +9,7 @@ import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import { ChatFooter } from '@/components/chat/ChatFooter';
 import ChatContainer from '@/components/chat/ChatContainer';
 import { ChatStreamer } from '@/components/chat/ChatStreamer';
-import { useChatState } from '@/hooks/useChatState';
+import { useChatStateField, useChatActions } from '@/hooks/useChatState';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { focusChatComposer } from '@/lib/focusChatComposer';
 import { cn } from '@/lib/utils';
@@ -52,20 +52,21 @@ export function AgentChatConversation({
     dispatch(setActiveAgent({ agent, flowId }));
   }, [agent, flowId, dispatch]);
 
-  const { chatState, actions } = useChatState();
-  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
-  const status = chatState?.status ?? 'idle';
-  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
-  const flowGenerationEvents = useMemo(
-    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
-    [chatState?.flowExecution?.flowGenerationEvents]
-  );
+  // Use granular selectors to avoid re-rendering on unrelated chat state changes
+  // (e.g. currentQuery typing). Only fields actually read here are selected.
+  const messages = useChatStateField((chat) => chat?.messages ?? []);
+  const status = useChatStateField((chat) => chat?.status ?? 'idle');
+  const flowExecution = useChatStateField((chat) => chat?.flowExecution ?? {});
+  const actions = useChatActions();
 
-  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
+  const awaitingApproval = flowExecution?.awaitingApproval ?? null;
+  const flowGenerationEvents = useMemo(
+    () => flowExecution?.flowGenerationEvents ?? [],
+    [flowExecution?.flowGenerationEvents]
+  );
+  const approvalActionPending = flowExecution?.approvalActionPending ?? null;
   const awaitingApprovalNodeDetails =
-    (awaitingApproval?.nodeId &&
-      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
-    null;
+    (awaitingApproval?.nodeId && flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) || null;
   const awaitingApprovalNodeType =
     awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
   const isApprovalActionPending =
@@ -286,6 +287,7 @@ export function AgentChatConversation({
                   </div>
                 </div>
               )}
+
               {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
                 <div ref={approvalCardRef} className="w-full">
                   <HumanApprovalCard
@@ -365,4 +367,4 @@ AgentChatConversation.propTypes = {
   }),
 };
 
-export default AgentChatConversation;
+export default memo(AgentChatConversation);

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity } from 'react';
 import { toast } from 'sonner';
 
@@ -19,24 +19,18 @@ import DropZone from '@/components/drop-zone';
 import { SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useAgentContexts } from '@/hooks/useAgentContexts';
-import { useChatState } from '@/hooks/useChatState';
+import { useChatStateField, useChatActions, useActiveAgent, useSelectedDatabaseIds } from '@/hooks/useChatState';
 import { useFileStatusPoller } from '@/hooks/useFileStatusPoller';
 import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import { uploadAgentFiles } from '@/redux/thunks/fileThunk';
-import {
-  loadVectorDatabases,
-  selectScopedVectorDatabases,
-} from '@/redux/slices/vectorDbSlice';
+import { loadVectorDatabases, selectScopedVectorDatabases } from '@/redux/slices/vectorDbSlice';
 import { selectPreviewData } from '@/redux/slices/documentPreviewSlice';
 import { VoiceSessionCompact } from '@/components/voice/VoiceSessionCompact';
 import { Button } from '@/components/ui/button';
-import {
-  selectVoicePanelOpen,
-  closeVoicePanel,
-} from '@/redux/slices/voiceUiSlice';
+import { selectVoicePanelOpen, closeVoicePanel } from '@/redux/slices/voiceUiSlice';
 import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
 
 const MIN_EDITOR_HEIGHT = 50;
@@ -54,21 +48,28 @@ export function ChatFooter() {
   const previewData = useAppSelector(selectPreviewData);
   const isPreviewOpen = Boolean(previewData);
 
-  const { chatState, activeAgent, selectedDatabaseIds, actions } = useChatState();
-  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
-  const status = chatState?.status ?? 'idle';
-  const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
-  const fileUploadError = chatState?.fileUploadError ?? null;
-  const conversationId = chatState?.conversationId ?? null;
-  const activeContextSourceId = chatState?.activeContextSourceId ?? null;
-  const selectedContextFiles = useMemo(
-    () => chatState?.selectedContextFiles ?? [],
-    [chatState?.selectedContextFiles]
+  // Use granular selectors to avoid re-rendering on unrelated chat state changes
+  // (e.g. currentQuery typing). Only chatState fields actually read here are selected.
+  const messages = useChatStateField((chat) => chat?.messages ?? []);
+  const status = useChatStateField((chat) => chat?.status ?? 'idle');
+  const uploadedFiles = useChatStateField((chat) => chat?.uploadedFiles ?? []);
+  const fileUploadError = useChatStateField((chat) => chat?.fileUploadError ?? null);
+  const conversationId = useChatStateField((chat) => chat?.conversationId ?? null);
+  const activeContextSourceId = useChatStateField((chat) => chat?.activeContextSourceId ?? null);
+  const selectedContextFiles = useChatStateField((chat) => chat?.selectedContextFiles ?? []);
+  const awaitingApproval = useChatStateField(
+    (chat) => chat?.flowExecution?.awaitingApproval ?? null
   );
+
   const selectedContextFileIds = useMemo(
     () => selectedContextFiles.map((f) => f.id),
     [selectedContextFiles]
   );
+
+  // actions and activeAgent don't change on keystroke — safe to use full hook
+  const activeAgent = useActiveAgent();
+  const selectedDatabaseIds = useSelectedDatabaseIds();
+  const actions = useChatActions();
 
   const isContextEnabled = !activeAgent?.isFlow;
   const { sources: contextSources, refetch: refetchContexts } = useAgentContexts(
@@ -100,16 +101,12 @@ export function ChatFooter() {
   useFileStatusPoller(activeAgent?.id, uploadedFiles, activeAgent);
 
   const configuredDatabaseIds = useMemo(
-    () =>
-      activeAgent?.database_ids ||
-      (activeAgent?.database_id ? [activeAgent.database_id] : []),
+    () => activeAgent?.database_ids || (activeAgent?.database_id ? [activeAgent.database_id] : []),
     [activeAgent?.database_id, activeAgent?.database_ids]
   );
   const allowedCollectionIds = useMemo(
     () =>
-      Array.isArray(activeAgent?.vectordb_collections)
-        ? activeAgent.vectordb_collections
-        : [],
+      Array.isArray(activeAgent?.vectordb_collections) ? activeAgent.vectordb_collections : [],
     [activeAgent?.vectordb_collections]
   );
   const scopedVectorDatabases = useAppSelector((state) =>
@@ -180,10 +177,7 @@ export function ChatFooter() {
       const footerHeight = el.clientHeight;
       setEditorExtraHeight((prevExtra) => {
         const nonEditorHeight = footerHeight - (MIN_EDITOR_HEIGHT + prevExtra);
-        const maxAllowedExtra = Math.max(
-          0,
-          chatHeight * 0.5 - nonEditorHeight - MIN_EDITOR_HEIGHT
-        );
+        const maxAllowedExtra = Math.max(0, chatHeight * 0.5 - nonEditorHeight - MIN_EDITOR_HEIGHT);
         return Math.min(prevExtra, maxAllowedExtra);
       });
     };
@@ -261,7 +255,7 @@ export function ChatFooter() {
 
   const handleDrop = useCallback(
     async (files) => {
-      if (status === 'loading' || chatState?.flowExecution?.awaitingApproval) return;
+      if (status === 'loading' || awaitingApproval) return;
 
       if (uploadedFiles.length + files.length > MAX_FILES_PER_UPLOAD) {
         setUploadError(
@@ -327,7 +321,7 @@ export function ChatFooter() {
         }
       }
     },
-    [activeAgent, chatState?.flowExecution?.awaitingApproval, dispatch, status, uploadedFiles]
+    [activeAgent, awaitingApproval, dispatch, status, uploadedFiles]
   );
 
   const handleFileSelect = useCallback(
@@ -408,8 +402,7 @@ export function ChatFooter() {
     (activeAgent?.is_owned_by_me == null ? true : Boolean(activeAgent.is_owned_by_me)) &&
     (activeAgent?.can_save_kb == null ? true : Boolean(activeAgent.can_save_kb));
 
-  const isKbInvalid =
-    kbEnabled && selectedKbFileIds.size > 0 && !kbSelectedHubId;
+  const isKbInvalid = kbEnabled && selectedKbFileIds.size > 0 && !kbSelectedHubId;
 
   const handleNewConversation = useCallback(() => {
     setKbEnabled(false);
@@ -433,6 +426,30 @@ export function ChatFooter() {
     databaseIds: selectedDatabaseIds,
     vectordbCollections: selectedCollectionIds,
   });
+
+  const handleSourceChange = useCallback(
+    (sourceId) => actions.setActiveContextSource(sourceId),
+    [actions]
+  );
+
+  const handleToggleContextFile = useCallback(
+    (file) => actions.toggleContextFile(file),
+    [actions]
+  );
+
+  const handleVoiceEnd = useCallback(() => {
+    voice.deactivate();
+    dispatch(closeVoicePanel());
+  }, [voice, dispatch]);
+
+  const handleDismissError = useCallback(() => {
+    setUploadError(null);
+    if (fileUploadError) {
+      actions.setFileUploadError(null);
+    }
+  }, [fileUploadError, actions]);
+
+  const handleHubChange = useCallback((hubId) => setKbSelectedHubId(hubId), []);
 
   return (
     <>
@@ -465,11 +482,7 @@ export function ChatFooter() {
             'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
           )}
         >
-          <DropZone
-            onDrop={handleDrop}
-            disabled={status === 'loading' || Boolean(chatState?.flowExecution?.awaitingApproval)}
-            className="h-full"
-          >
+          <DropZone onDrop={handleDrop} className="h-full">
             <Activity mode={!voicePanelOpen && !voice.isActive ? 'visible' : 'hidden'}>
               <div
                 className={cn(
@@ -480,7 +493,6 @@ export function ChatFooter() {
                 {(uploadError || fileUploadError) && (
                   <div className="w-full px-2 pt-2">
                     <div className="flex items-start gap-2 rounded-lg border border-destructive bg-destructive/10 p-2">
-                      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                       <span
                         tabIndex={0}
                         data-testid="upload-error-message"
@@ -492,12 +504,7 @@ export function ChatFooter() {
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 flex-shrink-0"
-                        onClick={() => {
-                          setUploadError(null);
-                          if (fileUploadError) {
-                            actions.setFileUploadError(null);
-                          }
-                        }}
+                        onClick={handleDismissError}
                         aria-label="Dismiss error"
                       >
                         <X className="h-4 w-4" />
@@ -511,8 +518,8 @@ export function ChatFooter() {
                     sources={contextSources}
                     activeSourceId={activeContextSourceId}
                     selectedFileIds={selectedContextFileIds}
-                    onSourceChange={(sourceId) => actions.setActiveContextSource(sourceId)}
-                    onToggleFile={(file) => actions.toggleContextFile(file)}
+                    onSourceChange={handleSourceChange}
+                    onToggleFile={handleToggleContextFile}
                   />
                 )}
 
@@ -536,7 +543,7 @@ export function ChatFooter() {
                       selectedFileIds={selectedKbFileIds}
                       onEnabledChange={handleKbEnabledChange}
                       setSelectedKbFileIds={setSelectedKbFileIds}
-                      onHubChange={(hubId) => setKbSelectedHubId(hubId)}
+                      onHubChange={handleHubChange}
                       disabled={!isKbSaveAllowed}
                     />
                   </div>
@@ -563,10 +570,7 @@ export function ChatFooter() {
                     transcript={voice.transcript}
                     interimTranscript={voice.interimTranscript}
                     noiseGateStatus={voice.noiseGateStatus}
-                    onEnd={() => {
-                      voice.deactivate();
-                      dispatch(closeVoicePanel());
-                    }}
+                    onEnd={handleVoiceEnd}
                   />
                 </div>
               </div>
@@ -578,4 +582,4 @@ export function ChatFooter() {
   );
 }
 
-export default ChatFooter;
+export default memo(ChatFooter);

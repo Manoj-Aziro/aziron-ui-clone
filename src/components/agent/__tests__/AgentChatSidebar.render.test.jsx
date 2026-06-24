@@ -159,6 +159,10 @@ vi.mock('@/hooks/useChatState', () => ({
     selectedDatabaseIds: mocks.reduxState.chat.selectedDatabaseIds,
     actions: mocks.actions,
   }),
+  useChatStateField: (selector) => selector(mocks.chatState),
+  useChatActions: () => mocks.actions,
+  useActiveAgent: () => mocks.reduxState.chat.activeAgent,
+  useSelectedDatabaseIds: () => mocks.reduxState.chat.selectedDatabaseIds,
 }));
 
 vi.mock('@/hooks/use-resizable-layout', () => ({

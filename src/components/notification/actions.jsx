@@ -111,7 +111,7 @@ export function NotificationActions({ notification, expanded = false }) {
   const pendingActions = useAppSelector(selectPendingActions);
   const approvalTargets = getNotificationApprovalTargets(notification);
   const matchingFlowApprovalState = useAppSelector((state) => {
-    const flowExecution = state.chat?.chat?.flowExecution || {};
+    const flowExecution = state.flowExecution || {};
     const awaitingApproval = flowExecution.awaitingApproval || {};
     const approvalActionPending = flowExecution.approvalActionPending || {};
 

@@ -10,24 +10,6 @@ const generateId = () =>
     ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-const createInitialFlowExecutionState = () => ({
-  executionId: null,
-  flowStatus: 'idle',
-  currentNode: '',
-  progress: null,
-  nodeStatuses: {},
-  nodeDetails: {},
-  events: [],
-  lastEventType: null,
-  updatedAt: null,
-  awaitingApproval: null,
-  flowGenerationEvents: [],
-  approvalActionPending: null,
-  resolvedApproval: null,
-  createdFlowId: null,
-  createdFlowName: null,
-});
-
 const createInitialChatState = () => ({
   messages: [],
   currentQuery: '',
@@ -41,7 +23,6 @@ const createInitialChatState = () => ({
   fileUploadError: null,
   lastUploadedFilesSnapshot: [],
   voiceSummary: null,
-  flowExecution: createInitialFlowExecutionState(),
   activeContextSourceId: null,
   selectedContextFiles: [],
 });
@@ -109,28 +90,6 @@ const toIsoTimestamp = (value) => {
   return parsed.toISOString();
 };
 
-const toEpoch = (value) => {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
-};
-
-// Map a raw flow stream event type to the semantic node status label the canvas
-// renders (the `data-status` attribute that drives the rotating "Executing"
-// border). Unknown/progress events keep the node's existing status.
-const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
-  switch (eventType) {
-    case 'node_started':
-      return 'Executing';
-    case 'node_completed':
-      return 'Completed';
-    case 'node_failed':
-    case 'node_error':
-      return 'Failed';
-    default:
-      return existingStatus || 'Idle';
-  }
-};
-
 const parseNodeOutputPayload = (value) => {
   if (!value) return null;
   if (typeof value === 'object') return value;
@@ -169,84 +128,6 @@ const resolveExecutionConversationContent = (message = {}) => {
   } catch {
     return String(rawContent);
   }
-};
-
-const buildAwaitingApprovalStateFromExecutionMessage = (message = {}) => {
-  const metadata =
-    message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
-
-  return {
-    executionId: message?.execution_id || message?.executionId || '',
-    nodeId: message?.node_id || message?.nodeId || '',
-    nodeType: metadata.node_type || '',
-    nodeName: message?.node_name || message?.nodeName || '',
-    inputRequest: {
-      prompt: message?.message || '',
-      input_type: metadata.input_type || 'text',
-      custom_fields: metadata.custom_fields || null,
-      default_value: metadata.default_value || null,
-      options: Array.isArray(metadata.options) ? metadata.options : [],
-    },
-    capturedAt: Date.now(),
-  };
-};
-
-const buildApprovalPendingState = ({
-  executionId,
-  nodeId,
-  actionType,
-  source,
-  notificationId,
-}) => ({
-  executionId: String(executionId || '').trim(),
-  nodeId: String(nodeId || '').trim(),
-  actionType: String(actionType || '').trim(),
-  source: String(source || '').trim() || 'inline',
-  notificationId: notificationId ? String(notificationId) : null,
-  startedAt: new Date().toISOString(),
-});
-
-const buildResolvedApprovalState = ({ executionId, nodeId, actionType, notificationId }) => ({
-  executionId: String(executionId || '').trim(),
-  nodeId: String(nodeId || '').trim(),
-  actionType: String(actionType || '').trim(),
-  notificationId: notificationId ? String(notificationId) : null,
-  resolvedAt: new Date().toISOString(),
-});
-
-const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessage) => {
-  if (!flowExecution || !executionMessage) {
-    return false;
-  }
-
-  const resolvedApproval = flowExecution.resolvedApproval;
-  if (!resolvedApproval) {
-    return false;
-  }
-
-  const messageNodeId = String(executionMessage?.node_id || executionMessage?.nodeId || '').trim();
-  const messageExecutionId = String(
-    executionMessage?.execution_id || executionMessage?.executionId || ''
-  ).trim();
-
-  if (
-    messageNodeId !== String(resolvedApproval.nodeId || '').trim() ||
-    messageExecutionId !== String(resolvedApproval.executionId || '').trim()
-  ) {
-    return false;
-  }
-
-  if (
-    String(executionMessage?.event_type || executionMessage?.eventType || '').trim() !==
-    'input_required'
-  ) {
-    return false;
-  }
-
-  return (
-    toEpoch(executionMessage?.created_at || executionMessage?.createdAt) <=
-    toEpoch(resolvedApproval.resolvedAt)
-  );
 };
 
 const chatSlice = createSlice({
@@ -338,13 +219,6 @@ const chatSlice = createSlice({
         conversationId: snapshot.conversationId ?? null,
         uploadedFiles: Array.isArray(snapshot.uploadedFiles) ? snapshot.uploadedFiles : [],
         voiceSummary: snapshot.voiceSummary ?? null,
-        flowExecution:
-          snapshot.flowExecution && typeof snapshot.flowExecution === 'object'
-            ? {
-                ...createInitialFlowExecutionState(),
-                ...snapshot.flowExecution,
-              }
-            : createInitialFlowExecutionState(),
         activeContextSourceId: snapshot.activeContextSourceId ?? null,
         selectedContextFiles: Array.isArray(snapshot.selectedContextFiles)
           ? snapshot.selectedContextFiles
@@ -465,19 +339,6 @@ const chatSlice = createSlice({
       if (state.chat.lastUploadedFilesSnapshot?.length > 0) {
         state.chat.uploadedFiles = state.chat.lastUploadedFilesSnapshot;
         state.chat.lastUploadedFilesSnapshot = [];
-      }
-
-      const flowExecution = state.chat.flowExecution;
-      if (flowExecution) {
-        flowExecution.flowStatus = 'cancelled';
-        flowExecution.currentNode = '';
-        if (flowExecution.nodeStatuses && typeof flowExecution.nodeStatuses === 'object') {
-          Object.keys(flowExecution.nodeStatuses).forEach((nodeId) => {
-            if (flowExecution.nodeStatuses[nodeId] === 'Executing') {
-              flowExecution.nodeStatuses[nodeId] = 'Stopped';
-            }
-          });
-        }
       }
     },
 
@@ -621,198 +482,6 @@ const chatSlice = createSlice({
       state.chat.conversationId = action.payload ?? null;
     },
 
-    // --- flow execution ---
-    recordFlowExecutionEvent(state, action) {
-      const { event } = action.payload ?? {};
-      if (!event || typeof event !== 'object') return;
-
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-
-      const eventType = event?.event?.type || event?.type || '';
-      const executionId = event?.execution_id || null;
-      const timestamp = event?.timestamp || new Date().toISOString();
-      const status = event?.status || {};
-      const isFlowCompletedEvent = eventType === 'flow_completed';
-      const rawFlowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
-      const flowStatus = isFlowCompletedEvent ? 'completed' : rawFlowStatus;
-      const nodeId = event?.event?.node_id || event?.node_id || '';
-      const nodeName = event?.event?.node_name || event?.node_name || '';
-      const nodeType = event?.event?.node_type || event?.node_type || '';
-      const prevNodeId =
-        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
-      const priority = event?.event?.priority || event?.priority || 'low';
-      const rawMessage = event?.message;
-      let messageContent = '';
-      if (typeof rawMessage === 'string') {
-        messageContent = rawMessage;
-      } else if (
-        rawMessage &&
-        typeof rawMessage === 'object' &&
-        typeof rawMessage.content === 'string'
-      ) {
-        messageContent = rawMessage.content;
-      }
-      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
-      const hasNodeInput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_input');
-      const hasNodeOutput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_output');
-      const nodeInput = hasNodeInput
-        ? (streamEventPayload?.node_input ?? event?.node_input)
-        : undefined;
-      const nodeOutput = hasNodeOutput
-        ? (streamEventPayload?.node_output ?? event?.node_output)
-        : undefined;
-
-      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
-        flowExecution.nodeStatuses = {};
-        flowExecution.nodeDetails = {};
-        flowExecution.events = [];
-      }
-
-      flowExecution.executionId = executionId || flowExecution.executionId;
-      flowExecution.flowStatus = flowStatus;
-      if (isFlowCompletedEvent) {
-        flowExecution.currentNode = '';
-      } else {
-        flowExecution.currentNode = nodeId || flowExecution.currentNode;
-      }
-      flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventType;
-      flowExecution.updatedAt = timestamp;
-
-      if (nodeId) {
-        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
-          eventType,
-          flowExecution.nodeStatuses[nodeId]
-        );
-      }
-
-      const eventId =
-        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
-      flowExecution.events.push({
-        id: eventId,
-        executionId: executionId || flowExecution.executionId || null,
-        eventType,
-        prevNodeId,
-        nodeId,
-        nodeName,
-        nodeType,
-        priority,
-        flowStatus,
-        timestamp,
-        message: messageContent,
-        nodeInput,
-        nodeOutput,
-      });
-
-      if (flowExecution.events.length > 150) {
-        flowExecution.events = flowExecution.events.slice(-150);
-      }
-
-      if (nodeId) {
-        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
-        flowExecution.nodeDetails[nodeId] = {
-          ...existingNodeDetails,
-          eventId,
-          executionId: executionId || flowExecution.executionId || null,
-          eventType,
-          prevNodeId,
-          nodeId,
-          nodeName: nodeName || existingNodeDetails.nodeName || '',
-          nodeType: nodeType || existingNodeDetails.nodeType || '',
-          priority,
-          flowStatus,
-          timestamp,
-          message: messageContent || existingNodeDetails.message || '',
-          ...(hasNodeInput && { nodeInput }),
-          ...(hasNodeOutput && { nodeOutput }),
-        };
-      }
-
-      state.chat.flowExecution = flowExecution;
-    },
-
-    recordFlowGenerationEvent(state, action) {
-      const { event } = action.payload ?? {};
-      if (!event || typeof event !== 'object') return;
-
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-      if (!Array.isArray(flowExecution.flowGenerationEvents)) {
-        flowExecution.flowGenerationEvents = [];
-      }
-      flowExecution.flowGenerationEvents.push(event);
-      state.chat.flowExecution = flowExecution;
-    },
-
-    setFlowExecutionSnapshot(state, action) {
-      const {
-        executionId = null,
-        flowStatus = 'idle',
-        currentNode = '',
-        progress = null,
-        nodeStatuses = {},
-        nodeDetails = {},
-        events = [],
-        lastEventType = null,
-        updatedAt = null,
-        awaitingApproval = null,
-      } = action.payload ?? {};
-
-      const nowIso = new Date().toISOString();
-      const safeEvents = Array.isArray(events) ? events.slice(-150) : [];
-
-      state.chat.flowExecution = {
-        ...createInitialFlowExecutionState(),
-        executionId,
-        flowStatus,
-        currentNode: currentNode ? String(currentNode) : '',
-        progress: progress && typeof progress === 'object' ? progress : null,
-        nodeStatuses: nodeStatuses && typeof nodeStatuses === 'object' ? nodeStatuses : {},
-        nodeDetails: nodeDetails && typeof nodeDetails === 'object' ? nodeDetails : {},
-        events: safeEvents,
-        lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
-        updatedAt: updatedAt || nowIso,
-        awaitingApproval:
-          awaitingApproval && typeof awaitingApproval === 'object'
-            ? {
-                executionId: String(awaitingApproval.executionId || '').trim(),
-                nodeId: String(awaitingApproval.nodeId || '').trim(),
-                nodeType: String(awaitingApproval.nodeType || '').trim(),
-                nodeName: String(awaitingApproval.nodeName || '').trim(),
-                inputRequest:
-                  awaitingApproval.inputRequest && typeof awaitingApproval.inputRequest === 'object'
-                    ? {
-                        prompt: awaitingApproval.inputRequest.prompt ?? '',
-                        input_type:
-                          awaitingApproval.inputRequest.input_type ??
-                          awaitingApproval.inputRequest.inputType ??
-                          'text',
-                        custom_fields:
-                          awaitingApproval.inputRequest.custom_fields ??
-                          awaitingApproval.inputRequest.customFields ??
-                          null,
-                        default_value:
-                          awaitingApproval.inputRequest.default_value ??
-                          awaitingApproval.inputRequest.defaultValue ??
-                          null,
-                        options: Array.isArray(awaitingApproval.inputRequest.options)
-                          ? awaitingApproval.inputRequest.options
-                          : [],
-                      }
-                    : null,
-                capturedAt:
-                  awaitingApproval.capturedAt &&
-                  Number.isFinite(Number(awaitingApproval.capturedAt))
-                    ? Number(awaitingApproval.capturedAt)
-                    : Date.now(),
-              }
-            : null,
-      };
-    },
-
     addFlowNotification(state, action) {
       const { notification } = action.payload ?? {};
       const eventType = notification?.event?.type || notification?.type || 'notification';
@@ -880,7 +549,7 @@ const chatSlice = createSlice({
               ? 'pending'
               : displayEvent.status === 'running'
                 ? 'running'
-                : state.chat.flowExecution?.flowStatus || 'running');
+                : 'running');
       const resolvedProgress = progress || displayEvent.progress || null;
 
       const existingIdx = state.chat.messages.findIndex(
@@ -1045,12 +714,6 @@ const chatSlice = createSlice({
       const { message } = action.payload ?? {};
       if (!message || typeof message !== 'object') return;
 
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-
-      if (shouldIgnoreExecutionConversationMessage(flowExecution, message)) {
-        return;
-      }
-
       const executionMessageId = String(message?.id || '').trim();
       const messageContent = resolveExecutionConversationContent(message);
       const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
@@ -1143,67 +806,11 @@ const chatSlice = createSlice({
         }
       }
 
+      // The flowExecution slice handles the input_required execution state via
+      // applyExecutionConversationMessageState; here we only reflect chat status.
       if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
-        const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
-        flowExecution.awaitingApproval = nextAwaitingApproval;
-        flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
-        flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
-        flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-          ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
-          executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
-          nodeId: nextAwaitingApproval.nodeId,
-          nodeName: nextAwaitingApproval.nodeName,
-          nodeType: nextAwaitingApproval.nodeType,
-          eventType: 'input_required',
-          flowStatus: flowExecution.flowStatus || 'running',
-          timestamp: executionMessageTimestamp,
-          message: messageContent,
-        };
-        flowExecution.lastEventType = 'input_required';
-        flowExecution.updatedAt = executionMessageTimestamp;
         state.chat.status = 'idle';
       }
-
-      state.chat.flowExecution = flowExecution;
-    },
-
-    setFlowApprovalActionPending(state, action) {
-      const { executionId, nodeId, actionType, source, notificationId } = action.payload ?? {};
-      if (!executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
-        return;
-      }
-
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-      flowExecution.approvalActionPending = buildApprovalPendingState({
-        executionId,
-        nodeId,
-        actionType,
-        source,
-        notificationId,
-      });
-      state.chat.flowExecution = flowExecution;
-    },
-
-    clearFlowApprovalActionPending(state, action) {
-      const { executionId, nodeId } = action.payload ?? {};
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-      const pendingApproval = flowExecution.approvalActionPending;
-
-      if (!pendingApproval) return;
-
-      if (
-        executionId &&
-        String(pendingApproval.executionId || '').trim() !== String(executionId || '').trim()
-      ) {
-        return;
-      }
-
-      if (nodeId && String(pendingApproval.nodeId || '').trim() !== String(nodeId || '').trim()) {
-        return;
-      }
-
-      flowExecution.approvalActionPending = null;
-      state.chat.flowExecution = flowExecution;
     },
 
     syncFlowApprovalFromNotification(state, action) {
@@ -1212,7 +819,6 @@ const chatSlice = createSlice({
         return;
       }
 
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
       const approvalMessage = buildApprovalActionMessage({ actionType });
       const approvalMessageId = `notification-action:${executionId}:${nodeId}:${actionType}`;
 
@@ -1233,52 +839,25 @@ const chatSlice = createSlice({
         });
       }
 
-      if (
-        String(flowExecution.awaitingApproval?.executionId || '').trim() ===
-          String(executionId).trim() &&
-        String(flowExecution.awaitingApproval?.nodeId || '').trim() === String(nodeId).trim()
-      ) {
-        flowExecution.awaitingApproval = null;
-      }
-
-      flowExecution.executionId = String(executionId).trim() || flowExecution.executionId;
-      flowExecution.currentNode = String(nodeId).trim() || flowExecution.currentNode;
-      flowExecution.nodeStatuses[nodeId] = 'Completed';
-      flowExecution.approvalActionPending = null;
-      flowExecution.resolvedApproval = buildResolvedApprovalState({
-        executionId,
-        nodeId,
-        actionType,
-        notificationId,
-      });
-      flowExecution.lastEventType = actionType;
-      flowExecution.updatedAt = flowExecution.resolvedApproval.resolvedAt;
-      state.chat.flowExecution = flowExecution;
+      // The flowExecution slice resolves the approval graph state via
+      // applyExecutionApprovalSync; here we only reflect chat status.
       state.chat.status = 'loading';
       state.chat.error = null;
     },
 
     completeExecutionConversationStream(state, action) {
-      const { executionId, status } = action.payload ?? {};
-      const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
+      // Execution graph state is updated by the flowExecution slice's matcher.
+      // The dispatcher enriches the payload with the (pre-dispatch) awaitingApproval
+      // and an executionMatches guard so we can decide chat status without flowExecution.
+      const { status, awaitingApproval = null, executionMatches = true } = action.payload ?? {};
 
-      if (
-        executionId &&
-        String(flowExecution.executionId || '').trim() !== String(executionId || '').trim()
-      ) {
+      if (executionMatches === false) {
         return;
       }
 
-      flowExecution.approvalActionPending = null;
-      flowExecution.updatedAt = new Date().toISOString();
-      if (status) {
-        flowExecution.flowStatus = String(status).trim() || flowExecution.flowStatus;
-      }
-      state.chat.flowExecution = flowExecution;
-
       if (status === 'failed' || status === 'cancelled') {
         state.chat.status = 'failed';
-      } else if (!flowExecution.awaitingApproval) {
+      } else if (!awaitingApproval) {
         state.chat.status = 'succeeded';
       } else {
         state.chat.status = 'idle';
@@ -1402,15 +981,7 @@ const chatSlice = createSlice({
     builder
       .addMatcher(
         (action) => action.type === 'chat/sendFlowMessage/pending',
-        (state, action) => {
-          const { agent } = action.meta.arg;
-          const isCreateFlow = agent?.flowChatMode === 'create';
-
-          state.chat.flowExecution = createInitialFlowExecutionState();
-          if (isCreateFlow) {
-            state.chat.flowExecution.flowGenerationEvents = [];
-          }
-
+        (state) => {
           state.chat.lastUploadedFilesSnapshot = [...state.chat.uploadedFiles];
           state.chat.status = 'loading';
           state.chat.error = null;
@@ -1447,16 +1018,7 @@ const chatSlice = createSlice({
       .addMatcher(
         (action) => action.type === 'chat/resumeFlowExecution/pending',
         (state, action) => {
-          const { executionId, nodeId, inputValue } = action.meta.arg;
-          const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-
-          flowExecution.approvalActionPending = buildApprovalPendingState({
-            executionId,
-            nodeId,
-            actionType: normalizeApprovalActionType({ inputValue }),
-            source: 'inline',
-          });
-          state.chat.flowExecution = flowExecution;
+          const { inputValue } = action.meta.arg;
 
           state.chat.messages.push({
             id: generateId(),
@@ -1473,22 +1035,6 @@ const chatSlice = createSlice({
         (action) => action.type === 'chat/resumeFlowExecution/fulfilled',
         (state, action) => {
           const { awaitingApproval = null } = action.payload ?? {};
-          const { nodeId, inputValue } = action.meta.arg;
-          const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-
-          flowExecution.awaitingApproval = awaitingApproval;
-          flowExecution.approvalActionPending = null;
-          flowExecution.resolvedApproval = buildResolvedApprovalState({
-            executionId: action.meta.arg.executionId,
-            nodeId,
-            actionType: normalizeApprovalActionType({ inputValue }),
-          });
-
-          if (nodeId && flowExecution.nodeStatuses?.[nodeId] === 'Executing') {
-            flowExecution.nodeStatuses[nodeId] = 'Completed';
-          }
-
-          state.chat.flowExecution = flowExecution;
           state.chat.status = awaitingApproval ? 'idle' : 'succeeded';
         }
       )
@@ -1496,8 +1042,6 @@ const chatSlice = createSlice({
         (action) => action.type === 'chat/resumeFlowExecution/rejected',
         (state, action) => {
           const { aborted } = action.meta;
-          const flowExecution = state.chat.flowExecution || createInitialFlowExecutionState();
-          flowExecution.approvalActionPending = null;
 
           if (aborted) {
             state.chat.status = 'idle';
@@ -1550,16 +1094,11 @@ export const {
   clearSelectedContextFiles,
   rehydrateAgentUploads,
   setAgentConversationId,
-  recordFlowExecutionEvent,
-  recordFlowGenerationEvent,
-  setFlowExecutionSnapshot,
   addFlowNotification,
   upsertFlowProgressEvent,
   addFlowNodeResult,
   appendNodePanel,
   addExecutionConversationMessage,
-  setFlowApprovalActionPending,
-  clearFlowApprovalActionPending,
   syncFlowApprovalFromNotification,
   completeExecutionConversationStream,
 } = chatSlice.actions;

@@ -177,10 +177,10 @@ function SelectionActionPlugin({ onAddToVault }) {
 
           const selectionInfo = isSingleTextNodeSelection
             ? {
-                nodeKey: selection.anchor.key,
-                startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
-                endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
-              }
+              nodeKey: selection.anchor.key,
+              startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
+              endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
+            }
             : null;
 
           showSelectionButton(selectedText, range.getBoundingClientRect(), selectionInfo);
@@ -414,10 +414,10 @@ function AtMentionPlugin() {
   const _baseList = _mentionQuery.length >= 3 ? users : baseUsers;
   const filteredUsers = _mentionQuery
     ? _baseList.filter(
-        (u) =>
-          u.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
-          u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
-      )
+      (u) =>
+        u.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
+        u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
+    )
     : _baseList;
   // Keep latest-value refs in sync after every render (useLayoutEffect avoids the render-phase ref warning)
   useLayoutEffect(() => {
@@ -439,7 +439,7 @@ function AtMentionPlugin() {
           hasMore: normalized.length === USER_MENTION_LIMIT,
         };
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Debounced search — fires when query reaches 3+ characters (resets pagination)
@@ -453,7 +453,7 @@ function AtMentionPlugin() {
             setHasMore(normalized.length === USER_MENTION_LIMIT);
             setOffset(USER_MENTION_LIMIT);
           })
-          .catch(() => {});
+          .catch(() => { });
       }, 500),
     []
   );
@@ -501,7 +501,7 @@ function AtMentionPlugin() {
           basePaginationRef.current = { offset: nextOffset, hasMore: nextHasMore };
         }
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setLoadingMore(false));
   }, [loadingMore, hasMore, offset]);
 
@@ -894,11 +894,11 @@ function CustomValueSyncPlugin({ value, mentionData }) {
           const pendingMentions =
             validMentionKeys.size > 0
               ? [
-                  ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
-                  ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
-                    (m) => m[1]
-                  ),
-                ].filter((key) => validMentionKeys.has(key))
+                ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
+                ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
+                  (m) => m[1]
+                ),
+              ].filter((key) => validMentionKeys.has(key))
               : [];
 
           if (pendingMentions.length === 0) return;

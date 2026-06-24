@@ -9,13 +9,12 @@ import {
   addStreamBlock,
   appendNodePanel,
   clearActiveStream,
-  recordFlowExecutionEvent,
-  recordFlowGenerationEvent,
   setAgentConversationId,
   setStreamingStatus,
   setVoiceSummary,
   upsertFlowProgressEvent,
 } from '@/redux/slices/chatSlice';
+import { recordFlowExecutionEvent } from '@/redux/slices/flowExecutionSlice';
 import {
   getStreamController,
   registerStreamController,
@@ -219,8 +218,7 @@ export function ChatStreamer() {
             }
 
             const isFlowCompleted =
-              event.flowEventType === 'flow_completed' ||
-              event.status?.flow_status === 'completed';
+              event.flowEventType === 'flow_completed' || event.status?.flow_status === 'completed';
 
             if (streamType === 'flow' && isFlowCompleted) {
               await reader.cancel();
@@ -241,7 +239,9 @@ export function ChatStreamer() {
 
         // Stream finished naturally.
         if (streamType === 'agent') {
-          const finalContent = fullResponse.replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '').trim();
+          const finalContent = fullResponse
+            .replace(/<FINAL_RESPONSE>[\s\S]*?<\/FINAL_RESPONSE>/gi, '')
+            .trim();
           dispatch(
             addAgentMessage({
               response: {
@@ -281,7 +281,11 @@ export function ChatStreamer() {
 
     runStream().catch((error) => {
       console.error('ChatStreamer error:', error);
-      dispatch(addErrorMessage({ error: extractErrorMessage(error, 'Something went wrong. Please try again.') }));
+      dispatch(
+        addErrorMessage({
+          error: extractErrorMessage(error, 'Something went wrong. Please try again.'),
+        })
+      );
       dispatch(setStreamingStatus('failed'));
       dispatch(clearActiveStream());
       unregisterStreamController(requestId);
@@ -305,7 +309,11 @@ function handleFlowEvent(dispatch, event, ctx) {
   const flowEventType = event.flowEventType;
   const raw = event.raw || {};
 
-  if (flowEventType === 'flow_progress' || flowEventType === 'node_started' || flowEventType === 'node_completed') {
+  if (
+    flowEventType === 'flow_progress' ||
+    flowEventType === 'node_started' ||
+    flowEventType === 'node_completed'
+  ) {
     const displayEvent = normalizeFlowStreamDisplayEvent(raw);
     if (displayEvent) {
       dispatch(
@@ -334,9 +342,7 @@ function handleFlowEvent(dispatch, event, ctx) {
   if (flowEventType === 'node_completed') {
     const nodeOutput = parseNodeOutputPayload(raw.event?.node_output);
     const effectiveOutput =
-      nodeOutput?.output && typeof nodeOutput.output === 'object'
-        ? nodeOutput.output
-        : nodeOutput;
+      nodeOutput?.output && typeof nodeOutput.output === 'object' ? nodeOutput.output : nodeOutput;
 
     const hasRichOutput =
       effectiveOutput &&

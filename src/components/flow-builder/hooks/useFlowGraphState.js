@@ -60,7 +60,7 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   // ── Flow execution (from the unified chat slice's active conversation) ────
   // Mirrors ExecutionLogsPanel / FlowExecutionDock, which already read here.
   const flowExecution = useAppSelector((state) =>
-    flowId ? state.chat?.chat?.flowExecution || null : null
+    flowId ? state.flowExecution || null : null
   );
 
   // ── Initial graph ────────────────────────────────────────────────────────

@@ -9,11 +9,14 @@ import {
   addFlowNotification,
   addUserMessage,
   completeExecutionConversationStream,
-  recordFlowExecutionEvent,
-  recordFlowGenerationEvent,
   setActiveAgent,
   setActiveStream,
 } from '../slices/chatSlice';
+import {
+  recordFlowExecutionEvent,
+  recordFlowGenerationEvent,
+  applyExecutionConversationMessageState,
+} from '../slices/flowExecutionSlice';
 import {
   buildFlowExecuteStreamUrl,
   buildGenerateFlowDynamicUrl,
@@ -74,6 +77,45 @@ const safeParseJson = (value) => {
   } catch {
     return null;
   }
+};
+
+const toEpoch = (value) => {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+};
+
+// Skip re-applying an execution conversation message whose approval gate the user
+// has already resolved (reads the flowExecution slice). Moved out of chatSlice so
+// the chat slice no longer needs flow-execution state.
+const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessage) => {
+  if (!flowExecution || !executionMessage) return false;
+
+  const resolvedApproval = flowExecution.resolvedApproval;
+  if (!resolvedApproval) return false;
+
+  const messageNodeId = String(executionMessage?.node_id || executionMessage?.nodeId || '').trim();
+  const messageExecutionId = String(
+    executionMessage?.execution_id || executionMessage?.executionId || ''
+  ).trim();
+
+  if (
+    messageNodeId !== String(resolvedApproval.nodeId || '').trim() ||
+    messageExecutionId !== String(resolvedApproval.executionId || '').trim()
+  ) {
+    return false;
+  }
+
+  if (
+    String(executionMessage?.event_type || executionMessage?.eventType || '').trim() !==
+    'input_required'
+  ) {
+    return false;
+  }
+
+  return (
+    toEpoch(executionMessage?.created_at || executionMessage?.createdAt) <=
+    toEpoch(resolvedApproval.resolvedAt)
+  );
 };
 
 export const sendFlowMessage = createAsyncThunk(
@@ -413,7 +455,10 @@ export const sendFlowMessage = createAsyncThunk(
       if (isAbortError(error)) {
         return rejectWithValue({ aborted: true });
       }
-      return rejectWithValue({ agentId, error: extractErrorMessage(error, 'Failed to submit response.') });
+      return rejectWithValue({
+        agentId,
+        error: extractErrorMessage(error, 'Failed to submit response.'),
+      });
     }
   }
 );
@@ -575,15 +620,28 @@ export const watchExecutionConversationStream = createAsyncThunk(
                   })
                 );
               } else {
-                dispatch(addExecutionConversationMessage({ message: parsed }));
+                const flowExecution = getState()?.flowExecution;
+                if (!shouldIgnoreExecutionConversationMessage(flowExecution, parsed)) {
+                  // chat slice pushes the message; flowExecution slice updates the
+                  // execution graph (awaitingApproval/node status on input_required).
+                  dispatch(addExecutionConversationMessage({ message: parsed }));
+                  dispatch(applyExecutionConversationMessageState({ message: parsed }));
+                }
               }
             }
 
             if (currentEventType === 'done') {
+              const flowExecution = getState()?.flowExecution;
+              const executionMatches =
+                !normalizedExecutionId ||
+                String(flowExecution?.executionId || '').trim() ===
+                  String(normalizedExecutionId || '').trim();
               dispatch(
                 completeExecutionConversationStream({
                   executionId: normalizedExecutionId,
                   status: parsed?.status || 'completed',
+                  awaitingApproval: flowExecution?.awaitingApproval ?? null,
+                  executionMatches,
                 })
               );
             }
@@ -600,10 +658,17 @@ export const watchExecutionConversationStream = createAsyncThunk(
       }
 
       console.error('Execution conversation stream error:', error);
+      const flowExecution = getState()?.flowExecution;
+      const executionMatches =
+        !normalizedExecutionId ||
+        String(flowExecution?.executionId || '').trim() ===
+          String(normalizedExecutionId || '').trim();
       dispatch(
         completeExecutionConversationStream({
           executionId: normalizedExecutionId,
           status: 'failed',
+          awaitingApproval: flowExecution?.awaitingApproval ?? null,
+          executionMatches,
         })
       );
       return rejectWithValue({

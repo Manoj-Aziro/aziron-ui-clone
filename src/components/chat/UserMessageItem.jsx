@@ -1,9 +1,14 @@
 import PropTypes from 'prop-types';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
+import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
+import { openDocumentPreview } from '@/redux/slices/documentPreviewSlice';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import fileUploadService from '@/services/fileUploadService';
+import { handleFilePreview } from '../agent/utils';
+import { useFlowBuilderContext } from '../flow-builder/useFlowBuilderContext';
 
 import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MentionText from './MentionText';
@@ -21,6 +26,11 @@ const resolveContent = (message) => {
 };
 
 export const UserMessageItem = memo(function UserMessageItem({ message, vaultKeys = [] }) {
+  const dispatch = useAppDispatch();
+  const flowBuilderCtx = useFlowBuilderContext();
+  const closePan = flowBuilderCtx?.closePan;
+  const isFullWidth = flowBuilderCtx?.isFullWidth ?? false;
+
   const content = resolveContent(message);
   const rawFileAttachments = message?.fileAttachments;
   const fileAttachments = useMemo(
@@ -83,6 +93,26 @@ export const UserMessageItem = memo(function UserMessageItem({ message, vaultKey
     };
   }, [fileAttachments]);
 
+  const handleFileAttachmentClick = useCallback(
+    async (fileAttachment) => {
+      const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      dispatch(openDocumentPreview(result.data));
+
+      if (isFullWidth) {
+        closePan?.();
+      }
+    },
+    [dispatch, isFullWidth, closePan]
+  );
+
   return (
     <div
       className={cn(
@@ -123,6 +153,13 @@ export const UserMessageItem = memo(function UserMessageItem({ message, vaultKey
                       data-file-metadata-id={fileAttachment.fileMetadataId}
                       data-file-name={fileAttachment.name}
                       aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
+                      onClick={() => handleFileAttachmentClick(fileAttachment)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleFileAttachmentClick(fileAttachment);
+                        }
+                      }}
                     >
                       <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
                     </div>

@@ -1,11 +1,12 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import * as notificationApi from '@/services/notificationApiService';
 import { MOCK_NOTIFICATIONS } from '@/components/notification/constants';
+import { syncFlowApprovalFromNotification } from '@/redux/slices/chatSlice';
 import {
   clearFlowApprovalActionPending,
   setFlowApprovalActionPending,
-  syncFlowApprovalFromNotification,
-} from '@/redux/slices/chatSlice';
+  applyExecutionApprovalSync,
+} from '@/redux/slices/flowExecutionSlice';
 import { watchExecutionConversationStream } from '@/redux/thunks/flowChatThunk';
 
 // Initialize with mock data in development mode if VITE_ENABLE_MOCK_NOTIFICATIONS is set
@@ -190,7 +191,7 @@ export const markAllRead = createAsyncThunk(
  * Execute an action on a notification (approve, reject, snooze, etc.)
  */
 const matchesActiveFlowApproval = (getState, executionId, nodeId) => {
-  const awaitingApproval = getState()?.chat?.chat?.flowExecution?.awaitingApproval;
+  const awaitingApproval = getState()?.flowExecution?.awaitingApproval;
   if (!awaitingApproval) return false;
   return (
     String(awaitingApproval.executionId || '').trim() === String(executionId || '').trim() &&
@@ -224,14 +225,16 @@ export const executeAction = createAsyncThunk(
       const result = await notificationApi.takeAction(notificationId, actionType, payload);
 
       if (isFlowApprovalAction) {
-        dispatch(
-          syncFlowApprovalFromNotification({
-            executionId,
-            nodeId,
-            actionType: normalizedActionType,
-            notificationId,
-          })
-        );
+        const approvalPayload = {
+          executionId,
+          nodeId,
+          actionType: normalizedActionType,
+          notificationId,
+        };
+        // chat slice pushes the approval message; flowExecution slice updates the
+        // execution graph (node Completed, clears awaiting/pending, resolved).
+        dispatch(syncFlowApprovalFromNotification(approvalPayload));
+        dispatch(applyExecutionApprovalSync(approvalPayload));
         const streamWatchPromise = dispatch(
           watchExecutionConversationStream({
             agentId: getState()?.chat?.activeAgentId || '',

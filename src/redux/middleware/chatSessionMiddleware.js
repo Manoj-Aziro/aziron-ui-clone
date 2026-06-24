@@ -1,7 +1,4 @@
-import {
-  saveChatSessionToSW,
-  clearChatSessionsFromSW,
-} from '@/lib/chatSessionBridge';
+import { saveChatSessionToSW, clearChatSessionsFromSW } from '@/lib/chatSessionBridge';
 import { DEV_ENV } from '@/constants';
 
 const EXCLUDED_CHAT_ACTION_TYPES = new Set([
@@ -20,11 +17,13 @@ const EXCLUDED_CHAT_ACTION_TYPES = new Set([
 
 function shouldPersistChatState(action) {
   if (typeof action?.type !== 'string') return false;
-  if (!action.type.startsWith('chat/')) return false;
+  // Flow execution lives in its own slice now; persist on its updates too so a
+  // reload restores the in-progress execution state alongside the conversation.
+  if (!action.type.startsWith('chat/') && !action.type.startsWith('flowExecution/')) return false;
   return !EXCLUDED_CHAT_ACTION_TYPES.has(action.type);
 }
 
-function buildChatSnapshot(chatState) {
+function buildChatSnapshot(chatState, flowExecution) {
   if (!chatState) return null;
 
   return {
@@ -33,7 +32,7 @@ function buildChatSnapshot(chatState) {
     conversationId: chatState.conversationId,
     uploadedFiles: chatState.uploadedFiles,
     voiceSummary: chatState.voiceSummary,
-    flowExecution: chatState.flowExecution,
+    flowExecution,
     activeContextSourceId: chatState.activeContextSourceId,
     selectedContextFiles: chatState.selectedContextFiles,
   };
@@ -58,7 +57,7 @@ export const chatSessionMiddleware = (store) => (next) => (action) => {
     return result;
   }
 
-  const snapshot = buildChatSnapshot(state.chat?.chat);
+  const snapshot = buildChatSnapshot(state.chat?.chat, state.flowExecution);
 
   if (!snapshot) {
     return result;
@@ -66,7 +65,12 @@ export const chatSessionMiddleware = (store) => (next) => (action) => {
 
   if (DEV_ENV) {
     // eslint-disable-next-line no-console
-    console.debug('[chatSessionMiddleware] persist', action.type, activeAgentId, snapshot.messages.length);
+    console.debug(
+      '[chatSessionMiddleware] persist',
+      action.type,
+      activeAgentId,
+      snapshot.messages.length
+    );
   }
 
   // Offload persistence to the Service Worker so the main thread never blocks.

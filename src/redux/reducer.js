@@ -3,6 +3,7 @@ import { combineReducers } from '@reduxjs/toolkit';
 import authReducer from './slices/authSlice';
 import counterReducer from './slices/counterSlice';
 import chatReducer from './slices/chatSlice';
+import flowExecutionReducer from './slices/flowExecutionSlice';
 import dashboardChatReducer from './slices/dashboardChatSlice';
 import canvasReducer from './slices/canvasSlice';
 import canvasStudioReducer from './slices/canvasStudioSlice';
@@ -29,6 +30,7 @@ const rootReducer = combineReducers({
   auth: authReducer,
   counter: counterReducer,
   chat: chatReducer,
+  flowExecution: flowExecutionReducer,
   dashboardChat: dashboardChatReducer,
   canvas: canvasReducer,
   canvasStudio: canvasStudioReducer,
