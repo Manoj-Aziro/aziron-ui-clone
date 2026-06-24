@@ -1,13 +1,3 @@
-import {
-  forwardRef,
-  useImperativeHandle,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useMemo,
-} from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
