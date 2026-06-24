@@ -47,10 +47,12 @@ import { mergeTimelineEvents, eventTimeLabel } from '@/lib/pulseTimeline';
 import { pulseApi } from '@/services/pulseApiService';
 import FlowMetricsPanel from '@/components/pulse/FlowMetricsPanel';
 import PulseFlowTimeline, { stageDomId } from '@/components/pulse/PulseFlowTimeline';
-import PulsePipelineStepper, { FLOW_PIPELINE } from '@/components/pulse/PulsePipelineStepper';
+import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import PulseStageConversation from '@/components/pulse/PulseStageConversation';
 import PulseWorkspaceDrawer from '@/components/pulse/PulseWorkspaceDrawer';
 import StageEventsLoader from '@/components/pulse/StageEventsLoader';
+import { buildFlowPipeline, buildLoopEdgeLabel } from '@/lib/pulse/pipeline';
+import { testRunDefaults } from '@/lib/pulse/runDefaults';
 
 const RUN_TONE = {
   queued: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-300',
@@ -514,7 +516,7 @@ function prRepoSlug(prUrl = '') {
   }
 }
 
-function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
+function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId, testSettings, fleet }) {
   const navigate = useNavigate();
   const [focusId, setFocusId] = useState('');
   // Selected test keys. Lazily seeded from "all runnable" the first time we have tests; thereafter
@@ -754,6 +756,27 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
     });
   }, [allTests.length, allRunnableKeys]);
 
+  // Selection-derived run defaults must be computed before the empty-state returns so hook order is
+  // stable when impact graph data is still loading or absent.
+  const sel = useMemo(() => selected || new Set(), [selected]);
+  const chosenRunnable = useMemo(
+    () =>
+      allTests.filter((t, i) => {
+        const r = testRunnability(t, repo);
+        return r.runnable && sel.has(testKey(t, i));
+      }),
+    [allTests, repo, sel]
+  );
+  const runDefaults = useMemo(
+    () =>
+      testRunDefaults({
+        settings: testSettings,
+        fleet,
+        selectedTestCount: chosenRunnable.length,
+      }),
+    [chosenRunnable.length, fleet, testSettings]
+  );
+
   // Loading / empty states — honest, never fabricated.
   if (impactLoading && !impactData) {
     return (
@@ -785,13 +808,8 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
   const focusNode = focusId ? model.byId[focusId] : null;
 
   // ── Selection-derived run state (post-seed; `selected` is a Set, '' until the seed effect runs) ─
-  const sel = selected || new Set();
   // The runnable picks the user has chosen (within the CURRENT visible set is what the header
   // counts/select-all act on; the actual run sends ALL chosen runnable picks across the payload).
-  const chosenRunnable = allTests.filter((t, i) => {
-    const r = testRunnability(t, repo);
-    return r.runnable && sel.has(testKey(t, i));
-  });
   const runnableVisibleSelected = runnableKeys.filter((k) => sel.has(k));
   const selectedCount = chosenRunnable.length;
   const totalRunnable = allRunnableKeys.length;
@@ -846,7 +864,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
         source: { type: 'pr', repoId: resolvedRepoId, prUrl },
         scope: { unit: anySelectedUT, e2e: anySelectedE2E },
         selectionMode: 'explicit',
-        riskBudget: 'balanced',
+        riskBudget: runDefaults.riskBudget,
         selectedTests: chosenRunnable.map((t) => ({
           testId: t.test_id || '',
           testFile: t.test_file || '',
@@ -854,8 +872,8 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
           consumerRepo: t.consumer_repo || '',
         })),
         runtime: {
-          pool: 'k8s-pr-pipelines',
-          runnerCount: Math.max(1, Math.min(chosenRunnable.length, 5)),
+          pool: runDefaults.runtimePool,
+          runnerCount: runDefaults.runnerCount,
         },
         metadata: { entryPoint: 'flow_blast_radius', flowRunId },
       });
@@ -1585,6 +1603,8 @@ export default function PulseFlowRunDetail() {
   const [impact, setImpact] = useState(null);
   const [impactLoading, setImpactLoading] = useState(false);
   const [impactError, setImpactError] = useState('');
+  const [testSettings, setTestSettings] = useState({});
+  const [fleet, setFleet] = useState(null);
   const [stageModel, setStageModel] = useState('');
   const [stopping, setStopping] = useState(false);
   const [drawer, setDrawer] = useState({ open: false, tab: 'changes' });
@@ -1626,8 +1646,16 @@ export default function PulseFlowRunDetail() {
     let cancelled = false;
     (async () => {
       try {
-        const f = await pulseApi.flow(flowId);
+        const [f, settingsRes, fleetRes] = await Promise.all([
+          pulseApi.flow(flowId),
+          pulseApi.testControlSettings().catch(() => null),
+          pulseApi.fleet().catch(() => null),
+        ]);
         if (!cancelled) setDef(f || null);
+        if (!cancelled) {
+          setTestSettings(settingsRes?.settings || {});
+          setFleet(fleetRes);
+        }
       } catch {
         /* definition is best-effort; the run still renders */
       }
@@ -1777,7 +1805,11 @@ export default function PulseFlowRunDetail() {
     };
   }, [currentStage?.session_id]);
 
-  const graphNodes = def?.graph?.nodes || [];
+  const graph = def?.graph || null;
+  const graphNodes = useMemo(() => (Array.isArray(graph?.nodes) ? graph.nodes : []), [graph]);
+  const graphEdges = useMemo(() => (Array.isArray(graph?.edges) ? graph.edges : []), [graph]);
+  const flowPipeline = useMemo(() => buildFlowPipeline(graphNodes), [graphNodes]);
+  const loopEdgeLabel = useMemo(() => buildLoopEdgeLabel(graphEdges), [graphEdges]);
   const allEvents = useMemo(() => {
     let merged = [];
     for (const events of Object.values(eventsByStage)) {
@@ -1794,7 +1826,7 @@ export default function PulseFlowRunDetail() {
     return [...set];
   }, [statsByStage]);
 
-  const doneCount = FLOW_PIPELINE.filter((p) => stageByNode[p.mode]?.status === 'completed').length;
+  const doneCount = flowPipeline.filter((p) => stageByNode[p.mode]?.status === 'completed').length;
   const issueNumber = trailingInt(run?.trigger_url);
 
   // Summary strip: first sentence of the LLM summary as the headline, the rest behind "More".
@@ -1919,11 +1951,14 @@ export default function PulseFlowRunDetail() {
   // built-in flow but not necessarily on custom graphs, so resolve mode → node id via the stage
   // runs first, then the graph.
   const focusStage = useCallback(
-    (mode) => {
-      setFocusedMode(mode);
-      const runsOfMode = stages.filter((s) => s.mode === mode);
-      const st = runsOfMode[runsOfMode.length - 1];
-      const nodeId = st?.node_id || graphNodes.find((n) => n.mode === mode)?.id || mode;
+    (stageId) => {
+      setFocusedMode(stageId);
+      const runsOfNode = stages.filter((s) => (s.node_id || s.mode) === stageId);
+      const st = runsOfNode[runsOfNode.length - 1];
+      const nodeId =
+        st?.node_id ||
+        graphNodes.find((n) => n.id === stageId || n.mode === stageId)?.id ||
+        stageId;
       const key = st?.id || `pending-${nodeId}`;
       setOpenByKey((prev) => ({ ...prev, [key]: true }));
       window.setTimeout(() => {
@@ -1960,7 +1995,7 @@ export default function PulseFlowRunDetail() {
     );
   }
 
-  const liveStageMode = currentStage && isRunning ? currentStage.mode : '';
+  const liveStageMode = currentStage && isRunning ? currentStage.node_id || currentStage.mode : '';
 
   return (
     <div className="mx-auto flex min-h-full max-w-[1380px] flex-col gap-4 p-5">
@@ -2091,6 +2126,8 @@ export default function PulseFlowRunDetail() {
               impactLoading={impactLoading}
               prUrl={run?.pr_url}
               flowRunId={run?.id}
+              testSettings={testSettings}
+              fleet={fleet}
             />
           ) : (
             <RawLog events={allEvents} />
@@ -2191,16 +2228,19 @@ export default function PulseFlowRunDetail() {
               <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 <span>Pipeline</span>
                 <span className="font-mono normal-case">
-                  {doneCount} / {FLOW_PIPELINE.length} done
+                  {doneCount} / {flowPipeline.length} done
                   {run.cycle_count > 0
                     ? ` · ${run.cycle_count} loopback${run.cycle_count > 1 ? 's' : ''}`
                     : ''}
                 </span>
               </div>
               <PulsePipelineStepper
+                pipeline={flowPipeline}
                 stages={stages}
                 onSelect={focusStage}
-                focusedMode={focusedMode || (isRunning ? currentStage?.mode || '' : '')}
+                focusedMode={focusedMode || (isRunning ? currentStage?.node_id || '' : '')}
+                matchKey="node_id"
+                loopEdgeLabel={loopEdgeLabel}
               />
             </div>
 
@@ -2227,7 +2267,7 @@ export default function PulseFlowRunDetail() {
                     <span className="truncate font-mono text-foreground">{run.branch_name}</span>
                     {currentStage && isRunning ? (
                       <span className="ml-auto text-[11px] text-sky-500">
-                        {currentStage.mode} · live
+                        {currentStage.node_id || currentStage.mode} · live
                       </span>
                     ) : null}
                   </div>
@@ -2323,11 +2363,11 @@ export default function PulseFlowRunDetail() {
                       <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                         <span>Stage activity</span>
                         <span className="font-mono normal-case">
-                          {doneCount} / {FLOW_PIPELINE.length} done
+                          {doneCount} / {flowPipeline.length} done
                         </span>
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        {FLOW_PIPELINE.map((p) => {
+                        {flowPipeline.map((p) => {
                           const st = stageByNode[p.mode];
                           const status = String(st?.status || 'pending').toLowerCase();
                           const live = ACTIVE.has(status);

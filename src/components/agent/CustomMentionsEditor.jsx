@@ -1,12 +1,12 @@
 import {
   forwardRef,
-  useImperativeHandle,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
-  useMemo,
 } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';

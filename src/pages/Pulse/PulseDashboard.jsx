@@ -60,6 +60,7 @@ import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import { emptyFilters } from '@/lib/pulse/filters';
+import { testRunDefaults } from '@/lib/pulse/runDefaults';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const initialIncidentForm = {
@@ -123,7 +124,7 @@ function formatRuntimeStatus(fleet) {
 // Global Auto Mode control: a master switch + per-capability gates. The core gates
 // (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
 // tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
-// test intelligence. These pause/resume globally; per-repo flags (Manage Repos) still
+// test intelligence. These pause/resume globally; per-repo flags in repository settings still
 // apply on top of the core gates (a capability runs only when global AND per-repo are on).
 const AUTO_CAPS = [
   { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
@@ -138,9 +139,6 @@ const AUTO_SIGNAL_CAPS = [
   { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
 ];
 const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
-const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {
-  auto_mode_enabled: true,
-});
 
 // One capability toggle row inside the Auto Mode popover. A cap is only operable when
 // the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
@@ -161,19 +159,24 @@ function AutoCapRow({ cap, checked, master, saving, onToggle }) {
   );
 }
 
-function AutoModeControl({ settings, saving, onToggle }) {
-  const s = settings || AUTO_CAP_DEFAULTS;
-  const master = !!s.auto_mode_enabled;
-  const activeCount = ALL_AUTO_CAPS.filter((c) => master && s[c.key]).length;
-  const statusLabel = !master
-    ? 'Off'
-    : activeCount === ALL_AUTO_CAPS.length
-      ? 'On'
-      : activeCount === 0
-        ? 'Paused'
-        : `${activeCount}/${ALL_AUTO_CAPS.length}`;
+function AutoModeControl({ settings, saving, loading, onToggle }) {
+  const available = Boolean(settings);
+  const isLoading = loading && !available;
+  const master = available && !!settings.auto_mode_enabled;
+  const activeCount = ALL_AUTO_CAPS.filter((c) => master && settings[c.key]).length;
+  const statusLabel = !available
+    ? isLoading
+      ? 'Loading'
+      : 'Unavailable'
+    : !master
+      ? 'Off'
+      : activeCount === ALL_AUTO_CAPS.length
+        ? 'On'
+        : activeCount === 0
+          ? 'Paused'
+          : `${activeCount}/${ALL_AUTO_CAPS.length}`;
   const dotClass =
-    !master || activeCount === 0
+    !available || !master || activeCount === 0
       ? 'bg-muted-foreground'
       : activeCount === ALL_AUTO_CAPS.length
         ? 'bg-emerald-500'
@@ -181,10 +184,21 @@ function AutoModeControl({ settings, saving, onToggle }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" title="Global Auto Mode">
-          <span className={cn('h-2 w-2 rounded-full', dotClass)} />
-          Auto Mode
-          <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
+        <Button
+          variant="outline"
+          className="h-8 min-w-36 justify-between gap-0 overflow-hidden px-0 py-0 pl-1 pr-0 text-xs"
+          title="Global Auto Mode"
+          disabled={isLoading}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className={cn('h-2 w-2 rounded-full', isLoading && 'animate-pulse', dotClass)} />
+            Auto Mode
+          </span>
+          <Badge
+            variant="secondary"
+            className="ml-2 flex h-full min-w-8 justify-center gap-1 rounded-none rounded-r-[5px] border-l border-border px-1 text-[10px]"
+          >
+            {isLoading ? <RefreshCcw className="h-3 w-3 animate-spin" /> : null}
             {statusLabel}
           </Badge>
         </Button>
@@ -198,7 +212,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
             </div>
             <Switch
               checked={master}
-              disabled={saving}
+              disabled={saving || !available}
               onCheckedChange={(v) => onToggle({ auto_mode_enabled: v })}
             />
           </div>
@@ -207,9 +221,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -222,9 +236,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -232,7 +246,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
           <p className="text-[11px] leading-snug text-muted-foreground">
             When on, Signal selects + runs the affected tests on every merge-gate build, quarantines
             flakes, and (if enabled) opens fix PRs — without a human starting it. Off pauses
-            automation globally; per-repo settings in Manage Repos still apply.
+            automation globally; per-repo repository settings still apply.
           </p>
         </div>
       </PopoverContent>
@@ -652,6 +666,7 @@ export default function PulseDashboard() {
   const [testRuns, setTestRuns] = useState([]);
   const [fleet, setFleet] = useState(null);
   const [autonomy, setAutonomy] = useState(null);
+  const [testControlSettings, setTestControlSettings] = useState({});
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
@@ -685,6 +700,7 @@ export default function PulseDashboard() {
         flowRunsRes,
         testRunsRes,
         fleetRes,
+        testControlSettingsRes,
       ] = await Promise.all([
         pulseApi.dashboard(),
         // Load every inbox item (not just new/queued) so the client-side Status
@@ -697,6 +713,7 @@ export default function PulseDashboard() {
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
         pulseApi.fleet().catch(() => null),
+        pulseApi.testControlSettings().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
@@ -704,9 +721,10 @@ export default function PulseDashboard() {
       setFlowRuns(flowRunsRes?.runs || []);
       setTestRuns(testRunsRes?.runs || []);
       setFleet(fleetRes);
+      setTestControlSettings(testControlSettingsRes?.settings || {});
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
-      if (autonomyRes) setAutonomy(autonomyRes);
+      setAutonomy(autonomyRes || null);
       setLastUpdated(new Date());
     } catch (error) {
       toast.error(error.message || 'Failed to load Pulse');
@@ -903,6 +921,10 @@ export default function PulseDashboard() {
     };
   }, [testRuns, dashboard]);
   const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
+  const runDefaults = useMemo(
+    () => testRunDefaults({ settings: testControlSettings, fleet }),
+    [fleet, testControlSettings]
+  );
 
   const fleetStats = useMemo(
     () => [
@@ -1050,11 +1072,11 @@ export default function PulseDashboard() {
             e2e: false,
           },
           selectionMode: 'pulse_selected',
-          riskBudget: 'balanced',
-          includeQuarantined: false,
+          riskBudget: runDefaults.riskBudget,
+          includeQuarantined: runDefaults.includeQuarantined,
           runtime: {
-            pool: 'pulse-fleet-ut',
-            runnerCount: 4,
+            pool: runDefaults.runtimePool,
+            runnerCount: runDefaults.runnerCount,
           },
           metadata: {
             entryPoint: 'pulse_inbox_run_ut',
@@ -1319,7 +1341,12 @@ export default function PulseDashboard() {
             </kbd>
           </button>
 
-          <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
+          <AutoModeControl
+            settings={autonomy}
+            saving={savingAutonomy}
+            loading={loading}
+            onToggle={toggleAutonomy}
+          />
 
           <Button onClick={() => setStartRunOpen(true)} className="h-9 gap-2">
             <Play className="h-4 w-4" />
@@ -1511,7 +1538,7 @@ export default function PulseDashboard() {
           </div>
 
           <aside className="min-w-0">
-            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-[84px] xl:h-[calc(100vh-104px)]">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-0 xl:h-[calc(100vh-6rem)]">
               <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Radio className="h-4 w-4 text-muted-foreground" />

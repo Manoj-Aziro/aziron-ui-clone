@@ -305,6 +305,7 @@ function PulseSessionDetailContent({ sessionId }) {
   // which the flow-run record carries.
   useEffect(() => {
     if (!flowRunId) {
+      setFlowRunLink({ flowRunId: '', href: '' });
       return undefined;
     }
     let cancelled = false;
@@ -327,6 +328,11 @@ function PulseSessionDetailContent({ sessionId }) {
       cancelled = true;
     };
   }, [flowRunId]);
+
+  useEffect(() => {
+    if (!flowRunHref) return;
+    navigate(flowRunHref, { replace: true });
+  }, [flowRunHref, navigate]);
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -545,6 +551,14 @@ function PulseSessionDetailContent({ sessionId }) {
 
   if (!session) {
     return <div className="p-6 text-sm text-muted-foreground">Session not found.</div>;
+  }
+
+  if (session.flow_run_id && flowRunLink.flowRunId !== session.flow_run_id) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
+  }
+
+  if (session.flow_run_id && flowRunHref) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
   }
 
   const sessionActive = activeSessionStatuses.has(session.status);
