@@ -124,7 +124,7 @@ function formatRuntimeStatus(fleet) {
 // Global Auto Mode control: a master switch + per-capability gates. The core gates
 // (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
 // tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
-// test intelligence. These pause/resume globally; per-repo flags (Manage Repos) still
+// test intelligence. These pause/resume globally; per-repo flags in repository settings still
 // apply on top of the core gates (a capability runs only when global AND per-repo are on).
 const AUTO_CAPS = [
   { key: 'review_enabled', label: 'PR Review', icon: GitPullRequest },
@@ -234,7 +234,7 @@ function AutoModeControl({ settings, saving, loading, onToggle }) {
           <p className="text-[11px] leading-snug text-muted-foreground">
             When on, Signal selects + runs the affected tests on every merge-gate build, quarantines
             flakes, and (if enabled) opens fix PRs — without a human starting it. Off pauses
-            automation globally; per-repo settings in Manage Repos still apply.
+            automation globally; per-repo repository settings still apply.
           </p>
         </div>
       </PopoverContent>
