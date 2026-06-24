@@ -435,6 +435,48 @@ export const getSowExpirationReport = async () => {
 };
 
 // ============================================
+// NOTIFICATION RECIPIENT APIs
+// ============================================
+
+export const getNotificationRecipients = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENTS, {
+    params: sanitizeQueryParams(params),
+  });
+  return response.data;
+};
+
+export const assignNotificationRecipient = async (payload = {}) => {
+  const normalizedPayload = {
+    user_id: ensureValidId(payload.user_id, 'user id'),
+    recipient_type: ensureValidId(payload.recipient_type, 'recipient type'),
+    entity_type: ensureValidId(payload.entity_type, 'entity type'),
+  };
+
+  if (payload.entity_id != null && String(payload.entity_id).trim() !== '') {
+    normalizedPayload.entity_id = ensureValidId(payload.entity_id, 'entity id');
+  }
+
+  if (payload.team_category != null && String(payload.team_category).trim() !== '') {
+    normalizedPayload.team_category = ensureValidId(payload.team_category, 'team category');
+  }
+
+  const response = await apiClient.post(
+    API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENTS,
+    normalizedPayload
+  );
+  return response.data;
+};
+
+export const removeNotificationRecipient = async (recipientId) => {
+  const response = await apiClient.delete(
+    API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENT(
+      ensureValidId(recipientId, 'notification recipient id')
+    )
+  );
+  return response.data;
+};
+
+// ============================================
 // ADMIN USER/GROUP MANAGEMENT APIs
 // ============================================
 

@@ -55,11 +55,11 @@ export const normalizeEntityOption = (item, config = {}) => {
   return { value, label, keywords, raw: item, ...config };
 };
 
-export const normalizeRoleAssignment = (assignment) => ({
-  id: String(assignment?.id ?? assignment?.assignment_id ?? '').trim(),
+export const normalizeRecipientAssignment = (assignment) => ({
+  id: String(assignment?.id ?? assignment?.recipient_id ?? assignment?.assignment_id ?? '').trim(),
   user_id: String(assignment?.user_id ?? assignment?.user?.id ?? '').trim(),
   user_email: assignment?.user_email ?? assignment?.email ?? assignment?.user?.email ?? '-',
-  role_type: String(assignment?.role_type ?? '').trim(),
+  recipient_type: String(assignment?.recipient_type ?? assignment?.role_type ?? '').trim(),
   entity_type: String(assignment?.entity_type ?? '').trim(),
   entity_id: assignment?.entity_id ? String(assignment.entity_id).trim() : '',
   team_category: assignment?.team_category ?? '',

@@ -1,9 +1,9 @@
 import { flexRender } from '@tanstack/react-table';
 import {
   AlertCircle,
-  BriefcaseBusiness,
   Building2,
   ChevronsUpDown,
+  Loader2,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -24,42 +24,37 @@ import {
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 import { EntityMultiSearchSelect } from './EntityMultiSearchSelect';
-import { ROLE_TYPES } from './constants';
 import { getInitials, getUserEmail, getUserGroups, getUserName } from './utils';
 
 export function RoleAssignmentsTab({
   t,
   roleCatalogError,
   selectedRoleUser,
-  roleCatalogLoading,
+  customersLoading,
+  projectsLoading,
   projectRoleOptions,
   selectedProjectIds,
-  selectedProjectRoleType,
   customerOptions,
   selectedCustomerId,
   selectedTeamCategory,
   assigningRoleScope,
+  assignmentActionLabel,
+  isAssignRecipientDisabled,
   roleAssignmentsError,
   roleTable,
   renderRoleRows,
-  getRoleLabel,
-  isProjectRoleDisabled,
-  isCustomerRoleDisabled,
-  isBuHeadDisabled,
   onOpenRoleUserDialog,
   onSelectedProjectIdsChange,
-  onSelectedProjectRoleTypeChange,
   onSelectedCustomerIdChange,
   onSelectedTeamCategoryChange,
-  onAssignProjectRole,
-  onAssignCustomerRole,
-  onAssignBuHead,
+  onAssignRecipient,
 }) {
-  const assignmentControlsDisabled =
-    !selectedRoleUser || roleCatalogLoading || Boolean(assigningRoleScope);
+  const assignmentControlsDisabled = !selectedRoleUser || Boolean(assigningRoleScope);
   const selectedTeamCategoryLabel =
     TEAM_CATEGORY_OPTIONS.find((option) => option.value === selectedTeamCategory)?.label ||
     selectedTeamCategory;
+  const customerDisabled = assignmentControlsDisabled || customersLoading || !selectedTeamCategory;
+  const projectDisabled = assignmentControlsDisabled || projectsLoading || !selectedCustomerId;
 
   return (
     <>
@@ -130,128 +125,19 @@ export function RoleAssignmentsTab({
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3 xl:items-stretch">
-        <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-          <div className="flex h-full flex-col gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <BriefcaseBusiness className="h-4 w-4 text-primary" />
-                <h3 className="font-semibold text-foreground">{t('roles.cards.project.title')}</h3>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t('roles.cards.project.description')}
-              </p>
+      <div className="rounded-lg border bg-background p-5">
+        <div className="space-y-5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-primary" />
+              <h3 className="font-semibold text-foreground">{t('roles.cards.recipient.title')}</h3>
             </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">{t('roles.dialog.roleLabel')}</label>
-              <Select
-                value={selectedProjectRoleType}
-                onValueChange={onSelectedProjectRoleTypeChange}
-                disabled={assignmentControlsDisabled}
-              >
-                <SelectTrigger
-                  role="combobox"
-                  aria-label={t('roles.dialog.roleLabel')}
-                  className="disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <SelectValue placeholder={t('roles.dialog.roleLabel')} />
-                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ROLE_TYPES.pm}>{getRoleLabel(ROLE_TYPES.pm)}</SelectItem>
-                  <SelectItem value={ROLE_TYPES.pmo}>{getRoleLabel(ROLE_TYPES.pmo)}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">{t('roles.context.project')}</label>
-              <EntityMultiSearchSelect
-                values={selectedProjectIds}
-                onValuesChange={onSelectedProjectIdsChange}
-                options={projectRoleOptions}
-                placeholder={t('roles.context.selectProject')}
-                searchPlaceholder={t('roles.context.selectProject')}
-                emptyText={t('add.noResultsDescription')}
-                disabled={assignmentControlsDisabled}
-              />
-            </div>
-
-            <Button
-              onClick={onAssignProjectRole}
-              disabled={isProjectRoleDisabled || assigningRoleScope === 'project'}
-              className="mt-auto w-full"
-            >
-              {assigningRoleScope === 'project' ? (
-                t('actions.assignRole')
-              ) : (
-                <>
-                  <UserPlus className="mr-2 h-4 w-4" />
-                  {t('roles.cards.project.action')}
-                </>
-              )}
-            </Button>
+            <p className="text-sm text-muted-foreground">
+              {t('roles.cards.recipient.description')}
+            </p>
           </div>
-        </div>
 
-        <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-          <div className="flex h-full flex-col gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-primary" />
-                <h3 className="font-semibold text-foreground">{t('roles.cards.customer.title')}</h3>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t('roles.cards.customer.description')}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">{t('roles.context.customer')}</label>
-              <EntitySearchSelect
-                value={selectedCustomerId}
-                onValueChange={onSelectedCustomerIdChange}
-                options={customerOptions}
-                placeholder={t('roles.context.selectCustomer')}
-                searchPlaceholder={t('roles.context.selectCustomer')}
-                emptyText={t('add.noResultsDescription')}
-                disabled={assignmentControlsDisabled}
-                aria-label={t('roles.context.selectCustomer')}
-              />
-            </div>
-
-            <Button
-              onClick={onAssignCustomerRole}
-              disabled={isCustomerRoleDisabled || assigningRoleScope === 'customer'}
-              className="mt-auto w-full"
-            >
-              {assigningRoleScope === 'customer' ? (
-                t('actions.assignRole')
-              ) : (
-                <>
-                  <UserPlus className="mr-2 h-4 w-4" />
-                  {t('roles.cards.customer.action')}
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex h-full flex-col rounded-lg border bg-background p-5">
-          <div className="flex h-full flex-col gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-primary" />
-                <h3 className="font-semibold text-foreground">
-                  {t('roles.cards.team_category.title')}
-                </h3>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t('roles.cards.team_category.description')}
-              </p>
-            </div>
-
+          <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-2">
               <label className="text-sm font-medium">{t('roles.context.team_category')}</label>
               <Select
@@ -283,21 +169,54 @@ export function RoleAssignmentsTab({
               </Select>
             </div>
 
-            <Button
-              onClick={onAssignBuHead}
-              disabled={isBuHeadDisabled || assigningRoleScope === 'team_category'}
-              className="mt-auto w-full"
-            >
-              {assigningRoleScope === 'team_category' ? (
-                t('actions.assignRole')
-              ) : (
-                <>
-                  <UserPlus className="mr-2 h-4 w-4" />
-                  {t('roles.cards.team_category.action')}
-                </>
-              )}
-            </Button>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">{t('roles.context.customer')}</label>
+              <EntitySearchSelect
+                value={selectedCustomerId}
+                onValueChange={onSelectedCustomerIdChange}
+                options={customerOptions}
+                placeholder={
+                  customersLoading
+                    ? t('roles.context.loadingCustomers')
+                    : t('roles.context.selectCustomer')
+                }
+                searchPlaceholder={t('roles.context.selectCustomer')}
+                emptyText={t('add.noResultsDescription')}
+                disabled={customerDisabled}
+                aria-label={t('roles.context.selectCustomer')}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">{t('roles.context.project')}</label>
+              <EntityMultiSearchSelect
+                values={selectedProjectIds}
+                onValuesChange={onSelectedProjectIdsChange}
+                options={projectRoleOptions}
+                placeholder={
+                  projectsLoading
+                    ? t('roles.context.loadingProjects')
+                    : t('roles.context.selectProject')
+                }
+                searchPlaceholder={t('roles.context.selectProject')}
+                emptyText={t('add.noResultsDescription')}
+                disabled={projectDisabled}
+              />
+            </div>
           </div>
+
+          <Button
+            onClick={onAssignRecipient}
+            disabled={isAssignRecipientDisabled || Boolean(assigningRoleScope)}
+            className="w-full sm:w-auto"
+          >
+            {assigningRoleScope ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <UserPlus className="mr-2 h-4 w-4" />
+            )}
+            {assigningRoleScope ? t('actions.assignRole') : assignmentActionLabel}
+          </Button>
         </div>
       </div>
 

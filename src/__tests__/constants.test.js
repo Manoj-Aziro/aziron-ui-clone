@@ -75,6 +75,12 @@ describe('constants module', () => {
     expect(constants.API_ENDPOINTS.INVOICE.ADMIN_ROLE('role/1')).toBe(
       '/api/v1/ar/admin/roles/role%2F1'
     );
+    expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENTS).toBe(
+      '/api/v1/admin/notification-recipients'
+    );
+    expect(constants.API_ENDPOINTS.INVOICE.NOTIFICATION_RECIPIENT('recipient/1')).toBe(
+      '/api/v1/admin/notification-recipients/recipient%2F1'
+    );
   });
 
   it('defines sidebar/event/profile configs with expected keys', () => {

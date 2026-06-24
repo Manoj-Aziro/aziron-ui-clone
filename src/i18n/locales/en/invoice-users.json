@@ -73,7 +73,7 @@
   },
   "roles": {
     "title": "Role assignments",
-    "subtitle": "Assign PM, PMO, Sales Person, and BU Head responsibilities to existing Aziron users.",
+    "subtitle": "Assign PM, Sales Person, and BU Head notification recipients to existing Aziron users.",
     "catalogLoadFailed": "Could not load role assignment data",
     "assignmentsLoadFailed": "Could not load role assignments",
     "tabs": {
@@ -88,15 +88,21 @@
       "selectProject": "Select project",
       "selectCustomer": "Select customer",
       "selectTeamCategory": "Select Business Unit",
-      "projectPlaceholder": "Choose a project to manage PM and PMO assignments.",
+      "loadingCustomers": "Loading customers",
+      "loadingProjects": "Loading projects",
+      "projectPlaceholder": "Choose a project to manage PM assignments.",
       "customerPlaceholder": "Choose a customer to manage Sales Person assignments.",
       "teamCategoryPlaceholder": "Choose a Business Unit to manage BU Head assignments."
     },
     "cards": {
+      "recipient": {
+        "title": "Notification recipient assignment",
+        "description": "Assign BU Head, Sales Person, and PM recipients for expiry alerts."
+      },
       "project": {
         "title": "Project ownership",
-        "description": "Assign PM and PMO roles to the selected user for any project.",
-        "action": "Assign project role"
+        "description": "Assign PM recipients to the selected user for customer projects.",
+        "action": "Assign PM"
       },
       "customer": {
         "title": "Customer ownership",

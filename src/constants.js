@@ -226,6 +226,10 @@ export const API_ENDPOINTS = {
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
     REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
     REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
+    // Notification recipients
+    NOTIFICATION_RECIPIENTS: '/api/v1/ar/admin/notification-recipients',
+    NOTIFICATION_RECIPIENT: (recipientId) =>
+      `/api/v1/ar/admin/notification-recipients/${encodeURIComponent(recipientId)}`,
     // Admin user/group management
     ADMIN_GROUPS: '/api/v1/ar/admin/groups',
     ADMIN_GROUP_MEMBERS: (groupName) =>

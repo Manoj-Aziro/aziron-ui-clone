@@ -8,7 +8,6 @@ export const ADMIN_TABS = {
 
 export const ROLE_TYPES = {
   pm: 'pm',
-  pmo: 'pmo',
   salesPerson: 'sales_person',
   buHead: 'bu_head',
 };

@@ -51,7 +51,7 @@ import {
   getUserStatus,
   normalizeEntityOption,
   normalizeGroup,
-  normalizeRoleAssignment,
+  normalizeRecipientAssignment,
   normalizeSearchText,
   pickPreferredGroup,
   toArray,
@@ -96,9 +96,8 @@ export default function InvoiceUserManagement() {
     invoiceApi.searchInvoiceAdminUsers
   );
 
-  const [roleCatalogLoading, setRoleCatalogLoading] = useState(false);
-  const [roleCatalogLoaded, setRoleCatalogLoaded] = useState(false);
-  const [roleCatalogAttempted, setRoleCatalogAttempted] = useState(false);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [projectsLoading, setProjectsLoading] = useState(false);
   const [roleCatalogError, setRoleCatalogError] = useState('');
   const [projectOptions, setProjectOptions] = useState([]);
   const [customerOptions, setCustomerOptions] = useState([]);
@@ -117,7 +116,6 @@ export default function InvoiceUserManagement() {
   );
 
   const [selectedProjectIds, setSelectedProjectIds] = useState([]);
-  const [selectedProjectRoleType, setSelectedProjectRoleType] = useState(ROLE_TYPES.pm);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedTeamCategory, setSelectedTeamCategory] = useState('');
   const [assigningRoleScope, setAssigningRoleScope] = useState('');
@@ -221,41 +219,6 @@ export default function InvoiceUserManagement() {
     }
   }, [memberPagination.pageIndex, memberPagination.pageSize, selectedGroupName, translate]);
 
-  const loadRoleCatalog = useCallback(async () => {
-    setRoleCatalogLoading(true);
-    setRoleCatalogError('');
-    setRoleCatalogAttempted(true);
-
-    try {
-      const [projectsResponse, customersResponse] = await Promise.all([
-        invoiceApi.getProjects(),
-        invoiceApi.getCustomers(),
-      ]);
-
-      const nextProjects = toArray(projectsResponse, 'projects')
-        .map((item) => normalizeEntityOption(item))
-        .filter(Boolean)
-        .sort((left, right) => left.label.localeCompare(right.label));
-      const nextCustomers = toArray(customersResponse, 'customers')
-        .map((item) => normalizeEntityOption(item))
-        .filter(Boolean)
-        .sort((left, right) => left.label.localeCompare(right.label));
-
-      setProjectOptions(nextProjects);
-      setCustomerOptions(nextCustomers);
-      setRoleCatalogLoaded(true);
-      return { projects: nextProjects, customers: nextCustomers };
-    } catch (error) {
-      setProjectOptions([]);
-      setCustomerOptions([]);
-      setRoleCatalogLoaded(false);
-      setRoleCatalogError(getErrorMessage(error, translate('errors.roleCatalog')));
-      return { projects: [], customers: [] };
-    } finally {
-      setRoleCatalogLoading(false);
-    }
-  }, [translate]);
-
   const loadRoleAssignments = useCallback(async () => {
     const roleUserId = getUserId(selectedRoleUser);
     if (!roleUserId) {
@@ -268,12 +231,12 @@ export default function InvoiceUserManagement() {
     setRoleAssignmentsError('');
 
     try {
-      const response = await invoiceApi.getInvoiceAdminRoleAssignments({
+      const response = await invoiceApi.getNotificationRecipients({
         user_id: roleUserId,
       });
-      const nextAssignments = toArray(response, 'assignments')
-        .map(normalizeRoleAssignment)
-        .filter((assignment) => assignment.id);
+      const nextAssignments = toArray(response, 'recipients')
+        .map(normalizeRecipientAssignment)
+        .filter((assignment) => assignment.id && assignment.recipient_type !== 'pmo');
       setRoleAssignments(nextAssignments);
       return nextAssignments;
     } catch (error) {
@@ -292,24 +255,6 @@ export default function InvoiceUserManagement() {
   useEffect(() => {
     loadMembers();
   }, [loadMembers]);
-
-  useEffect(() => {
-    if (
-      activeAdminTab !== ADMIN_TABS.roles ||
-      roleCatalogLoaded ||
-      roleCatalogLoading ||
-      roleCatalogAttempted
-    ) {
-      return;
-    }
-    loadRoleCatalog();
-  }, [
-    activeAdminTab,
-    loadRoleCatalog,
-    roleCatalogAttempted,
-    roleCatalogLoaded,
-    roleCatalogLoading,
-  ]);
 
   useEffect(() => {
     if (activeAdminTab !== ADMIN_TABS.roles) return;
@@ -341,7 +286,6 @@ export default function InvoiceUserManagement() {
     await loadMembers();
 
     if (activeAdminTab === ADMIN_TABS.roles) {
-      await loadRoleCatalog();
       await loadRoleAssignments();
     }
   };
@@ -373,18 +317,78 @@ export default function InvoiceUserManagement() {
   const handleSelectRoleUser = (user) => {
     if (getUserId(user) !== getUserId(selectedRoleUser)) {
       setSelectedProjectIds([]);
+      setProjectOptions([]);
       setSelectedCustomerId('');
+      setCustomerOptions([]);
       setSelectedTeamCategory('');
+      setRoleCatalogError('');
     }
     setSelectedRoleUser(user);
     handleRoleUserDialogOpenChange(false);
   };
 
-  const isRoleAlreadyAssigned = useCallback(
-    ({ roleType, entityType, entityId = '', teamCategory = '' }) =>
+  const handleSelectedTeamCategoryChange = useCallback(
+    async (teamCategory) => {
+      setSelectedTeamCategory(teamCategory);
+      setSelectedCustomerId('');
+      setCustomerOptions([]);
+      setSelectedProjectIds([]);
+      setProjectOptions([]);
+      setRoleCatalogError('');
+
+      if (!teamCategory) return;
+
+      setCustomersLoading(true);
+      try {
+        const response = await invoiceApi.getCustomers({ team_category: teamCategory });
+        const nextCustomers = toArray(response, 'customers')
+          .map((item) => normalizeEntityOption(item))
+          .filter(Boolean)
+          .sort((left, right) => left.label.localeCompare(right.label));
+        setCustomerOptions(nextCustomers);
+      } catch (error) {
+        setCustomerOptions([]);
+        setRoleCatalogError(getErrorMessage(error, translate('errors.roleCatalog')));
+      } finally {
+        setCustomersLoading(false);
+      }
+    },
+    [translate]
+  );
+
+  const handleSelectedCustomerIdChange = useCallback(
+    async (customerId) => {
+      setSelectedCustomerId(customerId);
+      setSelectedProjectIds([]);
+      setProjectOptions([]);
+      setRoleCatalogError('');
+
+      if (!customerId) return;
+
+      setProjectsLoading(true);
+      try {
+        const response = await invoiceApi.getProjects({ customer_id: customerId });
+        const nextProjects = toArray(response, 'projects')
+          .map((item) => normalizeEntityOption(item))
+          .filter(Boolean)
+          .sort((left, right) => left.label.localeCompare(right.label));
+        setProjectOptions(nextProjects);
+        setSelectedProjectIds(nextProjects.map((option) => option.value));
+      } catch (error) {
+        setProjectOptions([]);
+        setRoleCatalogError(getErrorMessage(error, translate('errors.roleCatalog')));
+      } finally {
+        setProjectsLoading(false);
+      }
+    },
+    [translate]
+  );
+
+  const isRecipientAlreadyAssigned = useCallback(
+    ({ recipientType, entityType, entityId = '', teamCategory = '' }) =>
       roleAssignments.some(
         (assignment) =>
-          assignment.role_type === roleType &&
+          assignment.recipient_type === recipientType &&
           assignment.entity_type === entityType &&
           assignment.entity_id === entityId &&
           String(assignment.team_category || '') === String(teamCategory || '')
@@ -396,13 +400,13 @@ export default function InvoiceUserManagement() {
     () =>
       selectedProjectIds.filter(
         (projectId) =>
-          !isRoleAlreadyAssigned({
-            roleType: selectedProjectRoleType,
+          !isRecipientAlreadyAssigned({
+            recipientType: ROLE_TYPES.pm,
             entityType: 'project',
             entityId: projectId,
           })
       ),
-    [isRoleAlreadyAssigned, selectedProjectIds, selectedProjectRoleType]
+    [isRecipientAlreadyAssigned, selectedProjectIds]
   );
 
   const projectRoleOptions = useMemo(
@@ -411,89 +415,108 @@ export default function InvoiceUserManagement() {
         ...option,
         disabled:
           Boolean(selectedRoleUser) &&
-          isRoleAlreadyAssigned({
-            roleType: selectedProjectRoleType,
+          isRecipientAlreadyAssigned({
+            recipientType: ROLE_TYPES.pm,
             entityType: 'project',
             entityId: option.value,
           }),
       })),
-    [isRoleAlreadyAssigned, projectOptions, selectedProjectRoleType, selectedRoleUser]
+    [isRecipientAlreadyAssigned, projectOptions, selectedRoleUser]
   );
 
-  const handleAssignProjectRole = async () => {
-    const roleUserId = getUserId(selectedRoleUser);
-    if (!roleUserId || selectedAssignableProjectIds.length === 0 || !selectedProjectRoleType) {
-      return;
+  const assignmentAction = useMemo(() => {
+    if (selectedProjectIds.length > 0) {
+      return {
+        scope: 'project',
+        label: t('roles.cards.project.action'),
+        recipientType: ROLE_TYPES.pm,
+        disabled: !selectedRoleUser || selectedAssignableProjectIds.length === 0,
+      };
     }
 
-    setAssigningRoleScope('project');
+    if (selectedCustomerId) {
+      return {
+        scope: 'customer',
+        label: t('roles.cards.customer.action'),
+        recipientType: ROLE_TYPES.salesPerson,
+        disabled:
+          !selectedRoleUser ||
+          isRecipientAlreadyAssigned({
+            recipientType: ROLE_TYPES.salesPerson,
+            entityType: 'customer',
+            entityId: selectedCustomerId,
+          }),
+      };
+    }
+
+    if (selectedTeamCategory) {
+      return {
+        scope: 'team_category',
+        label: t('roles.cards.team_category.action'),
+        recipientType: ROLE_TYPES.buHead,
+        disabled:
+          !selectedRoleUser ||
+          isRecipientAlreadyAssigned({
+            recipientType: ROLE_TYPES.buHead,
+            entityType: 'team_category',
+            teamCategory: selectedTeamCategory,
+          }),
+      };
+    }
+
+    return {
+      scope: '',
+      label: t('actions.assignRole'),
+      recipientType: '',
+      disabled: true,
+    };
+  }, [
+    isRecipientAlreadyAssigned,
+    selectedAssignableProjectIds.length,
+    selectedCustomerId,
+    selectedProjectIds.length,
+    selectedRoleUser,
+    selectedTeamCategory,
+    t,
+  ]);
+
+  const handleAssignRecipient = async () => {
+    const roleUserId = getUserId(selectedRoleUser);
+    if (!roleUserId || !assignmentAction.scope || assignmentAction.disabled) return;
+
+    setAssigningRoleScope(assignmentAction.scope);
     try {
-      await Promise.all(
-        selectedAssignableProjectIds.map((projectId) =>
-          invoiceApi.assignInvoiceAdminRole({
-            user_id: roleUserId,
-            role_type: selectedProjectRoleType,
-            entity_type: 'project',
-            entity_id: projectId,
-          })
-        )
-      );
+      if (assignmentAction.scope === 'project') {
+        await Promise.all(
+          selectedAssignableProjectIds.map((projectId) =>
+            invoiceApi.assignNotificationRecipient({
+              user_id: roleUserId,
+              recipient_type: ROLE_TYPES.pm,
+              entity_type: 'project',
+              entity_id: projectId,
+            })
+          )
+        );
+      } else if (assignmentAction.scope === 'customer') {
+        await invoiceApi.assignNotificationRecipient({
+          user_id: roleUserId,
+          recipient_type: ROLE_TYPES.salesPerson,
+          entity_type: 'customer',
+          entity_id: selectedCustomerId,
+        });
+      } else if (assignmentAction.scope === 'team_category') {
+        await invoiceApi.assignNotificationRecipient({
+          user_id: roleUserId,
+          recipient_type: ROLE_TYPES.buHead,
+          entity_type: 'team_category',
+          team_category: selectedTeamCategory,
+        });
+      }
+
       toast.success(
         t('messages.roleAssigned', {
           user: getUserName(selectedRoleUser),
-          role: getRoleLabel(selectedProjectRoleType),
-        })
-      );
-      await loadRoleAssignments();
-    } catch (error) {
-      toast.error(getErrorMessage(error, t('errors.assignRole')));
-    } finally {
-      setAssigningRoleScope('');
-    }
-  };
-
-  const handleAssignCustomerRole = async () => {
-    const roleUserId = getUserId(selectedRoleUser);
-    if (!roleUserId || !selectedCustomerId) return;
-
-    setAssigningRoleScope('customer');
-    try {
-      await invoiceApi.assignInvoiceAdminRole({
-        user_id: roleUserId,
-        role_type: ROLE_TYPES.salesPerson,
-        entity_type: 'customer',
-        entity_id: selectedCustomerId,
-      });
-      toast.success(
-        t('messages.roleAssigned', {
-          user: getUserName(selectedRoleUser),
-          role: getRoleLabel(ROLE_TYPES.salesPerson),
-        })
-      );
-      await loadRoleAssignments();
-    } catch (error) {
-      toast.error(getErrorMessage(error, t('errors.assignRole')));
-    } finally {
-      setAssigningRoleScope('');
-    }
-  };
-
-  const handleAssignBuHead = async () => {
-    const roleUserId = getUserId(selectedRoleUser);
-    if (!roleUserId || !selectedTeamCategory) return;
-
-    setAssigningRoleScope('team_category');
-    try {
-      await invoiceApi.assignInvoiceAdminRole({
-        user_id: roleUserId,
-        role_type: ROLE_TYPES.buHead,
-        entity_type: 'team_category',
-        team_category: selectedTeamCategory,
-      });
-      toast.success(
-        t('messages.roleAssigned', {
-          user: getUserName(selectedRoleUser),
-          role: getRoleLabel(ROLE_TYPES.buHead),
+          role: getRoleLabel(assignmentAction.recipientType),
         })
       );
       await loadRoleAssignments();
@@ -510,7 +533,7 @@ export default function InvoiceUserManagement() {
 
       setRemoveRoleAssignmentId(assignmentId);
       try {
-        await invoiceApi.removeInvoiceAdminRoleAssignment(assignmentId);
+        await invoiceApi.removeNotificationRecipient(assignmentId);
         toast.success(t('messages.roleRemoved'));
         await loadRoleAssignments();
       } catch (error) {
@@ -656,7 +679,7 @@ export default function InvoiceUserManagement() {
         id: 'role',
         header: t('roles.table.role'),
         cell: ({ row }) => (
-          <Badge variant="secondary">{getRoleLabel(row.original.role_type)}</Badge>
+          <Badge variant="secondary">{getRoleLabel(row.original.recipient_type)}</Badge>
         ),
       }),
       columnHelper.display({
@@ -836,32 +859,10 @@ export default function InvoiceUserManagement() {
     ));
   };
 
-  const isProjectRoleDisabled =
-    !selectedRoleUser ||
-    selectedProjectIds.length === 0 ||
-    selectedAssignableProjectIds.length === 0;
-
-  const isCustomerRoleDisabled =
-    !selectedRoleUser ||
-    !selectedCustomerId ||
-    isRoleAlreadyAssigned({
-      roleType: ROLE_TYPES.salesPerson,
-      entityType: 'customer',
-      entityId: selectedCustomerId,
-    });
-
-  const isBuHeadDisabled =
-    !selectedRoleUser ||
-    !selectedTeamCategory ||
-    isRoleAlreadyAssigned({
-      roleType: ROLE_TYPES.buHead,
-      entityType: 'team_category',
-      teamCategory: selectedTeamCategory,
-    });
-
   const memberRemovalUserName = getUserName(memberRemoval?.user);
   const memberRemovalGroupName = memberRemoval?.groupName || selectedGroupName;
   const isRemovingMember = Boolean(removingMemberId);
+  const roleScopeLoading = customersLoading || projectsLoading;
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -872,14 +873,12 @@ export default function InvoiceUserManagement() {
           <Button
             variant="outline"
             onClick={handleRefresh}
-            disabled={
-              groupsLoading || membersLoading || roleCatalogLoading || roleAssignmentsLoading
-            }
+            disabled={groupsLoading || membersLoading || roleScopeLoading || roleAssignmentsLoading}
           >
             <RefreshCw
               className={cn(
                 'mr-2 h-4 w-4',
-                (groupsLoading || membersLoading || roleCatalogLoading || roleAssignmentsLoading) &&
+                (groupsLoading || membersLoading || roleScopeLoading || roleAssignmentsLoading) &&
                   'animate-spin'
               )}
             />
@@ -927,29 +926,24 @@ export default function InvoiceUserManagement() {
             t={t}
             roleCatalogError={roleCatalogError}
             selectedRoleUser={selectedRoleUser}
-            roleCatalogLoading={roleCatalogLoading}
+            customersLoading={customersLoading}
+            projectsLoading={projectsLoading}
             projectRoleOptions={projectRoleOptions}
             selectedProjectIds={selectedProjectIds}
-            selectedProjectRoleType={selectedProjectRoleType}
             customerOptions={customerOptions}
             selectedCustomerId={selectedCustomerId}
             selectedTeamCategory={selectedTeamCategory}
             assigningRoleScope={assigningRoleScope}
+            assignmentActionLabel={assignmentAction.label}
+            isAssignRecipientDisabled={assignmentAction.disabled}
             roleAssignmentsError={roleAssignmentsError}
             roleTable={roleTable}
             renderRoleRows={renderRoleRows}
-            getRoleLabel={getRoleLabel}
-            isProjectRoleDisabled={isProjectRoleDisabled}
-            isCustomerRoleDisabled={isCustomerRoleDisabled}
-            isBuHeadDisabled={isBuHeadDisabled}
             onOpenRoleUserDialog={() => setRoleUserDialogOpen(true)}
             onSelectedProjectIdsChange={setSelectedProjectIds}
-            onSelectedProjectRoleTypeChange={setSelectedProjectRoleType}
-            onSelectedCustomerIdChange={setSelectedCustomerId}
-            onSelectedTeamCategoryChange={setSelectedTeamCategory}
-            onAssignProjectRole={handleAssignProjectRole}
-            onAssignCustomerRole={handleAssignCustomerRole}
-            onAssignBuHead={handleAssignBuHead}
+            onSelectedCustomerIdChange={handleSelectedCustomerIdChange}
+            onSelectedTeamCategoryChange={handleSelectedTeamCategoryChange}
+            onAssignRecipient={handleAssignRecipient}
           />
         </TabsContent>
       </Tabs>

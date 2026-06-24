@@ -18,6 +18,9 @@ const { apiClient, INVOICE } = vi.hoisted(() => ({
         `/api/v1/ar/admin/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(groupName)}`,
       ADMIN_ROLES: '/api/v1/ar/admin/roles',
       ADMIN_ROLE: (assignmentId) => `/api/v1/ar/admin/roles/${encodeURIComponent(assignmentId)}`,
+      NOTIFICATION_RECIPIENTS: '/api/v1/admin/notification-recipients',
+      NOTIFICATION_RECIPIENT: (recipientId) =>
+        `/api/v1/admin/notification-recipients/${encodeURIComponent(recipientId)}`,
     },
     {
       get: (target, prop) =>
@@ -256,6 +259,66 @@ describe('invoiceApiService', () => {
     ).rejects.toThrow('Invalid role type');
     await expect(svc.removeInvoiceAdminRoleAssignment('')).rejects.toThrow(
       'Invalid role assignment id'
+    );
+  });
+
+  it('calls notification recipient endpoints', async () => {
+    await svc.getNotificationRecipients({
+      entity_type: 'project',
+      entity_id: 'project-1',
+      empty: '',
+    });
+    expect(apiClient.get).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+      params: { entity_type: 'project', entity_id: 'project-1' },
+    });
+
+    await svc.assignNotificationRecipient({
+      user_id: 'user-1',
+      recipient_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'project-1',
+    });
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+      user_id: 'user-1',
+      recipient_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'project-1',
+    });
+
+    await svc.assignNotificationRecipient({
+      user_id: 'user-2',
+      recipient_type: 'bu_head',
+      entity_type: 'team_category',
+      team_category: 'Digital',
+    });
+    expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/admin/notification-recipients', {
+      user_id: 'user-2',
+      recipient_type: 'bu_head',
+      entity_type: 'team_category',
+      team_category: 'Digital',
+    });
+
+    await svc.removeNotificationRecipient('recipient/1');
+    expect(apiClient.delete).toHaveBeenLastCalledWith(
+      '/api/v1/admin/notification-recipients/recipient%2F1'
+    );
+
+    await expect(
+      svc.assignNotificationRecipient({
+        recipient_type: 'pm',
+        entity_type: 'project',
+        entity_id: 'p1',
+      })
+    ).rejects.toThrow('Invalid user id');
+    await expect(
+      svc.assignNotificationRecipient({
+        user_id: 'u1',
+        entity_type: 'project',
+        entity_id: 'p1',
+      })
+    ).rejects.toThrow('Invalid recipient type');
+    await expect(svc.removeNotificationRecipient('')).rejects.toThrow(
+      'Invalid notification recipient id'
     );
   });
 

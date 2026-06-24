@@ -13,9 +13,9 @@ const mocks = vi.hoisted(() => ({
     removeInvoiceAdminUserFromGroup: vi.fn(),
     getProjects: vi.fn(),
     getCustomers: vi.fn(),
-    getInvoiceAdminRoleAssignments: vi.fn(),
-    assignInvoiceAdminRole: vi.fn(),
-    removeInvoiceAdminRoleAssignment: vi.fn(),
+    getNotificationRecipients: vi.fn(),
+    assignNotificationRecipient: vi.fn(),
+    removeNotificationRecipient: vi.fn(),
   },
   toast: {
     success: vi.fn(),
@@ -69,15 +69,19 @@ const translations = {
   'add.alreadyMember': 'Already added',
   'roles.title': 'Role assignments',
   'roles.subtitle':
-    'Assign PM, PMO, Sales Person, and BU Head responsibilities to existing Aziron users.',
+    'Assign PM, Sales Person, and BU Head notification recipients to existing Aziron users.',
   'roles.catalogLoadFailed': 'Could not load role assignment data',
   'roles.assignmentsLoadFailed': 'Could not load role assignments',
   'roles.tabs.project': 'Project roles',
   'roles.tabs.customer': 'Customer roles',
   'roles.tabs.team_category': 'BU heads',
   'roles.cards.project.title': 'Project ownership',
-  'roles.cards.project.description': 'Assign PM and PMO roles to the selected user for any project.',
-  'roles.cards.project.action': 'Assign project role',
+  'roles.cards.recipient.title': 'Notification recipient assignment',
+  'roles.cards.recipient.description':
+    'Assign BU Head, Sales Person, and PM recipients for expiry alerts.',
+  'roles.cards.project.description':
+    'Assign PM recipients to the selected user for customer projects.',
+  'roles.cards.project.action': 'Assign PM',
   'roles.cards.customer.title': 'Customer ownership',
   'roles.cards.customer.description':
     'Assign the selected user as Sales Person for one or more customers.',
@@ -89,7 +93,9 @@ const translations = {
   'roles.context.selectProject': 'Select project',
   'roles.context.selectCustomer': 'Select customer',
   'roles.context.selectTeamCategory': 'Select Business Unit',
-  'roles.context.projectPlaceholder': 'Choose a project to manage PM and PMO assignments.',
+  'roles.context.loadingCustomers': 'Loading customers',
+  'roles.context.loadingProjects': 'Loading projects',
+  'roles.context.projectPlaceholder': 'Choose a project to manage PM assignments.',
   'roles.context.customerPlaceholder': 'Choose a customer to manage Sales Person assignments.',
   'roles.context.teamCategoryPlaceholder': 'Choose a Business Unit to manage BU Head assignments.',
   'roles.user.title': 'Selected user',
@@ -236,23 +242,65 @@ const setupHappyPathApi = () => {
   mocks.invoiceApi.removeInvoiceAdminUserFromGroup.mockResolvedValue({
     message: 'user removed from group successfully',
   });
-  mocks.invoiceApi.getProjects.mockResolvedValue({
-    data: [
-      { id: 'p1', name: 'Apollo Project' },
-      { id: 'p2', name: 'Zeus Project' },
-    ],
+  mocks.invoiceApi.getProjects.mockImplementation((params) =>
+    Promise.resolve({
+      params,
+      data: [
+        { id: 'p1', name: 'Apollo Project', customer_id: 'c1' },
+        { id: 'p2', name: 'Zeus Project', customer_id: 'c1' },
+      ],
+    })
+  );
+  mocks.invoiceApi.getCustomers.mockImplementation((params) =>
+    Promise.resolve({
+      params,
+      data: [
+        { id: 'c1', name: 'Acme Corp', team_category: 'Digital' },
+        { id: 'c2', name: 'Beta Corp', team_category: 'Digital' },
+      ],
+    })
+  );
+  mocks.invoiceApi.getNotificationRecipients.mockResolvedValue({
+    recipients: [],
   });
-  mocks.invoiceApi.getCustomers.mockResolvedValue({
-    data: [{ id: 'c1', name: 'Acme Corp' }],
+  mocks.invoiceApi.assignNotificationRecipient.mockResolvedValue({
+    recipient: { id: 'nr-2' },
   });
-  mocks.invoiceApi.getInvoiceAdminRoleAssignments.mockResolvedValue({
-    assignments: [],
+  mocks.invoiceApi.removeNotificationRecipient.mockResolvedValue({
+    message: 'notification recipient removed successfully',
   });
-  mocks.invoiceApi.assignInvoiceAdminRole.mockResolvedValue({
-    assignment: { id: 'ra-2' },
+};
+
+const selectRoleUser = async (user) => {
+  await user.click(screen.getByRole('button', { name: 'Select user' }));
+  await user.type(screen.getByLabelText('Search users'), 'admin');
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('admin.user');
+  await user.click(within(dialog).getByRole('button', { name: 'Select user' }));
+  await waitFor(() => {
+    expect(mocks.invoiceApi.getNotificationRecipients).toHaveBeenLastCalledWith({
+      user_id: 'u-admin',
+    });
   });
-  mocks.invoiceApi.removeInvoiceAdminRoleAssignment.mockResolvedValue({
-    message: 'role assignment removed successfully',
+};
+
+const selectDigitalBou = async (user) => {
+  await user.click(screen.getByRole('combobox', { name: 'Select Business Unit' }));
+  await user.click(await screen.findByRole('button', { name: 'Digital' }));
+  await waitFor(() => {
+    expect(mocks.invoiceApi.getCustomers).toHaveBeenLastCalledWith({
+      team_category: 'Digital',
+    });
+  });
+};
+
+const selectAcmeCustomer = async (user) => {
+  await user.click(screen.getByRole('combobox', { name: 'Select customer' }));
+  await user.click(await screen.findByRole('button', { name: 'Acme Corp' }));
+  await waitFor(() => {
+    expect(mocks.invoiceApi.getProjects).toHaveBeenLastCalledWith({
+      customer_id: 'c1',
+    });
   });
 };
 
@@ -417,40 +465,35 @@ describe('InvoiceUserManagement', () => {
     await screen.findByText('admin.user');
 
     await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
-    await waitFor(() => {
-      expect(mocks.invoiceApi.getProjects).toHaveBeenCalledTimes(1);
-      expect(mocks.invoiceApi.getCustomers).toHaveBeenCalledTimes(1);
-    });
 
-    mocks.invoiceApi.getInvoiceAdminRoleAssignments.mockResolvedValueOnce({
-      assignments: [
+    mocks.invoiceApi.getNotificationRecipients.mockResolvedValueOnce({
+      recipients: [
         {
-          id: 'ra-1',
+          id: 'nr-1',
           user_id: 'u-admin',
           user_email: 'admin@example.com',
-          role_type: 'pm',
+          recipient_type: 'pm',
           entity_type: 'project',
           entity_id: 'p1',
           assigned_by: 'admin@example.com',
           assigned_at: '2026-06-17T09:00:00Z',
         },
+        {
+          id: 'nr-pmo',
+          user_id: 'u-admin',
+          user_email: 'admin@example.com',
+          recipient_type: 'pmo',
+          entity_type: 'project',
+          entity_id: 'p2',
+        },
       ],
     });
 
-    await user.click(screen.getByRole('button', { name: 'Select user' }));
-    await user.type(screen.getByLabelText('Search users'), 'admin');
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('admin.user');
-    await user.click(within(dialog).getByRole('button', { name: 'Select user' }));
-
-    await waitFor(() => {
-      expect(mocks.invoiceApi.getInvoiceAdminRoleAssignments).toHaveBeenLastCalledWith({
-        user_id: 'u-admin',
-      });
-    });
+    await selectRoleUser(user);
 
     expect(await screen.findByText('Project Manager')).toBeInTheDocument();
-    expect(screen.getByText('Apollo Project')).toBeInTheDocument();
+    expect(screen.getByText('p1')).toBeInTheDocument();
+    expect(screen.queryByText('Project Management Office')).not.toBeInTheDocument();
   });
 
   it('disables role assignment selectors until a user is selected', async () => {
@@ -460,68 +503,178 @@ describe('InvoiceUserManagement', () => {
     await screen.findByText('admin.user');
 
     await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
-    await waitFor(() => {
-      expect(mocks.invoiceApi.getProjects).toHaveBeenCalledTimes(1);
-      expect(mocks.invoiceApi.getCustomers).toHaveBeenCalledTimes(1);
-    });
 
-    expect(screen.getByRole('combobox', { name: 'Role' })).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'Select project' })).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'Select customer' })).toBeDisabled();
     const businessUnitCombobox = screen.getByRole('combobox', { name: 'Select Business Unit' });
     expect(businessUnitCombobox).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select customer' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Select project' })).toBeDisabled();
     expect(businessUnitCombobox.querySelector('svg')).toBeTruthy();
     expect(screen.getByText('Select Business Unit')).toHaveClass('text-muted-foreground');
+    expect(screen.queryByText('Project Management Office')).not.toBeInTheDocument();
+    expect(mocks.invoiceApi.getCustomers).not.toHaveBeenCalled();
+    expect(mocks.invoiceApi.getProjects).not.toHaveBeenCalled();
   });
 
-  it('assigns a project role to multiple selected projects', async () => {
+  it('cascades BOU to customers, customer to projects, and submits PM recipients', async () => {
     const user = userEvent.setup();
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
 
     await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
-    await waitFor(() => {
-      expect(mocks.invoiceApi.getProjects).toHaveBeenCalledTimes(1);
-    });
+    await selectRoleUser(user);
 
-    await user.click(screen.getByRole('button', { name: 'Select user' }));
-    await user.type(screen.getByLabelText('Search users'), 'admin');
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('admin.user');
-    await user.click(within(dialog).getByRole('button', { name: 'Select user' }));
+    expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).not.toBeDisabled();
 
+    await selectDigitalBou(user);
+
+    const customerCombobox = screen.getByRole('combobox', { name: 'Select customer' });
+    expect(customerCombobox).not.toBeDisabled();
+    await user.click(customerCombobox);
+    expect(await screen.findByRole('button', { name: 'Acme Corp' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Beta Corp' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Acme Corp' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Acme Corp' }));
     await waitFor(() => {
-      expect(mocks.invoiceApi.getInvoiceAdminRoleAssignments).toHaveBeenLastCalledWith({
-        user_id: 'u-admin',
+      expect(mocks.invoiceApi.getProjects).toHaveBeenLastCalledWith({
+        customer_id: 'c1',
       });
     });
 
-    const projectCombobox = screen.getByRole('combobox', { name: 'Select project' });
-    expect(projectCombobox).not.toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'Select customer' })).not.toBeDisabled();
-    expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).not.toBeDisabled();
+    await user.click(await screen.findByRole('combobox', { name: /Apollo Project/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Apollo Project' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Zeus Project' })).toBeChecked();
 
-    await user.click(projectCombobox);
-    await user.click(await screen.findByRole('checkbox', { name: 'Apollo Project' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Zeus Project' }));
-
-    await user.click(screen.getByRole('button', { name: 'Assign project role' }));
+    await user.click(screen.getByRole('button', { name: 'Assign PM' }));
 
     await waitFor(() => {
-      expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenCalledTimes(2);
+      expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenCalledTimes(2);
     });
-    expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenNthCalledWith(1, {
+    expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenNthCalledWith(1, {
       user_id: 'u-admin',
-      role_type: 'pm',
+      recipient_type: 'pm',
       entity_type: 'project',
       entity_id: 'p1',
     });
-    expect(mocks.invoiceApi.assignInvoiceAdminRole).toHaveBeenNthCalledWith(2, {
+    expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenNthCalledWith(2, {
       user_id: 'u-admin',
-      role_type: 'pm',
+      recipient_type: 'pm',
       entity_type: 'project',
       entity_id: 'p2',
+    });
+    expect(mocks.invoiceApi.assignNotificationRecipient).not.toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_type: 'pmo' })
+    );
+  });
+
+  it('submits BU Head when only BOU is selected', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await selectRoleUser(user);
+    await selectDigitalBou(user);
+
+    await user.click(screen.getByRole('button', { name: 'Assign BU Head' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenCalledWith({
+        user_id: 'u-admin',
+        recipient_type: 'bu_head',
+        entity_type: 'team_category',
+        team_category: 'Digital',
+      });
+    });
+  });
+
+  it('submits Sales Person when customer is selected and no projects are selected', async () => {
+    const user = userEvent.setup();
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await selectRoleUser(user);
+    await selectDigitalBou(user);
+    await selectAcmeCustomer(user);
+
+    await user.click(await screen.findByRole('combobox', { name: /Apollo Project/ }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Apollo Project' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Zeus Project' }));
+
+    await user.click(screen.getByRole('button', { name: 'Assign Sales Person' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenCalledWith({
+        user_id: 'u-admin',
+        recipient_type: 'sales_person',
+        entity_type: 'customer',
+        entity_id: 'c1',
+      });
+    });
+  });
+
+  it('skips existing PM recipients when assigning selected projects', async () => {
+    const user = userEvent.setup();
+    mocks.invoiceApi.getNotificationRecipients.mockResolvedValueOnce({
+      recipients: [
+        {
+          id: 'nr-existing',
+          user_id: 'u-admin',
+          recipient_type: 'pm',
+          entity_type: 'project',
+          entity_id: 'p1',
+        },
+      ],
+    });
+
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await selectRoleUser(user);
+    await selectDigitalBou(user);
+    await selectAcmeCustomer(user);
+
+    await user.click(screen.getByRole('button', { name: 'Assign PM' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.invoiceApi.assignNotificationRecipient).toHaveBeenCalledWith({
+      user_id: 'u-admin',
+      recipient_type: 'pm',
+      entity_type: 'project',
+      entity_id: 'p2',
+    });
+  });
+
+  it('removes notification recipient assignments from the table', async () => {
+    const user = userEvent.setup();
+    mocks.invoiceApi.getNotificationRecipients.mockResolvedValueOnce({
+      recipients: [
+        {
+          id: 'nr-1',
+          user_id: 'u-admin',
+          recipient_type: 'sales_person',
+          entity_type: 'customer',
+          entity_id: 'c1',
+        },
+      ],
+    });
+
+    render(<InvoiceUserManagement />);
+
+    await screen.findByText('admin.user');
+    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await selectRoleUser(user);
+    expect(await screen.findByText('Sales Person')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => {
+      expect(mocks.invoiceApi.removeNotificationRecipient).toHaveBeenCalledWith('nr-1');
     });
   });
 });
