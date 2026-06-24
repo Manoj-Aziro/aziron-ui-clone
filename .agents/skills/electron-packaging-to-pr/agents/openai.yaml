@@ -1,0 +1,4 @@
+interface:
+  display_name: "Electron Packaging to PR"
+  short_description: "Fix Electron packaging failures"
+  default_prompt: "Use $electron-packaging-to-pr to diagnose and fix Aziron UI Electron build, packaging, preload, asset, and installer failures."

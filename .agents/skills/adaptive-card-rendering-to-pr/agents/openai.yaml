@@ -1,0 +1,4 @@
+interface:
+  display_name: "Adaptive Card Rendering to PR"
+  short_description: "Fix adaptive card rendering issues"
+  default_prompt: "Use $adaptive-card-rendering-to-pr to fix and test adaptive card rendering, sanitization, markdown boundaries, and chat rich-content behavior in Aziron UI."

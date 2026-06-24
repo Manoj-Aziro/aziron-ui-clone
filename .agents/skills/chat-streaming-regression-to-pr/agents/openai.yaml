@@ -1,0 +1,4 @@
+interface:
+  display_name: "Chat Streaming Regression to PR"
+  short_description: "Fix chat streaming regressions"
+  default_prompt: "Use $chat-streaming-regression-to-pr to diagnose and fix Aziron UI chat streaming, cancellation, retry, message state, and route transition regressions."

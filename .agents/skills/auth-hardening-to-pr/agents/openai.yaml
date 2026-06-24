@@ -1,0 +1,4 @@
+interface:
+  display_name: "Auth Hardening to PR"
+  short_description: "Harden auth and redirect flows"
+  default_prompt: "Use $auth-hardening-to-pr to harden Aziron UI authentication, OAuth, JWT, session persistence, redirects, and protected-route behavior."

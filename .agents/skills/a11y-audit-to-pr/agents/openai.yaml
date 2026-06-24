@@ -1,0 +1,4 @@
+interface:
+  display_name: "A11y Audit to PR"
+  short_description: "Fix accessibility issues with PRs"
+  default_prompt: "Use $a11y-audit-to-pr to audit and fix WCAG accessibility issues in Aziron UI."
