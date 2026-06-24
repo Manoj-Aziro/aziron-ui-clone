@@ -759,6 +759,12 @@ export default function PulseRunDetail() {
   const selectionRows = useMemo(() => bundle?.selection || [], [bundle?.selection]);
   const report = useMemo(() => run?.report_summary || {}, [run?.report_summary]);
   const isActive = run && ACTIVE.has(run.status);
+  const timelineActive =
+    Boolean(isActive) ||
+    stages.some((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase()));
+  const activeTimelineStage =
+    stages.find((stage) => ACTIVE.has(String(stage?.status || '').toLowerCase())) ||
+    stages.find((stage) => String(stage?.status || '').toLowerCase() === 'pending');
   const wasActiveRef = useRef(false);
 
   // While the run is active, poll BOTH the bundle (status/stages/verdict) and the lens panels every 3s
@@ -929,7 +935,20 @@ export default function PulseRunDetail() {
       </div>
 
       {/* HERO verdict banner */}
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div
+        className={cn(
+          'relative overflow-hidden rounded-xl border bg-card shadow-sm',
+          timelineActive && 'border-primary/20'
+        )}
+      >
+        {timelineActive ? (
+          <div
+            className="pointer-events-none absolute inset-x-3 top-0 z-10 overflow-hidden rounded-b-full [mask-image:linear-gradient(90deg,transparent,black_7%,black_93%,transparent)]"
+            aria-label={activeTimelineStage?.name || 'Run timeline'}
+          >
+            <div data-testid="pulse-run-active-progress" className="pulse-stage-underline" />
+          </div>
+        ) : null}
         <div className="p-6" style={{ background: vv.banner }}>
           <div className="flex flex-wrap items-start justify-between gap-6">
             <div className="min-w-0">

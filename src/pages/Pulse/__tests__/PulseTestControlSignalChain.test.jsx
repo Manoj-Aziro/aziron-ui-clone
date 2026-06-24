@@ -6,6 +6,7 @@ import PulseTestControlPage from '@/pages/Pulse/PulseTestControlPage';
 
 const mocks = vi.hoisted(() => ({
   runLens: vi.fn(),
+  testRun: vi.fn(),
   testControlLens: vi.fn(),
   pulseTestRunEventsUrl: vi.fn(),
 }));
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/pulseApiService', () => ({
   pulseApi: {
     runLens: (...a) => mocks.runLens(...a),
+    testRun: (...a) => mocks.testRun(...a),
     testControlLens: (...a) => mocks.testControlLens(...a),
   },
   pulseTestRunEventsUrl: (...a) => mocks.pulseTestRunEventsUrl(...a),
@@ -178,6 +180,7 @@ const PAYLOAD = {
 const SELECTION_PAYLOAD = {
   run_id: RUN,
   pr_number: 686,
+  repo_full_name: 'MsysTechnologiesllc/aziron-ui',
   selected: 2,
   total_unit: 5,
   changed_files: 2,
@@ -381,6 +384,58 @@ function renderRiskPage(initialEntry = `/pulse/risk-model?run=${RUN}`) {
   );
 }
 
+function renderLensPage(path) {
+  return render(
+    <MemoryRouter initialEntries={[`${path}?run=${RUN}`]}>
+      <Routes>
+        <Route path={path} element={<PulseTestControlPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe('Run-scoped lens navigation', () => {
+  beforeEach(() => {
+    mocks.runLens.mockReset().mockResolvedValue({
+      pr_number: 80,
+      repo_full_name: 'MsysTechnologiesllc/aziron-ui',
+      selected: 0,
+    });
+    mocks.testControlLens.mockReset();
+    mocks.testRun.mockReset().mockResolvedValue({ run: {} });
+    mocks.pulseTestRunEventsUrl.mockReset().mockResolvedValue('http://pulse.test/events');
+  });
+
+  it.each(['/pulse/selection', '/pulse/coverage', '/pulse/flake', '/pulse/risk-model'])(
+    'shows a backlink to the selected run on %s',
+    async (path) => {
+      renderLensPage(path);
+
+      expect(screen.getByRole('link', { name: `Run ${RUN.slice(0, 8)}` })).toHaveAttribute(
+        'href',
+        `/pulse/runs/${RUN}`
+      );
+      const prLinks = await screen.findAllByRole('link', { name: 'PR 80' });
+      expect(prLinks.length).toBeGreaterThanOrEqual(path === '/pulse/selection' ? 2 : 1);
+      prLinks.forEach((link) => {
+        expect(link).toHaveAttribute(
+          'href',
+          'https://github.com/MsysTechnologiesllc/aziron-ui/pull/80'
+        );
+      });
+    }
+  );
+
+  it('uses the shadow API lens for the shadow-replay header subtitle', async () => {
+    renderLensPage('/pulse/shadow-replay');
+
+    await screen.findByRole('link', { name: 'PR 80' });
+
+    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'shadow');
+    expect(mocks.runLens).not.toHaveBeenCalledWith(RUN, 'shadow-replay');
+  });
+});
+
 describe('SignalChain lens — spine + backed token/cost', () => {
   beforeEach(() => {
     mocks.runLens.mockReset();
@@ -402,6 +457,17 @@ describe('SignalChain lens — spine + backed token/cost', () => {
       'href',
       `/pulse/runs/${RUN}`
     );
+    expect(screen.getByRole('link', { name: 'PR 80' })).toHaveAttribute(
+      'href',
+      'https://github.com/MsysTechnologiesllc/aziron-ui/pull/80'
+    );
+    expect(screen.getAllByRole('link', { name: 'PR #80' }).length).toBeGreaterThan(0);
+    screen.getAllByRole('link', { name: 'PR #80' }).forEach((link) => {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://github.com/MsysTechnologiesllc/aziron-ui/pull/80'
+      );
+    });
     expect(screen.getByRole('button', { name: /Flow memory/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Replay$/i })).toBeInTheDocument();
   });
@@ -538,6 +604,7 @@ describe('SignalChain lens — spine + backed token/cost', () => {
 describe('Selection lens — QA-friendly summary', () => {
   beforeEach(() => {
     mocks.runLens.mockReset();
+    mocks.testRun.mockReset().mockResolvedValue({ run: {} });
     mocks.testControlLens.mockReset();
     mocks.runLens.mockResolvedValue(SELECTION_PAYLOAD);
   });
@@ -549,7 +616,36 @@ describe('Selection lens — QA-friendly summary', () => {
     expect(screen.getByText('Not run')).toBeInTheDocument();
     expect(screen.getByText('Needs QA run')).toBeInTheDocument();
     expect(screen.getByText('Why these tests were picked')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'PR 686' }).length).toBeGreaterThanOrEqual(2);
+    screen.getAllByRole('link', { name: 'PR 686' }).forEach((link) => {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686'
+      );
+    });
     expect(screen.queryByText(/all passed/i)).not.toBeInTheDocument();
+  });
+
+  it('links the PR id from run detail metadata when the selection lens omits repo fields', async () => {
+    const lensWithoutRepo = { ...SELECTION_PAYLOAD };
+    delete lensWithoutRepo.repo_full_name;
+    mocks.runLens.mockResolvedValue(lensWithoutRepo);
+    mocks.testRun.mockResolvedValue({
+      run: {
+        pr_number: 686,
+        pr_url: 'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686',
+      },
+    });
+
+    renderSelectionPage();
+
+    await screen.findByText('QA summary');
+    screen.getAllByRole('link', { name: 'PR 686' }).forEach((link) => {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://github.com/MsysTechnologiesllc/aziron-ui/pull/686'
+      );
+    });
   });
 });
 
