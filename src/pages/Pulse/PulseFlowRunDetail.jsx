@@ -1003,6 +1003,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
             })}
             {model.placed.flat().map((n) => {
               const on = !reachable || reachable.has(n.id);
+              const isActive = focusId === n.id;
               return (
                 <g
                   key={n.id}
@@ -1023,9 +1024,20 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
                     width={n.w}
                     height={n.h}
                     rx="8"
+                    fill="none"
+                    stroke="hsl(var(--primary))"
+                    strokeOpacity={isActive ? 0.34 : 0}
+                    strokeWidth={isActive ? 7 : 0}
+                  />
+                  <rect
+                    x={n.x}
+                    y={n.y}
+                    width={n.w}
+                    height={n.h}
+                    rx="8"
                     fill={n.fill}
-                    stroke={n.stroke}
-                    strokeWidth={1.4}
+                    stroke={isActive ? 'hsl(var(--primary))' : n.stroke}
+                    strokeWidth={isActive ? 2.8 : 1.4}
                   />
                   <text
                     x={n.cx}
