@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     sessionContext: vi.fn(),
     sessionEvidence: vi.fn(),
     startFindingFix: vi.fn(),
+    flowRun: vi.fn(),
     getChanges: vi.fn(),
     getBranches: vi.fn(),
     sendSteer: vi.fn(),
@@ -53,6 +54,7 @@ describe('PulseSessionDetail', () => {
     mocks.pulseEventsUrl.mockResolvedValue('http://localhost:8080/events');
     mocks.pulseApi.getBranches.mockResolvedValue({ branches: [] });
     mocks.pulseApi.getChanges.mockResolvedValue({ files: [], diffs: [] });
+    mocks.pulseApi.flowRun.mockResolvedValue({ run: { flow_definition_id: 'flow-def-1' } });
     window.EventSource = vi.fn(function MockEventSource() {
       return {
         addEventListener: vi.fn(),
@@ -266,6 +268,41 @@ describe('PulseSessionDetail', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Multi-mode fix flow started');
   });
 
+  it('routes flow-stage session URLs to the flow-run detail UI', async () => {
+    mocks.pulseApi.session.mockResolvedValue({
+      id: 'stage-session-1',
+      session_type: 'fix',
+      status: 'failed',
+      title: 'Fix stage',
+      flow_run_id: 'flow-run-1',
+      flow_node_id: 'rca',
+    });
+    mocks.pulseApi.sessionEvents.mockResolvedValue({ events: [] });
+    mocks.pulseApi.fix.mockResolvedValue({ branch_name: 'ai/flow-flow-run-1' });
+    mocks.pulseApi.sessionContext.mockResolvedValue({ bundles: [] });
+    mocks.pulseApi.sessionEvidence.mockResolvedValue({ evidence: [] });
+    mocks.pulseApi.flowRun.mockResolvedValue({
+      run: { id: 'flow-run-1', flow_definition_id: 'flow-def-1' },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/pulse/sessions/stage-session-1']}>
+        <Routes>
+          <Route path="/pulse/sessions/:sessionId" element={<PulseSessionDetail />} />
+          <Route
+            path="/pulse/flows/:flowId/runs/:runId"
+            element={<div>new flow timeline UI</div>}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('new flow timeline UI')).toBeInTheDocument();
+    });
+    expect(mocks.pulseApi.flowRun).toHaveBeenCalledWith('flow-run-1');
+  });
+
   it('F16 · PR-review header binds repo/PR/branches/file-stats/pr_url to real #686 fields', async () => {
     mocks.pulseApi.session.mockResolvedValue({
       id: '945ed590-1dea-45cf-b6f6-3a4bcf599d78',
@@ -426,12 +463,12 @@ describe('PulseSessionDetail', () => {
     await waitFor(() => {
       expect(screen.getByText('Users could not log in')).toBeInTheDocument();
     });
-    expect(screen.getByText('Bump TTL')).toBeInTheDocument();
+    expect(screen.getAllByText('Bump TTL').length).toBeGreaterThan(0);
     // source URL link from metadata.incident_url
     expect(screen.getByTitle(/Open the source issue\/PR on GitHub/i)).toBeInTheDocument();
     // meta chips: runner pod + model + branch
-    expect(screen.getByText('pod-7')).toBeInTheDocument();
-    expect(screen.getByText('gpt-x')).toBeInTheDocument();
+    expect(screen.getAllByText('pod-7').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('gpt-x').length).toBeGreaterThan(0);
     // failed status badge renders
     expect(screen.getAllByText('failed').length).toBeGreaterThan(0);
     // Re-run RCA button is present for rca sessions
