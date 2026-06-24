@@ -374,40 +374,47 @@ export const sendFlowMessage = createAsyncThunk(
     }
 
     // ── Branch 3: Regular flow SSE execution ─────────────────────────────────
-    if (message?.trim() || fileAttachments) {
-      dispatch(addUserMessage({ message, fileAttachments }));
+    try {
+      if (message?.trim() || fileAttachments) {
+        dispatch(addUserMessage({ message, fileAttachments }));
+      }
+
+      const descriptor = await prepareFlowStream({
+        agentId,
+        agent,
+        message: apiMessage,
+        fileMetadataIds,
+        selectedNode,
+        flowVariables,
+        webSearchEnabled,
+        databaseIds,
+        vectordbCollections,
+        token,
+        signal,
+      });
+
+      const requestId = generateId();
+      const controller = new AbortController();
+      if (signal) {
+        signal.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+      registerStreamController(requestId, controller);
+
+      dispatch(
+        setActiveStream({
+          requestId,
+          streamType: 'flow',
+          descriptor,
+        })
+      );
+
+      return { requestId, conversationId };
+    } catch (error) {
+      if (isAbortError(error)) {
+        return rejectWithValue({ aborted: true });
+      }
+      return rejectWithValue({ agentId, error: extractErrorMessage(error, 'Failed to submit response.') });
     }
-
-    const descriptor = await prepareFlowStream({
-      agentId,
-      agent,
-      message: apiMessage,
-      fileMetadataIds,
-      selectedNode,
-      flowVariables,
-      webSearchEnabled,
-      databaseIds,
-      vectordbCollections,
-      token,
-      signal,
-    });
-
-    const requestId = generateId();
-    const controller = new AbortController();
-    if (signal) {
-      signal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
-    registerStreamController(requestId, controller);
-
-    dispatch(
-      setActiveStream({
-        requestId,
-        streamType: 'flow',
-        descriptor,
-      })
-    );
-
-    return { requestId, conversationId };
   }
 );
 

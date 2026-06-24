@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { createConnection } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import path from 'node:path';
 import process from 'node:process';
 import { loadEnv } from 'vite';
@@ -109,7 +109,7 @@ let baselineCoverageCache = null;
 const hasLoginCredentials = () => Boolean(process.env.E2E_USERNAME && process.env.E2E_PASSWORD);
 const hasSavedAuth = () => existsSync(AUTH_STATE_PATH);
 
-function writeCoverageAuthState() {
+function writeCoverageAuthState(origin = 'http://localhost:3000') {
   const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
   const authState = {
     token: 'e2e-coverage-synthetic-token',
@@ -140,7 +140,7 @@ function writeCoverageAuthState() {
         cookies: [],
         origins: [
           {
-            origin: 'http://localhost:3000',
+            origin,
             localStorage: [
               { name: 'aziron-auth', value: JSON.stringify(authState) },
               { name: 'aziron:left-sidebar-open', value: 'true' },
@@ -314,11 +314,10 @@ function writeAllFilesCoverageBaseline() {
   return true;
 }
 
-// Pre-flight: make sure port 3000 is free.
 // vite-plugin-istanbul only instruments the bundle when VITE_E2E_COVERAGE=true is
-// set at Vite startup. If a dev server is already running on port 3000, Playwright
-// cannot start a fresh instrumented server on the same port, so coverage collection
-// would silently produce nothing. Detect early and tell the user how to recover.
+// set at Vite startup, so coverage requires Playwright to boot a *fresh* instrumented
+// Vite server (see E2E_FRESH_SERVER below). That server needs a port nothing else is
+// listening on.
 async function checkPort(port) {
   return new Promise((resolve) => {
     const socket = createConnection({ port, host: '127.0.0.1' });
@@ -330,18 +329,31 @@ async function checkPort(port) {
   });
 }
 
-// Pre-flight: coverage requires a fresh Vite server instrumented with Istanbul.
-// If port 3000 is busy (dev server already running), Playwright cannot start a
-// fresh instrumented server on the same port — stop `npm run dev` first.
-const portBusy = await checkPort(3000);
-if (portBusy) {
-  console.error(
-    '\n[e2e-coverage] Port 3000 is already in use.\n' +
-    '  Coverage collection requires Playwright to start a fresh Vite server with\n' +
-    '  VITE_E2E_COVERAGE=true. Stop your local `npm run dev` (Ctrl+C) and re-run\n' +
-    '  `npm run test:e2e:coverage`.\n'
+// Ask the kernel for an unused port (listen on 0 → it assigns a free one).
+async function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+// Pick the port for the instrumented coverage server. Default 3000 (matches the dev
+// server), but if it's busy — your own `npm run dev`, or on a shared machine another
+// user's server — fall back to an OS-assigned free port so coverage still runs end to
+// end instead of dead-ending. The chosen port is propagated to Playwright and Vite via
+// E2E_PORT below.
+let coveragePort = Number(process.env.E2E_PORT) || 3000;
+if (await checkPort(coveragePort)) {
+  const freePort = await findFreePort();
+  console.warn(
+    `\n[e2e-coverage] Port ${coveragePort} is in use; starting the instrumented ` +
+    `coverage server on free port ${freePort} instead.\n`
   );
-  process.exit(1);
+  coveragePort = freePort;
 }
 
 // Step 1: Clear previous coverage artifacts before running tests.
@@ -350,7 +362,7 @@ spawnSync('node', ['scripts/coverage-clean.js'], { stdio: 'inherit', shell: true
 const hasCreds = hasLoginCredentials();
 const createdSyntheticAuth = !hasCreds && !hasSavedAuth();
 if (createdSyntheticAuth) {
-  writeCoverageAuthState();
+  writeCoverageAuthState(`http://localhost:${coveragePort}`);
   console.log(
     '[e2e-coverage] E2E_USERNAME/E2E_PASSWORD not set; created a temporary coverage auth state.'
   );
@@ -383,11 +395,16 @@ const testResult = spawnSync('npx', playwrightArgs, {
     ...process.env,
     VITE_E2E_COVERAGE: 'true',
     E2E_FRESH_SERVER: 'true',
+    E2E_PORT: String(coveragePort),
   },
 });
 
 if (createdSyntheticAuth) {
   rmSync(AUTH_STATE_PATH, { force: true });
+}
+
+if ((testResult.status ?? 1) !== 0 && listCoverageFiles().length === 0) {
+  process.exit(testResult.status ?? 1);
 }
 
 // Step 3: Normalize .nyc_output files (fixes corrupted branchMap keys from vite-plugin-istanbul).

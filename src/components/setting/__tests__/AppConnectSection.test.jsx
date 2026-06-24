@@ -310,6 +310,112 @@ describe('AppConnectSection', () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
   });
 
+  it('submits Codex CLI access token credentials with masked input', async () => {
+    mocks.fetchAppConnections.mockResolvedValue([]);
+    render(<AppConnectSection />);
+
+    fireEvent.click(await screen.findByText('Codex CLI'));
+    fireEvent.click(await screen.findByText('Connect account'));
+
+    expect(await screen.findByText('Credentials')).toBeInTheDocument();
+    const accessTokenInput = document.getElementById('app-connect-access_token');
+    expect(accessTokenInput).toHaveAttribute('type', 'password');
+
+    fireEvent.change(accessTokenInput, {
+      target: { value: 'tenant-codex-token' },
+    });
+    fireEvent.submit(document.querySelector('form'));
+
+    await waitFor(() =>
+      expect(mocks.connectAppConnection).toHaveBeenCalledWith(
+        'codex_cli',
+        expect.objectContaining({
+          setup: {},
+          credentials: { access_token: 'tenant-codex-token' },
+        })
+      )
+    );
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
+    expect(screen.queryByText('tenant-codex-token')).not.toBeInTheDocument();
+  });
+
+  it('shows Codex CLI connected state and refreshes its connection', async () => {
+    mocks.fetchAppConnections.mockResolvedValue([
+      connectionFor({
+        id: 'codex-1',
+        provider: 'codex_cli',
+        account_email: 'codex-cli@openai',
+      }),
+    ]);
+
+    render(<AppConnectSection />);
+
+    fireEvent.click(await screen.findByText('Codex CLI'));
+
+    expect(await screen.findByText('codex-cli@openai')).toBeInTheDocument();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByLabelText('Refresh connection'));
+
+    await waitFor(() => {
+      expect(mocks.refreshAppConnection).toHaveBeenCalledWith('codex-1');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Connection refreshed');
+    });
+  });
+
+  it('submits Claude CLI OAuth token credentials with masked input', async () => {
+    mocks.fetchAppConnections.mockResolvedValue([]);
+    render(<AppConnectSection />);
+
+    fireEvent.click(await screen.findByText('Claude CLI'));
+    fireEvent.click(await screen.findByText('Connect account'));
+
+    expect(await screen.findByText('Credentials')).toBeInTheDocument();
+    const oauthTokenInput = document.getElementById('app-connect-oauth_token');
+    expect(oauthTokenInput).toHaveAttribute('type', 'password');
+
+    fireEvent.change(oauthTokenInput, {
+      target: { value: 'tenant-claude-token' },
+    });
+    fireEvent.submit(document.querySelector('form'));
+
+    await waitFor(() =>
+      expect(mocks.connectAppConnection).toHaveBeenCalledWith(
+        'claude_cli',
+        expect.objectContaining({
+          setup: {},
+          credentials: { oauth_token: 'tenant-claude-token' },
+        })
+      )
+    );
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('App account connected'));
+    expect(screen.queryByText('tenant-claude-token')).not.toBeInTheDocument();
+  });
+
+  it('shows Claude CLI connected state and refreshes its connection', async () => {
+    mocks.fetchAppConnections.mockResolvedValue([
+      connectionFor({
+        id: 'claude-1',
+        provider: 'claude_cli',
+        account_email: 'claude-cli@anthropic',
+      }),
+    ]);
+
+    render(<AppConnectSection />);
+
+    fireEvent.click(await screen.findByText('Claude CLI'));
+
+    expect(await screen.findByText('claude-cli@anthropic')).toBeInTheDocument();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByLabelText('Refresh connection'));
+
+    await waitFor(() => {
+      expect(mocks.refreshAppConnection).toHaveBeenCalledWith('claude-1');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Connection refreshed');
+    });
+  });
+
   it('shows an error when a required setup field is missing on submit', async () => {
     mocks.fetchAppConnections.mockResolvedValue([]);
     render(<AppConnectSection />);

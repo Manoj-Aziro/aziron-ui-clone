@@ -51,6 +51,7 @@ import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import KpiSparkline from '@/components/pulse/KpiSparkline';
 import { emptyFilters } from '@/lib/pulse/filters';
+import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const initialIncidentForm = {
   title: '',
@@ -140,6 +141,57 @@ function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick,
   );
 }
 
+function compactRepoLabel(value) {
+  const label = String(value || '');
+  const parts = label.split('/');
+  return parts.at(-1) || label;
+}
+
+function compactActivityTitle(value) {
+  return String(value || 'Session').replace(
+    /MsysTechnologiesllc\/([A-Za-z0-9._-]+)/g,
+    (_, repo) => repo
+  );
+}
+
+function sortRepoGroups(groups) {
+  return [...groups].sort((a, b) => {
+    const itemDelta = Number(b.items.length > 0) - Number(a.items.length > 0);
+    if (itemDelta) return itemDelta;
+    const countDelta = b.items.length - a.items.length;
+    if (countDelta) return countDelta;
+    return String(a.repo || '').localeCompare(String(b.repo || ''));
+  });
+}
+
+function formatRuntimeStatus(fleet) {
+  if (!fleet) {
+    return {
+      value: 'k8s',
+      detail: 'runtime status unavailable',
+    };
+  }
+
+  const runnersLive =
+    typeof fleet.runners_live === 'number' ? fleet.runners_live : (fleet.runners || []).length;
+  const slotsFree = fleet.capacity?.slots_free;
+
+  if (runnersLive > 0) {
+    const slotText =
+      typeof slotsFree === 'number' ? ` · ${slotsFree} free slot${slotsFree === 1 ? '' : 's'}` : '';
+    return {
+      value: 'k8s',
+      detail: `${runnersLive} runner${runnersLive === 1 ? '' : 's'} live${slotText}`,
+    };
+  }
+
+  const githubBridge = (fleet.bridges || []).find((bridge) => bridge.key === 'github');
+  return {
+    value: 'k8s',
+    detail: githubBridge?.configured ? 'warm pool offline · GitHub connected' : 'warm pool offline',
+  };
+}
+
 // Global Auto Mode control: a master switch + per-capability gates. The core gates
 // (PR Review / RCA / Fix) drive the autonomous workers; the Signal gates (Auto-select
 // tests / Auto-enforce on merge-gate / Auto-quarantine flakes / Auto-fix flakes) drive
@@ -158,10 +210,9 @@ const AUTO_SIGNAL_CAPS = [
   { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
 ];
 const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
-const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce(
-  (acc, c) => ({ ...acc, [c.key]: true }),
-  { auto_mode_enabled: true },
-);
+const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {
+  auto_mode_enabled: true,
+});
 
 // One capability toggle row inside the Auto Mode popover. A cap is only operable when
 // the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
@@ -202,10 +253,10 @@ function AutoModeControl({ settings, saving, onToggle }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="gap-2" title="Global Auto Mode">
+        <Button variant="outline" className="h-8 gap-1.5 px-2.5 text-xs" title="Global Auto Mode">
           <span className={cn('h-2 w-2 rounded-full', dotClass)} />
           Auto Mode
-          <Badge variant="secondary" className="ml-1">
+          <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
             {statusLabel}
           </Badge>
         </Button>
@@ -225,7 +276,14 @@ function AutoModeControl({ settings, saving, onToggle }) {
           </div>
           <div className="space-y-3 border-t pt-3">
             {AUTO_CAPS.map((c) => (
-              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+              <AutoCapRow
+                key={c.key}
+                cap={c}
+                checked={master && !!s[c.key]}
+                master={master}
+                saving={saving}
+                onToggle={onToggle}
+              />
             ))}
           </div>
           <div className="space-y-3 border-t pt-3">
@@ -233,13 +291,20 @@ function AutoModeControl({ settings, saving, onToggle }) {
               Signal · test intelligence
             </div>
             {AUTO_SIGNAL_CAPS.map((c) => (
-              <AutoCapRow key={c.key} cap={c} checked={master && !!s[c.key]} master={master} saving={saving} onToggle={onToggle} />
+              <AutoCapRow
+                key={c.key}
+                cap={c}
+                checked={master && !!s[c.key]}
+                master={master}
+                saving={saving}
+                onToggle={onToggle}
+              />
             ))}
           </div>
           <p className="text-[11px] leading-snug text-muted-foreground">
-            When on, Signal selects + runs the affected tests on every merge-gate build,
-            quarantines flakes, and (if enabled) opens fix PRs — without a human starting it.
-            Off pauses automation globally; per-repo settings in Manage Repos still apply.
+            When on, Signal selects + runs the affected tests on every merge-gate build, quarantines
+            flakes, and (if enabled) opens fix PRs — without a human starting it. Off pauses
+            automation globally; per-repo settings in Manage Repos still apply.
           </p>
         </div>
       </PopoverContent>
@@ -397,6 +462,7 @@ function SessionRow({ session }) {
     session.status === 'failed' && session.error_message
       ? `${session.title || 'Session'} - ${session.error_message}`
       : session.title;
+  const displayTitle = compactActivityTitle(session.title);
   return (
     <Link
       to={`/pulse/sessions/${session.id}`}
@@ -405,7 +471,7 @@ function SessionRow({ session }) {
     >
       <IconChip icon={tone.icon} className={tone.chip} />
       <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="truncate text-sm font-medium">{session.title}</div>
+        <div className="truncate text-sm font-medium">{displayTitle}</div>
         <div className="text-xs text-muted-foreground">
           {session.session_type}
           {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
@@ -423,7 +489,7 @@ function FlowRunRow({ run }) {
   const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
   const running = run.status === 'running' || run.status === 'queued';
   const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
-    run.repo_full_name ? ` - ${run.repo_full_name}` : ''
+    run.repo_full_name ? ` - ${compactRepoLabel(run.repo_full_name)}` : ''
   }`;
   const rowTitle =
     run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title;
@@ -441,7 +507,7 @@ function FlowRunRow({ run }) {
           </span>
           <span className="truncate text-sm font-medium">
             {issue ? `issue #${issue}` : 'manual trigger'}
-            {run.repo_full_name ? ` · ${run.repo_full_name}` : ''}
+            {run.repo_full_name ? ` · ${compactRepoLabel(run.repo_full_name)}` : ''}
           </span>
         </div>
         <div className="mt-1 flex items-center gap-2">
@@ -477,10 +543,12 @@ export default function PulseDashboard() {
   const [sessions, setSessions] = useState([]);
   const [flowRuns, setFlowRuns] = useState([]);
   const [testRuns, setTestRuns] = useState([]);
+  const [fleet, setFleet] = useState(null);
   const [autonomy, setAutonomy] = useState(null);
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
+  const [startRunOpen, setStartRunOpen] = useState(false);
   const [startingItem, setStartingItem] = useState(null);
   // Recent-activity status filter: all | running | completed | cancelled (cancelled ∪ failed).
   const [activityFilter, setActivityFilter] = useState('all');
@@ -508,6 +576,7 @@ export default function PulseDashboard() {
         autonomyRes,
         flowRunsRes,
         testRunsRes,
+        fleetRes,
       ] = await Promise.all([
         pulseApi.dashboard(),
         // Load every inbox item (not just new/queued) so the client-side Status
@@ -519,12 +588,14 @@ export default function PulseDashboard() {
         pulseApi.autonomy().catch(() => null),
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
+        pulseApi.fleet().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
       setSessions(sessionsRes?.sessions || []);
       setFlowRuns(flowRunsRes?.runs || []);
       setTestRuns(testRunsRes?.runs || []);
+      setFleet(fleetRes);
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
       if (autonomyRes) setAutonomy(autonomyRes);
@@ -746,6 +817,7 @@ export default function PulseDashboard() {
       recall: 'n/a',
     };
   }, [testRuns, dashboard]);
+  const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -785,7 +857,7 @@ export default function PulseDashboard() {
     );
   }, [connections, filters.repos]);
   const groups = useMemo(
-    () => groupByRepo(filteredInbox, boardConnections, boardRepoNames),
+    () => sortRepoGroups(groupByRepo(filteredInbox, boardConnections, boardRepoNames)),
     [filteredInbox, boardConnections, boardRepoNames]
   );
   const sortedFiltered = useMemo(() => sortInbox(filteredInbox), [filteredInbox]);
@@ -913,23 +985,32 @@ export default function PulseDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => navigate('/pulse/runs/new')}>
+          <Button onClick={() => setStartRunOpen(true)}>
             <Play className="h-4 w-4" />
             Start run
           </Button>
-          <Button variant="outline" onClick={() => setCmdOpen(true)} className="gap-2">
-            <Search className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => setCmdOpen(true)}
+            className="h-8 gap-1.5 px-2.5 text-xs"
+          >
+            <Search className="h-3.5 w-3.5" />
             Search
             <kbd className="rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">
               ⌘K
             </kbd>
           </Button>
-          <Button onClick={() => setIncidentSheetOpen(true)}>
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => setIncidentSheetOpen(true)} className="h-8 px-2.5 text-xs">
+            <Plus className="h-3.5 w-3.5" />
             New Incident
           </Button>
-          <Button variant="outline" onClick={load} disabled={loading}>
-            <RefreshCcw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button
+            variant="outline"
+            onClick={load}
+            disabled={loading}
+            className="h-8 px-2.5 text-xs"
+          >
+            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
@@ -937,14 +1018,19 @@ export default function PulseDashboard() {
             onClick={syncInbox}
             disabled={syncingInbox || connections.length === 0}
             title="Pull open PRs & issues from all linked repos into the inbox"
+            className="h-8 px-2.5 text-xs"
           >
-            <DownloadCloud className={`h-4 w-4 ${syncingInbox ? 'animate-pulse' : ''}`} />
+            <DownloadCloud className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-pulse' : ''}`} />
             {syncingInbox ? 'Syncing…' : 'Sync inbox'}
           </Button>
-          <Button variant="outline" onClick={() => navigate('/pulse/settings/repositories')}>
-            <Settings className="h-4 w-4" />
+          <Button
+            variant="outline"
+            onClick={() => navigate('/pulse/settings/repositories')}
+            className="h-7 px-2 text-[11px] md:text-[11px]"
+          >
+            <Settings className="h-3.5 w-3.5" />
             Manage Repos
-            <Badge variant="secondary" className="ml-1">
+            <Badge variant="secondary" className="ml-0.5 rounded-md px-1.5 text-[10px]">
               {readyRepos}/{connections.length}
             </Badge>
           </Button>
@@ -988,8 +1074,8 @@ export default function PulseDashboard() {
           },
           {
             label: 'Runtime',
-            value: 'k8s',
-            detail: 'manifest handoff',
+            value: runtimeStatus.value,
+            detail: runtimeStatus.detail,
             icon: Wrench,
             tone: 'text-primary',
             to: '/pulse/settings/runtime',
@@ -1065,7 +1151,7 @@ export default function PulseDashboard() {
               <>
                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                   <History className="h-4 w-4 text-muted-foreground" />
-                  <h2 className="mr-1 text-base font-semibold">Recent activity</h2>
+                  <h2 className="mr-1 shrink-0 text-base font-semibold">Recent activity</h2>
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                     {filterChips.map((chip) => (
                       <button
@@ -1074,7 +1160,7 @@ export default function PulseDashboard() {
                         onClick={() => setActivityFilter(chip.id)}
                         title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
                         className={cn(
-                          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
+                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
                           activityFilter === chip.id
                             ? 'border-primary/50 bg-primary/10 text-primary'
                             : 'border-border text-muted-foreground hover:bg-muted/50'
@@ -1085,7 +1171,7 @@ export default function PulseDashboard() {
                       </button>
                     ))}
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
                     <LiveDot size="h-1.5 w-1.5" />
                     live
                   </span>
@@ -1226,6 +1312,8 @@ export default function PulseDashboard() {
         startingItem={startingItem}
         onStart={startFromInbox}
       />
+
+      <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
 
       {cmdOpen ? (
         <PulseCommandPalette

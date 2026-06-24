@@ -69,7 +69,9 @@ function TableBodyRenderer({ rows, headerDefs }) {
 
 export function TableRenderer({ element }) {
   const props = propsOf(element);
-  const headerDefs = arr(props.headers || props.columns).map(toHeaderDef);
+  const headerDefs = arr(props.headers || props.columns).map((header, index) =>
+    toHeaderDef(header, index)
+  );
   const rows = arr(props.rows || props.data);
 
   return (

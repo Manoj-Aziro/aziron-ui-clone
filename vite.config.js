@@ -144,8 +144,31 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_APP_RELEASE': JSON.stringify(appRelease),
     },
     server: {
-      port: 3000,
+      // E2E_PORT lets the coverage runner relocate the dev server when 3000 is busy
+      // (scripts/e2e-coverage.js); defaults to 3000 for normal dev. strictPort so Vite
+      // fails fast instead of silently drifting to another port that Playwright isn't
+      // waiting on.
+      port: Number(process.env.E2E_PORT) || 3000,
+      strictPort: Boolean(process.env.E2E_PORT),
       host: true,
+      ...(isE2ECoverage
+        ? {
+            watch: {
+              // VM/Linux environments can have low inotify limits. Coverage runs do
+              // not need fast HMR, so polling avoids ENOSPC watcher crashes.
+              usePolling: true,
+              interval: 1000,
+              ignored: [
+                '**/node_modules/**',
+                '**/.git/**',
+                '**/coverage/**',
+                '**/.nyc_output/**',
+                '**/playwright-report/**',
+                '**/test-results/**',
+              ],
+            },
+          }
+        : {}),
       // Allow access through a public tunnel (e.g. a Cloudflare quick tunnel) so Pulse comment links
       // resolve. Defaults to any *.trycloudflare.com subdomain; override with VITE_ALLOWED_HOSTS
       // (comma-separated) for a named tunnel/host. A leading dot matches the host and its subdomains.

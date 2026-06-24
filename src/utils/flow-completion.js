@@ -6,7 +6,10 @@ export const FLOW_COMPLETION_MESSAGES = {
   withErrors: 'Flow execution completed with errors',
 };
 
-const normalizeFlowStatus = (value) => String(value || '').trim().toLowerCase();
+const normalizeFlowStatus = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
 export const resolveFlowCompletionContent = ({
   flowStatus,
@@ -81,7 +84,7 @@ export const buildFlowCompletionResponse = ({
 
 const stripStatusPrefix = (value) =>
   String(value || '')
-    .replace(/^[✅⚠️❌]\s*/u, '')
+    .replace(/^(?:[✅❌]|⚠️)\s*/u, '')
     .trim();
 
 export const extractFlowEventState = (parsed = {}, flowEventType = '') => {
@@ -92,11 +95,7 @@ export const extractFlowEventState = (parsed = {}, flowEventType = '') => {
     next.flowStatus = status;
   }
 
-  if (
-    flowEventType === 'flow_failed' ||
-    flowEventType === 'flow_error' ||
-    status === 'failed'
-  ) {
+  if (flowEventType === 'flow_failed' || flowEventType === 'flow_error' || status === 'failed') {
     next.flowStatus = 'failed';
     const errorMessage =
       parsed?.event?.error ||

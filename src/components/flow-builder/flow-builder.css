@@ -54,7 +54,6 @@
   flex-direction: column;
   gap: 1rem;
   max-height: 100vh;
-  overflow-y: auto;
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.06);
   transition:
     width 0.3s ease,
