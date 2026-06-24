@@ -223,6 +223,9 @@ const dashboardChatSlice = createSlice({
                 model: message.model,
                 createdAt: message.createdAt ?? new Date().toISOString(),
                 metadata: message.metadata,
+                ...(Array.isArray(message.fileAttachments) && message.fileAttachments.length > 0
+                  ? { fileAttachments: message.fileAttachments }
+                  : {}),
                 error: message.error ?? false,
               }))
             : [],
@@ -253,7 +256,7 @@ const dashboardChatSlice = createSlice({
 
       const conversation = getConversation(state, conversationId);
 
-      conversation.messages.push({
+      const nextMessage = {
         id: message.id ?? generateId(),
         role: message.role ?? 'assistant',
         content: message.content ?? '',
@@ -261,7 +264,11 @@ const dashboardChatSlice = createSlice({
         createdAt: message.createdAt ?? new Date().toISOString(),
         metadata: message.metadata,
         error: Boolean(message.error),
-      });
+      };
+      if (Array.isArray(message.fileAttachments) && message.fileAttachments.length > 0) {
+        nextMessage.fileAttachments = message.fileAttachments;
+      }
+      conversation.messages.push(nextMessage);
       conversation.updatedAt = message.createdAt ?? new Date().toISOString();
     },
     upsertStreamingAssistantMessage(state, action) {
@@ -516,6 +523,7 @@ export const sendDashboardMessage = createAsyncThunk(
       timeout,
       vaultKeys = null,
       voiceMode = false,
+      fileAttachments = [],
     },
     thunkAPI
   ) => {
@@ -533,18 +541,24 @@ export const sendDashboardMessage = createAsyncThunk(
     const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
 
     // displayMessage: what appears in the UI (defaults to trimmed if not provided)
-    const uiMessage = displayMessage?.trim() || trimmed;
+    const uiMessage = typeof displayMessage === 'string' ? displayMessage.trim() : trimmed;
 
     dispatch(ensureConversationExists({ conversationId: id }));
+    const normalizedFileAttachments = Array.isArray(fileAttachments) ? fileAttachments : [];
+    const userMessage = {
+      id: generateId(),
+      role: 'user',
+      content: uiMessage,
+      createdAt: new Date().toISOString(),
+    };
+    if (normalizedFileAttachments.length > 0) {
+      userMessage.fileAttachments = normalizedFileAttachments;
+    }
+
     dispatch(
       addMessage({
         conversationId: id,
-        message: {
-          id: generateId(),
-          role: 'user',
-          content: uiMessage,
-          createdAt: new Date().toISOString(),
-        },
+        message: userMessage,
       })
     );
     dispatch(setActiveConversation(id));

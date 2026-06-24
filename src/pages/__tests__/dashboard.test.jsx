@@ -42,6 +42,10 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  apiPost: vi.fn(),
+  generateFilePreview: vi.fn(),
+  fileRegistryRegister: vi.fn(),
+  fileRegistryRemove: vi.fn(),
   downloadConversation: vi.fn(() => Promise.resolve()),
   landingProps: null,
   chatProps: null,
@@ -124,6 +128,23 @@ vi.mock('@/utils/conversation-download-util', () => ({
   downloadConversation: (...args) => mocks.downloadConversation(...args),
 }));
 
+vi.mock('@/lib/apiClient', () => ({
+  default: {
+    post: (...args) => mocks.apiPost(...args),
+  },
+}));
+
+vi.mock('@/lib/filePreviewGenerator', () => ({
+  generateFilePreview: (...args) => mocks.generateFilePreview(...args),
+}));
+
+vi.mock('@/redux/slices/chat/fileRegistry', () => ({
+  fileRegistry: {
+    register: (...args) => mocks.fileRegistryRegister(...args),
+    remove: (...args) => mocks.fileRegistryRemove(...args),
+  },
+}));
+
 describe('Dashboard page', () => {
   beforeEach(() => {
     mocks.dispatch.mockReset();
@@ -168,6 +189,10 @@ describe('Dashboard page', () => {
     mocks.hydrateFromStorage.mockClear();
     mocks.sendDashboardMessage.mockClear();
     mocks.setActiveConversation.mockClear();
+    mocks.apiPost.mockResolvedValue({ data: { text: 'Extracted text from the file.' } });
+    mocks.generateFilePreview.mockResolvedValue('preview text');
+    mocks.fileRegistryRegister.mockReturnValue('file-ref-1');
+    mocks.fileRegistryRemove.mockClear();
 
     window.localStorage.clear();
   });
@@ -226,6 +251,60 @@ describe('Dashboard page', () => {
         webSearchEnabled: false,
       })
     );
+  });
+
+  it('sends dashboard file context while keeping the visible user message clean', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+    const file = new File(['file body'], 'notes.txt', { type: 'text/plain' });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onFileSelect(file);
+    });
+
+    expect(mocks.fileRegistryRegister).toHaveBeenCalledWith(file);
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles[0]).toMatchObject({
+        name: 'notes.txt',
+        status: 'completed',
+        fileRefId: 'file-ref-1',
+        extractedText: 'Extracted text from the file.',
+      });
+    });
+
+    await mocks.landingProps.onSubmit('Summarize this');
+
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      '/api/v1/files/extract',
+      expect.any(FormData),
+      expect.objectContaining({ headers: { 'Content-Type': 'multipart/form-data' } })
+    );
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        displayMessage: 'Summarize this',
+        fileAttachments: [
+          expect.objectContaining({
+            name: 'notes.txt',
+            fileRefId: 'file-ref-1',
+            uploadStatus: 'completed',
+            extractedText: 'Extracted text from the file.',
+          }),
+        ],
+      })
+    );
+    expect(mocks.sendDashboardMessage.mock.calls.at(-1)[0].message).toContain(
+      'Extracted text from the file.'
+    );
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles).toEqual([]);
+    });
+    expect(mocks.fileRegistryRemove).not.toHaveBeenCalled();
   });
 
   it('renders chat view when conversation exists and supports retry/share actions', async () => {
@@ -522,10 +601,7 @@ describe('Dashboard page', () => {
     render(<Dashboard />);
 
     await waitFor(() => {
-      expect(errorSpy).toHaveBeenCalledWith(
-        'Failed to load discovery models:',
-        expect.any(Error)
-      );
+      expect(errorSpy).toHaveBeenCalledWith('Failed to load discovery models:', expect.any(Error));
     });
     expect(mocks.landingProps.modelSections).toEqual([]);
     errorSpy.mockRestore();
@@ -636,6 +712,7 @@ describe('Dashboard page', () => {
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
     });
+    await waitFor(() => expect(mocks.landingProps.selectedDatabase).toBe('db-1'));
 
     await mocks.landingProps.onSubmit('msg');
 
@@ -658,6 +735,7 @@ describe('Dashboard page', () => {
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
     });
+    await waitFor(() => expect(mocks.landingProps.selectedDatabase).toBe('db-1'));
 
     await mocks.landingProps.onSubmit('msg');
 
@@ -695,7 +773,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hi' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hi' }] },
+        },
         conversationOrder: ['c1'],
         activeConversationId: 'c1',
       },
@@ -776,9 +856,7 @@ describe('Dashboard page', () => {
         conversations: {
           c1: {
             status: 'idle',
-            messages: [
-              { id: 'm1', role: 'assistant', content: 'first' },
-            ],
+            messages: [{ id: 'm1', role: 'assistant', content: 'first' }],
           },
         },
         conversationOrder: ['c1'],
@@ -833,7 +911,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] },
+        },
         conversationOrder: ['c1'],
         // active conversation points to an empty/missing conversation
         activeConversationId: 'empty',
@@ -855,7 +935,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] },
+        },
         conversationOrder: ['c1'],
         activeConversationId: 'c1',
       },

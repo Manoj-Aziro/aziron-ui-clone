@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { ChevronDown, Download, Loader2, Send, Square } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Paperclip, Send, Square, X } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import DocumentViewer from '@/components/document/DocumentViewer';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
+import FileUploadPreview from '@/components/file-upload-preview';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
 import { cn } from '@/lib/utils';
+import { handleFilePreview, MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import UploadedFilesStrip from './uploaded-files-strip';
 import WebSearchToggle from './web-search-toggle';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
@@ -207,6 +212,12 @@ function ChatView({
   voiceNoiseGateStatus,
   voicePreferences,
   onVoicePreferencesChange,
+  uploadedFiles = [],
+  uploadError = null,
+  onFileSelect,
+  onFileValidationError,
+  onFileRemove,
+  onClearUploadedFiles,
 }) {
   const { t } = useTranslation('dashboard');
   const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
@@ -217,6 +228,7 @@ function ChatView({
   // so an enhancement isn't applied over an already-sent/changed draft.
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const [previewData, setPreviewData] = useState(null);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -231,6 +243,8 @@ function ChatView({
     (message) => message.role === 'user'
   ).length;
   const isVoiceFocusMode = isVoiceActive;
+  const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
+  const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -267,6 +281,19 @@ function ChatView({
       onVoiceActivate?.();
     }
   }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
+
+  const handleFileAttachmentClick = useCallback(async (fileAttachment) => {
+    const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+  }, []);
 
   const renderMessages = processMessagesForRender(conversation.messages);
   const hasActiveEventGroup =
@@ -316,6 +343,7 @@ function ChatView({
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
                 onShare={onShareMessage}
+                onFileAttachmentClick={handleFileAttachmentClick}
                 allMessages={conversation.messages}
                 agentName="Assistant"
               />
@@ -348,6 +376,19 @@ function ChatView({
           {!isVoiceActive && (
             <form ref={formRef} onSubmit={onSubmit}>
               <div className="relative rounded-2xl">
+                {uploadError && (
+                  <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    {uploadError}
+                  </div>
+                )}
+
+                <UploadedFilesStrip
+                  files={uploadedFiles}
+                  onRemoveFile={onFileRemove}
+                  onClearAll={onClearUploadedFiles}
+                  className="mb-3"
+                />
+
                 <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
                   <CustomMentionsEditor
                     value={inputValue}
@@ -389,6 +430,38 @@ function ChatView({
 
                   <div className="flex flex-shrink-0 items-center gap-2">
                     <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                    <FileUploadPreview
+                      uploadedFiles={uploadedFiles}
+                      onFileSelect={onFileSelect}
+                      onValidationError={onFileValidationError}
+                      maxFiles={MAX_FILES_PER_UPLOAD}
+                      disabled={isSubmitting || isEnhancing}
+                      hidePreview
+                    >
+                      {({ onClick, disabled }) => (
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={onClick}
+                                disabled={disabled}
+                                className="h-10 w-10 rounded-full flex-shrink-0"
+                                aria-label="Attach file"
+                              >
+                                <Paperclip className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Attach file
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+                    </FileUploadPreview>
 
                     {typeof onEnhancePrompt === 'function' && (
                       <PromptEnhanceButton
@@ -482,7 +555,10 @@ function ChatView({
                       onClick={isSubmitting ? onStopMessage : undefined}
                       variant="primary"
                       className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      disabled={
+                        !isSubmitting &&
+                        (hasUploadingFiles || (!inputValue.trim() && !hasReadyFiles) || isEnhancing)
+                      }
                       aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
                       data-testid="send-button"
                     >
@@ -511,6 +587,43 @@ function ChatView({
           )}
         </div>
       </div>
+
+      {previewData && (
+        <div
+          className="absolute inset-y-0 right-0 z-20 flex w-full max-w-xl flex-col border-l border-border bg-background shadow-xl lg:w-[46rem]"
+          data-testid="dashboard-file-preview"
+        >
+          <div className="flex h-14 items-center justify-between border-b border-border px-4">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">
+                {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {previewData?.originalFile?.name || 'Preview'}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setPreviewData(null)}
+              className="h-8 w-8 flex-shrink-0 rounded-full"
+              aria-label="Close file preview"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <DocumentViewer
+              file={previewData?.originalFile}
+              convertedData={previewData?.convertedData}
+              showOriginal={previewData?.showOriginal}
+              documentType={previewData?.documentType}
+              documentTemplate={previewData?.documentTemplate}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -570,6 +683,12 @@ ChatView.propTypes = {
     suppressionProfile: PropTypes.string.isRequired,
   }),
   onVoicePreferencesChange: PropTypes.func,
+  uploadedFiles: PropTypes.arrayOf(PropTypes.object),
+  uploadError: PropTypes.string,
+  onFileSelect: PropTypes.func,
+  onFileValidationError: PropTypes.func,
+  onFileRemove: PropTypes.func,
+  onClearUploadedFiles: PropTypes.func,
 };
 
 ChatView.defaultProps = {
@@ -579,6 +698,12 @@ ChatView.defaultProps = {
   voiceNoiseGateStatus: '',
   voicePreferences: undefined,
   onVoicePreferencesChange: undefined,
+  uploadedFiles: [],
+  uploadError: null,
+  onFileSelect: undefined,
+  onFileValidationError: undefined,
+  onFileRemove: undefined,
+  onClearUploadedFiles: undefined,
 };
 
 export default ChatView;
