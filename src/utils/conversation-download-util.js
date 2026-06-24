@@ -124,6 +124,81 @@ function newMsgPair(userText) {
   };
 }
 
+function hasMsgPairContent(pair) {
+  return (
+    pair.userMessage?.text ||
+    pair.agentMessages.length > 0 ||
+    pair.thinkingEvents.length > 0 ||
+    pair.toolEvents.length > 0 ||
+    pair.flowMessages.length > 0
+  );
+}
+
+function addReasoningGroupToPair(pair, msg) {
+  for (const step of msg.eventGroupSteps || []) {
+    const content = step.content ? stripMarkdown(String(step.content)) : '';
+    if (content) pair.thinkingEvents.push({ content });
+  }
+}
+
+function addToolCallGroupToPair(pair, msg) {
+  for (const step of msg.eventGroupSteps || []) {
+    const toolName = step.title?.replace(/\s+executed$/i, '') || 'tool';
+    pair.toolEvents.push({ toolName, content: step.content || '' });
+  }
+}
+
+function addAgentContentToPair(pair, msg) {
+  const content = getMessageText(msg);
+  if (!content) return;
+
+  const docData = tryExtractDocument(content);
+  if (docData) {
+    pair.agentMessages.push(buildDocumentEntry(docData));
+    return;
+  }
+
+  pair.agentMessages.push({ text: content });
+}
+
+function addNonUserMessageToPair(pair, msg) {
+  if (isThinkingEvent(msg)) {
+    const content = stripMarkdown(getMessageText(msg));
+    if (content) pair.thinkingEvents.push({ content });
+    return;
+  }
+
+  if (isReasoningGroup(msg)) {
+    addReasoningGroupToPair(pair, msg);
+    return;
+  }
+
+  if (isToolStartEvent(msg)) return;
+
+  if (isToolCompleteEvent(msg)) {
+    const toolName = msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
+    pair.toolEvents.push({ toolName, content: getMessageText(msg) });
+    return;
+  }
+
+  if (isToolCallGroup(msg)) {
+    addToolCallGroupToPair(pair, msg);
+    return;
+  }
+
+  if (isFlowNotification(msg)) {
+    const text = stripMarkdown(getMessageText(msg));
+    if (text) pair.flowMessages.push({ text });
+    return;
+  }
+
+  if (isStreamEvent(msg) && !isFinalResponseEvent(msg)) return;
+
+  if (isAgentContent(msg) || isFinalResponseEvent(msg)) {
+    addAgentContentToPair(pair, msg);
+  }
+}
+
 /**
  * Groups a flat messages array into message pairs (user question + all agent events/replies).
  * Handles both agent-view format (sender field) and dashboard format (role field).
@@ -144,81 +219,12 @@ export function groupIntoMsgPairs(messages) {
     }
 
     if (!current) current = newMsgPair(null);
-
-    // ── Thinking / reasoning ─────────────────────────────────────────
-    if (isThinkingEvent(msg)) {
-      const content = stripMarkdown(getMessageText(msg));
-      if (content) current.thinkingEvents.push({ content });
-      continue;
-    }
-
-    // ── Normalized reasoning-group (already grouped by normalizeConversationMessages) ──
-    if (isReasoningGroup(msg)) {
-      for (const step of msg.eventGroupSteps || []) {
-        const content = step.content ? stripMarkdown(String(step.content)) : '';
-        if (content) current.thinkingEvents.push({ content });
-      }
-      continue;
-    }
-
-    // ── Tool execution start — no result content, skip ───────────────
-    if (isToolStartEvent(msg)) continue;
-
-    // ── Tool execution result ────────────────────────────────────────
-    if (isToolCompleteEvent(msg)) {
-      const toolName = msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
-      const content = getMessageText(msg);
-      current.toolEvents.push({ toolName, content });
-      continue;
-    }
-
-    // ── Normalized tool-call-group (already grouped by normalizeConversationMessages) ──
-    if (isToolCallGroup(msg)) {
-      for (const step of msg.eventGroupSteps || []) {
-        const toolName = step.title?.replace(/\s+executed$/i, '') || 'tool';
-        current.toolEvents.push({ toolName, content: step.content || '' });
-      }
-      continue;
-    }
-
-    // ── Flow notifications (intermediate workflow steps) ─────────────
-    if (isFlowNotification(msg)) {
-      const text = stripMarkdown(getMessageText(msg));
-      if (text) current.flowMessages.push({ text });
-      continue;
-    }
-
-    // ── Dashboard stream-event wrapper: skip unless final_response ───
-    if (isStreamEvent(msg)) {
-      if (!isFinalResponseEvent(msg)) continue;
-      // fall through to agent message handling
-    }
-
-    // ── Agent / assistant message (final response) ───────────────────
-    if (isAgentContent(msg) || isFinalResponseEvent(msg)) {
-      const content = getMessageText(msg);
-      if (!content) continue;
-      const docData = tryExtractDocument(content);
-      if (docData) {
-        current.agentMessages.push(buildDocumentEntry(docData));
-      } else {
-        // Pass raw markdown — the PDF template handles parsing (tables, code blocks, etc.)
-        current.agentMessages.push({ text: content });
-      }
-    }
+    addNonUserMessageToPair(current, msg);
   }
 
   if (current) msgPairs.push(current);
 
-  // Filter out pairs with no meaningful content
-  return msgPairs.filter(
-    (pair) =>
-      pair.userMessage?.text ||
-      pair.agentMessages.length > 0 ||
-      pair.thinkingEvents.length > 0 ||
-      pair.toolEvents.length > 0 ||
-      pair.flowMessages.length > 0
-  );
+  return msgPairs.filter(hasMsgPairContent);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
