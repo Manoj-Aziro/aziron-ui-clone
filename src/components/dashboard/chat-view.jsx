@@ -224,11 +224,13 @@ function ChatView({
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
   const formRef = useRef(null);
+  const previewRequestIdRef = useRef(0);
   // True while a prompt enhancement request is in flight — used to block sending
   // so an enhancement isn't applied over an already-sent/changed draft.
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
   const [previewData, setPreviewData] = useState(null);
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -282,17 +284,37 @@ function ChatView({
     }
   }, [isVoiceActive, onVoiceActivate, onVoiceDeactivate]);
 
+  const handleClosePreview = useCallback(() => {
+    previewRequestIdRef.current += 1;
+    setPreviewData(null);
+    setIsPreviewLoading(false);
+  }, []);
+
   const handleFileAttachmentClick = useCallback(async (fileAttachment) => {
-    const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+    const requestId = previewRequestIdRef.current + 1;
+    previewRequestIdRef.current = requestId;
+    setPreviewData(null);
+    setIsPreviewLoading(true);
 
-    if (!result.success) {
-      toast.error(result.error.title, {
-        description: result.error.description,
-      });
-      return;
+    try {
+      const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+      if (previewRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      setPreviewData(result.data);
+    } finally {
+      if (previewRequestIdRef.current === requestId) {
+        setIsPreviewLoading(false);
+      }
     }
-
-    setPreviewData(result.data);
   }, []);
 
   const renderMessages = processMessagesForRender(conversation.messages);
@@ -306,140 +328,258 @@ function ChatView({
     );
 
   return (
-    <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
-      <div
-        className={cn(
-          'flex-1 overflow-y-auto px-4 py-6 lg:px-8 transition-all duration-200',
-          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
-        )}
-        aria-hidden={isVoiceFocusMode}
-      >
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {renderMessages.map((item, index, arr) => {
-            const isLastItem = index === arr.length - 1;
-            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
-            if (item.type && item.type.endsWith('-group')) {
-              return (
-                <div
-                  key={item.id}
-                  className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
-                >
-                  <div className="w-full max-w-full">
-                    <ChatStatusAccordion
-                      steps={item.eventGroupSteps}
-                      eventType={item.eventType}
-                      isStreaming={isActivelyStreaming}
-                    />
-                  </div>
-                </div>
-              );
-            }
-            return (
-              <ChatMessage
-                key={item.id}
-                message={item}
-                isStreaming={isActivelyStreaming}
-                vaultKeys={vaultVariables.map((v) => v.key)}
-                onEdit={onEditMessage}
-                onRetry={onRetryMessage}
-                onShare={onShareMessage}
-                onFileAttachmentClick={handleFileAttachmentClick}
-                allMessages={conversation.messages}
-                agentName="Assistant"
-              />
-            );
-          })}
-          {conversation.status === 'loading' && !hasActiveEventGroup && (
-            <div className="flex w-full justify-start" role="status" aria-live="polite">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
-                <span className="font-medium text-muted-foreground">
-                  <LoadingMessage userMessageCount={userMessageCount} />
-                </span>
-              </div>
+    <div className="relative flex h-full min-h-[calc(100vh-4rem)] overflow-hidden bg-background">
+      {(previewData || isPreviewLoading) && (
+        <aside
+          className="absolute inset-0 z-30 flex flex-col border-r border-border bg-background shadow-xl md:relative md:z-auto md:w-[52vw] md:min-w-[28rem] md:max-w-[52rem] md:shadow-none"
+          data-testid="dashboard-file-preview"
+        >
+          <div className="flex h-14 items-center justify-between border-b border-border/60 px-4">
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-semibold">
+                {isPreviewLoading
+                  ? 'Loading preview'
+                  : previewData?.showOriginal
+                    ? 'Original Document'
+                    : 'Converted Document'}
+              </h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {previewData?.originalFile?.name || 'Preparing document preview'}
+              </p>
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleClosePreview}
+              className="h-9 w-9 flex-shrink-0 rounded-full"
+              aria-label="Close file preview"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {isPreviewLoading ? (
+              <div
+                className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
+                role="status"
+                aria-live="polite"
+              >
+                <Loader2 className="h-6 w-6 animate-spin" />
+                <span className="text-sm font-medium">Loading document preview</span>
+              </div>
+            ) : (
+              <DocumentViewer
+                file={previewData?.originalFile}
+                convertedData={previewData?.convertedData}
+                showOriginal={previewData?.showOriginal}
+                documentType={previewData?.documentType}
+                documentTemplate={previewData?.documentTemplate}
+              />
+            )}
+          </div>
+        </aside>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto px-4 py-6 transition-all duration-200 lg:px-8',
+            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
           )}
-          <div ref={endRef} />
-        </div>
-      </div>
-
-      {/* <VoiceOverlay */}
-      {/*   isOpen={isVoiceActive} */}
-      {/*   isListening={isVoiceListening} */}
-      {/*   isSpeaking={isVoiceSpeaking} */}
-      {/*   transcript={voiceTranscript} */}
-      {/*   interimTranscript={voiceInterimTranscript} */}
-      {/* /> */}
-
-      <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container">
-          {!isVoiceActive && (
-            <form ref={formRef} onSubmit={onSubmit}>
-              <div className="relative rounded-2xl">
-                {uploadError && (
-                  <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                    {uploadError}
+          aria-hidden={isVoiceFocusMode}
+        >
+          <div
+            className={cn(
+              'mx-auto flex w-full flex-col gap-4',
+              previewData ? 'max-w-4xl' : 'max-w-5xl'
+            )}
+          >
+            {renderMessages.map((item, index, arr) => {
+              const isLastItem = index === arr.length - 1;
+              const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
+              if (item.type && item.type.endsWith('-group')) {
+                return (
+                  <div
+                    key={item.id}
+                    className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                  >
+                    <div className="w-full max-w-full">
+                      <ChatStatusAccordion
+                        steps={item.eventGroupSteps}
+                        eventType={item.eventType}
+                        isStreaming={isActivelyStreaming}
+                      />
+                    </div>
                   </div>
-                )}
-
-                <UploadedFilesStrip
-                  files={uploadedFiles}
-                  onRemoveFile={onFileRemove}
-                  onClearAll={onClearUploadedFiles}
-                  className="mb-3"
+                );
+              }
+              return (
+                <ChatMessage
+                  key={item.id}
+                  message={item}
+                  isStreaming={isActivelyStreaming}
+                  vaultKeys={vaultVariables.map((v) => v.key)}
+                  onEdit={onEditMessage}
+                  onRetry={onRetryMessage}
+                  onShare={onShareMessage}
+                  onFileAttachmentClick={handleFileAttachmentClick}
+                  allMessages={conversation.messages}
+                  agentName="Assistant"
                 />
-
-                <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
-                  <CustomMentionsEditor
-                    value={inputValue}
-                    onChange={onInputChange}
-                    onKeyDown={handleKeyDown}
-                    placeholder={t('chatPlaceholder')}
-                    testId="chat-input"
-                    className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-                    mentionData={mentionData}
-                    mentionTriggers={['/', '{{']}
-                    menuHeader={t('chatVaultVariables')}
-                    onVaultCreated={onVaultCreated}
-                  />
+              );
+            })}
+            {conversation.status === 'loading' && !hasActiveEventGroup && (
+              <div className="flex w-full justify-start" role="status" aria-live="polite">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                  <span className="font-medium text-muted-foreground">
+                    <LoadingMessage userMessageCount={userMessageCount} />
+                  </span>
                 </div>
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+        </div>
 
-                <div className="mt-4 flex items-center gap-3">
-                  <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
-                    <ModelSelector
-                      selectedModel={selectedModel}
-                      onSelectModel={onSelectModel}
-                      modelSections={modelSections}
-                      isLoading={isModelLoading}
-                    />
+        {/* <VoiceOverlay */}
+        {/*   isOpen={isVoiceActive} */}
+        {/*   isListening={isVoiceListening} */}
+        {/*   isSpeaking={isVoiceSpeaking} */}
+        {/*   transcript={voiceTranscript} */}
+        {/*   interimTranscript={voiceInterimTranscript} */}
+        {/* /> */}
 
-                    <DatabaseSelector
-                      selectedDatabase={selectedDatabase}
-                      onSelectDatabase={onSelectDatabase}
-                      options={databaseOptions}
-                      isLoading={isDatabaseLoading}
-                    />
+        <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div
+            className={cn(
+              'mx-auto w-full rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container',
+              previewData ? 'max-w-4xl' : 'max-w-5xl'
+            )}
+          >
+            {!isVoiceActive && (
+              <form ref={formRef} onSubmit={onSubmit}>
+                <div className="relative rounded-2xl">
+                  {uploadError && (
+                    <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                      {uploadError}
+                    </div>
+                  )}
 
-                    <ToolSelector
-                      selectedTool={selectedTool}
-                      onSelectTool={onSelectTool}
-                      categories={toolCategories}
-                      isLoading={isToolLoading}
+                  <UploadedFilesStrip
+                    files={uploadedFiles}
+                    onRemoveFile={onFileRemove}
+                    onClearAll={onClearUploadedFiles}
+                    className="mb-3"
+                  />
+
+                  <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
+                    <CustomMentionsEditor
+                      value={inputValue}
+                      onChange={onInputChange}
+                      onKeyDown={handleKeyDown}
+                      placeholder={t('chatPlaceholder')}
+                      testId="chat-input"
+                      className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                      mentionData={mentionData}
+                      mentionTriggers={['/', '{{']}
+                      menuHeader={t('chatVaultVariables')}
+                      onVaultCreated={onVaultCreated}
                     />
                   </div>
 
-                  <div className="flex flex-shrink-0 items-center gap-2">
-                    <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+                  <div className="mt-4 flex items-center gap-3">
+                    <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
+                      <ModelSelector
+                        selectedModel={selectedModel}
+                        onSelectModel={onSelectModel}
+                        modelSections={modelSections}
+                        isLoading={isModelLoading}
+                      />
 
-                    <FileUploadPreview
-                      uploadedFiles={uploadedFiles}
-                      onFileSelect={onFileSelect}
-                      onValidationError={onFileValidationError}
-                      maxFiles={MAX_FILES_PER_UPLOAD}
-                      disabled={isSubmitting || isEnhancing}
-                      hidePreview
-                    >
-                      {({ onClick, disabled }) => (
+                      <DatabaseSelector
+                        selectedDatabase={selectedDatabase}
+                        onSelectDatabase={onSelectDatabase}
+                        options={databaseOptions}
+                        isLoading={isDatabaseLoading}
+                      />
+
+                      <ToolSelector
+                        selectedTool={selectedTool}
+                        onSelectTool={onSelectTool}
+                        categories={toolCategories}
+                        isLoading={isToolLoading}
+                      />
+                    </div>
+
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                      {typeof onEnhancePrompt === 'function' && (
+                        <PromptEnhanceButton
+                          getValue={() => inputValue}
+                          onEnhanced={onEnhancePrompt}
+                          getMetadata={getEnhanceMetadata}
+                          onLoadingChange={setIsEnhancing}
+                          disabled={isSubmitting || !inputValue.trim()}
+                          label={t('chatEnhancePrompt')}
+                        />
+                      )}
+
+                      <VoiceMicButton
+                        isActive={isVoiceActive}
+                        isListening={isVoiceListening}
+                        isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
+                        onClick={handleVoiceToggle}
+                        disabled={isEnhancing}
+                      />
+                      <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-10 w-10 rounded-full flex-shrink-0"
+                                  aria-label="Voice options"
+                                >
+                                  <ChevronDown className="h-4 w-4" />
+                                </Button>
+                              </PopoverTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Voice options
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                        <PopoverContent
+                          align="end"
+                          side="top"
+                          className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                        >
+                          <VoiceSettingsControl
+                            languageMode={resolvedVoicePreferences.languageMode}
+                            suppressionProfile={resolvedVoicePreferences.suppressionProfile}
+                            onLanguageModeChange={(languageMode) =>
+                              onVoicePreferencesChange?.((current) => ({
+                                ...current,
+                                languageMode,
+                              }))
+                            }
+                            onSuppressionProfileChange={(suppressionProfile) =>
+                              onVoicePreferencesChange?.((current) => ({
+                                ...current,
+                                suppressionProfile,
+                              }))
+                            }
+                          />
+                        </PopoverContent>
+                      </Popover>
+
+                      {typeof onDownloadConversation === 'function' && (
                         <TooltipProvider delayDuration={300}>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -447,183 +587,97 @@ function ChatView({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                onClick={onClick}
-                                disabled={disabled}
+                                onClick={onDownloadConversation}
+                                disabled={isDownloadingConversation}
                                 className="h-10 w-10 rounded-full flex-shrink-0"
-                                aria-label="Attach file"
+                                aria-label="Download conversation"
                               >
-                                <Paperclip className="h-4 w-4" />
+                                {isDownloadingConversation ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Download className="h-4 w-4" />
+                                )}
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="top" className="text-xs">
-                              Attach file
+                              Download conversation
                             </TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
                       )}
-                    </FileUploadPreview>
 
-                    {typeof onEnhancePrompt === 'function' && (
-                      <PromptEnhanceButton
-                        getValue={() => inputValue}
-                        onEnhanced={onEnhancePrompt}
-                        getMetadata={getEnhanceMetadata}
-                        onLoadingChange={setIsEnhancing}
-                        disabled={isSubmitting || !inputValue.trim()}
-                        label={t('chatEnhancePrompt')}
-                      />
-                    )}
-
-                    <VoiceMicButton
-                      isActive={isVoiceActive}
-                      isListening={isVoiceListening}
-                      isProcessing={isVoiceConnecting || (isVoiceSpeaking && !isVoiceListening)}
-                      onClick={handleVoiceToggle}
-                      disabled={isEnhancing}
-                    />
-                    <Popover open={voiceOptionsOpen} onOpenChange={setVoiceOptionsOpen}>
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <PopoverTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="h-10 w-10 rounded-full flex-shrink-0"
-                                aria-label="Voice options"
-                              >
-                                <ChevronDown className="h-4 w-4" />
-                              </Button>
-                            </PopoverTrigger>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="text-xs">
-                            Voice options
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                      <PopoverContent
-                        align="end"
-                        side="top"
-                        className="w-[340px] border-0 bg-transparent p-0 shadow-none"
+                      <FileUploadPreview
+                        uploadedFiles={uploadedFiles}
+                        onFileSelect={onFileSelect}
+                        onValidationError={onFileValidationError}
+                        maxFiles={MAX_FILES_PER_UPLOAD}
+                        disabled={isSubmitting || isEnhancing}
+                        hidePreview
                       >
-                        <VoiceSettingsControl
-                          languageMode={resolvedVoicePreferences.languageMode}
-                          suppressionProfile={resolvedVoicePreferences.suppressionProfile}
-                          onLanguageModeChange={(languageMode) =>
-                            onVoicePreferencesChange?.((current) => ({ ...current, languageMode }))
-                          }
-                          onSuppressionProfileChange={(suppressionProfile) =>
-                            onVoicePreferencesChange?.((current) => ({
-                              ...current,
-                              suppressionProfile,
-                            }))
-                          }
-                        />
-                      </PopoverContent>
-                    </Popover>
+                        {({ onClick, disabled }) => (
+                          <TooltipProvider delayDuration={300}>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={onClick}
+                                  disabled={disabled}
+                                  className="h-10 w-10 rounded-full flex-shrink-0"
+                                  aria-label="Attach file"
+                                >
+                                  <Paperclip className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="text-xs">
+                                Attach file
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        )}
+                      </FileUploadPreview>
 
-                    {typeof onDownloadConversation === 'function' && (
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={onDownloadConversation}
-                              disabled={isDownloadingConversation}
-                              className="h-10 w-10 rounded-full flex-shrink-0"
-                              aria-label="Download conversation"
-                            >
-                              {isDownloadingConversation ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                <Download className="h-4 w-4" />
-                              )}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="text-xs">
-                            Download conversation
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-
-                    <Button
-                      type={isSubmitting ? 'button' : 'submit'}
-                      onClick={isSubmitting ? onStopMessage : undefined}
-                      variant="primary"
-                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={
-                        !isSubmitting &&
-                        (hasUploadingFiles || (!inputValue.trim() && !hasReadyFiles) || isEnhancing)
-                      }
-                      aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
-                      data-testid="send-button"
-                    >
-                      {isSubmitting ? (
-                        <Square className="h-4 w-4" fill="currentColor" />
-                      ) : (
-                        <Send className="h-4 w-4" />
-                      )}
-                    </Button>
+                      <Button
+                        type={isSubmitting ? 'button' : 'submit'}
+                        onClick={isSubmitting ? onStopMessage : undefined}
+                        variant="primary"
+                        className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                        disabled={
+                          !isSubmitting &&
+                          (hasUploadingFiles ||
+                            (!inputValue.trim() && !hasReadyFiles) ||
+                            isEnhancing)
+                        }
+                        aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                        data-testid="send-button"
+                      >
+                        {isSubmitting ? (
+                          <Square className="h-4 w-4" fill="currentColor" />
+                        ) : (
+                          <Send className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
 
-          {isVoiceActive && (
-            <VoiceSessionCompact
-              isConnecting={isVoiceConnecting}
-              isListening={isVoiceListening}
-              isSpeaking={isVoiceSpeaking}
-              transcript={voiceTranscript}
-              interimTranscript={voiceInterimTranscript}
-              noiseGateStatus={voiceNoiseGateStatus}
-              onEnd={handleVoiceToggle}
-            />
-          )}
+            {isVoiceActive && (
+              <VoiceSessionCompact
+                isConnecting={isVoiceConnecting}
+                isListening={isVoiceListening}
+                isSpeaking={isVoiceSpeaking}
+                transcript={voiceTranscript}
+                interimTranscript={voiceInterimTranscript}
+                noiseGateStatus={voiceNoiseGateStatus}
+                onEnd={handleVoiceToggle}
+              />
+            )}
+          </div>
         </div>
       </div>
-
-      {previewData && (
-        <div
-          className="absolute inset-y-0 right-0 z-20 flex w-full max-w-xl flex-col border-l border-border bg-background shadow-xl lg:w-[46rem]"
-          data-testid="dashboard-file-preview"
-        >
-          <div className="flex h-14 items-center justify-between border-b border-border px-4">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium">
-                {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                {previewData?.originalFile?.name || 'Preview'}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setPreviewData(null)}
-              className="h-8 w-8 flex-shrink-0 rounded-full"
-              aria-label="Close file preview"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <DocumentViewer
-              file={previewData?.originalFile}
-              convertedData={previewData?.convertedData}
-              showOriginal={previewData?.showOriginal}
-              documentType={previewData?.documentType}
-              documentTemplate={previewData?.documentTemplate}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

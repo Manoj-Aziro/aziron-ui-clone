@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -370,6 +370,12 @@ describe('ChatView', () => {
       type: 'application/pdf',
       fileRefId: 'ref-1',
     };
+    let resolvePreview;
+    mocks.handleFilePreview.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePreview = resolve;
+      })
+    );
 
     render(
       <ChatView
@@ -391,15 +397,55 @@ describe('ChatView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'open-file-preview' }));
 
+    expect(screen.getByTestId('dashboard-file-preview')).toBeInTheDocument();
+    expect(screen.getByText('Loading document preview')).toBeInTheDocument();
+
+    await act(async () => {
+      resolvePreview({
+        success: true,
+        data: {
+          originalFile: {
+            name: 'report.pdf',
+            type: 'application/pdf',
+            data: 'data:application/pdf;base64,JVBERi0=',
+            size: 128,
+          },
+          convertedData: null,
+          showOriginal: true,
+        },
+      });
+    });
+
     await waitFor(() => {
       expect(mocks.handleFilePreview).toHaveBeenCalledWith(fileAttachment, expect.any(Boolean));
       expect(screen.getByTestId('dashboard-file-preview')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('dashboard-file-preview')).toHaveClass('border-r');
+    expect(screen.getByTestId('dashboard-file-preview')).toHaveClass('md:relative');
     expect(screen.getByTestId('document-viewer')).toHaveTextContent('report.pdf');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close file preview' }));
 
     expect(screen.queryByTestId('dashboard-file-preview')).not.toBeInTheDocument();
+  });
+
+  it('orders composer actions like agent chat with attachment next to send', () => {
+    render(<ChatView {...baseProps} inputValue="ready to send" />);
+
+    const voiceButton = screen.getByRole('button', { name: 'VoiceMicButton' });
+    const voiceOptionsButton = screen.getByRole('button', { name: 'Voice options' });
+    const attachButton = screen.getByRole('button', { name: 'Attach file' });
+    const sendButton = screen.getByRole('button', { name: 'chatSendMessage' });
+
+    expect(
+      voiceButton.compareDocumentPosition(voiceOptionsButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      voiceOptionsButton.compareDocumentPosition(attachButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      attachButton.compareDocumentPosition(sendButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('keeps same-tool executions split when separated by non-tool events', () => {
