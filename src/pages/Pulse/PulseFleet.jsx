@@ -646,79 +646,90 @@ export default function PulseFleet() {
           <TableSkeleton columns={7} rows={5} />
         ) : live ? (
           <>
-            <Table className="min-w-[900px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
-                  <TableHead className="text-left text-xs font-semibold">Index</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Files</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Symbols</TableHead>
-                  <TableHead className="text-left text-xs font-semibold">Cross-repo role</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Routes served</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Service calls</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {liveRepos.map((repo, i) => {
-                  const cr = repo.cross_repo || {};
-                  return (
-                    <TableRow key={`${repo.repo}-${i}`} className="last:border-0 hover:bg-muted/40">
-                      <TableCell className="text-left">
-                        <Link
-                          to="/pulse/runs"
-                          className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
-                        >
-                          {repo.repo}
-                        </Link>
-                        <div className="text-xs text-muted-foreground">{repo.branch}</div>
-                      </TableCell>
-                      <TableCell className="text-left">
-                        <span className="inline-flex items-center gap-1.5 text-xs">
-                          <span
-                            className={cn(
-                              'h-1.5 w-1.5 rounded-full',
-                              repo.status === 'ready'
-                                ? 'bg-emerald-500'
-                                : repo.status === 'failed'
-                                  ? 'bg-red-500'
-                                  : 'bg-muted-foreground/40'
-                            )}
-                          />
-                          {repo.status}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {repo.files}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {repo.symbols}
-                      </TableCell>
-                      <TableCell className="text-left">
-                        {cr.role ? (
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
-                              ROLE_TONE[cr.role] || ROLE_TONE.leaf
-                            )}
+            <div className="max-h-[min(56vh,34rem)] overflow-auto">
+              <Table className="min-w-[900px]">
+                <TableHeader className="sticky top-0 z-10 bg-muted/70 shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                  <TableRow>
+                    <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
+                    <TableHead className="text-left text-xs font-semibold">Index</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Files</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Symbols</TableHead>
+                    <TableHead className="text-left text-xs font-semibold">
+                      Cross-repo role
+                    </TableHead>
+                    <TableHead className="text-right text-xs font-semibold">
+                      Routes served
+                    </TableHead>
+                    <TableHead className="text-right text-xs font-semibold">
+                      Service calls
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {liveRepos.map((repo, i) => {
+                    const cr = repo.cross_repo || {};
+                    return (
+                      <TableRow
+                        key={`${repo.repo}-${i}`}
+                        className="last:border-0 hover:bg-muted/40"
+                      >
+                        <TableCell className="text-left">
+                          <Link
+                            to="/pulse/runs"
+                            className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
                           >
-                            <GitFork className="h-3 w-3" />
-                            {cr.role}
+                            {repo.repo}
+                          </Link>
+                          <div className="text-xs text-muted-foreground">{repo.branch}</div>
+                        </TableCell>
+                        <TableCell className="text-left">
+                          <span className="inline-flex items-center gap-1.5 text-xs">
+                            <span
+                              className={cn(
+                                'h-1.5 w-1.5 rounded-full',
+                                repo.status === 'ready'
+                                  ? 'bg-emerald-500'
+                                  : repo.status === 'failed'
+                                    ? 'bg-red-500'
+                                    : 'bg-muted-foreground/40'
+                              )}
+                            />
+                            {repo.status}
                           </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {cr.contracts ?? 0}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {cr.dependencies ?? 0}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {repo.files}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {repo.symbols}
+                        </TableCell>
+                        <TableCell className="text-left">
+                          {cr.role ? (
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+                                ROLE_TONE[cr.role] || ROLE_TONE.leaf
+                              )}
+                            >
+                              <GitFork className="h-3 w-3" />
+                              {cr.role}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {cr.contracts ?? 0}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {cr.dependencies ?? 0}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
             {liveRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
                 No repositories match this filter.
@@ -727,55 +738,57 @@ export default function PulseFleet() {
           </>
         ) : (
           <>
-            <Table className="min-w-[920px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
-                  <TableHead className="text-left text-xs font-semibold">Lang</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Suite</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Avg selected</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Flake rate</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Recall</TableHead>
-                  <TableHead className="text-left text-xs font-semibold">Mode</TableHead>
-                  <TableHead className="text-right text-xs font-semibold">Last run</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRepos.map((repo) => (
-                  <TableRow key={repo.name} className="last:border-0 hover:bg-muted/40">
-                    <TableCell className="text-left">
-                      <Link
-                        to="/pulse/runs"
-                        className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
-                      >
-                        {repo.name}
-                      </Link>
-                      <div className="text-xs text-muted-foreground">{repo.runner}</div>
-                    </TableCell>
-                    <TableCell className="text-left">
-                      <Badge variant="secondary" className="font-mono">
-                        {repo.language}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="font-mono font-semibold">{repo.suite}</div>
-                      <div className="text-xs text-muted-foreground">{repo.suiteDetail}</div>
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-emerald-600">
-                      {repo.avgSelected}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">{repo.flakeRate}</TableCell>
-                    <TableCell className="text-right font-mono">{repo.recall}</TableCell>
-                    <TableCell className="text-left">
-                      <ModeBadge mode={repo.mode} />
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">
-                      {repo.lastRun}
-                    </TableCell>
+            <div className="max-h-[min(56vh,34rem)] overflow-auto">
+              <Table className="min-w-[920px]">
+                <TableHeader className="sticky top-0 z-10 bg-muted/70 shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                  <TableRow>
+                    <TableHead className="text-left text-xs font-semibold">Repo</TableHead>
+                    <TableHead className="text-left text-xs font-semibold">Lang</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Suite</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Avg selected</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Flake rate</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Recall</TableHead>
+                    <TableHead className="text-left text-xs font-semibold">Mode</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">Last run</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredRepos.map((repo) => (
+                    <TableRow key={repo.name} className="last:border-0 hover:bg-muted/40">
+                      <TableCell className="text-left">
+                        <Link
+                          to="/pulse/runs"
+                          className="font-mono text-sm font-semibold underline-offset-4 hover:text-primary hover:underline"
+                        >
+                          {repo.name}
+                        </Link>
+                        <div className="text-xs text-muted-foreground">{repo.runner}</div>
+                      </TableCell>
+                      <TableCell className="text-left">
+                        <Badge variant="secondary" className="font-mono">
+                          {repo.language}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="font-mono font-semibold">{repo.suite}</div>
+                        <div className="text-xs text-muted-foreground">{repo.suiteDetail}</div>
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-emerald-600">
+                        {repo.avgSelected}
+                      </TableCell>
+                      <TableCell className="text-right font-mono">{repo.flakeRate}</TableCell>
+                      <TableCell className="text-right font-mono">{repo.recall}</TableCell>
+                      <TableCell className="text-left">
+                        <ModeBadge mode={repo.mode} />
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs text-muted-foreground">
+                        {repo.lastRun}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
             {filteredRepos.length === 0 ? (
               <div className="p-8 text-center text-sm text-muted-foreground">
                 No repositories match this filter.
@@ -920,9 +933,9 @@ export default function PulseFleet() {
             </div>
           </div>
         </div>
-        <div className="bg-background/30">
+        <div className="max-h-[min(56vh,34rem)] overflow-auto bg-background/30">
           <Table className="min-w-[920px]">
-            <TableHeader className="bg-muted/45">
+            <TableHeader className="sticky top-0 z-10 bg-muted/70 shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80">
               <TableRow className="border-y border-border/80 text-left hover:bg-transparent">
                 <TableHead className="h-auto border-r border-border/60 px-4 py-3 text-left text-xs font-semibold text-foreground">
                   <span className="block">Suite path</span>
