@@ -133,7 +133,7 @@ const DENSE_SELECTION = {
 };
 
 const VIEW_W = 920;
-const VIEW_H = 720;
+const VIEW_H = 540;
 
 // Reconstruct a label's screen bounding box from the baked node fields (mirrors the component's
 // own box() math: 0.62em advance, 10px font). Used to assert zero label overlaps on the output.
@@ -374,8 +374,8 @@ describe('BlastRadiusGraph — renders and stays stable on focus', () => {
     expect(getAllByText('3 changed test specs').length).toBeGreaterThan(0);
     expect(container.querySelector('text')).not.toBeNull();
 
-    // Clicking a node must not move the layout (deterministic re-render). Capture the suite label
-    // position, click the core, and confirm it is unchanged.
+    // Clicking a node must not move the layout. Capture the suite label position, click the core,
+    // and confirm it is unchanged.
     const suiteText = [...container.querySelectorAll('text')].find(
       (t) => t.textContent === 'studio-vite.config.js'
     );
@@ -386,5 +386,64 @@ describe('BlastRadiusGraph — renders and stays stable on focus', () => {
       (t) => t.textContent === 'studio-vite.config.js'
     );
     expect({ x: suiteAfter.getAttribute('x'), y: suiteAfter.getAttribute('y') }).toEqual(before);
+  });
+
+  it('lets users drag a node and redraws connected edges at the new position', () => {
+    const denoised = denoiseEdges(DENSE_DATA.edges);
+    const { container } = render(
+      <BlastRadiusGraph data={DENSE_DATA} denoised={denoised} selection={DENSE_SELECTION} />
+    );
+    const svg = container.querySelector('svg[role="img"]');
+    svg.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: VIEW_W,
+      height: VIEW_H,
+      right: VIEW_W,
+      bottom: VIEW_H,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const core = container.querySelector(
+      'g[role="button"][aria-label="MsysTechnologiesllc/aziron-ui"]'
+    );
+    const coreCircle = core.querySelector('circle');
+    const startX = Number(coreCircle.getAttribute('cx'));
+    const startY = Number(coreCircle.getAttribute('cy'));
+    const pointerEvent = (type, options) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: options.clientX,
+        clientY: options.clientY,
+        button: options.button ?? 0,
+      });
+      Object.defineProperty(event, 'pointerId', { value: options.pointerId ?? 1 });
+      return event;
+    };
+
+    fireEvent(core, pointerEvent('pointerdown', { clientX: startX, clientY: startY }));
+    fireEvent(
+      core,
+      pointerEvent('pointermove', {
+        clientX: startX + 60,
+        clientY: startY + 35,
+      })
+    );
+    fireEvent(core, pointerEvent('pointerup', { clientX: startX + 60, clientY: startY + 35 }));
+
+    const movedCore = container.querySelector(
+      'g[role="button"][aria-label="MsysTechnologiesllc/aziron-ui"]'
+    );
+    const movedCoreCircle = movedCore.querySelector('circle');
+    const movedFirstEdge = svg.querySelector('path');
+    expect(Number(movedCoreCircle.getAttribute('cx'))).toBeCloseTo(startX + 60);
+    expect(Number(movedCoreCircle.getAttribute('cy'))).toBeCloseTo(startY + 35);
+    const [, edgeStartX, edgeStartY] =
+      movedFirstEdge.getAttribute('d').match(/^M ([\d.]+) ([\d.]+)/) || [];
+    expect(Number(edgeStartX)).toBeCloseTo(startX + 60);
+    expect(Number(edgeStartY)).toBeCloseTo(startY + 35);
   });
 });

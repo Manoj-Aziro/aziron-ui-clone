@@ -509,8 +509,11 @@ export default function PulseRepositoriesPanel() {
                 const connected = connectedNames.has(repo.full_name?.toLowerCase());
                 const importing = busy.importing === repo.full_name;
                 return (
-                  <div key={`${repo.source || repo.app_connection_id}-${repo.full_name}`}>
-                    <div className="border-b bg-muted/25 px-4 py-3">
+                  <div
+                    key={`${repo.source || repo.app_connection_id}-${repo.full_name}`}
+                    className="flex flex-col gap-3 bg-muted/25 px-4 py-3 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-start gap-3">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
                           <GitBranch className="h-4 w-4" />
@@ -547,7 +550,7 @@ export default function PulseRepositoriesPanel() {
                       </div>
                     </div>
 
-                    <div className="flex justify-end bg-muted/15 px-4 py-2.5">
+                    <div className="flex shrink-0 justify-end sm:self-center">
                       {connected ? (
                         <Badge variant="secondary" className="h-8 gap-1 rounded-md px-2.5">
                           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
