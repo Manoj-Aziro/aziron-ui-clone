@@ -80,9 +80,7 @@ export function ExecutionLogsPanel() {
   const flowBuilderCtx = useFlowBuilderContext();
   const flowId = flowBuilderCtx?.flowId || null;
 
-  const flowExecution = useAppSelector((state) =>
-    flowId ? state.flowChat?.chats?.[String(flowId)]?.flowExecution || null : null
-  );
+  const flowExecution = useAppSelector((state) => state.chat?.chat?.flowExecution || null);
 
   const flowEvents = flowExecution?.events;
   const flowExecutionId = flowExecution?.executionId || null;

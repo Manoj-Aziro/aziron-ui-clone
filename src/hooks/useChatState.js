@@ -1,66 +1,59 @@
 import { useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import * as agentChatActions from '@/redux/slices/agentChatSlice';
-import * as flowChatActions from '@/redux/slices/flowChatSlice';
+import * as chatActions from '@/redux/slices/chatSlice';
 
 /**
- * Routing hook that transparently reads from and dispatches to the correct
- * chat slice (agentChatSlice or flowChatSlice) based on whether the agent is
- * a flow agent.
- *
- * Usage in components:
- *   const { chatState, actions } = useChatState(agent);
- *
- * NOTE: Thunks (sendAgentMessage for regular agents, sendFlowMessage for flow agents,
- * uploadAgentFiles, resumeFlowExecution, etc.) are dispatched directly — callers
- * choose the right thunk based on agent.isFlow. Only sync action creators go through this hook.
+ * Hook that reads the active chat session from the unified chat slice and
+ * exposes the corresponding action creators.
  */
-export function useChatState(agent) {
-  const isFlow = agent?.isFlow === true;
-  const agentId = agent?.id;
-
-  const chatState = useSelector((state) =>
-    isFlow ? state.flowChat?.chats?.[agentId] : state.agentChat?.chats?.[agentId]
-  );
-
+export function useChatState() {
+  const chatState = useSelector((state) => state.chat?.chat ?? null);
+  const activeAgent = useSelector((state) => state.chat?.activeAgent ?? null);
+  const activeFlowId = useSelector((state) => state.chat?.activeFlowId ?? null);
+  const webSearchEnabled = useSelector((state) => state.chat?.webSearchEnabled ?? false);
+  const selectedDatabaseIds = useSelector((state) => state.chat?.selectedDatabaseIds ?? []);
   const dispatch = useDispatch();
 
   const actions = useMemo(() => {
-    const slice = isFlow ? flowChatActions : agentChatActions;
+    const slice = chatActions;
 
     return {
+      setActiveAgent: (payload) => dispatch(slice.setActiveAgent(payload)),
+      setActiveFlowId: (payload) => dispatch(slice.setActiveFlowId(payload)),
+      setChatWebSearchEnabled: (payload) =>
+        dispatch(slice.setChatWebSearchEnabled(payload)),
+      setSelectedDatabaseIds: (payload) =>
+        dispatch(slice.setSelectedDatabaseIds(payload)),
+      toggleChatDatabase: (payload) => dispatch(slice.toggleChatDatabase(payload)),
       resetChat: (payload) => dispatch(slice.resetChat(payload)),
       setCurrentQuery: (payload) => dispatch(slice.setCurrentQuery(payload)),
       setUploadingFiles: (payload) => dispatch(slice.setUploadingFiles(payload)),
       clearUploadedFiles: (payload) => dispatch(slice.clearUploadedFiles(payload)),
       removeUploadedFile: (payload) => dispatch(slice.removeUploadedFile(payload)),
       setFileUploadError: (payload) => dispatch(slice.setFileUploadError(payload)),
-      // Context-file actions exist only on the agent slice; guard for flow agents.
-      setActiveContextSource: (payload) => {
-        const action = slice.setActiveContextSource?.(payload);
-        if (action) dispatch(action);
-      },
-      toggleContextFile: (payload) => {
-        const action = slice.toggleContextFile?.(payload);
-        if (action) dispatch(action);
-      },
-      removeContextFile: (payload) => {
-        const action = slice.removeContextFile?.(payload);
-        if (action) dispatch(action);
-      },
-      clearSelectedContextFiles: (payload) => {
-        const action = slice.clearSelectedContextFiles?.(payload);
-        if (action) dispatch(action);
-      },
-      updateFileUploadProgress: (payload) => dispatch(slice.updateFileUploadProgress(payload)),
+      setActiveContextSource: (payload) => dispatch(slice.setActiveContextSource(payload)),
+      toggleContextFile: (payload) => dispatch(slice.toggleContextFile(payload)),
+      removeContextFile: (payload) => dispatch(slice.removeContextFile(payload)),
+      clearSelectedContextFiles: (payload) =>
+        dispatch(slice.clearSelectedContextFiles(payload)),
+      updateFileUploadProgress: (payload) =>
+        dispatch(slice.updateFileUploadProgress(payload)),
       setAgentConversationHistory: (payload) =>
         dispatch(slice.setAgentConversationHistory(payload)),
       addErrorMessage: (payload) => dispatch(slice.addErrorMessage(payload)),
       stopMessage: (payload) => dispatch(slice.stopMessage(payload)),
+      abortStream: (payload) => dispatch(slice.abortStream(payload)),
       setAgentConversationId: (payload) => dispatch(slice.setAgentConversationId(payload)),
     };
-  }, [isFlow, dispatch]);
+  }, [dispatch]);
 
-  return { chatState, actions };
+  return {
+    chatState,
+    activeAgent,
+    activeFlowId,
+    webSearchEnabled,
+    selectedDatabaseIds,
+    actions,
+  };
 }

@@ -2,6 +2,8 @@
 import PropTypes from 'prop-types';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
+
+import { eventBus } from '@/lib/eventBus';
 import {
   Activity,
   Bell,
@@ -1057,8 +1059,12 @@ function FlowProgressBlock({
       if (isOpening) {
         next.add(id);
         const nodeId = String(step?.nodeId || '').trim();
-        if (nodeId && typeof onFlowStepOpen === 'function') {
-          onFlowStepOpen(nodeId, step);
+        if (nodeId) {
+          if (typeof onFlowStepOpen === 'function') {
+            onFlowStepOpen(nodeId, step);
+          } else {
+            eventBus.emit('flow:inspectNode', { nodeId, step });
+          }
         }
       } else {
         next.delete(id);

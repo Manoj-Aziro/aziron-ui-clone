@@ -2,8 +2,7 @@ import { combineReducers } from '@reduxjs/toolkit';
 
 import authReducer from './slices/authSlice';
 import counterReducer from './slices/counterSlice';
-import agentChatReducer from './slices/agentChatSlice';
-import flowChatReducer from './slices/flowChatSlice';
+import chatReducer from './slices/chatSlice';
 import dashboardChatReducer from './slices/dashboardChatSlice';
 import canvasReducer from './slices/canvasSlice';
 import canvasStudioReducer from './slices/canvasStudioSlice';
@@ -21,12 +20,15 @@ import reportReducer from './slices/reportSlice';
 import createAgentReducer from './slices/createAgentSlice';
 import notificationReducer from './slices/notificationSlice';
 import flowBuilderReducer from './slices/flowBuilderSlice';
+import vectorDbReducer from './slices/vectorDbSlice';
+import voiceUiReducer from './slices/voiceUiSlice';
+import conversationHistoryReducer from './slices/conversationHistorySlice';
+import documentPreviewReducer from './slices/documentPreviewSlice';
 
 const rootReducer = combineReducers({
   auth: authReducer,
   counter: counterReducer,
-  agentChat: agentChatReducer,
-  flowChat: flowChatReducer,
+  chat: chatReducer,
   dashboardChat: dashboardChatReducer,
   canvas: canvasReducer,
   canvasStudio: canvasStudioReducer,
@@ -43,6 +45,10 @@ const rootReducer = combineReducers({
   createAgent: createAgentReducer,
   notifications: notificationReducer,
   flowBuilder: flowBuilderReducer,
+  vectorDb: vectorDbReducer,
+  voiceUi: voiceUiReducer,
+  conversationHistory: conversationHistoryReducer,
+  documentPreview: documentPreviewReducer,
 });
 
 export default rootReducer;

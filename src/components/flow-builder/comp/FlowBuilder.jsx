@@ -33,6 +33,7 @@ import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 
 import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import { eventBus } from '@/lib/eventBus';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import {
   selectPageMode,
@@ -271,6 +272,14 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     },
     [reactFlowInstance, setNodes, setSelectedNode]
   );
+
+  // Listen for cross-component "inspect this flow node" signals (e.g. from chat).
+  useEffect(() => {
+    const unsubscribe = eventBus.on('flow:inspectNode', ({ nodeId }) => {
+      handleChatNodeInspect(nodeId);
+    });
+    return unsubscribe;
+  }, [handleChatNodeInspect]);
 
   useEffect(
     () => () => {

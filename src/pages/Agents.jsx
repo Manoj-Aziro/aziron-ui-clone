@@ -17,7 +17,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/ca
 import { useAppDispatch } from '@/hooks/useRedux';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { resolveHistorySelection } from '@/lib/conv-hist-utils';
-import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
+import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getAgents } from '@/services/apiService';
 import { AGNTS_KEY } from '@/constants/agents-constants';
 

@@ -3,11 +3,10 @@ import * as notificationApi from '@/services/notificationApiService';
 import { MOCK_NOTIFICATIONS } from '@/components/notification/constants';
 import {
   clearFlowApprovalActionPending,
-  findMatchingFlowApprovalAgentId,
   setFlowApprovalActionPending,
   syncFlowApprovalFromNotification,
-  watchExecutionConversationStream,
-} from '@/redux/slices/flowChatSlice';
+} from '@/redux/slices/chatSlice';
+import { watchExecutionConversationStream } from '@/redux/thunks/flowChatThunk';
 
 // Initialize with mock data in development mode if VITE_ENABLE_MOCK_NOTIFICATIONS is set
 const shouldUseMockData =
@@ -190,25 +189,28 @@ export const markAllRead = createAsyncThunk(
 /**
  * Execute an action on a notification (approve, reject, snooze, etc.)
  */
+const matchesActiveFlowApproval = (getState, executionId, nodeId) => {
+  const awaitingApproval = getState()?.chat?.chat?.flowExecution?.awaitingApproval;
+  if (!awaitingApproval) return false;
+  return (
+    String(awaitingApproval.executionId || '').trim() === String(executionId || '').trim() &&
+    String(awaitingApproval.nodeId || '').trim() === String(nodeId || '').trim()
+  );
+};
+
 export const executeAction = createAsyncThunk(
   'notifications/executeAction',
   async ({ notificationId, actionType, payload }, { dispatch, getState, rejectWithValue }) => {
     const normalizedActionType = String(actionType || '').trim();
     const executionId = payload?.execution_id || payload?.executionId || null;
     const nodeId = payload?.node_id || payload?.nodeId || null;
-    const matchedAgentId = findMatchingFlowApprovalAgentId(
-      getState()?.flowChat?.chats,
-      executionId,
-      nodeId
-    );
+    const isFlowApprovalAction =
+      (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow') &&
+      matchesActiveFlowApproval(getState, executionId, nodeId);
 
-    if (
-      matchedAgentId &&
-      (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
-    ) {
+    if (isFlowApprovalAction) {
       dispatch(
         setFlowApprovalActionPending({
-          agentId: matchedAgentId,
           executionId,
           nodeId,
           actionType: normalizedActionType,
@@ -221,13 +223,9 @@ export const executeAction = createAsyncThunk(
     try {
       const result = await notificationApi.takeAction(notificationId, actionType, payload);
 
-      if (
-        matchedAgentId &&
-        (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
-      ) {
+      if (isFlowApprovalAction) {
         dispatch(
           syncFlowApprovalFromNotification({
-            agentId: matchedAgentId,
             executionId,
             nodeId,
             actionType: normalizedActionType,
@@ -236,19 +234,18 @@ export const executeAction = createAsyncThunk(
         );
         const streamWatchPromise = dispatch(
           watchExecutionConversationStream({
-            agentId: matchedAgentId,
+            agentId: getState()?.chat?.activeAgentId || '',
             executionId,
           })
         );
         streamWatchPromise.catch(() => {});
       }
 
-      return { notificationId, actionType, result, executionId, nodeId, matchedAgentId };
+      return { notificationId, actionType, result, executionId, nodeId, isFlowApprovalAction };
     } catch (error) {
-      if (matchedAgentId) {
+      if (isFlowApprovalAction) {
         dispatch(
           clearFlowApprovalActionPending({
-            agentId: matchedAgentId,
             executionId,
             nodeId,
           })

@@ -55,6 +55,13 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   const [popoverView, setPopoverView] = useState('menu'); // 'menu' | 'kb'
   const [isSaving, setIsSaving] = useState(false);
 
+  // Resolve the actual File blob from props or the global registry so callers
+  // only need to supply a fileObj with fileRefId.
+  const resolvedFile = useMemo(
+    () => file || (fileObj.fileRefId ? fileRegistry.get(fileObj.fileRefId) : null),
+    [file, fileObj.fileRefId]
+  );
+
   const handlePopoverOpenChange = useCallback((open) => {
     setPopoverOpen(open);
     if (!open) setPopoverView('menu');
@@ -62,7 +69,7 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
 
   const handleSaveToKb = useCallback(
     async (hubId, hub) => {
-      const fileToSave = file || (fileObj.fileRefId ? fileRegistry.get(fileObj.fileRefId) : null);
+      const fileToSave = resolvedFile;
       if (!fileToSave) {
         toast.error('File is no longer available for saving');
         return;
@@ -92,11 +99,11 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
         setIsSaving(false);
       }
     },
-    [file, fileObj.fileRefId, fileObj.name, handlePopoverOpenChange]
+    [resolvedFile, fileObj.name, handlePopoverOpenChange]
   );
 
   const handleDownload = useCallback(() => {
-    const fileToDownload = file || (fileObj.fileRefId ? fileRegistry.get(fileObj.fileRefId) : null);
+    const fileToDownload = resolvedFile;
     if (fileToDownload) {
       const url = URL.createObjectURL(fileToDownload);
       const a = document.createElement('a');
@@ -114,15 +121,15 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
       return;
     }
     toast.error('File is no longer available for download');
-  }, [file, fileObj.fileRefId, fileObj.name, fileObj.data, fileObj.type]);
+  }, [resolvedFile, fileObj.name, fileObj.data, fileObj.type]);
 
   // Memoize file type and name to prevent recalculation
   const { fileType, fileName } = useMemo(
     () => ({
-      fileType: file?.type || fileObj?.type || '',
-      fileName: (file?.name || fileObj?.name || '').toLowerCase(),
+      fileType: resolvedFile?.type || fileObj?.type || '',
+      fileName: (resolvedFile?.name || fileObj?.name || '').toLowerCase(),
     }),
-    [file?.type, file?.name, fileObj?.type, fileObj?.name]
+    [resolvedFile?.type, resolvedFile?.name, fileObj?.type, fileObj?.name]
   );
 
   // Derive previewType from fileType and fileName
@@ -192,27 +199,27 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
           </div>
         );
       }
-      return <ImagePreview file={file} fileObj={fileObj} alt={fileObj.name} />;
+      return <ImagePreview file={resolvedFile} fileObj={fileObj} alt={fileObj.name} />;
     }
 
     if (previewType === 'pdf') {
-      return <PdfPreview file={file} fileObj={fileObj} />;
+      return <PdfPreview file={resolvedFile} fileObj={fileObj} />;
     }
 
     if (previewType === 'text') {
-      return <TextPreview file={file} fileObj={fileObj} />;
+      return <TextPreview file={resolvedFile} fileObj={fileObj} />;
     }
 
     if (previewType === 'csv') {
-      return <CsvPreview file={file} fileObj={fileObj} />;
+      return <CsvPreview file={resolvedFile} fileObj={fileObj} />;
     }
 
     if (previewType === 'excel') {
-      return <ExcelPreview file={file} fileObj={fileObj} />;
+      return <ExcelPreview file={resolvedFile} fileObj={fileObj} />;
     }
 
     if (previewType === 'docx') {
-      return <DocxPreview file={file} fileObj={fileObj} />;
+      return <DocxPreview file={resolvedFile} fileObj={fileObj} />;
     }
 
     // Fallback to icon for DOC and other unsupported file types

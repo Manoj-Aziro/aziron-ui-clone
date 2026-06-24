@@ -4,7 +4,7 @@ import { MessageSquare, SendHorizontal } from 'lucide-react';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
-import { groupImportantEvents } from '@/components/agent/AgentChatSidebar';
+import { groupImportantEvents } from '@/components/agent/utils-sec';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import LoadingMessage from '@/components/LoadingMessage';
 import StickToBottom from '@/components/stick-to-bottom';
@@ -32,7 +32,7 @@ export default function PolicyAssistantChat({ agent }) {
     const trimmed = query.replace(/[\r\n\t]+/g, ' ').trim();
     if (!trimmed || isSending) return;
 
-    actions.setCurrentQuery({ agentId: agent.id, query: '' });
+    actions.setCurrentQuery('');
     setQuery('');
 
     dispatch(

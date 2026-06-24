@@ -1107,6 +1107,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     menuHeader = 'List',
     onVaultCreated,
     testId,
+    id,
   },
   ref
 ) {
@@ -1349,6 +1350,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
                 contentEditable={!disabled}
                 tabIndex={disabled ? -1 : 0}
                 data-testid={testId}
+                id={id}
               />
             }
             placeholder={
@@ -1415,6 +1417,7 @@ CustomMentionsEditor.propTypes = {
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  id: PropTypes.string,
 };
 
 export default CustomMentionsEditor;
