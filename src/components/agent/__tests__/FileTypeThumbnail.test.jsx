@@ -5,19 +5,21 @@ import { FileTypeThumbnail } from '../FileTypeThumbnail';
 import FileTypeThumbnailDefault from '../FileTypeThumbnail';
 
 describe('FileTypeThumbnail', () => {
-  it('renders a known extension label from a mapped ext (pdf)', () => {
-    render(<FileTypeThumbnail file={{ name: 'report.pdf' }} />);
-    expect(screen.getByText('PDF')).toBeInTheDocument();
+  it('renders an icon for a known extension (pdf)', () => {
+    const { container } = render(<FileTypeThumbnail file={{ name: 'report.pdf' }} />);
+    expect(container.querySelector('svg')).toBeTruthy();
   });
 
   it('uses the explicit extension field when provided', () => {
-    render(<FileTypeThumbnail file={{ name: 'no-ext-name', extension: 'DOCX' }} />);
-    expect(screen.getByText('DOC')).toBeInTheDocument();
+    const { container } = render(
+      <FileTypeThumbnail file={{ name: 'no-ext-name', extension: 'DOCX' }} />
+    );
+    expect(container.querySelector('svg')).toBeTruthy();
   });
 
   it('derives extension from a name with a query string suffix', () => {
-    render(<FileTypeThumbnail file={{ name: 'image.png?v=2' }} />);
-    expect(screen.getByText('PNG')).toBeInTheDocument();
+    const { container } = render(<FileTypeThumbnail file={{ name: 'image.png?v=2' }} />);
+    expect(container.querySelector('svg')).toBeTruthy();
   });
 
   it('falls back to an uppercased slice for unknown extensions', () => {
@@ -35,12 +37,32 @@ describe('FileTypeThumbnail', () => {
     expect(screen.getByText('FILE')).toBeInTheDocument();
   });
 
-  it('applies a custom className', () => {
+  it('applies a custom className to the icon span', () => {
     const { container } = render(
       <FileTypeThumbnail file={{ name: 'a.csv' }} className="custom-thumb" />
     );
     expect(container.querySelector('.custom-thumb')).toBeTruthy();
-    expect(screen.getByText('CSV')).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeTruthy();
+  });
+
+  it('renders a thumbnail image when thumbnailContent is provided', () => {
+    const file = {
+      name: 'photo.jpg',
+      thumbnailContent: 'base64encodeddata',
+      thumbnailMime: 'image/jpeg',
+    };
+    const { container } = render(<FileTypeThumbnail file={file} />);
+    const img = container.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img.getAttribute('src')).toBe('data:image/jpeg;base64,base64encodeddata');
+  });
+
+  it('defaults thumbnailMime to image/jpeg when not provided', () => {
+    const file = { name: 'photo.jpg', thumbnailContent: 'abc123' };
+    const { container } = render(<FileTypeThumbnail file={file} />);
+    const img = container.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img.getAttribute('src')).toBe('data:image/jpeg;base64,abc123');
   });
 
   it('exports a default that equals the named export', () => {

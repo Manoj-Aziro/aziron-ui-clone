@@ -52,7 +52,11 @@ export function NavMain({ items }) {
     const itemPath = item.url.split('?')[0].replace(/\/$/, '');
     const currentPath = location.pathname.replace(/\/$/, '');
 
-    return itemPath && (currentPath === itemPath || currentPath.startsWith(`${itemPath}/`));
+    if (!itemPath) return false;
+
+    if (item.exact) return currentPath === itemPath;
+
+    return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
   };
 
   const [openItems, setOpenItems] = useState({});

@@ -691,10 +691,13 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-[200] flex items-center justify-center">
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/50"
+        aria-label="Close node picker"
+        onClick={onClose}
+      />
       <div
         ref={ref}
         className="relative bg-card rounded-[16px] flex flex-col overflow-hidden shadow-2xl"
@@ -704,7 +707,6 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
           animation: 'pickerIn 0.2s cubic-bezier(0.34,1.15,0.64,1)',
           border: '1px solid rgba(0,0,0,0.06)',
         }}
-        onClick={(e) => e.stopPropagation()}
       >
         <style>{`@keyframes pickerIn{from{opacity:0;transform:scale(0.95) translateY(4px)}to{opacity:1;transform:scale(1) translateY(0)}}`}</style>
         <div className="px-3 pt-3 pb-2 flex-shrink-0">

@@ -16,6 +16,12 @@ for (const [key, value] of Object.entries(fileEnv)) {
 // Raise to 6 if you switch webServer to `npm run preview` (static serving is much lighter).
 const LOCAL_WORKERS = 4;
 
+// Dev/preview server port. Defaults to 3000 (vite.config.js), but coverage runs may
+// pass E2E_PORT when 3000 is busy (see scripts/e2e-coverage.js) so the instrumented
+// server, baseURL, and webServer.url all agree on the same port.
+const PORT = Number(process.env.E2E_PORT) || 3000;
+const BASE_URL = `http://localhost:${PORT}`;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -27,7 +33,7 @@ export default defineConfig({
   expect: { timeout: 10000 },
 
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: BASE_URL,
     trace: process.env.CI ? 'on-first-retry' : 'off', // retries:0 → trace would never fire anyway
     screenshot: 'only-on-failure',
     video: 'off', // saves ~50 MB/test and removes encoding overhead
@@ -105,7 +111,7 @@ export default defineConfig({
 
   webServer: {
     command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
-    url: 'http://localhost:3000',
+    url: BASE_URL,
     // Local default: reuse whatever is on port 3000 so tests always run whether or
     // not a dev server is already up. CI: always start a fresh, self-contained server.
     // Coverage runs: `scripts/e2e-coverage.js` sets E2E_FRESH_SERVER=true so Playwright

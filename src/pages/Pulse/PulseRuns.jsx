@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
+import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 // Default per-stage models (mirror of the backend stageDefaultModel + Settings → Pipeline defaults):
 // reasoning-heavy stages run on Opus 4.8; the deterministic Selector stays on the lighter default
@@ -112,6 +113,28 @@ function normalizeResult(run) {
   return run.verdict === 'unknown' ? 'running' : 'pass';
 }
 
+function formatDurationMs(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '-';
+  const totalSeconds = Math.max(1, Math.round(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+function formatRunDuration(startedAt, completedAt, running) {
+  const started = startedAt ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(started)) return '-';
+
+  const ended = completedAt ? Date.parse(completedAt) : running ? Date.now() : NaN;
+  if (!Number.isFinite(ended)) return '-';
+
+  return formatDurationMs(ended - started);
+}
+
 function mapApiRun(run, index) {
   const summary = run.report_summary || {};
   const selected = summary.selected ?? summary.selected_count ?? null;
@@ -155,7 +178,7 @@ function mapApiRun(run, index) {
         : run.verdict === 'fail_flake_quarantined'
           ? 'flake'
           : undefined,
-    duration: summary.duration || (run.completed_at ? relativeTime(run.completed_at) : '-'),
+    duration: summary.duration || formatRunDuration(run.created_at, run.completed_at, running),
     started: createdAt,
     runtimePool: run.runtime_pool,
     flag: run.error_message || summary.reason || '',
@@ -490,6 +513,7 @@ export default function PulseRuns() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState(() => new Set());
+  const [startRunOpen, setStartRunOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -594,11 +618,7 @@ export default function PulseRuns() {
   return (
     <div className="flex min-h-full flex-col bg-muted/20">
       <div className="border-b bg-background/80 px-6 py-4">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3">
-          <div className="text-sm text-muted-foreground">
-            Aziron / <span className="text-primary">Pulse</span> /{' '}
-            <span className="font-semibold text-foreground">Runs</span>
-          </div>
+        <div className="mx-auto flex max-w-[1500px] items-center justify-end gap-3">
           <div className="flex items-center gap-2">
             <div className="relative hidden sm:block">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground/50" />
@@ -631,11 +651,9 @@ export default function PulseRuns() {
               <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
               Refresh
             </Button>
-            <Button asChild>
-              <Link to="/pulse/runs/new">
-                <Play className="h-4 w-4" />
-                Start run
-              </Link>
+            <Button onClick={() => setStartRunOpen(true)}>
+              <Play className="h-4 w-4" />
+              Start run
             </Button>
             {latestLiveRun ? (
               <Button asChild variant="outline">
@@ -734,8 +752,8 @@ export default function PulseRuns() {
                   <th className="px-4 py-2 font-semibold">Selected</th>
                   <th className="px-4 py-2 font-semibold">Result</th>
                   <th className="px-4 py-2 font-semibold">Lenses</th>
-                  <th className="px-4 py-2 text-right font-semibold">Duration</th>
-                  <th className="px-4 py-2 text-right font-semibold">Started</th>
+                  <th className="w-24 px-4 py-2 text-right font-semibold">Duration</th>
+                  <th className="w-32 px-4 py-2 text-right font-semibold">Started</th>
                 </tr>
               </thead>
               <tbody>
@@ -799,10 +817,10 @@ export default function PulseRuns() {
                         <td className="px-4 py-3 align-top">
                           <LensesCell run={run} />
                         </td>
-                        <td className="px-4 py-3 text-right align-top font-mono text-xs text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top font-mono text-xs text-muted-foreground">
                           {run.duration}
                         </td>
-                        <td className="px-4 py-3 text-right align-top text-xs text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-3 text-right align-top text-xs text-muted-foreground">
                           {run.started}
                         </td>
                       </tr>
@@ -831,14 +849,15 @@ export default function PulseRuns() {
               ) : rows.length === 0 ? (
                 <>
                   <Radio className="mx-auto h-7 w-7 text-muted-foreground" />
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    No Pulse test runs yet.
-                  </p>
-                  <Button asChild variant="outline" size="sm" className="mt-3">
-                    <Link to="/pulse/runs/new">
-                      <Play className="h-4 w-4" />
-                      Start a run
-                    </Link>
+                  <p className="mt-2 text-sm text-muted-foreground">No Pulse test runs yet.</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setStartRunOpen(true)}
+                  >
+                    <Play className="h-4 w-4" />
+                    Start a run
                   </Button>
                 </>
               ) : (
@@ -872,6 +891,7 @@ export default function PulseRuns() {
           Risk-model slice. Preview rows (no persisted run) keep their lens icons greyed out.
         </div>
       </main>
+      <PulseStartRunDialog open={startRunOpen} onOpenChange={setStartRunOpen} />
     </div>
   );
 }

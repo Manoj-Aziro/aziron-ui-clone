@@ -307,7 +307,15 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
               >
                 <div
                   className="flex flex-col items-center gap-3 py-8 px-6 text-center"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
                 >
                   <div className="rounded-full bg-muted p-3">
                     <Upload className="h-6 w-6 text-muted-foreground" />

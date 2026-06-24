@@ -243,7 +243,19 @@ export function ProjectTimeline({ projectId, entries }) {
   const [docType, setDocType] = useState('all');
   const [changeType, setChangeType] = useState('all');
 
-  const users = useMemo(() => [...new Set(entries.map((e) => e.userName))].sort(), [entries]);
+  const users = useMemo(
+    () =>
+      [...new Set(entries.map((e) => e.userName))].sort((firstUser, secondUser) => {
+        if (firstUser === undefined && secondUser === undefined) return 0;
+        if (firstUser === undefined) return 1;
+        if (secondUser === undefined) return -1;
+        const first = String(firstUser);
+        const second = String(secondUser);
+        if (first === second) return 0;
+        return first > second ? 1 : -1;
+      }),
+    [entries]
+  );
 
   const filtered = useMemo(() => {
     return entries.filter((e) => {
