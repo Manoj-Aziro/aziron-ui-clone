@@ -8,6 +8,7 @@ import {
   Layers,
   Link2,
   Loader2,
+  MoreVertical,
   Package,
   Plus,
   RefreshCcw,
@@ -22,6 +23,13 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -205,7 +213,7 @@ function Segmented({ tab, setTab, counts }) {
 
 function RepositoryCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card">
       <div className="border-b bg-muted/25 px-4 py-3">
         <div className="flex min-w-0 items-start gap-3">
           <Skeleton className="h-9 w-9 rounded-lg" />
@@ -216,20 +224,18 @@ function RepositoryCardSkeleton() {
               <Skeleton className="h-4 w-16 rounded-md" />
             </div>
           </div>
+          <Skeleton className="-mr-2 ml-auto h-8 w-8 rounded-md" />
         </div>
       </div>
-      <div className="space-y-3 px-4 py-3">
+      <div className="h-24 px-4 py-3">
         <div className="grid grid-cols-3 gap-2">
           <Skeleton className="h-12 rounded-md" />
           <Skeleton className="h-12 rounded-md" />
           <Skeleton className="h-12 rounded-md" />
         </div>
-        <Skeleton className="h-7 w-40 rounded-md" />
       </div>
-      <div className="flex justify-end gap-1 bg-muted/15 px-3 py-2.5">
-        <Skeleton className="h-8 w-8 rounded-md" />
-        <Skeleton className="h-8 w-8 rounded-md" />
-        <Skeleton className="h-8 w-8 rounded-md" />
+      <div className="border-t bg-muted/15 px-4 py-2.5">
+        <Skeleton className="h-7 w-40 rounded-md" />
       </div>
     </div>
   );
@@ -247,14 +253,28 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
   const unlinking = busy.unlinking === repo.id;
   const syncing = busy.syncing === repo.id;
   return (
-    <div className="group overflow-hidden rounded-lg border bg-card transition hover:border-foreground/20">
+    <div className="group flex h-full flex-col overflow-hidden rounded-lg border bg-card transition hover:border-foreground/20">
       <div className="border-b bg-muted/25 px-4 py-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
             <GitBranch className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="break-words text-sm font-semibold leading-5">{repo.repo_full_name}</div>
+            <div className="flex min-w-0 items-start gap-1 text-sm font-semibold leading-5">
+              <span className="min-w-0 truncate" title={repo.repo_full_name}>
+                {repo.repo_full_name}
+              </span>
+              <a
+                href={`https://github.com/${repo.repo_full_name}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-0.5 inline-flex shrink-0 rounded-sm p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground"
+                title="Open on GitHub"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="sr-only">Open on GitHub</span>
+              </a>
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span
                 className={cn('inline-flex items-center gap-1.5 text-xs font-medium', style.text)}
@@ -272,18 +292,53 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
               </span>
             </div>
           </div>
-          <a
-            href={`https://github.com/${repo.repo_full_name}`}
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 rounded-md p-1 text-muted-foreground/60 hover:bg-background hover:text-foreground"
-            title="Open on GitHub"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-mr-2 ml-auto h-8 w-8 shrink-0 text-muted-foreground"
+                title="Repository actions"
+              >
+                <MoreVertical className="h-4 w-4" />
+                <span className="sr-only">Repository actions</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-36">
+              <DropdownMenuItem disabled={syncing} onSelect={() => actions.syncRepo(repo)}>
+                {syncing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCcw className="h-4 w-4" />
+                )}
+                <span>{syncing ? 'Syncing…' : 'Sync'}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={indexing} onSelect={() => actions.triggerIndex(repo)}>
+                {indexing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Zap className="h-4 w-4" />
+                )}
+                <span>{indexing ? 'Re-indexing…' : 'Re-index'}</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={unlinking || indexing}
+                onSelect={() => actions.requestUnlink(repo)}
+                className="text-destructive focus:text-destructive"
+              >
+                {unlinking ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Unlink2 className="h-4 w-4" />
+                )}
+                <span>{unlinking ? 'Unlinking…' : 'Unlink'}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
-      <div className="space-y-3 px-4 py-3">
+      <div className="h-24 px-4 py-3">
         <div className="grid grid-cols-3 gap-2">
           {stats.map(([label, value]) => (
             <div key={label} className="rounded-md border bg-background px-2 py-1.5">
@@ -294,50 +349,10 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
             </div>
           ))}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>Base branch</span>
-          <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
-        </div>
       </div>
-      <div className="flex justify-end gap-1 bg-muted/15 px-3 py-2.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          disabled={syncing}
-          onClick={() => actions.syncRepo(repo)}
-          title="Sync — pull open PRs & issues into the inbox"
-        >
-          {syncing ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCcw className="h-4 w-4" />
-          )}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8"
-          disabled={indexing}
-          onClick={() => actions.triggerIndex(repo)}
-          title="Re-index — rebuild the native code index (refreshes route contracts + coverage map)"
-        >
-          {indexing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-destructive hover:text-destructive"
-          disabled={unlinking || indexing}
-          onClick={() => actions.requestUnlink(repo)}
-          title="Unlink from Pulse"
-        >
-          {unlinking ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Unlink2 className="h-4 w-4" />
-          )}
-        </Button>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
+        <span>Base branch</span>
+        <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
       </div>
     </div>
   );
@@ -447,7 +462,7 @@ export default function PulseRepositoriesPanel() {
       {/* Linked */}
       {tab === 'linked' ? (
         loading ? (
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 3 }).map((_, index) => (
               <RepositoryCardSkeleton key={index} />
             ))}
@@ -465,7 +480,7 @@ export default function PulseRepositoriesPanel() {
             }
           />
         ) : (
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {repos.connections.map((connection) => (
               <LinkedRepoRow
                 key={connection.id}
@@ -511,67 +526,67 @@ export default function PulseRepositoriesPanel() {
                 return (
                   <div
                     key={`${repo.source || repo.app_connection_id}-${repo.full_name}`}
-                    className="flex flex-col gap-3 bg-muted/25 px-4 py-3 sm:flex-row sm:items-center"
+                    className="flex min-w-0 items-center gap-3 px-4 py-3"
                   >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                      <GitBranch className="h-4 w-4" />
+                    </span>
+
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
-                          <GitBranch className="h-4 w-4" />
-                        </span>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <div className="break-words text-sm font-semibold leading-5">
-                              {repo.full_name}
-                            </div>
-
-                            {repo.source === 'github_app' ? (
-                              <Badge variant="outline" className="shrink-0 text-[10px]">
-                                {repo.github_app_name
-                                  ? `GitHub App · ${repo.github_app_name}`
-                                  : 'GitHub App'}
-                              </Badge>
-                            ) : null}
-                          </div>
-
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <span>{repo.default_branch || 'main'}</span>
-                            <span className="text-muted-foreground/50">·</span>
-                            <span>{repo.private ? 'private' : 'public'}</span>
-
-                            {repo.language ? (
-                              <>
-                                <span className="text-muted-foreground/50">·</span>
-                                <span>{repo.language}</span>
-                              </>
-                            ) : null}
-                          </div>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div
+                          className="truncate text-sm font-semibold leading-5"
+                          title={repo.full_name}
+                        >
+                          {repo.full_name}
                         </div>
+
+                        {repo.source === 'github_app' ? (
+                          <Badge variant="outline" className="shrink-0 text-[10px]">
+                            {repo.github_app_name
+                              ? `GitHub App · ${repo.github_app_name}`
+                              : 'GitHub App'}
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span>{repo.default_branch || 'main'}</span>
+                        <span className="text-muted-foreground/50">·</span>
+                        <span>{repo.private ? 'private' : 'public'}</span>
+
+                        {repo.language ? (
+                          <>
+                            <span className="text-muted-foreground/50">·</span>
+                            <span>{repo.language}</span>
+                          </>
+                        ) : null}
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 justify-end sm:self-center">
-                      {connected ? (
-                        <Badge variant="secondary" className="h-8 gap-1 rounded-md px-2.5">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                          Linked
-                        </Badge>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled={importing}
-                          onClick={() => actions.importRepository(repo)}
-                          className="h-8 px-2.5 text-xs"
-                        >
-                          {importing ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Plus className="h-4 w-4" />
-                          )}
-                          Add
-                        </Button>
-                      )}
-                    </div>
+                    {connected ? (
+                      <Badge
+                        variant="secondary"
+                        className="ml-auto h-8 shrink-0 gap-1 rounded-md px-2.5"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                        Linked
+                      </Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={importing}
+                        onClick={() => actions.importRepository(repo)}
+                        className="ml-auto h-8 shrink-0 whitespace-nowrap px-2.5 text-xs"
+                      >
+                        {importing ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Plus className="h-4 w-4" />
+                        )}
+                        Add
+                      </Button>
+                    )}
                   </div>
                 );
               })

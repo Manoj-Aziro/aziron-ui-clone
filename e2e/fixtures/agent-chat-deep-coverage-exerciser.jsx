@@ -255,7 +255,12 @@ const contextSources = [
     label: 'Uploaded Files',
     kind: 'uploaded',
     files: [
-      { id: 'ctx-upload-pdf', name: 'Coverage Context.pdf', extension: 'pdf', type: 'application/pdf' },
+      {
+        id: 'ctx-upload-pdf',
+        name: 'Coverage Context.pdf',
+        extension: 'pdf',
+        type: 'application/pdf',
+      },
       { id: 'ctx-upload-txt', name: 'notes.txt', extension: 'txt', type: 'text/plain' },
     ],
   },
@@ -683,18 +688,12 @@ async function exerciseUtilities(summary) {
   });
   const imageFailure = await buildImagePreview({ alt: 'missing image' });
 
-  const validDrop = handleFileDrop(
-    [sampleTextFile],
-    [],
-    () => null,
-    { acceptedExtensions: ['.txt'] }
-  );
-  const invalidDrop = handleFileDrop(
-    [sampleCsvFile],
-    [],
-    () => 'Unsupported file',
-    { acceptedExtensions: ['.txt'] }
-  );
+  const validDrop = handleFileDrop([sampleTextFile], [], () => null, {
+    acceptedExtensions: ['.txt'],
+  });
+  const invalidDrop = handleFileDrop([sampleCsvFile], [], () => 'Unsupported file', {
+    acceptedExtensions: ['.txt'],
+  });
   const oversizeDrop = handleFileDrop(
     [new File(['x'.repeat(1024)], 'huge.bin', { type: 'application/octet-stream' })],
     [{ size: 6 * 1024 * 1024 }],
@@ -721,7 +720,9 @@ async function exerciseUtilities(summary) {
   debounced.cancel();
 
   revokeBlobUrls([imageObj, textObj]);
-  revokeMessageBlobUrls([{ fileAttachments: [{ preview: 'blob:coverage' }, { preview: 'data:x' }] }]);
+  revokeMessageBlobUrls([
+    { fileAttachments: [{ preview: 'blob:coverage' }, { preview: 'data:x' }] },
+  ]);
 
   const classSet = getChatSidebarClasses(true, true, cn);
   const compactClassSet = getChatSidebarClasses(false, false, cn);
@@ -778,7 +779,10 @@ async function exerciseDashboardRedux(summary) {
     hydrateFromStorage({
       conversations: {
         'stored-1': {
-          messages: [{ content: 'stored answer' }, { id: 'stored-error', role: 'assistant', error: true }],
+          messages: [
+            { content: 'stored answer' },
+            { id: 'stored-error', role: 'assistant', error: true },
+          ],
           status: 'loading',
           error: 'old',
         },
@@ -851,7 +855,10 @@ async function exerciseDashboardRedux(summary) {
   );
   state = dashboardChatReducer(
     state,
-    addDashboardStreamEvent({ conversationId: 'conv-2', event: { eventType: 'thinking', content: '' } })
+    addDashboardStreamEvent({
+      conversationId: 'conv-2',
+      event: { eventType: 'thinking', content: '' },
+    })
   );
   summary.redux += state.conversations['conv-2']?.messages.some((m) => m.role === 'stream-event')
     ? 1
@@ -887,10 +894,15 @@ async function exerciseDashboardRedux(summary) {
       },
     })
   );
-  const flowProgress = state.conversations['conv-2']?.messages.find((m) => m.model === 'flow-progress');
+  const flowProgress = state.conversations['conv-2']?.messages.find(
+    (m) => m.model === 'flow-progress'
+  );
   summary.redux += flowProgress?.metadata?.steps?.[0]?.title === 'Completed' ? 1 : 0;
 
-  state = dashboardChatReducer(state, setConversationStatus({ conversationId: 'conv-2', status: 'loading' }));
+  state = dashboardChatReducer(
+    state,
+    setConversationStatus({ conversationId: 'conv-2', status: 'loading' })
+  );
   state = dashboardChatReducer(state, setActiveConversation('conv-2'));
   state = dashboardChatReducer(state, setActiveConversation(null));
   summary.redux += state.activeConversationId === null ? 1 : 0;
@@ -899,7 +911,12 @@ async function exerciseDashboardRedux(summary) {
     type: 'dashboardChat/sendMessage/fulfilled',
     payload: {
       conversationId: 'conv-2',
-      agentMessage: { id: 'assistant-stream', role: 'assistant', content: 'fulfilled', createdAt: now },
+      agentMessage: {
+        id: 'assistant-stream',
+        role: 'assistant',
+        content: 'fulfilled',
+        createdAt: now,
+      },
     },
   });
   state = dashboardChatReducer(state, {
@@ -931,12 +948,14 @@ async function exerciseDashboardRedux(summary) {
   const thunkStore = configureStore({
     reducer: {
       dashboardChat: dashboardChatReducer,
-      auth: (authState = {
-        token: 'e2e-agent-chat-deep-token',
-        refreshToken: 'refresh',
-        expiresAt: futureExpiry,
-        user: { id: 'coverage-user' },
-      }) => authState,
+      auth: (
+        authState = {
+          token: 'e2e-agent-chat-deep-token',
+          refreshToken: 'refresh',
+          expiresAt: futureExpiry,
+          user: { id: 'coverage-user' },
+        }
+      ) => authState,
     },
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({ serializableCheck: false, immutableCheck: false }),
@@ -962,7 +981,11 @@ async function exerciseDashboardRedux(summary) {
     })
   );
   const blank = await thunkStore.dispatch(
-    sendDashboardMessage({ conversationId: 'blank-conversation', message: '   ', model: 'coverage-model' })
+    sendDashboardMessage({
+      conversationId: 'blank-conversation',
+      message: '   ',
+      model: 'coverage-model',
+    })
   );
   const missingModel = await thunkStore.dispatch(
     sendDashboardMessage({ conversationId: 'missing-model-conversation', message: 'hello' })
@@ -1157,7 +1180,9 @@ function StatusScenario() {
 
   const flowGenerationEvents = [
     { event: { action: 'request_validated', details: {} } },
-    { event: { action: 'candidate_nodes_selected', details: { types: ['agent', 'notification'] } } },
+    {
+      event: { action: 'candidate_nodes_selected', details: { types: ['agent', 'notification'] } },
+    },
     {
       event: {
         action: 'builder_output_nodes_summarized',
@@ -1220,7 +1245,13 @@ function StatusScenario() {
             pulseMetaDetails: ['files: 4', 'mode: deterministic'],
             pulseMetaFiles: [{ path: 'src/components/agent/AgentChatSidebar.jsx' }],
           },
-          { id: 'pulse-2', title: 'Run command', icon: 'terminal', tone: 'warn', status: 'running' },
+          {
+            id: 'pulse-2',
+            title: 'Run command',
+            icon: 'terminal',
+            tone: 'warn',
+            status: 'running',
+          },
         ]}
         eventType={VITAL_EVENTS_GROUPS.PULSE_TIMELINE}
         pulseStatus="running"
@@ -1449,8 +1480,17 @@ function ChatAndNodeScenario() {
     },
     panels: [
       { type: 'chart_image', title: 'Chart', artifact_path: '/tmp/chart.png' },
-      { type: 'table', title: 'Rows', columns: ['name', { key: 'value', label: 'Value' }], rows: [['A', 1], { name: 'B', value: 2 }] },
-      { type: 'metric_group', title: 'Metrics', metrics: { accuracy: { value: 0.93, unit: '%' }, rows: 2 } },
+      {
+        type: 'table',
+        title: 'Rows',
+        columns: ['name', { key: 'value', label: 'Value' }],
+        rows: [['A', 1], { name: 'B', value: 2 }],
+      },
+      {
+        type: 'metric_group',
+        title: 'Metrics',
+        metrics: { accuracy: { value: 0.93, unit: '%' }, rows: 2 },
+      },
       { type: 'text', title: 'Summary', body: 'Coverage panel rendered.' },
       { type: 'unknown', title: 'Raw', value: { ok: true } },
     ],
@@ -1506,7 +1546,10 @@ function ContextScenario() {
         onSourceChange={noop}
         onToggleFile={noop}
       />
-      <ContextChipStrip files={[contextSources[0].files[0], contextSources[1].files[0]]} onRemove={noop} />
+      <ContextChipStrip
+        files={[contextSources[0].files[0], contextSources[1].files[0]]}
+        onRemove={noop}
+      />
       <AgentContextCard sources={[]} />
     </div>
   );
@@ -1602,10 +1645,18 @@ async function exerciseReactScenarios(summary) {
 
   await renderScenario(summary, 'chat-actions-and-node-results', <ChatAndNodeScenario />, {
     interact: async (host) => {
-      host.querySelectorAll('[data-testid="message-action-copy"]').forEach((button) => click(button));
-      host.querySelectorAll('[data-testid="message-action-edit"]').forEach((button) => click(button));
-      host.querySelectorAll('[data-testid="message-action-retry"]').forEach((button) => click(button));
-      host.querySelectorAll('[data-testid="message-action-download"]').forEach((button) => click(button));
+      host
+        .querySelectorAll('[data-testid="message-action-copy"]')
+        .forEach((button) => click(button));
+      host
+        .querySelectorAll('[data-testid="message-action-edit"]')
+        .forEach((button) => click(button));
+      host
+        .querySelectorAll('[data-testid="message-action-retry"]')
+        .forEach((button) => click(button));
+      host
+        .querySelectorAll('[data-testid="message-action-download"]')
+        .forEach((button) => click(button));
       click(host.querySelector('[aria-label="File actions"]'));
       await wait(10);
       clickByText('Save all to Knowledge Hub');

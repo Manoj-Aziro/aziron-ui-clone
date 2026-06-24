@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     sessions: vi.fn(),
     gitConnections: vi.fn(),
     repoIntelligence: vi.fn(),
+    fleet: vi.fn(),
     autonomy: vi.fn(),
     recentFlowRuns: vi.fn(),
     fleet: vi.fn(),
@@ -133,6 +134,9 @@ function flushApi(overrides = {}) {
   mocks.pulseApi.sessions.mockResolvedValue(overrides.sessions ?? { sessions: [] });
   mocks.pulseApi.gitConnections.mockResolvedValue(overrides.connections ?? { connections: [] });
   mocks.pulseApi.repoIntelligence.mockResolvedValue(overrides.repoIntel ?? { repositories: [] });
+  mocks.pulseApi.fleet.mockResolvedValue(
+    overrides.fleet ?? { repos: [], runners: [], bridges: [] }
+  );
   mocks.pulseApi.autonomy.mockResolvedValue(
     overrides.autonomy ?? {
       auto_mode_enabled: true,
@@ -556,7 +560,7 @@ describe('PulseDashboard', () => {
     });
   });
 
-  it('navigates to Settings → Repositories from Manage Repos (repo linking moved to settings)', async () => {
+  it('does not render the Manage Repos dashboard action', async () => {
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
     mocks.navigate.mockClear();
