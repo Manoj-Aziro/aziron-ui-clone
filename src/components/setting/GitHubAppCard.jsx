@@ -22,6 +22,41 @@ import {
   submitGitHubAppManifest,
 } from '@/lib/appConnections';
 
+function handleGitHubAppRedirectResult() {
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get('githubApp');
+
+  if (result === 'created') toast.success('GitHub App created and stored');
+  else if (result === 'installed') toast.success('GitHub App installed');
+  else if (result === 'error') toast.error('GitHub App creation failed');
+
+  if (!result) return;
+
+  params.delete('githubApp');
+  const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
+  window.history.replaceState({}, '', next);
+}
+
+function GitHubAppList({ apps, loading, onRemoved }) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading GitHub Apps…
+      </div>
+    );
+  }
+
+  if (apps.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No GitHub Apps yet — click “Create GitHub App” to add one.
+      </p>
+    );
+  }
+
+  return apps.map((app) => <GitHubAppRow key={app.app_id} app={app} onRemoved={onRemoved} />);
+}
+
 // One installed-app row: shows status/actions + (when installed) its accessible repos.
 function GitHubAppRow({ app, onRemoved }) {
   const [busy, setBusy] = useState(false);
@@ -179,16 +214,7 @@ export default function GitHubAppCard() {
 
   useEffect(() => {
     // Surface the result of the manifest/install redirect, then clean the URL.
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get('githubApp');
-    if (result === 'created') toast.success('GitHub App created and stored');
-    else if (result === 'installed') toast.success('GitHub App installed');
-    else if (result === 'error') toast.error('GitHub App creation failed');
-    if (result) {
-      params.delete('githubApp');
-      const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`;
-      window.history.replaceState({}, '', next);
-    }
+    handleGitHubAppRedirectResult();
     load();
   }, [load]);
 
@@ -236,17 +262,7 @@ export default function GitHubAppCard() {
       </div>
 
       <div className="mt-4 space-y-3">
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading GitHub Apps…
-          </div>
-        ) : apps.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No GitHub Apps yet — click “Create GitHub App” to add one.
-          </p>
-        ) : (
-          apps.map((app) => <GitHubAppRow key={app.app_id} app={app} onRemoved={load} />)
-        )}
+        <GitHubAppList apps={apps} loading={loading} onRemoved={load} />
       </div>
     </div>
   );

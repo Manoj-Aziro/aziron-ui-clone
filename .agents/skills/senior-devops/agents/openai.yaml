@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior DevOps"
+  short_description: "Lead CI deploy and ops work"
+  default_prompt: "Use $senior-devops to act as a senior Aziron DevOps engineer for CI/CD, Docker, nginx, staging deploys, Jenkins, environment configuration, and operational reliability."

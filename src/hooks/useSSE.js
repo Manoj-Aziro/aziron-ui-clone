@@ -190,6 +190,49 @@ export const parseSseResponseBuffer = (buffer, origin = '') => {
   };
 };
 
+const createFetchSseHeaders = (headers, lastEventId) => {
+  const fetchHeaders = new globalThis.Headers(headers ?? {});
+  fetchHeaders.set('Accept', 'text/event-stream');
+  fetchHeaders.set('Cache-Control', 'no-cache');
+
+  if (lastEventId) {
+    fetchHeaders.set('Last-Event-ID', lastEventId);
+  }
+
+  return fetchHeaders;
+};
+
+const isFetchConnectionClosed = (abortController, isManuallyClosedRef, isStaleConnect) =>
+  abortController.signal.aborted || isManuallyClosedRef.current || isStaleConnect();
+
+const readFetchSseStream = async ({
+  reader,
+  decoder,
+  abortController,
+  isStaleConnect,
+  messageOrigin,
+  handleMessage,
+}) => {
+  let buffer = '';
+
+  while (!abortController.signal.aborted && !isStaleConnect()) {
+    const { done, value } = await reader.read();
+
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    const parsed = parseSseResponseBuffer(buffer, messageOrigin);
+    buffer = parsed.remainder;
+    parsed.events.forEach(handleMessage);
+  }
+
+  buffer += decoder.decode();
+  const parsed = parseSseResponseBuffer(`${buffer}\n\n`, messageOrigin);
+  parsed.events.forEach(handleMessage);
+};
+
 /**
  * useSSE creates a resilient EventSource connection with manual reconnect support.
  *
@@ -430,13 +473,10 @@ export function useSSE(url, options = {}) {
           close: () => abortController.abort(),
         };
 
-        const fetchHeaders = new globalThis.Headers(latestOptionsRef.current.headers ?? {});
-        fetchHeaders.set('Accept', 'text/event-stream');
-        fetchHeaders.set('Cache-Control', 'no-cache');
-
-        if (lastEventIdRef.current) {
-          fetchHeaders.set('Last-Event-ID', lastEventIdRef.current);
-        }
+        const fetchHeaders = createFetchSseHeaders(
+          latestOptionsRef.current.headers,
+          lastEventIdRef.current
+        );
 
         const nextUrl = latestUrlRef.current;
         debugLog(`opening fetch connection (${reason})`);
@@ -450,7 +490,7 @@ export function useSSE(url, options = {}) {
             cache: 'no-store',
           });
 
-          if (isStaleConnect() || abortController.signal.aborted || isManuallyClosedRef.current) {
+          if (isFetchConnectionClosed(abortController, isManuallyClosedRef, isStaleConnect)) {
             return;
           }
 
@@ -477,36 +517,18 @@ export function useSSE(url, options = {}) {
 
           const reader = response.body.getReader();
           const decoder = new globalThis.TextDecoder();
-          let buffer = '';
           const messageOrigin = getMessageOrigin(response.url || nextUrl);
 
-          while (!abortController.signal.aborted && !isStaleConnect()) {
-            const { done, value } = await reader.read();
-
-            if (done) {
-              break;
-            }
-
-            buffer += decoder.decode(value, { stream: true });
-            const parsed = parseSseResponseBuffer(buffer, messageOrigin);
-            buffer = parsed.remainder;
-
-            parsed.events.forEach((event) => {
-              handleMessage(event);
-            });
-          }
-
-          buffer += decoder.decode();
-          const parsed = parseSseResponseBuffer(`${buffer}\n\n`, messageOrigin);
-          parsed.events.forEach((event) => {
-            handleMessage(event);
+          await readFetchSseStream({
+            reader,
+            decoder,
+            abortController,
+            isStaleConnect,
+            messageOrigin,
+            handleMessage,
           });
 
-          if (
-            !abortController.signal.aborted &&
-            !isManuallyClosedRef.current &&
-            !isStaleConnect()
-          ) {
+          if (!isFetchConnectionClosed(abortController, isManuallyClosedRef, isStaleConnect)) {
             debugLog('fetch connection ended');
             closeActiveSource('fetch eof');
             scheduleReconnect('fetch eof');

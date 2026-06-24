@@ -18,6 +18,93 @@ import {
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { useTranslation } from 'react-i18next';
 
+const getApiKeyIdentifier = (key) => {
+  if (!key) return null;
+  if (key.key_name) return key.key_name;
+  if (key.name) return key.name;
+  if (key.id !== undefined && key.id !== null) return String(key.id);
+  return null;
+};
+
+const decodeRouteKey = (value) => {
+  if (!value) return null;
+
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const findApiKeyByRoute = (apiKeys, routeKey) => {
+  const decodedKey = decodeRouteKey(routeKey);
+  if (!decodedKey) return { decodedKey: null, matchedKey: null };
+
+  return {
+    decodedKey,
+    matchedKey: apiKeys.find((key) => getApiKeyIdentifier(key) === decodedKey) ?? null,
+  };
+};
+
+const getApiKeyFormValues = (apiKey) => ({
+  apiKeyName: apiKey?.key_name || apiKey?.name || '',
+  description: apiKey?.description || apiKey?.display_name || '',
+  provider: apiKey?.provider || '',
+  providerApiKey: '',
+  providerModels: Array.isArray(apiKey?.allowed_models) ? apiKey.allowed_models : [],
+});
+
+const getCreateFormInitialValues = () => ({
+  apiKeyName: '',
+  description: '',
+  provider: '',
+  providerApiKey: '',
+  providerModels: [],
+});
+
+const applyProviderModelSelection = (requestBody, providerModels) => {
+  if (providerModels && Array.isArray(providerModels) && providerModels.length > 0) {
+    requestBody.allow_all_models = false;
+    requestBody.allowed_models = providerModels;
+  } else {
+    requestBody.allow_all_models = true;
+    requestBody.allowed_models = [];
+  }
+  return requestBody;
+};
+
+const buildUpdateProviderKeyBody = (createForm) => {
+  const reqBody = {
+    display_name: createForm.apiKeyName,
+    api_key_name: createForm.apiKeyName,
+    description: createForm.description,
+    allow_all_models: true,
+    allowed_models: [],
+  };
+
+  applyProviderModelSelection(reqBody, createForm.providerModels);
+
+  if (createForm.providerApiKey && (createForm.providerApiKey || '').trim()) {
+    reqBody.api_key = createForm.providerApiKey;
+  }
+
+  return reqBody;
+};
+
+const buildCreateProviderKeyBody = (createForm) => {
+  const reqBody = {
+    provider: createForm.provider,
+    api_key_name: createForm.apiKeyName,
+    display_name: createForm.apiKeyName,
+    api_key: createForm.providerApiKey,
+    allow_all_models: true,
+    allowed_models: [],
+    description: createForm.description,
+  };
+
+  return applyProviderModelSelection(reqBody, createForm.providerModels);
+};
+
 function KeySection({ routeAction: _routeAction = null }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter] = useState('all');
@@ -45,13 +132,7 @@ function KeySection({ routeAction: _routeAction = null }) {
   const [activeKeyName, setActiveKeyName] = useState(null);
   const { t } = useTranslation('settings');
 
-  const resolveKeyIdentifier = useCallback((key) => {
-    if (!key) return null;
-    if (key.key_name) return key.key_name;
-    if (key.name) return key.name;
-    if (key.id !== undefined && key.id !== null) return String(key.id);
-    return null;
-  }, []);
+  const resolveKeyIdentifier = useCallback((key) => getApiKeyIdentifier(key), []);
 
   const fetchApiKeys = useCallback(async () => {
     try {
@@ -66,6 +147,10 @@ function KeySection({ routeAction: _routeAction = null }) {
       setLoading(false);
     }
   }, []);
+
+  const resetCreateForm = () => {
+    setCreateForm(getCreateFormInitialValues());
+  };
 
   useEffect(() => {
     fetchApiKeys();
@@ -93,26 +178,11 @@ function KeySection({ routeAction: _routeAction = null }) {
 
       // If page is loaded directly via /edit route, derive form data from apiKeys
       if (!editingKey && tabSubAction && apiKeys.length > 0) {
-        let decodedKey = tabSubAction;
-        try {
-          decodedKey = decodeURIComponent(tabSubAction);
-        } catch {
-          // leave encoded value if decoding fails
-        }
-
-        const matchedKey = apiKeys.find((key) => resolveKeyIdentifier(key) === decodedKey) ?? null;
+        const { matchedKey } = findApiKeyByRoute(apiKeys, tabSubAction);
 
         if (matchedKey) {
           setEditingKey(matchedKey);
-          setCreateForm({
-            apiKeyName: matchedKey.key_name || matchedKey.name || '',
-            description: matchedKey.description || matchedKey.display_name || '',
-            provider: matchedKey.provider || '',
-            providerApiKey: '', // never prefill secret
-            providerModels: Array.isArray(matchedKey.allowed_models)
-              ? matchedKey.allowed_models
-              : [],
-          });
+          setCreateForm(getApiKeyFormValues(matchedKey));
         } else {
           resetCreateForm();
         }
@@ -127,15 +197,9 @@ function KeySection({ routeAction: _routeAction = null }) {
       setViewMode('view');
 
       if (tabSubAction) {
-        let decodedKey = tabSubAction;
-        try {
-          decodedKey = decodeURIComponent(tabSubAction);
-        } catch {
-          // leave encoded value if decoding fails
-        }
+        const { decodedKey, matchedKey } = findApiKeyByRoute(apiKeys, tabSubAction);
         setActiveKeyName(decodedKey);
 
-        const matchedKey = apiKeys.find((key) => resolveKeyIdentifier(key) === decodedKey) ?? null;
         setSelectedApiKey(matchedKey ?? null);
       } else {
         setSelectedApiKey(null);
@@ -150,7 +214,7 @@ function KeySection({ routeAction: _routeAction = null }) {
     setViewMode('table');
     setSelectedApiKey(null);
     setActiveKeyName(null);
-  }, [tabName, tabAction, tabSubAction, apiKeys, resolveKeyIdentifier, editingKey]);
+  }, [tabName, tabAction, tabSubAction, apiKeys, editingKey]);
 
   const navigate = useNavigate();
 
@@ -163,16 +227,6 @@ function KeySection({ routeAction: _routeAction = null }) {
 
   const handleCreateCardChange = ({ field, value }) => {
     setCreateForm((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const resetCreateForm = () => {
-    setCreateForm({
-      apiKeyName: '',
-      description: '',
-      provider: '',
-      providerApiKey: '',
-      providerModels: [],
-    });
   };
 
   const handleCreateCancel = () => {
@@ -190,25 +244,7 @@ function KeySection({ routeAction: _routeAction = null }) {
       // If editingKey is set, run update flow
       if (editingKey) {
         const keyNameToUpdate = editingKey.key_name || editingKey.name || editingKey.api_key_name;
-        const reqBody = {
-          display_name: createForm.apiKeyName,
-          api_key_name: createForm.apiKeyName,
-          description: createForm.description,
-          allow_all_models: true,
-          allowed_models: [],
-        };
-        if (
-          createForm.providerModels &&
-          Array.isArray(createForm.providerModels) &&
-          createForm.providerModels.length > 0
-        ) {
-          reqBody.allow_all_models = false;
-          reqBody.allowed_models = createForm.providerModels;
-        }
-        // include provider API key only if supplied (user pasted a new key)
-        if (createForm.providerApiKey && (createForm.providerApiKey || '').trim()) {
-          reqBody.api_key = createForm.providerApiKey;
-        }
+        const reqBody = buildUpdateProviderKeyBody(createForm);
 
         const response = await updateProviderKey(reqBody);
         const data = response?.data;
@@ -242,27 +278,7 @@ function KeySection({ routeAction: _routeAction = null }) {
         setShowCreateCard(false);
       } else {
         // Create flow
-        const reqBody = {
-          provider: createForm.provider,
-          api_key_name: createForm.apiKeyName,
-          display_name: createForm.apiKeyName,
-          api_key: createForm.providerApiKey,
-          allow_all_models: true, // adjust if you want to support model selection
-          allowed_models: [], // TODO: wire up selected models if needed
-          description: createForm.description,
-        };
-        // If you have model selection, set allow_all_models and allowed_models accordingly
-        if (
-          createForm.providerModels &&
-          Array.isArray(createForm.providerModels) &&
-          createForm.providerModels.length > 0
-        ) {
-          reqBody.allow_all_models = false;
-          reqBody.allowed_models = createForm.providerModels;
-        } else {
-          reqBody.allow_all_models = true;
-          reqBody.allowed_models = [];
-        }
+        const reqBody = buildCreateProviderKeyBody(createForm);
 
         // Call API using project convention
         const response = await createProviderKey(reqBody);
@@ -311,13 +327,7 @@ function KeySection({ routeAction: _routeAction = null }) {
 
   const handleEdit = (apiKey) => {
     // Open the create card pre-filled with table data for editing
-    const prefill = {
-      apiKeyName: apiKey.key_name || apiKey.name || '',
-      description: apiKey.description || apiKey.display_name || '',
-      provider: apiKey.provider || '',
-      providerApiKey: '', // do not populate secret from table
-      providerModels: Array.isArray(apiKey.allowed_models) ? apiKey.allowed_models : [],
-    };
+    const prefill = getApiKeyFormValues(apiKey);
     navigate(`/settings/api-keys/edit/${apiKey.key_name}`, { replace: true });
     setCreateForm(prefill);
     setEditingKey(apiKey);

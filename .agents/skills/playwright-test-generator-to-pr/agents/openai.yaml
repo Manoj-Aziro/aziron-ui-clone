@@ -1,0 +1,4 @@
+interface:
+  display_name: "Playwright Test Generator to PR"
+  short_description: "Generate focused Playwright tests"
+  default_prompt: "Use $playwright-test-generator-to-pr to generate focused Playwright e2e tests for Aziron UI flows."

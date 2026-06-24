@@ -153,6 +153,10 @@ export const pulseApi = {
   runLens: (id, lens) => request(`/api/v1/pulse/test-runs/${id}/lens/${lens}`),
   // Estate-wide lens slice (no run selected) — recent-run rollups + durable signal/cross-repo data.
   testControlLens: (lens) => request(`/api/v1/pulse/test-control/${lens}`),
+  // Train the faulty-change risk model from accumulated REAL/FLAKE labels (the "Calibrate" action on
+  // the Needs-attention panel). Returns per-repo recall + estate recall; persists risk_model rows.
+  calibrateRiskModel: () =>
+    request('/api/v1/pulse/test-control/risk-model/calibrate', { method: 'POST' }),
   // Runner fleet + repo coverage (live warm-pool runners + per-repo index/cross-repo posture).
   fleet: () => request('/api/v1/pulse/fleet'),
   // Cross-repo service→repo aliases: map an unrecognized dependency name (e.g. "aziron-server") to a

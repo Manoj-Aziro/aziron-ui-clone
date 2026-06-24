@@ -11,6 +11,80 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
 
+const isTextInputTarget = (target) => target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
+
+const resetZoomToDefault = ({ zoom, onZoomIn, onZoomOut }) => {
+  const targetZoom = 100;
+  if (zoom === targetZoom || !onZoomIn || !onZoomOut) return;
+
+  const diff = targetZoom - zoom;
+  const steps = Math.abs(diff / 10);
+  const zoomFunc = diff > 0 ? onZoomIn : onZoomOut;
+  for (let i = 0; i < steps; i++) {
+    setTimeout(() => zoomFunc(), i * 10);
+  }
+};
+
+const handleZoomShortcut = (event, { zoom, onZoomIn, onZoomOut }) => {
+  if (!event.ctrlKey && !event.metaKey) return false;
+
+  if (event.key === '+') {
+    event.preventDefault();
+    if (onZoomIn && zoom < 200) onZoomIn();
+    return true;
+  }
+
+  if (event.key === '-') {
+    event.preventDefault();
+    if (onZoomOut && zoom > 50) onZoomOut();
+    return true;
+  }
+
+  if (event.key === '0') {
+    event.preventDefault();
+    resetZoomToDefault({ zoom, onZoomIn, onZoomOut });
+    return true;
+  }
+
+  if (event.key === '=') {
+    event.preventDefault();
+    if (onZoomIn && zoom < 200) onZoomIn();
+    return true;
+  }
+
+  return false;
+};
+
+const handlePageShortcut = (event, { currentPage, totalPages, onPageChange }) => {
+  if (!onPageChange || !totalPages || !currentPage) return false;
+
+  if (event.key === 'PageUp') {
+    event.preventDefault();
+    if (currentPage > 1) onPageChange(currentPage - 1);
+    return true;
+  }
+
+  if (event.key === 'PageDown') {
+    event.preventDefault();
+    if (currentPage < totalPages) onPageChange(currentPage + 1);
+    return true;
+  }
+
+  if (event.key === 'Home') {
+    event.preventDefault();
+    onPageChange(1);
+    return true;
+  }
+
+  if (event.key === 'End') {
+    event.preventDefault();
+    onPageChange(totalPages);
+    return true;
+  }
+
+  return false;
+};
+
 /**
  * Reusable controls bar for document viewers
  * Provides zoom controls, page navigation, and download functionality with format selector
@@ -116,7 +190,7 @@ export default function DocumentControls({
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Ignore if user is typing in an input field
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+      if (isTextInputTarget(e.target)) {
         return;
       }
 
@@ -128,52 +202,12 @@ export default function DocumentControls({
       }
 
       // Zoom shortcuts
-      if ((e.ctrlKey || e.metaKey) && e.key === '+') {
-        e.preventDefault();
-        if (onZoomIn && zoom < 200) onZoomIn();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-        e.preventDefault();
-        if (onZoomOut && zoom > 50) onZoomOut();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
-        e.preventDefault();
-        // Reset to 100% - need to calculate steps
-        const currentZoom = zoom;
-        const targetZoom = 100;
-        if (currentZoom !== targetZoom && onZoomIn && onZoomOut) {
-          // Call the appropriate function enough times to reach 100%
-          const diff = targetZoom - currentZoom;
-          const steps = Math.abs(diff / 10);
-          const zoomFunc = diff > 0 ? onZoomIn : onZoomOut;
-          for (let i = 0; i < steps; i++) {
-            setTimeout(() => zoomFunc(), i * 10);
-          }
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '=') {
-        // Ctrl+= is alternate for Ctrl++ on some keyboards
-        e.preventDefault();
-        if (onZoomIn && zoom < 200) onZoomIn();
+      if (handleZoomShortcut(e, { zoom, onZoomIn, onZoomOut })) {
+        return;
       }
 
       // Page navigation shortcuts (only if page navigation is available)
-      if (onPageChange && totalPages && currentPage) {
-        if (e.key === 'PageUp') {
-          e.preventDefault();
-          if (currentPage > 1) {
-            onPageChange(currentPage - 1);
-          }
-        } else if (e.key === 'PageDown') {
-          e.preventDefault();
-          if (currentPage < totalPages) {
-            onPageChange(currentPage + 1);
-          }
-        } else if (e.key === 'Home') {
-          e.preventDefault();
-          onPageChange(1);
-        } else if (e.key === 'End') {
-          e.preventDefault();
-          onPageChange(totalPages);
-        }
-      }
+      handlePageShortcut(e, { currentPage, totalPages, onPageChange });
     };
 
     window.addEventListener('keydown', handleKeyDown);

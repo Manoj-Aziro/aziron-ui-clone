@@ -49,6 +49,55 @@ const getDefaultCreditNoteFormValues = () => ({
   reason: '',
 });
 
+const getCreditNoteFormValues = (creditNote) => ({
+  credit_note_number: creditNote.credit_note_number || '',
+  credit_date: creditNote.credit_date ? creditNote.credit_date.split('T')[0] : getTodayDate(),
+  amount: String(creditNote.amount ?? ''),
+  reason: creditNote.reason || '',
+});
+
+const validateCreditDateForInvoice = (value, invoice) => {
+  if (!invoice) return true;
+
+  const creditDate = new Date(value);
+  const invoiceDate = new Date(invoice.invoice_date);
+  const today = new Date();
+
+  creditDate.setHours(0, 0, 0, 0);
+  invoiceDate.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+
+  if (creditDate < invoiceDate) {
+    return 'Credit date cannot be before invoice date';
+  }
+  if (creditDate > today) {
+    return 'Credit date cannot be in the future';
+  }
+
+  return true;
+};
+
+const validateCreditAmount = (value, maxBaseAmount) => {
+  const amount = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+
+  if (Number.isNaN(amount) || amount <= 0) {
+    return 'Amount must be greater than 0';
+  }
+  if (amount > maxBaseAmount) {
+    return `Amount cannot exceed available balance (${maxBaseAmount.toFixed(2)})`;
+  }
+
+  return true;
+};
+
+const buildCreditNotePayload = ({ data, isEditMode, initialCreditNote }) => ({
+  credit_note_number: data.credit_note_number.trim(),
+  credit_date: isEditMode ? data.credit_date : `${data.credit_date}T00:00:00Z`,
+  amount: parseDecimalInput(data.amount, MONEY_INPUT_OPTIONS),
+  reason: isEditMode ? data.reason?.trim() || '' : data.reason?.trim() || null,
+  credit_type: isEditMode ? initialCreditNote.credit_type || 'partial' : 'partial',
+});
+
 export function CreditNoteCreateDialog({
   invoice,
   currentOutstanding = 0,
@@ -102,14 +151,7 @@ export function CreditNoteCreateDialog({
     if (!open) return;
 
     if (isEditMode && initialCreditNote) {
-      form.reset({
-        credit_note_number: initialCreditNote.credit_note_number || '',
-        credit_date: initialCreditNote.credit_date
-          ? initialCreditNote.credit_date.split('T')[0]
-          : getTodayDate(),
-        amount: String(initialCreditNote.amount ?? ''),
-        reason: initialCreditNote.reason || '',
-      });
+      form.reset(getCreditNoteFormValues(initialCreditNote));
     } else {
       form.reset(getDefaultCreditNoteFormValues());
     }
@@ -122,39 +164,9 @@ export function CreditNoteCreateDialog({
   const remainingOutstanding =
     effectiveOutstanding - (hasAmountPreview ? parsedAmount * gstMultiplier : 0);
 
-  const validateCreditDate = (value) => {
-    if (!invoice) return true;
+  const validateCreditDate = (value) => validateCreditDateForInvoice(value, invoice);
 
-    const creditDate = new Date(value);
-    const invoiceDate = new Date(invoice.invoice_date);
-    const today = new Date();
-
-    creditDate.setHours(0, 0, 0, 0);
-    invoiceDate.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-
-    if (creditDate < invoiceDate) {
-      return 'Credit date cannot be before invoice date';
-    }
-    if (creditDate > today) {
-      return 'Credit date cannot be in the future';
-    }
-
-    return true;
-  };
-
-  const validateAmount = (value) => {
-    const amount = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
-
-    if (Number.isNaN(amount) || amount <= 0) {
-      return 'Amount must be greater than 0';
-    }
-    if (amount > maxBaseAmount) {
-      return `Amount cannot exceed available balance (${maxBaseAmount.toFixed(2)})`;
-    }
-
-    return true;
-  };
+  const validateAmount = (value) => validateCreditAmount(value, maxBaseAmount);
 
   const onSubmit = async (data) => {
     if (!userIsArAdmin) {
@@ -163,24 +175,12 @@ export function CreditNoteCreateDialog({
     }
     setIsSubmitting(true);
     try {
+      const payload = buildCreditNotePayload({ data, isEditMode, initialCreditNote });
+
       if (isEditMode) {
-        const payload = {
-          credit_note_number: data.credit_note_number.trim(),
-          credit_date: data.credit_date,
-          amount: parseDecimalInput(data.amount, MONEY_INPUT_OPTIONS),
-          reason: data.reason?.trim() || '',
-          credit_type: initialCreditNote.credit_type || 'partial',
-        };
         await dispatch(updateCreditNote({ id: initialCreditNote.id, data: payload })).unwrap();
         toast.success('Credit note updated successfully');
       } else {
-        const payload = {
-          credit_note_number: data.credit_note_number.trim(),
-          credit_date: `${data.credit_date}T00:00:00Z`,
-          amount: parseDecimalInput(data.amount, MONEY_INPUT_OPTIONS),
-          reason: data.reason?.trim() || null,
-          credit_type: 'partial',
-        };
         await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
         toast.success('Credit note created successfully');
       }

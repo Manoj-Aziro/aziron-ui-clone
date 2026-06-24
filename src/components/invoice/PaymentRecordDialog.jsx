@@ -103,6 +103,63 @@ const getDefaultPaymentFormValues = () => ({
   notes: '',
 });
 
+const buildPaymentFormValues = (initialPayment) => ({
+  payment_date: initialPayment.payment_date
+    ? initialPayment.payment_date.split('T')[0]
+    : new Date().toISOString().split('T')[0],
+  payment_amount: String(initialPayment.payment_amount ?? ''),
+  payment_method: initialPayment.payment_method || DEFAULT_PAYMENT_METHOD,
+  reference_number: initialPayment.reference_number || '',
+  notes: initialPayment.remarks || '',
+});
+
+const validatePaymentDateForInvoice = (value, invoice) => {
+  if (!invoice) return true;
+
+  const paymentDate = new Date(value);
+  const invoiceDate = new Date(invoice.invoice_date);
+  const today = new Date();
+
+  paymentDate.setHours(0, 0, 0, 0);
+  invoiceDate.setHours(0, 0, 0, 0);
+  today.setHours(0, 0, 0, 0);
+
+  if (paymentDate < invoiceDate) {
+    return 'Payment date cannot be before invoice date';
+  }
+  if (paymentDate > today) {
+    return 'Payment date cannot be in the future';
+  }
+  return true;
+};
+
+const validatePaymentAmountForBalance = (value, invoice, effectiveOutstanding) => {
+  if (!invoice) return true;
+
+  const amount = parseMoneyInput(value);
+  if (Number.isNaN(amount) || amount <= 0) {
+    return 'Amount must be greater than 0';
+  }
+  if (amount > effectiveOutstanding) {
+    return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
+  }
+  return true;
+};
+
+const buildPaymentPayload = ({ data, invoice, isEditMode }) => ({
+  ...(!isEditMode
+    ? {
+        invoice_id: invoice.id,
+        customer_id: invoice.customer_id,
+      }
+    : {}),
+  payment_date: data.payment_date,
+  payment_amount: parseMoneyInput(data.payment_amount),
+  payment_method: data.payment_method,
+  reference_number: isEditMode ? data.reference_number || '' : data.reference_number || null,
+  remarks: isEditMode ? data.notes || '' : data.notes || null,
+});
+
 export function PaymentRecordDialog({
   invoice,
   open,
@@ -130,15 +187,7 @@ export function PaymentRecordDialog({
   // Populate form from initialPayment in edit mode
   useEffect(() => {
     if (open && isEditMode && initialPayment) {
-      form.reset({
-        payment_date: initialPayment.payment_date
-          ? initialPayment.payment_date.split('T')[0]
-          : new Date().toISOString().split('T')[0],
-        payment_amount: String(initialPayment.payment_amount ?? ''),
-        payment_method: initialPayment.payment_method || DEFAULT_PAYMENT_METHOD,
-        reference_number: initialPayment.reference_number || '',
-        notes: initialPayment.remarks || '',
-      });
+      form.reset(buildPaymentFormValues(initialPayment));
     } else if (open && !isEditMode) {
       form.reset(getDefaultPaymentFormValues());
     }
@@ -155,40 +204,11 @@ export function PaymentRecordDialog({
   const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
 
   // Validation: Payment date cannot be before invoice date
-  const validatePaymentDate = (value) => {
-    if (!invoice) return true;
-
-    const paymentDate = new Date(value);
-    const invoiceDate = new Date(invoice.invoice_date);
-    const today = new Date();
-
-    // Reset time parts for comparison
-    paymentDate.setHours(0, 0, 0, 0);
-    invoiceDate.setHours(0, 0, 0, 0);
-    today.setHours(0, 0, 0, 0);
-
-    if (paymentDate < invoiceDate) {
-      return 'Payment date cannot be before invoice date';
-    }
-    if (paymentDate > today) {
-      return 'Payment date cannot be in the future';
-    }
-    return true;
-  };
+  const validatePaymentDate = (value) => validatePaymentDateForInvoice(value, invoice);
 
   // Validation: Amount must be positive and not exceed outstanding
-  const validateAmount = (value) => {
-    if (!invoice) return true;
-
-    const amount = parseMoneyInput(value);
-    if (Number.isNaN(amount) || amount <= 0) {
-      return 'Amount must be greater than 0';
-    }
-    if (amount > effectiveOutstanding) {
-      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
-    }
-    return true;
-  };
+  const validateAmount = (value) =>
+    validatePaymentAmountForBalance(value, invoice, effectiveOutstanding);
 
   const onSubmit = async (data) => {
     if (!userIsArAdmin) {
@@ -197,26 +217,12 @@ export function PaymentRecordDialog({
     }
     setIsSubmitting(true);
     try {
+      const payload = buildPaymentPayload({ data, invoice, isEditMode });
+
       if (isEditMode) {
-        const payload = {
-          payment_date: data.payment_date,
-          payment_amount: parseMoneyInput(data.payment_amount),
-          payment_method: data.payment_method,
-          reference_number: data.reference_number || '',
-          remarks: data.notes || '',
-        };
         await dispatch(updatePayment({ id: initialPayment.id, data: payload })).unwrap();
         toast.success('Payment updated successfully');
       } else {
-        const payload = {
-          invoice_id: invoice.id,
-          customer_id: invoice.customer_id,
-          payment_date: data.payment_date,
-          payment_amount: parseMoneyInput(data.payment_amount),
-          payment_method: data.payment_method,
-          reference_number: data.reference_number || null,
-          remarks: data.notes || null,
-        };
         await dispatch(recordPayment(payload)).unwrap();
         toast.success('Payment recorded successfully');
       }

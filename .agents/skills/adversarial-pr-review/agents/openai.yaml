@@ -1,0 +1,4 @@
+interface:
+  display_name: "Adversarial PR Review"
+  short_description: "Stress-test PRs before merge"
+  default_prompt: "Use $adversarial-pr-review to perform adversarial review of Aziron UI pull requests before merge."

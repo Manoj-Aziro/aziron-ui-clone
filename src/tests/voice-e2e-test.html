@@ -497,6 +497,95 @@ defineTest(
 // ═══════════════════════════════════════════════════════════════════════════
 // TEST 4 — Synthesize Streaming (MSE)
 // ═══════════════════════════════════════════════════════════════════════════
+function endMediaStream(ms, sb) {
+  const finish = () => { try { ms.endOfStream(); } catch {} };
+  if (sb.updating) {
+    sb.addEventListener('updateend', finish, { once: true });
+    return;
+  }
+  finish();
+}
+
+function startPlaybackOnce(audio, playbackState, t0) {
+  if (playbackState.started) return;
+  playbackState.started = true;
+  audio.play().then(() => {
+    log('synthesize', 'ok', `Audio playback started at ${Date.now() - t0}ms`);
+  }).catch((e) => {
+    log('synthesize', 'warn', `play() rejected: ${e.message} — autoplay policy?`);
+  });
+}
+
+function appendAudioChunk(sb, value, onUpdateEnd, onAppendError) {
+  const doAppend = () => {
+    try {
+      sb.appendBuffer(value);
+    } catch {
+      onAppendError();
+      return;
+    }
+    sb.addEventListener('updateend', onUpdateEnd, { once: true });
+  };
+
+  if (sb.updating) {
+    sb.addEventListener('updateend', doAppend, { once: true });
+  } else {
+    doAppend();
+  }
+}
+
+async function pumpAudioStream({ reader, sb, ms, audio, t0, maxFirstChunkMs, timeoutId, resolve }) {
+  const playbackState = { started: false };
+  let firstChunkMs = null;
+  let totalBytes = 0;
+  let chunkCount = 0;
+
+  const pump = async () => {
+    let done, value;
+    try {
+      ({ done, value } = await reader.read());
+    } catch {
+      clearTimeout(timeoutId);
+      resolve();
+      return;
+    }
+
+    if (done) {
+      log('synthesize', 'data', `Stream done — ${chunkCount} chunks, ${totalBytes} bytes`);
+      endMediaStream(ms, sb);
+      return;
+    }
+
+    totalBytes += value.byteLength;
+    chunkCount++;
+
+    if (!firstChunkMs) {
+      firstChunkMs = Date.now() - t0;
+      log('synthesize', 'data', `First chunk: ${value.byteLength} bytes in ${firstChunkMs}ms`);
+      if (firstChunkMs > maxFirstChunkMs) {
+        log('synthesize', 'warn', `First chunk slow (${firstChunkMs}ms > ${maxFirstChunkMs}ms) — MSE streaming may not be working`);
+      } else {
+        log('synthesize', 'ok', `First chunk within ${maxFirstChunkMs}ms ✓`);
+      }
+    }
+
+    appendAudioChunk(
+      sb,
+      value,
+      () => {
+        startPlaybackOnce(audio, playbackState, t0);
+        pump();
+      },
+      () => {
+        clearTimeout(timeoutId);
+        resolve();
+      }
+    );
+  };
+
+  pump();
+}
+
 defineTest(
   'synthesize',
   'Test 4 — Synthesize Streaming (MSE)',
@@ -547,59 +636,16 @@ defineTest(
         }
 
         const reader = resp.body.getReader();
-        let firstChunkMs = null;
-        let playbackStarted = false;
-        let totalBytes = 0;
-        let chunkCount = 0;
-
-        const pump = async () => {
-          let done, value;
-          try { ({ done, value } = await reader.read()); }
-          catch { clearTimeout(overallTimeout); resolve(); return; }
-
-          if (done) {
-            log('synthesize', 'data', `Stream done — ${chunkCount} chunks, ${totalBytes} bytes`);
-            if (sb.updating) {
-              sb.addEventListener('updateend', () => { try { ms.endOfStream(); } catch {} }, { once: true });
-            } else {
-              try { ms.endOfStream(); } catch {}
-            }
-            return;
-          }
-
-          totalBytes += value.byteLength;
-          chunkCount++;
-
-          if (!firstChunkMs) {
-            firstChunkMs = Date.now() - t0;
-            log('synthesize', 'data', `First chunk: ${value.byteLength} bytes in ${firstChunkMs}ms`);
-            if (firstChunkMs > MAX_FIRST_CHUNK_MS) {
-              log('synthesize', 'warn', `First chunk slow (${firstChunkMs}ms > ${MAX_FIRST_CHUNK_MS}ms) — MSE streaming may not be working`);
-            } else {
-              log('synthesize', 'ok', `First chunk within ${MAX_FIRST_CHUNK_MS}ms ✓`);
-            }
-          }
-
-          const doAppend = () => {
-            try { sb.appendBuffer(value); }
-            catch (err) { clearTimeout(overallTimeout); resolve(); return; }
-            sb.addEventListener('updateend', () => {
-              if (!playbackStarted) {
-                playbackStarted = true;
-                audio.play().then(() => {
-                  log('synthesize', 'ok', `Audio playback started at ${Date.now() - t0}ms`);
-                }).catch(e => {
-                  log('synthesize', 'warn', `play() rejected: ${e.message} — autoplay policy?`);
-                });
-              }
-              pump();
-            }, { once: true });
-          };
-
-          sb.updating ? sb.addEventListener('updateend', doAppend, { once: true }) : doAppend();
-        };
-
-        pump();
+        pumpAudioStream({
+          reader,
+          sb,
+          ms,
+          audio,
+          t0,
+          maxFirstChunkMs: MAX_FIRST_CHUNK_MS,
+          timeoutId: overallTimeout,
+          resolve,
+        });
       }, { once: true });
 
       audio.onended = () => {

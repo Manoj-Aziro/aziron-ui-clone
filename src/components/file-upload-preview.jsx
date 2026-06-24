@@ -6,6 +6,37 @@ import { Button } from '@/components/ui/button';
 import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
 import { validateFile } from '@/utils';
 
+const getTotalFileSize = (files = []) => files.reduce((sum, file) => sum + (file.size ?? 0), 0);
+
+const splitFilesByValidation = ({ acceptedFileTypes, allowedMimeTypes, files, maxFileSizeMB }) => {
+  const errors = [];
+  const validFiles = [];
+
+  files.forEach((file) => {
+    const errorMsg = validateFile(file, {
+      maxSizeMB: maxFileSizeMB,
+      allowedMimeTypes,
+      acceptedExtensions: acceptedFileTypes,
+    });
+
+    if (errorMsg) {
+      errors.push(`${file.name}: ${errorMsg}`);
+    } else {
+      validFiles.push(file);
+    }
+  });
+
+  return { errors, validFiles };
+};
+
+const buildFileCountError = ({ maxFiles, totalFilesCount }) =>
+  `You can upload a maximum of ${maxFiles} files at once. You selected ${totalFilesCount} files.`;
+
+const buildFileSizeError = ({ maxFileSizeMB, totalBatchSize }) => {
+  const totalMB = (totalBatchSize / (1024 * 1024)).toFixed(2);
+  return `Total file size (${totalMB} MB) exceeds the ${maxFileSizeMB} MB limit. Please select smaller files or fewer files.`;
+};
+
 /**
  * FileUploadPreview Component
  * A reusable file upload component with preview functionality
@@ -36,6 +67,35 @@ export function FileUploadPreview({
     fileInputRef.current?.click();
   };
 
+  const applyValidationError = (errorMsg) => {
+    if (onValidationError) {
+      onValidationError(errorMsg);
+    }
+    setValidationError(errorMsg);
+  };
+
+  const clearValidationError = () => {
+    setValidationError(null);
+    if (onValidationError) {
+      onValidationError(null);
+    }
+  };
+
+  const updateSelectedFilePreview = (file) => {
+    setSelectedFile(file);
+
+    if (!file.type.startsWith('image/')) {
+      setFilePreview(null);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setFilePreview(event.target.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleFileChange = (event) => {
     const files = Array.from(event.target.files || []);
     if (files.length === 0) return;
@@ -46,64 +106,36 @@ export function FileUploadPreview({
     // Validate file count before anything else
     const totalFilesCount = (uploadedFiles?.length ?? 0) + files.length;
     if (totalFilesCount > maxFiles) {
-      const errorMsg = `You can upload a maximum of ${maxFiles} files at once. You selected ${totalFilesCount} files.`;
-      if (onValidationError) {
-        onValidationError(errorMsg);
-      }
-      setValidationError(errorMsg);
+      applyValidationError(buildFileCountError({ maxFiles, totalFilesCount }));
       return;
     }
 
     // Validate total size of the selected batch
-    const existingFilesSize = uploadedFiles?.length
-      ? uploadedFiles.reduce((sum, f) => sum + (f.size ?? 0), 0)
-      : 0;
-    const currentBatchSize = files.reduce((sum, f) => sum + f.size, 0);
+    const existingFilesSize = uploadedFiles?.length ? getTotalFileSize(uploadedFiles) : 0;
+    const currentBatchSize = getTotalFileSize(files);
 
     const totalBatchSize = existingFilesSize + currentBatchSize;
 
     const maxSizeBytes = maxFileSizeMB * 1024 * 1024;
     if (totalBatchSize > maxSizeBytes) {
-      const totalMB = (totalBatchSize / (1024 * 1024)).toFixed(2);
-      const errorMsg = `Total file size (${totalMB} MB) exceeds the ${maxFileSizeMB} MB limit. Please select smaller files or fewer files.`;
-      if (onValidationError) {
-        onValidationError(errorMsg);
-      }
-      setValidationError(errorMsg);
+      applyValidationError(buildFileSizeError({ maxFileSizeMB, totalBatchSize }));
       return;
     }
 
     // Validate each file and collect errors
-    const errors = [];
-    const validFiles = [];
-
-    files.forEach((file) => {
-      const errorMsg = validateFile(file, {
-        maxSizeMB: maxFileSizeMB,
-        allowedMimeTypes,
-        acceptedExtensions: acceptedFileTypes,
-      });
-
-      if (errorMsg) {
-        errors.push(`${file.name}: ${errorMsg}`);
-      } else {
-        validFiles.push(file);
-      }
+    const { errors, validFiles } = splitFilesByValidation({
+      acceptedFileTypes,
+      allowedMimeTypes,
+      files,
+      maxFileSizeMB,
     });
 
     // Show combined error message if any files failed validation
     if (errors.length > 0) {
-      const combinedError = errors.join('; ');
-      if (onValidationError) {
-        onValidationError(combinedError);
-      }
-      setValidationError(combinedError);
+      applyValidationError(errors.join('; '));
     } else {
       // Clear any previous validation errors
-      setValidationError(null);
-      if (onValidationError) {
-        onValidationError(null);
-      }
+      clearValidationError();
     }
 
     // Notify parent component for each valid file
@@ -116,18 +148,7 @@ export function FileUploadPreview({
     // Update local state with last file for backward compatibility
     if (validFiles.length > 0) {
       const lastFile = validFiles[validFiles.length - 1];
-      setSelectedFile(lastFile);
-
-      // Generate preview for images
-      if (lastFile.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          setFilePreview(e.target.result);
-        };
-        reader.readAsDataURL(lastFile);
-      } else {
-        setFilePreview(null);
-      }
+      updateSelectedFilePreview(lastFile);
     }
   };
 

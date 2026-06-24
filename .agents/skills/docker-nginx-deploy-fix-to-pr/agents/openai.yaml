@@ -1,0 +1,4 @@
+interface:
+  display_name: "Docker Nginx Deploy Fix to PR"
+  short_description: "Fix Docker and nginx deploy issues"
+  default_prompt: "Use $docker-nginx-deploy-fix-to-pr to fix Aziron UI Docker, nginx, container build, and static frontend serving issues."

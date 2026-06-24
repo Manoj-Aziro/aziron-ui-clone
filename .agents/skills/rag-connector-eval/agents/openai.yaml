@@ -1,0 +1,4 @@
+interface:
+  display_name: "RAG Connector Eval"
+  short_description: "Evaluate connector answer quality"
+  default_prompt: "Use $rag-connector-eval to evaluate Aziron RAG, connector, search, and source-grounded answer quality."

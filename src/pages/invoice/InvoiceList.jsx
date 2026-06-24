@@ -186,6 +186,18 @@ const buildInvoiceCsvRow = (invoice, customers, projects) => {
   };
 };
 
+const buildProjectFilterOptions = (projects, customerId, allProjectsLabel) => {
+  const normalizedCustomerId = customerId ? String(customerId) : '';
+  const filteredProjects = normalizedCustomerId
+    ? projects.filter((project) => String(project.customer_id) === normalizedCustomerId)
+    : projects;
+
+  return [
+    { value: '', label: allProjectsLabel },
+    ...filteredProjects.map((project) => ({ value: project.id, label: project.name })),
+  ];
+};
+
 export default function InvoiceList() {
   const { t } = useTranslation(['invoice-list', 'invoice-common']);
   const dispatch = useDispatch();
@@ -207,25 +219,15 @@ export default function InvoiceList() {
     replaceFilters,
   } = useFilterState(INITIAL_INVOICE_FILTERS);
   const sanitizedReduxFilters = useMemo(() => sanitizeInvoiceFilters(filters), [filters]);
-  const projectOptions = useMemo(() => {
-    if (!localFilters.customer_id) {
-      return [
-        { value: '', label: t('list.filters.allProjects') },
-        ...allProjects.map((project) => ({ value: project.id, label: project.name })),
-      ];
-    }
-
-    const normalizedCustomerId = String(localFilters.customer_id);
-    return [
-      { value: '', label: t('list.filters.allProjects') },
-      ...allProjects
-        .filter((project) => String(project.customer_id) === normalizedCustomerId)
-        .map((project) => ({
-          value: project.id,
-          label: project.name,
-        })),
-    ];
-  }, [localFilters.customer_id, allProjects, t]);
+  const projectOptions = useMemo(
+    () =>
+      buildProjectFilterOptions(
+        allProjects,
+        localFilters.customer_id,
+        t('list.filters.allProjects')
+      ),
+    [localFilters.customer_id, allProjects, t]
+  );
 
   useEffect(() => {
     const needsSanitizing =

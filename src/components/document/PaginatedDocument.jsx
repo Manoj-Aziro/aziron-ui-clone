@@ -51,6 +51,84 @@ const applyTagContainerStyles = (allDivs) => {
   }
 };
 
+const isEmptyElement = (element) => !element.textContent?.trim() && !element.querySelector('img');
+
+const addElementForPagination = (element, allElements, extractElements) => {
+  const tagName = element.tagName?.toLowerCase();
+  const hasChildren = element.children && element.children.length > 0;
+
+  if (isEmptyElement(element)) return;
+
+  if (tagName === 'section') {
+    extractElements(element);
+    return;
+  }
+
+  if (isListElement(tagName)) {
+    appendListItems(element, tagName, allElements);
+    return;
+  }
+
+  if (tagName === 'div' && hasChildren) {
+    const hasLists = element.querySelector('ul, ol');
+    const shouldExtractChildren = hasLists || element.children.length > 1;
+    if (shouldExtractChildren) {
+      extractElements(element);
+      return;
+    }
+  }
+
+  allElements.push({ element, listContext: null });
+};
+
+const createListWrapper = (listContext) => {
+  const wrapper = document.createElement(listContext.tag);
+  wrapper.className = listContext.className || '';
+  if (listContext.style) {
+    wrapper.setAttribute('style', listContext.style);
+  }
+  return wrapper;
+};
+
+const ensureListWrapper = (currentListWrapper, listContext, currentPageContent) => {
+  const needsNewWrapper =
+    !currentListWrapper ||
+    currentListWrapper.tagName.toLowerCase() !== listContext.tag ||
+    currentListWrapper.className !== listContext.className;
+
+  if (!needsNewWrapper) {
+    return currentListWrapper;
+  }
+
+  const nextWrapper = createListWrapper(listContext);
+  currentPageContent.appendChild(nextWrapper);
+  return nextWrapper;
+};
+
+const removeOverflowingElement = ({
+  listContext,
+  currentListWrapper,
+  currentPageContent,
+  elementToAdd,
+}) => {
+  if (listContext && currentListWrapper) {
+    const lastItem = currentListWrapper.lastChild;
+    if (lastItem) {
+      currentListWrapper.removeChild(lastItem);
+    }
+
+    if (currentListWrapper.children.length === 0) {
+      currentPageContent.removeChild(currentListWrapper);
+      return null;
+    }
+
+    return currentListWrapper;
+  }
+
+  currentPageContent.removeChild(elementToAdd);
+  return currentListWrapper;
+};
+
 /**
  * Generic Paginated Document Component
  * Handles pagination for any document template
@@ -115,43 +193,7 @@ export default function PaginatedDocument({
       if (!node || !node.children) return;
 
       for (const child of Array.from(node.children)) {
-        const tagName = child.tagName?.toLowerCase();
-        const hasChildren = child.children && child.children.length > 0;
-
-        // Skip empty elements
-        if (!child.textContent?.trim() && !child.querySelector('img')) {
-          continue;
-        }
-
-        // For section containers, extract their direct children
-        if (tagName === 'section') {
-          extractElements(child);
-        }
-        // For lists (ul/ol), extract individual list items with wrapper context
-        else if (isListElement(tagName)) {
-          appendListItems(child, tagName, allElements);
-        }
-        // For div containers, check if they have meaningful structure
-        else if (tagName === 'div' && hasChildren) {
-          // Check if it contains lists
-          const hasLists = child.querySelector('ul, ol');
-          if (hasLists) {
-            extractElements(child);
-          } else {
-            // If div has multiple children (but no lists), extract them individually
-            const childCount = child.children.length;
-            if (childCount > 1) {
-              extractElements(child);
-            } else {
-              // Single child div - keep as unit
-              allElements.push({ element: child, listContext: null });
-            }
-          }
-        }
-        // All other elements (h1-h6, p, table, etc.)
-        else {
-          allElements.push({ element: child, listContext: null });
-        }
+        addElementForPagination(child, allElements, extractElements);
       }
     }
 
@@ -170,19 +212,7 @@ export default function PaginatedDocument({
       let listItemClone;
       if (listContext) {
         // Check if we need a new list wrapper
-        if (
-          !currentListWrapper ||
-          currentListWrapper.tagName.toLowerCase() !== listContext.tag ||
-          currentListWrapper.className !== listContext.className
-        ) {
-          // Create new list wrapper
-          currentListWrapper = document.createElement(listContext.tag);
-          currentListWrapper.className = listContext.className || '';
-          if (listContext.style) {
-            currentListWrapper.setAttribute('style', listContext.style);
-          }
-          currentPageContent.appendChild(currentListWrapper);
-        }
+        currentListWrapper = ensureListWrapper(currentListWrapper, listContext, currentPageContent);
 
         // Add list item to current wrapper
         listItemClone = element.cloneNode(true);
@@ -202,21 +232,12 @@ export default function PaginatedDocument({
 
       if (currentHeight > availableHeight) {
         // Current page is full, remove the element that caused overflow
-        if (listContext && currentListWrapper) {
-          // Remove the last list item from the wrapper
-          const lastItem = currentListWrapper.lastChild;
-          if (lastItem) {
-            currentListWrapper.removeChild(lastItem);
-          }
-
-          // If wrapper is now empty, remove it entirely
-          if (currentListWrapper.children.length === 0) {
-            currentPageContent.removeChild(currentListWrapper);
-            currentListWrapper = null;
-          }
-        } else {
-          currentPageContent.removeChild(elementToAdd);
-        }
+        currentListWrapper = removeOverflowingElement({
+          listContext,
+          currentListWrapper,
+          currentPageContent,
+          elementToAdd,
+        });
 
         // Save current page if it has content
         if (currentPageContent.innerHTML.trim()) {
@@ -228,11 +249,7 @@ export default function PaginatedDocument({
 
         if (listContext) {
           // Create new list wrapper on new page
-          currentListWrapper = document.createElement(listContext.tag);
-          currentListWrapper.className = listContext.className || '';
-          if (listContext.style) {
-            currentListWrapper.setAttribute('style', listContext.style);
-          }
+          currentListWrapper = createListWrapper(listContext);
           const listItemClone = element.cloneNode(true);
           currentListWrapper.appendChild(listItemClone);
           currentPageContent.appendChild(currentListWrapper);

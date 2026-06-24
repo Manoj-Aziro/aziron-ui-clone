@@ -617,22 +617,6 @@ export default function PulseRuns() {
 
   return (
     <div className="flex min-h-full flex-col bg-muted/20">
-      <div className="border-b bg-background/80 px-6 py-4">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-end gap-3">
-          <div className="flex items-center gap-2">
-            <div className="relative hidden sm:block">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground/50" />
-              <Input
-                className="h-9 w-44 cursor-not-allowed pl-8 opacity-50"
-                placeholder="Search"
-                disabled
-                title="Global Pulse search is not integrated yet. Use Recent runs search below."
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
       <main className="mx-auto flex w-full max-w-[1500px] flex-col gap-5 p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

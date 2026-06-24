@@ -10,7 +10,6 @@ import {
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 import { fileRegistry } from './chat/fileRegistry';
-import { sendFlowMessage } from '../thunks/flowChatThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
 
 const generateId = () =>
@@ -19,6 +18,87 @@ const generateId = () =>
   typeof globalThis.crypto.randomUUID === 'function'
     ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+const IMPORTANT_STREAM_EVENT_TYPES = new Set([
+  'thinking',
+  'agent_thinking',
+  'tool_execution_start',
+  'tool_execution_complete',
+  'vector_search_complete',
+]);
+
+const extractJsonFenceContent = (content) => {
+  if (typeof content !== 'string' || !content.includes('```')) {
+    return content;
+  }
+
+  const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+  return jsonMatch?.[1] ? jsonMatch[1].trim() : content;
+};
+
+const extractThinkingJsonFenceContent = (content) => {
+  if (typeof content !== 'string') {
+    return content;
+  }
+
+  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  return jsonMatch?.[1] || content;
+};
+
+const resolveThinkingStreamContent = (eventType, content) => {
+  if (eventType !== 'thinking' && eventType !== 'agent_thinking') {
+    return content;
+  }
+
+  const jsonContent = extractThinkingJsonFenceContent(content);
+  if (jsonContent === content) {
+    return content;
+  }
+
+  try {
+    const thinkingData = JSON.parse(jsonContent);
+    return thinkingData.tool_calls && thinkingData.reasoning ? thinkingData.reasoning : content;
+  } catch {
+    return content;
+  }
+};
+
+const resolveToolStreamName = (event, content) => {
+  if (event?.metadata?.tool_name) {
+    return event.metadata.tool_name;
+  }
+  if (event?.tool_name) {
+    return event.tool_name;
+  }
+
+  try {
+    const parsed = JSON.parse(extractJsonFenceContent(content));
+    return (
+      parsed.tool_name ||
+      parsed.metadata?.tool_name ||
+      parsed.result?.tool_name ||
+      parsed.result?.metadata?.tool_name
+    );
+  } catch {
+    return undefined;
+  }
+};
+
+const buildFlowStreamEventMetadata = (event, eventType, content) => {
+  const metadata = {
+    eventType,
+    visualStatus: event?.visual_status || '',
+    progressPct: event?.progress_pct,
+    eventContext: event?.event_context,
+    timestamp: event?.timestamp || new Date().toISOString(),
+  };
+
+  if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+    metadata.tool_name = resolveToolStreamName(event, content);
+  }
+
+  return metadata;
+};
 
 // Used by resumeFlowExecution thunk — defined after slice so it can reference slice actions
 const RESUME_FLOW_EXECUTION_TYPE = 'flowChat/resumeFlowExecution';
@@ -322,75 +402,16 @@ const flowChatSlice = createSlice({
       }
 
       const eventType = event?.event_type || '';
-      let content = event?.content || '';
-      const visualStatus = event?.visual_status || '';
+      const content = resolveThinkingStreamContent(eventType, event?.content || '');
 
-      if (eventType === 'thinking' || eventType === 'agent_thinking') {
-        if (content) {
-          const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-          if (jsonMatch) {
-            try {
-              const thinkingData = JSON.parse(jsonMatch[1]);
-              if (thinkingData.tool_calls && thinkingData.reasoning) {
-                content = thinkingData.reasoning;
-              }
-            } catch {
-              // Failed to parse JSON, keep the full content
-            }
-          }
-        }
-      }
-
-      const importantEvents = [
-        'thinking',
-        'agent_thinking',
-        'tool_execution_start',
-        'tool_execution_complete',
-        'vector_search_complete',
-      ];
-
-      if (importantEvents.includes(eventType) && content) {
-        const metadata = {
-          eventType,
-          visualStatus,
-          progressPct: event?.progress_pct,
-          eventContext: event?.event_context,
-          timestamp: event?.timestamp || new Date().toISOString(),
-        };
-
-        if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
-          if (event?.metadata?.tool_name) {
-            metadata.tool_name = event.metadata.tool_name;
-          } else if (event?.tool_name) {
-            metadata.tool_name = event.tool_name;
-          } else {
-            try {
-              let contentToParse = content;
-              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                if (jsonMatch && jsonMatch[1]) {
-                  contentToParse = jsonMatch[1].trim();
-                }
-              }
-              const parsed = JSON.parse(contentToParse);
-              metadata.tool_name =
-                parsed.tool_name ||
-                parsed.metadata?.tool_name ||
-                parsed.result?.tool_name ||
-                parsed.result?.metadata?.tool_name;
-            } catch {
-              // If parsing fails, tool_name will remain undefined
-            }
-          }
-        }
-
+      if (IMPORTANT_STREAM_EVENT_TYPES.has(eventType) && content) {
         flowState.messages.push({
           id: event?.card_id || event?.id || generateId(),
           sender: 'agent',
           data: content,
           model: 'stream-event',
           error: false,
-          metadata,
+          metadata: buildFlowStreamEventMetadata(event, eventType, content),
         });
       }
     },
@@ -1280,7 +1301,8 @@ const flowChatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ── sendFlowMessage ────────────────────────────────────────────────────
-      .addCase(sendFlowMessage.pending, (state, action) => {
+      // Matched by action type string to avoid a circular import with flowChatThunk.
+      .addCase('flowChat/sendFlowMessage/pending', (state, action) => {
         const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
 
         const flowState = ensureFlowChatState(state, agentId);
@@ -1328,7 +1350,7 @@ const flowChatSlice = createSlice({
         flowState.status = 'loading';
         flowState.error = null;
       })
-      .addCase(sendFlowMessage.fulfilled, (state, action) => {
+      .addCase('flowChat/sendFlowMessage/fulfilled', (state, action) => {
         const { agentId, response, conversationId } = action.payload;
 
         const flowState = ensureFlowChatState(state, agentId);
@@ -1399,7 +1421,7 @@ const flowChatSlice = createSlice({
           flowState.conversationId = targetConversationId;
         }
       })
-      .addCase(sendFlowMessage.rejected, (state, action) => {
+      .addCase('flowChat/sendFlowMessage/rejected', (state, action) => {
         const {
           payload,
           meta: {

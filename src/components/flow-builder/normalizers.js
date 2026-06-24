@@ -505,6 +505,114 @@ const resolveLatestTimestamp = (currentValue, nextValue) => {
   return nextTime > currentTime ? nextValue : currentValue;
 };
 
+const getExecutionNodeMetaById = (nodes) =>
+  new Map(
+    (Array.isArray(nodes) ? nodes : [])
+      .filter((node) => node?.id)
+      .map((node) => [
+        String(node.id),
+        {
+          nodeName: String(node.data?.label || node.id),
+          nodeType: String(node.data?.nodeType || ''),
+        },
+      ])
+  );
+
+const getRawExecutionNodeStatuses = (responsePayload) => {
+  if (responsePayload.node_statuses && typeof responsePayload.node_statuses === 'object') {
+    return responsePayload.node_statuses;
+  }
+  if (responsePayload.nodeStatuses && typeof responsePayload.nodeStatuses === 'object') {
+    return responsePayload.nodeStatuses;
+  }
+  return {};
+};
+
+const normalizeExecutionNodeStatuses = (rawNodeStatuses, isActiveExecution, currentNode) =>
+  Object.entries(rawNodeStatuses).reduce((accumulator, [nodeId, statusValue]) => {
+    const normalizedNodeId = String(nodeId || '').trim();
+    if (!normalizedNodeId) {
+      return accumulator;
+    }
+
+    accumulator[normalizedNodeId] = normalizeCanvasNodeStatus(statusValue, {
+      isCurrentNodeActive: isActiveExecution && normalizedNodeId === currentNode,
+    });
+    return accumulator;
+  }, {});
+
+const getSortedExecutedNodes = (responsePayload) => {
+  const rawExecutedNodes = Array.isArray(responsePayload.executed_nodes)
+    ? responsePayload.executed_nodes
+    : Array.isArray(responsePayload.executedNodes)
+      ? responsePayload.executedNodes
+      : [];
+
+  return [...rawExecutedNodes].sort((left, right) => {
+    const leftTime = new Date(left?.completed_at ?? left?.started_at ?? 0).getTime();
+    const rightTime = new Date(right?.completed_at ?? right?.started_at ?? 0).getTime();
+    return leftTime - rightTime;
+  });
+};
+
+const getExecutedNodeId = (entry) =>
+  String(
+    entry?.node_id ?? entry?.nodeId ?? entry?.input?.node_id ?? entry?.input?.nodeId ?? ''
+  ).trim();
+
+const buildExecutedNodeEvent = ({
+  entry,
+  index,
+  nodeId,
+  meta,
+  nodeStatus,
+  executionId,
+  flowStatus,
+  timestamp,
+}) => {
+  const eventType = getExecutionEventTypeFromNodeStatus(nodeStatus);
+  const eventId = `${executionId || 'execution'}-${nodeId}-${index + 1}`;
+  const nodeType = String(
+    entry?.input?.node_type ??
+      entry?.input?.nodeType ??
+      entry?.node_type ??
+      entry?.nodeType ??
+      meta?.nodeType ??
+      ''
+  );
+  const baseEvent = {
+    eventId,
+    executionId: executionId ? String(executionId) : null,
+    eventType,
+    nodeId,
+    nodeName: meta?.nodeName || String(entry?.node_name ?? entry?.nodeName ?? nodeId),
+    nodeType,
+    priority: 'low',
+    flowStatus,
+    timestamp,
+    ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
+    ...(Object.prototype.hasOwnProperty.call(entry, 'output') ? { nodeOutput: entry.output } : {}),
+  };
+
+  return {
+    detail: baseEvent,
+    event: {
+      id: eventId,
+      executionId: baseEvent.executionId,
+      eventType: baseEvent.eventType,
+      nodeId: baseEvent.nodeId,
+      nodeName: baseEvent.nodeName,
+      nodeType: baseEvent.nodeType,
+      priority: baseEvent.priority,
+      flowStatus: baseEvent.flowStatus,
+      timestamp: baseEvent.timestamp,
+      nodeStatus,
+      ...(baseEvent.nodeInput !== undefined ? { nodeInput: baseEvent.nodeInput } : {}),
+      ...(baseEvent.nodeOutput !== undefined ? { nodeOutput: baseEvent.nodeOutput } : {}),
+    },
+  };
+};
+
 export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } = {}) => {
   const responsePayload = payload?.data ?? payload;
   const nowIso = new Date().toISOString();
@@ -535,51 +643,14 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
       ? responsePayload.progress
       : null;
 
-  const nodeMetaById = new Map(
-    (Array.isArray(nodes) ? nodes : [])
-      .filter((node) => node?.id)
-      .map((node) => [
-        String(node.id),
-        {
-          nodeName: String(node.data?.label || node.id),
-          nodeType: String(node.data?.nodeType || ''),
-        },
-      ])
+  const nodeMetaById = getExecutionNodeMetaById(nodes);
+  const rawNodeStatuses = getRawExecutionNodeStatuses(responsePayload);
+  const nodeStatuses = normalizeExecutionNodeStatuses(
+    rawNodeStatuses,
+    isActiveExecution,
+    currentNode
   );
-
-  const rawNodeStatuses =
-    responsePayload.node_statuses && typeof responsePayload.node_statuses === 'object'
-      ? responsePayload.node_statuses
-      : responsePayload.nodeStatuses && typeof responsePayload.nodeStatuses === 'object'
-        ? responsePayload.nodeStatuses
-        : {};
-
-  const nodeStatuses = Object.entries(rawNodeStatuses).reduce(
-    (accumulator, [nodeId, statusValue]) => {
-      const normalizedNodeId = String(nodeId || '').trim();
-      if (!normalizedNodeId) {
-        return accumulator;
-      }
-
-      accumulator[normalizedNodeId] = normalizeCanvasNodeStatus(statusValue, {
-        isCurrentNodeActive: isActiveExecution && normalizedNodeId === currentNode,
-      });
-      return accumulator;
-    },
-    {}
-  );
-
-  const rawExecutedNodes = Array.isArray(responsePayload.executed_nodes)
-    ? responsePayload.executed_nodes
-    : Array.isArray(responsePayload.executedNodes)
-      ? responsePayload.executedNodes
-      : [];
-
-  const sortedExecutedNodes = [...rawExecutedNodes].sort((left, right) => {
-    const leftTime = new Date(left?.completed_at ?? left?.started_at ?? 0).getTime();
-    const rightTime = new Date(right?.completed_at ?? right?.started_at ?? 0).getTime();
-    return leftTime - rightTime;
-  });
+  const sortedExecutedNodes = getSortedExecutedNodes(responsePayload);
 
   const nodeDetails = {};
   const events = [];
@@ -591,9 +662,7 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
     nowIso;
 
   sortedExecutedNodes.forEach((entry, index) => {
-    const nodeId = String(
-      entry?.node_id ?? entry?.nodeId ?? entry?.input?.node_id ?? entry?.input?.nodeId ?? ''
-    ).trim();
+    const nodeId = getExecutedNodeId(entry);
 
     if (!nodeId) {
       return;
@@ -602,53 +671,23 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
     const meta = nodeMetaById.get(nodeId);
     const timestamp =
       entry?.completed_at ?? entry?.completedAt ?? entry?.started_at ?? entry?.startedAt ?? nowIso;
-    const nodeType = String(
-      entry?.input?.node_type ??
-        entry?.input?.nodeType ??
-        entry?.node_type ??
-        entry?.nodeType ??
-        meta?.nodeType ??
-        ''
-    );
     const nodeStatus = normalizeCanvasNodeStatus(entry?.status ?? rawNodeStatuses[nodeId], {
       isCurrentNodeActive: isActiveExecution && nodeId === currentNode,
     });
-    const eventType = getExecutionEventTypeFromNodeStatus(nodeStatus);
-    const eventId = `${executionId || 'execution'}-${nodeId}-${index + 1}`;
+    const executedNodeEvent = buildExecutedNodeEvent({
+      entry,
+      index,
+      nodeId,
+      meta,
+      nodeStatus,
+      executionId,
+      flowStatus,
+      timestamp,
+    });
 
     nodeStatuses[nodeId] = nodeStatus;
-    nodeDetails[nodeId] = {
-      eventId,
-      executionId: executionId ? String(executionId) : null,
-      eventType,
-      nodeId,
-      nodeName: meta?.nodeName || String(entry?.node_name ?? entry?.nodeName ?? nodeId),
-      nodeType,
-      priority: 'low',
-      flowStatus,
-      timestamp,
-      ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
-      ...(Object.prototype.hasOwnProperty.call(entry, 'output')
-        ? { nodeOutput: entry.output }
-        : {}),
-    };
-
-    events.push({
-      id: eventId,
-      executionId: executionId ? String(executionId) : null,
-      eventType,
-      nodeId,
-      nodeName: meta?.nodeName || String(entry?.node_name ?? entry?.nodeName ?? nodeId),
-      nodeType,
-      priority: 'low',
-      flowStatus,
-      timestamp,
-      nodeStatus,
-      ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
-      ...(Object.prototype.hasOwnProperty.call(entry, 'output')
-        ? { nodeOutput: entry.output }
-        : {}),
-    });
+    nodeDetails[nodeId] = executedNodeEvent.detail;
+    events.push(executedNodeEvent.event);
 
     latestTimestamp = resolveLatestTimestamp(latestTimestamp, timestamp);
   });

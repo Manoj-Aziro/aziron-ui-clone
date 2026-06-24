@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build Analysis to PR"
+  short_description: "Diagnose build failures with PRs"
+  default_prompt: "Use $build-analysis-to-pr to analyze aziron-ui build failures, fix the root cause safely, validate the build, and open a PR."

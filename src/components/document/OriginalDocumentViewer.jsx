@@ -17,6 +17,43 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
+const getDocumentType = (file) => ({
+  isPdf: file.type === 'application/pdf' || file.name?.endsWith('.pdf'),
+  isDocx:
+    file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    file.name?.endsWith('.docx'),
+  isImage: file.type?.startsWith('image/'),
+});
+
+const decodeBase64Document = (data) => {
+  const base64Data = data.includes(',') ? data.split(',')[1] : data;
+  const binaryString = atob(base64Data);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+};
+
+const getClosestPdfPage = (container) => {
+  const containerRect = container.getBoundingClientRect();
+  const pages = container.querySelectorAll('[data-page-number]');
+  let closestPage = 1;
+  let minDistance = Infinity;
+
+  pages.forEach((pageElement) => {
+    const pageRect = pageElement.getBoundingClientRect();
+    const distance = Math.abs(pageRect.top - containerRect.top);
+
+    if (distance < minDistance) {
+      minDistance = distance;
+      closestPage = parseInt(pageElement.dataset.pageNumber, 10);
+    }
+  });
+
+  return closestPage;
+};
+
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
   const [zoom, setZoom] = useState(100);
@@ -106,11 +143,7 @@ export default function OriginalDocumentViewer({ file }) {
   const [error, setError] = useState(null);
 
   // Check file type
-  const isPdf = file.type === 'application/pdf' || file.name?.endsWith('.pdf');
-  const isDocx =
-    file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-    file.name?.endsWith('.docx');
-  const isImage = file.type?.startsWith('image/');
+  const { isPdf, isDocx, isImage } = getDocumentType(file);
 
   // Only use useEffect for DOCX rendering (PDF and images don't need it)
   useEffect(() => {
@@ -126,19 +159,12 @@ export default function OriginalDocumentViewer({ file }) {
         setLoading(true);
         setError(null);
 
-        const base64Data = file.data.includes(',') ? file.data.split(',')[1] : file.data;
-        const binaryString = atob(base64Data);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-
         if (cancelled) return;
 
         // Clear previous content before rendering
         container.replaceChildren();
 
-        await renderAsync(bytes.buffer, container, undefined, {
+        await renderAsync(decodeBase64Document(file.data), container, undefined, {
           className: 'docx-wrapper',
           inWrapper: false,
           ignoreWidth: false,
@@ -223,21 +249,7 @@ export default function OriginalDocumentViewer({ file }) {
     if (!isPdf || !pdfContainerRef.current || isPdfPanning) return;
 
     const container = pdfContainerRef.current;
-    const containerRect = container.getBoundingClientRect();
-    const pages = container.querySelectorAll('[data-page-number]');
-
-    let closestPage = 1;
-    let minDistance = Infinity;
-
-    pages.forEach((pageElement) => {
-      const pageRect = pageElement.getBoundingClientRect();
-      const distance = Math.abs(pageRect.top - containerRect.top);
-
-      if (distance < minDistance) {
-        minDistance = distance;
-        closestPage = parseInt(pageElement.dataset.pageNumber, 10);
-      }
-    });
+    const closestPage = getClosestPdfPage(container);
 
     if (closestPage !== currentPage) {
       setCurrentPage(closestPage);

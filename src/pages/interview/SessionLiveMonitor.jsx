@@ -31,6 +31,7 @@ import { apiErrorMessage } from './interviewErrors';
 
 const POLL_INTERVAL_MS = 3000;
 const EPOCH_START = '1970-01-01T00:00:00.000Z';
+const TERMINAL_SESSION_STATUSES = new Set(['completed', 'cancelled']);
 
 const humanize = (value) => String(value || '').replaceAll('_', ' ');
 
@@ -64,6 +65,23 @@ const eventLabel = (item) => {
   const type =
     item?.analysis?.type || (Array.isArray(item?.flags) ? item.flags[0] : '') || item?.kind;
   return humanize(type) || 'integrity event';
+};
+
+const isTerminalSessionStatus = (status) => TERMINAL_SESSION_STATUSES.has(status);
+
+const applyLiveMonitorData = (
+  data,
+  { setManifest, setSession, setProgress, setTranscript, setIntegrity }
+) => {
+  if (data.manifest) setManifest(data.manifest);
+  if (data.session) setSession(data.session);
+  if (data.progress) setProgress(data.progress);
+  if (Array.isArray(data.transcript) && data.transcript.length) {
+    setTranscript((prev) => [...prev, ...data.transcript]);
+  }
+  if (Array.isArray(data.integrity) && data.integrity.length) {
+    setIntegrity((prev) => [...data.integrity.slice().reverse(), ...prev]);
+  }
 };
 
 function LiveBadge({ session, live }) {
@@ -181,21 +199,19 @@ function SessionLiveMonitor() {
         });
         if (cancelled) return;
         const data = res.data || {};
-        if (data.manifest) setManifest(data.manifest);
-        if (data.session) setSession(data.session);
-        if (data.progress) setProgress(data.progress);
-        if (Array.isArray(data.transcript) && data.transcript.length) {
-          setTranscript((prev) => [...prev, ...data.transcript]);
-        }
-        if (Array.isArray(data.integrity) && data.integrity.length) {
-          setIntegrity((prev) => [...data.integrity.slice().reverse(), ...prev]);
-        }
+        applyLiveMonitorData(data, {
+          setManifest,
+          setSession,
+          setProgress,
+          setTranscript,
+          setIntegrity,
+        });
         since = data.now || new Date().toISOString();
         first = false;
         setLoading(false);
 
         const status = data.session?.status;
-        if (status === 'completed' || status === 'cancelled') {
+        if (isTerminalSessionStatus(status)) {
           if (finalPollDone) return;
           finalPollDone = true;
         }

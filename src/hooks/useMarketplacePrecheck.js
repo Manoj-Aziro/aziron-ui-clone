@@ -74,6 +74,92 @@ function getNextPrecheckState(result) {
   return PRECHECK_STATES.PRECHECK_FAILED;
 }
 
+const getVariableKey = (check) => String(check?.metadata?.variable_key || '').trim();
+
+const isOptionalVariableCheck = (check) =>
+  String(check?.code || '').toLowerCase() === 'optional_variable';
+
+function getTargetVariableChecks(variableChecks, targetVariableKey) {
+  if (typeof targetVariableKey !== 'string' || !targetVariableKey.trim()) {
+    return variableChecks;
+  }
+
+  return variableChecks.filter((check) => getVariableKey(check) === targetVariableKey);
+}
+
+function getVariableValidationStatus(targetChecks, variableValues) {
+  const statusDraft = {};
+  let hasValidationError = false;
+
+  targetChecks.forEach((check) => {
+    const variableKey = getVariableKey(check);
+    const value = String(variableValues[variableKey] || '').trim();
+
+    if (!variableKey || value || isOptionalVariableCheck(check)) {
+      return;
+    }
+
+    statusDraft[variableKey] = {
+      status: 'error',
+      message: 'Value is required.',
+    };
+    hasValidationError = true;
+  });
+
+  return { statusDraft, hasValidationError };
+}
+
+async function saveMarketplaceVariable({ check, variableValues, assetId }) {
+  const variableKey = getVariableKey(check);
+  const description = String(check?.metadata?.description || '').trim();
+  const value = String(variableValues[variableKey] || '').trim();
+
+  if (!variableKey || (isOptionalVariableCheck(check) && !value)) {
+    return null;
+  }
+
+  try {
+    await createVault({
+      key: variableKey,
+      value,
+      category: 'agent',
+      description,
+      metadata: {
+        source: 'marketplace_precheck',
+        asset_id: String(assetId),
+      },
+    });
+
+    return { variableKey, status: { status: 'success', message: 'Saved.' } };
+  } catch (createError) {
+    if (createError?.response?.status !== 409) {
+      return {
+        variableKey,
+        status: { status: 'error', message: resolveSaveError(createError) },
+      };
+    }
+
+    try {
+      await updateVault(variableKey, {
+        key: variableKey,
+        value,
+        description,
+        metadata: {
+          source: 'marketplace_precheck',
+          asset_id: String(assetId),
+        },
+      });
+
+      return { variableKey, status: { status: 'success', message: 'Updated.' } };
+    } catch (updateError) {
+      return {
+        variableKey,
+        status: { status: 'error', message: resolveSaveError(updateError) },
+      };
+    }
+  }
+}
+
 export function useMarketplacePrecheck({ open, assetId, action, message, assetType = 'agent' }) {
   const [uiState, setUiState] = useState(PRECHECK_STATES.IDLE);
   const [precheckResult, setPrecheckResult] = useState(null);
@@ -186,12 +272,7 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
         return;
       }
 
-      const targetChecks =
-        typeof targetVariableKey === 'string' && targetVariableKey.trim()
-          ? variableChecks.filter(
-              (check) => String(check?.metadata?.variable_key || '').trim() === targetVariableKey
-            )
-          : variableChecks;
+      const targetChecks = getTargetVariableChecks(variableChecks, targetVariableKey);
 
       if (targetChecks.length === 0) {
         return;
@@ -202,26 +283,10 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
         total: targetChecks.length,
       });
 
-      const statusDraft = {};
-      let hasValidationError = false;
-
-      targetChecks.forEach((check) => {
-        const variableKey = String(check?.metadata?.variable_key || '').trim();
-        const value = String(variableValues[variableKey] || '').trim();
-        const isOptional = String(check?.code || '').toLowerCase() === 'optional_variable';
-
-        if (!variableKey) {
-          return;
-        }
-
-        if (!value && !isOptional) {
-          statusDraft[variableKey] = {
-            status: 'error',
-            message: 'Value is required.',
-          };
-          hasValidationError = true;
-        }
-      });
+      const { statusDraft, hasValidationError } = getVariableValidationStatus(
+        targetChecks,
+        variableValues
+      );
 
       if (hasValidationError) {
         setVariableRowStatus((current) => ({
@@ -242,70 +307,13 @@ export function useMarketplacePrecheck({ open, assetId, action, message, assetTy
       let failedCount = 0;
 
       for (const check of targetChecks) {
-        const variableKey = String(check?.metadata?.variable_key || '').trim();
-        const description = String(check?.metadata?.description || '').trim();
-        const value = String(variableValues[variableKey] || '').trim();
-        const isOptional = String(check?.code || '').toLowerCase() === 'optional_variable';
-
-        if (!variableKey) {
+        const result = await saveMarketplaceVariable({ check, variableValues, assetId });
+        if (!result) {
           continue;
         }
 
-        // Skip optional variables where the user left the value empty
-        if (isOptional && !value) {
-          continue;
-        }
-
-        try {
-          await createVault({
-            key: variableKey,
-            value,
-            category: 'agent',
-            description,
-            metadata: {
-              source: 'marketplace_precheck',
-              asset_id: String(assetId),
-            },
-          });
-
-          nextStatuses[variableKey] = {
-            status: 'success',
-            message: 'Saved.',
-          };
-        } catch (createError) {
-          const statusCode = createError?.response?.status;
-
-          if (statusCode === 409) {
-            try {
-              await updateVault(variableKey, {
-                key: variableKey,
-                value,
-                description,
-                metadata: {
-                  source: 'marketplace_precheck',
-                  asset_id: String(assetId),
-                },
-              });
-
-              nextStatuses[variableKey] = {
-                status: 'success',
-                message: 'Updated.',
-              };
-              continue;
-            } catch (updateError) {
-              nextStatuses[variableKey] = {
-                status: 'error',
-                message: resolveSaveError(updateError),
-              };
-              failedCount += 1;
-              continue;
-            }
-          }
-
-          nextStatuses[variableKey] = {
-            status: 'error',
-            message: resolveSaveError(createError),
-          };
+        nextStatuses[result.variableKey] = result.status;
+        if (result.status.status === 'error') {
           failedCount += 1;
         }
       }

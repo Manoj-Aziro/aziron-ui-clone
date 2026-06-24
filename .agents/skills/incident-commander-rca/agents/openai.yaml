@@ -1,0 +1,4 @@
+interface:
+  display_name: "Incident Commander RCA"
+  short_description: "Create incident RCA and actions"
+  default_prompt: "Use $incident-commander-rca to produce incident root-cause analysis for Aziron UI outages, deploy failures, and major regressions."

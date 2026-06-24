@@ -18,6 +18,13 @@ import { FlowVariablesPanel } from './flow-builder/comp/FlowVariablesPanel';
 
 const noop = () => {};
 
+const getPanelDockBorderClass = (panelDock) => {
+  if (panelDock === 'left') return 'lg:border-r';
+  if (panelDock === 'top') return 'lg:border-b';
+  if (panelDock === 'bottom') return 'lg:border-t';
+  return 'lg:border-l';
+};
+
 export function SidebarRight({
   isExpanded = false,
   onToggleExpand,
@@ -73,14 +80,11 @@ export function SidebarRight({
   const resolvedActiveTab = activeTab ?? internalTab;
   const flowVariables = Array.isArray(flowContext?.flowVariables) ? flowContext.flowVariables : [];
   const hasFlowVariables = flowVariables.length > 0;
-  const lgBorderClass =
-    panelDock === 'left'
-      ? 'lg:border-r'
-      : panelDock === 'top'
-        ? 'lg:border-b'
-        : panelDock === 'bottom'
-          ? 'lg:border-t'
-          : 'lg:border-l';
+  const lgBorderClass = getPanelDockBorderClass(panelDock);
+  const handleTabChange = (val) => {
+    setInternalTab(val);
+    onActiveTabChange?.(val);
+  };
 
   return (
     <Sidebar
@@ -154,10 +158,7 @@ export function SidebarRight({
         <div className="flex h-full flex-col">
           <Tabs
             value={resolvedActiveTab}
-            onValueChange={(val) => {
-              setInternalTab(val);
-              onActiveTabChange?.(val);
-            }}
+            onValueChange={handleTabChange}
             className="flex-1 flex flex-col overflow-hidden"
           >
             {/* Tabs header */}

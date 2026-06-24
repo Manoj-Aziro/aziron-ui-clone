@@ -61,6 +61,38 @@ const IMAGE_MIME = {
   webp: 'image/webp',
 };
 
+function createViewerFileState(buffer, ext) {
+  if (ext === 'pdf') {
+    return {
+      blobUrl: URL.createObjectURL(new Blob([buffer], { type: 'application/pdf' })),
+      arrayBuffer: null,
+      textContent: '',
+    };
+  }
+
+  if (IMAGE_EXTS.includes(ext)) {
+    return {
+      blobUrl: URL.createObjectURL(new Blob([buffer], { type: IMAGE_MIME[ext] })),
+      arrayBuffer: null,
+      textContent: '',
+    };
+  }
+
+  if (['docx', 'doc'].includes(ext)) {
+    return {
+      blobUrl: null,
+      arrayBuffer: buffer,
+      textContent: '',
+    };
+  }
+
+  return {
+    blobUrl: null,
+    arrayBuffer: null,
+    textContent: new TextDecoder().decode(buffer),
+  };
+}
+
 // ── PDF viewer ───────────────────────────────────────────────────────────────
 function FullPdfViewer({ blobUrl }) {
   const [numPages, setNumPages] = useState(null);
@@ -318,17 +350,11 @@ export default function KHubDocViewer() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buf = await res.arrayBuffer();
         if (cancelled) return;
-        if (['pdf'].includes(ext)) {
-          objectUrl = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
-          setBlobUrl(objectUrl);
-        } else if (IMAGE_EXTS.includes(ext)) {
-          objectUrl = URL.createObjectURL(new Blob([buf], { type: IMAGE_MIME[ext] }));
-          setBlobUrl(objectUrl);
-        } else if (['docx', 'doc'].includes(ext)) {
-          setArrayBuffer(buf);
-        } else {
-          setTextContent(new TextDecoder().decode(buf));
-        }
+        const viewerState = createViewerFileState(buf, ext);
+        objectUrl = viewerState.blobUrl;
+        setBlobUrl(viewerState.blobUrl);
+        setArrayBuffer(viewerState.arrayBuffer);
+        setTextContent(viewerState.textContent);
         setLoadingFile(false);
       })
       .catch((err) => {

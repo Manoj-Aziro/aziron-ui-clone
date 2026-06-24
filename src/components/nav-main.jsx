@@ -19,12 +19,41 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
 import { LABEL_ANIMATION_MS, LABEL_TRANSITION } from '@/constants';
 
-export function NavMain({ items }) {
+const normalizeNavGroups = (items) => {
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);
+  return hasGroupedStructure ? items : [{ items: Array.isArray(items) ? items : [] }];
+};
 
-  const normalizedGroups = hasGroupedStructure
-    ? items
-    : [{ items: Array.isArray(items) ? items : [] }];
+const normalizePath = (path) => path.replace(/\/$/, '');
+
+const isItemPathActive = (item, currentPath) => {
+  if (typeof item.isActive === 'boolean') return item.isActive;
+  if (
+    Array.isArray(item.items) &&
+    item.items.some((subItem) => isItemPathActive(subItem, currentPath))
+  ) {
+    return true;
+  }
+  if (typeof item.url !== 'string') return false;
+
+  const itemPath = normalizePath(item.url.split('?')[0]);
+  if (!itemPath) return false;
+  if (item.exact) return currentPath === itemPath;
+
+  return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
+};
+
+const renderNavIcon = (item) => {
+  if (!item.icon) return null;
+  if (typeof item.icon === 'string') {
+    return <img src={item.icon} alt="" className="h-4 w-4" />;
+  }
+  const Icon = item.icon;
+  return <Icon />;
+};
+
+export function NavMain({ items }) {
+  const normalizedGroups = normalizeNavGroups(items);
   const location = useLocation();
   const navigate = useNavigate();
   const sidebar = useSidebar();
@@ -40,24 +69,8 @@ export function NavMain({ items }) {
     }
   };
 
-  const isPathActive = (item) => {
-    if (typeof item.isActive === 'boolean') return item.isActive;
-
-    if (Array.isArray(item.items) && item.items.some(isPathActive)) {
-      return true;
-    }
-
-    if (typeof item.url !== 'string') return false;
-
-    const itemPath = item.url.split('?')[0].replace(/\/$/, '');
-    const currentPath = location.pathname.replace(/\/$/, '');
-
-    if (!itemPath) return false;
-
-    if (item.exact) return currentPath === itemPath;
-
-    return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
-  };
+  const currentPath = normalizePath(location.pathname);
+  const isPathActive = (item) => isItemPathActive(item, currentPath);
 
   const [openItems, setOpenItems] = useState({});
   const [hoveredItemKey, setHoveredItemKey] = useState(null);
@@ -220,13 +233,7 @@ export function NavMain({ items }) {
                 ? openItems[itemKey]
                 : isActive;
 
-              const icon = item.icon ? (
-                typeof item.icon === 'string' ? (
-                  <img src={item.icon} alt="" className="h-4 w-4" />
-                ) : (
-                  <item.icon />
-                )
-              ) : null;
+              const icon = renderNavIcon(item);
 
               if (hasSubItems) {
                 return (

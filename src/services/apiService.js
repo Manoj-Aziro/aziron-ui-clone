@@ -317,6 +317,68 @@ export const buildNotebookStreamUrl = ({
 
 export const getNotebookAIModels = () => apiClient.get('/api/v1/search/discovery/models');
 
+async function readSseDataStream(reader, onData) {
+  const decoder = new TextDecoder();
+  let buf = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop();
+
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+
+      try {
+        if (onData(JSON.parse(line.slice(6)))) {
+          return true;
+        }
+      } catch {
+        /* ignore malformed SSE lines */
+      }
+    }
+  }
+
+  return false;
+}
+
+function handleKernelStreamData(currentEvent, data, { onLog, onRunStarted, finish }) {
+  if (currentEvent === 'log') {
+    onLog(data);
+    return false;
+  }
+
+  if (currentEvent === 'run_started') {
+    try {
+      const parsed = JSON.parse(data);
+      if (parsed?.run_id) onRunStarted?.(parsed.run_id);
+    } catch {
+      /* ignore malformed event */
+    }
+    return false;
+  }
+
+  if (currentEvent === 'done') {
+    try {
+      finish(JSON.parse(data));
+    } catch {
+      finish({ status: 'success' });
+    }
+    return true;
+  }
+
+  if (currentEvent === 'error') {
+    onLog(`ERROR: ${data}`);
+    finish({ status: 'error' });
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Stream a single block generation from the AI.
  * @param {{ prompt: string, context: string, type: string, model: string, token: string }} params
@@ -342,31 +404,16 @@ export const notebookAIGenerate = async (
     throw new Error(`AI generate failed: ${res.status}`);
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split('\n');
-    buf = lines.pop();
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        try {
-          const parsed = JSON.parse(line.slice(6));
-          if (parsed.done) {
-            onDone();
-            return;
-          }
-          onChunk(parsed);
-        } catch {
-          /* ignore malformed SSE lines */
-        }
-      }
+  const stopped = await readSseDataStream(res.body.getReader(), (parsed) => {
+    if (parsed.done) {
+      onDone();
+      return true;
     }
-  }
+    onChunk(parsed);
+    return false;
+  });
+  if (stopped) return;
+
   onDone();
 };
 
@@ -391,31 +438,16 @@ export const notebookAIGenerateNotebook = async ({ prompt, model, token }, onBlo
     throw new Error(`AI generate-notebook failed: ${res.status}`);
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const lines = buf.split('\n');
-    buf = lines.pop();
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        try {
-          const parsed = JSON.parse(line.slice(6));
-          if (parsed.done) {
-            onDone(parsed.total_blocks ?? 0);
-            return;
-          }
-          onBlock(parsed);
-        } catch {
-          /* ignore malformed SSE lines */
-        }
-      }
+  const stopped = await readSseDataStream(res.body.getReader(), (parsed) => {
+    if (parsed.done) {
+      onDone(parsed.total_blocks ?? 0);
+      return true;
     }
-  }
+    onBlock(parsed);
+    return false;
+  });
+  if (stopped) return;
+
   onDone(0);
 };
 
@@ -525,6 +557,7 @@ export const kernelExecuteCell = (
       const decoder = new TextDecoder();
       let buf = '';
       let currentEvent = 'message';
+      const callbacks = { onLog, onRunStarted, finish };
 
       while (!cancelled) {
         const { done, value } = await reader.read();
@@ -536,30 +569,13 @@ export const kernelExecuteCell = (
         for (const line of lines) {
           if (line.startsWith('event: ')) {
             currentEvent = line.slice(7).trim();
-          } else if (line.startsWith('data: ')) {
-            const data = line.slice(6);
-            if (currentEvent === 'log') {
-              onLog(data);
-            } else if (currentEvent === 'run_started') {
-              try {
-                const parsed = JSON.parse(data);
-                if (parsed?.run_id) onRunStarted?.(parsed.run_id);
-              } catch {
-                /* ignore malformed event */
-              }
-            } else if (currentEvent === 'done') {
-              try {
-                finish(JSON.parse(data));
-              } catch {
-                finish({ status: 'success' });
-              }
-              return;
-            } else if (currentEvent === 'error') {
-              onLog(`ERROR: ${data}`);
-              finish({ status: 'error' });
-              return;
-            }
-            currentEvent = 'message'; // reset after each data line
+            continue;
+          }
+
+          if (line.startsWith('data: ')) {
+            const handled = handleKernelStreamData(currentEvent, line.slice(6), callbacks);
+            currentEvent = 'message';
+            if (handled) return;
           }
         }
       }

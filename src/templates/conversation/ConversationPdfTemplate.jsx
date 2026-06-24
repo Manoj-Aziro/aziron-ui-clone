@@ -117,6 +117,57 @@ function isSeparatorRow(line) {
   return /^\|[\s:|-]+\|/.test(line.trim());
 }
 
+function buildTextSegment(textLines) {
+  if (textLines.length === 0) return null;
+  const stripped = stripMarkdown(textLines.join('\n'));
+  return stripped ? { type: 'text', content: stripped } : null;
+}
+
+function parseHeadingLine(line) {
+  const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+  if (!headingMatch) return null;
+
+  const content = stripInlineMarkup(headingMatch[2]);
+  return content ? { type: 'heading', level: headingMatch[1].length, content } : null;
+}
+
+function readCodeBlock(lines, startIndex) {
+  const lang = lines[startIndex].trim().replace(/^```/, '').trim();
+  let i = startIndex + 1;
+  const codeLines = [];
+
+  while (i < lines.length && !lines[i].trim().startsWith('```')) {
+    codeLines.push(lines[i]);
+    i++;
+  }
+
+  const code = codeLines.join('\n');
+  return {
+    nextIndex: i + 1,
+    segment: code.trim() ? { type: 'code', lang, content: code } : null,
+  };
+}
+
+function isTableStart(lines, index) {
+  return isTableRow(lines[index]) && index + 1 < lines.length && isSeparatorRow(lines[index + 1]);
+}
+
+function readTableBlock(lines, startIndex) {
+  const headers = parseCells(lines[startIndex]);
+  const rows = [];
+  let i = startIndex + 2;
+
+  while (i < lines.length && isTableRow(lines[i])) {
+    rows.push(parseCells(lines[i]));
+    i++;
+  }
+
+  return {
+    nextIndex: i,
+    segment: headers.length > 0 ? { type: 'table', headers, rows } : null,
+  };
+}
+
 /**
  * Splits raw markdown text into typed segments for PDF rendering.
  * Returns: Array<{ type: 'text'|'table'|'code', content?, headers?, rows?, lang? }>
@@ -130,54 +181,35 @@ function parseMarkdownContent(rawText) {
   let i = 0;
 
   const flushText = () => {
-    if (textLines.length === 0) return;
-    const stripped = stripMarkdown(textLines.join('\n'));
-    if (stripped) segments.push({ type: 'text', content: stripped });
+    const segment = buildTextSegment(textLines);
+    if (segment) segments.push(segment);
     textLines = [];
   };
 
   while (i < lines.length) {
     const line = lines[i];
+    const headingSegment = parseHeadingLine(line);
 
-    // ── Markdown heading ──────────────────────────────────────────
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-    if (headingMatch) {
+    if (headingSegment) {
       flushText();
-      const level = headingMatch[1].length;
-      const content = stripInlineMarkup(headingMatch[2]);
-      if (content) segments.push({ type: 'heading', level, content });
+      segments.push(headingSegment);
       i++;
       continue;
     }
 
-    // ── Fenced code block ─────────────────────────────────────────
     if (line.trim().startsWith('```')) {
       flushText();
-      const lang = line.trim().replace(/^```/, '').trim();
-      i++;
-      const codeLines = [];
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      i++; // skip closing ```
-      const code = codeLines.join('\n');
-      if (code.trim()) segments.push({ type: 'code', lang, content: code });
+      const codeBlock = readCodeBlock(lines, i);
+      if (codeBlock.segment) segments.push(codeBlock.segment);
+      i = codeBlock.nextIndex;
       continue;
     }
 
-    // ── Markdown table ────────────────────────────────────────────
-    // Detect: current line is a table row AND the next line is a separator
-    if (isTableRow(line) && i + 1 < lines.length && isSeparatorRow(lines[i + 1])) {
+    if (isTableStart(lines, i)) {
       flushText();
-      const headers = parseCells(line);
-      i += 2; // skip header + separator
-      const rows = [];
-      while (i < lines.length && isTableRow(lines[i])) {
-        rows.push(parseCells(lines[i]));
-        i++;
-      }
-      if (headers.length > 0) segments.push({ type: 'table', headers, rows });
+      const tableBlock = readTableBlock(lines, i);
+      if (tableBlock.segment) segments.push(tableBlock.segment);
+      i = tableBlock.nextIndex;
       continue;
     }
 
