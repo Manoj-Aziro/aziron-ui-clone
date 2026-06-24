@@ -68,6 +68,10 @@ const RUN_TONE = {
   cancelled: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+
 const ACTIVE = new Set(['queued', 'running']);
 
 // Builtin / stdlib call targets that dominate the raw edge list as pure noise (e.g.
@@ -1322,9 +1326,9 @@ export default function PulseRunDetail() {
               </TabsList>
 
               <TabsContent value="selection" className="mt-4">
-                <div className="overflow-hidden rounded-xl border">
+                <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                    <thead className={PULSE_TABLE_HEAD}>
                       <tr>
                         <th className="px-3 py-2">Action</th>
                         <th className="px-3 py-2">Scope</th>
@@ -1439,9 +1443,9 @@ export default function PulseRunDetail() {
                         </div>
                       ) : null}
                       {realEdges.length ? (
-                        <div className="overflow-hidden rounded-xl border">
+                        <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                           <table className="w-full text-left text-sm">
-                            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                            <thead className={PULSE_TABLE_HEAD}>
                               <tr>
                                 <th className="px-3 py-2">From file</th>
                                 <th className="px-3 py-2">Edge</th>

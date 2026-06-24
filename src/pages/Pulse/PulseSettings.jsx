@@ -121,6 +121,10 @@ const ROLE_TONE = {
   leaf: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
 };
 
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+
 function ToneBadge({ tone = 'slate', children }) {
   return (
     <span
@@ -660,10 +664,10 @@ function ProjectsPanel() {
                 <ProjectRepoCard key={`${repo.repo}-${i}`} repo={repo} />
               ))}
             </div>
-            <div className="hidden overflow-x-auto md:block">
+            <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
               <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+                <thead className={PULSE_TABLE_HEAD}>
+                  <tr className="border-b">
                     <th className="px-4 py-2">Repository</th>
                     <th className="px-4 py-2">Index</th>
                     <th className="px-4 py-2 text-right">Files</th>
@@ -844,10 +848,15 @@ function RiskPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
-        <div className="hidden overflow-x-auto pointer-events-none select-none opacity-60 md:block">
+        <div
+          className={cn(
+            'pointer-events-none hidden select-none opacity-60 md:block',
+            PULSE_TABLE_SCROLL
+          )}
+        >
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">Branch class</th>
                 <th className="px-4 py-2">Cut-line</th>
                 <th className="px-4 py-2">Time budget</th>
@@ -1378,10 +1387,10 @@ function PipelinePanel({ settings, onPatch }) {
             />
           ))}
         </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">#</th>
                 <th className="px-4 py-2">Stage</th>
                 <th className="px-4 py-2">Role</th>
@@ -1724,10 +1733,10 @@ function TeamPanel() {
             </div>
           ))}
         </div>
-        <div className="hidden overflow-x-auto md:block">
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
                 <th className="px-4 py-2">Member</th>
                 <th className="px-4 py-2">Email</th>
                 <th className="px-4 py-2">Role</th>

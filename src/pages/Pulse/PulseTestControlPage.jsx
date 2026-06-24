@@ -71,6 +71,10 @@ import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+
 const PAGE_META = {
   signalchain: {
     title: 'SignalChain',
@@ -3662,9 +3666,9 @@ function FlakeLive({ data, run }) {
             </span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Test</th>
                   <th className="px-4 py-2">Signal</th>
@@ -4135,9 +4139,9 @@ function RiskColdStart({ data, scored }) {
           </span>
         </div>
         {scored.length ? (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Suite</th>
                   <th className="px-4 py-2 text-right">Oracle P(fail)</th>
@@ -4384,9 +4388,9 @@ function RiskRunSummary({ data, scored, peak, features }) {
         </div>
       ) : null}
       {scored.length ? (
-        <div className="overflow-x-auto">
+        <div className={PULSE_TABLE_SCROLL}>
           <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
               <tr>
                 <th className="px-4 py-2">Top scored candidate</th>
                 <th className="px-4 py-2 text-right">P(fail)</th>
@@ -4476,9 +4480,9 @@ function RiskFeaturePanel({ pairs, features }) {
           ) : null}
         </div>
       ) : null}
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Feature</th>
               <th className="px-4 py-2">Value</th>
@@ -4645,9 +4649,9 @@ function RiskLabelSources({ rows }) {
       title="Training-label sources"
       action={<Badge variant="secondary">{rows.length} sources</Badge>}
     >
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Source</th>
               <th className="px-4 py-2">Signal</th>
@@ -4682,9 +4686,9 @@ function RiskAreaAccuracy({ rows }) {
       title="Per-area accuracy"
       action={<Badge variant="secondary">{rows.length} areas</Badge>}
     >
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Area</th>
               <th className="px-4 py-2 text-right">Recall</th>
@@ -5206,9 +5210,9 @@ function ShadowLive({ data, run }) {
             </span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Run</th>
                   <th className="px-4 py-2">Repo</th>
