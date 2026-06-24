@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI Component Scaffolder"
+  short_description: "Scaffold repo-consistent UI pieces"
+  default_prompt: "Use $ui-component-scaffolder to scaffold Aziron UI components that follow existing React, Radix, Tailwind, and project conventions."

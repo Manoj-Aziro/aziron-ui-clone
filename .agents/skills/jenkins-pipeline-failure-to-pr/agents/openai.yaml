@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jenkins Pipeline Failure to PR"
+  short_description: "Fix Jenkins pipeline failures"
+  default_prompt: "Use $jenkins-pipeline-failure-to-pr to diagnose and fix Aziron UI Jenkins pipeline or CI stage failures."

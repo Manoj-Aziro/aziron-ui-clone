@@ -1,0 +1,4 @@
+interface:
+  display_name: "Playwright Flake Review to PR"
+  short_description: "Stabilize flaky Playwright specs"
+  default_prompt: "Use $playwright-flake-review-to-pr to diagnose and stabilize flaky Playwright tests in Aziron UI."

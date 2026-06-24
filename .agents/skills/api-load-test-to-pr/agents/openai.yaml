@@ -1,0 +1,4 @@
+interface:
+  display_name: "API Load Test to PR"
+  short_description: "Add API load and smoke checks"
+  default_prompt: "Use $api-load-test-to-pr to add or improve API load, smoke, and resilience checks for Aziron UI integrations."

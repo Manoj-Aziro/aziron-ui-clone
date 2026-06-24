@@ -13,7 +13,9 @@ package-lock.json
 # .vscode/*
 .claude/*
 .agent/
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/skills/**
 .codex/
 graphfy/
 graphify-out/
@@ -94,7 +96,9 @@ dev-dist/*
 /.playwright-mcp/
 
 # AI Agents and Graphify
-.agents/
+.agents/*
+!.agents/skills/
+!.agents/skills/**
 graphify-out/
 .codex/
 

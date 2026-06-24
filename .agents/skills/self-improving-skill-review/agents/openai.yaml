@@ -1,0 +1,4 @@
+interface:
+  display_name: "Self Improving Skill Review"
+  short_description: "Promote repeated fixes into skills"
+  default_prompt: "Use $self-improving-skill-review to review repeated Aziron fixes, memories, notes, and PR patterns to improve or create reusable Codex skills."

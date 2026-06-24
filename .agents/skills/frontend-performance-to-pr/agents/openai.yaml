@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend Performance to PR"
+  short_description: "Improve frontend performance safely"
+  default_prompt: "Use $frontend-performance-to-pr to analyze and improve Aziron UI frontend performance."
