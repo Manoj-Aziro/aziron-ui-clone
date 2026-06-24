@@ -77,6 +77,122 @@ const createRequestId = () => {
   return cryptoInstance?.randomUUID ? cryptoInstance.randomUUID() : generateId();
 };
 
+const extractJsonFenceContent = (content) => {
+  if (typeof content !== 'string' || !content.includes('```')) {
+    return content;
+  }
+
+  const match = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+  return match ? match[1].trim() : content;
+};
+
+const getDashboardStreamEventContent = (eventType, content) => {
+  if (eventType !== 'thinking') {
+    return content;
+  }
+
+  const jsonContent = extractJsonFenceContent(content);
+  if (jsonContent === content) {
+    return content;
+  }
+
+  try {
+    const parsed = JSON.parse(jsonContent);
+    return parsed.tool_calls && parsed.reasoning ? parsed.reasoning : content;
+  } catch {
+    return content;
+  }
+};
+
+const isDashboardToolEvent = (eventType) =>
+  eventType === 'tool_execution_start' || eventType === 'tool_execution_complete';
+
+const getDashboardStreamToolName = (eventType, event, content) => {
+  if (!isDashboardToolEvent(eventType)) {
+    return undefined;
+  }
+
+  if (event.metadata?.tool_name) {
+    return event.metadata.tool_name;
+  }
+
+  try {
+    const parsed = JSON.parse(extractJsonFenceContent(content));
+    return parsed.tool_name || parsed.metadata?.tool_name || parsed.result?.tool_name;
+  } catch {
+    return undefined;
+  }
+};
+
+const resolveDashboardFlowStatus = (flowStatus, displayStatus) => {
+  const explicitStatus = String(flowStatus || '').trim();
+  if (explicitStatus) {
+    return explicitStatus;
+  }
+
+  switch (displayStatus) {
+    case 'completed':
+    case 'failed':
+    case 'pending':
+      return displayStatus;
+    default:
+      return 'running';
+  }
+};
+
+const markDashboardConversationAborted = (conversation, streamingMessageId) => {
+  conversation.status = 'idle';
+  conversation.error = null;
+  conversation.voiceSummary = null;
+
+  if (streamingMessageId != null) {
+    conversation.messages = conversation.messages.filter(
+      (message) => !(message.id === streamingMessageId && message.role === 'assistant')
+    );
+  }
+
+  if (conversation.messages.length > 0) {
+    const lastMessage = conversation.messages[conversation.messages.length - 1];
+    if (lastMessage.role === 'user') {
+      lastMessage.aborted = true;
+    }
+  }
+};
+
+const createDashboardErrorMessage = (errorMessage) => ({
+  id: generateId(),
+  role: 'assistant',
+  content: errorMessage,
+  createdAt: new Date().toISOString(),
+  error: true,
+});
+
+const addDashboardRejectedMessage = (conversation, streamingMessageId, errorMessage) => {
+  const streamingMessageIndex =
+    streamingMessageId != null
+      ? conversation.messages.findIndex(
+          (message) => message.id === streamingMessageId && message.role === 'assistant'
+        )
+      : -1;
+
+  if (streamingMessageIndex < 0) {
+    conversation.messages.push(createDashboardErrorMessage(errorMessage));
+    return;
+  }
+
+  const existingContent = conversation.messages[streamingMessageIndex]?.content ?? '';
+  if (typeof existingContent === 'string' && existingContent.trim().length === 0) {
+    conversation.messages[streamingMessageIndex] = {
+      ...conversation.messages[streamingMessageIndex],
+      content: errorMessage,
+      error: true,
+    };
+    return;
+  }
+
+  conversation.messages.push(createDashboardErrorMessage(errorMessage));
+};
+
 const dashboardChatSlice = createSlice({
   name: 'dashboardChat',
   initialState,
@@ -196,48 +312,13 @@ const dashboardChatSlice = createSlice({
 
       const conversation = getConversation(state, conversationId);
       const eventType = event.eventType;
-      let content = event.content || '';
+      const content = getDashboardStreamEventContent(eventType, event.content || '');
 
       if (!content) {
         return;
       }
 
-      // For thinking events, extract only the reasoning text (strip tool_calls JSON block)
-      if (eventType === 'thinking') {
-        const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-        if (jsonMatch) {
-          try {
-            const parsed = JSON.parse(jsonMatch[1].trim());
-            if (parsed.tool_calls && parsed.reasoning) {
-              content = parsed.reasoning;
-            }
-          } catch {
-            // keep full content if parsing fails
-          }
-        }
-      }
-
-      // Extract tool_name for tool events
-      let tool_name;
-      if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
-        if (event.metadata?.tool_name) {
-          tool_name = event.metadata.tool_name;
-        } else {
-          try {
-            let contentToParse = content;
-            if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-              const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-              if (match) {
-                contentToParse = match[1].trim();
-              }
-            }
-            const parsed = JSON.parse(contentToParse);
-            tool_name = parsed.tool_name || parsed.metadata?.tool_name || parsed.result?.tool_name;
-          } catch {
-            // tool_name remains undefined
-          }
-        }
-      }
+      const tool_name = getDashboardStreamToolName(eventType, event, content);
 
       conversation.messages.push({
         id: event.id || generateId(),
@@ -261,15 +342,7 @@ const dashboardChatSlice = createSlice({
       const conversation = getConversation(state, conversationId);
       const resolvedExecutionId =
         String(executionId || displayEvent?.raw?.executionId || '').trim() || null;
-      const resolvedFlowStatus =
-        String(flowStatus || '').trim() ||
-        (displayEvent.status === 'completed'
-          ? 'completed'
-          : displayEvent.status === 'failed'
-            ? 'failed'
-            : displayEvent.status === 'pending'
-              ? 'pending'
-              : 'running');
+      const resolvedFlowStatus = resolveDashboardFlowStatus(flowStatus, displayEvent.status);
       const resolvedProgress = progress || displayEvent.progress || null;
 
       const existingIdx = conversation.messages.findIndex(
@@ -412,60 +485,12 @@ const dashboardChatSlice = createSlice({
 
         const conversation = getConversation(state, conversationId);
 
-        // If aborted, mark the last user message as aborted
         if (aborted) {
-          conversation.status = 'idle';
-          conversation.error = null;
-          conversation.voiceSummary = null;
-
-          if (streamingMessageId != null) {
-            conversation.messages = conversation.messages.filter(
-              (message) => !(message.id === streamingMessageId && message.role === 'assistant')
-            );
-          }
-
-          if (conversation.messages.length > 0) {
-            const lastMessage = conversation.messages[conversation.messages.length - 1];
-            if (lastMessage.role === 'user') {
-              lastMessage.aborted = true;
-            }
-          }
+          markDashboardConversationAborted(conversation, streamingMessageId);
           return;
         }
 
-        const streamingMessageIndex =
-          streamingMessageId != null
-            ? conversation.messages.findIndex(
-                (message) => message.id === streamingMessageId && message.role === 'assistant'
-              )
-            : -1;
-
-        if (streamingMessageIndex >= 0) {
-          const existingContent = conversation.messages[streamingMessageIndex]?.content ?? '';
-          if (typeof existingContent === 'string' && existingContent.trim().length === 0) {
-            conversation.messages[streamingMessageIndex] = {
-              ...conversation.messages[streamingMessageIndex],
-              content: errorMessage,
-              error: true,
-            };
-          } else {
-            conversation.messages.push({
-              id: generateId(),
-              role: 'assistant',
-              content: errorMessage,
-              createdAt: new Date().toISOString(),
-              error: true,
-            });
-          }
-        } else {
-          conversation.messages.push({
-            id: generateId(),
-            role: 'assistant',
-            content: errorMessage,
-            createdAt: new Date().toISOString(),
-            error: true,
-          });
-        }
+        addDashboardRejectedMessage(conversation, streamingMessageId, errorMessage);
         conversation.updatedAt = new Date().toISOString();
         conversation.status = 'failed';
         conversation.error = errorMessage;
