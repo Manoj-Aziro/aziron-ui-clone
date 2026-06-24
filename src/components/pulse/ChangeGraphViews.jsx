@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Box,
@@ -349,7 +349,7 @@ function pFailRisk(pFail) {
 // vertical sweep. Everything is a pure function of the inputs (no randomness), so clicking a node to
 // focus never moves the layout. All inputs guarded; degrades to core-only when arrays are empty.
 const VIEW_W = 920;
-const VIEW_H = 720;
+const VIEW_H = 540;
 const FIT_PAD = 64;
 const NODE_GAP = 22;
 
@@ -1164,11 +1164,252 @@ function HotspotsRail({ denoised }) {
 
 export function BlastRadiusGraph({ data, denoised, selection }) {
   const [focusId, setFocusId] = useState('core');
+  const [physicsByModel, setPhysicsByModel] = useState({ key: '', positions: {} });
+  const [dropOffsetsByModel, setDropOffsetsByModel] = useState({ key: '', offsets: {} });
+  const [draggingId, setDraggingId] = useState(null);
+  const svgRef = useRef(null);
+  const dragRef = useRef(null);
+  const velocityRef = useRef(new Map());
   const model = useMemo(
     () => buildGraphModel(data, denoised, selection),
     [data, denoised, selection]
   );
   const focusNode = model.nodes.find((n) => n.id === focusId) || model.nodes[0];
+  const modelKey = model.nodes
+    .map((n) => `${n.id}:${n.sx.toFixed(2)},${n.sy.toFixed(2)}`)
+    .join('|');
+  const physicsPositions = physicsByModel.key === modelKey ? physicsByModel.positions : {};
+  const dropOffsets = useMemo(
+    () => (dropOffsetsByModel.key === modelKey ? dropOffsetsByModel.offsets : {}),
+    [dropOffsetsByModel, modelKey]
+  );
+
+  useEffect(() => {
+    let frame = 0;
+    let cancelled = false;
+    velocityRef.current = new Map();
+    const homes = new Map(model.nodes.map((n) => [n.id, { x: n.sx, y: n.sy }]));
+    const collisionRadius = (node) =>
+      node.r +
+      24 +
+      Math.min(54, Math.max(node._lw || 0, node.labelText?.length ? node.labelText.length * 4 : 0));
+    const homeFor = (node) => {
+      const home = homes.get(node.id) || { x: node.sx, y: node.sy };
+      const offset = dropOffsets[node.id] || { x: 0, y: 0 };
+      return { x: home.x + offset.x, y: home.y + offset.y };
+    };
+    const nodeById = new Map(model.nodes.map((n) => [n.id, n]));
+
+    const tick = (now) => {
+      if (cancelled) return;
+      setPhysicsByModel((current) => {
+        const currentPositions = current.key === modelKey ? current.positions : {};
+        const next = {};
+        model.nodes.forEach((node) => {
+          const pos = currentPositions[node.id] || homes.get(node.id) || { x: node.sx, y: node.sy };
+          next[node.id] = { ...pos };
+        });
+
+        const forces = new Map(model.nodes.map((node) => [node.id, { x: 0, y: 0 }]));
+
+        model.nodes.forEach((node, index) => {
+          if (dragRef.current?.id === node.id) return;
+          const pos = next[node.id];
+          const home = homeFor(node);
+          const spring = node.kind === 'core' ? 0.045 : 0.018;
+          const breathe = node.kind === 'core' ? 0.008 : 0.018;
+          const force = forces.get(node.id);
+          force.x += (home.x - pos.x) * spring + Math.sin(now / 760 + index * 1.73) * breathe;
+          force.y += (home.y - pos.y) * spring + Math.cos(now / 920 + index * 1.41) * breathe;
+        });
+
+        for (let i = 0; i < model.nodes.length; i += 1) {
+          for (let j = i + 1; j < model.nodes.length; j += 1) {
+            const a = model.nodes[i];
+            const b = model.nodes[j];
+            const pa = next[a.id];
+            const pb = next[b.id];
+            let dx = pb.x - pa.x;
+            let dy = pb.y - pa.y;
+            let dist = Math.max(1, Math.hypot(dx, dy));
+            if (dist <= 1) {
+              dx = Math.cos(i + j + 1);
+              dy = Math.sin(i + j + 1);
+              dist = 1;
+            }
+            const draggingA = dragRef.current?.id === a.id;
+            const draggingB = dragRef.current?.id === b.id;
+            const activeDrag = draggingA || draggingB;
+            const minDist = collisionRadius(a) + collisionRadius(b) + (activeDrag ? 42 : 12);
+            if (dist < minDist) {
+              const push = ((minDist - dist) / minDist) * (activeDrag ? 3.2 : 1.1);
+              const fx = (dx / dist) * push;
+              const fy = (dy / dist) * push;
+              if (!draggingA) {
+                forces.get(a.id).x -= fx;
+                forces.get(a.id).y -= fy;
+              }
+              if (!draggingB) {
+                forces.get(b.id).x += fx;
+                forces.get(b.id).y += fy;
+              }
+            }
+          }
+        }
+
+        model.edges.forEach((edge) => {
+          const a = nodeById.get(edge.a.id);
+          const b = nodeById.get(edge.b.id);
+          if (!a || !b) return;
+          const pa = next[a.id];
+          const pb = next[b.id];
+          const ha = homeFor(a);
+          const hb = homeFor(b);
+          const dx = pb.x - pa.x;
+          const dy = pb.y - pa.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const homeDist = Math.max(70, Math.min(260, Math.hypot(hb.x - ha.x, hb.y - ha.y)));
+          const pull = (dist - homeDist) * (edge.kind === 'cross' ? 0.004 : 0.006);
+          const fx = (dx / dist) * pull;
+          const fy = (dy / dist) * pull;
+          if (dragRef.current?.id !== a.id) {
+            forces.get(a.id).x += fx;
+            forces.get(a.id).y += fy;
+          }
+          if (dragRef.current?.id !== b.id) {
+            forces.get(b.id).x -= fx;
+            forces.get(b.id).y -= fy;
+          }
+        });
+
+        model.nodes.forEach((node) => {
+          if (dragRef.current?.id === node.id) return;
+          const pos = next[node.id];
+          const force = forces.get(node.id);
+          const velocity = velocityRef.current.get(node.id) || { x: 0, y: 0 };
+          const vx = Math.max(-12, Math.min(12, (velocity.x + force.x) * 0.88));
+          const vy = Math.max(-12, Math.min(12, (velocity.y + force.y) * 0.88));
+          const pad = node.r + 8;
+          velocityRef.current.set(node.id, { x: vx, y: vy });
+          pos.x = Math.min(VIEW_W - pad, Math.max(pad, pos.x + vx));
+          pos.y = Math.min(VIEW_H - pad, Math.max(pad, pos.y + vy));
+        });
+
+        return { key: modelKey, positions: next };
+      });
+      frame = window.requestAnimationFrame(tick);
+    };
+
+    frame = window.requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [dropOffsets, model.edges, model.nodes, modelKey]);
+
+  const pointFromEvent = (event) => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const clientX = event.clientX ?? event.nativeEvent?.clientX;
+    const clientY = event.clientY ?? event.nativeEvent?.clientY;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    if (svg.createSVGPoint) {
+      const point = svg.createSVGPoint();
+      point.x = clientX;
+      point.y = clientY;
+      const ctm = svg.getScreenCTM();
+      if (ctm) return point.matrixTransform(ctm.inverse());
+    }
+    const rect = svg.getBoundingClientRect();
+    const left = Number.isFinite(rect.left) ? rect.left : 0;
+    const top = Number.isFinite(rect.top) ? rect.top : 0;
+    const width = Number.isFinite(rect.width) && rect.width > 0 ? rect.width : VIEW_W;
+    const height = Number.isFinite(rect.height) && rect.height > 0 ? rect.height : VIEW_H;
+    return {
+      x: ((clientX - left) / width) * VIEW_W,
+      y: ((clientY - top) / height) * VIEW_H,
+    };
+  };
+
+  const nodePosition = (node) => physicsPositions[node.id] || { x: node.sx, y: node.sy };
+  const labelPosition = (node) => {
+    const pos = nodePosition(node);
+    return {
+      x: node.labelX + (pos.x - node.sx),
+      y: node.labelY + (pos.y - node.sy),
+    };
+  };
+  const beginNodeDrag = (node, event) => {
+    if (event.button != null && event.button !== 0) return;
+    const point = pointFromEvent(event);
+    if (!point) return;
+    const pos = nodePosition(node);
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = {
+      id: node.id,
+      pointerId: event.pointerId,
+      target: event.currentTarget,
+      offsetX: point.x - pos.x,
+      offsetY: point.y - pos.y,
+      lastX: pos.x,
+      lastY: pos.y,
+    };
+    velocityRef.current.set(node.id, { x: 0, y: 0 });
+    setFocusId(node.id);
+    setDraggingId(node.id);
+  };
+  const moveDrag = (event) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const node = model.nodes.find((n) => n.id === drag.id);
+    const point = pointFromEvent(event);
+    if (!node || !point) return;
+    event.preventDefault();
+    const pad = node.r + 8;
+    const x = Math.min(VIEW_W - pad, Math.max(pad, point.x - drag.offsetX));
+    const y = Math.min(VIEW_H - pad, Math.max(pad, point.y - drag.offsetY));
+    velocityRef.current.set(drag.id, {
+      x: (x - drag.lastX) * 0.42,
+      y: (y - drag.lastY) * 0.42,
+    });
+    drag.lastX = x;
+    drag.lastY = y;
+    setPhysicsByModel((current) => ({
+      key: modelKey,
+      positions: {
+        ...(current.key === modelKey ? current.positions : {}),
+        [drag.id]: { x, y },
+      },
+    }));
+  };
+  const endDrag = (event) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      const node = model.nodes.find((n) => n.id === drag.id);
+      if (node) {
+        const dx = drag.lastX - node.sx;
+        const dy = drag.lastY - node.sy;
+        const distance = Math.hypot(dx, dy);
+        const maxOffset = node.kind === 'core' ? 56 : 86;
+        const scale = distance > maxOffset ? maxOffset / distance : 1;
+        setDropOffsetsByModel((current) => ({
+          key: modelKey,
+          offsets: {
+            ...(current.key === modelKey ? current.offsets : {}),
+            [node.id]: {
+              x: dx * scale,
+              y: dy * scale,
+            },
+          },
+        }));
+      }
+      dragRef.current.target?.releasePointerCapture?.(event.pointerId);
+      dragRef.current = null;
+      setDraggingId(null);
+    }
+  };
 
   // Real selection counts for the suite-ring label/legend (guarded — selection may be null).
   // selected/cached are at FILE grain (the suites Pulse's selector chose); executed is the test-CASE
@@ -1192,8 +1433,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
   const isCore = focusId === 'core';
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <section className="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
         <div className="flex flex-wrap items-center gap-3 border-b px-5 py-3">
           <div className="flex items-center gap-2">
             <Radar className="h-4 w-4 text-primary" />
@@ -1236,12 +1477,16 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
           </div>
         </div>
 
-        <div className="relative">
+        <div className="relative min-h-0 flex-1">
           <svg
-            viewBox="0 0 920 720"
-            className="block h-auto w-full"
+            ref={svgRef}
+            viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+            className="block h-full w-full"
             role="img"
             aria-label="Radial blast-radius graph of the change showing the changed core, impacted source files, top symbols, and a cross-repo branch"
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
           >
             <g>
               {model.ringScreenRadii.map((r, i) => (
@@ -1256,36 +1501,19 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 />
               ))}
             </g>
-            {!model.hasCross ? (
-              <text
-                x={Math.min(
-                  VIEW_W - FIT_PAD,
-                  Math.max(FIT_PAD, model.coreScreen[0] + model.s * 200)
-                )}
-                y={Math.min(
-                  VIEW_H - FIT_PAD,
-                  Math.max(FIT_PAD, model.coreScreen[1] - model.s * 60)
-                )}
-                textAnchor="middle"
-                fontSize={11}
-                fontFamily="Space Mono, monospace"
-                fill="#94a3b8"
-                pointerEvents="none"
-              >
-                no external consumers
-              </text>
-            ) : null}
             <g>
               {model.edges.map((e, i) => {
                 const cross = e.kind === 'cross';
                 const on = e.a.id === focusId || e.b.id === focusId;
-                const mx = (e.a.sx + e.b.sx) / 2 + (cross ? 26 : 0);
-                const my = (e.a.sy + e.b.sy) / 2 + (cross ? -14 : 0);
+                const a = nodePosition(e.a);
+                const b = nodePosition(e.b);
+                const mx = (a.x + b.x) / 2 + (cross ? 26 : 0);
+                const my = (a.y + b.y) / 2 + (cross ? -14 : 0);
                 const baseOpacity = cross ? 0.85 : 0.5;
                 return (
                   <path
                     key={i}
-                    d={`M ${e.a.sx} ${e.a.sy} Q ${mx} ${my} ${e.b.sx} ${e.b.sy}`}
+                    d={`M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`}
                     fill="none"
                     stroke={cross ? RISK_STROKE.cross : '#cbd5e1'}
                     strokeWidth={
@@ -1299,38 +1527,43 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
             </g>
             {focusNode?.imports?.length ? (
               <g>
-                {focusNode.imports.map((m) => (
-                  <g key={m.id}>
-                    <title>{m.labelFull}</title>
-                    <path
-                      d={`M ${focusNode.sx} ${focusNode.sy} L ${m.sx} ${m.sy}`}
-                      fill="none"
-                      stroke="#94a3b8"
-                      strokeWidth={1.2}
-                      strokeDasharray="2 3"
-                      strokeOpacity={0.85}
-                    />
-                    <circle
-                      cx={m.sx}
-                      cy={m.sy}
-                      r={m.r}
-                      fill="#ffffff"
-                      stroke="#94a3b8"
-                      strokeWidth={1.4}
-                    />
-                    <text
-                      x={m.labelX}
-                      y={m.labelY}
-                      textAnchor={m.labelAnchor}
-                      fontSize={9}
-                      fontFamily="Space Mono, monospace"
-                      fill="#64748b"
-                      pointerEvents="none"
-                    >
-                      {m.labelText}
-                    </text>
-                  </g>
-                ))}
+                {focusNode.imports.map((m) => {
+                  const focusPos = nodePosition(focusNode);
+                  const dx = focusPos.x - focusNode.sx;
+                  const dy = focusPos.y - focusNode.sy;
+                  return (
+                    <g key={m.id}>
+                      <title>{m.labelFull}</title>
+                      <path
+                        d={`M ${focusPos.x} ${focusPos.y} L ${m.sx + dx} ${m.sy + dy}`}
+                        fill="none"
+                        stroke="#94a3b8"
+                        strokeWidth={1.2}
+                        strokeDasharray="2 3"
+                        strokeOpacity={0.85}
+                      />
+                      <circle
+                        cx={m.sx + dx}
+                        cy={m.sy + dy}
+                        r={m.r}
+                        fill="#ffffff"
+                        stroke="#94a3b8"
+                        strokeWidth={1.4}
+                      />
+                      <text
+                        x={m.labelX + dx}
+                        y={m.labelY + dy}
+                        textAnchor={m.labelAnchor}
+                        fontSize={9}
+                        fontFamily="Space Mono, monospace"
+                        fill="#64748b"
+                        pointerEvents="none"
+                      >
+                        {m.labelText}
+                      </text>
+                    </g>
+                  );
+                })}
               </g>
             ) : null}
             <g>
@@ -1338,6 +1571,9 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                 const dim = !isCore && !keep.has(n.id);
                 const stroke = RISK_STROKE[n.risk] || '#64748b';
                 const fill = n.kind === 'core' ? RISK_STROKE.core : RISK_FILL[n.risk] || '#f1f5f9';
+                const pos = nodePosition(n);
+                const labelPos = labelPosition(n);
+                const dragging = draggingId === n.id;
                 return (
                   <g
                     key={n.id}
@@ -1345,7 +1581,7 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     tabIndex={0}
                     aria-label={n.data.title || n.label}
                     className="focus:outline-none"
-                    onMouseDown={(ev) => ev.preventDefault()}
+                    onPointerDown={(ev) => beginNodeDrag(n, ev)}
                     onClick={() => setFocusId(n.id)}
                     onKeyDown={(ev) => {
                       if (ev.key === 'Enter' || ev.key === ' ') {
@@ -1354,17 +1590,18 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       }
                     }}
                     style={{
-                      cursor: 'pointer',
+                      cursor: dragging ? 'grabbing' : 'grab',
                       opacity: dim ? 0.16 : 1,
                       outline: 'none',
-                      transition: 'opacity .18s ease',
+                      transition: dragging ? 'none' : 'opacity .18s ease',
+                      touchAction: 'none',
                     }}
                   >
                     <title>{n.labelFull}</title>
                     {n.kind === 'cross' ? (
                       <circle
-                        cx={n.sx}
-                        cy={n.sy}
+                        cx={pos.x}
+                        cy={pos.y}
                         r={n.r + 7}
                         fill="none"
                         stroke={stroke}
@@ -1374,8 +1611,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     ) : null}
                     {n.changedSelf ? (
                       <circle
-                        cx={n.sx}
-                        cy={n.sy}
+                        cx={pos.x}
+                        cy={pos.y}
                         r={n.r + 4}
                         fill="none"
                         stroke={stroke}
@@ -1385,8 +1622,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       />
                     ) : null}
                     <circle
-                      cx={n.sx}
-                      cy={n.sy}
+                      cx={pos.x}
+                      cy={pos.y}
                       r={n.r}
                       fill={fill}
                       stroke={stroke}
@@ -1394,8 +1631,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     />
                     {n.kind === 'suite' ? (
                       <circle
-                        cx={n.sx}
-                        cy={n.sy}
+                        cx={pos.x}
+                        cy={pos.y}
                         r={Math.max(2.5, n.r * 0.32)}
                         fill={stroke}
                         fillOpacity={0.9}
@@ -1403,8 +1640,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                     ) : null}
                     {n.glyph ? (
                       <text
-                        x={n.sx}
-                        y={n.sy + (n.kind === 'core' ? 4 : 3.5)}
+                        x={pos.x}
+                        y={pos.y + (n.kind === 'core' ? 4 : 3.5)}
                         textAnchor="middle"
                         fill={n.kind === 'core' ? '#fff' : stroke}
                         fontSize={n.kind === 'core' ? 11 : 9.5}
@@ -1418,8 +1655,8 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
                       </text>
                     ) : null}
                     <text
-                      x={n.labelX}
-                      y={n.labelY}
+                      x={labelPos.x}
+                      y={labelPos.y}
                       textAnchor={n.labelAnchor}
                       fontSize={n.kind === 'core' ? 12 : 10}
                       fontWeight={n.kind === 'core' || n.kind === 'cross' ? 700 : 500}
@@ -1438,11 +1675,11 @@ export function BlastRadiusGraph({ data, denoised, selection }) {
           </svg>
         </div>
 
-        <div className="flex items-center gap-2 border-t px-5 py-2.5 text-[11.5px] text-muted-foreground">
-          <Crosshair className="h-3.5 w-3.5" />
+        <div className="flex items-start gap-2.5 border-t px-5 py-2 text-[11px] leading-5 text-muted-foreground">
+          <Crosshair className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {hasSelection
-            ? `Click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the outer ring is the real selected/cached suites by P(fail)${executedCount ? ` · selected/cached are test files; ${executedCount} executed counts the test cases the runner ran (it widens the file floor + runs every case in each impacted file)` : ''} · the rose branch is the unlinked cross-repo blast radius`
-            : 'Click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the rose branch is the unlinked cross-repo blast radius'}
+            ? `Drag nodes to reposition the map · click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the outer ring is the real selected/cached suites by P(fail)${executedCount ? ` · selected/cached are test files; ${executedCount} executed counts the test cases the runner ran (it widens the file floor + runs every case in each impacted file)` : ''} · the rose branch is the unlinked cross-repo blast radius`
+            : 'Drag nodes to reposition the map · click any node to focus the impact rail · click a changed file to fan out its imports (dotted file→function edges) · the rose branch is the unlinked cross-repo blast radius'}
         </div>
       </section>
 
