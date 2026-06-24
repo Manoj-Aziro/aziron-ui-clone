@@ -43,6 +43,7 @@ import { useNotebookHotkeys } from '@/hooks/useNotebookHotkeys';
 
 const uid = () => crypto.randomUUID();
 const makeCell = (type = 'code', source = '') => ({ id: uid(), type, source });
+const getPerformanceTime = () => performance.now();
 
 const DEFAULT_CELLS = () => [
   makeCell(
@@ -494,6 +495,40 @@ export function NotebookEditor({
     }
   };
 
+  const appendCellLog = useCallback((cellId, line) => {
+    setCellOutputs((prev) => ({
+      ...prev,
+      [cellId]: { ...prev[cellId], logs: [...(prev[cellId]?.logs ?? []), line] },
+    }));
+    if (runAllLogsRef.current !== null) runAllLogsRef.current.push(line);
+  }, []);
+
+  const finishCellRun = useCallback((cellId, result) => {
+    const status =
+      result.status === 'success'
+        ? 'success'
+        : result.status === 'cancelled'
+          ? 'cancelled'
+          : 'error';
+    setCellOutputs((prev) => ({
+      ...prev,
+      [cellId]: {
+        ...prev[cellId],
+        status,
+        finishedAt: performance.now(),
+      },
+    }));
+    setRunningCellId(null);
+    kernelCancelRef.current = null;
+  }, []);
+
+  const recordCellRunId = useCallback((cellId, runId) => {
+    setCellOutputs((prev) => ({
+      ...prev,
+      [cellId]: { ...prev[cellId], runId },
+    }));
+  }, []);
+
   const executeCellWithKernel = useCallback(
     (cell, nbId, parentRunId = null) => {
       return new Promise((resolve) => {
@@ -514,6 +549,13 @@ export function NotebookEditor({
           },
         }));
 
+        const handleLog = (line) => appendCellLog(cell.id, line);
+        const handleComplete = (result) => {
+          finishCellRun(cell.id, result);
+          resolve(result);
+        };
+        const handleRunId = (runId) => recordCellRunId(cell.id, runId);
+
         kernelCancelRef.current = kernelExecuteCell(
           {
             notebookId: nbId,
@@ -524,44 +566,13 @@ export function NotebookEditor({
             parentRunId,
             notebookUuid: notebookId,
           },
-          (line) => {
-            setCellOutputs((prev) => ({
-              ...prev,
-              [cell.id]: { ...prev[cell.id], logs: [...(prev[cell.id]?.logs ?? []), line] },
-            }));
-            if (runAllLogsRef.current !== null) runAllLogsRef.current.push(line);
-          },
-          (result) => {
-            const status =
-              result.status === 'success'
-                ? 'success'
-                : result.status === 'cancelled'
-                  ? 'cancelled'
-                  : 'error';
-            setCellOutputs((prev) => ({
-              ...prev,
-              [cell.id]: {
-                ...prev[cell.id],
-                status,
-                finishedAt: performance.now(),
-              },
-            }));
-            setRunningCellId(null);
-            kernelCancelRef.current = null;
-            resolve(result);
-          },
-          (runId) => {
-            // Backend stamped a notebook_runs row; remember its UUID so the
-            // history list can reflect this execution immediately.
-            setCellOutputs((prev) => ({
-              ...prev,
-              [cell.id]: { ...prev[cell.id], runId },
-            }));
-          }
+          handleLog,
+          handleComplete,
+          handleRunId
         );
       });
     },
-    [token, notebookId]
+    [appendCellLog, finishCellRun, notebookId, recordCellRunId, token]
   );
 
   const handleRunAll = async () => {
@@ -585,7 +596,7 @@ export function NotebookEditor({
     runAllLogsRef.current = [];
     setCellOutputs({});
     setRunning(true);
-    const startedAtMs = performance.now();
+    const startedAtMs = getPerformanceTime();
     setRunProgress({ currentIndex: 0, total: codeCells.length, startedAt: startedAtMs });
 
     // Create a parent 'run-all' row in the DB so the batch is visible in
@@ -611,16 +622,16 @@ export function NotebookEditor({
     await kernelShutdown(name).catch(() => {});
 
     let failedCellNumber = null;
-    for (let i = 0; i < codeCells.length; i += 1) {
+    for (const [index, codeCell] of codeCells.entries()) {
       if (runAllCancelledRef.current) break;
-      setRunProgress((prev) => (prev ? { ...prev, currentIndex: i } : prev));
-      const result = await executeCellWithKernel(codeCells[i], name, parentRunId);
+      setRunProgress((prev) => (prev ? { ...prev, currentIndex: index } : prev));
+      const result = await executeCellWithKernel(codeCell, name, parentRunId);
       // Refresh the history each time a cell completes so finished children
       // appear in the live run review without manual refresh.
       fetchRuns();
       if (runAllCancelledRef.current) break;
       if (result?.status !== 'success') {
-        failedCellNumber = i + 1;
+        failedCellNumber = index + 1;
         break;
       }
     }
@@ -629,7 +640,7 @@ export function NotebookEditor({
 
     const wasCancelled = runAllCancelledRef.current;
     const finalStatus = wasCancelled ? 'cancelled' : failedCellNumber != null ? 'error' : 'success';
-    const durationSec = (performance.now() - startedAtMs) / 1000;
+    const durationSec = (getPerformanceTime() - startedAtMs) / 1000;
 
     if (parentRunId) {
       finalizeNotebookRun(parentRunId, {
