@@ -41,6 +41,31 @@ const repoShort = (full) =>
     .split('/')
     .pop() || String(full || '');
 
+const fileRefPath = (ref) => {
+  if (typeof ref === 'string') return ref;
+  if (!ref || typeof ref !== 'object') return '';
+  return ref.file || ref.file_path || ref.path || ref.filename || '';
+};
+
+const fileRefLine = (ref) => {
+  if (!ref || typeof ref !== 'object') return '';
+  const start = Number(ref.start_line || ref.line || ref.startLine) || 0;
+  const end = Number(ref.end_line || ref.endLine) || 0;
+  if (!start) return '';
+  return end && end > start ? `${start}-${end}` : String(start);
+};
+
+const fileRefSymbol = (ref) => {
+  if (!ref || typeof ref !== 'object') return '';
+  return ref.symbol || ref.symbol_name || ref.name || '';
+};
+
+const fileRefDisplay = (ref) => {
+  const path = fileRefPath(ref);
+  const line = fileRefLine(ref);
+  return line ? `${path}:${line}` : path;
+};
+
 const relatedPRRepo = (pr) => pr?.repo_full_name || pr?.repository || pr?.repo || '';
 const relatedPRNumber = (pr) => Number(pr?.pr_number || pr?.number) || 0;
 const relatedPRTitle = (pr) => String(pr?.title || '').trim();
@@ -133,7 +158,11 @@ function buildGraph(cr) {
     const callingFiles = Array.isArray(imp.calling_files) ? imp.calling_files : [];
     const items = [
       ...viaRoutes.map((r) => ({ label: r, sub: 'API route → handler', edgeType: 'route' })),
-      ...callingFiles.map((f) => ({ label: repoShort(f), sub: f, edgeType: 'call' })),
+      ...callingFiles.map((f) => ({
+        label: fileRefSymbol(f) || repoShort(fileRefPath(f)),
+        sub: fileRefDisplay(f),
+        edgeType: 'call',
+      })),
     ];
     const list = items.length
       ? items
@@ -178,7 +207,7 @@ function buildGraph(cr) {
     const viaRoutes = Array.isArray(imp.via_routes) ? imp.via_routes : [];
     const handlerFiles = Array.isArray(imp.handler_files) ? imp.handler_files : [];
     const handlerLabel = handlerFiles.length
-      ? `handler ${repoShort(handlerFiles[0])}`
+      ? `handler ${fileRefSymbol(handlerFiles[0]) || repoShort(fileRefPath(handlerFiles[0]))}`
       : 'provider route → handler';
     const list = viaRoutes.length
       ? viaRoutes.map((r) => ({
@@ -618,6 +647,9 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
   const nodes = useMemo(() => buildSingleRepoNodes(output, cr), [output, cr]);
   const metrics = useMemo(() => buildSingleRepoMetrics(output, cr, nodes), [output, cr, nodes]);
   const evidence = output?.evidence_refs || {};
+  const rcaMode = output?.session_type === 'rca' || evidence.runner === 'native_pulse';
+  const fileMetricLabel = rcaMode ? 'cited files' : 'changed files';
+  const nodeSourceLabel = rcaMode ? 'citation nodes' : 'selected';
   const repoFullName =
     cr?.repo_full_name ||
     output?.repo_full_name ||
@@ -649,7 +681,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
             <div className="flex items-center gap-2 text-[15px] font-bold">
               Blast radius
               <span className="text-[12px] font-medium text-muted-foreground">
-                outer ring = {metrics.high + metrics.medium + metrics.low} selected ·{' '}
+                outer ring = {metrics.high + metrics.medium + metrics.low} {nodeSourceLabel} ·{' '}
                 {metrics.cached.toLocaleString()} cached · node size = P(fail)
               </span>
             </div>
@@ -717,7 +749,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
               fill="currentColor"
               className="text-foreground"
             >
-              changed core
+              {rcaMode ? 'cited core' : 'changed core'}
             </text>
 
             {plotted.map((node) => {
@@ -807,7 +839,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
                 {metrics.changedFiles || nodes.length}
               </div>
               <div className="text-[10px] font-bold uppercase text-muted-foreground">
-                changed files
+                {fileMetricLabel}
               </div>
             </div>
             <div className="rounded-lg border bg-muted/10 p-2">
@@ -821,7 +853,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
           </div>
           <div className="mb-3 rounded-lg border bg-muted/15 p-3 text-[12px] leading-relaxed">
             <div className={cn('mb-1 font-mono text-[12px] font-bold', selectedStyle.text)}>
-              {selected?.label || 'changed core'}
+              {selected?.label || (rcaMode ? 'RCA citation focus' : 'changed core')}
             </div>
             <div className="line-clamp-4 text-muted-foreground">
               {selected?.sub || 'Click any node to focus the impact rail.'}
@@ -860,8 +892,9 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
 
       <div className="flex items-center gap-2 border-t px-4 py-2 text-[11px] text-muted-foreground">
         <MousePointerClick className="h-3.5 w-3.5" />
-        Click any node to focus the impact rail · outer ring is selected changed files/findings by
-        P(fail) · this single-repo view does not fabricate downstream dependencies
+        Click any node to focus the impact rail · outer ring is{' '}
+        {rcaMode ? 'RCA citation evidence' : 'selected changed files/findings'} by P(fail) · this
+        single-repo view does not fabricate downstream dependencies
       </div>
     </div>
   );
@@ -940,7 +973,11 @@ export default function PulseCrossRepoImpact({
     const list = [];
     impacts.forEach((imp) => {
       (Array.isArray(imp.calling_files) ? imp.calling_files : []).forEach((f) => {
-        list.push({ repo: imp.consumer_repo || '', file: f });
+        list.push({
+          repo: imp.consumer_repo || '',
+          file: fileRefDisplay(f),
+          title: fileRefSymbol(f),
+        });
       });
     });
     apiContractImpacts.forEach((imp) => {
@@ -949,7 +986,11 @@ export default function PulseCrossRepoImpact({
       const callers = Array.isArray(imp.calling_files) ? imp.calling_files : [];
       if (callers.length) {
         callers.forEach((f) => {
-          list.push({ repo, file: f, title: routes[0] || 'REST API contract' });
+          list.push({
+            repo,
+            file: fileRefDisplay(f),
+            title: fileRefSymbol(f) || routes[0] || 'REST API contract',
+          });
         });
         return;
       }

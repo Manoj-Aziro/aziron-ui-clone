@@ -31,6 +31,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import {
+  SERVER_TEST_RUN_DEFAULTS,
+  rolloutDetail,
+  rolloutLabel,
+  runtimeStatusLabel,
+  selectionPreviewLabel,
+  testRunDefaults,
+} from '@/lib/pulse/runDefaults';
 import { pulseApi } from '@/services/pulseApiService';
 
 const SOURCES = [
@@ -81,12 +89,10 @@ const SELECTION_MODES = [
 ];
 
 const RISK_BUDGETS = [
-  { key: 'aggressive', label: 'Aggressive', selected: '~6 / 325' },
-  { key: 'balanced', label: 'Balanced', selected: '~2 / 325' },
-  { key: 'safe', label: 'Safe', selected: '~11 / 325' },
+  { key: 'aggressive', label: 'Aggressive' },
+  { key: 'balanced', label: 'Balanced' },
+  { key: 'safe', label: 'Safe' },
 ];
-
-const RUNTIME_POOLS = ['k8s-pr-pipelines', 'pulse-fleet-ut', 'pulse-fleet-e2e'];
 
 function parsePRURL(value) {
   try {
@@ -201,19 +207,35 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
   const [connections, setConnections] = useState([]);
   const [scope, setScope] = useState({ unit: true, e2e: false });
   const [selectionMode, setSelectionMode] = useState('pulse_selected');
-  const [riskBudget, setRiskBudget] = useState('balanced');
-  const [includeQuarantined, setIncludeQuarantined] = useState(false);
-  const [runtimePool, setRuntimePool] = useState('k8s-pr-pipelines');
-  const [runnerCount, setRunnerCount] = useState(4);
+  const [riskBudget, setRiskBudget] = useState(SERVER_TEST_RUN_DEFAULTS.riskBudget);
+  const [includeQuarantined, setIncludeQuarantined] = useState(
+    SERVER_TEST_RUN_DEFAULTS.includeQuarantined
+  );
+  const [runtimePool, setRuntimePool] = useState(SERVER_TEST_RUN_DEFAULTS.runtimePool);
+  const [runnerCount, setRunnerCount] = useState(SERVER_TEST_RUN_DEFAULTS.runnerCount);
+  const [testSettings, setTestSettings] = useState({});
+  const [fleet, setFleet] = useState(null);
   const [creating, setCreating] = useState(false);
   const [loadingConnections, setLoadingConnections] = useState(true);
 
   useEffect(() => {
     let alive = true;
-    pulseApi
-      .gitConnections()
-      .then((data) => {
-        if (alive) setConnections(data?.connections || []);
+    Promise.all([
+      pulseApi.gitConnections(),
+      pulseApi.testControlSettings().catch(() => null),
+      pulseApi.fleet().catch(() => null),
+    ])
+      .then(([data, settingsRes, fleetRes]) => {
+        if (!alive) return;
+        const settings = settingsRes?.settings || {};
+        const defaults = testRunDefaults({ settings, fleet: fleetRes });
+        setConnections(data?.connections || []);
+        setTestSettings(settings);
+        setFleet(fleetRes);
+        setRiskBudget(defaults.riskBudget);
+        setIncludeQuarantined(defaults.includeQuarantined);
+        setRuntimePool(defaults.runtimePool);
+        setRunnerCount(defaults.runnerCount);
       })
       .catch((error) => toast.error(error.message || 'Failed to load connected repos'))
       .finally(() => alive && setLoadingConnections(false));
@@ -232,7 +254,18 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
       )
     : null;
   const effectiveConnection = selectedConnection || matchedConnection;
-  const selectedBudget = RISK_BUDGETS.find((item) => item.key === riskBudget) || RISK_BUDGETS[1];
+  const defaults = useMemo(
+    () =>
+      testRunDefaults({
+        settings: testSettings,
+        fleet,
+        repoFullName: effectiveConnection?.repo_full_name || pr?.repo,
+      }),
+    [effectiveConnection?.repo_full_name, fleet, pr?.repo, testSettings]
+  );
+  const selectedWillRun = selectionPreviewLabel(selectionMode);
+  const rolloutMode = rolloutLabel(defaults.rolloutMode);
+  const runtimeStatus = runtimeStatusLabel(fleet);
   const scopeText = [scope.unit && 'unit', scope.e2e && 'e2e'].filter(Boolean).join(' + ');
   const canCreate = source === 'pr' && Boolean(pr) && (scope.unit || scope.e2e) && !creating;
 
@@ -264,11 +297,10 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
         includeQuarantined,
         runtime: {
           pool: runtimePool,
-          runnerCount: Number(runnerCount) || 4,
+          runnerCount: Number(runnerCount) || defaults.runnerCount,
         },
         metadata: {
           entryPoint: 'pulse_start_run_page',
-          uiModel: 'test_control_v26',
           repoFullName: effectiveConnection?.repo_full_name || pr.repo,
         },
       });
@@ -416,8 +448,13 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
               </span>
               <h2 className="text-sm font-semibold">Runtime</h2>
               <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                k8s - PR_Pipelines pool
+                <span
+                  className={cn(
+                    'h-1.5 w-1.5 rounded-full',
+                    runtimeStatus.live ? 'bg-emerald-500' : 'bg-amber-500'
+                  )}
+                />
+                {runtimePool} pool
               </span>
             </div>
             <div className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
@@ -428,7 +465,7 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                   onChange={(event) => setRuntimePool(event.target.value)}
                   className="h-10 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
                 >
-                  {RUNTIME_POOLS.map((pool) => (
+                  {defaults.runtimePools.map((pool) => (
                     <option key={pool} value={pool}>
                       {pool}
                     </option>
@@ -440,25 +477,30 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                 <Input
                   type="number"
                   min="1"
-                  max="64"
+                  max={defaults.maxRunnerCount}
                   value={runnerCount}
                   onChange={(event) => setRunnerCount(event.target.value)}
                 />
               </label>
             </div>
             <div className="grid gap-3 border-t p-4 sm:grid-cols-3">
-              <RuntimeTile icon={Flame} label="Pool" value="warm - 6 ready" note="lease in ~3s" />
+              <RuntimeTile
+                icon={Flame}
+                label="Pool"
+                value={runtimeStatus.value}
+                note={runtimeStatus.note}
+              />
               <RuntimeTile
                 icon={Cpu}
                 label="Runners"
-                value={`${runnerCount || 4} parallel`}
-                note="framework shards"
+                value={`${runnerCount || defaults.runnerCount} parallel`}
+                note={`max ${defaults.maxRunnerCount}`}
               />
               <RuntimeTile
                 icon={Package}
                 label="Artifacts"
-                value="JUnit - cov - traces"
-                note="captured + signed"
+                value="run-provided"
+                note="available after execution"
               />
             </div>
           </section>
@@ -478,13 +520,10 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
                   'Selection',
                   selectionMode === 'full_suite' ? 'full suite' : `Pulse selection - ${riskBudget}`,
                 ],
-                [
-                  'Will run',
-                  selectionMode === 'full_suite' ? 'full requested suite' : selectedBudget.selected,
-                ],
+                ['Will run', selectedWillRun],
                 ['Quarantined', includeQuarantined ? 'included' : 'excluded'],
-                ['Runtime', `${runtimePool} - ${runnerCount || 4} runners`],
-                ['Rollout', 'shadow (observe only)'],
+                ['Runtime', `${runtimePool} - ${runnerCount || defaults.runnerCount} runners`],
+                ['Rollout', `${rolloutMode} (${rolloutDetail(rolloutMode)})`],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">{label}</span>
@@ -495,7 +534,7 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
             <div className="border-t px-4 py-2.5 text-xs leading-relaxed text-muted-foreground">
               {selectionMode === 'full_suite'
                 ? 'Full-suite run: no cut-line. Coverage and flake verdicts re-baseline the risk model for this repo.'
-                : `Pulse symbol impact plus predicted P(fail) at the ${riskBudget} budget selects ${selectedBudget.selected}; the rest reuse cache where possible.`}
+                : `Pulse symbol impact plus predicted P(fail) at the ${riskBudget} budget. Selection preview appears after the backend evaluates the PR.`}
             </div>
             <div className="space-y-2 border-t p-4">
               <Button className="w-full" disabled={!canCreate} onClick={() => createRun()}>
@@ -524,8 +563,8 @@ function PulseStartRunForm({ embedded = false, onCreated }) {
               <span className="font-semibold">
                 {effectiveConnection?.repo_full_name || 'Selected repo'}
               </span>{' '}
-              starts in <span className="font-mono">shadow</span> mode. This run observes and
-              reports until Settings promotes the repo to enforce.
+              starts in <span className="font-mono">{rolloutMode}</span> mode.{' '}
+              {rolloutDetail(rolloutMode)}.
             </div>
           </div>
         </aside>

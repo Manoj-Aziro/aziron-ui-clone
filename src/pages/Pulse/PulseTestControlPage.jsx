@@ -132,6 +132,19 @@ function pageKeyFromPath(pathname) {
   return 'signalchain';
 }
 
+function enrichRunLensData(data, bundle) {
+  if (!data || !bundle) return data;
+  const run = bundle.run || bundle;
+  if (!run || typeof run !== 'object') return data;
+  return {
+    ...data,
+    pr_number: data.pr_number ?? run.pr_number,
+    pr_url: data.pr_url || run.pr_url,
+    pr_title: data.pr_title || run.pr_title,
+    repo_full_name: data.repo_full_name || run.repo_full_name || run.repo,
+  };
+}
+
 // useRunLens fetches a run-scoped lens slice when ?run=<id> is present. When no run is selected and
 // the caller opts in (estateKey), it instead fetches the estate-wide rollup for that lens — pages
 // that don't opt in fall back to the static v2.6 model. `estate` is true when the returned data is
@@ -158,9 +171,15 @@ function useRunLens(lensKey, estateKey) {
         cancelled = true;
       };
     }
-    pulseApi
-      .runLens(run, lensKey)
-      .then((data) => !cancelled && setResult({ key: requestKey, data, estate: false }))
+    Promise.all([
+      pulseApi.runLens(run, lensKey),
+      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
+    ])
+      .then(
+        ([data, bundle]) =>
+          !cancelled &&
+          setResult({ key: requestKey, data: enrichRunLensData(data, bundle), estate: false })
+      )
       .catch(() => !cancelled && setResult({ key: requestKey, data: null, estate: false }));
     return () => {
       cancelled = true;
@@ -172,53 +191,124 @@ function useRunLens(lensKey, estateKey) {
   return { data, loading, run, estate, refresh };
 }
 
+function prLinkHref(data) {
+  if (!data?.pr_number) return '';
+  if (data.pr_url) return data.pr_url;
+  const repo = data.repo_full_name || data.repo;
+  return repo ? `https://github.com/${repo}/pull/${data.pr_number}` : '';
+}
+
+function PrLink({ data, label }) {
+  const href = prLinkHref(data);
+  if (!data?.pr_number) return null;
+  const text = label || `PR ${data.pr_number}`;
+  if (!href) return <span>{text}</span>;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="font-medium text-primary underline-offset-2 hover:underline"
+    >
+      {text}
+    </a>
+  );
+}
+
+function InlineParts({ parts }) {
+  const visible = parts.filter(Boolean);
+  return (
+    <>
+      {visible.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 ? ' · ' : null}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 // useRunSubtitle derives a TRUTHFUL header subtitle for the selection/signalchain lenses when a run
 // is selected via ?run=<id>. The page header would otherwise render a static PAGE_META.subtitle that
 // embeds fabricated run numbers (PR/selected/loopbacks) which contradict the live run. We reuse the
 // same lens slice the body renders, so the header can never drift from the body. Returns null until a
 // run-scoped slice is available; callers fall back to the static (generic) subtitle in that case.
-function useRunSubtitle(lensKey) {
+function runSubtitleLensKey(pageKey) {
+  if (pageKey === 'risk-model') return 'risk';
+  if (pageKey === 'code-intelligence') return 'code-intel';
+  if (pageKey === 'shadow-replay') return 'shadow';
+  return pageKey;
+}
+
+function useRunSubtitle(lensKey, fallbackSubtitle) {
   const [params] = useSearchParams();
   const run = params.get('run');
   const [result, setResult] = useState({ key: '', data: null });
   const requestKey = `${run || ''}:${lensKey}`;
+  const apiLensKey = runSubtitleLensKey(lensKey);
   useEffect(() => {
     let cancelled = false;
-    if (!run || (lensKey !== 'selection' && lensKey !== 'signalchain')) {
+    if (!run) {
       return undefined;
     }
-    pulseApi
-      .runLens(run, lensKey)
-      .then((data) => !cancelled && setResult({ key: requestKey, data }))
+    Promise.all([
+      pulseApi.runLens(run, apiLensKey),
+      Promise.resolve(pulseApi.testRun(run)).catch(() => null),
+    ])
+      .then(
+        ([data, bundle]) =>
+          !cancelled && setResult({ key: requestKey, data: enrichRunLensData(data, bundle) })
+      )
       .catch(() => !cancelled && setResult({ key: requestKey, data: null }));
     return () => {
       cancelled = true;
     };
-  }, [run, lensKey, requestKey]);
+  }, [run, apiLensKey, requestKey]);
 
   const data = result.key === requestKey ? result.data : null;
   if (!run || !data) return null;
   // An estate rollup (no run-scoped slice) won't carry pr_number; bail to the static subtitle then.
   if (data.pr_number == null && data.selected == null) return null;
 
-  const pr = data.pr_number != null ? `PR ${data.pr_number}` : null;
+  const pr =
+    data.pr_number != null ? <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> : null;
   if (lensKey === 'selection') {
-    const total = data.total_unit ?? 0;
-    const changed = data.changed_files ?? 0;
-    return [pr, `${changed} files changed`, `${data.selected ?? 0} of ${total} unit tests selected`]
-      .filter(Boolean)
-      .join(' · ');
+    const changed =
+      data.changed_files == null
+        ? 'changed files unavailable'
+        : `${formatSignalCount(data.changed_files)} files changed`;
+    const selected =
+      data.selected == null && data.total_unit == null
+        ? 'unit test selection unavailable'
+        : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.total_unit)} unit tests selected`;
+    const parts = [pr, changed, selected].filter(Boolean);
+    return <InlineParts parts={parts} />;
+  }
+  if (lensKey !== 'signalchain') {
+    return pr ? <InlineParts parts={[pr, fallbackSubtitle]} /> : null;
   }
   // signalchain
-  const candidates = data.candidates ?? 0;
-  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : 0;
-  return [
+  const ranked =
+    data.selected == null && data.candidates == null
+      ? 'ranked tests unavailable'
+      : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.candidates)} ranked`;
+  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : null;
+  const parts = [
     pr,
-    `${data.selected ?? 0} of ${candidates} ranked`,
-    loopbacks === 1 ? '1 loopback fired' : `${loopbacks} loopbacks fired`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    ranked,
+    loopbacks == null
+      ? 'loopbacks unavailable'
+      : loopbacks === 1
+        ? '1 loopback fired'
+        : `${loopbacks} loopbacks fired`,
+  ].filter(Boolean);
+  return <InlineParts parts={parts} />;
+}
+
+function useRunPageSubtitle(lensKey, fallbackSubtitle) {
+  const runSubtitle = useRunSubtitle(lensKey, fallbackSubtitle);
+  return runSubtitle || fallbackSubtitle;
 }
 
 function LiveBadge({ run }) {
@@ -227,6 +317,19 @@ function LiveBadge({ run }) {
     <Badge variant="default" className="bg-emerald-600">
       live · run {String(run).slice(0, 8)}
     </Badge>
+  );
+}
+
+function RunBackLink({ run }) {
+  if (!run) return null;
+  return (
+    <Link
+      to={`/pulse/runs/${run}`}
+      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+    >
+      <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+      Run {String(run).slice(0, 8)}
+    </Link>
   );
 }
 
@@ -744,35 +847,40 @@ function estateSummaryChips(lens, summary) {
   switch (lens) {
     case 'selection':
       return [
-        { label: 'Candidates', value: String(summary.candidates ?? 0) },
-        { label: 'Selected', value: String(summary.selected ?? 0) },
-        { label: 'Cached', value: String(summary.cached ?? 0) },
-        { label: 'Skipped', value: String(summary.skipped ?? 0) },
-        { label: 'Avoided', value: `${summary.cache_hit_rate_pct ?? 0}%` },
+        { label: 'Candidates', value: summaryValue(summary.candidates) },
+        { label: 'Selected', value: summaryValue(summary.selected) },
+        { label: 'Cached', value: summaryValue(summary.cached) },
+        { label: 'Skipped', value: summaryValue(summary.skipped) },
+        { label: 'Avoided', value: summaryPercent(summary.cache_hit_rate_pct) },
       ];
     case 'change-graph':
       return [
-        { label: 'Changed files', value: String(summary.changed_files ?? 0) },
-        { label: 'Symbols', value: String(summary.changed_symbols ?? 0) },
-        { label: 'Edges', value: String(summary.edges ?? 0) },
-        { label: 'Cross-repo edges', value: String(summary.cross_repo_edges ?? 0) },
+        { label: 'Changed files', value: summaryValue(summary.changed_files) },
+        { label: 'Symbols', value: summaryValue(summary.changed_symbols) },
+        { label: 'Edges', value: summaryValue(summary.edges) },
+        { label: 'Cross-repo edges', value: summaryValue(summary.cross_repo_edges) },
         {
           label: 'Index ready',
-          value: `${summary.index_ready_runs ?? 0}/${(summary.index_ready_runs ?? 0) + (summary.index_missing_runs ?? 0)}`,
+          value:
+            summary.index_ready_runs == null && summary.index_missing_runs == null
+              ? 'unavailable'
+              : `${formatSignalCount(summary.index_ready_runs)}/${formatSignalCount(
+                  Number(summary.index_ready_runs || 0) + Number(summary.index_missing_runs || 0)
+                )}`,
         },
       ];
     case 'signalchain':
       return [
-        { label: 'Finalized', value: String(summary.finalized_runs ?? 0) },
-        { label: 'Attested', value: String(summary.attested_runs ?? 0) },
-        { label: 'Attestation', value: `${summary.attestation_rate_pct ?? 0}%` },
+        { label: 'Finalized', value: summaryValue(summary.finalized_runs) },
+        { label: 'Attested', value: summaryValue(summary.attested_runs) },
+        { label: 'Attestation', value: summaryPercent(summary.attestation_rate_pct) },
       ];
     case 'coverage':
       return [
-        { label: 'Runs measured', value: String(summary.runs_measured ?? 0) },
-        { label: 'Files measured', value: String(summary.files_measured ?? 0) },
-        { label: 'Files covered', value: String(summary.files_covered ?? 0) },
-        { label: 'Avg lines', value: `${summary.avg_lines_pct ?? 0}%` },
+        { label: 'Runs measured', value: summaryValue(summary.runs_measured) },
+        { label: 'Files measured', value: summaryValue(summary.files_measured) },
+        { label: 'Files covered', value: summaryValue(summary.files_covered) },
+        { label: 'Avg lines', value: summaryPercent(summary.avg_lines_pct) },
       ];
     default:
       return [];
@@ -881,14 +989,18 @@ const LENS_LABEL = {
 };
 const lensLabel = (slug) => LENS_LABEL[slug] || slug;
 
-// fmtTokens renders a token count compactly (14200 → "14.2K"); fmtUSD prices to cents. Both guard
-// non-numbers so a missing field renders "0"/"$0.00" rather than NaN.
-const fmtTokens = (n) => {
-  const v = Number(n) || 0;
+// fmtTokens renders a token count compactly (14200 -> "14.2K"); fmtUSD prices to cents. Missing
+// backend fields stay visibly unavailable instead of turning into zeroes.
+const fmtTokens = (n, fallback = 'unavailable') => {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return fallback;
   if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
   return String(v);
 };
-const fmtUSD = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+const fmtUSD = (n, fallback = 'unavailable') => {
+  const v = Number(n);
+  return Number.isFinite(v) ? `$${v.toFixed(2)}` : fallback;
+};
 
 const SIGNAL_EVENT_TYPES = ['signal_stage', 'signal_loopback', 'signal_verdict', 'test_progress'];
 const TERMINAL_SIGNAL_STATUSES = new Set(['completed', 'failed', 'blocked', 'cancelled']);
@@ -897,9 +1009,17 @@ function firstSignalValue(...values) {
   return values.find((v) => v !== undefined && v !== null && v !== '');
 }
 
-function formatSignalCount(value, fallback = '0') {
+function formatSignalCount(value, fallback = 'unavailable') {
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString() : fallback;
+}
+
+function summaryValue(value) {
+  return formatSignalCount(value);
+}
+
+function summaryPercent(value) {
+  return value == null || value === '' ? 'unavailable' : `${formatSignalCount(value)}%`;
 }
 
 function signalCompactSha(value) {
@@ -928,19 +1048,19 @@ function signalVerdictTone(verdict, status) {
 
 function signalStatusLabel(status) {
   if (status === 'completed') return 'Complete';
-  return signalHumanize(status, 'running');
+  return signalHumanize(status, 'unknown');
 }
 
-function signalRunSubtitle(data) {
+function SignalRunSubtitle({ data }) {
   const parts = [
     'Multi-mode test-intelligence pipeline',
     data.repo_full_name,
-    data.pr_number ? `PR #${data.pr_number}` : null,
+    data.pr_number ? <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} /> : null,
     data.pr_title,
     signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha)),
     data.trigger_source,
-  ].filter(Boolean);
-  return parts.join(' · ');
+  ];
+  return <InlineParts parts={parts} />;
 }
 
 function signalDistinctModels(tiers) {
@@ -950,12 +1070,20 @@ function signalDistinctModels(tiers) {
 function signalSpendLabel(usage) {
   if (usage?.priced) return fmtUSD(usage.cost_usd);
   if (usage?.total_tokens) return `${fmtTokens(usage.total_tokens)} tok`;
-  return '—';
+  return 'unavailable';
 }
 
 function signalTokenDetail(usage) {
   if (usage?.total_tokens) return `~${fmtTokens(usage.total_tokens)} tokens`;
-  return 'no token data';
+  return 'token data unavailable';
+}
+
+function signalTierTokenTotal(tier) {
+  const values = [tier.tokens_in, tier.tokens_out]
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value));
+  if (!values.length) return 'unavailable';
+  return `${fmtTokens(values.reduce((sum, value) => sum + value, 0))}t`;
 }
 
 function formatSignalMetadataValue(value) {
@@ -1051,8 +1179,9 @@ function SignalStatusPill({ status }) {
     skipped: ['bg-muted text-muted-foreground', AlertTriangle, 'Skipped'],
     blocked: ['bg-red-500/15 text-red-600', AlertTriangle, 'Blocked'],
     failed: ['bg-red-500/15 text-red-600', AlertTriangle, 'Failed'],
+    unknown: ['bg-muted text-muted-foreground', AlertTriangle, 'Unknown'],
   };
-  const [cls, Ico, label] = map[status] || map.skipped;
+  const [cls, Ico, label] = map[status] || map.unknown;
   return (
     <span
       className={cn(
@@ -1357,8 +1486,10 @@ function SignalMiniMap({ tiers, loopbacks, capabilities, onJump }) {
 // (`priced=false` and zero tokens — a legacy run or an all-skipped chain) it states that honestly
 // instead of rendering a fabricated bar.
 function SignalTokenMeter({ usage, tiers }) {
-  const input = Number(usage?.input_tokens) || 0;
-  const output = Number(usage?.output_tokens) || 0;
+  const inputKnown = Number.isFinite(Number(usage?.input_tokens));
+  const outputKnown = Number.isFinite(Number(usage?.output_tokens));
+  const input = inputKnown ? Number(usage.input_tokens) : 0;
+  const output = outputKnown ? Number(usage.output_tokens) : 0;
   const total = input + output;
   const priced = !!usage?.priced;
   if (total === 0) {
@@ -1375,11 +1506,15 @@ function SignalTokenMeter({ usage, tiers }) {
     <div className="space-y-2.5 p-4">
       <div className="flex items-baseline justify-between text-[12px]">
         <span className="text-muted-foreground">Input</span>
-        <span className="font-mono font-semibold tabular-nums">{input.toLocaleString()}</span>
+        <span className="font-mono font-semibold tabular-nums">
+          {inputKnown ? input.toLocaleString() : 'unavailable'}
+        </span>
       </div>
       <div className="flex items-baseline justify-between text-[12px]">
         <span className="text-muted-foreground">Output</span>
-        <span className="font-mono font-semibold tabular-nums">{output.toLocaleString()}</span>
+        <span className="font-mono font-semibold tabular-nums">
+          {outputKnown ? output.toLocaleString() : 'unavailable'}
+        </span>
       </div>
       <div className="flex h-2 overflow-hidden rounded-full bg-muted">
         <span className="block h-full bg-primary" style={{ width: `${inPct}%` }} />
@@ -1413,9 +1548,7 @@ function SignalTokenMeter({ usage, tiers }) {
                   </span>
                 ) : null}
                 <span className="ml-auto w-14 text-right font-mono font-semibold tabular-nums">
-                  {t.cost_usd != null
-                    ? fmtUSD(t.cost_usd)
-                    : `${fmtTokens((t.tokens_in || 0) + (t.tokens_out || 0))}t`}
+                  {t.cost_usd != null ? fmtUSD(t.cost_usd) : signalTierTokenTotal(t)}
                 </span>
               </div>
             );
@@ -1427,7 +1560,7 @@ function SignalTokenMeter({ usage, tiers }) {
           {priced ? 'est. spend · canonical pricing' : 'tokens recorded · pricing unavailable'}
         </span>
         <span className="font-mono text-[16px] font-bold">
-          {priced ? fmtUSD(usage.cost_usd) : '—'}
+          {priced ? fmtUSD(usage.cost_usd) : 'unavailable'}
         </span>
       </div>
     </div>
@@ -1547,12 +1680,21 @@ function SignalChainPage() {
   const distinctModels = signalDistinctModels(tiers);
   const shortSha = signalCompactSha(firstSignalValue(data.short_head_sha, data.head_sha));
   const runLabel = [
-    data.pr_number ? `PR #${data.pr_number}` : run ? `run ${String(run).slice(0, 8)}` : null,
+    data.pr_number ? (
+      <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} />
+    ) : run ? (
+      `run ${String(run).slice(0, 8)}`
+    ) : null,
     shortSha,
     data.trigger_source,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 ? ' · ' : null}
+        {part}
+      </Fragment>
+    ));
   const streamSettled = TERMINAL_SIGNAL_STATUSES.has(String(data.status || '').toLowerCase());
 
   // Open-tier set: default to every tier that actually ran (completed/running/skipped — i.e. not
@@ -1588,24 +1730,40 @@ function SignalChainPage() {
     ? fmtUSD(usage.cost_usd)
     : usage.total_tokens
       ? `${fmtTokens(usage.total_tokens)} tok`
-      : 'n/a';
+      : 'unavailable';
+  const attestationLabel =
+    data.attested === true
+      ? 'attested'
+      : data.attested === false
+        ? 'not attested'
+        : 'attestation unavailable';
   const metaItems = [
     {
       label: 'Trigger',
-      value: signalHumanize(data.trigger_source, 'manual'),
-      detail: [data.source_type, data.pr_number ? `PR #${data.pr_number}` : null, data.pr_title]
-        .filter(Boolean)
-        .join(' · '),
+      value: signalHumanize(data.trigger_source, 'unknown'),
+      detail: (
+        <InlineParts
+          parts={[
+            data.source_type,
+            data.pr_number ? <PrLink key="pr" data={data} label={`PR #${data.pr_number}`} /> : null,
+            data.pr_title,
+          ]}
+        />
+      ),
     },
     {
       label: 'Flow',
       value: `${tiers.length}-tier SignalChain`,
-      detail: `${firedLoopbacks} of ${loopbackCapabilities.length || 2} loopbacks fired`,
+      detail: loopbackCapabilities.length
+        ? `${firedLoopbacks} of ${loopbackCapabilities.length} loopbacks fired`
+        : 'loopback inventory unavailable',
     },
     {
       label: 'Selected / ran',
       value: `${formatSignalCount(data.selected)} / ${formatSignalCount(data.executed)}`,
-      detail: `${formatSignalCount(data.cached)} cached · budget ${data.risk_budget || 'n/a'}`,
+      detail: `${formatSignalCount(data.cached)} cached · budget ${
+        data.risk_budget || 'unavailable'
+      }`,
     },
     {
       label: 'Models',
@@ -1615,9 +1773,7 @@ function SignalChainPage() {
     {
       label: 'Verdict',
       value: formatSignalVerdict(data.verdict),
-      detail: `${signalSpendLabel(usage)} · ${signalTokenDetail(usage)} · ${
-        data.attested ? 'attested' : 'not attested'
-      }`,
+      detail: `${signalSpendLabel(usage)} · ${signalTokenDetail(usage)} · ${attestationLabel}`,
       tone: data.verdict === 'pass' ? 'text-emerald-600' : undefined,
     },
   ];
@@ -1653,14 +1809,6 @@ function SignalChainPage() {
 
   return (
     <div className="space-y-5">
-      <Link
-        to={run ? `/pulse/runs/${run}` : '/pulse/runs'}
-        className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-      >
-        <ArrowRight className="h-3.5 w-3.5 rotate-180" />
-        {run ? `Run ${String(run).slice(0, 8)}` : 'Runs'}
-      </Link>
-
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1701,7 +1849,9 @@ function SignalChainPage() {
               {stream.connected ? 'streaming' : stream.error ? 'stream fallback' : 'lens backed'}
             </span>
           </div>
-          <p className="mt-0.5 text-sm text-muted-foreground">{signalRunSubtitle(data)}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            <SignalRunSubtitle data={data} />
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {run ? (
@@ -1841,7 +1991,7 @@ function SignalChainPage() {
               </div>
               <div className="text-right">
                 <div className="font-mono text-[20px] font-bold leading-none">
-                  {usage.priced ? fmtUSD(usage.cost_usd) : '—'}
+                  {usage.priced ? fmtUSD(usage.cost_usd) : 'unavailable'}
                 </div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">flow spend</div>
               </div>
@@ -1981,7 +2131,15 @@ function SelectionPage() {
           icon={FileDiff}
           label="Files changed"
           value={String(changedFiles)}
-          detail={`PR ${data.pr_number ?? 'run'} impact`}
+          detail={
+            data.pr_number ? (
+              <>
+                <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> impact
+              </>
+            ) : (
+              'run impact'
+            )
+          }
         />
         <Kpi
           icon={Target}
@@ -5283,14 +5441,15 @@ function ShadowStatic() {
 
 export default function PulseTestControlPage() {
   const location = useLocation();
+  const [params] = useSearchParams();
   const key = pageKeyFromPath(location.pathname);
+  const run = params.get('run');
   const [startRunOpen, setStartRunOpen] = useState(false);
   const meta = PAGE_META[key];
   const Icon = meta.icon;
   // For run-scoped views the static subtitle embeds fabricated run numbers; replace it with live
   // run figures when a ?run= slice is available, else keep the generic static subtitle.
-  const liveSubtitle = useRunSubtitle(key);
-  const subtitle = liveSubtitle || meta.subtitle;
+  const subtitle = useRunPageSubtitle(key, meta.subtitle);
 
   useEffect(() => {
     const openStartRun = () => setStartRunOpen(true);
@@ -5328,6 +5487,7 @@ export default function PulseTestControlPage() {
             {meta.title}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+          <RunBackLink run={run} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => setStartRunOpen(true)}>

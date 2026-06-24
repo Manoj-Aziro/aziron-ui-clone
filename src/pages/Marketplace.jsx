@@ -739,7 +739,7 @@ export default function Marketplace() {
                           ))
                         : displayedItems.map((item) => (
                             <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
-                              {item._kind === 'agent' ? (
+                              {item._kind === 'agentt' ? (
                                 <MarketplaceAgentCard
                                   agent={item}
                                   onFork={handleOpenFork}

@@ -1,21 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity,
+  AlertOctagon,
+  Check,
+  ChevronRight,
+  CircleDot,
   Bug,
   DownloadCloud,
+  Ellipsis,
+  FolderGit2,
   GitMerge,
   GitPullRequest,
-  History,
+  GitPullRequestClosed,
+  Inbox as InboxIcon,
   Play,
   Plus,
-  StopCircle,
+  Radio,
   RefreshCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  StopCircle,
+  Target,
   TestTube2,
+  Unlink,
   Wrench,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -32,24 +43,24 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useHeaderActions } from '@/components/app-layout';
 import { cn } from '@/lib/utils';
-import PulsePipelineStepper from '@/components/pulse/PulsePipelineStepper';
 import { pulseApi } from '@/services/pulseApiService';
 import { filterInbox, groupByRepo, inboxOwner, relativeTime, sortInbox } from '@/lib/pulse/format';
-import { deriveSparkline } from '@/lib/pulse/trends';
-import {
-  IconChip,
-  ItemOwnerAvatar,
-  LiveDot,
-  SeverityChip,
-  StatusPill,
-} from '@/components/pulse/atoms';
+import { ItemOwnerAvatar, LiveDot, SeverityChip, StatusPill } from '@/components/pulse/atoms';
 import PulseFilterBar from '@/components/pulse/PulseFilterBar';
 import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
-import KpiSparkline from '@/components/pulse/KpiSparkline';
 import { emptyFilters } from '@/lib/pulse/filters';
+import { testRunDefaults } from '@/lib/pulse/runDefaults';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const initialIncidentForm = {
@@ -58,87 +69,6 @@ const initialIncidentForm = {
   repo_full_name: '',
   html_url: '',
 };
-
-// Per-tone styling for KPI tiles: the tinted icon chip + the sparkline stroke color.
-// Sparkline colors are concrete hex (recharts strokes can't resolve CSS vars); the PR-reviews
-// indigo tracks the --primary token visually.
-const KPI_TONE = {
-  danger: {
-    chip: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300',
-    spark: '#ef4444',
-    card: 'border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10',
-  },
-  blue: {
-    chip: 'bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300',
-    spark: '#2563eb',
-  },
-  primary: { chip: 'bg-primary/10 text-primary', spark: '#6366f1' },
-  amber: {
-    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
-    spark: '#f59e0b',
-  },
-  green: {
-    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
-    spark: '#10b981',
-  },
-  neutral: { chip: 'bg-muted text-muted-foreground', spark: '#94a3b8' },
-};
-
-// Colored icon chip per session type, for the Recent activity rows.
-const RECENT_TONE = {
-  pr_review: { icon: GitPullRequest, chip: 'bg-primary/10 text-primary' },
-  rca: {
-    icon: ShieldCheck,
-    chip: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
-  },
-  fix: {
-    icon: Wrench,
-    chip: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
-  },
-};
-
-function formatMetricDetailValue(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return value.toLocaleString();
-  return value ?? 0;
-}
-
-function Metric({ label, value, icon: Icon, sublabel, tone = 'neutral', onClick, spark, details }) {
-  const t = KPI_TONE[tone] || KPI_TONE.neutral;
-  const Tag = onClick ? 'button' : 'div';
-  return (
-    <Tag
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
-      className={cn(
-        'flex h-full min-h-[13rem] flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition',
-        t.card,
-        onClick && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <IconChip icon={Icon} size="h-7 w-7" iconClassName="h-3.5 w-3.5" className={t.chip} />
-        <span className="text-xs font-semibold text-muted-foreground">{label}</span>
-      </div>
-      <div className="mt-2 text-[27px] font-bold leading-none tracking-tight">{value ?? 0}</div>
-      {sublabel ? <div className="mt-1 text-[11px] text-muted-foreground">{sublabel}</div> : null}
-      {spark ? <KpiSparkline data={spark.data} color={t.spark} height={36} /> : null}
-      {details?.length ? (
-        <div className="mt-3 grid grid-cols-3 gap-1.5 border-t pt-3">
-          {details.map((detail) => (
-            <div key={detail.label} className="min-w-0 rounded-lg bg-muted/40 px-2 py-1.5">
-              <div className="truncate text-[10px] font-medium text-muted-foreground">
-                {detail.label}
-              </div>
-              <div className="mt-0.5 truncate text-sm font-semibold leading-none">
-                {formatMetricDetailValue(detail.value)}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </Tag>
-  );
-}
 
 function compactRepoLabel(value) {
   const label = String(value || '');
@@ -209,9 +139,6 @@ const AUTO_SIGNAL_CAPS = [
   { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
 ];
 const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
-const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {
-  auto_mode_enabled: true,
-});
 
 // One capability toggle row inside the Auto Mode popover. A cap is only operable when
 // the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
@@ -232,19 +159,23 @@ function AutoCapRow({ cap, checked, master, saving, onToggle }) {
   );
 }
 
-function AutoModeControl({ settings, saving, onToggle }) {
-  const s = settings || AUTO_CAP_DEFAULTS;
-  const master = !!s.auto_mode_enabled;
-  const activeCount = ALL_AUTO_CAPS.filter((c) => master && s[c.key]).length;
-  const statusLabel = !master
-    ? 'Off'
-    : activeCount === ALL_AUTO_CAPS.length
-      ? 'On'
-      : activeCount === 0
-        ? 'Paused'
-        : `${activeCount}/${ALL_AUTO_CAPS.length}`;
+function AutoModeControl({ settings, saving, loading, onToggle }) {
+  const available = Boolean(settings);
+  const master = available && !!settings.auto_mode_enabled;
+  const activeCount = ALL_AUTO_CAPS.filter((c) => master && settings[c.key]).length;
+  const statusLabel = !available
+    ? loading
+      ? 'Loading'
+      : 'Unavailable'
+    : !master
+      ? 'Off'
+      : activeCount === ALL_AUTO_CAPS.length
+        ? 'On'
+        : activeCount === 0
+          ? 'Paused'
+          : `${activeCount}/${ALL_AUTO_CAPS.length}`;
   const dotClass =
-    !master || activeCount === 0
+    !available || !master || activeCount === 0
       ? 'bg-muted-foreground'
       : activeCount === ALL_AUTO_CAPS.length
         ? 'bg-emerald-500'
@@ -269,7 +200,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
             </div>
             <Switch
               checked={master}
-              disabled={saving}
+              disabled={saving || !available}
               onCheckedChange={(v) => onToggle({ auto_mode_enabled: v })}
             />
           </div>
@@ -278,9 +209,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -293,9 +224,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -311,6 +242,251 @@ function AutoModeControl({ settings, saving, onToggle }) {
   );
 }
 
+const BAR_HEIGHTS = {
+  steady: [30, 55, 40, 70, 45, 38],
+  clear: [50, 35, 60, 20, 15, 4],
+  low: [25, 18, 30, 12, 8, 4],
+  strong: [40, 65, 50, 80, 60, 72],
+};
+
+const BAR_TONES = {
+  primary: 'bg-chart-3/60 last:bg-chart-4',
+  success: 'bg-destructive/35 last:bg-success',
+  warning: 'bg-warning/40 last:bg-muted-foreground/50',
+  muted: 'bg-muted-foreground/30 last:bg-muted-foreground/50',
+};
+
+const ATTENTION_TONES = {
+  warning: {
+    rail: 'bg-warning',
+    chip: 'bg-warning/15 text-warning',
+    badge: 'bg-warning/15 text-warning',
+  },
+  destructive: {
+    rail: 'bg-destructive',
+    chip: 'bg-destructive/15 text-destructive',
+    badge: 'bg-destructive/15 text-destructive',
+  },
+  info: {
+    rail: 'bg-info',
+    chip: 'bg-info/15 text-info',
+    badge: 'bg-info/15 text-info',
+  },
+  muted: {
+    rail: 'bg-muted-foreground',
+    chip: 'bg-muted text-muted-foreground',
+    badge: 'bg-muted text-muted-foreground',
+  },
+  success: {
+    rail: 'bg-success',
+    chip: 'bg-success/15 text-success',
+    badge: 'bg-success/15 text-success',
+  },
+};
+
+function formatNumber(value, fallback = 0) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value.toLocaleString();
+  return value ?? fallback;
+}
+
+function SparkBars({ bars = BAR_HEIGHTS.steady, tone = 'primary' }) {
+  return (
+    <div className="mt-2 flex h-6 items-end gap-[3px]" aria-hidden="true">
+      {bars.map((height, index) => (
+        <span
+          key={`${height}-${index}`}
+          className={cn('h-1 w-full rounded-sm transition-[height]', BAR_TONES[tone])}
+          style={{ height: `${height}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FleetPulseCard({
+  label,
+  value,
+  valueClassName,
+  detail,
+  note,
+  icon: Icon,
+  bars,
+  barTone,
+  status,
+  statusClassName,
+  progress,
+  to,
+  onClick,
+}) {
+  const className =
+    'group min-h-[9.5rem] border-b border-r border-border p-4 text-left transition-colors hover:bg-accent/40 md:last:border-r-0 xl:border-b-0 xl:last:border-r-0';
+  const content = (
+    <>
+      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+      </div>
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <span className={cn('font-mono text-2xl font-bold', valueClassName)}>
+          {formatNumber(value)}
+        </span>
+        {detail ? (
+          <span className="font-mono text-[10px] text-muted-foreground">{detail}</span>
+        ) : null}
+        {status ? (
+          <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', statusClassName)}>
+            {status}
+          </span>
+        ) : null}
+      </div>
+      {typeof progress === 'number' ? (
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div className="h-full bg-warning/70" style={{ width: `${progress}%` }} />
+        </div>
+      ) : (
+        <SparkBars bars={bars} tone={barTone} />
+      )}
+      {note ? <div className="mt-1 text-[10px] text-muted-foreground">{note}</div> : null}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {content}
+      </button>
+    );
+  }
+
+  if (to) {
+    return (
+      <Link to={to} className={className}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={className}>{content}</div>;
+}
+
+function AttentionRow({ item }) {
+  const tone = ATTENTION_TONES[item.tone] || ATTENTION_TONES.muted;
+  const Icon = item.icon;
+  const Action = item.to ? Link : 'button';
+  const actionProps = item.to
+    ? { to: item.to }
+    : { type: 'button', onClick: item.onAction, disabled: item.actionDisabled };
+  return (
+    <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40">
+      <span className={cn('w-1 self-stretch rounded-full', tone.rail)} />
+      <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg', tone.chip)}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+              tone.badge
+            )}
+          >
+            {item.badge}
+          </span>
+          <span className="truncate text-sm font-medium">{item.title}</span>
+        </div>
+        <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+          {item.detail}
+        </div>
+      </div>
+      {item.actionLabel ? (
+        <Action
+          {...actionProps}
+          className={cn(
+            'hidden h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors sm:inline-flex',
+            item.primary
+              ? 'bg-primary text-primary-foreground hover:opacity-90'
+              : 'border border-border bg-card hover:bg-accent',
+            item.actionDisabled && 'pointer-events-none opacity-60'
+          )}
+        >
+          {item.actionLabel}
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Action>
+      ) : null}
+    </li>
+  );
+}
+
+function normalizeActivityStatus(status) {
+  const value = String(status || '').toLowerCase();
+  if (['running', 'queued', 'pending', 'dispatched'].includes(value)) return 'running';
+  if (value === 'failed' || value === 'cancelled') return 'cancelled';
+  return 'completed';
+}
+
+function activityTypeLabel(type) {
+  return String(type || 'session').replace('_', '-');
+}
+
+function ActivityStatusIcon({ status, type }) {
+  const bucket = normalizeActivityStatus(status);
+  if (bucket === 'completed') return <Check className="h-2.5 w-2.5" />;
+  if (bucket === 'cancelled') return <X className="h-2.5 w-2.5" />;
+  if (type === 'fix') return <Wrench className="h-2.5 w-2.5" />;
+  return <Radio className="h-2.5 w-2.5" />;
+}
+
+function activityStatusTone(status) {
+  const bucket = normalizeActivityStatus(status);
+  if (bucket === 'completed') return 'bg-success/15 text-success';
+  if (bucket === 'cancelled') return 'bg-muted text-muted-foreground';
+  return 'bg-warning/15 text-warning';
+}
+
+function activityTypeTone(type) {
+  if (type === 'fix') return 'bg-accent text-accent-foreground';
+  if (type === 'pr_review') return 'bg-info/15 text-info';
+  if (type === 'flow') return 'bg-primary/10 text-primary';
+  return 'bg-info/15 text-info';
+}
+
+function ActivityTimelineRow({ row, isLast }) {
+  return (
+    <li className="relative pl-6">
+      <span
+        className={cn(
+          'absolute left-0 top-1 grid h-4 w-4 place-items-center rounded-full',
+          activityStatusTone(row.status)
+        )}
+      >
+        <ActivityStatusIcon status={row.status} type={row.type} />
+      </span>
+      {!isLast ? (
+        <span className="absolute bottom-[-16px] left-[7px] top-5 w-px bg-border" />
+      ) : null}
+      <div className="flex items-center gap-1.5">
+        <span
+          className={cn(
+            'rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+            activityTypeTone(row.type)
+          )}
+        >
+          {activityTypeLabel(row.type)}
+        </span>
+        <StatusPill value={row.status} className="border-0" />
+      </div>
+      <Link
+        to={row.to}
+        title={row.fullTitle || row.title}
+        className="mt-1 block truncate text-[13px] font-medium leading-snug underline-offset-4 hover:underline"
+      >
+        {row.title}
+      </Link>
+      <div className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">{row.meta}</div>
+    </li>
+  );
+}
+
 // Per-tile drilldown config. `kind` selects the row renderer; `fetch` returns the rows.
 const DRILLDOWNS = {
   open_inbox: {
@@ -320,6 +496,16 @@ const DRILLDOWNS = {
     empty: 'Inbox is clear — new GitHub PRs, issues, and incidents land here.',
     fetch: () =>
       pulseApi.inbox({ status: 'all', limit: 200 }).then((r) => sortInbox(r?.items || [])),
+  },
+  failed_sessions: {
+    title: 'Failed sessions',
+    description: 'Pulse sessions that ended in failure — triage and re-run.',
+    kind: 'session',
+    empty: 'No failed sessions — the estate is green.',
+    // `metric` mirrors the dashboard failed_sessions count server-side (status='failed', tenant-scoped,
+    // non-canvas) so the Triage drill-down matches the tile instead of client-filtering a capped page.
+    fetch: () =>
+      pulseApi.sessions({ metric: 'failed_sessions', limit: 200 }).then((r) => r?.sessions || []),
   },
   pr_reviews: {
     title: 'PR Reviews',
@@ -455,85 +641,9 @@ function InboxItemRow({ item, startingItem, onStart }) {
   );
 }
 
-function SessionRow({ session }) {
-  const tone = RECENT_TONE[session.session_type] || RECENT_TONE.pr_review;
-  const rowTitle =
-    session.status === 'failed' && session.error_message
-      ? `${session.title || 'Session'} - ${session.error_message}`
-      : session.title;
-  const displayTitle = compactActivityTitle(session.title);
-  return (
-    <Link
-      to={`/pulse/sessions/${session.id}`}
-      title={rowTitle}
-      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
-    >
-      <IconChip icon={tone.icon} className={tone.chip} />
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="truncate text-sm font-medium">{displayTitle}</div>
-        <div className="text-xs text-muted-foreground">
-          {session.session_type}
-          {session.created_at ? ` · ${relativeTime(session.created_at)}` : ''}
-        </div>
-      </div>
-      <StatusPill value={session.status} />
-      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
-    </Link>
-  );
-}
-
-// ONE recent-activity row per FLOW RUN (its ~8 stage sessions are hidden from the rail) with the
-// pipeline miniature: dots fill as stages complete, the current stage pulses while running.
-function FlowRunRow({ run }) {
-  const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
-  const running = run.status === 'running' || run.status === 'queued';
-  const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
-    run.repo_full_name ? ` - ${compactRepoLabel(run.repo_full_name)}` : ''
-  }`;
-  const rowTitle =
-    run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title;
-  return (
-    <Link
-      to={`/pulse/flows/${run.flow_definition_id}/runs/${run.id}`}
-      title={rowTitle}
-      className="flex h-14 items-center gap-3 overflow-hidden px-3 py-2 hover:bg-muted/40"
-    >
-      <IconChip icon={GitMerge} className="bg-primary/10 text-primary" />
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="flex items-center gap-2">
-          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-primary">
-            FIX FLOW
-          </span>
-          <span className="truncate text-sm font-medium">
-            {issue ? `issue #${issue}` : 'manual trigger'}
-            {run.repo_full_name ? ` · ${compactRepoLabel(run.repo_full_name)}` : ''}
-          </span>
-        </div>
-        <div className="mt-1 flex items-center gap-2">
-          <PulsePipelineStepper
-            size="mini"
-            runStatus={run.status}
-            currentNodeId={run.current_node_id || ''}
-            cycleCount={run.cycle_count || 0}
-          />
-          <span className="truncate text-xs text-muted-foreground">
-            {running && run.current_node_id
-              ? `${run.current_node_id} running`
-              : run.pr_url
-                ? `PR ${String(run.pr_url).match(/(\d+)\s*$/)?.[1] ? `#${String(run.pr_url).match(/(\d+)\s*$/)[1]} ` : ''}opened`
-                : run.status}
-            {run.created_at ? ` · ${relativeTime(run.created_at)}` : ''}
-          </span>
-        </div>
-      </div>
-      <StatusPill value={run.status} />
-      <Play className="h-4 w-4 shrink-0 text-muted-foreground" />
-    </Link>
-  );
-}
-
 export default function PulseDashboard() {
   const navigate = useNavigate();
+  const { setHideAppHeader } = useHeaderActions();
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState({});
   const [connections, setConnections] = useState([]);
@@ -544,6 +654,7 @@ export default function PulseDashboard() {
   const [testRuns, setTestRuns] = useState([]);
   const [fleet, setFleet] = useState(null);
   const [autonomy, setAutonomy] = useState(null);
+  const [testControlSettings, setTestControlSettings] = useState({});
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
@@ -560,6 +671,7 @@ export default function PulseDashboard() {
   const [drilldownLoading, setDrilldownLoading] = useState(false);
   const [syncingInbox, setSyncingInbox] = useState(false);
   const [stoppingAll, setStoppingAll] = useState(false);
+  const [calibrating, setCalibrating] = useState(false);
   const loadingRef = useRef(false);
 
   const load = async () => {
@@ -576,6 +688,7 @@ export default function PulseDashboard() {
         flowRunsRes,
         testRunsRes,
         fleetRes,
+        testControlSettingsRes,
       ] = await Promise.all([
         pulseApi.dashboard(),
         // Load every inbox item (not just new/queued) so the client-side Status
@@ -588,6 +701,7 @@ export default function PulseDashboard() {
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
         pulseApi.fleet().catch(() => null),
+        pulseApi.testControlSettings().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
@@ -595,9 +709,10 @@ export default function PulseDashboard() {
       setFlowRuns(flowRunsRes?.runs || []);
       setTestRuns(testRunsRes?.runs || []);
       setFleet(fleetRes);
+      setTestControlSettings(testControlSettingsRes?.settings || {});
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
-      if (autonomyRes) setAutonomy(autonomyRes);
+      setAutonomy(autonomyRes || null);
       setLastUpdated(new Date());
     } catch (error) {
       toast.error(error.message || 'Failed to load Pulse');
@@ -687,6 +802,11 @@ export default function PulseDashboard() {
   }, []);
 
   useEffect(() => {
+    setHideAppHeader(true);
+    return () => setHideAppHeader(false);
+  }, [setHideAppHeader]);
+
+  useEffect(() => {
     const onKey = (event) => {
       if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
         event.preventDefault();
@@ -713,11 +833,38 @@ export default function PulseDashboard() {
     }
   }, []);
 
-  const metrics = useMemo(() => {
-    const activeSessions = dashboard.active_sessions || 0;
-    const prSessions = sessions.filter((s) => s.session_type === 'pr_review');
-    const rcaSessions = sessions.filter((s) => s.session_type === 'rca');
-    const repoStats = repoIntelligence.reduce(
+  // Calibrate the faulty-change risk model from accumulated labelled run history, then refresh so the
+  // recall metric (and the attention item) reflect the freshly trained model.
+  const calibrate = useCallback(async () => {
+    if (calibrating) return;
+    setCalibrating(true);
+    try {
+      const res = await pulseApi.calibrateRiskModel();
+      const recallPct =
+        res?.estate_recall != null ? `${Math.round(res.estate_recall * 100)}% recall` : null;
+      if (res?.repos_calibrated > 0) {
+        toast.success(
+          `Calibrated ${res.repos_calibrated} repo${res.repos_calibrated === 1 ? '' : 's'}${
+            recallPct ? ` · ${recallPct}` : ''
+          }`
+        );
+      } else {
+        toast.message('Not enough labelled run history yet', {
+          description: `${formatNumber(res?.labelled_runs || 0)} labelled changes · need ${
+            res?.min_labels ?? 5
+          } faulty per repo to calibrate.`,
+        });
+      }
+      await load();
+    } catch (error) {
+      toast.error(error.message || 'Calibration failed');
+    } finally {
+      setCalibrating(false);
+    }
+  }, [calibrating]);
+
+  const repoSummary = useMemo(() => {
+    const stats = repoIntelligence.reduce(
       (acc, repo) => {
         const status = String(repo.status || '').toLowerCase();
         if (status === 'ready') acc.ready += 1;
@@ -729,68 +876,14 @@ export default function PulseDashboard() {
       },
       { ready: 0, indexing: 0, files: 0, symbols: 0, edges: 0 }
     );
-    const indexedRepos = dashboard.indexed_repos ?? repoStats.ready;
-    const totalRepos = dashboard.repositories ?? repoIntelligence.length;
-    const indexedSymbols = dashboard.indexed_symbols ?? repoStats.symbols;
-    return [
-      {
-        label: 'Open Inbox',
-        value: dashboard.inbox_open,
-        icon: Activity,
-        tone: 'blue',
-        sublabel: 'PRs · issues · incidents',
-        onClick: () => openDrilldown('open_inbox'),
-        spark: { data: deriveSparkline(inbox) },
-        details: [
-          { label: 'Repos', value: totalRepos },
-          { label: 'Indexed', value: indexedRepos },
-          { label: 'Links', value: dashboard.repo_links },
-        ],
-      },
-      {
-        label: 'PR Reviews',
-        value: dashboard.pr_reviews,
-        icon: GitPullRequest,
-        tone: 'primary',
-        sublabel: 'all time',
-        onClick: () => openDrilldown('pr_reviews'),
-        spark: { data: deriveSparkline(prSessions) },
-        details: [
-          { label: 'Completed', value: dashboard.completed_sessions },
-          { label: 'Failed', value: dashboard.failed_sessions },
-          { label: 'Fixes', value: dashboard.fix_sessions },
-        ],
-      },
-      {
-        label: 'In Progress',
-        value: activeSessions,
-        icon: Wrench,
-        tone: 'amber',
-        sublabel: 'pending or running',
-        onClick: () => openDrilldown('in_progress'),
-        spark: { data: deriveSparkline(sessions) },
-        details: [
-          { label: 'Active', value: activeSessions },
-          { label: 'Ready', value: repoStats.ready || indexedRepos },
-          { label: 'Indexing', value: repoStats.indexing },
-        ],
-      },
-      {
-        label: 'RCAs',
-        value: dashboard.rcas_completed,
-        icon: ShieldCheck,
-        tone: 'green',
-        sublabel: 'completed',
-        onClick: () => openDrilldown('rcas'),
-        spark: { data: deriveSparkline(rcaSessions) },
-        details: [
-          { label: 'Symbols', value: indexedSymbols },
-          { label: 'Files', value: repoStats.files },
-          { label: 'Edges', value: repoStats.edges },
-        ],
-      },
-    ];
-  }, [dashboard, inbox, repoIntelligence, sessions, openDrilldown]);
+    return {
+      ...stats,
+      indexedRepos: dashboard.indexed_repos ?? stats.ready,
+      totalRepos: dashboard.repositories ?? repoIntelligence.length,
+      indexedSymbols: dashboard.indexed_symbols ?? stats.symbols,
+      repoLinks: dashboard.repo_links ?? connections.length,
+    };
+  }, [dashboard, repoIntelligence, connections.length]);
 
   const testRunStats = useMemo(() => {
     const today = new Date().toDateString();
@@ -808,15 +901,88 @@ export default function PulseDashboard() {
       flakeQuarantined:
         dashboard.flake_quarantined ??
         testRuns.filter((run) => run.verdict === 'fail_flake_quarantined').length,
-      // Faulty-change recall requires a calibrated risk model trained on labeled merge-window
-      // outcomes. In shadow mode there is no merge-window outcome data yet, the estate risk models
-      // are still cold (empty_model), and the backend emits no recall field. So we surface the honest
-      // 'n/a' here — matching the risk-model lens (PulseTestControlPage) — instead of a fabricated
-      // number. Wire this to a server-computed metric once a calibrated model exists.
-      recall: 'n/a',
+      // Faulty-change recall comes from the calibrated risk model: the backend computes it from the
+      // labelled run history (REAL/FLAKE outcomes joined to run verdicts) and surfaces the estate
+      // average as dashboard.risk_recall (null until a repo crosses the calibration threshold). We
+      // show the honest 'n/a' only while uncalibrated; the "Calibrate" action trains it.
+      recall: dashboard.risk_recall != null ? `${Math.round(dashboard.risk_recall * 100)}%` : 'n/a',
     };
   }, [testRuns, dashboard]);
   const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
+  const runDefaults = useMemo(
+    () => testRunDefaults({ settings: testControlSettings, fleet }),
+    [fleet, testControlSettings]
+  );
+
+  const fleetStats = useMemo(
+    () => [
+      {
+        label: 'Runs today',
+        value: testRunStats.runsToday,
+        detail: `${testRunStats.running} queued · ${Math.max(
+          Number(dashboard.active_sessions || 0) - testRunStats.running,
+          0
+        )} running`,
+        icon: Play,
+        bars: BAR_HEIGHTS.steady,
+        barTone: 'primary',
+        note: `${formatNumber(dashboard.test_runs_7d_avg, 'n/a')} 7-day avg`,
+        to: '/pulse/runs',
+      },
+      {
+        label: 'Standing red',
+        value: testRunStats.attention,
+        icon: AlertOctagon,
+        bars: BAR_HEIGHTS.clear,
+        barTone: 'success',
+        valueClassName: testRunStats.attention === 0 ? 'text-success' : 'text-destructive',
+        status: testRunStats.attention === 0 ? 'all clear' : 'needs triage',
+        statusClassName:
+          testRunStats.attention === 0
+            ? 'bg-success/15 text-success'
+            : 'bg-destructive/15 text-destructive',
+        note: 'blocked / failed manual runs',
+        to: '/pulse/runs',
+      },
+      {
+        label: 'Flake quarantine',
+        value: testRunStats.flakeQuarantined,
+        detail: 'from artifacts',
+        icon: Bug,
+        bars: BAR_HEIGHTS.low,
+        barTone: 'warning',
+        note:
+          testRunStats.flakeQuarantined === 0
+            ? 'no quarantined tests'
+            : 'quarantined from execution artifacts',
+        to: '/pulse/flake',
+      },
+      {
+        label: 'PR Reviews',
+        value: dashboard.pr_reviews,
+        detail: 'all time',
+        icon: GitPullRequest,
+        bars: BAR_HEIGHTS.strong,
+        barTone: 'primary',
+        note: `${formatNumber(dashboard.completed_sessions)} completed · ${formatNumber(
+          dashboard.failed_sessions
+        )} failed · ${formatNumber(dashboard.fix_sessions)} fixes`,
+        onClick: () => openDrilldown('pr_reviews'),
+      },
+      {
+        label: 'Risk model',
+        value: testRunStats.recall,
+        icon: Target,
+        valueClassName: 'text-warning',
+        status: 'shadow',
+        statusClassName: 'bg-warning/15 text-warning',
+        progress: testRunStats.recall === 'n/a' ? 34 : 68,
+        note: `recall not yet calibrated · ${runtimeStatus.value} runtime`,
+        to: '/pulse/risk-model',
+      },
+    ],
+    [dashboard, openDrilldown, runtimeStatus.value, testRunStats]
+  );
 
   const repoStatusByName = useMemo(
     () => new Map(repoIntelligence.map((repo) => [repo.repo_full_name?.toLowerCase(), repo])),
@@ -894,11 +1060,11 @@ export default function PulseDashboard() {
             e2e: false,
           },
           selectionMode: 'pulse_selected',
-          riskBudget: 'balanced',
-          includeQuarantined: false,
+          riskBudget: runDefaults.riskBudget,
+          includeQuarantined: runDefaults.includeQuarantined,
           runtime: {
-            pool: 'pulse-fleet-ut',
-            runnerCount: 4,
+            pool: runDefaults.runtimePool,
+            runnerCount: runDefaults.runnerCount,
           },
           metadata: {
             entryPoint: 'pulse_inbox_run_ut',
@@ -965,289 +1131,473 @@ export default function PulseDashboard() {
     setIncidentForm((current) => ({ ...current, [field]: value }));
 
   const drilldownConfig = drilldown ? DRILLDOWNS[drilldown] : null;
+  const readyRepos = repoIntelligence.filter((repo) => repo.status === 'ready').length;
+  const openBacklog = dashboard.inbox_open ?? inbox.length;
+  // Open inbox items not yet claimed by a session — the genuinely actionable backlog. Server computes
+  // it (status new/queued AND no session.inbox_item_id); fall back to the client-side join.
+  const unassignedBacklog =
+    dashboard.inbox_unassigned ?? inbox.filter((item) => !sessionByItemId.has(item.id)).length;
+  const syncedCount = dashboard.inbox_synced ?? inbox.length;
+  const firstReviewCandidate = inbox.find(
+    (item) => item.item_type === 'pull_request' && !sessionByItemId.has(item.id)
+  );
+  const hasRunningSessions = sessions.some((s) => s.status === 'running' || s.status === 'queued');
+  const activityRows = useMemo(() => {
+    const flowRows = flowRuns.map((run) => {
+      const issue = String(run.trigger_url || '').match(/(\d+)\s*$/)?.[1];
+      const title = `${issue ? `issue #${issue}` : 'manual trigger'}${
+        run.repo_full_name ? ` - ${compactRepoLabel(run.repo_full_name)}` : ''
+      }`;
+      return {
+        key: `flow-${run.id}`,
+        at: run.created_at,
+        bucket: normalizeActivityStatus(run.status),
+        status: run.status,
+        type: 'flow',
+        title,
+        fullTitle:
+          run.status === 'failed' && run.error_message ? `${title} - ${run.error_message}` : title,
+        meta: `${run.created_at ? relativeTime(run.created_at) : 'recent'} · ${
+          run.current_node_id || run.status || 'flow run'
+        }`,
+        to: `/pulse/flows/${run.flow_definition_id}/runs/${run.id}`,
+      };
+    });
+    const sessionRows = sessions
+      .filter((session) => !session.flow_run_id)
+      .map((session) => {
+        const title = compactActivityTitle(session.title);
+        return {
+          key: session.id,
+          at: session.created_at,
+          bucket: normalizeActivityStatus(session.status),
+          status: session.status,
+          type: session.session_type,
+          title,
+          fullTitle:
+            session.status === 'failed' && session.error_message
+              ? `${session.title || 'Session'} - ${session.error_message}`
+              : session.title,
+          meta: `${session.created_at ? relativeTime(session.created_at) : 'recent'} · ${
+            session.repo_full_name ? compactRepoLabel(session.repo_full_name) : session.session_type
+          }`,
+          to: `/pulse/sessions/${session.id}`,
+        };
+      });
+    return [...flowRows, ...sessionRows].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+  }, [flowRuns, sessions]);
+  const activityCounts = activityRows.reduce(
+    (acc, row) => ({ ...acc, [row.bucket]: (acc[row.bucket] || 0) + 1 }),
+    {}
+  );
+  const activityFilterChips = [
+    { id: 'all', label: 'All', count: activityRows.length },
+    { id: 'running', label: 'Running', count: activityCounts.running || 0 },
+    { id: 'completed', label: 'Done', count: activityCounts.completed || 0 },
+    { id: 'cancelled', label: 'Cancelled', count: activityCounts.cancelled || 0 },
+  ];
+  const visibleActivityRows = activityRows
+    .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
+    .slice(0, 20);
+  const attentionItems = [];
+
+  if (connections.length === 0) {
+    attentionItems.push({
+      key: 'repo-links',
+      tone: 'warning',
+      icon: Unlink,
+      badge: 'needs setup',
+      title: 'No repositories linked for autonomous runs',
+      detail: `Repos ${formatNumber(repoSummary.totalRepos)} · Indexed ${formatNumber(
+        repoSummary.indexedRepos
+      )} · Links 0`,
+      actionLabel: 'Link repos',
+      to: '/pulse/settings/repositories',
+      primary: true,
+    });
+  } else if (Number(repoSummary.repoLinks || 0) === 0 && repoSummary.totalRepos > 0) {
+    attentionItems.push({
+      key: 'repo-intel-links',
+      tone: 'warning',
+      icon: Unlink,
+      badge: 'map links',
+      title: 'Repository intelligence links are not mapped yet',
+      detail: `Repos ${formatNumber(repoSummary.totalRepos)} · Indexed ${formatNumber(
+        repoSummary.indexedRepos
+      )} · Links ${formatNumber(repoSummary.repoLinks)}`,
+      actionLabel: 'Manage repos',
+      to: '/pulse/settings/repositories',
+      primary: true,
+    });
+  }
+
+  if (testRunStats.recall === 'n/a') {
+    attentionItems.push({
+      key: 'risk-model',
+      tone: 'warning',
+      icon: Target,
+      badge: 'calibrate',
+      title: 'Faulty-change recall is uncalibrated',
+      detail: `Risk model running in shadow · recall ${testRunStats.recall} · ${formatNumber(
+        dashboard.labelled_runs || 0
+      )} labelled changes`,
+      actionLabel: calibrating ? 'Calibrating…' : 'Calibrate',
+      actionDisabled: calibrating,
+      onAction: calibrate,
+    });
+  }
+
+  if (Number(dashboard.failed_sessions || 0) > 0) {
+    attentionItems.push({
+      key: 'failed-sessions',
+      tone: 'destructive',
+      icon: GitPullRequestClosed,
+      badge: 'failed',
+      title: `${formatNumber(dashboard.failed_sessions)} Pulse sessions failed across linked repos`,
+      detail: `${formatNumber(dashboard.completed_sessions)} completed · ${formatNumber(
+        dashboard.fixes_applied ?? dashboard.fix_sessions ?? 0
+      )} fixes applied`,
+      actionLabel: 'Triage',
+      onAction: () => openDrilldown('failed_sessions'),
+    });
+  }
+
+  if (firstReviewCandidate) {
+    attentionItems.push({
+      key: `review-${firstReviewCandidate.id}`,
+      tone: 'info',
+      icon: GitPullRequest,
+      badge: 'new pr',
+      title: `${firstReviewCandidate.title || 'Pull request'} - awaiting first review`,
+      detail: `${firstReviewCandidate.repo_full_name || 'unlinked repo'} · ${
+        firstReviewCandidate.status || 'open'
+      } · no review run yet`,
+      actionLabel: 'Review',
+      onAction: () => startFromInbox(firstReviewCandidate, 'pr_review'),
+    });
+  }
+
+  if (unassignedBacklog > 0) {
+    attentionItems.push({
+      key: 'inbox-backlog',
+      tone: 'muted',
+      icon: InboxIcon,
+      badge: 'backlog',
+      title: `${formatNumber(unassignedBacklog)} open inbox items unassigned to a run`,
+      detail: `${formatNumber(syncedCount)} items synced · PRs / issues / incidents`,
+      actionLabel: 'Open Inbox',
+      onAction: () => openDrilldown('open_inbox'),
+    });
+  }
+
+  if (attentionItems.length === 0) {
+    attentionItems.push({
+      key: 'clear',
+      tone: 'success',
+      icon: ShieldCheck,
+      badge: 'clear',
+      title: 'No urgent Pulse actions',
+      detail: `Runtime ${runtimeStatus.value} · ${runtimeStatus.detail}`,
+      actionLabel: 'View runs',
+      to: '/pulse/runs',
+    });
+  }
 
   return (
-    <div className="pulse-root pulse-grid flex min-h-full flex-col gap-5 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center text-2xl font-semibold tracking-tight">
-            Aziron Pulse
-            <LiveDot className="ml-2" />
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Engineering AI operations — PR review, RCA, fix &amp; test runs across linked repos.
+    <div className="pulse-root flex min-h-full flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
+        <div className="flex h-16 items-center gap-3 px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <LiveDot size="h-2.5 w-2.5" />
+            <h1 className="truncate text-[15px] font-semibold">Mission Control</h1>
             {lastUpdated ? (
-              <span className="ml-1">· Updated {relativeTime(lastUpdated.toISOString())}</span>
+              <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
+                · updated {relativeTime(lastUpdated.toISOString())}
+              </span>
             ) : null}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setStartRunOpen(true)}>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="group ml-auto hidden h-9 w-full max-w-xs items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:flex"
+          >
+            <Search className="h-4 w-4" />
+            <span className="truncate">Search runs, repos, findings...</span>
+            <kbd className="ml-auto rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+              ⌘K
+            </kbd>
+          </button>
+
+          <AutoModeControl
+            settings={autonomy}
+            saving={savingAutonomy}
+            loading={loading}
+            onToggle={toggleAutonomy}
+          />
+
+          <Button onClick={() => setStartRunOpen(true)} className="h-9 gap-2">
             <Play className="h-4 w-4" />
             Start run
           </Button>
+
           <Button
             variant="outline"
-            onClick={() => setCmdOpen(true)}
-            className="h-8 gap-1.5 px-2.5 text-xs"
+            size="icon"
+            className="hidden h-9 w-9 lg:inline-flex"
+            aria-label="New Incident"
+            onClick={() => setIncidentSheetOpen(true)}
           >
-            <Search className="h-3.5 w-3.5" />
-            Search
-            <kbd className="rounded border bg-muted px-1.5 text-[10px] text-muted-foreground">
-              ⌘K
-            </kbd>
+            <ShieldAlert className="h-4 w-4 text-destructive" />
           </Button>
-          <Button onClick={() => setIncidentSheetOpen(true)} className="h-8 px-2.5 text-xs">
-            <Plus className="h-3.5 w-3.5" />
-            New Incident
-          </Button>
+
           <Button
             variant="outline"
+            size="icon"
+            className="hidden h-9 w-9 lg:inline-flex"
+            aria-label="Refresh"
             onClick={load}
             disabled={loading}
-            className="h-8 px-2.5 text-xs"
           >
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            <RefreshCcw className={cn('h-4 w-4', loading && 'animate-spin')} />
           </Button>
-          <Button
-            variant="outline"
-            onClick={syncInbox}
-            disabled={syncingInbox || connections.length === 0}
-            title="Pull open PRs & issues from all linked repos into the inbox"
-            className="h-8 px-2.5 text-xs"
-          >
-            <DownloadCloud className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-pulse' : ''}`} />
-            {syncingInbox ? 'Syncing…' : 'Sync inbox'}
-          </Button>
-          <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
-        </div>
-      </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {[
-          {
-            label: 'Runs today',
-            value: testRunStats.runsToday,
-            detail: `${testRunStats.running} queued/running`,
-            icon: TestTube2,
-            tone: 'text-emerald-600',
-            to: '/pulse/runs',
-          },
-          {
-            label: 'Standing red',
-            value: testRunStats.attention,
-            detail: 'blocked or failed manual runs',
-            icon: ShieldCheck,
-            tone: 'text-amber-600',
-            to: '/pulse/runs',
-          },
-          {
-            label: 'Flake-quarantined',
-            value: testRunStats.flakeQuarantined,
-            detail: 'from execution artifacts',
-            icon: GitMerge,
-            tone: 'text-blue-600',
-            to: '/pulse/flake',
-          },
-          {
-            label: 'Faulty-change recall',
-            value: testRunStats.recall,
-            detail: 'shadow — risk model not yet calibrated',
-            icon: ShieldCheck,
-            tone: 'text-muted-foreground',
-            to: '/pulse/risk-model',
-          },
-          {
-            label: 'Runtime',
-            value: runtimeStatus.value,
-            detail: runtimeStatus.detail,
-            icon: Wrench,
-            tone: 'text-primary',
-            to: '/pulse/settings/runtime',
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.label}
-              to={item.to}
-              className="rounded-xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <Icon className={cn('h-4 w-4', item.tone)} />
-                {item.label}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" className="h-9 w-9" aria-label="More actions">
+                <Ellipsis className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => setIncidentSheetOpen(true)}>
+                <ShieldAlert className="h-4 w-4 text-destructive" />
+                New incident
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={load} disabled={loading}>
+                <RefreshCcw
+                  className={cn('h-4 w-4 text-muted-foreground', loading && 'animate-spin')}
+                />
+                Refresh
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={syncInbox}
+                disabled={syncingInbox || connections.length === 0}
+              >
+                <DownloadCloud
+                  className={cn('h-4 w-4 text-muted-foreground', syncingInbox && 'animate-pulse')}
+                />
+                <span className="flex-1">{syncingInbox ? 'Syncing inbox' : 'Sync inbox'}</span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {formatNumber(openBacklog)}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate('/pulse/settings/repositories')}>
+                <FolderGit2 className="h-4 w-4 text-muted-foreground" />
+                <span className="flex-1">Manage repos</span>
+                <span className="font-mono text-[10px] text-success">
+                  {readyRepos}/{connections.length}
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setCmdOpen(true)}>
+                <Search className="h-4 w-4 text-muted-foreground" />
+                Command search
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+
+      <div className="pulse-grid flex-1 overflow-y-auto px-5 py-5">
+        <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-5">
+            <section aria-label="Fleet pulse">
+              <div className="grid overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+                {fleetStats.map((stat) => (
+                  <FleetPulseCard key={stat.label} {...stat} />
+                ))}
               </div>
-              <div className="mt-2 text-3xl font-bold tracking-tight">{item.value}</div>
-              <div className="mt-1 text-xs text-muted-foreground">{item.detail}</div>
-            </Link>
-          );
-        })}
-      </div>
+            </section>
 
-      {/* KPI strip + compact recent activity */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(380px,0.58fr)] xl:items-center">
-        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-          {metrics.map((metric) => (
-            <Metric key={metric.label} {...metric} />
-          ))}
-        </div>
+            <section
+              aria-label="Needs attention"
+              className="pulse-grid overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <div className="flex items-center justify-between border-b border-border bg-card/60 px-4 py-3 backdrop-blur">
+                <div className="flex items-center gap-2.5">
+                  <CircleDot className="h-4 w-4 text-primary" />
+                  <h2 className="text-sm font-semibold">Needs attention</h2>
+                  <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[11px] text-primary">
+                    {attentionItems.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openDrilldown('open_inbox')}
+                  className="hidden rounded-md px-2 py-1 text-[11px] font-medium hover:bg-accent sm:inline-flex"
+                >
+                  severity
+                </button>
+              </div>
+              <ul className="divide-y divide-border">
+                {attentionItems.map((item) => (
+                  <AttentionRow key={item.key} item={item} />
+                ))}
+              </ul>
+            </section>
 
-        {/* Recent activity, compact top-right rail */}
-        <section className="flex h-full min-h-[20rem] flex-col overflow-hidden rounded-xl border bg-background">
-          {(() => {
-            // One row per FLOW RUN; per-stage sessions (flow_run_id set) are hidden so one
-            // fix flow does not flood the compact activity panel.
-            const bucketOf = (status) => {
-              const s = String(status || '').toLowerCase();
-              if (['running', 'queued', 'pending', 'dispatched'].includes(s)) return 'running';
-              if (s === 'cancelled' || s === 'failed') return 'cancelled';
-              return 'completed';
-            };
-            const all = [
-              ...flowRuns.map((r) => ({
-                key: `flow-${r.id}`,
-                at: r.created_at,
-                bucket: bucketOf(r.status),
-                run: r,
-              })),
-              ...sessions
-                .filter((s) => !s.flow_run_id)
-                .map((s) => ({
-                  key: s.id,
-                  at: s.created_at,
-                  bucket: bucketOf(s.status),
-                  session: s,
-                })),
-            ].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
-            const counts = all.reduce(
-              (acc, row) => ({ ...acc, [row.bucket]: (acc[row.bucket] || 0) + 1 }),
-              {}
-            );
-            const filterChips = [
-              { id: 'all', label: 'All', count: all.length },
-              { id: 'running', label: 'Running', count: counts.running || 0 },
-              { id: 'completed', label: 'Completed', count: counts.completed || 0 },
-              { id: 'cancelled', label: 'Cancelled', count: counts.cancelled || 0 },
-            ];
-            const rows = all
-              .filter((row) => activityFilter === 'all' || row.bucket === activityFilter)
-              .slice(0, 20);
-            return (
-              <>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-                  <History className="h-4 w-4 text-muted-foreground" />
-                  <h2 className="mr-1 shrink-0 text-base font-semibold">Recent activity</h2>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                    {filterChips.map((chip) => (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        onClick={() => setActivityFilter(chip.id)}
-                        title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
-                        className={cn(
-                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors',
-                          activityFilter === chip.id
-                            ? 'border-primary/50 bg-primary/10 text-primary'
-                            : 'border-border text-muted-foreground hover:bg-muted/50'
-                        )}
-                      >
-                        {chip.label}
-                        <span className="font-mono text-[10px] opacity-70">{chip.count}</span>
-                      </button>
+            <section
+              aria-label="Pulse inbox"
+              className="flex min-h-[60vh] flex-col overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <div className="relative flex shrink-0 flex-col gap-3 border-b border-border px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <InboxIcon className="h-4 w-4 text-muted-foreground" />
+                    <h2 className="text-sm font-semibold">Inbox</h2>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {formatNumber(inbox.length)} items · across linked repos
+                    </span>
+                  </div>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={syncInbox}
+                      disabled={syncingInbox || connections.length === 0}
+                      className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                    >
+                      <DownloadCloud
+                        className={cn('h-3.5 w-3.5', syncingInbox && 'animate-pulse')}
+                      />
+                      {syncingInbox ? 'Syncing inbox...' : 'Sync inbox'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate('/pulse/settings/repositories')}
+                      className="hidden h-8 gap-1.5 text-xs md:inline-flex"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      Manage Repos
+                    </Button>
+                  </div>
+                </div>
+                <PulseFilterBar
+                  filters={filters}
+                  setFilters={setFilters}
+                  repoOptions={repoFilterOptions}
+                  view={view}
+                  onViewChange={setView}
+                  shown={filteredInbox.length}
+                  total={inbox.length}
+                />
+              </div>
+              <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
+                {view === 'board' && groups.length > 0 ? (
+                  <PulseRepoBoard
+                    groups={groups}
+                    startingItem={startingItem}
+                    onStart={startFromInbox}
+                    repoStatusByName={repoStatusByName}
+                    sessionByItemId={sessionByItemId}
+                    onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
+                  />
+                ) : filteredInbox.length === 0 ? (
+                  <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
+                    {inbox.length === 0
+                      ? 'Inbox is clear - new GitHub PRs, issues, and incidents land here.'
+                      : 'No items match your filters.'}
+                  </div>
+                ) : (
+                  <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
+                    {sortedFiltered.map((item) => (
+                      <InboxItemRow
+                        key={item.id}
+                        item={item}
+                        startingItem={startingItem}
+                        onStart={startFromInbox}
+                      />
                     ))}
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-                    <LiveDot size="h-1.5 w-1.5" />
-                    live
-                  </span>
-                  {sessions.some((s) => s.status === 'running' || s.status === 'queued') && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      onClick={stopAllSessions}
-                      disabled={stoppingAll}
-                      title="Stop all running and queued sessions"
-                    >
-                      <StopCircle className="h-3.5 w-3.5" />
-                      {stoppingAll ? 'Stopping...' : 'Stop all'}
-                    </Button>
-                  )}
-                </div>
-                <div className="h-[17.5rem] min-h-0 divide-y overflow-y-auto rounded-b-xl">
-                  {rows.length === 0 ? (
-                    <div className="p-6 text-sm text-muted-foreground">
-                      {all.length === 0
-                        ? 'No sessions yet - start one from an inbox item.'
-                        : `No ${activityFilter} jobs right now.`}
-                    </div>
-                  ) : (
-                    rows.map((row) =>
-                      row.run ? (
-                        <FlowRunRow key={row.key} run={row.run} />
-                      ) : (
-                        <SessionRow key={row.key} session={row.session} />
-                      )
-                    )
-                  )}
-                </div>
-              </>
-            );
-          })()}
-        </section>
-      </div>
-
-      {/* Inbox / PR board — full-width work surface */}
-      <section className="flex min-h-[60vh] flex-col rounded-xl border bg-background lg:min-h-[calc(100vh-21rem)]">
-        <div className="relative shrink-0 flex flex-col gap-3 border-b px-4 py-3">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold">Pulse Inbox</h2>
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              PRs, issues &amp; incidents across linked repos
-            </span>
+                )}
+              </div>
+            </section>
           </div>
-          <PulseFilterBar
-            filters={filters}
-            setFilters={setFilters}
-            repoOptions={repoFilterOptions}
-            view={view}
-            onViewChange={setView}
-            shown={filteredInbox.length}
-            total={inbox.length}
-          />
-        </div>
-        <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-3">
-          {view === 'board' && groups.length > 0 ? (
-            <PulseRepoBoard
-              groups={groups}
-              startingItem={startingItem}
-              onStart={startFromInbox}
-              repoStatusByName={repoStatusByName}
-              sessionByItemId={sessionByItemId}
-              onViewSession={(s) => navigate(`/pulse/sessions/${s.id}`)}
-            />
-          ) : filteredInbox.length === 0 ? (
-            <div className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground">
-              {inbox.length === 0
-                ? 'Inbox is clear — new GitHub PRs, issues, and incidents land here.'
-                : 'No items match your filters.'}
+
+          <aside className="min-w-0">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-[84px] xl:h-[calc(100vh-104px)]">
+              <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Radio className="h-4 w-4 text-muted-foreground" />
+                  <h2 className="text-sm font-semibold">Live stream</h2>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  <LiveDot size="h-1.5 w-1.5" />
+                  live
+                </span>
+              </div>
+              <div className="flex items-center gap-1 border-b border-border px-3 py-2 text-[11px]">
+                {activityFilterChips.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setActivityFilter(chip.id)}
+                    title={chip.id === 'cancelled' ? 'Cancelled + failed' : undefined}
+                    className={cn(
+                      'rounded-md px-2 py-1 transition-colors hover:bg-accent',
+                      activityFilter === chip.id
+                        ? 'bg-accent font-medium text-accent-foreground'
+                        : 'text-muted-foreground'
+                    )}
+                  >
+                    {chip.label} <span className="font-mono">{chip.count}</span>
+                  </button>
+                ))}
+                {hasRunningSessions ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto h-7 gap-1 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={stopAllSessions}
+                    disabled={stoppingAll}
+                    title="Stop all running and queued sessions"
+                  >
+                    <StopCircle className="h-3.5 w-3.5" />
+                    {stoppingAll ? 'Stopping...' : 'Stop all'}
+                  </Button>
+                ) : null}
+              </div>
+              <ol className="relative max-h-[560px] flex-1 space-y-4 overflow-y-auto px-4 py-3 xl:max-h-none xl:min-h-0">
+                {visibleActivityRows.length === 0 ? (
+                  <li className="p-3 text-sm text-muted-foreground">
+                    {activityRows.length === 0
+                      ? 'No sessions yet - start one from an inbox item.'
+                      : `No ${activityFilter} jobs right now.`}
+                  </li>
+                ) : (
+                  visibleActivityRows.map((row, index) => (
+                    <ActivityTimelineRow
+                      key={row.key}
+                      row={row}
+                      isLast={index === visibleActivityRows.length - 1}
+                    />
+                  ))
+                )}
+              </ol>
+              <div className="border-t border-border px-4 py-2.5">
+                <Link
+                  to="/pulse/runs"
+                  className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  View all activity
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
-          ) : (
-            <div className="min-w-[52rem] divide-y rounded-lg border bg-card">
-              {sortedFiltered.map((item) => (
-                <InboxItemRow
-                  key={item.id}
-                  item={item}
-                  startingItem={startingItem}
-                  onStart={startFromInbox}
-                />
-              ))}
-            </div>
-          )}
+          </aside>
         </div>
-      </section>
+      </div>
 
       <Sheet open={incidentSheetOpen} onOpenChange={setIncidentSheetOpen}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">

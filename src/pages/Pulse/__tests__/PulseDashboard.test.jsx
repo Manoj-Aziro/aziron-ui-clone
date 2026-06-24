@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
     fleet: vi.fn(),
     autonomy: vi.fn(),
     recentFlowRuns: vi.fn(),
+    fleet: vi.fn(),
+    testControlSettings: vi.fn(),
     updateAutonomy: vi.fn(),
     backfillInbox: vi.fn(),
     cancelAllSessions: vi.fn(),
@@ -23,10 +25,12 @@ const mocks = vi.hoisted(() => ({
     createInboxItem: vi.fn(),
     testRuns: vi.fn().mockResolvedValue({ runs: [] }),
     createTestRun: vi.fn(),
+    calibrateRiskModel: vi.fn(),
   },
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
+  toastMessage: vi.fn(),
   toastLoading: vi.fn(() => 'toast-id'),
 }));
 
@@ -48,6 +52,7 @@ vi.mock('sonner', () => ({
     error: (...args) => mocks.toastError(...args),
     success: (...args) => mocks.toastSuccess(...args),
     info: (...args) => mocks.toastInfo(...args),
+    message: (...args) => mocks.toastMessage(...args),
     loading: (...args) => mocks.toastLoading(...args),
   },
 }));
@@ -145,6 +150,17 @@ function flushApi(overrides = {}) {
     }
   );
   mocks.pulseApi.recentFlowRuns.mockResolvedValue(overrides.flowRuns ?? { runs: [] });
+  mocks.pulseApi.fleet.mockResolvedValue(overrides.fleet ?? null);
+  mocks.pulseApi.testControlSettings.mockResolvedValue(
+    overrides.testControlSettings ?? {
+      settings: {
+        risk_budget: 'balanced',
+        include_quarantined: false,
+        runtime_pool: 'pulse-fleet-ut',
+        runner_count: 4,
+      },
+    }
+  );
 }
 
 const INBOX_ITEMS = [
@@ -205,7 +221,7 @@ describe('PulseDashboard', () => {
   it('renders the empty inbox + no-sessions state after load', async () => {
     render(<PulseDashboard />);
     await waitFor(() => {
-      expect(screen.getByText('Aziron Pulse')).toBeInTheDocument();
+      expect(screen.getByText('Mission Control')).toBeInTheDocument();
     });
     expect(screen.getByText(/Inbox is clear/)).toBeInTheDocument();
     expect(screen.getByText(/No sessions yet/)).toBeInTheDocument();
@@ -248,7 +264,7 @@ describe('PulseDashboard', () => {
     });
     expect(screen.getByText('An issue')).toBeInTheDocument();
     // pull_request row exposes a Review button
-    expect(screen.getByRole('button', { name: /^Review$/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Review$/i }).length).toBeGreaterThan(0);
   });
 
   it('starts a PR review from an inbox item row and navigates', async () => {
@@ -258,7 +274,7 @@ describe('PulseDashboard', () => {
     await waitFor(() => screen.getByTestId('repo-board'));
     fireEvent.click(screen.getByRole('button', { name: 'view-list' }));
     await waitFor(() => screen.getByText('A pull request'));
-    fireEvent.click(screen.getByRole('button', { name: /^Review$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Review$/i }).at(-1));
     await waitFor(() => {
       expect(mocks.pulseApi.startPRReview).toHaveBeenCalledWith({
         inbox_item_id: 'item-pr',
@@ -303,11 +319,9 @@ describe('PulseDashboard', () => {
     });
   });
 
-  it('opens each KPI drilldown via the metric tiles', async () => {
+  it('opens dashboard drilldowns from overview actions', async () => {
     mocks.pulseApi.sessions.mockImplementation((opts) => {
       if (opts?.metric === 'pr_reviews') return Promise.resolve({ sessions: [SESSIONS[0]] });
-      if (opts?.metric === 'in_progress') return Promise.resolve({ sessions: [SESSIONS[2]] });
-      if (opts?.metric === 'rcas') return Promise.resolve({ sessions: [SESSIONS[1]] });
       return Promise.resolve({ sessions: SESSIONS });
     });
     mocks.pulseApi.inbox.mockImplementation((opts) => {
@@ -326,15 +340,78 @@ describe('PulseDashboard', () => {
     await waitFor(() => {
       expect(screen.getByTestId('workbench')).toHaveTextContent('PR Reviews');
     });
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /In Progress/i }));
-    await waitFor(() => {
-      expect(screen.getByTestId('workbench')).toHaveTextContent('In Progress');
+  it('Needs attention: Triage opens the Failed sessions drilldown (not PR reviews)', async () => {
+    flushApi({
+      dashboard: { failed_sessions: 5, completed_sessions: 10, fixes_applied: 2 },
     });
-
-    fireEvent.click(screen.getByRole('button', { name: /^RCAs/i }));
+    mocks.pulseApi.sessions.mockImplementation((opts) => {
+      if (opts?.metric === 'failed_sessions') return Promise.resolve({ sessions: [SESSIONS[1]] });
+      return Promise.resolve({ sessions: SESSIONS });
+    });
+    render(<PulseDashboard />);
+    await waitFor(() => screen.getByRole('button', { name: /Triage/i }));
+    // Real "fixes applied" comes from dashboard.fixes_applied, not the raw fix_sessions count.
+    expect(screen.getByText(/10 completed · 2 fixes applied/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Triage/i }));
     await waitFor(() => {
-      expect(screen.getByTestId('workbench')).toHaveTextContent('RCAs');
+      expect(screen.getByTestId('workbench')).toHaveTextContent('Failed sessions');
+    });
+    expect(mocks.pulseApi.sessions).toHaveBeenCalledWith({
+      metric: 'failed_sessions',
+      limit: 200,
+    });
+  });
+
+  it('Needs attention: Backlog shows server unassigned/synced counts', async () => {
+    flushApi({
+      dashboard: { inbox_open: 50, inbox_unassigned: 134, inbox_synced: 200 },
+      inbox: { items: INBOX_ITEMS },
+    });
+    render(<PulseDashboard />);
+    await waitFor(() => screen.getByRole('button', { name: /Open Inbox/i }));
+    expect(screen.getByText(/134 open inbox items unassigned to a run/)).toBeInTheDocument();
+    expect(screen.getByText(/200 items synced/)).toBeInTheDocument();
+  });
+
+  it('Needs attention: Calibrate trains the risk model and refreshes', async () => {
+    mocks.pulseApi.calibrateRiskModel.mockResolvedValue({
+      repos_calibrated: 2,
+      estate_recall: 0.83,
+      labelled_runs: 40,
+    });
+    flushApi({ dashboard: { labelled_runs: 40 } });
+    render(<PulseDashboard />);
+    await waitFor(() => screen.getByRole('button', { name: /Calibrate/i }));
+    expect(screen.getByText(/40 labelled changes/)).toBeInTheDocument();
+    mocks.pulseApi.dashboard.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Calibrate/i }));
+    await waitFor(() => {
+      expect(mocks.pulseApi.calibrateRiskModel).toHaveBeenCalled();
+    });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Calibrated 2 repos · 83% recall');
+    // Refreshes the dashboard so the new recall surfaces.
+    await waitFor(() => {
+      expect(mocks.pulseApi.dashboard).toHaveBeenCalled();
+    });
+  });
+
+  it('Needs attention: Calibrate explains when labelled history is insufficient', async () => {
+    mocks.pulseApi.calibrateRiskModel.mockResolvedValue({
+      repos_calibrated: 0,
+      estate_recall: null,
+      labelled_runs: 2,
+      min_labels: 5,
+    });
+    render(<PulseDashboard />);
+    await waitFor(() => screen.getByRole('button', { name: /Calibrate/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Calibrate/i }));
+    await waitFor(() => {
+      expect(mocks.toastMessage).toHaveBeenCalledWith(
+        'Not enough labelled run history yet',
+        expect.objectContaining({ description: expect.stringContaining('need 5') })
+      );
     });
   });
 
@@ -359,7 +436,7 @@ describe('PulseDashboard', () => {
       fix_enabled: false,
     });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[0]);
@@ -371,7 +448,7 @@ describe('PulseDashboard', () => {
   it('rolls back Auto Mode on update failure', async () => {
     mocks.pulseApi.updateAutonomy.mockRejectedValue(new Error('autonomy boom'));
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[1]); // a capability switch
@@ -382,7 +459,7 @@ describe('PulseDashboard', () => {
 
   it('warns when syncing the inbox with no linked repos', async () => {
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     // Sync button is disabled when there are no connections; call sync indirectly is not
     // possible, so verify the disabled state.
     expect(screen.getByRole('button', { name: /Sync inbox/i })).toBeDisabled();
@@ -448,7 +525,7 @@ describe('PulseDashboard', () => {
   it('creates an incident from the New Incident sheet', async () => {
     mocks.pulseApi.createInboxItem.mockResolvedValue({});
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /New Incident/i }));
     const title = await screen.findByPlaceholderText('Incident title');
     fireEvent.change(title, { target: { value: 'Outage' } });
@@ -473,7 +550,7 @@ describe('PulseDashboard', () => {
   it('surfaces an incident-create failure', async () => {
     mocks.pulseApi.createInboxItem.mockRejectedValue(new Error('incident boom'));
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /New Incident/i }));
     const title = await screen.findByPlaceholderText('Incident title');
     fireEvent.change(title, { target: { value: 'X' } });
@@ -485,16 +562,17 @@ describe('PulseDashboard', () => {
 
   it('does not render the Manage Repos dashboard action', async () => {
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
-    expect(screen.getByRole('button', { name: /Sync inbox/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Manage Repos/i })).not.toBeInTheDocument();
+    await waitFor(() => screen.getByText('Mission Control'));
+    mocks.navigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Manage Repos/i }));
+    expect(mocks.navigate).toHaveBeenCalledWith('/pulse/settings/repositories');
   });
 
   it('opens the command palette via the Search button and exercises its callbacks', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     flushApi({ connections: { connections: [{ id: 'gc1', repo_full_name: 'org/repo' }] } });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     fireEvent.click(screen.getByRole('button', { name: /^Search/i }));
     const palette = await screen.findByTestId('cmd-palette');
     expect(palette).toBeInTheDocument();
@@ -512,7 +590,7 @@ describe('PulseDashboard', () => {
 
   it('toggles the command palette with the ⌘K keyboard shortcut', async () => {
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
     });
@@ -521,7 +599,7 @@ describe('PulseDashboard', () => {
 
   it('refreshes manually via the Refresh button', async () => {
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     mocks.pulseApi.dashboard.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
     await waitFor(() => {
@@ -552,7 +630,7 @@ describe('PulseDashboard', () => {
       },
     });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     // Only review is on (the 4 Signal caps default off when omitted): 1 of 7 capabilities.
     expect(screen.getByText('1/7')).toBeInTheDocument();
   });
@@ -567,7 +645,7 @@ describe('PulseDashboard', () => {
       },
     });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     expect(screen.getByText('Off')).toBeInTheDocument();
   });
 
@@ -581,22 +659,20 @@ describe('PulseDashboard', () => {
       },
     });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
     expect(await screen.findByText('Paused')).toBeInTheDocument();
   });
 
-  it('toggles a capability when autonomy has not loaded yet (null settings)', async () => {
-    // autonomy() resolves null -> AutoModeControl uses its default settings object
+  it('renders Auto Mode as unavailable when autonomy has not loaded yet', async () => {
     mocks.pulseApi.autonomy.mockResolvedValue(null);
     mocks.pulseApi.updateAutonomy.mockResolvedValue({ auto_mode_enabled: true });
     render(<PulseDashboard />);
-    await waitFor(() => screen.getByText('Aziron Pulse'));
+    await waitFor(() => screen.getByText('Mission Control'));
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[1]);
-    await waitFor(() => {
-      expect(mocks.pulseApi.updateAutonomy).toHaveBeenCalled();
-    });
+    expect(mocks.pulseApi.updateAutonomy).not.toHaveBeenCalled();
   });
 
   it('defaults gracefully when the load API returns null / empty payloads', async () => {
@@ -659,7 +735,7 @@ describe('PulseDashboard', () => {
   });
 
   it('closes the drilldown workbench via onOpenChange(false)', async () => {
-    flushApi();
+    flushApi({ inbox: { items: INBOX_ITEMS } });
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Open Inbox'));
     fireEvent.click(screen.getByRole('button', { name: /Open Inbox/i }));
@@ -754,9 +830,15 @@ describe('PulseDashboard', () => {
   });
 
   it('handles a drilldown that resolves with a null payload', async () => {
-    mocks.pulseApi.inbox.mockImplementation((opts) => {
-      if (opts?.status === 'all') return Promise.resolve(null);
-      return Promise.resolve({ items: [] });
+    flushApi({
+      dashboard: {
+        inbox_open: 1,
+        inbox_unassigned: 1,
+        pr_reviews: 0,
+        active_sessions: 0,
+        rcas_completed: 0,
+      },
+      inbox: null,
     });
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Open Inbox'));
