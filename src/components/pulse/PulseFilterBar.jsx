@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils';
 import { ITEM_TYPE_FILTERS, SEVERITY_OPTIONS, STATUS_OPTIONS } from '@/lib/pulse/format';
 import { emptyFilters } from '@/lib/pulse/filters';
 
+const NO_REPOS_VALUE = '__pulse_no_repos_selected__';
+
 function MultiSelect({
   label,
   icon: Icon,
@@ -27,25 +29,29 @@ function MultiSelect({
   selected,
   onToggle,
   onClear,
+  onSelectNone,
+  noneSelected = false,
   allWhenEmpty = false,
   allLabel = 'All',
   searchable = false,
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const count = selected.size;
-  const allActive = allWhenEmpty && count === 0 && options.length > 0;
+  const count = noneSelected ? 0 : selected.size;
+  const allActive = !noneSelected && allWhenEmpty && count === 0 && options.length > 0;
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     if (!query) return options;
     return options.filter((opt) => opt.label.toLowerCase().includes(query));
   }, [options, q]);
-  const triggerLabel = allActive ? allLabel : label;
-  const badgeLabel = allActive ? 'All' : count > 0 ? count : null;
+  const triggerLabel = noneSelected ? label : allActive ? allLabel : label;
+  const badgeLabel = noneSelected ? '0' : allActive ? 'All' : count > 0 ? count : null;
   const summary = allWhenEmpty
-    ? allActive
-      ? `All ${options.length} ${label.toLowerCase()} included`
-      : `${count} of ${options.length} ${label.toLowerCase()} selected`
+    ? noneSelected
+      ? `No ${label.toLowerCase()} selected`
+      : allActive
+        ? `All ${options.length} ${label.toLowerCase()} included`
+        : `${count} of ${options.length} ${label.toLowerCase()} selected`
     : null;
 
   return (
@@ -68,7 +74,7 @@ function MultiSelect({
           <ChevronDown className="h-3.5 w-3.5 opacity-60" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
           <div className="min-w-0">
             <div className="text-sm font-medium">{label}</div>
@@ -102,19 +108,21 @@ function MultiSelect({
           {allWhenEmpty && options.length > 0 ? (
             <button
               type="button"
-              onClick={onClear}
+              onClick={allActive ? onSelectNone : onClear}
               aria-pressed={allActive}
-              className="mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+              className="mb-1 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
             >
               <span
                 className={cn(
-                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                  'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border',
                   allActive ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
                 )}
               >
                 {allActive ? <Check className="h-3 w-3" /> : null}
               </span>
-              <span className="truncate font-medium">{allLabel}</span>
+              <span className="min-w-0 flex-1 whitespace-normal break-words font-medium leading-snug">
+                {allLabel}
+              </span>
             </button>
           ) : null}
           {filtered.length === 0 ? (
@@ -123,24 +131,24 @@ function MultiSelect({
             </div>
           ) : (
             filtered.map((opt) => {
-              const active = allActive || selected.has(opt.value);
+              const active = !noneSelected && (allActive || selected.has(opt.value));
               return (
                 <button
                   key={opt.value}
                   type="button"
                   onClick={() => onToggle(opt.value)}
                   aria-pressed={active}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
                 >
                   <span
                     className={cn(
-                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
+                      'mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border',
                       active ? 'border-primary bg-primary text-primary-foreground' : 'border-input'
                     )}
                   >
                     {active ? <Check className="h-3 w-3" /> : null}
                   </span>
-                  <span className="min-w-0 flex-1 truncate" title={opt.label}>
+                  <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
                     {opt.label}
                   </span>
                   {opt.meta ? (
@@ -171,6 +179,7 @@ export default function PulseFilterBar({
     () => repoOptions.map((repo) => repo.value || repo),
     [repoOptions]
   );
+  const noReposSelected = filters.repos?.has(NO_REPOS_VALUE);
 
   const toggleSet = (key, value) =>
     setFilters((current) => {
@@ -183,6 +192,10 @@ export default function PulseFilterBar({
   const toggleRepo = (value) =>
     setFilters((current) => {
       const currentRepos = current.repos || new Set();
+      if (currentRepos.has(NO_REPOS_VALUE)) {
+        return { ...current, repos: new Set([value]) };
+      }
+
       const next =
         currentRepos.size === 0
           ? new Set(repoOptionValues.filter((repo) => repo !== value))
@@ -195,9 +208,28 @@ export default function PulseFilterBar({
 
       return {
         ...current,
-        repos: next.size === repoOptionValues.length || next.size === 0 ? new Set() : next,
+        repos:
+          next.size === repoOptionValues.length
+            ? new Set()
+            : next.size === 0
+              ? new Set([NO_REPOS_VALUE])
+              : next,
       };
     });
+
+  const repoChips = noReposSelected
+    ? [
+        {
+          key: 'repo:none',
+          label: 'No repositories',
+          onRemove: () => setFilters((f) => ({ ...f, repos: new Set() })),
+        },
+      ]
+    : [...filters.repos].map((r) => ({
+        key: `repo:${r}`,
+        label: r,
+        onRemove: () => toggleSet('repos', r),
+      }));
 
   const chips = [
     ...(filters.type !== 'all'
@@ -209,11 +241,7 @@ export default function PulseFilterBar({
           },
         ]
       : []),
-    ...[...filters.repos].map((r) => ({
-      key: `repo:${r}`,
-      label: r,
-      onRemove: () => toggleSet('repos', r),
-    })),
+    ...repoChips,
     ...[...filters.statuses].map((s) => ({
       key: `status:${s}`,
       label: s,
@@ -260,6 +288,8 @@ export default function PulseFilterBar({
           selected={filters.repos}
           onToggle={toggleRepo}
           onClear={() => setFilters((f) => ({ ...f, repos: new Set() }))}
+          onSelectNone={() => setFilters((f) => ({ ...f, repos: new Set([NO_REPOS_VALUE]) }))}
+          noneSelected={noReposSelected}
           allWhenEmpty
           allLabel="All repositories"
           searchable
