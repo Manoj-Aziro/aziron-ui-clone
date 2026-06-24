@@ -425,6 +425,15 @@ describe('Run-scoped lens navigation', () => {
       });
     }
   );
+
+  it('uses the shadow API lens for the shadow-replay header subtitle', async () => {
+    renderLensPage('/pulse/shadow-replay');
+
+    await screen.findByRole('link', { name: 'PR 80' });
+
+    expect(mocks.runLens).toHaveBeenCalledWith(RUN, 'shadow');
+    expect(mocks.runLens).not.toHaveBeenCalledWith(RUN, 'shadow-replay');
+  });
 });
 
 describe('SignalChain lens — spine + backed token/cost', () => {

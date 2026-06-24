@@ -233,6 +233,7 @@ function InlineParts({ parts }) {
 function runSubtitleLensKey(pageKey) {
   if (pageKey === 'risk-model') return 'risk';
   if (pageKey === 'code-intelligence') return 'code-intel';
+  if (pageKey === 'shadow-replay') return 'shadow';
   return pageKey;
 }
 
