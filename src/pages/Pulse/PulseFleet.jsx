@@ -465,21 +465,47 @@ export default function PulseFleet() {
   }, [suiteFilter, suiteSearch]);
 
   const exportCsv = () => {
-    const rows = [
-      ['repo', 'language', 'runner', 'suite', 'avg_selected', 'flake_rate', 'recall', 'mode'],
-      ...filteredRepos.map((repo) => [
-        repo.name,
-        repo.language,
-        repo.runner,
-        repo.suite,
-        repo.avgSelected,
-        repo.flakeRate,
-        repo.recall,
-        repo.mode,
-      ]),
-    ];
+    const rows = live
+      ? [
+          [
+            'repo',
+            'branch',
+            'status',
+            'files',
+            'symbols',
+            'cross_repo_role',
+            'routes_served',
+            'service_calls',
+          ],
+          ...liveRepos.map((repo) => {
+            const crossRepo = repo.cross_repo || {};
+            return [
+              repo.repo,
+              repo.branch,
+              repo.status,
+              repo.files,
+              repo.symbols,
+              crossRepo.role,
+              crossRepo.contracts,
+              crossRepo.dependencies,
+            ];
+          }),
+        ]
+      : [
+          ['repo', 'language', 'runner', 'suite', 'avg_selected', 'flake_rate', 'recall', 'mode'],
+          ...filteredRepos.map((repo) => [
+            repo.name,
+            repo.language,
+            repo.runner,
+            repo.suite,
+            repo.avgSelected,
+            repo.flakeRate,
+            repo.recall,
+            repo.mode,
+          ]),
+        ];
     const csv = rows
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
       .join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');

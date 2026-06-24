@@ -274,25 +274,34 @@ function useRunSubtitle(lensKey, fallbackSubtitle) {
   const pr =
     data.pr_number != null ? <PrLink key="pr" data={data} label={`PR ${data.pr_number}`} /> : null;
   if (lensKey === 'selection') {
-    const total = data.total_unit ?? 0;
-    const changed = data.changed_files ?? 0;
-    const parts = [
-      pr,
-      `${changed} files changed`,
-      `${data.selected ?? 0} of ${total} unit tests selected`,
-    ].filter(Boolean);
+    const changed =
+      data.changed_files == null
+        ? 'changed files unavailable'
+        : `${formatSignalCount(data.changed_files)} files changed`;
+    const selected =
+      data.selected == null && data.total_unit == null
+        ? 'unit test selection unavailable'
+        : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.total_unit)} unit tests selected`;
+    const parts = [pr, changed, selected].filter(Boolean);
     return <InlineParts parts={parts} />;
   }
   if (lensKey !== 'signalchain') {
     return pr ? <InlineParts parts={[pr, fallbackSubtitle]} /> : null;
   }
   // signalchain
-  const candidates = data.candidates ?? 0;
-  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : 0;
+  const ranked =
+    data.selected == null && data.candidates == null
+      ? 'ranked tests unavailable'
+      : `${formatSignalCount(data.selected)} of ${formatSignalCount(data.candidates)} ranked`;
+  const loopbacks = Array.isArray(data.loopbacks) ? data.loopbacks.length : null;
   const parts = [
     pr,
-    `${data.selected ?? 0} of ${candidates} ranked`,
-    loopbacks === 1 ? '1 loopback fired' : `${loopbacks} loopbacks fired`,
+    ranked,
+    loopbacks == null
+      ? 'loopbacks unavailable'
+      : loopbacks === 1
+        ? '1 loopback fired'
+        : `${loopbacks} loopbacks fired`,
   ].filter(Boolean);
   return <InlineParts parts={parts} />;
 }
@@ -838,35 +847,40 @@ function estateSummaryChips(lens, summary) {
   switch (lens) {
     case 'selection':
       return [
-        { label: 'Candidates', value: String(summary.candidates ?? 0) },
-        { label: 'Selected', value: String(summary.selected ?? 0) },
-        { label: 'Cached', value: String(summary.cached ?? 0) },
-        { label: 'Skipped', value: String(summary.skipped ?? 0) },
-        { label: 'Avoided', value: `${summary.cache_hit_rate_pct ?? 0}%` },
+        { label: 'Candidates', value: summaryValue(summary.candidates) },
+        { label: 'Selected', value: summaryValue(summary.selected) },
+        { label: 'Cached', value: summaryValue(summary.cached) },
+        { label: 'Skipped', value: summaryValue(summary.skipped) },
+        { label: 'Avoided', value: summaryPercent(summary.cache_hit_rate_pct) },
       ];
     case 'change-graph':
       return [
-        { label: 'Changed files', value: String(summary.changed_files ?? 0) },
-        { label: 'Symbols', value: String(summary.changed_symbols ?? 0) },
-        { label: 'Edges', value: String(summary.edges ?? 0) },
-        { label: 'Cross-repo edges', value: String(summary.cross_repo_edges ?? 0) },
+        { label: 'Changed files', value: summaryValue(summary.changed_files) },
+        { label: 'Symbols', value: summaryValue(summary.changed_symbols) },
+        { label: 'Edges', value: summaryValue(summary.edges) },
+        { label: 'Cross-repo edges', value: summaryValue(summary.cross_repo_edges) },
         {
           label: 'Index ready',
-          value: `${summary.index_ready_runs ?? 0}/${(summary.index_ready_runs ?? 0) + (summary.index_missing_runs ?? 0)}`,
+          value:
+            summary.index_ready_runs == null && summary.index_missing_runs == null
+              ? 'unavailable'
+              : `${formatSignalCount(summary.index_ready_runs)}/${formatSignalCount(
+                  Number(summary.index_ready_runs || 0) + Number(summary.index_missing_runs || 0)
+                )}`,
         },
       ];
     case 'signalchain':
       return [
-        { label: 'Finalized', value: String(summary.finalized_runs ?? 0) },
-        { label: 'Attested', value: String(summary.attested_runs ?? 0) },
-        { label: 'Attestation', value: `${summary.attestation_rate_pct ?? 0}%` },
+        { label: 'Finalized', value: summaryValue(summary.finalized_runs) },
+        { label: 'Attested', value: summaryValue(summary.attested_runs) },
+        { label: 'Attestation', value: summaryPercent(summary.attestation_rate_pct) },
       ];
     case 'coverage':
       return [
-        { label: 'Runs measured', value: String(summary.runs_measured ?? 0) },
-        { label: 'Files measured', value: String(summary.files_measured ?? 0) },
-        { label: 'Files covered', value: String(summary.files_covered ?? 0) },
-        { label: 'Avg lines', value: `${summary.avg_lines_pct ?? 0}%` },
+        { label: 'Runs measured', value: summaryValue(summary.runs_measured) },
+        { label: 'Files measured', value: summaryValue(summary.files_measured) },
+        { label: 'Files covered', value: summaryValue(summary.files_covered) },
+        { label: 'Avg lines', value: summaryPercent(summary.avg_lines_pct) },
       ];
     default:
       return [];
@@ -975,14 +989,18 @@ const LENS_LABEL = {
 };
 const lensLabel = (slug) => LENS_LABEL[slug] || slug;
 
-// fmtTokens renders a token count compactly (14200 → "14.2K"); fmtUSD prices to cents. Both guard
-// non-numbers so a missing field renders "0"/"$0.00" rather than NaN.
-const fmtTokens = (n) => {
-  const v = Number(n) || 0;
+// fmtTokens renders a token count compactly (14200 -> "14.2K"); fmtUSD prices to cents. Missing
+// backend fields stay visibly unavailable instead of turning into zeroes.
+const fmtTokens = (n, fallback = 'unavailable') => {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return fallback;
   if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
   return String(v);
 };
-const fmtUSD = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+const fmtUSD = (n, fallback = 'unavailable') => {
+  const v = Number(n);
+  return Number.isFinite(v) ? `$${v.toFixed(2)}` : fallback;
+};
 
 const SIGNAL_EVENT_TYPES = ['signal_stage', 'signal_loopback', 'signal_verdict', 'test_progress'];
 const TERMINAL_SIGNAL_STATUSES = new Set(['completed', 'failed', 'blocked', 'cancelled']);
@@ -991,9 +1009,17 @@ function firstSignalValue(...values) {
   return values.find((v) => v !== undefined && v !== null && v !== '');
 }
 
-function formatSignalCount(value, fallback = '0') {
+function formatSignalCount(value, fallback = 'unavailable') {
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString() : fallback;
+}
+
+function summaryValue(value) {
+  return formatSignalCount(value);
+}
+
+function summaryPercent(value) {
+  return value == null || value === '' ? 'unavailable' : `${formatSignalCount(value)}%`;
 }
 
 function signalCompactSha(value) {
@@ -1022,7 +1048,7 @@ function signalVerdictTone(verdict, status) {
 
 function signalStatusLabel(status) {
   if (status === 'completed') return 'Complete';
-  return signalHumanize(status, 'running');
+  return signalHumanize(status, 'unknown');
 }
 
 function SignalRunSubtitle({ data }) {
@@ -1044,12 +1070,20 @@ function signalDistinctModels(tiers) {
 function signalSpendLabel(usage) {
   if (usage?.priced) return fmtUSD(usage.cost_usd);
   if (usage?.total_tokens) return `${fmtTokens(usage.total_tokens)} tok`;
-  return '—';
+  return 'unavailable';
 }
 
 function signalTokenDetail(usage) {
   if (usage?.total_tokens) return `~${fmtTokens(usage.total_tokens)} tokens`;
-  return 'no token data';
+  return 'token data unavailable';
+}
+
+function signalTierTokenTotal(tier) {
+  const values = [tier.tokens_in, tier.tokens_out]
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value));
+  if (!values.length) return 'unavailable';
+  return `${fmtTokens(values.reduce((sum, value) => sum + value, 0))}t`;
 }
 
 function formatSignalMetadataValue(value) {
@@ -1145,8 +1179,9 @@ function SignalStatusPill({ status }) {
     skipped: ['bg-muted text-muted-foreground', AlertTriangle, 'Skipped'],
     blocked: ['bg-red-500/15 text-red-600', AlertTriangle, 'Blocked'],
     failed: ['bg-red-500/15 text-red-600', AlertTriangle, 'Failed'],
+    unknown: ['bg-muted text-muted-foreground', AlertTriangle, 'Unknown'],
   };
-  const [cls, Ico, label] = map[status] || map.skipped;
+  const [cls, Ico, label] = map[status] || map.unknown;
   return (
     <span
       className={cn(
@@ -1451,8 +1486,10 @@ function SignalMiniMap({ tiers, loopbacks, capabilities, onJump }) {
 // (`priced=false` and zero tokens — a legacy run or an all-skipped chain) it states that honestly
 // instead of rendering a fabricated bar.
 function SignalTokenMeter({ usage, tiers }) {
-  const input = Number(usage?.input_tokens) || 0;
-  const output = Number(usage?.output_tokens) || 0;
+  const inputKnown = Number.isFinite(Number(usage?.input_tokens));
+  const outputKnown = Number.isFinite(Number(usage?.output_tokens));
+  const input = inputKnown ? Number(usage.input_tokens) : 0;
+  const output = outputKnown ? Number(usage.output_tokens) : 0;
   const total = input + output;
   const priced = !!usage?.priced;
   if (total === 0) {
@@ -1469,11 +1506,15 @@ function SignalTokenMeter({ usage, tiers }) {
     <div className="space-y-2.5 p-4">
       <div className="flex items-baseline justify-between text-[12px]">
         <span className="text-muted-foreground">Input</span>
-        <span className="font-mono font-semibold tabular-nums">{input.toLocaleString()}</span>
+        <span className="font-mono font-semibold tabular-nums">
+          {inputKnown ? input.toLocaleString() : 'unavailable'}
+        </span>
       </div>
       <div className="flex items-baseline justify-between text-[12px]">
         <span className="text-muted-foreground">Output</span>
-        <span className="font-mono font-semibold tabular-nums">{output.toLocaleString()}</span>
+        <span className="font-mono font-semibold tabular-nums">
+          {outputKnown ? output.toLocaleString() : 'unavailable'}
+        </span>
       </div>
       <div className="flex h-2 overflow-hidden rounded-full bg-muted">
         <span className="block h-full bg-primary" style={{ width: `${inPct}%` }} />
@@ -1507,9 +1548,7 @@ function SignalTokenMeter({ usage, tiers }) {
                   </span>
                 ) : null}
                 <span className="ml-auto w-14 text-right font-mono font-semibold tabular-nums">
-                  {t.cost_usd != null
-                    ? fmtUSD(t.cost_usd)
-                    : `${fmtTokens((t.tokens_in || 0) + (t.tokens_out || 0))}t`}
+                  {t.cost_usd != null ? fmtUSD(t.cost_usd) : signalTierTokenTotal(t)}
                 </span>
               </div>
             );
@@ -1521,7 +1560,7 @@ function SignalTokenMeter({ usage, tiers }) {
           {priced ? 'est. spend · canonical pricing' : 'tokens recorded · pricing unavailable'}
         </span>
         <span className="font-mono text-[16px] font-bold">
-          {priced ? fmtUSD(usage.cost_usd) : '—'}
+          {priced ? fmtUSD(usage.cost_usd) : 'unavailable'}
         </span>
       </div>
     </div>
@@ -1691,11 +1730,17 @@ function SignalChainPage() {
     ? fmtUSD(usage.cost_usd)
     : usage.total_tokens
       ? `${fmtTokens(usage.total_tokens)} tok`
-      : 'n/a';
+      : 'unavailable';
+  const attestationLabel =
+    data.attested === true
+      ? 'attested'
+      : data.attested === false
+        ? 'not attested'
+        : 'attestation unavailable';
   const metaItems = [
     {
       label: 'Trigger',
-      value: signalHumanize(data.trigger_source, 'manual'),
+      value: signalHumanize(data.trigger_source, 'unknown'),
       detail: (
         <InlineParts
           parts={[
@@ -1709,12 +1754,16 @@ function SignalChainPage() {
     {
       label: 'Flow',
       value: `${tiers.length}-tier SignalChain`,
-      detail: `${firedLoopbacks} of ${loopbackCapabilities.length || 2} loopbacks fired`,
+      detail: loopbackCapabilities.length
+        ? `${firedLoopbacks} of ${loopbackCapabilities.length} loopbacks fired`
+        : 'loopback inventory unavailable',
     },
     {
       label: 'Selected / ran',
       value: `${formatSignalCount(data.selected)} / ${formatSignalCount(data.executed)}`,
-      detail: `${formatSignalCount(data.cached)} cached · budget ${data.risk_budget || 'n/a'}`,
+      detail: `${formatSignalCount(data.cached)} cached · budget ${
+        data.risk_budget || 'unavailable'
+      }`,
     },
     {
       label: 'Models',
@@ -1724,9 +1773,7 @@ function SignalChainPage() {
     {
       label: 'Verdict',
       value: formatSignalVerdict(data.verdict),
-      detail: `${signalSpendLabel(usage)} · ${signalTokenDetail(usage)} · ${
-        data.attested ? 'attested' : 'not attested'
-      }`,
+      detail: `${signalSpendLabel(usage)} · ${signalTokenDetail(usage)} · ${attestationLabel}`,
       tone: data.verdict === 'pass' ? 'text-emerald-600' : undefined,
     },
   ];
@@ -1944,7 +1991,7 @@ function SignalChainPage() {
               </div>
               <div className="text-right">
                 <div className="font-mono text-[20px] font-bold leading-none">
-                  {usage.priced ? fmtUSD(usage.cost_usd) : '—'}
+                  {usage.priced ? fmtUSD(usage.cost_usd) : 'unavailable'}
                 </div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">flow spend</div>
               </div>

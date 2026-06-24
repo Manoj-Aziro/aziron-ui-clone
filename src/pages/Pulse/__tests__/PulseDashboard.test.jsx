@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     autonomy: vi.fn(),
     recentFlowRuns: vi.fn(),
     fleet: vi.fn(),
+    testControlSettings: vi.fn(),
     updateAutonomy: vi.fn(),
     backfillInbox: vi.fn(),
     cancelAllSessions: vi.fn(),
@@ -146,6 +147,16 @@ function flushApi(overrides = {}) {
   );
   mocks.pulseApi.recentFlowRuns.mockResolvedValue(overrides.flowRuns ?? { runs: [] });
   mocks.pulseApi.fleet.mockResolvedValue(overrides.fleet ?? null);
+  mocks.pulseApi.testControlSettings.mockResolvedValue(
+    overrides.testControlSettings ?? {
+      settings: {
+        risk_budget: 'balanced',
+        include_quarantined: false,
+        runtime_pool: 'pulse-fleet-ut',
+        runner_count: 4,
+      },
+    }
+  );
 }
 
 const INBOX_ITEMS = [
@@ -648,18 +659,16 @@ describe('PulseDashboard', () => {
     expect(await screen.findByText('Paused')).toBeInTheDocument();
   });
 
-  it('toggles a capability when autonomy has not loaded yet (null settings)', async () => {
-    // autonomy() resolves null -> AutoModeControl uses its default settings object
+  it('renders Auto Mode as unavailable when autonomy has not loaded yet', async () => {
     mocks.pulseApi.autonomy.mockResolvedValue(null);
     mocks.pulseApi.updateAutonomy.mockResolvedValue({ auto_mode_enabled: true });
     render(<PulseDashboard />);
     await waitFor(() => screen.getByText('Mission Control'));
+    expect(screen.getByText('Unavailable')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Auto Mode/i }));
     const switches = await screen.findAllByRole('switch');
     fireEvent.click(switches[1]);
-    await waitFor(() => {
-      expect(mocks.pulseApi.updateAutonomy).toHaveBeenCalled();
-    });
+    expect(mocks.pulseApi.updateAutonomy).not.toHaveBeenCalled();
   });
 
   it('defaults gracefully when the load API returns null / empty payloads', async () => {

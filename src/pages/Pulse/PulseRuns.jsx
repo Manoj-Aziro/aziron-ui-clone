@@ -37,43 +37,34 @@ import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
-// Default per-stage models (mirror of the backend stageDefaultModel + Settings → Pipeline defaults):
-// reasoning-heavy stages run on Opus 4.8; the deterministic Selector stays on the lighter default
-// since it applies the cut-line in code and never calls the LLM. A tenant can override per stage in
-// Settings → Pipeline; these chips show the default chain.
 const CHAIN = [
   {
     key: 'impact',
     label: 'Impact Analyst',
-    model: 'claude-opus-4-8',
     icon: ScanSearch,
     color: '#6E8BFF',
   },
   {
     key: 'risk',
     label: 'Risk Oracle',
-    model: 'claude-opus-4-8',
     icon: BrainCircuit,
     color: '#FBBF24',
   },
   {
     key: 'selector',
     label: 'Selector',
-    model: 'claude-sonnet-4-6',
     icon: Play,
     color: '#4DA3FF',
   },
   {
     key: 'flake',
     label: 'Flake Judge',
-    model: 'claude-opus-4-8',
     icon: Scale,
     color: '#35D6A0',
   },
   {
     key: 'auditor',
     label: 'Auditor',
-    model: 'claude-opus-4-8',
     icon: Gavel,
     color: '#A78BFA',
   },
@@ -100,7 +91,7 @@ const FILTERS = [
 
 function stageIndex(stage) {
   const index = CHAIN.findIndex((item) => item.key === stage);
-  return index >= 0 ? index : CHAIN.length - 1;
+  return index;
 }
 
 function normalizeResult(run) {
@@ -135,7 +126,7 @@ function formatRunDuration(startedAt, completedAt, running) {
   return formatDurationMs(ended - started);
 }
 
-function mapApiRun(run, index) {
+function mapApiRun(run) {
   const summary = run.report_summary || {};
   const selected = summary.selected ?? summary.selected_count ?? null;
   // total_candidates is the honest denominator (total selection decisions). Fall back to
@@ -149,22 +140,23 @@ function mapApiRun(run, index) {
   const isFlakeFix = run.source_type === 'flake_fix' || selectionMode.includes('flake');
   const running = ['queued', 'running'].includes(run.status);
   const result = normalizeResult(run);
-  const stage = running
-    ? run.status === 'queued'
-      ? 'impact'
-      : 'selector'
-    : result === 'flaky'
-      ? 'flake'
-      : 'auditor';
+  const stage =
+    summary.current_stage || summary.final_stage || run.current_stage || run.stage || '';
+  const display = summary.run_number
+    ? `#${summary.run_number}`
+    : run.pr_number
+      ? `PR #${run.pr_number}`
+      : '—';
+  const number = Number(summary.run_number || run.pr_number);
 
   return {
     key: run.id,
     liveId: run.id,
-    display: summary.run_number ? `#${summary.run_number}` : `#${run.pr_number || index + 1}`,
-    number: Number(summary.run_number || run.pr_number || index + 1),
+    display,
+    number: Number.isFinite(number) ? number : null,
     pr: run.pr_number,
     sha: run.head_sha ? String(run.head_sha).slice(0, 7) : '',
-    title: run.pr_title || run.pr_url || run.repo_full_name || 'Pulse run',
+    title: run.pr_title || run.pr_url || run.repo_full_name || 'Untitled run',
     type: isFlakeFix ? 'flake-fix' : 'selection',
     state: running ? 'running' : 'done',
     stage,
@@ -262,11 +254,11 @@ function SignalChainCell({ run }) {
   const currentIndex = stageIndex(run.stage);
   const running = run.state === 'running';
   const activeStage = CHAIN[currentIndex];
-  const ActiveIcon = activeStage.icon;
+  const ActiveIcon = activeStage?.icon || GitFork;
 
   return (
     <div className="flex flex-col gap-1">
-      {running ? (
+      {running && currentIndex >= 0 ? (
         <span
           className="inline-flex w-max items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold"
           style={{
@@ -277,6 +269,11 @@ function SignalChainCell({ run }) {
           <ActiveIcon className="h-3 w-3" />
           {activeStage.label}
         </span>
+      ) : running ? (
+        <span className="inline-flex w-max items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+          <GitFork className="h-3 w-3" />
+          stage unknown
+        </span>
       ) : (
         <span className="inline-flex w-max items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
           <Check className="h-3 w-3" />
@@ -285,7 +282,7 @@ function SignalChainCell({ run }) {
       )}
       <div className="flex items-center gap-1">
         {CHAIN.map((stage, index) => {
-          const active = running ? index <= currentIndex : true;
+          const active = running && currentIndex >= 0 ? index <= currentIndex : !running;
           return (
             <span
               key={stage.key}
@@ -495,7 +492,6 @@ function DetailPanel({ run }) {
           >
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stage.color }} />
             {stage.label}
-            <span className="font-mono text-muted-foreground">{stage.model}</span>
           </span>
         ))}
       </div>
@@ -622,12 +618,8 @@ export default function PulseRuns() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Runs</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              SignalChain runs on linked repos - aziron-ui - PR_Pipelines - Impact to Risk to
-              Selector to Flake to Auditor -{' '}
-              <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                shadow mode
-              </span>
+              Live Pulse test runs across linked repositories. Selection, runtime, and verdicts come
+              from persisted run data.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -863,9 +855,8 @@ export default function PulseRuns() {
               {filteredRows.length !== rows.length ? ` of ${rows.length}` : ''}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              SignalChain spend today - <span className="font-mono">$0.94</span> -{' '}
-              <span className="font-mono">~0.9M</span> tokens - 0 escapes / 142d
+              <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+              SignalChain usage metrics unavailable in the runs list
             </span>
           </div>
         </section>

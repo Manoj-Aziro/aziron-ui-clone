@@ -60,6 +60,7 @@ import PulseRepoBoard from '@/components/pulse/PulseRepoBoard';
 import PulseWorkbench from '@/components/pulse/PulseWorkbench';
 import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import { emptyFilters } from '@/lib/pulse/filters';
+import { testRunDefaults } from '@/lib/pulse/runDefaults';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
 
 const initialIncidentForm = {
@@ -138,9 +139,6 @@ const AUTO_SIGNAL_CAPS = [
   { key: 'flake_fix_enabled', label: 'Auto-fix flakes', icon: Bug },
 ];
 const ALL_AUTO_CAPS = [...AUTO_CAPS, ...AUTO_SIGNAL_CAPS];
-const AUTO_CAP_DEFAULTS = ALL_AUTO_CAPS.reduce((acc, c) => ({ ...acc, [c.key]: true }), {
-  auto_mode_enabled: true,
-});
 
 // One capability toggle row inside the Auto Mode popover. A cap is only operable when
 // the master switch is on; otherwise it renders dimmed + disabled (its value is preserved).
@@ -161,19 +159,23 @@ function AutoCapRow({ cap, checked, master, saving, onToggle }) {
   );
 }
 
-function AutoModeControl({ settings, saving, onToggle }) {
-  const s = settings || AUTO_CAP_DEFAULTS;
-  const master = !!s.auto_mode_enabled;
-  const activeCount = ALL_AUTO_CAPS.filter((c) => master && s[c.key]).length;
-  const statusLabel = !master
-    ? 'Off'
-    : activeCount === ALL_AUTO_CAPS.length
-      ? 'On'
-      : activeCount === 0
-        ? 'Paused'
-        : `${activeCount}/${ALL_AUTO_CAPS.length}`;
+function AutoModeControl({ settings, saving, loading, onToggle }) {
+  const available = Boolean(settings);
+  const master = available && !!settings.auto_mode_enabled;
+  const activeCount = ALL_AUTO_CAPS.filter((c) => master && settings[c.key]).length;
+  const statusLabel = !available
+    ? loading
+      ? 'Loading'
+      : 'Unavailable'
+    : !master
+      ? 'Off'
+      : activeCount === ALL_AUTO_CAPS.length
+        ? 'On'
+        : activeCount === 0
+          ? 'Paused'
+          : `${activeCount}/${ALL_AUTO_CAPS.length}`;
   const dotClass =
-    !master || activeCount === 0
+    !available || !master || activeCount === 0
       ? 'bg-muted-foreground'
       : activeCount === ALL_AUTO_CAPS.length
         ? 'bg-emerald-500'
@@ -198,7 +200,7 @@ function AutoModeControl({ settings, saving, onToggle }) {
             </div>
             <Switch
               checked={master}
-              disabled={saving}
+              disabled={saving || !available}
               onCheckedChange={(v) => onToggle({ auto_mode_enabled: v })}
             />
           </div>
@@ -207,9 +209,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -222,9 +224,9 @@ function AutoModeControl({ settings, saving, onToggle }) {
               <AutoCapRow
                 key={c.key}
                 cap={c}
-                checked={master && !!s[c.key]}
+                checked={master && !!settings?.[c.key]}
                 master={master}
-                saving={saving}
+                saving={saving || !available}
                 onToggle={onToggle}
               />
             ))}
@@ -652,6 +654,7 @@ export default function PulseDashboard() {
   const [testRuns, setTestRuns] = useState([]);
   const [fleet, setFleet] = useState(null);
   const [autonomy, setAutonomy] = useState(null);
+  const [testControlSettings, setTestControlSettings] = useState({});
   const [savingAutonomy, setSavingAutonomy] = useState(false);
   const [incidentForm, setIncidentForm] = useState(initialIncidentForm);
   const [incidentSheetOpen, setIncidentSheetOpen] = useState(false);
@@ -685,6 +688,7 @@ export default function PulseDashboard() {
         flowRunsRes,
         testRunsRes,
         fleetRes,
+        testControlSettingsRes,
       ] = await Promise.all([
         pulseApi.dashboard(),
         // Load every inbox item (not just new/queued) so the client-side Status
@@ -697,6 +701,7 @@ export default function PulseDashboard() {
         pulseApi.recentFlowRuns(20).catch(() => null),
         pulseApi.testRuns({ limit: 100 }).catch(() => null),
         pulseApi.fleet().catch(() => null),
+        pulseApi.testControlSettings().catch(() => null),
       ]);
       setDashboard(dash || {});
       setInbox(inboxRes?.items || []);
@@ -704,9 +709,10 @@ export default function PulseDashboard() {
       setFlowRuns(flowRunsRes?.runs || []);
       setTestRuns(testRunsRes?.runs || []);
       setFleet(fleetRes);
+      setTestControlSettings(testControlSettingsRes?.settings || {});
       setConnections(connectionsRes?.connections || []);
       setRepoIntelligence(repoIntelRes?.repositories || []);
-      if (autonomyRes) setAutonomy(autonomyRes);
+      setAutonomy(autonomyRes || null);
       setLastUpdated(new Date());
     } catch (error) {
       toast.error(error.message || 'Failed to load Pulse');
@@ -903,6 +909,10 @@ export default function PulseDashboard() {
     };
   }, [testRuns, dashboard]);
   const runtimeStatus = useMemo(() => formatRuntimeStatus(fleet), [fleet]);
+  const runDefaults = useMemo(
+    () => testRunDefaults({ settings: testControlSettings, fleet }),
+    [fleet, testControlSettings]
+  );
 
   const fleetStats = useMemo(
     () => [
@@ -1050,11 +1060,11 @@ export default function PulseDashboard() {
             e2e: false,
           },
           selectionMode: 'pulse_selected',
-          riskBudget: 'balanced',
-          includeQuarantined: false,
+          riskBudget: runDefaults.riskBudget,
+          includeQuarantined: runDefaults.includeQuarantined,
           runtime: {
-            pool: 'pulse-fleet-ut',
-            runnerCount: 4,
+            pool: runDefaults.runtimePool,
+            runnerCount: runDefaults.runnerCount,
           },
           metadata: {
             entryPoint: 'pulse_inbox_run_ut',
@@ -1319,7 +1329,12 @@ export default function PulseDashboard() {
             </kbd>
           </button>
 
-          <AutoModeControl settings={autonomy} saving={savingAutonomy} onToggle={toggleAutonomy} />
+          <AutoModeControl
+            settings={autonomy}
+            saving={savingAutonomy}
+            loading={loading}
+            onToggle={toggleAutonomy}
+          />
 
           <Button onClick={() => setStartRunOpen(true)} className="h-9 gap-2">
             <Play className="h-4 w-4" />
