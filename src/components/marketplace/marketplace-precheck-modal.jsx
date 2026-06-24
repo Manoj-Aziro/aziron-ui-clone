@@ -79,6 +79,18 @@ CheckList.propTypes = {
   tone: PropTypes.oneOf(['danger', 'warning']),
 };
 
+const INLINE_FAILED_CHECK_EXCLUSIONS = new Set([
+  'missing_variable',
+  'inaccessible_variable',
+  'optional_variable',
+  'tool_capability_missing',
+]);
+
+const getInlineFailedChecks = (failedChecks) =>
+  failedChecks.filter(
+    (check) => !INLINE_FAILED_CHECK_EXCLUSIONS.has(String(check?.code || '').toLowerCase())
+  );
+
 export function MarketplacePrecheckModal({
   open,
   action,
@@ -125,6 +137,7 @@ export function MarketplacePrecheckModal({
   const summary = precheckResult?.summary || {};
 
   const hasFailedChecks = failedChecks.length > 0;
+  const inlineFailedChecks = useMemo(() => getInlineFailedChecks(failedChecks), [failedChecks]);
 
   const forkWarningNote =
     action === 'fork' &&
@@ -286,16 +299,7 @@ export function MarketplacePrecheckModal({
                 {t('precheck.fixRequiredHeading')}
               </div>
 
-              <CheckList
-                items={failedChecks.filter(
-                  (check) =>
-                    String(check?.code || '').toLowerCase() !== 'missing_variable' &&
-                    String(check?.code || '').toLowerCase() !== 'inaccessible_variable' &&
-                    String(check?.code || '').toLowerCase() !== 'optional_variable' &&
-                    String(check?.code || '').toLowerCase() !== 'tool_capability_missing'
-                )}
-                tone="warning"
-              />
+              <CheckList items={inlineFailedChecks} tone="warning" />
 
               {toolCapabilityChecks.length > 0 ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">

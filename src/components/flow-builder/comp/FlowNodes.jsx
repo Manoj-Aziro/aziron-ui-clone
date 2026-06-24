@@ -8,59 +8,43 @@ import {
   useUpdateNodeInternals,
   useReactFlow,
 } from '@xyflow/react';
-import {
-  IconBook2,
-  IconPlus,
-  IconTrash,
-  IconPlayerPlay,
-  IconCopyPlus,
-  IconBrain,
-} from '@tabler/icons-react';
+import { IconPlus, IconTrash, IconPlayerPlay, IconCopyPlus, IconBrain } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
 import { NODE_LIBRARY_MAP } from '../node-library';
 import { AgentIcon } from '../../agent-icon';
 import {
   BRANCH_HANDLE_POSITION_MAP,
-  FALLBACK_ICONS,
   getHashedAccentIndex,
-  getHashedIconIndex,
   ICON_ACCENTS,
   getUniqueDynamicIcon,
 } from '../utils';
 
+const resolveNodeIconAccentColor = ({ id, icon, nodeType, nodeIndex }) => {
+  if (!id || icon || NODE_LIBRARY_MAP[nodeType]?.icon) return null;
+
+  const baseIndex = getHashedAccentIndex(id);
+  if (nodeIndex !== undefined) {
+    const adjustedIndex = (baseIndex + Math.floor(nodeIndex / 3)) % ICON_ACCENTS.length;
+    return ICON_ACCENTS[adjustedIndex];
+  }
+
+  return ICON_ACCENTS[baseIndex];
+};
+
 export function BaseNode({ id, data, selected }) {
   const { getNodes } = useReactFlow();
 
-  // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex
-  const fallbackIcon = useMemo(() => {
-    if (!id) return IconBook2;
-
-    const baseIndex = getHashedIconIndex(id);
-
-    // If we have nodeIndex, add it to the hash to create more variation
-    // and reduce likelihood of consecutive repeats
-    if (data?.nodeIndex !== undefined) {
-      const adjustedIndex = (baseIndex + Math.floor(data.nodeIndex / 2)) % FALLBACK_ICONS.length;
-      return FALLBACK_ICONS[adjustedIndex];
-    }
-
-    return FALLBACK_ICONS[baseIndex];
-  }, [id, data.nodeIndex]);
-
   // Get consistent accent color for this node
-  const iconAccentColor = useMemo(() => {
-    if (!id || data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon) return null;
-
-    const baseIndex = getHashedAccentIndex(id);
-
-    // Add variation based on nodeIndex to avoid consecutive color repeats
-    if (data?.nodeIndex !== undefined) {
-      const adjustedIndex = (baseIndex + Math.floor(data.nodeIndex / 3)) % ICON_ACCENTS.length;
-      return ICON_ACCENTS[adjustedIndex];
-    }
-
-    return ICON_ACCENTS[baseIndex];
-  }, [id, data.icon, data.nodeType, data.nodeIndex]);
+  const iconAccentColor = useMemo(
+    () =>
+      resolveNodeIconAccentColor({
+        id,
+        icon: data.icon,
+        nodeType: data.nodeType,
+        nodeIndex: data.nodeIndex,
+      }),
+    [id, data.icon, data.nodeType, data.nodeIndex]
+  );
 
   // Get the dynamic icon based on type and title (which now handles library fallbacks and deduplication)
   const dynamicIcon = useMemo(() => {
@@ -203,6 +187,7 @@ export function BaseNode({ id, data, selected }) {
               <IconBrain size={18} stroke={1.8} />
             )
           ) : Icon ? (
+            // eslint-disable-next-line react-hooks/static-components
             <Icon size={18} stroke={1.8} />
           ) : null}
         </div>

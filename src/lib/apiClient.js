@@ -140,6 +140,54 @@ export const authFetch = async (input, init = {}) => {
   });
 };
 
+const finishResponseSpan = (response) => {
+  const span = response.config?._otSpan;
+
+  if (!span) return;
+
+  span.setAttribute('http.status_code', response.status);
+  span.setStatus({ code: SpanStatusCode.OK });
+  span.end();
+};
+
+const finishErrorSpan = (error) => {
+  const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
+
+  if (!span) return;
+
+  if (error.response) {
+    span.setAttribute('http.status_code', error.response.status);
+  }
+  span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+  span.end();
+};
+
+const shouldRetryAfterAuthRefresh = (error, originalRequest, store) =>
+  error.response?.status === 401 &&
+  originalRequest &&
+  !originalRequest.skipAuth &&
+  !originalRequest._retry &&
+  store?.getState()?.auth?.refreshToken;
+
+const normalizeErrorResponseMessage = (error) => {
+  if (error.response?.status === 403) {
+    if (!error.response.data?.message && !error.response.data?.error) {
+      error.response.data = {
+        message: "You don't have permission to perform this action.",
+      };
+    }
+    return;
+  }
+
+  if (error.response?.status >= 500) {
+    if (!error.response.data?.message && !error.response.data?.error) {
+      error.response.data = {
+        message: 'A server error occurred. Please try again later.',
+      };
+    }
+  }
+};
+
 const apiClient = axios.create({
   baseURL: getBackendBaseUrl(),
 });
@@ -196,13 +244,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     try {
-      const span = response.config?._otSpan;
-
-      if (span) {
-        span.setAttribute('http.status_code', response.status);
-        span.setStatus({ code: SpanStatusCode.OK });
-        span.end();
-      }
+      finishResponseSpan(response);
     } catch {
       console.error('Error finishing span for response');
     }
@@ -211,15 +253,7 @@ apiClient.interceptors.response.use(
   },
   async (error) => {
     try {
-      const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
-
-      if (span) {
-        if (error.response) {
-          span.setAttribute('http.status_code', error.response.status);
-        }
-        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
-        span.end();
-      }
+      finishErrorSpan(error);
     } catch {
       /* ignore tracing cleanup errors */
     }
@@ -227,13 +261,7 @@ apiClient.interceptors.response.use(
     const store = getStore();
     const originalRequest = error.config;
 
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest.skipAuth &&
-      !originalRequest._retry &&
-      store?.getState()?.auth?.refreshToken
-    ) {
+    if (shouldRetryAfterAuthRefresh(error, originalRequest, store)) {
       try {
         originalRequest._retry = true;
         const refreshedSession = await requestTokenRefresh(store);
@@ -263,19 +291,7 @@ apiClient.interceptors.response.use(
 
     // Normalise 403 and 5xx responses so every caller always gets a readable message.
     // Individual thunks/components decide whether to toast or show inline — no UX here.
-    if (error.response?.status === 403) {
-      if (!error.response.data?.message && !error.response.data?.error) {
-        error.response.data = {
-          message: "You don't have permission to perform this action.",
-        };
-      }
-    } else if (error.response?.status >= 500) {
-      if (!error.response.data?.message && !error.response.data?.error) {
-        error.response.data = {
-          message: 'A server error occurred. Please try again later.',
-        };
-      }
-    }
+    normalizeErrorResponseMessage(error);
 
     throw error;
   }

@@ -39,24 +39,11 @@ const extractJsonSubstring = (content) => {
   return content.slice(start, end + 1);
 };
 
-export const normalizePreviewContent = (rawContent) => {
-  if (!rawContent) return { documentData: null, cleanedContent: '' };
+const collectJsonCodeBlockCandidates = (rawContent) => {
   const candidates = [];
-  const trimmed = rawContent.trim();
-  const containsPreviewFlag =
-    typeof rawContent === 'string' &&
-    rawContent.includes('"viewType"') &&
-    rawContent.includes('"preview"');
-
-  // Full string parse
-  const parsedFull = tryParseJson(trimmed);
-  if (parsedFull) {
-    candidates.push(parsedFull);
-  }
-
-  // Code block matches
   const codeBlockRegex = /```json\s*([\s\S]*?)```/gi;
   let match = codeBlockRegex.exec(rawContent);
+
   while (match) {
     const block = match[1]?.trim();
     const parsedBlock = tryParseJson(block);
@@ -66,14 +53,34 @@ export const normalizePreviewContent = (rawContent) => {
     match = codeBlockRegex.exec(rawContent);
   }
 
-  // Substring between first/last brace
+  return candidates;
+};
+
+const recoverPreviewCandidate = (rawContent) => {
+  const stripped = rawContent
+    .replace(/```json\s*/gi, '')
+    .replace(/```\s*$/g, '')
+    .replace(/\\"/g, '"')
+    .replace(/\\n/g, '\n')
+    .trim();
+  return tryParseJson(stripped);
+};
+
+const collectPreviewCandidates = (rawContent, trimmed) => {
+  const candidates = [];
+  const parsedFull = tryParseJson(trimmed);
+  if (parsedFull) {
+    candidates.push(parsedFull);
+  }
+
+  candidates.push(...collectJsonCodeBlockCandidates(rawContent));
+
   const braceSubstring = extractJsonSubstring(rawContent);
   const parsedSubstring = tryParseJson(braceSubstring);
   if (parsedSubstring) {
     candidates.push(parsedSubstring);
   }
 
-  // Fallback: attempt to parse the last code block with trailing backticks stripped
   if (!parsedFull && !parsedSubstring && candidates.length === 0) {
     const cleaned = trimmed.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
     const parsedCleaned = tryParseJson(cleaned);
@@ -82,16 +89,22 @@ export const normalizePreviewContent = (rawContent) => {
     }
   }
 
+  return candidates;
+};
+
+export const normalizePreviewContent = (rawContent) => {
+  if (!rawContent) return { documentData: null, cleanedContent: '' };
+  const trimmed = rawContent.trim();
+  const containsPreviewFlag =
+    typeof rawContent === 'string' &&
+    rawContent.includes('"viewType"') &&
+    rawContent.includes('"preview"');
+  const candidates = collectPreviewCandidates(rawContent, trimmed);
+
   if (!candidates.length) {
     // Last-resort recovery: if the string clearly contains preview markers, try a permissive cleanup.
     if (containsPreviewFlag) {
-      const stripped = rawContent
-        .replace(/```json\s*/gi, '')
-        .replace(/```\s*$/g, '')
-        .replace(/\\"/g, '"')
-        .replace(/\\n/g, '\n')
-        .trim();
-      const recovered = tryParseJson(stripped);
+      const recovered = recoverPreviewCandidate(rawContent);
       if (recovered) {
         candidates.push(recovered);
       }

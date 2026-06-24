@@ -67,6 +67,13 @@ const shouldIgnoreTranscript = (text, { eager = false } = {}) => {
   return wordCount < MIN_WORD_COUNT;
 };
 
+const getVoiceChatState = (state, agentId, isFlowAgent) => {
+  if (!agentId) return null;
+  return isFlowAgent
+    ? (state.flowChat?.chats?.[agentId] ?? null)
+    : (state.agentChat?.chats?.[agentId] ?? null);
+};
+
 export function useVoiceRealtime(agentId, agent, options = {}) {
   const {
     webSearchEnabled = undefined,
@@ -89,42 +96,27 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
   const isFlowAgent = agent?.isFlow === true;
 
   const uploadedFiles = useSelector((state) => {
-    if (!agentId) {
-      return [];
-    }
-
-    if (isFlowAgent) {
-      return state.flowChat?.chats?.[agentId]?.uploadedFiles ?? [];
-    }
-
-    return state.agentChat?.chats?.[agentId]?.uploadedFiles ?? [];
+    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
+    return chatState?.uploadedFiles ?? [];
   });
 
   const voiceSummary = useSelector((state) => {
-    if (isFlowAgent) {
-      return state.flowChat?.chats?.[agentId]?.voiceSummary ?? null;
-    }
-    return state.agentChat?.chats?.[agentId]?.voiceSummary ?? null;
+    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
+    return chatState?.voiceSummary ?? null;
   });
 
   const conversationId = useSelector((state) => {
-    if (isFlowAgent) {
-      return state.flowChat?.chats?.[agentId]?.conversationId ?? null;
-    }
-    return state.agentChat?.chats?.[agentId]?.conversationId ?? null;
+    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
+    return chatState?.conversationId ?? null;
   });
 
   const conversationHistory = useSelector((state) => {
-    const chatState = isFlowAgent
-      ? (state.flowChat?.chats?.[agentId] ?? null)
-      : (state.agentChat?.chats?.[agentId] ?? null);
+    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
     return Array.isArray(chatState?.messages) ? chatState.messages : [];
   });
 
   const responseAcknowledgementKey = useSelector((state) => {
-    const chatState = isFlowAgent
-      ? (state.flowChat?.chats?.[agentId] ?? null)
-      : (state.agentChat?.chats?.[agentId] ?? null);
+    const chatState = getVoiceChatState(state, agentId, isFlowAgent);
 
     if (!chatState) {
       return 'idle::';

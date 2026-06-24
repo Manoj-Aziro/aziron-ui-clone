@@ -144,6 +144,22 @@ const getCustomerCurrencies = (customer) =>
     customer?.supported_currencies ?? customer?.currencies ?? customer?.currency ?? ''
   );
 
+const addOptionalDateField = (payload, field, value) => {
+  const normalizedValue = toIsoDateStart(value);
+  if (normalizedValue) {
+    payload[field] = normalizedValue;
+  }
+};
+
+const addOptionalStringFields = (payload, formData, fields) => {
+  fields.forEach((field) => {
+    const value = toTrimmedString(formData[field]);
+    if (value) {
+      payload[field] = value;
+    }
+  });
+};
+
 const buildCustomerPayload = (formData, { division } = {}) => {
   const payload = {
     name: toTrimmedString(formData.name),
@@ -156,12 +172,9 @@ const buildCustomerPayload = (formData, { division } = {}) => {
   const selectedCurrencies = sanitizeCurrencies(formData.currencies);
   payload.supported_currencies = selectedCurrencies;
 
-  const msaStartDate = toIsoDateStart(formData.msa_start_date);
-  const msaEndDate = toIsoDateStart(formData.msa_end_date);
-  if (msaStartDate) payload.msa_start_date = msaStartDate;
-  if (msaEndDate) payload.msa_end_date = msaEndDate;
-
-  [
+  addOptionalDateField(payload, 'msa_start_date', formData.msa_start_date);
+  addOptionalDateField(payload, 'msa_end_date', formData.msa_end_date);
+  addOptionalStringFields(payload, formData, [
     'primary_contact_name',
     'primary_contact_email',
     'primary_contact_phone',
@@ -172,12 +185,7 @@ const buildCustomerPayload = (formData, { division } = {}) => {
     'postal_code',
     'website',
     'notes',
-  ].forEach((field) => {
-    const value = toTrimmedString(formData[field]);
-    if (value) {
-      payload[field] = value;
-    }
-  });
+  ]);
 
   // 'address' in the form maps to 'billing_address' in the API
   const addressValue = toTrimmedString(formData.address);

@@ -162,7 +162,7 @@ export const sendFlowMessage = createAsyncThunk(
       message,
       agent,
       files = null,
-      fileAttachments = null,
+      fileAttachments: _fileAttachments = null,
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
@@ -175,14 +175,12 @@ export const sendFlowMessage = createAsyncThunk(
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
-      void fileAttachments;
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
       const token = state.auth.token;
       const chatRoot = state.flowChat?.chats?.[agentId];
       const existingConversationId = chatRoot?.conversationId ?? null;
-      const activeRequestId = chatRoot?.activeRequestId ?? null;
       const isCreateFlowAgent = agent?.flowChatMode === 'create';
       const flowVersion = agent?.flowVersion ?? null;
       const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
@@ -190,7 +188,6 @@ export const sendFlowMessage = createAsyncThunk(
 
       // ── Branch 1: Flow generation (create mode) ──────────────────────────────
       if (isCreateFlowAgent) {
-        void activeRequestId;
         const genResponse = await fetch(buildGenerateFlowDynamicUrl(), {
           method: 'POST',
           headers: {

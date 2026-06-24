@@ -145,6 +145,43 @@ const normalizeProjectStatus = (project) => {
   return 'active';
 };
 
+const resolveGstPercentage = (formData) => {
+  if (!formData.gst_applicable) return 0;
+
+  const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
+  return gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
+};
+
+const addOptionalDateField = (payload, field, value) => {
+  const normalizedValue = toIsoDateStart(value);
+  if (normalizedValue) {
+    payload[field] = normalizedValue;
+  }
+};
+
+const addOptionalNumberField = (payload, field, value, normalize = (nextValue) => nextValue) => {
+  const numberValue = toOptionalNumber(value);
+  if (numberValue !== undefined) {
+    payload[field] = normalize(numberValue);
+  }
+};
+
+const addOptionalDecimalField = (payload, field, value) => {
+  const decimalValue = toOptionalDecimal(value, MONEY_INPUT_OPTIONS);
+  if (decimalValue !== undefined) {
+    payload[field] = decimalValue;
+  }
+};
+
+const addOptionalStringFields = (payload, formData, fields) => {
+  fields.forEach((field) => {
+    const value = toTrimmedString(formData[field]);
+    if (value) {
+      payload[field] = value;
+    }
+  });
+};
+
 const buildProjectPayload = (formData) => {
   const isGstApplicable = Boolean(formData.gst_applicable);
   const payload = {
@@ -157,34 +194,16 @@ const buildProjectPayload = (formData) => {
     gst_applicable: isGstApplicable,
   };
 
-  if (isGstApplicable) {
-    const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
-    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
-  } else {
-    payload.gst_percentage = 0;
-  }
-
-  const startDate = toIsoDateStart(formData.start_date);
-  const endDate = toIsoDateStart(formData.end_date);
-  if (startDate) payload.start_date = startDate;
-  if (endDate) payload.end_date = endDate;
-
-  const estimatedHours = toOptionalNumber(formData.estimated_hours);
-  const hourlyRate = toOptionalDecimal(formData.hourly_rate, MONEY_INPUT_OPTIONS);
-  const fixedPrice = toOptionalDecimal(formData.fixed_price, MONEY_INPUT_OPTIONS);
-  const teamSize = toOptionalNumber(formData.team_size);
-
-  if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
-  if (hourlyRate !== undefined) payload.hourly_rate = hourlyRate;
-  if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
-  if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
-
-  ['description', 'project_manager', 'priority'].forEach((field) => {
-    const value = toTrimmedString(formData[field]);
-    if (value) {
-      payload[field] = value;
-    }
-  });
+  payload.gst_percentage = resolveGstPercentage(formData);
+  addOptionalDateField(payload, 'start_date', formData.start_date);
+  addOptionalDateField(payload, 'end_date', formData.end_date);
+  addOptionalNumberField(payload, 'estimated_hours', formData.estimated_hours);
+  addOptionalDecimalField(payload, 'hourly_rate', formData.hourly_rate);
+  addOptionalDecimalField(payload, 'fixed_price', formData.fixed_price);
+  addOptionalNumberField(payload, 'team_size', formData.team_size, (value) =>
+    Math.max(1, Math.trunc(value))
+  );
+  addOptionalStringFields(payload, formData, ['description', 'project_manager', 'priority']);
 
   return payload;
 };

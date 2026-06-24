@@ -10,6 +10,22 @@ function formatElapsed(ms) {
   return `${m}m ${s}s`;
 }
 
+const STATUS_META = {
+  queued: { dotClass: 'bg-zinc-500', label: 'queued' },
+  running: { dotClass: 'bg-yellow-400 animate-pulse', label: 'running' },
+  success: { dotClass: 'bg-emerald-500', label: 'done' },
+  cancelled: { dotClass: 'bg-amber-500', label: 'cancelled' },
+  error: { dotClass: 'bg-red-500', label: 'error' },
+};
+
+function getElapsedMs(status, startedAt, finishedAt, now) {
+  if (status === 'running') {
+    return startedAt != null ? now - startedAt : null;
+  }
+
+  return startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
+}
+
 export function CellStatusTape({ status, startedAt, finishedAt, execCount }) {
   const [now, setNow] = useState(() => performance.now());
 
@@ -24,30 +40,9 @@ export function CellStatusTape({ status, startedAt, finishedAt, execCount }) {
     return () => cancelAnimationFrame(raf);
   }, [status]);
 
-  let dotClass = 'bg-zinc-600';
-  let label = '';
-  let elapsedMs = null;
+  const statusMeta = STATUS_META[status];
 
-  if (status === 'queued') {
-    dotClass = 'bg-zinc-500';
-    label = 'queued';
-  } else if (status === 'running') {
-    dotClass = 'bg-yellow-400 animate-pulse';
-    label = 'running';
-    elapsedMs = startedAt != null ? now - startedAt : null;
-  } else if (status === 'success') {
-    dotClass = 'bg-emerald-500';
-    label = 'done';
-    elapsedMs = startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
-  } else if (status === 'cancelled') {
-    dotClass = 'bg-amber-500';
-    label = 'cancelled';
-    elapsedMs = startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
-  } else if (status === 'error') {
-    dotClass = 'bg-red-500';
-    label = 'error';
-    elapsedMs = startedAt != null && finishedAt != null ? finishedAt - startedAt : null;
-  } else {
+  if (!statusMeta) {
     return (
       <div className="flex items-center gap-2 shrink-0 w-14 pt-2 pl-1 select-none" aria-hidden>
         <span className="text-[10px] text-zinc-600 font-mono">[ ]</span>
@@ -55,6 +50,8 @@ export function CellStatusTape({ status, startedAt, finishedAt, execCount }) {
     );
   }
 
+  const { dotClass, label } = statusMeta;
+  const elapsedMs = getElapsedMs(status, startedAt, finishedAt, now);
   const elapsed = formatElapsed(elapsedMs);
 
   return (

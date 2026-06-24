@@ -52,6 +52,62 @@ function getFileIcon(name) {
   return <File className="h-4 w-4 text-muted-foreground shrink-0" />;
 }
 
+function buildCloudFetchPayload(selectedConnection, item = {}, cloudLocation = '') {
+  return {
+    connectionId: selectedConnection.id,
+    itemId: item.itemId ?? item.id ?? '',
+    path: item.path ?? item.name ?? '/',
+    driveId: item.driveId ?? item.drive_id ?? '',
+    location: cloudLocation === 'shared' ? 'shared' : '',
+  };
+}
+
+function getCloudSelectionState(cloudFiles, selectedCloudItems) {
+  const selectableFiles = cloudFiles.filter((f) => !f.is_folder);
+  const selectedIds = new Set(selectedCloudItems.map((item) => item.id));
+  const allSelected =
+    selectableFiles.length > 0 && selectableFiles.every((file) => selectedIds.has(file.id));
+  const someSelected =
+    selectedCloudItems.length > 0 &&
+    !allSelected &&
+    selectableFiles.some((file) => selectedIds.has(file.id));
+
+  return { selectableFiles, allSelected, someSelected };
+}
+
+async function ingestSelectedCloudFiles({
+  dispatch,
+  resource,
+  selectedConnection,
+  selectedCloudItems,
+  onSuccess,
+}) {
+  await dispatch(
+    ingestCloudFiles({
+      vectorDBId: resource.id,
+      connectionId: selectedConnection.id,
+      items: selectedCloudItems,
+      config: {
+        collection_strategy: 'separate',
+        embedding_provider: DEFAULT_EMBEDDING_PROVIDER,
+        embedding_model: DEFAULT_EMBEDDING_MODEL,
+        chunk_size: DEFAULT_CHUNK_SIZE,
+        chunk_overlap: DEFAULT_CHUNK_OVERLAP,
+      },
+    })
+  ).unwrap();
+
+  toast.success(`${selectedCloudItems.length} file(s) queued for processing`);
+  dispatch(clearCloudItems());
+
+  if (onSuccess) {
+    onSuccess();
+    return true;
+  }
+
+  return false;
+}
+
 export default function KhOneDriveFilePicker({ onSuccess } = {}) {
   const dispatch = useDispatch();
   const fetchedForConnection = useRef(null);
@@ -76,28 +132,24 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
     if (fetchedForConnection.current === selectedConnection.id) return;
     fetchedForConnection.current = selectedConnection.id;
     dispatch(
-      fetchCloudFiles({
-        connectionId: selectedConnection.id,
-        itemId: cloudFolderItemId || '',
-        path: cloudFolderPath || '/',
-        driveId: cloudFolderDriveId || '',
-        location: cloudLocation === 'shared' ? 'shared' : '',
-      })
+      fetchCloudFiles(
+        buildCloudFetchPayload(
+          selectedConnection,
+          {
+            itemId: cloudFolderItemId || '',
+            path: cloudFolderPath || '/',
+            driveId: cloudFolderDriveId || '',
+          },
+          cloudLocation
+        )
+      )
     );
   }, [dispatch, selectedConnection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLocationChange = (loc) => {
     if (loc === cloudLocation || !selectedConnection?.id) return;
     dispatch(setCloudLocation(loc));
-    dispatch(
-      fetchCloudFiles({
-        connectionId: selectedConnection.id,
-        itemId: '',
-        path: '/',
-        driveId: '',
-        location: loc === 'shared' ? 'shared' : '',
-      })
-    );
+    dispatch(fetchCloudFiles(buildCloudFetchPayload(selectedConnection, {}, loc)));
   };
 
   const handleConnectionChange = (e) => {
@@ -108,14 +160,7 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
   const handleFolderClick = (item) => {
     const driveId = item.drive_id || '';
     dispatch(navigateCloudFolder({ path: item.name, itemId: item.id, name: item.name, driveId }));
-    dispatch(
-      fetchCloudFiles({
-        connectionId: selectedConnection.id,
-        itemId: item.id,
-        path: item.name,
-        driveId,
-      })
-    );
+    dispatch(fetchCloudFiles(buildCloudFetchPayload(selectedConnection, { ...item, driveId })));
   };
 
   const handleBreadcrumbClick = (index) => {
@@ -126,24 +171,24 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
     const target =
       index === 0 ? { itemId: '', path: '/', driveId: '' } : cloudFolderHistory[index - 1];
     dispatch(
-      fetchCloudFiles({
-        connectionId: selectedConnection.id,
-        itemId: target?.itemId || '',
-        path: target?.path || '/',
-        driveId: target?.driveId || '',
-        location: cloudLocation === 'shared' && index === 0 ? 'shared' : '',
-      })
+      fetchCloudFiles(
+        buildCloudFetchPayload(
+          selectedConnection,
+          {
+            itemId: target?.itemId || '',
+            path: target?.path || '/',
+            driveId: target?.driveId || '',
+          },
+          cloudLocation === 'shared' && index === 0 ? 'shared' : ''
+        )
+      )
     );
   };
 
-  const selectableFiles = cloudFiles.filter((f) => !f.is_folder);
-  const allSelected =
-    selectableFiles.length > 0 &&
-    selectableFiles.every((f) => selectedCloudItems.some((s) => s.id === f.id));
-  const someSelected =
-    selectedCloudItems.length > 0 &&
-    !allSelected &&
-    selectableFiles.some((f) => selectedCloudItems.some((s) => s.id === f.id));
+  const { selectableFiles, allSelected, someSelected } = getCloudSelectionState(
+    cloudFiles,
+    selectedCloudItems
+  );
 
   const handleSelectAll = () => {
     if (allSelected) {
@@ -159,24 +204,14 @@ export default function KhOneDriveFilePicker({ onSuccess } = {}) {
     // EDIT mode — hub already exists, ingest immediately.
     if (resource?.id) {
       try {
-        await dispatch(
-          ingestCloudFiles({
-            vectorDBId: resource.id,
-            connectionId: selectedConnection.id,
-            items: selectedCloudItems,
-            config: {
-              collection_strategy: 'separate',
-              embedding_provider: DEFAULT_EMBEDDING_PROVIDER,
-              embedding_model: DEFAULT_EMBEDDING_MODEL,
-              chunk_size: DEFAULT_CHUNK_SIZE,
-              chunk_overlap: DEFAULT_CHUNK_OVERLAP,
-            },
-          })
-        ).unwrap();
-        toast.success(`${selectedCloudItems.length} file(s) queued for processing`);
-        dispatch(clearCloudItems());
-        if (onSuccess) {
-          onSuccess();
+        const handled = await ingestSelectedCloudFiles({
+          dispatch,
+          resource,
+          selectedConnection,
+          selectedCloudItems,
+          onSuccess,
+        });
+        if (handled) {
           return;
         }
       } catch (err) {
