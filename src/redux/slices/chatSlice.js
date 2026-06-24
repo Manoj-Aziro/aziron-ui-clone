@@ -541,6 +541,42 @@ const extractJsonSubstring = (content) => {
   return content.slice(start, end + 1);
 };
 
+const addParsedPreviewCandidate = (candidates, value) => {
+  const parsed = tryParseJson(value);
+  if (parsed) {
+    candidates.push(parsed);
+  }
+  return parsed;
+};
+
+const collectPreviewCodeBlockCandidates = (rawContent) => {
+  const candidates = [];
+  const codeBlockRegex = /```json\s*([\s\S]*?)```/gi;
+  let match = codeBlockRegex.exec(rawContent);
+
+  while (match) {
+    addParsedPreviewCandidate(candidates, match[1]?.trim());
+    match = codeBlockRegex.exec(rawContent);
+  }
+
+  return candidates;
+};
+
+const recoverPreviewCandidate = (rawContent, containsPreviewFlag) => {
+  if (!containsPreviewFlag) {
+    return null;
+  }
+
+  const stripped = rawContent
+    .replace(/```json\s*/gi, '')
+    .replace(/```\s*$/g, '')
+    .replace(/\\"/g, '"')
+    .replace(/\\n/g, '\n')
+    .trim();
+
+  return tryParseJson(stripped);
+};
+
 const resolveAgentStreamPayload = (event) =>
   event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
 
@@ -572,53 +608,22 @@ const normalizePreviewContent = (rawContent) => {
     rawContent.includes('"viewType"') &&
     rawContent.includes('"preview"');
 
-  // Full string parse
-  const parsedFull = tryParseJson(trimmed);
-  if (parsedFull) {
-    candidates.push(parsedFull);
-  }
+  const parsedFull = addParsedPreviewCandidate(candidates, trimmed);
 
-  // Code block matches
-  const codeBlockRegex = /```json\s*([\s\S]*?)```/gi;
-  let match = codeBlockRegex.exec(rawContent);
-  while (match) {
-    const block = match[1]?.trim();
-    const parsedBlock = tryParseJson(block);
-    if (parsedBlock) {
-      candidates.push(parsedBlock);
-    }
-    match = codeBlockRegex.exec(rawContent);
-  }
+  candidates.push(...collectPreviewCodeBlockCandidates(rawContent));
 
-  // Substring between first/last brace
   const braceSubstring = extractJsonSubstring(rawContent);
-  const parsedSubstring = tryParseJson(braceSubstring);
-  if (parsedSubstring) {
-    candidates.push(parsedSubstring);
-  }
+  const parsedSubstring = addParsedPreviewCandidate(candidates, braceSubstring);
 
-  // Fallback: attempt to parse the last code block with trailing backticks stripped
   if (!parsedFull && !parsedSubstring && candidates.length === 0) {
     const cleaned = trimmed.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
-    const parsedCleaned = tryParseJson(cleaned);
-    if (parsedCleaned) {
-      candidates.push(parsedCleaned);
-    }
+    addParsedPreviewCandidate(candidates, cleaned);
   }
 
   if (!candidates.length) {
-    // Last-resort recovery: if the string clearly contains preview markers, try a permissive cleanup.
-    if (containsPreviewFlag) {
-      const stripped = rawContent
-        .replace(/```json\s*/gi, '')
-        .replace(/```\s*$/g, '')
-        .replace(/\\"/g, '"')
-        .replace(/\\n/g, '\n')
-        .trim();
-      const recovered = tryParseJson(stripped);
-      if (recovered) {
-        candidates.push(recovered);
-      }
+    const recovered = recoverPreviewCandidate(rawContent, containsPreviewFlag);
+    if (recovered) {
+      candidates.push(recovered);
     }
   }
 
@@ -637,6 +642,19 @@ const normalizePreviewContent = (rawContent) => {
 const EMPTY_RESPONSE_FALLBACK =
   '⚠️ The agent did not return any content. Please try again or adjust your request.';
 
+const getDocumentPreviewSize = (fileSize, documentData, metadata) => {
+  if (Number.isFinite(fileSize) && fileSize > 0) {
+    return fileSize;
+  }
+  if (Number.isFinite(documentData?.size) && documentData.size > 0) {
+    return documentData.size;
+  }
+  if (Number.isFinite(metadata?.size) && metadata.size > 0) {
+    return metadata.size;
+  }
+  return 0;
+};
+
 const buildDocumentPreviewPayload = ({
   documentData,
   metadata = {},
@@ -648,14 +666,7 @@ const buildDocumentPreviewPayload = ({
     fileName || documentData?.name || metadata?.title || DEFAULT_DOCUMENT_NAME
   );
   const resolvedType = fileType || documentData?.type || DEFAULT_DOCUMENT_TYPE;
-  const resolvedSize =
-    Number.isFinite(fileSize) && fileSize > 0
-      ? fileSize
-      : Number.isFinite(documentData?.size) && documentData.size > 0
-        ? documentData.size
-        : Number.isFinite(metadata?.size) && metadata.size > 0
-          ? metadata.size
-          : 0;
+  const resolvedSize = getDocumentPreviewSize(fileSize, documentData, metadata);
 
   const resolvedMetadata = {
     ...metadata,
@@ -695,6 +706,37 @@ const fileToBase64 = (file) => {
   });
 };
 
+const convertUploadedFileToBase64 = async (fileMetadata) => {
+  const file = fileRegistry.get(fileMetadata.fileRefId);
+  if (!file) {
+    return {
+      ...fileMetadata,
+      data: null,
+      error: 'File not found in registry',
+    };
+  }
+
+  try {
+    const base64Data = await fileToBase64(file);
+    return {
+      name: fileMetadata.name,
+      size: fileMetadata.size,
+      type: fileMetadata.type,
+      fileMetadataId: fileMetadata.fileMetadataId,
+      data: base64Data,
+      uploadStatus: 'completed',
+      uploadProgress: 100,
+      fileRefId: fileMetadata.fileRefId,
+    };
+  } catch {
+    return {
+      ...fileMetadata,
+      data: null,
+      error: 'Failed to convert file',
+    };
+  }
+};
+
 // Convert uploaded files to base64 for storage in messages
 export const convertFilesToBase64 = createAsyncThunk(
   'chat/convertFilesToBase64',
@@ -710,38 +752,7 @@ export const convertFilesToBase64 = createAsyncThunk(
       fileMetadataIds.includes(f.fileMetadataId)
     );
 
-    const convertedFiles = await Promise.all(
-      filesToConvert.map(async (f) => {
-        const file = fileRegistry.get(f.fileRefId);
-        if (!file) {
-          return {
-            ...f,
-            data: null,
-            error: 'File not found in registry',
-          };
-        }
-
-        try {
-          const base64Data = await fileToBase64(file);
-          return {
-            name: f.name,
-            size: f.size,
-            type: f.type,
-            fileMetadataId: f.fileMetadataId,
-            data: base64Data,
-            uploadStatus: 'completed',
-            uploadProgress: 100,
-            fileRefId: f.fileRefId, // Keep fileRefId for accessing File object from registry
-          };
-        } catch {
-          return {
-            ...f,
-            data: null,
-            error: 'Failed to convert file',
-          };
-        }
-      })
-    );
+    const convertedFiles = await Promise.all(filesToConvert.map(convertUploadedFileToBase64));
 
     return { agentId, convertedFiles };
   }
