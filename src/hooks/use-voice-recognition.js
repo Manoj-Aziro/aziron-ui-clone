@@ -16,6 +16,66 @@ const MIN_SPEECH_DURATION_MS = 250; // ignore segments shorter than this (clicks
 const VAD_INTERVAL_MS = 50; // how often we sample audio energy (ms)
 const MAX_RECORDING_MS = 30000; // hard cap — prevent stuck recording (30s)
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const playReadyTone = (audioCtx) => {
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(1047, audioCtx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22);
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + 0.22);
+  } catch {
+    /* non-critical */
+  }
+};
+
+const createRmsReader = (analyser) => {
+  const timeDomainArray = new Uint8Array(analyser.fftSize);
+
+  return () => {
+    analyser.getByteTimeDomainData(timeDomainArray);
+    let sum = 0;
+    for (let i = 0; i < timeDomainArray.length; i++) {
+      const norm = (timeDomainArray[i] - 128) / 128;
+      sum += norm * norm;
+    }
+    return Math.sqrt(sum / timeDomainArray.length) * 100;
+  };
+};
+
+const calibrateNoiseFloor = async (getRms) => {
+  await wait(CALIBRATION_MS);
+  const calibrationSamples = [];
+
+  for (let i = 0; i < 20; i++) {
+    calibrationSamples.push(getRms());
+    await wait(30);
+  }
+
+  calibrationSamples.sort((a, b) => a - b);
+  const median = calibrationSamples[Math.floor(calibrationSamples.length / 2)];
+  return Math.max(SPEECH_FLOOR, median);
+};
+
+const getEffectiveSpeechThreshold = (duringTTS, speechThreshold) =>
+  duringTTS ? Math.max(SPEECH_FLOOR * SPEECH_MULTIPLIER, speechThreshold * 0.55) : speechThreshold;
+
+const logVadSample = (rms, vadState, suppressRef, lastLogTime) => {
+  if (Date.now() - lastLogTime <= 500) {
+    return lastLogTime;
+  }
+
+  console.log(`[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`);
+  return Date.now();
+};
+
 /**
  * useVoiceRecognition — speech-to-text hook.
  *
@@ -234,40 +294,16 @@ export function useVoiceRecognition() {
       lowPass.connect(compressor);
       compressor.connect(analyser);
       analyserRef.current = analyser;
-      // Time-domain buffer — measures actual waveform amplitude, not frequency energy.
-      // Silence ≈ 0-3, ambient noise ≈ 3-8, speech ≈ 15-60.
-      // Much more reliable than getByteFrequencyData which measures digital noise floor.
-      const timeDomainArray = new Uint8Array(analyser.fftSize);
-
-      const getRms = () => {
-        analyser.getByteTimeDomainData(timeDomainArray);
-        let sum = 0;
-        for (let i = 0; i < timeDomainArray.length; i++) {
-          const norm = (timeDomainArray[i] - 128) / 128; // center around 0, range -1..1
-          sum += norm * norm;
-        }
-        return Math.sqrt(sum / timeDomainArray.length) * 100; // scale to 0-100
-      };
+      const getRms = createRmsReader(analyser);
 
       // ── Calibrate ambient noise floor ───────────────────────────────────
       console.log('[VAD] calibrating…');
-      await new Promise((resolve) => setTimeout(resolve, CALIBRATION_MS));
+      const noiseFloor = await calibrateNoiseFloor(getRms);
       if (!echoCancelActiveRef.current) {
         console.log('[VAD] cancelled during calibration');
         return;
       }
 
-      const calibrationSamples = [];
-      for (let i = 0; i < 20; i++) {
-        calibrationSamples.push(getRms());
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      }
-      // Use the median of calibration samples to get a stable quiet floor.
-      // With time-domain RMS, true silence ≈ 0-2, so cap at SPEECH_FLOOR
-      // so the threshold is always reachable even in a perfectly quiet room.
-      calibrationSamples.sort((a, b) => a - b);
-      const median = calibrationSamples[Math.floor(calibrationSamples.length / 2)];
-      const noiseFloor = Math.max(SPEECH_FLOOR, median);
       const speechThreshold = Math.max(
         SPEECH_FLOOR * SPEECH_MULTIPLIER,
         noiseFloor * SPEECH_MULTIPLIER
@@ -281,23 +317,7 @@ export function useVoiceRecognition() {
       setIsListening(true);
       setInterimTranscript('');
 
-      // Play a soft ascending "ready" tone so the user knows the mic is live.
-      // Uses the already-open AudioContext — no extra mic permission needed.
-      try {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-        osc.frequency.linearRampToValueAtTime(1047, audioCtx.currentTime + 0.12);
-        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-        gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22);
-        osc.start(audioCtx.currentTime);
-        osc.stop(audioCtx.currentTime + 0.22);
-      } catch {
-        /* non-critical */
-      }
+      playReadyTone(audioCtx);
 
       let _vadLogThrottle = 0;
       let _onsetTickCount = 0; // consecutive ticks above threshold before declaring onset
@@ -312,20 +332,13 @@ export function useVoiceRecognition() {
         const vadState = vadStateRef.current;
 
         // Log RMS every ~500ms so we can see if audio is flowing
-        if (Date.now() - _vadLogThrottle > 500) {
-          console.log(
-            `[VAD] rms=${rms.toFixed(2)} state=${vadState} suppress=${suppressRef.current}`
-          );
-          _vadLogThrottle = Date.now();
-        }
+        _vadLogThrottle = logVadSample(rms, vadState, suppressRef, _vadLogThrottle);
 
         // During TTS playback hardware AEC attenuates the mic, so speech RMS is
         // ~40-60% of its normal level. Use a reduced threshold for barge-in so
         // onset fires even through AEC suppression.
         const duringTTS = ttsActiveRef.current;
-        const effectiveThreshold = duringTTS
-          ? Math.max(SPEECH_FLOOR * SPEECH_MULTIPLIER, speechThreshold * 0.55)
-          : speechThreshold;
+        const effectiveThreshold = getEffectiveSpeechThreshold(duringTTS, speechThreshold);
 
         if (vadState === 'idle' && rms > effectiveThreshold) {
           // Require SPEECH_ONSET_TICKS consecutive above-threshold readings before
