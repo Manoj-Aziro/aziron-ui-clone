@@ -10,7 +10,6 @@ import {
 import { normalizeFlowStreamDisplayEvent } from '@/utils/flow-stream-display';
 
 import { fileRegistry } from './chat/fileRegistry';
-import { sendFlowMessage } from '../thunks/flowChatThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
 
 const generateId = () =>
@@ -1280,7 +1279,8 @@ const flowChatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ── sendFlowMessage ────────────────────────────────────────────────────
-      .addCase(sendFlowMessage.pending, (state, action) => {
+      // Matched by action type string to avoid a circular import with flowChatThunk.
+      .addCase('flowChat/sendFlowMessage/pending', (state, action) => {
         const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
 
         const flowState = ensureFlowChatState(state, agentId);
@@ -1328,7 +1328,7 @@ const flowChatSlice = createSlice({
         flowState.status = 'loading';
         flowState.error = null;
       })
-      .addCase(sendFlowMessage.fulfilled, (state, action) => {
+      .addCase('flowChat/sendFlowMessage/fulfilled', (state, action) => {
         const { agentId, response, conversationId } = action.payload;
 
         const flowState = ensureFlowChatState(state, agentId);
@@ -1399,7 +1399,7 @@ const flowChatSlice = createSlice({
           flowState.conversationId = targetConversationId;
         }
       })
-      .addCase(sendFlowMessage.rejected, (state, action) => {
+      .addCase('flowChat/sendFlowMessage/rejected', (state, action) => {
         const {
           payload,
           meta: {
