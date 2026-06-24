@@ -1511,7 +1511,7 @@ export default function PulseDashboard() {
           </div>
 
           <aside className="min-w-0">
-            <div className="overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-[84px]">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card xl:sticky xl:top-[84px] xl:h-[calc(100vh-104px)]">
               <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Radio className="h-4 w-4 text-muted-foreground" />
@@ -1553,7 +1553,7 @@ export default function PulseDashboard() {
                   </Button>
                 ) : null}
               </div>
-              <ol className="relative max-h-[560px] space-y-4 overflow-y-auto px-4 py-3">
+              <ol className="relative max-h-[560px] flex-1 space-y-4 overflow-y-auto px-4 py-3 xl:max-h-none xl:min-h-0">
                 {visibleActivityRows.length === 0 ? (
                   <li className="p-3 text-sm text-muted-foreground">
                     {activityRows.length === 0
