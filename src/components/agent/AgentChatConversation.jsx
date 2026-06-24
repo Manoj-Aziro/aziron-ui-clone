@@ -1,0 +1,368 @@
+import PropTypes from 'prop-types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
+import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
+import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import { ChatFooter } from '@/components/chat/ChatFooter';
+import ChatContainer from '@/components/chat/ChatContainer';
+import { ChatStreamer } from '@/components/chat/ChatStreamer';
+import { useChatState } from '@/hooks/useChatState';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { focusChatComposer } from '@/lib/focusChatComposer';
+import { cn } from '@/lib/utils';
+import { setActiveAgent } from '@/redux/slices/chatSlice';
+import { loadChatSession } from '@/redux/thunks/chatSessionThunk';
+import { resumeFlowExecution } from '@/redux/thunks/flowChatThunk';
+
+import { shouldShowHumanApprovalCard } from './approval-card-visibility';
+import { revokeMessageBlobUrls } from './utils';
+import LoadingMessage from '../LoadingMessage';
+
+const QUICK_PROMPTS_TRANSITION_MS = 180;
+
+/**
+ * Standalone, self-wired chat conversation. Given a resolved `agent`, it owns the
+ * full conversation experience (messages, quick prompts, human-approval card,
+ * flow-generation progress, streaming and the composer/footer) by wiring itself to
+ * Redux via `useChatState()`. It is layout-agnostic: it ships neutral default
+ * styling and accepts sidebar-specific layout classes via `className` /
+ * `contentClassName` / `classNames`, so it can be plugged in anywhere.
+ */
+export function AgentChatConversation({
+  agent,
+  flowId = null,
+  isCreateFlowAgent = false,
+  onGeneratedFlowExecute = null,
+  isVoiceFocusMode = false,
+  emptyState,
+  className,
+  contentClassName,
+  classNames = {},
+}) {
+  const dispatch = useAppDispatch();
+  const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+
+  // Keep the Redux chat slice in sync with this conversation's agent. This is what
+  // makes the component pluggable: mounting it with an `agent` activates the
+  // corresponding conversation state.
+  useEffect(() => {
+    dispatch(setActiveAgent({ agent, flowId }));
+  }, [agent, flowId, dispatch]);
+
+  const { chatState, actions } = useChatState();
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
+  const status = chatState?.status ?? 'idle';
+  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const flowGenerationEvents = useMemo(
+    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
+    [chatState?.flowExecution?.flowGenerationEvents]
+  );
+
+  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
+  const awaitingApprovalNodeDetails =
+    (awaitingApproval?.nodeId &&
+      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
+    null;
+  const awaitingApprovalNodeType =
+    awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
+  const isApprovalActionPending =
+    Boolean(approvalActionPending) &&
+    String(approvalActionPending?.executionId || '').trim() ===
+      String(awaitingApproval?.executionId || '').trim() &&
+    String(approvalActionPending?.nodeId || '').trim() ===
+      String(awaitingApproval?.nodeId || '').trim();
+  const shouldRenderHumanApprovalCard = shouldShowHumanApprovalCard({
+    awaitingApproval,
+    awaitingApprovalNodeType,
+    isApprovalActionPending,
+  });
+  const hasInlineHumanApprovalProgressStep = useMemo(() => {
+    if (!shouldRenderHumanApprovalCard) return false;
+
+    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
+    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
+
+    return messages.some((msg) => {
+      if (msg?.model !== 'flow-progress') return false;
+      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
+      return steps.some((step) => {
+        const nodeType = String(step?.nodeType || '')
+          .replace(/[_-]+/g, ' ')
+          .trim()
+          .toLowerCase();
+        if (nodeType !== 'human approval') return false;
+
+        const stepNodeId = String(step?.nodeId || '').trim();
+        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
+        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
+        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }, [
+    awaitingApproval?.executionId,
+    awaitingApproval?.nodeId,
+    messages,
+    shouldRenderHumanApprovalCard,
+  ]);
+  const approvalFollowKey = shouldRenderHumanApprovalCard
+    ? [
+        'approval',
+        awaitingApproval?.executionId || '',
+        awaitingApproval?.nodeId || '',
+        awaitingApproval?.capturedAt || '',
+        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
+      ].join(':')
+    : '';
+  const approvalCardRef = useRef(null);
+
+  const quickPrompts = useMemo(
+    () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
+    [agent?.quick_prompts]
+  );
+  const shouldShowQuickPrompts =
+    quickPrompts.length > 0 &&
+    messages.length === 0 &&
+    status !== 'loading' &&
+    status !== 'streaming';
+  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
+  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
+
+  const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
+
+  // Restore the latest persisted chat session when the active agent changes.
+  useEffect(() => {
+    if (agent?.id) {
+      dispatch(loadChatSession(agent));
+    }
+  }, [agent?.id, dispatch]);
+
+  useEffect(() => {
+    if (shouldShowQuickPrompts) {
+      setIsQuickPromptsMounted(true);
+
+      const animationFrame = window.requestAnimationFrame(() => {
+        setIsQuickPromptsVisible(true);
+      });
+
+      return () => {
+        window.cancelAnimationFrame(animationFrame);
+      };
+    }
+
+    setIsQuickPromptsVisible(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsQuickPromptsMounted(false);
+    }, QUICK_PROMPTS_TRANSITION_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shouldShowQuickPrompts]);
+
+  // Cleanup message preview URLs when the conversation unmounts.
+  useEffect(() => {
+    return () => {
+      revokeMessageBlobUrls(messages);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!agent) {
+    return null;
+  }
+
+  const agentName = agent.name || 'Untitled agent';
+  const isSending = status === 'loading';
+
+  const submitAwaitingApproval = (inputValue) => {
+    if (!agent?.id || !awaitingApproval) {
+      return;
+    }
+
+    if (isApprovalActionPending) {
+      return;
+    }
+
+    actions.setCurrentQuery('');
+
+    dispatch(
+      resumeFlowExecution({
+        agentId: agent.id,
+        executionId: awaitingApproval.executionId,
+        nodeId: awaitingApproval.nodeId,
+        inputValue,
+      })
+    );
+  };
+
+  const handleApprove = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
+    submitAwaitingApproval('approve');
+  };
+
+  const handleReject = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
+    submitAwaitingApproval('reject');
+  };
+
+  const handleQuickPromptClick = (promptText) => {
+    actions.setCurrentQuery(promptText);
+    focusChatComposer();
+  };
+
+  return (
+    <>
+      <ChatStreamer />
+      <div className={cn('flex h-full [container-type:size] [container-style:height]', className)}>
+        <div
+          className={cn(
+            'flex flex-1 min-h-0 overflow-hidden flex-col',
+            classNames.contentWrapper,
+            'h-[100cqh] flex-1 min-w-0'
+          )}
+        >
+          <div className={cn('flex flex-1 flex-col overflow-hidden', classNames.chatSection)}>
+            <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
+              <ChatContainer
+                messages={messages}
+                status={status}
+                agentName={agentName}
+                emptyState={
+                  emptyState ?? (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                      <div className="h-36 w-36">
+                        <ChatBotIcon
+                          aria-hidden="true"
+                          className="h-[100%] w-32 text-muted-foreground"
+                        />
+                      </div>
+                      <p className="text-sm font-medium">{t('panelPlaceholder', { agentName })}</p>
+                    </div>
+                  )
+                }
+                loadingIndicator={
+                  <div className="flex w-full justify-start" role="status" aria-live="polite">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <img
+                        src={AgentLoadingSvg}
+                        alt="Loading"
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium text-muted-foreground">
+                        <LoadingMessage userMessageCount={userMessageCount} />
+                      </span>
+                    </div>
+                  </div>
+                }
+                className={cn(
+                  'w-full transition-all duration-200 h-full py-4',
+                  isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+                )}
+                contentClassName={contentClassName}
+                followKey={approvalFollowKey}
+                data-testid="agent-chat-messages"
+              />
+              {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
+                <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
+                  <div className="w-full max-w-full">
+                    <FlowGenerationProgress
+                      events={flowGenerationEvents}
+                      isStreaming={status === 'loading'}
+                      onExecute={onGeneratedFlowExecute}
+                    />
+                  </div>
+                </div>
+              )}
+              {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
+                <div ref={approvalCardRef} className="w-full">
+                  <HumanApprovalCard
+                    disabled={isSending || isApprovalActionPending}
+                    onApprove={handleApprove}
+                    onReject={handleReject}
+                  />
+                </div>
+              )}
+
+              {isQuickPromptsMounted && (
+                <div
+                  className={cn(
+                    'w-full overflow-hidden transition-[max-height,opacity,filter] duration-200 ease-out motion-reduce:transition-none',
+                    isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35',
+                    isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+                  )}
+                  aria-hidden={isVoiceFocusMode}
+                >
+                  <div
+                    className={cn(
+                      classNames.quickPromptsOuter,
+                      'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                      isQuickPromptsVisible
+                        ? 'translate-y-0 opacity-100'
+                        : 'translate-y-3 opacity-0'
+                    )}
+                  >
+                    <div className={classNames.quickPromptsInner}>
+                      <div className="flex flex-wrap gap-2">
+                        {quickPrompts.map((prompt) => (
+                          <button
+                            type="button"
+                            key={`${agent.id}-${prompt.label}`}
+                            onClick={() => handleQuickPromptClick(prompt.prompt)}
+                            data-testid="agent-quick-prompt"
+                            className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                          >
+                            {prompt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <ChatFooter />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+AgentChatConversation.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    quick_prompts: PropTypes.array,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
+  }),
+  flowId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  isCreateFlowAgent: PropTypes.bool,
+  onGeneratedFlowExecute: PropTypes.func,
+  isVoiceFocusMode: PropTypes.bool,
+  emptyState: PropTypes.node,
+  className: PropTypes.string,
+  contentClassName: PropTypes.string,
+  classNames: PropTypes.shape({
+    contentWrapper: PropTypes.string,
+    chatSection: PropTypes.string,
+    quickPromptsOuter: PropTypes.string,
+    quickPromptsInner: PropTypes.string,
+  }),
+};
+
+export default AgentChatConversation;

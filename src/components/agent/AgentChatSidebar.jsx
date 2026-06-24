@@ -1,15 +1,9 @@
 import { Eye, X } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 
-import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
-import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
-import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
-import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
-import { ChatFooter } from '@/components/chat/ChatFooter';
-import ChatContainer from '@/components/chat/ChatContainer';
-import { ChatStreamer } from '@/components/chat/ChatStreamer';
+import { AgentChatConversation } from '@/components/agent/AgentChatConversation';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
@@ -23,20 +17,12 @@ import {
   selectPreviewData,
   selectPreviewSelectedFiles,
 } from '@/redux/slices/documentPreviewSlice';
-import { setActiveAgent } from '@/redux/slices/chatSlice';
 import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
-import { useChatState } from '@/hooks/useChatState';
-import { focusChatComposer } from '@/lib/focusChatComposer';
 import { cn } from '@/lib/utils';
-import { resumeFlowExecution } from '@/redux/thunks/flowChatThunk';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { Group, Panel, Separator } from 'react-resizable-panels';
-import { shouldShowHumanApprovalCard } from './approval-card-visibility';
-import { getChatSidebarClasses, revokeBlobUrls, revokeMessageBlobUrls } from './utils';
-import LoadingMessage from '../LoadingMessage';
+import { getChatSidebarClasses, revokeBlobUrls } from './utils';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
-import { useTranslation } from 'react-i18next';
-import { loadChatSession } from '@/redux/thunks/chatSessionThunk';
 
 import SeparatorIcon from '@/assets/svg/separator-icon.svg';
 
@@ -46,8 +32,6 @@ function showLeftPanel(isRpan, isMob) {
   }
   return true;
 }
-
-const QUICK_PROMPTS_TRANSITION_MS = 180;
 
 export function AgentChatSidebar({
   agent,
@@ -91,123 +75,19 @@ export function AgentChatSidebar({
     Boolean(executeAgent?.id);
   const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
 
-  // Keep the Redux chat slice in sync with the effective conversation target.
-  useEffect(() => {
-    dispatch(
-      setActiveAgent({
-        agent: activeConversationAgent,
-        flowId: flowBuilderCtx?.flowId ?? null,
-      })
-    );
-  }, [activeConversationAgent, flowBuilderCtx?.flowId, dispatch]);
+  const isCreateFlowAgent =
+    activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
 
-  const { chatState, actions } = useChatState();
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
-  const status = chatState?.status ?? 'idle';
-  const conversationId = chatState?.conversationId ?? null;
-  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
-  const flowGenerationEvents = useMemo(
-    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
-    [chatState?.flowExecution?.flowGenerationEvents]
-  );
-
-  const isCreateFlowAgent =
-    activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
-  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
-  const awaitingApprovalNodeDetails =
-    (awaitingApproval?.nodeId &&
-      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
-    null;
-  const awaitingApprovalNodeType =
-    awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
-  const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
-  const isApprovalActionPending =
-    Boolean(approvalActionPending) &&
-    String(approvalActionPending?.executionId || '').trim() ===
-      String(awaitingApproval?.executionId || '').trim() &&
-    String(approvalActionPending?.nodeId || '').trim() ===
-      String(awaitingApproval?.nodeId || '').trim();
-  const shouldRenderHumanApprovalCard = shouldShowHumanApprovalCard({
-    awaitingApproval,
-    awaitingApprovalNodeType,
-    isApprovalActionPending,
-  });
-  const hasInlineHumanApprovalProgressStep = useMemo(() => {
-    if (!shouldRenderHumanApprovalCard) return false;
-
-    const approvalNodeId = String(awaitingApproval?.nodeId || '').trim();
-    const approvalExecutionId = String(awaitingApproval?.executionId || '').trim();
-
-    return messages.some((msg) => {
-      if (msg?.model !== 'flow-progress') return false;
-      const steps = Array.isArray(msg?.metadata?.steps) ? msg.metadata.steps : [];
-      return steps.some((step) => {
-        const nodeType = String(step?.nodeType || '')
-          .replace(/[_-]+/g, ' ')
-          .trim()
-          .toLowerCase();
-        if (nodeType !== 'human approval') return false;
-
-        const stepNodeId = String(step?.nodeId || '').trim();
-        const stepExecutionId = String(step?.executionId || step?.raw?.executionId || '').trim();
-        if (approvalNodeId && stepNodeId && approvalNodeId !== stepNodeId) return false;
-        if (approvalExecutionId && stepExecutionId && approvalExecutionId !== stepExecutionId) {
-          return false;
-        }
-
-        return true;
-      });
-    });
-  }, [
-    awaitingApproval?.executionId,
-    awaitingApproval?.nodeId,
-    messages,
-    shouldRenderHumanApprovalCard,
-  ]);
-  const approvalFollowKey = shouldRenderHumanApprovalCard
-    ? [
-        'approval',
-        awaitingApproval?.executionId || '',
-        awaitingApproval?.nodeId || '',
-        awaitingApproval?.capturedAt || '',
-        hasInlineHumanApprovalProgressStep ? 'inline' : 'fallback',
-      ].join(':')
-    : '';
-  const approvalCardRef = useRef(null);
 
   const previewData = useAppSelector(selectPreviewData);
   const selectedFiles = useAppSelector(selectPreviewSelectedFiles);
 
-  const quickPrompts = useMemo(
-    () =>
-      Array.isArray(activeConversationAgent?.quick_prompts)
-        ? activeConversationAgent.quick_prompts
-        : [],
-    [activeConversationAgent?.quick_prompts]
-  );
-  const shouldShowQuickPrompts =
-    quickPrompts.length > 0 &&
-    messages.length === 0 &&
-    status !== 'loading' &&
-    status !== 'streaming';
-  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
-  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
-
-  const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
-  const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
-
-  // Restore the latest persisted chat session when the active agent/flow changes.
-  useEffect(() => {
-    if (activeConversationAgent?.id) {
-      dispatch(loadChatSession(activeConversationAgent));
-    }
-  }, [activeConversationAgent?.id, dispatch]);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -225,30 +105,6 @@ export function AgentChatSidebar({
     };
   }, [isExpanded, isFlowContext, setHideAppHeader]);
 
-  useEffect(() => {
-    if (shouldShowQuickPrompts) {
-      setIsQuickPromptsMounted(true);
-
-      const animationFrame = window.requestAnimationFrame(() => {
-        setIsQuickPromptsVisible(true);
-      });
-
-      return () => {
-        window.cancelAnimationFrame(animationFrame);
-      };
-    }
-
-    setIsQuickPromptsVisible(false);
-
-    const timeoutId = window.setTimeout(() => {
-      setIsQuickPromptsMounted(false);
-    }, QUICK_PROMPTS_TRANSITION_MS);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [shouldShowQuickPrompts]);
-
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
     if (previewData && isExpanded) {
@@ -262,14 +118,18 @@ export function AgentChatSidebar({
     dispatch(clearSelectedFiles());
   }, [activeConversationAgent?.id, authenticatedUserId, dispatch]);
 
-  // Cleanup preview URLs when component unmounts
+  // Cleanup preview file URLs when component unmounts.
   useEffect(() => {
     return () => {
-      revokeMessageBlobUrls(messages);
       revokeBlobUrls(selectedFiles);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const classes = useMemo(
+    () => getChatSidebarClasses(isExpanded, previewData, cn),
+    [isExpanded, previewData]
+  );
 
   if (!activeConversationAgent) {
     return null;
@@ -277,47 +137,6 @@ export function AgentChatSidebar({
 
   const agentName = activeConversationAgent.name || 'Untitled agent';
   const avatar = getAgentAvatar(activeConversationAgent);
-  const isSending = status === 'loading';
-
-  const submitAwaitingApproval = (inputValue) => {
-    if (!activeConversationAgent?.id || !awaitingApproval) {
-      return;
-    }
-
-    if (isApprovalActionPending) {
-      return;
-    }
-
-    actions.setCurrentQuery('');
-
-    dispatch(
-      resumeFlowExecution({
-        agentId: activeConversationAgent.id,
-        executionId: awaitingApproval.executionId,
-        nodeId: awaitingApproval.nodeId,
-        inputValue,
-      })
-    );
-  };
-
-  const handleApprove = () => {
-    if (isApprovalActionPending) {
-      return;
-    }
-    submitAwaitingApproval('approve');
-  };
-
-  const handleReject = () => {
-    if (isApprovalActionPending) {
-      return;
-    }
-    submitAwaitingApproval('reject');
-  };
-
-  const handleQuickPromptClick = (promptText) => {
-    actions.setCurrentQuery(promptText);
-    focusChatComposer();
-  };
 
   const isPreviewEnabled = Boolean(
     activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
@@ -351,12 +170,8 @@ export function AgentChatSidebar({
       </Button>
     ) : null;
 
-  const classes = getChatSidebarClasses(isExpanded, previewData, cn);
-  const isVoiceFocusMode = false;
-
   return (
     <Group orientation="horizontal">
-      <ChatStreamer />
       {previewData && (
         <>
           <Panel defaultSize="70%">
@@ -424,114 +239,19 @@ export function AgentChatSidebar({
             onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
-            <div className={cn('flex h-full [container-type:size] [container-style:height]')}>
-              <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
-                <div className={cn(classes.chatSection)}>
-                  <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
-                    <ChatContainer
-                      messages={messages}
-                      status={status}
-                      agentName={agentName}
-                      emptyState={
-                        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                          <div className="h-36 w-36">
-                            <ChatBotIcon
-                              aria-hidden="true"
-                              className="h-[100%] w-32 text-muted-foreground"
-                            />
-                          </div>
-                          <p className="text-sm font-medium">
-                            {t('panelPlaceholder', { agentName })}
-                          </p>
-                        </div>
-                      }
-                      loadingIndicator={
-                        <div className="flex w-full justify-start" role="status" aria-live="polite">
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <img
-                              src={AgentLoadingSvg}
-                              alt="Loading"
-                              className="h-6 w-6"
-                              aria-hidden="true"
-                            />
-                            <span className="font-medium text-muted-foreground">
-                              <LoadingMessage userMessageCount={userMessageCount} />
-                            </span>
-                          </div>
-                        </div>
-                      }
-                      className={cn(
-                        'w-full transition-all duration-200 h-full py-4',
-                        isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
-                      )}
-                      contentClassName={classes.contentContainer}
-                      followKey={approvalFollowKey}
-                      data-testid="agent-chat-messages"
-                    />
-                    {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
-                      <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
-                        <div className="w-full max-w-full">
-                          <FlowGenerationProgress
-                            events={flowGenerationEvents}
-                            isStreaming={status === 'loading'}
-                            onExecute={resolvedOnGeneratedFlowExecute}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
-                      <div ref={approvalCardRef} className="w-full">
-                        <HumanApprovalCard
-                          disabled={isSending || isApprovalActionPending}
-                          onApprove={handleApprove}
-                          onReject={handleReject}
-                        />
-                      </div>
-                    )}
-
-                    {isQuickPromptsMounted && (
-                      <div
-                        className={cn(
-                          'w-full overflow-hidden transition-[max-height,opacity,filter] duration-200 ease-out motion-reduce:transition-none',
-                          isVoiceFocusMode &&
-                            'pointer-events-none select-none blur-[3px] opacity-35',
-                          isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
-                        )}
-                        aria-hidden={isVoiceFocusMode}
-                      >
-                        <div
-                          className={cn(
-                            classes.quickPromptsOuter,
-                            'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
-                            isQuickPromptsVisible
-                              ? 'translate-y-0 opacity-100'
-                              : 'translate-y-3 opacity-0'
-                          )}
-                        >
-                          <div className={classes.quickPromptsInner}>
-                            <div className="flex flex-wrap gap-2">
-                              {quickPrompts.map((prompt) => (
-                                <button
-                                  type="button"
-                                  key={`${activeConversationAgent.id}-${prompt.label}`}
-                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                  data-testid="agent-quick-prompt"
-                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                >
-                                  {prompt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <ChatFooter />
-                </div>
-              </div>
-            </div>
+            <AgentChatConversation
+              agent={activeConversationAgent}
+              flowId={flowBuilderCtx?.flowId ?? null}
+              isCreateFlowAgent={isCreateFlowAgent}
+              onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
+              contentClassName={classes.contentContainer}
+              classNames={{
+                contentWrapper: classes.contentWrapper,
+                chatSection: classes.chatSection,
+                quickPromptsOuter: classes.quickPromptsOuter,
+                quickPromptsInner: classes.quickPromptsInner,
+              }}
+            />
           </SidebarRight>
         </Panel>
       )}
@@ -562,7 +282,12 @@ AgentChatSidebar.propTypes = {
   onActiveTabChange: PropTypes.func,
   enableExecuteTab: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
+  selectedNode: PropTypes.object,
+  currentExecutingNode: PropTypes.object,
+  handleUpdateNode: PropTypes.func,
   onGeneratedFlowExecute: PropTypes.func,
+  flowContext: PropTypes.object,
+  onSelectedNodeChange: PropTypes.func,
 };
 
 export default AgentChatSidebar;
