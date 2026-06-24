@@ -128,6 +128,37 @@ function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
   return fallbackA + fallbackB;
 }
 
+function applyMarketplaceQueryParams(draft, nextValues, currentQuery) {
+  const nextOnly = normalizeOnly(nextValues.only ?? currentQuery.only);
+  const nextSearch = (nextValues.search ?? currentQuery.search).trim();
+  const nextOffset = toPositiveInt(nextValues.offset ?? currentQuery.offset, 0);
+  const nextLimit = clampLimit(
+    toPositiveInt(nextValues.limit ?? currentQuery.limit, DEFAULT_LIMIT) || DEFAULT_LIMIT
+  );
+
+  if (nextOnly === 'all') {
+    draft.delete('only');
+  } else {
+    draft.set('only', nextOnly);
+  }
+
+  if (nextSearch) {
+    draft.set('search', nextSearch);
+  } else {
+    draft.delete('search');
+  }
+
+  draft.set('limit', String(nextLimit));
+  draft.set('offset', String(nextOffset));
+  return draft;
+}
+
+function mergeMarketplaceItems(currentItems, incomingItems) {
+  const existingIds = new Set(currentItems.map((item) => String(item?.id)));
+  const uniqueIncoming = incomingItems.filter((item) => !existingIds.has(String(item?.id)));
+  return [...currentItems, ...uniqueIncoming];
+}
+
 export default function Marketplace() {
   const { t } = useTranslation('marketplace');
   const navigate = useNavigate();
@@ -167,29 +198,12 @@ export default function Marketplace() {
     (nextValues, options = { replace: false }) => {
       setSearchParams((previous) => {
         const draft = new URLSearchParams(previous);
-        const nextOnly = normalizeOnly(nextValues.only ?? urlOnly);
-        const nextSearch = (nextValues.search ?? urlSearch).trim();
-        const nextOffset = toPositiveInt(nextValues.offset ?? urlOffset, 0);
-        const nextLimit = clampLimit(
-          toPositiveInt(nextValues.limit ?? urlLimit, DEFAULT_LIMIT) || DEFAULT_LIMIT
-        );
-
-        if (nextOnly === 'all') {
-          draft.delete('only');
-        } else {
-          draft.set('only', nextOnly);
-        }
-
-        if (nextSearch) {
-          draft.set('search', nextSearch);
-        } else {
-          draft.delete('search');
-        }
-
-        draft.set('limit', String(nextLimit));
-        draft.set('offset', String(nextOffset));
-
-        return draft;
+        return applyMarketplaceQueryParams(draft, nextValues, {
+          only: urlOnly,
+          search: urlSearch,
+          offset: urlOffset,
+          limit: urlLimit,
+        });
       }, options);
     },
     [setSearchParams, urlLimit, urlOffset, urlOnly, urlSearch]
@@ -238,14 +252,12 @@ export default function Marketplace() {
         const queryChanged = previousQuerySignatureRef.current !== querySignature;
         const shouldReplace = urlOffset === 0 || queryChanged;
 
-        const mergeById = (currentItems, incomingItems) => {
-          const existingIds = new Set(currentItems.map((item) => String(item?.id)));
-          const uniqueIncoming = incomingItems.filter((item) => !existingIds.has(String(item?.id)));
-          return [...currentItems, ...uniqueIncoming];
-        };
-
-        setAgents((current) => (shouldReplace ? nextAgents : mergeById(current, nextAgents)));
-        setFlows((current) => (shouldReplace ? nextFlows : mergeById(current, nextFlows)));
+        setAgents((current) =>
+          shouldReplace ? nextAgents : mergeMarketplaceItems(current, nextAgents)
+        );
+        setFlows((current) =>
+          shouldReplace ? nextFlows : mergeMarketplaceItems(current, nextFlows)
+        );
         setMetadata(nextMeta);
         previousQuerySignatureRef.current = querySignature;
       } catch (fetchError) {
