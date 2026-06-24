@@ -15,7 +15,12 @@ vi.mock('@/lib/backendUrl', () => ({
   getBackendBaseUrl: getBackendBaseUrlMock,
 }));
 
-import { pulseApi, pulseEventsUrl, pulseIndexEventsUrl } from '../pulseApiService';
+import {
+  pulseApi,
+  pulseEventsUrl,
+  pulseIndexEventsUrl,
+  pulseTestRunEventsUrl,
+} from '../pulseApiService';
 
 const okResponse = (payload, { status = 200 } = {}) => ({
   ok: status >= 200 && status < 300,
@@ -170,9 +175,7 @@ describe('pulseApiService - endpoint mapping', () => {
 
   it('startFindingFix encodes ids', async () => {
     await pulseApi.startFindingFix('s 1', 'f/2', { x: 1 });
-    expect(urlOf()).toBe(
-      'https://pulse.test/api/v1/pulse/sessions/s%201/findings/f%2F2/fix'
-    );
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/findings/f%2F2/fix');
   });
 
   it('sendSteer wraps the message in a body', async () => {
@@ -288,8 +291,13 @@ describe('pulseApiService - SSE URL helpers', () => {
 
   it('pulseEventsUrl appends a token query param', async () => {
     const url = await pulseEventsUrl('s1');
+    expect(url).toBe('https://pulse.test/api/v1/pulse/sessions/s1/events/stream?token=tok-1');
+  });
+
+  it('pulseTestRunEventsUrl appends token and supports history=false', async () => {
+    const url = await pulseTestRunEventsUrl('r1', { history: false });
     expect(url).toBe(
-      'https://pulse.test/api/v1/pulse/sessions/s1/events/stream?token=tok-1'
+      'https://pulse.test/api/v1/pulse/test-runs/r1/events/stream?token=tok-1&history=false'
     );
   });
 

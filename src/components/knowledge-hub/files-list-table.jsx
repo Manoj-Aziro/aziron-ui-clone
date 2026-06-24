@@ -31,7 +31,7 @@ import { Button } from '../ui/button';
 import { TableBody, TableCell, TableRow } from '../ui/table';
 import Text from '../ui/text';
 import { sortObj } from './comp/const';
-import { tabsList } from './comp/tabs-list';
+import { tabsList } from './comp/tab-config';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
 import { useTranslation } from 'react-i18next';
@@ -239,6 +239,17 @@ export default function FilesListTable() {
                           'py-2 flex w-full justify-center items-center gap-2'
                         )}
                         onClick={header.column.getToggleSortingHandler()}
+                        onKeyDown={(event) => {
+                          if (
+                            header.column.getCanSort() &&
+                            (event.key === 'Enter' || event.key === ' ')
+                          ) {
+                            event.preventDefault();
+                            header.column.getToggleSortingHandler()?.(event);
+                          }
+                        }}
+                        role={header.column.getCanSort() ? 'button' : undefined}
+                        tabIndex={header.column.getCanSort() ? 0 : undefined}
                         title={
                           header.column.getCanSort()
                             ? header.column.getNextSortingOrder() === 'asc'

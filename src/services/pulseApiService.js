@@ -92,6 +92,11 @@ export const pulseApi = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  createGitConnectionFromGitHubApp: (data) =>
+    request('/api/v1/pulse/git-connections/from-github-app', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   rotateGitToken: (id, token) =>
     request(`/api/v1/pulse/git-connections/${id}/rotate-token`, {
       method: 'POST',
@@ -240,6 +245,15 @@ export const pulseEventsUrl = async (sessionId) => {
   const token = await getValidAccessToken();
   const params = new URLSearchParams({ token });
   return pulseUrl(`/api/v1/pulse/sessions/${sessionId}/events/stream?${params.toString()}`);
+};
+
+export const pulseTestRunEventsUrl = async (runId, options = {}) => {
+  const token = await getValidAccessToken();
+  const params = new URLSearchParams({ token });
+  if (options.history === false) {
+    params.set('history', 'false');
+  }
+  return pulseUrl(`/api/v1/pulse/test-runs/${runId}/events/stream?${params.toString()}`);
 };
 
 export const pulseIndexEventsUrl = async (connectionId, options = {}) => {

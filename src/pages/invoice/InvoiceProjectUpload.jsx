@@ -863,26 +863,31 @@ export default function InvoiceProjectUpload() {
                       <div
                         key={upload.id}
                         className={cn(
-                          'flex cursor-pointer items-center justify-between rounded-md border p-2 text-sm',
+                          'flex items-center justify-between rounded-md border p-2 text-sm',
                           idx === activeIndex ? 'border-primary bg-primary/5' : 'border-border'
                         )}
-                        onClick={() => setActiveIndex(idx)}
                       >
-                        <div className="flex items-center gap-2">
-                          <FileText className="h-4 w-4 text-muted-foreground" />
-                          <div>
-                            <p className="font-medium">{upload.fileName}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {getProjectDocumentTypeLabel(upload.documentType)}
-                            </p>
+                        <button
+                          type="button"
+                          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                          onClick={() => setActiveIndex(idx)}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0">
+                              <p className="font-medium">{upload.fileName}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {getProjectDocumentTypeLabel(upload.documentType)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2">
                           <ExtractionStatusBadge
                             status={upload.extractionStatus}
                             saved={savedDocIds.has(upload.id)}
                             uploading={savingIds.has(upload.id)}
                           />
+                        </button>
+                        <div className="flex items-center gap-2">
                           {upload.extractionStatus === 'completed' &&
                             savedDocIds.has(upload.id) && (
                               <button

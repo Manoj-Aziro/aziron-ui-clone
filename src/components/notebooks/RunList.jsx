@@ -98,6 +98,14 @@ export function RunList({ runs, loading, selectedRunName, onSelect }) {
                 <li
                   key={run.run_name || run.id}
                   onClick={() => onSelect(run)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSelect(run);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
                   className={`flex items-start gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50 transition-colors ${
                     isSelected ? 'bg-muted' : ''
                   }`}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Boxes, Coins, Database, GitFork, Layers, Network } from 'lucide-react';
+import { Boxes, Coins, Database, FileDiff, GitFork, Layers, Network } from 'lucide-react';
 
 import { EmptyState } from '@/components/pulse/atoms';
 import { formatTokens } from '@/components/pulse/RunRail';
@@ -98,6 +98,176 @@ function SignalRow({ icon, title, desc, out }) {
   );
 }
 
+function PathList({ paths, limit = 10 }) {
+  const visible = paths.slice(0, limit);
+  const hidden = Math.max(0, paths.length - visible.length);
+  return (
+    <div className="space-y-1.5">
+      {visible.map((path) => (
+        <div
+          key={path}
+          className="truncate rounded-md border bg-muted/20 px-2 py-1 font-mono text-[10.5px] text-sky-600 dark:text-sky-400"
+          title={path}
+        >
+          {path}
+        </div>
+      ))}
+      {hidden > 0 ? (
+        <div className="text-[10.5px] font-semibold text-muted-foreground">
+          +{hidden} more context file{hidden === 1 ? '' : 's'}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function PrReviewContextAudit({ output, indexEvent, indexTimedOut }) {
+  const evidence = output?.evidence_refs || output?.findings?.evidence_refs || {};
+  const changedFiles = Array.isArray(evidence.files) ? evidence.files : [];
+  const contextFiles = Array.isArray(evidence.context_files) ? evidence.context_files : [];
+  const changedNames = new Set(changedFiles.map((f) => f.filename));
+  const extraContextFiles = contextFiles.filter((path) => !changedNames.has(path));
+  const changedCount = evidence.changed_files ?? output?.changed_files ?? changedFiles.length;
+  const contextTokenEstimate = Number(evidence.context_tokens) || 0;
+  const indexedFiles = Number(evidence.indexed_files) || 0;
+  const indexedSymbols = Number(evidence.indexed_symbols) || 0;
+  const dependencyEdges = Number(evidence.dependency_edges) || 0;
+  const reviewMapping = evidence.review_comment_mapping || output?.findings?.comment_mapping || {};
+  const inlineComments =
+    Number(evidence.github_inline_comments_count) ||
+    Number(reviewMapping.inline_comments_count) ||
+    Number(reviewMapping.mapped_count) ||
+    0;
+  const bundleId = evidence.context_bundle_id || '';
+  const repoIndexId = evidence.repo_index_id || '';
+  const repoSnapshotId = evidence.repo_snapshot_id || '';
+  const hasIndexStats = indexedFiles > 0 || indexedSymbols > 0 || dependencyEdges > 0;
+
+  return (
+    <div className="pb-1">
+      <AuditCard
+        icon={FileDiff}
+        title="PR review context audit"
+        subtitle="diff files, retrieved context, and GitHub comment mapping from the posted review payload"
+        chips={[
+          bundleId ? (
+            <Tag key="bundle" tone="vio">
+              bundle · {String(bundleId).slice(0, 8)}
+            </Tag>
+          ) : null,
+          contextTokenEstimate > 0 ? (
+            <Tag key="tokens" tone="sky">
+              ~{formatTokens(contextTokenEstimate)} ctx tokens
+            </Tag>
+          ) : null,
+        ].filter(Boolean)}
+      >
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Stat value={(changedCount || 0).toLocaleString()} label="changed diff files" />
+          <Stat value={contextFiles.length.toLocaleString()} label="context files" />
+          <Stat value={extraContextFiles.length.toLocaleString()} label="retrieved extras" />
+          <Stat value={inlineComments.toLocaleString()} label="inline comments" />
+        </div>
+      </AuditCard>
+
+      <AuditCard
+        icon={Layers}
+        title="Context enrichment — signal map"
+        subtitle="honest PR-review fallback when the context-bundle table has no row"
+        chips={[
+          <Tag key="base" tone="ok">
+            ✓ changed files kept
+          </Tag>,
+          extraContextFiles.length ? (
+            <Tag key="extra" tone="sky">
+              +{extraContextFiles.length} retrieved
+            </Tag>
+          ) : null,
+        ].filter(Boolean)}
+      >
+        <SignalRow
+          icon="Δ"
+          title="PR diff files"
+          desc="changed files from the GitHub pull-request diff"
+          out={`${changedFiles.length || changedCount || 0} files`}
+        />
+        <SignalRow
+          icon="⌁"
+          title="In-repo retrieval context"
+          desc="additional files Pulse supplied to ground the review"
+          out={`+${extraContextFiles.length}`}
+        />
+        <SignalRow
+          icon="⇄"
+          title="GitHub comment mapping"
+          desc="review findings mapped back onto pull-request diff lines"
+          out={`${inlineComments} inline`}
+        />
+        {contextFiles.length ? (
+          <div className="mt-3">
+            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              Context files
+            </div>
+            <PathList paths={contextFiles} />
+          </div>
+        ) : (
+          <div className="mt-2 rounded-lg border border-dashed px-3 py-2 text-[11.5px] text-muted-foreground">
+            This review payload did not include a context_files list.
+          </div>
+        )}
+      </AuditCard>
+
+      <AuditCard
+        icon={Database}
+        title="Code index provenance"
+        subtitle={
+          indexEvent
+            ? 'index event recorded in the session timeline'
+            : 'index phase timings were not persisted for this older PR-review run'
+        }
+        chips={[
+          indexTimedOut ? (
+            <Tag key="timeout" tone="warn">
+              index timed out
+            </Tag>
+          ) : indexEvent || hasIndexStats ? (
+            <Tag key="ready" tone="ok">
+              index evidence available
+            </Tag>
+          ) : null,
+        ].filter(Boolean)}
+      >
+        {hasIndexStats ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <Stat
+              value={indexedFiles ? indexedFiles.toLocaleString() : '—'}
+              label="files indexed"
+            />
+            <Stat
+              value={indexedSymbols ? indexedSymbols.toLocaleString() : '—'}
+              label="symbols indexed"
+            />
+            <Stat value={dependencyEdges ? formatTokens(dependencyEdges) : '—'} label="dep edges" />
+          </div>
+        ) : (
+          <div className="text-[11.5px] text-muted-foreground">
+            Repo-wide index counters were not recorded for this run.
+          </div>
+        )}
+
+        {repoIndexId || repoSnapshotId ? (
+          <div className="mt-2.5 rounded-lg border bg-muted/20 px-3 py-2">
+            {repoIndexId ? <KV label="repo index">{String(repoIndexId).slice(0, 12)}</KV> : null}
+            {repoSnapshotId ? (
+              <KV label="repo snapshot">{String(repoSnapshotId).slice(0, 12)}</KV>
+            ) : null}
+          </div>
+        ) : null}
+      </AuditCard>
+    </div>
+  );
+}
+
 export default function PulseRcaContextAudit({
   events = [],
   contextBundles = [],
@@ -149,6 +319,21 @@ export default function PulseRcaContextAudit({
   const naiveEstimate = Number(bMeta.naive_token_estimate) || 0;
   const saved = Math.max(0, naiveEstimate - tokenEstimate);
   const savedPct = naiveEstimate > 0 ? Math.round((saved / naiveEstimate) * 100) : 0;
+  const prEvidence = output?.evidence_refs || output?.findings?.evidence_refs || {};
+  const hasPrReviewAudit =
+    variant === 'pr_review' &&
+    !bundle &&
+    (Array.isArray(prEvidence.files) ||
+      Array.isArray(prEvidence.context_files) ||
+      Boolean(prEvidence.context_bundle_id) ||
+      Number(prEvidence.indexed_files) > 0 ||
+      Number(prEvidence.indexed_symbols) > 0);
+
+  if (hasPrReviewAudit) {
+    return (
+      <PrReviewContextAudit output={output} indexEvent={indexEvent} indexTimedOut={indexTimedOut} />
+    );
+  }
 
   if (!indexEvent && !bundle) {
     return (

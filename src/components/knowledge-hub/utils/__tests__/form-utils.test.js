@@ -27,7 +27,7 @@ vi.mock('../index', () => ({
   storeFile: (...args) => storeFile(...args),
 }));
 
-import { tabsList } from '../../comp/tabs-list';
+import { tabsList } from '../../comp/tab-config';
 import {
   setFileValidationError,
   setIsLoading,

@@ -26,10 +26,10 @@ import {
   History,
   Layers,
   Network,
-  Play,
   Scale,
   SlidersHorizontal,
   Target,
+  Tickets,
 } from 'lucide-react';
 
 import { ConnectorsIcon, StorageIcon, TextFileIcon } from '@/components/icons/sidebar-icons';
@@ -103,8 +103,13 @@ export function SidebarLeft({ data, ...props }) {
         app?.slug === 'aziron-pulse' ||
         app?.route_prefix === '/pulse')
   );
+  // VITE_ENABLE_PULSE=true force-enables the Pulse nav item (local/dev override) even when
+  // the Pulse app is not registered or the user lacks a Pulse role. In production leave it
+  // unset so visibility falls back to the registered-app + role-based checks below.
+  const pulseEnabledByEnv = import.meta.env.VITE_ENABLE_PULSE === 'true';
   const canAccessPulse =
-    Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user));
+    pulseEnabledByEnv ||
+    (Boolean(pulseApp) && (pulseApp.access_mode === 'all_users' || isPulseUser(user)));
 
   useEffect(() => {
     let mounted = true;
@@ -243,9 +248,8 @@ export function SidebarLeft({ data, ...props }) {
             description: 'Engineering AI operations for PR review, RCA, and fix sessions.',
             pulseOnly: true,
             items: [
-              { title: 'Overview', url: '/pulse', icon: LayoutDashboard },
+              { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
-              { title: 'Start run', url: '/pulse/runs/new', icon: Play },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },
               { title: 'Change graph', url: '/pulse/change-graph', icon: Network },
@@ -256,8 +260,8 @@ export function SidebarLeft({ data, ...props }) {
               { title: 'Shadow replay', url: '/pulse/shadow-replay', icon: History },
               { title: 'Fleet', url: '/pulse/fleet', icon: Layers },
               { title: 'Settings', url: '/pulse/settings', icon: SlidersHorizontal },
-              { title: 'Tickets', url: '/pulse/tickets' },
-              { title: 'Flows', url: '/pulse/flows' },
+              { title: 'Tickets', url: '/pulse/tickets', icon: Tickets },
+              { title: 'Flows', url: '/pulse/flows', icon: FlowTileIcon },
             ],
           },
           {

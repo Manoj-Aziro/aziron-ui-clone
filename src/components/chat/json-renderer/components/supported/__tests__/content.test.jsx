@@ -6,7 +6,7 @@ vi.mock('../../../../generated-image/ChatImage', () => ({
 }));
 
 vi.mock('../HtmlPreview', () => ({
-  HtmlPreview: (p) => <iframe data-testid="html-preview" title={p.title} srcDoc={p.html} />,
+  HtmlPreview: (p) => <iframe data-testid="html-preview" title={p.title} srcDoc={p.html} sandbox="" />,
 }));
 
 import {

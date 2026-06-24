@@ -16,6 +16,7 @@ import {
   Server,
   Trash2,
   Unplug,
+  Upload,
   UserRound,
 } from 'lucide-react';
 import { FaGithub } from 'react-icons/fa';
@@ -24,6 +25,7 @@ import { toast } from 'sonner';
 
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   connectAppConnection,
@@ -85,6 +88,16 @@ const secretField = (key, label, required) => ({
   label,
   type: 'password',
   required,
+  secret: true,
+});
+
+const jsonSecretField = (key, label, required, placeholder = '', help = '') => ({
+  key,
+  label,
+  type: 'json',
+  required,
+  placeholder,
+  help,
   secret: true,
 });
 
@@ -161,14 +174,50 @@ const FALLBACK_APP_CONNECT_PROVIDERS = [
     provider: 'github',
     connectionProvider: 'github',
     name: 'GitHub',
-    providerLabel: 'OAuth',
-    description: 'GitHub accounts for repository workflows and developer automation.',
+    providerLabel: 'OAuth App',
+    description: 'Per-user GitHub OAuth — each user connects their own account to access repos.',
     scopes: ['repo', 'read:user', 'user:email'],
     isAvailable: true,
     authType: 'oauth_auth_code',
     setupFields: [],
     credentialFields: [],
     configuredState: 'configured',
+  },
+  {
+    id: 'codex_cli',
+    provider: 'codex_cli',
+    connectionProvider: 'codex_cli',
+    name: 'Codex CLI',
+    providerLabel: 'API token',
+    description: 'OpenAI Codex CLI auth JSON for org-scoped LLM transport.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'api_token',
+    setupFields: [],
+    credentialFields: [
+      jsonSecretField(
+        'auth_json',
+        'Codex auth.json',
+        true,
+        '{"auth_mode":"chatgpt","tokens":{"id_token":"...","access_token":"...","refresh_token":"...","account_id":"..."}}',
+        'Paste the full Codex auth.json content or upload the auth.json file.'
+      ),
+    ],
+    configuredState: 'needs_account_setup',
+  },
+  {
+    id: 'claude_cli',
+    provider: 'claude_cli',
+    connectionProvider: 'claude_cli',
+    name: 'Claude CLI',
+    providerLabel: 'API token',
+    description: 'Claude CLI OAuth token for per-user LLM transport.',
+    scopes: [],
+    isAvailable: true,
+    authType: 'api_token',
+    setupFields: [],
+    credentialFields: [secretField('oauth_token', 'OAuth token', true)],
+    configuredState: 'needs_account_setup',
   },
   {
     id: 'slack',
@@ -708,6 +757,19 @@ function AppIcon({ app, className }) {
     );
   }
 
+  if (app.id === 'codex_cli' || app.id === 'claude_cli') {
+    return (
+      <span
+        className={cn(
+          'flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700',
+          className
+        )}
+      >
+        <KeyRound className="h-5 w-5" />
+      </span>
+    );
+  }
+
   if (app.id === 'slack') {
     return (
       <span
@@ -848,13 +910,59 @@ function ProviderStateBadge({ state }) {
 
 function FormField({ field, value, onChange }) {
   const inputId = `app-connect-${field.key}`;
+  const fileInputId = `${inputId}-file`;
+  const handleJSONFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    try {
+      onChange(await file.text());
+    } catch {
+      toast.error('Failed to read JSON file');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
   return (
-    <div className="space-y-1.5">
+    <div className={cn('space-y-1.5', field.type === 'json' && 'sm:col-span-2')}>
       <Label htmlFor={inputId} className="text-xs">
         {field.label}
         {field.required && <span className="text-destructive"> *</span>}
       </Label>
-      {field.type === 'select' ? (
+      {field.type === 'json' ? (
+        <div className="space-y-2">
+          <Textarea
+            id={inputId}
+            value={value || ''}
+            placeholder={field.placeholder || ''}
+            required={field.required}
+            aria-required={field.required}
+            autoComplete="off"
+            spellCheck={false}
+            rows={8}
+            className="min-h-40 font-mono text-xs leading-5"
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <div>
+            <Label
+              htmlFor={fileInputId}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium shadow-sm transition hover:bg-accent hover:text-accent-foreground"
+            >
+              <Upload className="h-4 w-4" />
+              Upload auth.json
+            </Label>
+            <Input
+              id={fileInputId}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              onChange={handleJSONFile}
+            />
+          </div>
+        </div>
+      ) : field.type === 'select' ? (
         <select
           id={inputId}
           value={value || ''}
@@ -1429,6 +1537,15 @@ export default function AppConnectSection() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* GitHub App (org-wide) management — separate section below the per-user OAuth
+                  connections so a connected OAuth account is never shown under the GitHub App card.
+                  Only rendered within the GitHub provider detail. */}
+              {selectedApp.provider === 'github' && (
+                <div className="mt-6 border-t border-border/70 pt-4">
+                  <GitHubAppCard />
                 </div>
               )}
             </div>

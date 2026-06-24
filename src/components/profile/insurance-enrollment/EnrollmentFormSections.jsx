@@ -730,7 +730,7 @@ export function FamilySection({
                   Discard
                 </button>
               </div>
-              {renderFamilyForm(true, member.relation)}
+              {renderFamilyForm()}
               {draftError ? (
                 <p className="mt-3 text-xs font-medium text-destructive">{draftError}</p>
               ) : null}
@@ -838,7 +838,7 @@ export function FamilySection({
               Discard
             </button>
           </div>
-          {renderFamilyForm(false, selectedRelation)}
+          {renderFamilyForm()}
           {draftError ? (
             <p className="mt-3 text-xs font-medium text-destructive">{draftError}</p>
           ) : null}

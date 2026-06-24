@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(() => ({ type: 'thunk' })),
   navigate: vi.fn(),
+  t: vi.fn((k) => k),
   user: { roles: ['finance'] },
   getReceivablesOverdueReport: vi.fn(),
   state: {
@@ -30,7 +31,7 @@ vi.mock('react-router-dom', async () => {
 });
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (k) => k }),
+  useTranslation: () => ({ t: mocks.t }),
 }));
 
 vi.mock('sonner', () => ({
@@ -100,6 +101,7 @@ describe('ReceivablesOverdueReport', () => {
   beforeEach(() => {
     mocks.dispatch.mockClear();
     mocks.navigate.mockClear();
+    mocks.t.mockClear();
     mocks.user = { roles: ['finance'] };
     mocks.getReceivablesOverdueReport.mockReset();
     mocks.getReceivablesOverdueReport.mockResolvedValue({
@@ -134,9 +136,7 @@ describe('ReceivablesOverdueReport', () => {
     await screen.findByText('receivables.title');
     const exportBtn = screen.getByRole('button', { name: /Export CSV/ });
     fireEvent.click(exportBtn);
-    await waitFor(() =>
-      expect(mocks.getReceivablesOverdueReport).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(mocks.getReceivablesOverdueReport).toHaveBeenCalled());
   });
 
   it('applies and clears filters', async () => {
@@ -145,6 +145,25 @@ describe('ReceivablesOverdueReport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
     fireEvent.click(screen.getByRole('button', { name: 'common.clear' }));
     expect(mocks.getReceivablesOverdueReport).toHaveBeenCalled();
+  });
+
+  it('includes overdue bucket in the request payload', async () => {
+    render(<ReceivablesOverdueReport />);
+    await screen.findByText('receivables.title');
+
+    const overdueBucketTrigger = screen.getByRole('button', {
+      name: 'receivables.overdueBucket',
+    });
+    fireEvent.click(overdueBucketTrigger);
+    fireEvent.click(await screen.findByRole('button', { name: 'receivables.overdueBucketOver60' }));
+    expect(overdueBucketTrigger.textContent).toContain('receivables.overdueBucketOver60');
+    fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
+
+    await waitFor(() =>
+      expect(mocks.getReceivablesOverdueReport).toHaveBeenLastCalledWith(
+        expect.objectContaining({ overdue_bucket: 'over_60' })
+      )
+    );
   });
 
   it('opens a filter dropdown and toggles options', async () => {
@@ -266,9 +285,7 @@ describe('ReceivablesOverdueReport', () => {
   });
 
   it('shows summary cards when a single customer filter is applied', async () => {
-    mocks.state.customer.allCustomers = [
-      { id: 'c1', name: 'Acme', billing_book: 'BOOK_A' },
-    ];
+    mocks.state.customer.allCustomers = [{ id: 'c1', name: 'Acme', billing_book: 'BOOK_A' }];
     render(<ReceivablesOverdueReport />);
     await screen.findByText('receivables.title');
     // Open the customer multiselect (second combobox) and pick the single customer
@@ -281,9 +298,7 @@ describe('ReceivablesOverdueReport', () => {
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);
     fireEvent.click(screen.getByRole('button', { name: 'common.applyFilter' }));
-    await waitFor(() =>
-      expect(screen.queryByText(/receivables.totalRevenue/)).toBeTruthy()
-    );
+    await waitFor(() => expect(screen.queryByText(/receivables.totalRevenue/)).toBeTruthy());
   });
 
   it('handles pagination changes through the table', async () => {
