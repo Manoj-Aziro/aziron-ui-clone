@@ -47,9 +47,9 @@ import {
   Target,
   TestTube2,
   TrendingDown,
-  Workflow,
 } from 'lucide-react';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -70,6 +70,10 @@ import {
 import { relativeTime } from '@/lib/pulse/format';
 import { cn } from '@/lib/utils';
 import { PulseStartRunDialog } from '@/pages/Pulse/PulseStartRun';
+
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
 
 const PAGE_META = {
   signalchain: {
@@ -861,7 +865,7 @@ const SIGNALCHAIN_TIERS = {
   flake: { color: '#35D6A0', Icon: Scale, badge: 'judge' },
   auditor: { color: '#A78BFA', Icon: Gavel, badge: 'frontier' },
 };
-const SIGNAL_TIER_FALLBACK = { color: '#94A3B8', Icon: Workflow, badge: 'tier' };
+const SIGNAL_TIER_FALLBACK = { color: '#94A3B8', Icon: FlowTileIcon, badge: 'tier' };
 const signalTier = (key) => SIGNALCHAIN_TIERS[key] || SIGNAL_TIER_FALLBACK;
 
 // LENS_LABEL maps the per-tier lens slug the backend returns to its human label for the "View in <lens>"
@@ -1741,7 +1745,7 @@ function SignalChainPage() {
         {/* ============ FLOW SPINE ============ */}
         <Panel
           className="lg:col-span-2"
-          icon={Workflow}
+          icon={FlowTileIcon}
           title={run ? `Run ${String(run).slice(0, 8)} · this run's chain` : 'SignalChain flow'}
           action={
             <div className="flex items-center gap-2">
@@ -2610,7 +2614,7 @@ function ChangeGraphPage() {
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            <Workflow className="h-4 w-4" /> Flow
+            <FlowTileIcon className="h-4 w-4" /> Flow
           </button>
         </div>
         <div className="flex items-center gap-2">
@@ -3662,9 +3666,9 @@ function FlakeLive({ data, run }) {
             </span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Test</th>
                   <th className="px-4 py-2">Signal</th>
@@ -4135,9 +4139,9 @@ function RiskColdStart({ data, scored }) {
           </span>
         </div>
         {scored.length ? (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Suite</th>
                   <th className="px-4 py-2 text-right">Oracle P(fail)</th>
@@ -4384,9 +4388,9 @@ function RiskRunSummary({ data, scored, peak, features }) {
         </div>
       ) : null}
       {scored.length ? (
-        <div className="overflow-x-auto">
+        <div className={PULSE_TABLE_SCROLL}>
           <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+            <thead className={PULSE_TABLE_HEAD}>
               <tr>
                 <th className="px-4 py-2">Top scored candidate</th>
                 <th className="px-4 py-2 text-right">P(fail)</th>
@@ -4476,9 +4480,9 @@ function RiskFeaturePanel({ pairs, features }) {
           ) : null}
         </div>
       ) : null}
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Feature</th>
               <th className="px-4 py-2">Value</th>
@@ -4645,9 +4649,9 @@ function RiskLabelSources({ rows }) {
       title="Training-label sources"
       action={<Badge variant="secondary">{rows.length} sources</Badge>}
     >
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Source</th>
               <th className="px-4 py-2">Signal</th>
@@ -4682,9 +4686,9 @@ function RiskAreaAccuracy({ rows }) {
       title="Per-area accuracy"
       action={<Badge variant="secondary">{rows.length} areas</Badge>}
     >
-      <div className="overflow-x-auto">
+      <div className={PULSE_TABLE_SCROLL}>
         <table className="w-full text-sm">
-          <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+          <thead className={PULSE_TABLE_HEAD}>
             <tr>
               <th className="px-4 py-2">Area</th>
               <th className="px-4 py-2 text-right">Recall</th>
@@ -5206,9 +5210,9 @@ function ShadowLive({ data, run }) {
             </span>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={PULSE_TABLE_SCROLL}>
             <table className="w-full text-sm">
-              <thead className="border-b text-left text-xs uppercase text-muted-foreground">
+              <thead className={PULSE_TABLE_HEAD}>
                 <tr>
                   <th className="px-4 py-2">Run</th>
                   <th className="px-4 py-2">Repo</th>

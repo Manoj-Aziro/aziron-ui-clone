@@ -37,7 +37,6 @@ import {
   Target,
   TestTube2,
   Unlink,
-  Workflow,
   XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -45,6 +44,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
@@ -67,6 +67,10 @@ const RUN_TONE = {
   failed: 'border-red-200 bg-red-50 text-red-700',
   cancelled: 'border-slate-200 bg-slate-100 text-slate-600',
 };
+
+const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
+const PULSE_TABLE_HEAD =
+  'sticky top-0 z-10 bg-muted/70 text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
 
 const ACTIVE = new Set(['queued', 'running']);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'blocked']);
@@ -380,7 +384,7 @@ function SignalChainStepper({ sig }) {
     <div className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-indigo-500" />
+          <FlowTileIcon className="h-4 w-4 text-indigo-500" />
           <h2 className="text-[15px] font-bold">SignalChain</h2>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600">
             {tiers.length || SIGNALCHAIN_AGENTS.length} agents
@@ -1420,9 +1424,9 @@ export default function PulseRunDetail() {
               </TabsList>
 
               <TabsContent value="selection" className="mt-4">
-                <div className="overflow-hidden rounded-xl border">
+                <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                    <thead className={PULSE_TABLE_HEAD}>
                       <tr>
                         <th className="px-3 py-2">Action</th>
                         <th className="px-3 py-2">Scope</th>
@@ -1537,9 +1541,9 @@ export default function PulseRunDetail() {
                         </div>
                       ) : null}
                       {realEdges.length ? (
-                        <div className="overflow-hidden rounded-xl border">
+                        <div className={cn('rounded-xl border', PULSE_TABLE_SCROLL)}>
                           <table className="w-full text-left text-sm">
-                            <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                            <thead className={PULSE_TABLE_HEAD}>
                               <tr>
                                 <th className="px-3 py-2">From file</th>
                                 <th className="px-3 py-2">Edge</th>

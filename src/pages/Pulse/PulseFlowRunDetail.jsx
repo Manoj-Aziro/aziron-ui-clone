@@ -26,7 +26,6 @@ import {
   Square,
   TriangleAlert,
   Unlink,
-  Workflow,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
@@ -34,6 +33,7 @@ import { Streamdown } from 'streamdown';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/pulse/atoms';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 import { relativeTime } from '@/lib/pulse/format';
 import { parseFlowMemory, sectionHeadline } from '@/lib/pulse/flowMemory';
@@ -758,7 +758,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
   if (impactLoading && !impactData) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-xl border bg-card py-12 text-center">
-        <Workflow className="h-6 w-6 animate-pulse text-muted-foreground" />
+        <FlowTileIcon className="h-6 w-6 animate-pulse text-muted-foreground" />
         <div className="text-[13px] text-muted-foreground">Mapping blast radius…</div>
       </div>
     );
@@ -889,7 +889,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
       {/* header metric strip — real counts straight off the engine payload */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b px-4 py-3">
         <div className="flex items-center gap-2">
-          <Workflow className="h-4 w-4 text-violet-500" />
+          <FlowTileIcon className="h-4 w-4 text-violet-500" />
           <h2 className="text-[13px] font-bold">Blast radius</h2>
         </div>
         {strip.map((m, i) => (
@@ -1003,11 +1003,18 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
             })}
             {model.placed.flat().map((n) => {
               const on = !reachable || reachable.has(n.id);
-              const isFocus = n.id === focusId;
+              const isActive = focusId === n.id;
               return (
                 <g
                   key={n.id}
-                  style={{ cursor: 'pointer', opacity: on ? 1 : 0.16, transition: 'opacity .18s' }}
+                  className="focus:outline-none"
+                  style={{
+                    cursor: 'pointer',
+                    opacity: on ? 1 : 0.16,
+                    outline: 'none',
+                    transition: 'opacity .18s',
+                  }}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setFocusId((cur) => (cur === n.id ? '' : n.id))}
                 >
                   <title>{n.title}</title>
@@ -1017,9 +1024,20 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
                     width={n.w}
                     height={n.h}
                     rx="8"
+                    fill="none"
+                    stroke="hsl(var(--primary))"
+                    strokeOpacity={isActive ? 0.34 : 0}
+                    strokeWidth={isActive ? 7 : 0}
+                  />
+                  <rect
+                    x={n.x}
+                    y={n.y}
+                    width={n.w}
+                    height={n.h}
+                    rx="8"
                     fill={n.fill}
-                    stroke={isFocus ? 'rgba(99,102,241,0.95)' : n.stroke}
-                    strokeWidth={isFocus ? 2.25 : 1.4}
+                    stroke={isActive ? 'hsl(var(--primary))' : n.stroke}
+                    strokeWidth={isActive ? 2.8 : 1.4}
                   />
                   <text
                     x={n.cx}
@@ -1092,7 +1110,7 @@ function FullBlastRadius({ impactData, impactLoading, prUrl, flowRunId }) {
               >
                 {triggering ? (
                   <>
-                    <Workflow className="h-3.5 w-3.5 animate-spin" /> Queuing…
+                    <FlowTileIcon className="h-3.5 w-3.5 animate-spin" /> Queuing…
                   </>
                 ) : (
                   <>
@@ -1230,7 +1248,7 @@ function ImpactPanel({
       <div className="flex flex-col gap-3">
         {/* header line: blast-radius scale, sourced from the engine */}
         <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-          <Workflow className="h-3.5 w-3.5 shrink-0 text-violet-500" />
+          <FlowTileIcon className="h-3.5 w-3.5 shrink-0 text-violet-500" />
           <span>
             <b className="text-foreground">{impactedFiles.length || changedFiles.length}</b> file
             {(impactedFiles.length || changedFiles.length) === 1 ? '' : 's'} in blast radius
@@ -1468,7 +1486,7 @@ function ImpactPanel({
   if (impactLoading && !impactData) {
     return (
       <div className="flex flex-col items-center gap-2 py-6 text-center">
-        <Workflow className="h-5 w-5 animate-pulse text-muted-foreground" />
+        <FlowTileIcon className="h-5 w-5 animate-pulse text-muted-foreground" />
         <div className="text-[12px] text-muted-foreground">Mapping blast radius…</div>
       </div>
     );

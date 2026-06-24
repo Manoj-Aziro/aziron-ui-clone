@@ -1,7 +1,8 @@
-import { LayoutGrid, Workflow, Bot } from 'lucide-react';
+import { LayoutGrid, Bot } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
 
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import { cn } from '@/lib/utils';
 
 export function MarketplaceToolbar({ mode, onModeChange }) {
@@ -10,7 +11,7 @@ export function MarketplaceToolbar({ mode, onModeChange }) {
   const modeOptions = [
     { id: 'all', label: t('toolbar.all'), icon: LayoutGrid },
     { id: 'agent', label: t('toolbar.agents'), icon: Bot },
-    { id: 'flows', label: t('toolbar.flows'), icon: Workflow },
+    { id: 'flows', label: t('toolbar.flows'), icon: FlowTileIcon },
   ];
 
   return (

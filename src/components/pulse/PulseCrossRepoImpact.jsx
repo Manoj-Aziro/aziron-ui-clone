@@ -753,22 +753,39 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
             </text>
 
             {plotted.map((node) => {
-              const active = focusedKey === node.key;
+              const isSelected = selected?.key === node.key;
+              const nodeRadius = node.riskStyle.radius + (isSelected ? 3 : 0);
               return (
                 <g
                   key={node.key}
-                  className="cursor-pointer"
+                  className="cursor-pointer focus:outline-none"
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setFocusedKey(node.key)}
+                  onFocus={() => setFocusedKey(node.key)}
                   role="button"
                   tabIndex="0"
+                  aria-pressed={isSelected}
+                  data-selected={isSelected ? 'true' : undefined}
+                  style={{ outline: 'none' }}
                 >
+                  {isSelected ? (
+                    <circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeRadius + 6}
+                      fill="none"
+                      stroke={node.riskStyle.stroke}
+                      strokeOpacity={0.32}
+                      strokeWidth={5}
+                    />
+                  ) : null}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={node.riskStyle.radius + (active ? 5 : 0)}
+                    r={nodeRadius}
                     fill={node.riskStyle.fill}
                     stroke={node.riskStyle.stroke}
-                    strokeWidth={active ? 2.5 : 2}
+                    strokeWidth={isSelected ? 3.5 : 2}
                   />
                   <circle cx={node.x} cy={node.y} r={6} fill={node.riskStyle.stroke} />
                   <text
@@ -787,7 +804,7 @@ function SingleRepoBlastRadiusView({ output = null, cr = null }) {
                   {node.findings > 0 ? (
                     <text
                       x={node.x}
-                      y={node.y - node.riskStyle.radius - 7}
+                      y={node.y - nodeRadius - 7}
                       textAnchor="middle"
                       fontSize="9"
                       fontWeight="800"

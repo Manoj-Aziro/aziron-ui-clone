@@ -1,4 +1,5 @@
-import { CheckCircle2, User, Workflow, Wrench } from 'lucide-react';
+import { CheckCircle2, User, Wrench } from 'lucide-react';
+import { FlowTileIcon } from '@/components/icons/flow-tile-icon';
 import CycleBatchNotice from './cycle-metrics/CycleBatchNotice';
 import CycleMetricsGrid from './cycle-metrics/CycleMetricsGrid';
 import CycleTimeline from './cycle-metrics/CycleTimeline';
@@ -15,7 +16,7 @@ const METRICS = [
   },
   {
     id: 'delta',
-    icon: Workflow,
+    icon: FlowTileIcon,
     label: 'vs Previous Cycle',
     value: '18',
     subtitle: 'Apr C2 submissions',
