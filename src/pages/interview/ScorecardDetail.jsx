@@ -46,6 +46,25 @@ const SENTIMENT_BADGE = {
   neutral: 'border-slate-200 bg-slate-50 text-slate-700',
 };
 
+function groupEvidenceByDimension(dimensions, evidence) {
+  const dimensionNames = new Set(
+    dimensions.map((dimension) => String(dimension.name || '').toLowerCase())
+  );
+  const grouped = {};
+  const ungrouped = [];
+
+  evidence.forEach((item) => {
+    const key = evidenceKey(item);
+    if (key && dimensionNames.has(key)) {
+      (grouped[key] ||= []).push(item);
+    } else {
+      ungrouped.push(item);
+    }
+  });
+
+  return { evidenceByDimension: grouped, ungroupedEvidence: ungrouped };
+}
+
 function EvidenceQuote({ item }) {
   const quote = evidenceQuote(item);
   if (!quote) return null;
@@ -94,22 +113,10 @@ function ScorecardDetail() {
   const canPushToATS = evaluation?.reviewer_status === 'finalized' && hasExternalApplication;
 
   // Evidence quotes grouped under their scoring dimension; the rest stays in the Evidence card.
-  const { evidenceByDimension, ungroupedEvidence } = useMemo(() => {
-    const dimensionNames = new Set(
-      dimensions.map((dimension) => String(dimension.name || '').toLowerCase())
-    );
-    const grouped = {};
-    const ungrouped = [];
-    evidence.forEach((item) => {
-      const key = evidenceKey(item);
-      if (key && dimensionNames.has(key)) {
-        (grouped[key] ||= []).push(item);
-      } else {
-        ungrouped.push(item);
-      }
-    });
-    return { evidenceByDimension: grouped, ungroupedEvidence: ungrouped };
-  }, [dimensions, evidence]);
+  const { evidenceByDimension, ungroupedEvidence } = useMemo(
+    () => groupEvidenceByDimension(dimensions, evidence),
+    [dimensions, evidence]
+  );
 
   const derivedOverall = useMemo(() => scoreFromDimensions(dimensions), [dimensions]);
   const overallScoreDisplay = hasScore(evaluation?.overall_score)
