@@ -398,7 +398,8 @@ describe('ChatView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open-file-preview' }));
 
     expect(screen.getByTestId('dashboard-file-preview')).toBeInTheDocument();
-    expect(screen.getByText('Loading document preview')).toBeInTheDocument();
+    expect(screen.getByText('Opening your document...')).toBeInTheDocument();
+    expect(screen.getByText('Preparing a crisp preview for you.')).toBeInTheDocument();
 
     await act(async () => {
       resolvePreview({

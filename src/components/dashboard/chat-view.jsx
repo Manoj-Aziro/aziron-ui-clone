@@ -361,12 +361,17 @@ function ChatView({
           <div className="min-h-0 flex-1 overflow-hidden">
             {isPreviewLoading ? (
               <div
-                className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground"
+                className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground"
                 role="status"
                 aria-live="polite"
               >
-                <Loader2 className="h-6 w-6 animate-spin" />
-                <span className="text-sm font-medium">Loading document preview</span>
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+                  <p className="text-xs text-muted-foreground">
+                    Preparing a crisp preview for you.
+                  </p>
+                </div>
               </div>
             ) : (
               <DocumentViewer
