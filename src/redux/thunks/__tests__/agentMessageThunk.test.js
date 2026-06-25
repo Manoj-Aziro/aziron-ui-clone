@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   buildVoiceModeRequestMessage: vi.fn((msg) => `voice:${msg}`),
   extractErrorMessage: vi.fn(() => 'pretty error'),
   isAbortError: vi.fn(() => false),
+  createAgent: vi.fn(),
+  invalidateQueries: vi.fn(),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -29,7 +31,16 @@ vi.mock('../slices/chat/preview-utils', () => ({
 vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => 'gid-1' }));
 vi.mock('@/lib/backendUrl', () => ({ joinBackendUrl: (p) => p }));
 vi.mock('@/utils/mergeStreamText', () => ({ default: (a, b) => `${a}${b}` }));
-vi.mock('@/constants/agents-constants', () => ({ EMPTY_RESPONSE_FALLBACK: 'fallback' }));
+vi.mock('@/constants/agents-constants', () => ({
+  AGNTS_KEY: 'agents-key',
+  EMPTY_RESPONSE_FALLBACK: 'fallback',
+}));
+vi.mock('@/services/apiService', () => ({
+  createAgent: (...args) => mocks.createAgent(...args),
+}));
+vi.mock('@/lib/queryUtils', () => ({
+  queryClient: { invalidateQueries: (...args) => mocks.invalidateQueries(...args) },
+}));
 
 import { sendAgentMessage } from '../agentMessageThunk';
 

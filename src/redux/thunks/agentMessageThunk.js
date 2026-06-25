@@ -11,9 +11,67 @@ import {
 } from '@/utils/agent-util';
 import { buildDocumentPreviewPayload, normalizePreviewContent } from '../slices/chat/preview-utils';
 import { generateId } from '@/components/flow-builder/utils';
+import { createAgent } from '@/services/apiService';
+import { queryClient } from '@/lib/queryUtils';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import mergeStreamText from '@/utils/mergeStreamText';
-import { EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
+import { AGNTS_KEY, EMPTY_RESPONSE_FALLBACK } from '@/constants/agents-constants';
+import { buildGeneratedAgentPayloadFromText } from '@/utils/generatedAgentPayload';
+
+const CREATE_SKILL_AGENT_NAME = 'create skill agent';
+
+const normalizeAgentIdentity = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const isCreateSkillAgent = (agent) => {
+  const values = [
+    agent?.name,
+    agent?.title,
+    agent?.label,
+    agent?.slug,
+    agent?.metadata?.name,
+    agent?.metadata?.slug,
+    agent?.metadata?.agent_type,
+    agent?.metadata?.agentType,
+  ];
+
+  return values.some((value) => normalizeAgentIdentity(value) === CREATE_SKILL_AGENT_NAME);
+};
+
+const extractCreatedAgent = (response) =>
+  response?.data?.data ?? response?.data ?? response ?? null;
+
+const maybeCreateGeneratedSkillAgent = async ({
+  agent,
+  content,
+  databaseIds,
+  vectordbCollections,
+}) => {
+  if (!isCreateSkillAgent(agent)) {
+    return null;
+  }
+
+  const payload = buildGeneratedAgentPayloadFromText(content, {
+    databaseIds,
+    vectordbCollections,
+  });
+
+  if (!payload) {
+    return null;
+  }
+
+  const created = extractCreatedAgent(await createAgent(payload));
+  queryClient.invalidateQueries({ queryKey: [AGNTS_KEY], refetchType: 'all' });
+
+  return {
+    id: created?.id ?? created?._id ?? null,
+    name: created?.name ?? payload.name,
+  };
+};
 
 const resolveVectorDbCollections = async ({ token, databaseIds, vectordbCollections, signal }) => {
   if (Array.isArray(vectordbCollections) && vectordbCollections.length > 0) {
@@ -271,18 +329,33 @@ export const sendAgentMessage = createAsyncThunk(
                     };
                   }
 
+                  const responseContent =
+                    fullResponse ||
+                    chunkContent ||
+                    resolveAgentStreamContent(parsed, chunkPayload) ||
+                    EMPTY_RESPONSE_FALLBACK;
+                  const createdSkillAgent = await maybeCreateGeneratedSkillAgent({
+                    agent,
+                    content: responseContent,
+                    databaseIds,
+                    vectordbCollections: resolvedVectorDbCollections,
+                  });
+
                   return {
                     agentId,
                     response: {
                       id: lastMessageId ?? generateId(),
-                      content:
-                        fullResponse ||
-                        chunkContent ||
-                        resolveAgentStreamContent(parsed, chunkPayload) ||
-                        EMPTY_RESPONSE_FALLBACK,
+                      content: responseContent,
                       model: lastModel,
                       usage: usageData,
-                      ...(generatedImage && { metadata: { generated_image: generatedImage } }),
+                      ...((generatedImage || createdSkillAgent) && {
+                        metadata: {
+                          ...(generatedImage && { generated_image: generatedImage }),
+                          ...(createdSkillAgent && {
+                            generated_skill_agent: createdSkillAgent,
+                          }),
+                        },
+                      }),
                     },
                     conversationId: newConversationId,
                   };
@@ -323,14 +396,27 @@ export const sendAgentMessage = createAsyncThunk(
             };
           }
 
+          const responseContent = fullResponse || EMPTY_RESPONSE_FALLBACK;
+          const createdSkillAgent = await maybeCreateGeneratedSkillAgent({
+            agent,
+            content: responseContent,
+            databaseIds,
+            vectordbCollections: resolvedVectorDbCollections,
+          });
+
           return {
             agentId,
             response: {
               id: lastMessageId ?? generateId(),
-              content: fullResponse || EMPTY_RESPONSE_FALLBACK,
+              content: responseContent,
               model: lastModel,
               usage: usageData,
-              ...(generatedImage && { metadata: { generated_image: generatedImage } }),
+              ...((generatedImage || createdSkillAgent) && {
+                metadata: {
+                  ...(generatedImage && { generated_image: generatedImage }),
+                  ...(createdSkillAgent && { generated_skill_agent: createdSkillAgent }),
+                },
+              }),
             },
             conversationId: newConversationId,
           };

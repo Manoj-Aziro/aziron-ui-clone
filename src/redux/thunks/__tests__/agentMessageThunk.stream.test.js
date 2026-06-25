@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   isAbortError: vi.fn(() => false),
   normalizePreviewContent: vi.fn((content) => ({ documentData: null, cleanedContent: content })),
   buildDocumentPreviewPayload: vi.fn((x) => x),
+  createAgent: vi.fn(),
+  invalidateQueries: vi.fn(),
 }));
 
 vi.mock('@/utils/vault-mentions', () => ({
@@ -32,6 +34,16 @@ vi.mock('@/components/flow-builder/utils', () => ({ generateId: () => 'gen-id' }
 vi.mock('@/lib/backendUrl', () => ({
   joinBackendUrl: (path) => `https://backend.test${path}`,
 }));
+vi.mock('@/services/apiService', () => ({
+  createAgent: (...args) => mocks.createAgent(...args),
+}));
+vi.mock('@/lib/queryUtils', () => ({
+  queryClient: { invalidateQueries: (...args) => mocks.invalidateQueries(...args) },
+}));
+vi.mock('@/constants/agents-constants', () => ({
+  AGNTS_KEY: 'agents-key',
+  EMPTY_RESPONSE_FALLBACK: 'fallback',
+}));
 // agent-util and mergeStreamText run for real to exercise content resolution.
 
 import { sendAgentMessage } from '../agentMessageThunk';
@@ -49,15 +61,18 @@ const streamFetch = (chunks) => {
   });
 };
 
-const getState = (agentId, chat = {}) => () => ({
-  auth: { token: 'tok' },
-  agentChat: { chats: { [agentId]: chat } },
-});
+const getState =
+  (agentId, chat = {}) =>
+  () => ({
+    auth: { token: 'tok' },
+    agentChat: { chats: { [agentId]: chat } },
+  });
 
 describe('sendAgentMessage streaming', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.isAbortError.mockReturnValue(false);
+    mocks.createAgent.mockResolvedValue({ data: { id: 'new-agent-id', name: 'New Skill Agent' } });
     mocks.normalizePreviewContent.mockImplementation((content) => ({
       documentData: null,
       cleanedContent: content,
@@ -219,7 +234,10 @@ describe('sendAgentMessage streaming', () => {
   it('rejects when the reader itself throws mid-stream', async () => {
     const read = vi
       .fn()
-      .mockResolvedValueOnce({ done: false, value: new TextEncoder().encode('data: {"content":"partial"}\n') })
+      .mockResolvedValueOnce({
+        done: false,
+        value: new TextEncoder().encode('data: {"content":"partial"}\n'),
+      })
       .mockRejectedValueOnce(new Error('reader exploded'));
     global.fetch = vi.fn().mockResolvedValue({ ok: true, body: { getReader: () => ({ read }) } });
     const action = await sendAgentMessage({ agentId: 'a14', message: 'hi', agent: {} })(
@@ -265,6 +283,61 @@ describe('sendAgentMessage streaming', () => {
     );
     expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
     expect(action.payload.response.content).toBe(JSON.stringify({ end: true }));
+  });
+
+  it('creates a generated skill agent when Create Skill Agent returns a complete JSON payload', async () => {
+    const generatedPayload = {
+      name: 'Research Assistant',
+      description: 'Researches market signals and prepares briefs.',
+      provider: 'openai',
+      model: 'gpt-4.1-mini',
+      config: {
+        system_prompt: 'You research markets and summarize evidence.',
+        allowed_tools: ['web_search'],
+        tool_categories: ['search'],
+      },
+    };
+
+    global.fetch = streamFetch([
+      [
+        `data: ${JSON.stringify({
+          content: `\`\`\`json\n${JSON.stringify(generatedPayload)}\n\`\`\``,
+          event_type: 'agent_response_complete',
+          done: true,
+        })}`,
+        '',
+      ],
+    ]);
+
+    const action = await sendAgentMessage({
+      agentId: 'create-skill',
+      message: 'build an agent',
+      agent: { name: 'Create Skill Agent' },
+      databaseIds: ['db-1'],
+      vectordbCollections: ['col-1'],
+    })(vi.fn(), getState('create-skill'), undefined);
+
+    expect(action.type).toBe('chat/sendAgentMessage/fulfilled');
+    expect(mocks.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Research Assistant',
+        database_ids: ['db-1'],
+        vectordb_collections: ['col-1'],
+        config: expect.objectContaining({
+          system_prompt: 'You research markets and summarize evidence.',
+          allowed_tools: ['web_search'],
+          tool_categories: ['search'],
+        }),
+      })
+    );
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['agents-key'],
+      refetchType: 'all',
+    });
+    expect(action.payload.response.metadata.generated_skill_agent).toEqual({
+      id: 'new-agent-id',
+      name: 'New Skill Agent',
+    });
   });
 
   it('skips non-JSON lines without crashing', async () => {
