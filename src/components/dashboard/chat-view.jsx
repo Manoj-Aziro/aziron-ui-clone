@@ -191,6 +191,8 @@ function ChatView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  enableAgentMentions,
+  onAgentChange,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -360,6 +362,8 @@ function ChatView({
                     mentionTriggers={['/', '{{']}
                     menuHeader={t('chatVaultVariables')}
                     onVaultCreated={onVaultCreated}
+                    enableAgentMentions={enableAgentMentions}
+                    onAgentChange={onAgentChange}
                   />
                 </div>
 
@@ -550,6 +554,8 @@ ChatView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  enableAgentMentions: PropTypes.bool,
+  onAgentChange: PropTypes.func,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -573,6 +579,8 @@ ChatView.propTypes = {
 };
 
 ChatView.defaultProps = {
+  enableAgentMentions: false,
+  onAgentChange: undefined,
   webSearchEnabled: false,
   isVoiceConnecting: false,
   voiceInterimTranscript: '',

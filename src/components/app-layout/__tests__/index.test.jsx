@@ -431,7 +431,7 @@ describe('app-layout index module', () => {
   });
 
   it('does not keep selected agent sidebar open on unsupported routes', () => {
-    routeState.pathname = '/dashboard';
+    routeState.pathname = '/settings';
 
     render(
       <AppLayout>

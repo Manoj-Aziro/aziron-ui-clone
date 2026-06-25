@@ -31,6 +31,8 @@ import {
   webSearchPart,
 } from '@/lib/promptEnhancement';
 import { useAuthUser } from '@/hooks/use-auth';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
 import { downloadConversation } from '@/utils/conversation-download-util';
@@ -43,7 +45,12 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
   const authUser = useAuthUser();
+  const { selectAgent } = useAgentSidebar();
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
+
+  // Agent chosen via an `@agent` mention in the search input. Held in a ref so the
+  // submit handler always reads the latest selection without re-creating callbacks.
+  const mentionAgentRef = useRef(null);
 
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
@@ -433,6 +440,11 @@ export default function Dashboard() {
     setInputValue(event.target.value);
   }, []);
 
+  // Track the agent referenced via an `@agent` mention (null when removed).
+  const handleAgentChange = useCallback((agent) => {
+    mentionAgentRef.current = agent || null;
+  }, []);
+
   const handleStopMessage = useCallback(() => {
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
@@ -448,6 +460,27 @@ export default function Dashboard() {
         return;
       }
       if (!voiceMode && isSending) {
+        return;
+      }
+
+      // `@agent` mention path — run the prompt against the selected agent in the
+      // agent sidebar, exactly like the Agents UI, instead of the dashboard chat.
+      const mentionAgent = mentionAgentRef.current;
+      if (!voiceMode && mentionAgent) {
+        setInputValue('');
+        mentionAgentRef.current = null;
+        selectAgent(mentionAgent);
+        dispatch(
+          sendAgentMessage({
+            agentId: mentionAgent.id,
+            message: trimmed,
+            agent: mentionAgent,
+            vaultKeys: allVaults?.map((v) => v.key) || [],
+            webSearchEnabled,
+            databaseIds: selectedDatabase ? [selectedDatabase] : [],
+            vectordbCollections: selectedDatabaseCollections,
+          })
+        );
         return;
       }
 
@@ -522,6 +555,7 @@ export default function Dashboard() {
       toolCategories,
       webSearchEnabled,
       allVaults,
+      selectAgent,
     ]
   );
 
@@ -714,6 +748,8 @@ export default function Dashboard() {
         fullName={fullName}
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
+        enableAgentMentions
+        onAgentChange={handleAgentChange}
         isVoiceActive={voice.isVoiceActive}
         isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
@@ -755,6 +791,8 @@ export default function Dashboard() {
       getEnhanceMetadata={getEnhanceMetadata}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
+      enableAgentMentions
+      onAgentChange={handleAgentChange}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}

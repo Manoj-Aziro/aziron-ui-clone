@@ -123,6 +123,7 @@ export function AppLayout({ children }) {
   );
 
   const canKeepSidebarOpen =
+    pathname.startsWith('/dashboard') ||
     pathname.startsWith('/agents') ||
     pathname.startsWith('/flows') ||
     pathname.startsWith('/create-flow') ||

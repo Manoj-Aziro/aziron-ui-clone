@@ -48,6 +48,7 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import { getAgents } from '@/services/apiService';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 /**
@@ -381,6 +382,82 @@ function $createUserMentionNode(name, email) {
   return new UserMentionNode(name, email);
 }
 
+// ---------------------------------------------------------------------------
+// AgentMentionNode — inline decorator that shows @AgentName but serializes to
+// nothing. The mention is a "run-mode" marker, not prompt content: the chosen
+// agent is surfaced to the parent via onAgentChange and the typed text becomes
+// the agent prompt. Keeping getTextContent() empty ensures the agent token is
+// never injected into the message string sent to the model.
+// ---------------------------------------------------------------------------
+function AgentMentionChip({ name }) {
+  return (
+    <span className="inline-flex items-center px-1.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
+      @{name}
+    </span>
+  );
+}
+
+AgentMentionChip.propTypes = {
+  name: PropTypes.string.isRequired,
+};
+
+class AgentMentionNode extends DecoratorNode {
+  static getType() {
+    return 'agent-mention';
+  }
+
+  static clone(node) {
+    return new AgentMentionNode(node.__agent, node.__key);
+  }
+
+  static isInline() {
+    return true;
+  }
+
+  constructor(agent, key) {
+    super(key);
+    this.__agent = agent;
+  }
+
+  createDOM() {
+    return document.createElement('span');
+  }
+
+  updateDOM() {
+    return false;
+  }
+
+  // The agent marker contributes no text to the prompt that is sent.
+  getTextContent() {
+    return '';
+  }
+
+  getAgent() {
+    return this.__agent;
+  }
+
+  static importJSON(serializedNode) {
+    return new AgentMentionNode(serializedNode.agent);
+  }
+
+  exportJSON() {
+    return {
+      ...super.exportJSON(),
+      type: 'agent-mention',
+      version: 1,
+      agent: this.__agent,
+    };
+  }
+
+  decorate() {
+    return <AgentMentionChip name={this.__agent?.name ?? 'Agent'} />;
+  }
+}
+
+function $createAgentMentionNode(agent) {
+  return new AgentMentionNode(agent);
+}
+
 /**
  * Plugin that detects `@` typing and shows UserPickerDropdown at the cursor.
  * Inserts a UserMentionNode (displays @Name, serializes @email to backend).
@@ -388,10 +465,11 @@ function $createUserMentionNode(name, email) {
  */
 const USER_MENTION_LIMIT = 30;
 
-function AtMentionPlugin() {
+function AtMentionPlugin({ enableAgents = false, onAgentChange }) {
   const [editor] = useLexicalComposerContext();
   const [mentionState, setMentionState] = useState(null);
   const [users, setUsers] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -419,9 +497,25 @@ function AtMentionPlugin() {
           u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
       )
     : _baseList;
+  // Locally-filtered agents (small list, no pagination). Only when enabled.
+  const filteredAgents = !enableAgents
+    ? []
+    : _mentionQuery
+      ? agents.filter(
+          (a) =>
+            a.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
+            a.description?.toLowerCase().includes(_mentionQuery.toLowerCase())
+        )
+      : agents;
+  // Flat pick list spanning agents first, then users — matches the dropdown's
+  // flat index so keyboard navigation and the active highlight stay aligned.
+  const pickItems = [
+    ...filteredAgents.map((a) => ({ kind: 'agent', item: a })),
+    ...filteredUsers.map((u) => ({ kind: 'user', item: u })),
+  ];
   // Keep latest-value refs in sync after every render (useLayoutEffect avoids the render-phase ref warning)
   useLayoutEffect(() => {
-    filteredUsersRef.current = filteredUsers;
+    filteredUsersRef.current = pickItems;
     activeIndexRef.current = activeIndex;
   });
 
@@ -441,6 +535,38 @@ function AtMentionPlugin() {
       })
       .catch(() => {});
   }, []);
+
+  // Fetch the available agents once (only when this editor enables agent mentions)
+  useEffect(() => {
+    if (!enableAgents) return;
+    let cancelled = false;
+    getAgents()
+      .then((res) => {
+        const data = res?.data ?? res;
+        const list = Array.isArray(data) ? data : [];
+        if (!cancelled) setAgents(list.filter((a) => a.isFlow === false));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [enableAgents]);
+
+  // Report the currently-mentioned agent (or null) to the parent on every edit,
+  // so adding AND removing the chip both keep the parent's run target in sync.
+  const onAgentChangeRef = useRef(onAgentChange);
+  useLayoutEffect(() => {
+    onAgentChangeRef.current = onAgentChange;
+  });
+  useEffect(() => {
+    if (!enableAgents) return;
+    return editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const nodes = $nodesOfType(AgentMentionNode);
+        onAgentChangeRef.current?.(nodes.length ? nodes[0].getAgent() : null);
+      });
+    });
+  }, [editor, enableAgents]);
 
   // Debounced search — fires when query reaches 3+ characters (resets pagination)
   const debouncedSearch = useMemo(
@@ -667,6 +793,52 @@ function AtMentionPlugin() {
     [editor, mentionState]
   );
 
+  // Insert an AgentMentionNode (shows @AgentName, serializes to nothing). Only a
+  // single agent mention is allowed — any existing one is replaced.
+  const handleSelectAgent = useCallback(
+    (agent) => {
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !mentionState) return;
+
+        const anchor = selection.anchor;
+        const node = anchor.getNode();
+        if (node.getKey() !== mentionState.nodeKey) return;
+
+        // Enforce one agent per message
+        $nodesOfType(AgentMentionNode).forEach((n) => n.remove());
+
+        const full = node.getTextContent();
+        const before = full.slice(0, mentionState.atIndex);
+        const after = full.slice(anchor.offset);
+
+        const mentionNode = $createAgentMentionNode(agent);
+        const afterNode = $createTextNode(after || ' ');
+
+        if (before) {
+          node.setTextContent(before);
+          node.insertAfter(mentionNode);
+        } else {
+          node.replace(mentionNode);
+        }
+        mentionNode.insertAfter(afterNode);
+        afterNode.select(after ? 0 : 1, after ? 0 : 1);
+      });
+      setMentionState(null);
+    },
+    [editor, mentionState]
+  );
+
+  // Branch a flat pick-list entry ({ kind, item }) to the right handler
+  const handlePick = useCallback(
+    (entry) => {
+      if (!entry) return;
+      if (entry.kind === 'agent') handleSelectAgent(entry.item);
+      else handleSelect(entry.item);
+    },
+    [handleSelect, handleSelectAgent]
+  );
+
   // Enter key selects the active item — CRITICAL priority beats the send-message handler
   useEffect(() => {
     if (!mentionState) return;
@@ -675,15 +847,15 @@ function AtMentionPlugin() {
       (e) => {
         const filtered = filteredUsersRef.current;
         if (filtered.length === 0) return false;
-        const user = filtered[activeIndexRef.current] ?? filtered[0];
-        if (!user) return false;
+        const entry = filtered[activeIndexRef.current] ?? filtered[0];
+        if (!entry) return false;
         e?.preventDefault();
-        handleSelect(user);
+        handlePick(entry);
         return true;
       },
       COMMAND_PRIORITY_CRITICAL
     );
-  }, [editor, mentionState, handleSelect]);
+  }, [editor, mentionState, handlePick]);
 
   if (!mentionState) return null;
 
@@ -695,7 +867,9 @@ function AtMentionPlugin() {
     >
       <UserPickerDropdown
         users={filteredUsers}
+        agents={filteredAgents}
         onSelect={handleSelect}
+        onSelectAgent={handleSelectAgent}
         onLoadMore={handleLoadMore}
         hasMore={hasMore}
         loadingMore={loadingMore}
@@ -706,7 +880,10 @@ function AtMentionPlugin() {
   );
 }
 
-AtMentionPlugin.propTypes = {};
+AtMentionPlugin.propTypes = {
+  enableAgents: PropTypes.bool,
+  onAgentChange: PropTypes.func,
+};
 
 /**
  * Plugin to track mention trigger characters and trigger dropdown on click
@@ -1107,6 +1284,8 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     menuHeader = 'List',
     onVaultCreated,
     testId,
+    enableAgentMentions = false,
+    onAgentChange,
   },
   ref
 ) {
@@ -1244,7 +1423,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       onError: (error) => {
         console.error('Lexical error:', error);
       },
-      nodes: [CustomMentionNode, replacement, UserMentionNode],
+      nodes: [CustomMentionNode, replacement, UserMentionNode, AgentMentionNode],
     };
   }, []);
 
@@ -1370,7 +1549,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           <VaultMentionConvertPlugin mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
           <ClipboardPlugin onFilePaste={onFilePaste} />
-          <AtMentionPlugin />
+          <AtMentionPlugin enableAgents={enableAgentMentions} onAgentChange={onAgentChange} />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
           <BeautifulMentionsPlugin
@@ -1415,6 +1594,11 @@ CustomMentionsEditor.propTypes = {
   mentionTriggers: PropTypes.arrayOf(PropTypes.string),
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
+  testId: PropTypes.string,
+  // When true, typing `@` also lists available agents alongside people.
+  enableAgentMentions: PropTypes.bool,
+  // Called with the selected agent object (or null when removed).
+  onAgentChange: PropTypes.func,
 };
 
 export default CustomMentionsEditor;

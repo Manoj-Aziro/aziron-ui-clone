@@ -61,6 +61,8 @@ function LandingView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  enableAgentMentions,
+  onAgentChange,
   isVoiceActive,
   isVoiceConnecting,
   onVoiceActivate,
@@ -135,6 +137,8 @@ function LandingView({
                     mentionTriggers={['/', '{{']}
                     menuHeader={t('landingVaultVariables')}
                     onVaultCreated={onVaultCreated}
+                    enableAgentMentions={enableAgentMentions}
+                    onAgentChange={onAgentChange}
                   />
                 </div>
 
@@ -318,6 +322,8 @@ LandingView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  enableAgentMentions: PropTypes.bool,
+  onAgentChange: PropTypes.func,
 };
 
 LandingView.defaultProps = {
@@ -325,6 +331,8 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  enableAgentMentions: false,
+  onAgentChange: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
   isVoiceConnecting: false,
