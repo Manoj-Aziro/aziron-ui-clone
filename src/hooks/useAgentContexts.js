@@ -68,7 +68,7 @@ function buildSources(payload) {
 
 export function useAgentContexts(agentId, conversationId = null) {
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: [AGENT_CONTEXTS, agentId, conversationId ?? null],
+    queryKey: [AGENT_CONTEXTS, agentId, conversationId],
     queryFn: async ({ signal }) => {
       const response = await getAgentContexts(agentId, conversationId, signal);
       return response?.data?.data ?? response?.data ?? {};

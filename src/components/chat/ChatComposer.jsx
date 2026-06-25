@@ -16,6 +16,7 @@ import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
 import HistoryPopover from '@/components/agent/HistoryPopover';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { useChatState } from '@/hooks/useChatState';
+import { useConversationHistory } from '@/hooks/useConversationHistory';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
 import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
@@ -38,12 +39,10 @@ import {
 } from '@/redux/slices/voiceUiSlice';
 import {
   selectConversationHistoryState,
-  fetchConversationHistory,
   loadConversationDetail,
   downloadHistoryItem,
   openHistory,
   closeHistory,
-  setHistoryPage,
 } from '@/redux/slices/conversationHistorySlice';
 import {
   selectAvailableVectorDatabases,
@@ -214,17 +213,10 @@ export function ChatComposer({
   });
 
   const conversationHistory = useAppSelector(selectConversationHistoryState);
-
-  // Fetch conversation history whenever the active agent or page changes.
-  useEffect(() => {
-    if (!activeAgent?.id || activeAgent?.isFlow) return;
-    dispatch(
-      fetchConversationHistory({
-        agentId: activeAgent.id,
-        page: conversationHistory.page,
-      })
-    );
-  }, [activeAgent?.id, activeAgent?.isFlow, conversationHistory.page, dispatch]);
+  const historyData = useConversationHistory(
+    activeAgent?.id && !activeAgent?.isFlow ? activeAgent.id : null,
+    { page: conversationHistory.page, pageSize: 10, sortBy: 'updated_at', sortDir: 'desc' }
+  );
 
   useEffect(() => {
     if (voice?.error) {
@@ -587,18 +579,25 @@ export function ChatComposer({
             <TooltipContent side="top">Start new conversation</TooltipContent>
           </Tooltip>
 
-          {!isFlowContext && (conversationHistory.items.length > 0 || conversationId) && (
+          {!isFlowContext && (historyData.items.length > 0 || conversationId) && (
             <HistoryPopover
               isHistoryOpen={conversationHistory.isOpen}
               setIsHistoryOpen={(open) => dispatch(open ? openHistory() : closeHistory())}
-              conversationHistory={conversationHistory}
+              conversationHistory={{
+                items: historyData.items,
+                isLoading: historyData.isLoading,
+                error: historyData.error,
+                page: historyData.page,
+                totalPages: historyData.totalPages,
+                pageSize: historyData.pageSize,
+              }}
               handleHistorySelect={handleHistorySelect}
               historyLoadingId={conversationHistory.loadingId}
               historyError={conversationHistory.error}
               onDownloadHistoryItem={handleDownloadHistoryItem}
               downloadingHistoryId={conversationHistory.downloadingId}
-              historyPage={conversationHistory.page}
-              setHistoryPage={(page) => dispatch(setHistoryPage(page))}
+              historyPage={historyData.page}
+              setHistoryPage={historyData.setHistoryPage}
             />
           )}
 

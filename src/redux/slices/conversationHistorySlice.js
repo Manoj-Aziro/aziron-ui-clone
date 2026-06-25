@@ -1,46 +1,10 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { getConversationDetail } from '@/services/apiService';
 import fileUploadService from '@/services/fileUploadService';
 import { ALLOWED_FILE_TYPES } from '@/constants';
 import { normalizeConversationMessages } from '@/utils/conversation-util';
 import { downloadHistoryConversation } from '@/utils/conversation-download-util';
-
-export const fetchConversationHistory = createAsyncThunk(
-  'conversationHistory/fetchConversationHistory',
-  async ({ agentId, page = 1, pageSize = 10 }, { rejectWithValue }) => {
-    try {
-      const response = await getConversationHistory(agentId, {
-        page,
-        pageSize,
-        sortBy: 'updated_at',
-        sortDir: 'desc',
-      });
-
-      const payload = response?.data ?? response;
-      const conversationsData = Array.isArray(payload?.conversations)
-        ? payload.conversations
-        : Array.isArray(payload)
-          ? payload
-          : [];
-
-      const items = conversationsData.map((c) => ({
-        id: c.id,
-        agent_id: c.agent_id,
-        text: c.title || 'New Chat',
-      }));
-
-      return {
-        items,
-        page: payload?.page ?? page,
-        totalPages: payload?.total_pages ?? 1,
-        pageSize: payload?.page_size ?? pageSize,
-      };
-    } catch (error) {
-      return rejectWithValue(error?.message || 'Unable to load conversation history.');
-    }
-  }
-);
 
 let activeHistoryAbortController = null;
 
@@ -55,11 +19,8 @@ export const loadConversationDetail = createAsyncThunk(
       const response = await getConversationDetail(conversationId);
       const conversationData = response?.data ?? response;
 
-      const isAgentMatch =
-        String(conversationData?.agent_id) === String(agentId);
-      const isUserMatch = userId
-        ? String(conversationData?.user_id) === String(userId)
-        : true;
+      const isAgentMatch = String(conversationData?.agent_id) === String(agentId);
+      const isUserMatch = userId ? String(conversationData?.user_id) === String(userId) : true;
 
       if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
@@ -211,22 +172,6 @@ const conversationHistorySlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchConversationHistory.pending, (state) => {
-        state.isLoading = true;
-        state.error = null;
-      })
-      .addCase(fetchConversationHistory.fulfilled, (state, action) => {
-        state.isLoading = false;
-        state.items = action.payload.items;
-        state.page = action.payload.page;
-        state.totalPages = action.payload.totalPages;
-        state.pageSize = action.payload.pageSize;
-      })
-      .addCase(fetchConversationHistory.rejected, (state, action) => {
-        state.isLoading = false;
-        state.error = action.payload ?? 'Unable to load conversation history.';
-        state.items = [];
-      })
       .addCase(loadConversationDetail.pending, (state, action) => {
         state.loadingId = action.meta.arg.conversationId;
         state.error = null;
@@ -256,7 +201,6 @@ const conversationHistorySlice = createSlice({
 export const { openHistory, closeHistory, setHistoryPage, resetHistoryError } =
   conversationHistorySlice.actions;
 
-export const selectConversationHistoryState = (state) =>
-  state.conversationHistory ?? initialState;
+export const selectConversationHistoryState = (state) => state.conversationHistory ?? initialState;
 
 export default conversationHistorySlice.reducer;
