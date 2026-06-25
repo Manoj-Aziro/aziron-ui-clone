@@ -31,12 +31,12 @@ vi.mock('sonner', () => ({
 
 const translations = {
   title: 'User Management',
-  subtitle: 'Manage invoice access groups and role assignments for Aziron users.',
+  subtitle: 'Manage invoice access groups and notification recipients for Aziron users.',
   'tabs.access': 'Access groups',
-  'tabs.roles': 'Role assignments',
+  'tabs.roles': 'Notification recipients',
   'actions.refresh': 'Refresh',
   'actions.addUser': 'Add user',
-  'actions.assignRole': 'Assign role',
+  'actions.assignRole': 'Assign recipient',
   'groups.title': 'Invoice groups',
   'groups.subtitle': 'Select a group to view members.',
   'groups.loadFailed': 'Could not load groups',
@@ -67,26 +67,26 @@ const translations = {
   'add.add': 'Add',
   'add.adding': 'Adding',
   'add.alreadyMember': 'Already added',
-  'roles.title': 'Role assignments',
+  'roles.title': 'Notification Recipients',
   'roles.subtitle':
-    'Assign PM, Sales Person, and BU Head notification recipients to existing Aziron users.',
-  'roles.catalogLoadFailed': 'Could not load role assignment data',
-  'roles.assignmentsLoadFailed': 'Could not load role assignments',
-  'roles.tabs.project': 'Project roles',
-  'roles.tabs.customer': 'Customer roles',
-  'roles.tabs.team_category': 'BU heads',
-  'roles.cards.project.title': 'Project ownership',
+    'Assign PM, Sales Person, and BU Head notification recipients for invoice expiry alerts.',
+  'roles.catalogLoadFailed': 'Could not load notification recipient data',
+  'roles.assignmentsLoadFailed': 'Could not load notification recipients',
+  'roles.tabs.project': 'Project recipients',
+  'roles.tabs.customer': 'Customer recipients',
+  'roles.tabs.team_category': 'Business Unit recipients',
+  'roles.cards.project.title': 'Project recipients',
   'roles.cards.recipient.title': 'Notification recipient assignment',
   'roles.cards.recipient.description':
     'Assign BU Head, Sales Person, and PM recipients for expiry alerts.',
   'roles.cards.project.description':
     'Assign PM recipients to the selected user for customer projects.',
   'roles.cards.project.action': 'Assign PM',
-  'roles.cards.customer.title': 'Customer ownership',
+  'roles.cards.customer.title': 'Customer recipients',
   'roles.cards.customer.description':
     'Assign the selected user as Sales Person for one or more customers.',
   'roles.cards.customer.action': 'Assign Sales Person',
-  'roles.cards.team_category.title': 'Business Unit ownership',
+  'roles.cards.team_category.title': 'Business Unit recipients',
   'roles.cards.team_category.description':
     'Assign the selected user as BU Head for one or more Business Units.',
   'roles.cards.team_category.action': 'Assign BU Head',
@@ -97,16 +97,16 @@ const translations = {
   'roles.context.selectTeamCategory': 'Select Business Unit',
   'roles.context.loadingCustomers': 'Loading customers',
   'roles.context.loadingProjects': 'Loading projects',
-  'roles.context.projectPlaceholder': 'Choose a project to manage PM assignments.',
-  'roles.context.customerPlaceholder': 'Choose a customer to manage Sales Person assignments.',
-  'roles.context.teamCategoryPlaceholder': 'Choose a Business Unit to manage BU Head assignments.',
+  'roles.context.projectPlaceholder': 'Choose a project to manage PM recipients.',
+  'roles.context.customerPlaceholder': 'Choose a customer to manage Sales Person recipients.',
+  'roles.context.teamCategoryPlaceholder': 'Choose a Business Unit to manage BU Head recipients.',
   'roles.user.title': 'Selected user',
   'roles.user.subtitle':
-    'Pick one Aziron user, then assign that user across multiple projects, customers, and Business Units.',
+    'Pick one Aziron user, then assign that user as a notification recipient across projects, customers, and Business Units.',
   'roles.user.emptyTitle': 'No user selected',
   'roles.user.emptyDescription':
-    'Select a user first to view all of their assignments and add more roles quickly.',
-  'roles.user.dialogTitle': 'Select user for role assignments',
+    'Select a user first to view all of their recipient assignments and add more quickly.',
+  'roles.user.dialogTitle': 'Select user for notification recipients',
   'roles.user.dialogDescription':
     'Search Aziron users by name or email and choose who you want to manage.',
   'roles.user.searchLabel': 'Search users',
@@ -117,24 +117,24 @@ const translations = {
   'roles.user.selectAction': 'Select user',
   'roles.user.changeAction': 'Change user',
   'roles.user.selectedAction': 'Selected',
-  'roles.table.title': 'Assignments for selected user',
-  'roles.table.role': 'Role',
+  'roles.table.title': 'Recipients for selected user',
+  'roles.table.role': 'Recipient type',
   'roles.table.scope': 'Scope',
   'roles.table.user': 'User',
   'roles.table.assignedBy': 'Assigned by',
   'roles.table.assignedAt': 'Assigned at',
   'roles.table.actions': 'Actions',
-  'roles.table.emptyTitle': 'No role assignments yet',
+  'roles.table.emptyTitle': 'No notification recipients assigned',
   'roles.table.emptyDescription':
-    'Assign an Aziron user to create the first role assignment for this selection.',
-  'roles.dialog.projectTitle': 'Assign project role',
+    'Assign an Aziron user to create the first notification recipient for this selection.',
+  'roles.dialog.projectTitle': 'Assign PM recipient',
   'roles.dialog.customerTitle': 'Assign Sales Person',
   'roles.dialog.teamCategoryTitle': 'Assign BU Head',
   'roles.dialog.description':
-    'Search Aziron users by name or email, then assign the selected business role.',
+    'Search Aziron users by name or email, then assign the selected notification recipient.',
   'roles.dialog.searchLabel': 'Search users',
   'roles.dialog.searchPlaceholder': 'Search by name or email',
-  'roles.dialog.roleLabel': 'Role',
+  'roles.dialog.roleLabel': 'Recipient type',
   'roles.dialog.alreadyAssigned': 'Already assigned',
   'roles.dialog.searchHelp': 'Enter at least two characters to search Aziron users.',
   'roles.dialog.emptyTitle': 'No users found',
@@ -145,10 +145,10 @@ const translations = {
   'errors.search': 'Failed to search users.',
   'errors.assign': 'Failed to add user to group.',
   'errors.remove': 'Failed to remove user from group.',
-  'errors.roleCatalog': 'Failed to load role assignment data.',
-  'errors.roleAssignments': 'Failed to load role assignments.',
-  'errors.assignRole': 'Failed to assign role.',
-  'errors.removeRole': 'Failed to remove role assignment.',
+  'errors.roleCatalog': 'Failed to load notification recipient data.',
+  'errors.roleAssignments': 'Failed to load notification recipients.',
+  'errors.assignRole': 'Failed to assign notification recipient.',
+  'errors.removeRole': 'Failed to remove recipient assignment.',
   'invoice-common:common.cancel': 'Cancel',
 };
 
@@ -162,8 +162,9 @@ vi.mock('react-i18next', () => ({
       if (key === 'add.title') return `Add user to ${options.group}`;
       if (key === 'messages.assigned') return `${options.user} was added to ${options.group}.`;
       if (key === 'messages.removed') return `${options.user} was removed from ${options.group}.`;
-      if (key === 'messages.roleAssigned') return `${options.user} was assigned as ${options.role}.`;
-      if (key === 'messages.roleRemoved') return 'Role assignment removed.';
+      if (key === 'messages.roleAssigned')
+        return `${options.user} was added as a ${options.role} notification recipient.`;
+      if (key === 'messages.roleRemoved') return 'Recipient assignment removed.';
       if (key === 'roles.roleLabels.pm') return 'Project Manager';
       if (key === 'roles.roleLabels.pmo') return 'Project Management Office';
       if (key === 'roles.roleLabels.sales_person') return 'Sales Person';
@@ -460,13 +461,13 @@ describe('InvoiceUserManagement', () => {
     ).toBeInTheDocument();
   });
 
-  it('supports user-centric role assignment lookup and rendering', async () => {
+  it('supports user-centric notification recipient lookup and rendering', async () => {
     const user = userEvent.setup();
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
 
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
 
     mocks.invoiceApi.getNotificationRecipients.mockResolvedValueOnce({
       recipients: [
@@ -500,13 +501,13 @@ describe('InvoiceUserManagement', () => {
     expect(screen.queryByText('Project Management Office')).not.toBeInTheDocument();
   });
 
-  it('disables role assignment selectors until a user is selected', async () => {
+  it('disables notification recipient selectors until a user is selected', async () => {
     const user = userEvent.setup();
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
 
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
 
     const businessUnitCombobox = screen.getByRole('combobox', { name: 'Select Business Unit' });
     expect(businessUnitCombobox).toBeDisabled();
@@ -525,7 +526,7 @@ describe('InvoiceUserManagement', () => {
 
     await screen.findByText('admin.user');
 
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
     await selectRoleUser(user);
 
     expect(screen.getByRole('combobox', { name: 'Select Business Unit' })).not.toBeDisabled();
@@ -584,7 +585,7 @@ describe('InvoiceUserManagement', () => {
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
     await selectRoleUser(user);
     await selectDigitalBou(user);
 
@@ -605,7 +606,7 @@ describe('InvoiceUserManagement', () => {
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
     await selectRoleUser(user);
     await selectDigitalBou(user);
     await selectAcmeCustomer(user);
@@ -643,7 +644,7 @@ describe('InvoiceUserManagement', () => {
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
     await selectRoleUser(user);
     await selectDigitalBou(user);
     await selectAcmeCustomer(user);
@@ -682,7 +683,7 @@ describe('InvoiceUserManagement', () => {
     render(<InvoiceUserManagement />);
 
     await screen.findByText('admin.user');
-    await user.click(screen.getByRole('tab', { name: 'Role assignments' }));
+    await user.click(screen.getByRole('tab', { name: 'Notification recipients' }));
     await selectRoleUser(user);
     expect(await screen.findByText('Sales Person')).toBeInTheDocument();
 
