@@ -2,32 +2,51 @@ import { useState, useEffect, memo } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2 } from 'lucide-react';
 
+const dataUrlToArrayBuffer = (dataUrl) => {
+  if (!dataUrl) return null;
+  try {
+    const base64Data = dataUrl.split(',')[1] || dataUrl;
+    const binaryString = window.atob(base64Data);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes.buffer;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * ExcelPreview Component
  * Displays the first 6 rows and 4 columns of an Excel file (.xls, .xlsx)
  * XLSX library is lazy-loaded to reduce initial bundle size
  */
-function ExcelPreviewInternal({ file, fileObj: _fileObj }) {
+function ExcelPreviewInternal({ file, fileObj }) {
+  const hasSource = Boolean(file || fileObj?.data);
   const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(() => Boolean(file));
-  const [error, setError] = useState(() => (!file ? 'No file provided' : null));
+  const [loading, setLoading] = useState(() => hasSource);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!file) {
+    if (!hasSource) {
       return;
     }
 
     let isActive = true; // Flag to ignore updates after unmount/file change
-    const reader = new FileReader();
+    queueMicrotask(() => {
+      if (!isActive) return;
+      setLoading(true);
+      setError(null);
+    });
 
-    reader.onload = async (e) => {
-      if (!isActive) return; // Ignore if component unmounted or file changed
-
+    const renderPreview = async (arrayBuffer) => {
       try {
         // Lazy load XLSX library only when needed
         const XLSX = await import('xlsx');
+        if (!isActive) return;
 
-        const data = new Uint8Array(e.target.result);
+        const data = new Uint8Array(arrayBuffer);
         const workbook = XLSX.read(data, { type: 'array' });
 
         // Get first sheet
@@ -51,6 +70,29 @@ function ExcelPreviewInternal({ file, fileObj: _fileObj }) {
       }
     };
 
+    if (fileObj?.data && !file) {
+      const arrayBuffer = dataUrlToArrayBuffer(fileObj.data);
+      if (arrayBuffer) {
+        renderPreview(arrayBuffer);
+      } else {
+        queueMicrotask(() => {
+          if (!isActive) return;
+          setError('Failed to read Excel file');
+          setLoading(false);
+        });
+      }
+      return () => {
+        isActive = false;
+      };
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = async (e) => {
+      if (!isActive) return; // Ignore if component unmounted or file changed
+      renderPreview(e.target.result);
+    };
+
     reader.onerror = () => {
       if (!isActive) return; // Ignore if component unmounted or file changed
 
@@ -64,7 +106,15 @@ function ExcelPreviewInternal({ file, fileObj: _fileObj }) {
     return () => {
       isActive = false;
     };
-  }, [file]);
+  }, [file, fileObj?.data, hasSource]);
+
+  if (!hasSource) {
+    return (
+      <div className="flex items-center justify-center w-full h-full bg-muted p-2">
+        <p className="text-xs text-destructive text-center">No file provided</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

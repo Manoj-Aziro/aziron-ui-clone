@@ -38,6 +38,7 @@ import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
 import { downloadConversation } from '@/utils/conversation-download-util';
 import { generateFilePreview } from '@/lib/filePreviewGenerator';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { convertToBase64 } from '@/utils';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -527,10 +528,16 @@ export default function Dashboard() {
     setUploadError(null);
 
     let preview = null;
+    let data = null;
     try {
       preview = await generateFilePreview(file);
     } catch {
       preview = null;
+    }
+    try {
+      data = await convertToBase64(file);
+    } catch {
+      data = null;
     }
 
     setUploadedFiles((current) => [
@@ -543,6 +550,7 @@ export default function Dashboard() {
         status: 'uploading',
         progress: 0,
         fileRefId,
+        data,
         preview,
       },
     ]);
@@ -720,10 +728,10 @@ export default function Dashboard() {
 
         request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
-        await request;
         if (!voiceMode && fileAttachments.length > 0) {
           handleClearUploadedFiles({ preserveRegistry: true });
         }
+        await request;
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;

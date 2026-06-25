@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   apiPost: vi.fn(),
   generateFilePreview: vi.fn(),
+  convertToBase64: vi.fn(),
   fileRegistryRegister: vi.fn(),
   fileRegistryRemove: vi.fn(),
   downloadConversation: vi.fn(() => Promise.resolve()),
@@ -138,6 +139,10 @@ vi.mock('@/lib/filePreviewGenerator', () => ({
   generateFilePreview: (...args) => mocks.generateFilePreview(...args),
 }));
 
+vi.mock('@/utils', () => ({
+  convertToBase64: (...args) => mocks.convertToBase64(...args),
+}));
+
 vi.mock('@/redux/slices/chat/fileRegistry', () => ({
   fileRegistry: {
     register: (...args) => mocks.fileRegistryRegister(...args),
@@ -191,6 +196,8 @@ describe('Dashboard page', () => {
     mocks.setActiveConversation.mockClear();
     mocks.apiPost.mockResolvedValue({ data: { text: 'Extracted text from the file.' } });
     mocks.generateFilePreview.mockResolvedValue('preview text');
+    mocks.convertToBase64.mockClear();
+    mocks.convertToBase64.mockResolvedValue('data:text/plain;base64,ZmlsZSBib2R5');
     mocks.fileRegistryRegister.mockReturnValue('file-ref-1');
     mocks.fileRegistryRemove.mockClear();
 
@@ -254,7 +261,16 @@ describe('Dashboard page', () => {
   });
 
   it('sends dashboard file context while keeping the visible user message clean', async () => {
-    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+    let resolveSend;
+    const sendPromise = new Promise((resolve) => {
+      resolveSend = resolve;
+    });
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        return sendPromise;
+      }
+      return Promise.resolve(action);
+    });
     const file = new File(['file body'], 'notes.txt', { type: 'text/plain' });
 
     render(<Dashboard />);
@@ -277,7 +293,10 @@ describe('Dashboard page', () => {
       });
     });
 
-    await mocks.landingProps.onSubmit('Summarize this');
+    let submitPromise;
+    act(() => {
+      submitPromise = mocks.landingProps.onSubmit('Summarize this');
+    });
 
     expect(mocks.apiPost).toHaveBeenCalledWith(
       '/api/v1/files/extract',
@@ -305,6 +324,56 @@ describe('Dashboard page', () => {
       expect(mocks.landingProps.uploadedFiles).toEqual([]);
     });
     expect(mocks.fileRegistryRemove).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveSend({ type: 'send/fulfilled' });
+      await sendPromise;
+      await submitPromise;
+    });
+  });
+
+  it('persists preview data with dashboard file attachments for refreshed thumbnails', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+    mocks.convertToBase64.mockResolvedValue('data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=');
+    const file = new File(['name,value\nA1,10'], 'report.csv', { type: 'text/csv' });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onFileSelect(file);
+    });
+
+    expect(mocks.convertToBase64).toHaveBeenCalledWith(file);
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles[0]).toMatchObject({
+        name: 'report.csv',
+        type: 'text/csv',
+        data: 'data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=',
+        preview: 'preview text',
+        status: 'completed',
+      });
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onSubmit('Read this');
+    });
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileAttachments: [
+          expect.objectContaining({
+            name: 'report.csv',
+            type: 'text/csv',
+            data: 'data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=',
+            preview: 'preview text',
+          }),
+        ],
+      })
+    );
   });
 
   it('renders chat view when conversation exists and supports retry/share actions', async () => {
