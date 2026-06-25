@@ -81,6 +81,8 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
+  const issueCounter = 0;
+
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [registeredApps, setRegisteredApps] = useState([]);
   const authUser = useAuthUser();

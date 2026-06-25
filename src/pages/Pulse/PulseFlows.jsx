@@ -19,6 +19,8 @@ import { relativeTime } from '@/lib/pulse/format';
 import { pulseApi } from '@/services/pulseApiService';
 import { AUTO_FIX_FLOW } from '@/lib/pulse/flowGraph';
 
+const BUILTIN_AUTO_FIX_NAMES = new Set(['Auto-fix (multi-mode)', 'Auto-Fix']);
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const STAGE_COLORS = [
@@ -285,12 +287,14 @@ export default function PulseFlows() {
   const activeConnection = connections.find((c) => c.id === activeConn);
   const createAutoFix = async () => {
     const conn = connections.find((c) => c.id === activeConn);
+    const template = flows.find((flow) => BUILTIN_AUTO_FIX_NAMES.has(flow.name));
     setCreating(true);
     try {
       const flow = await pulseApi.createFlow({
         name: 'Auto-Fix',
-        description: 'rca → architect → coder → qa → reviewer, on a shared branch.',
-        graph: AUTO_FIX_FLOW,
+        description:
+          template?.description || 'Built-in multi-mode fix pipeline on a shared branch.',
+        graph: template?.graph || AUTO_FIX_FLOW,
         git_connection_id: conn?.id || undefined,
         repo_full_name: conn?.repo_full_name || undefined,
       });

@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, Compass, FlaskConical, Microscope, ShieldCheck } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import {
+  FLOW_PIPELINE,
+  LOOP_EDGE_LABEL,
+  deriveLoopArcs,
+  derivePipelineState,
+} from '@/lib/pulse/pipeline';
 
 // Horizontal pipeline miniature for a multi-mode flow run — the compact replacement for the old
 // vertical Pipeline rail list. Two variants:
@@ -9,91 +14,6 @@ import { cn } from '@/lib/utils';
 //                (reviewer/qa → coder), measured between the actual dot positions.
 //   size="mini": dense dot row for list items (dashboard recent activity) — no labels/arcs,
 //                a single ↺N badge carries the loop count.
-// Canonical pipeline order + per-mode glyph (was PIPELINE in PulseFlowRunDetail).
-export const FLOW_PIPELINE = [
-  { mode: 'rca', label: 'RCA', sub: 'root cause', Icon: Microscope, tone: 'text-amber-500' },
-  { mode: 'architect', label: 'Architect', sub: 'plan', Icon: Compass, tone: 'text-indigo-500' },
-  { mode: 'coder', label: 'Coder', sub: 'implement', Icon: Code2, tone: 'text-sky-500' },
-  { mode: 'qa', label: 'QA', sub: 'test', Icon: FlaskConical, tone: 'text-emerald-500' },
-  {
-    mode: 'reviewer',
-    label: 'Reviewer',
-    sub: 'verdict + PR',
-    Icon: ShieldCheck,
-    tone: 'text-violet-500',
-  },
-];
-
-const ACTIVE = new Set(['running', 'dispatched', 'queued']);
-const LOOP_EDGE_LABEL = { reviewer: 'request changes', qa: 'qa fail' };
-
-// Each pipeline item carries a stable identity in `p.mode` (the fix-flow modes rca/architect/…, or
-// for Canvas the per-node ids canvas_datasource/canvas_coder/…). A stage is matched to its pipeline
-// item by `matchKey` — `mode` for the fix flow (where node_id === mode), `node_id` for Canvas (where
-// several distinct nodes share one baked FusionX mode and would otherwise collapse onto each other).
-const stageKey = (stage, matchKey) => stage?.[matchKey];
-
-// Per-item status + attempt counts. With a stages array (flow-run page) the latest attempt wins;
-// without one (activity rows) the position relative to current_node_id decides.
-export function derivePipelineState(
-  pipeline,
-  { stages, runStatus = '', currentNodeId = '', matchKey = 'mode' } = {}
-) {
-  const lcRun = String(runStatus).toLowerCase();
-  if (Array.isArray(stages) && stages.length) {
-    return pipeline.map((p) => {
-      const attempts = stages.filter((s) => stageKey(s, matchKey) === p.mode);
-      const latest = attempts[attempts.length - 1];
-      const st = String(latest?.status || '').toLowerCase();
-      return {
-        ...p,
-        attempts: attempts.length,
-        status: !latest ? 'pending' : ACTIVE.has(st) ? 'running' : st || 'pending',
-      };
-    });
-  }
-  const curIdx = pipeline.findIndex((p) => p.mode === currentNodeId);
-  return pipeline.map((p, i) => {
-    let status = 'pending';
-    if (lcRun === 'completed') status = 'completed';
-    else if (curIdx >= 0 && i < curIdx) status = 'completed';
-    else if (curIdx >= 0 && i === curIdx)
-      status = lcRun === 'failed' ? 'failed' : lcRun === 'cancelled' ? 'cancelled' : 'running';
-    return { ...p, attempts: 1, status };
-  });
-}
-
-// Loopbacks from the chronological stage list: a stage whose pipeline position is not strictly
-// after its predecessor's was reached via a loop edge (reviewer→coder, qa→coder). Aggregated by
-// (from, to) with a count; `live` marks the loop whose re-run is currently active. `loopEdgeLabel`
-// maps the loop's FROM identity to a human edge label ("request changes", "qa fail", …).
-export function deriveLoopArcs(
-  pipeline,
-  stages = [],
-  { matchKey = 'mode', loopEdgeLabel = LOOP_EDGE_LABEL } = {}
-) {
-  const pos = new Map(pipeline.map((p, i) => [p.mode, i]));
-  const arcs = new Map();
-  for (let i = 1; i < stages.length; i += 1) {
-    const prevKey = stageKey(stages[i - 1], matchKey);
-    const curKey = stageKey(stages[i], matchKey);
-    if (!pos.has(prevKey) || !pos.has(curKey)) continue;
-    if (pos.get(curKey) > pos.get(prevKey)) continue;
-    const key = `${prevKey}->${curKey}`;
-    const entry = arcs.get(key) || {
-      from: prevKey,
-      to: curKey,
-      count: 0,
-      live: false,
-      label: loopEdgeLabel[prevKey] || 'loop',
-    };
-    entry.count += 1;
-    entry.live = ACTIVE.has(String(stages[i].status).toLowerCase());
-    arcs.set(key, entry);
-  }
-  return [...arcs.values()];
-}
-
 const DOT_STATUS_CLASS = {
   completed: 'border-emerald-400/60',
   running: 'border-sky-400 text-sky-500 animate-pulse',

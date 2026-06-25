@@ -30,7 +30,15 @@ vi.mock('@/components/agent/utils', () => ({
 }));
 
 vi.mock('@/components/agent/CustomMentionsEditor', () => ({
-  default: ({ value, onChange, onKeyDown, mentionData, onVaultCreated }) => (
+  default: ({
+    value,
+    onChange,
+    onKeyDown,
+    mentionData,
+    onVaultCreated,
+    agentOptions,
+    onAgentSelect,
+  }) => (
     <div>
       <textarea
         data-testid="chat-editor"
@@ -39,6 +47,10 @@ vi.mock('@/components/agent/CustomMentionsEditor', () => ({
         onKeyDown={onKeyDown}
       />
       <span data-testid="chat-mention-count">{mentionData?.length ?? 0}</span>
+      <span data-testid="chat-agent-count">{agentOptions?.length ?? 0}</span>
+      <button type="button" onClick={() => onAgentSelect?.({ id: 'agent-from-chat' })}>
+        chat-select-agent
+      </button>
       <button type="button" onClick={() => onVaultCreated?.({ key: 'vault-from-chat' })}>
         chat-create-vault
       </button>
@@ -138,6 +150,9 @@ const baseProps = {
   databaseOptions: [],
   isDatabaseLoading: false,
   vaultVariables: [{ key: 'vault_chat_1' }],
+  agentOptions: [{ id: 'agent-1', name: 'Agent One' }],
+  isAgentLoading: false,
+  onAgentSelect: vi.fn(),
   onVaultCreated: vi.fn(),
   onEditMessage: vi.fn(),
   onRetryMessage: vi.fn(),
@@ -220,6 +235,7 @@ describe('ChatView', () => {
     expect(screen.getByText(/search executed/i)).toBeInTheDocument();
     expect(screen.getByText(/browser executed/i)).toBeInTheDocument();
     expect(screen.getByTestId('chat-mention-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('chat-agent-count')).toHaveTextContent('1');
   });
 
   it('handles enter submit, loading state and stop button behavior', () => {

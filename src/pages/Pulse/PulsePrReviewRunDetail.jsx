@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -18,9 +18,11 @@ import {
   Loader2,
   MessageSquareText,
   PackageOpen,
+  Pin,
   RotateCcw,
   ScanSearch,
   ScrollText,
+  SearchCheck,
   Send,
   Shield,
   ShieldCheck,
@@ -110,6 +112,10 @@ function headlineOf(text = '') {
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0;
 const WRAPPED_PROSE_CLASS = 'break-words [overflow-wrap:anywhere]';
 const SCROLLABLE_CARD_BODY_CLASS = 'min-h-0 overflow-y-auto overscroll-contain pr-1';
+const FINDING_FEEDBACK_ACTIONS = [
+  { action: 'always_flag', label: 'Always flag', icon: Pin },
+  { action: 'require_evidence', label: 'Needs evidence', icon: SearchCheck },
+];
 
 // formatElapsed(ms) → "Xm Ys" / "Ys". Returns '' for non-positive/invalid input.
 function formatElapsed(ms) {
@@ -1492,11 +1498,19 @@ function PrReviewOutcomeBar({
 }
 
 // ── F11 · Inline GitHub findings ─────────────────────────────────────────────
-function InlineFindingCard({ finding, onGenerateFix, fixingFindingID }) {
+function InlineFindingCard({
+  finding,
+  onGenerateFix,
+  fixingFindingID,
+  onSubmitFeedback,
+  feedbackState = {},
+}) {
   const f = finding;
   const canFix =
     f.finding_id && (f.fix_mode === 'fix_session' || f.fix_mode === 'suggestion') && onGenerateFix;
   const hasSuggestion = f.fix_mode === 'suggestion' && isNonEmptyString(f.suggested_change);
+  const canSubmitFeedback = f.finding_id && onSubmitFeedback;
+  const recordedFeedback = Object.values(feedbackState).find((item) => item?.status === 'recorded');
 
   return (
     <div className="overflow-hidden rounded-xl border bg-background shadow-sm">
@@ -1521,20 +1535,52 @@ function InlineFindingCard({ finding, onGenerateFix, fixingFindingID }) {
         {f.confidence ? (
           <span className="text-[10px] text-muted-foreground">· {f.confidence} confidence</span>
         ) : null}
-        {canFix ? (
-          <button
-            type="button"
-            onClick={() => onGenerateFix(f)}
-            disabled={fixingFindingID === f.finding_id}
-            className="ml-auto inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-50"
-          >
-            <Wrench className="h-3 w-3" />
-            {fixingFindingID === f.finding_id ? 'Starting…' : 'Generate fix'}
-          </button>
-        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {canSubmitFeedback
+            ? FINDING_FEEDBACK_ACTIONS.map(({ action, label, icon: Icon }) => {
+                const state = feedbackState[action];
+                const recorded = state?.status === 'recorded';
+                const recording = state?.status === 'recording';
+                return (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => onSubmitFeedback(f, action)}
+                    disabled={recorded || recording}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-60',
+                      recorded &&
+                        'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    )}
+                    title={label}
+                  >
+                    {recorded ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
+                    {recording ? 'Recording...' : recorded ? 'Recorded' : label}
+                  </button>
+                );
+              })
+            : null}
+          {canFix ? (
+            <button
+              type="button"
+              onClick={() => onGenerateFix(f)}
+              disabled={fixingFindingID === f.finding_id}
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold text-muted-foreground hover:bg-muted/40 disabled:opacity-50"
+            >
+              <Wrench className="h-3 w-3" />
+              {fixingFindingID === f.finding_id ? 'Starting...' : 'Generate fix'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="px-4 py-3">
+        {recordedFeedback ? (
+          <div className="mb-2 inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <Check className="h-3 w-3" />
+            {recordedFeedback.message || 'Feedback recorded'}
+          </div>
+        ) : null}
         <p className="m-0 whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/90">
           {f.body || 'Finding'}
         </p>
@@ -1566,6 +1612,8 @@ function InlineFindingsSection({
   output,
   onGenerateFix,
   fixingFindingID,
+  onSubmitFeedback,
+  feedbackByFinding = {},
 }) {
   if (!findings.length) return null;
 
@@ -1611,6 +1659,8 @@ function InlineFindingsSection({
             finding={f}
             onGenerateFix={onGenerateFix}
             fixingFindingID={fixingFindingID}
+            onSubmitFeedback={onSubmitFeedback}
+            feedbackState={feedbackByFinding[f.finding_id] || {}}
           />
         ))}
       </div>
@@ -1799,9 +1849,11 @@ export default function PulsePrReviewRunDetail({
   sessionActive,
   onGenerateFix,
   fixingFindingID,
+  onSubmitFeedback,
   onRetrigger,
   retriggering,
 }) {
+  const [feedbackByFinding, setFeedbackByFinding] = useState({});
   const stages = useMemo(
     () =>
       derivePrReviewStages(events, session, output).map((s) => ({
@@ -1867,6 +1919,38 @@ export default function PulsePrReviewRunDetail({
 
   const sequenceDiagram = (output?.findings?.sequence_diagram || '').trim();
   const hasSequence = sequenceDiagram.length > 0;
+  const submitFindingFeedback = useCallback(
+    async (finding, action) => {
+      if (!finding?.finding_id || !onSubmitFeedback) return;
+      const findingID = finding.finding_id;
+      setFeedbackByFinding((prev) => ({
+        ...prev,
+        [findingID]: {
+          ...(prev[findingID] || {}),
+          [action]: { status: 'recording' },
+        },
+      }));
+      try {
+        const ack = await onSubmitFeedback(finding, action);
+        setFeedbackByFinding((prev) => ({
+          ...prev,
+          [findingID]: {
+            ...(prev[findingID] || {}),
+            [action]: { status: 'recorded', message: ack?.message || 'Feedback recorded' },
+          },
+        }));
+      } catch (error) {
+        setFeedbackByFinding((prev) => ({
+          ...prev,
+          [findingID]: {
+            ...(prev[findingID] || {}),
+            [action]: { status: 'error', message: error?.message || 'Feedback failed' },
+          },
+        }));
+      }
+    },
+    [onSubmitFeedback]
+  );
 
   const tabs = [
     {
@@ -2199,6 +2283,8 @@ export default function PulsePrReviewRunDetail({
             output={output}
             onGenerateFix={onGenerateFix}
             fixingFindingID={fixingFindingID}
+            onSubmitFeedback={submitFindingFeedback}
+            feedbackByFinding={feedbackByFinding}
           />
         ) : null}
       </div>

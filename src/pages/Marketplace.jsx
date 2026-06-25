@@ -236,7 +236,7 @@ export default function Marketplace() {
           search: urlSearch,
           limit: urlLimit,
           offset: urlOffset,
-          only: urlOnly === 'all' ? undefined : urlOnly,
+          only: urlOnly === 'all' ? undefined : urlOnly === 'agent' ? 'flows' : urlOnly,
         });
 
         if (cancelled) {
@@ -352,11 +352,12 @@ export default function Marketplace() {
   const displayedItems = useMemo(() => {
     const mode = normalizeOnly(urlOnly);
 
-    const taggedAgents =
-      mode === 'all' || mode === 'agent' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
+    const taggedAgents = mode === 'all' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
 
     const taggedFlows =
-      mode === 'all' || mode === 'flows' ? flows.map((item) => ({ ...item, _kind: 'flows' })) : [];
+      mode === 'all' || mode === 'agent' || mode === 'flows'
+        ? flows.map((item) => ({ ...item, _kind: 'flows' }))
+        : [];
 
     return [...taggedAgents, ...taggedFlows];
   }, [agents, flows, urlOnly]);

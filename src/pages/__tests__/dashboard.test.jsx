@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   getDiscoveryTools: vi.fn(),
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
+  getAgents: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
@@ -101,6 +102,7 @@ vi.mock('@/services/apiService', () => ({
   getDiscoveryTools: (...args) => mocks.getDiscoveryTools(...args),
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
+  getAgents: (...args) => mocks.getAgents(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -182,6 +184,7 @@ describe('Dashboard page', () => {
     });
     mocks.getVectorDatabases.mockResolvedValue({ data: { data: [] } });
     mocks.getDiscoveryTools.mockResolvedValue({ data: { data: [] } });
+    mocks.getAgents.mockResolvedValue({ data: [] });
     mocks.getVectorDatabaseCollections.mockResolvedValue({
       data: { collections: [] },
     });
@@ -666,6 +669,7 @@ describe('Dashboard page', () => {
     mocks.getDiscoveryModels.mockRejectedValue(new Error('models down'));
     mocks.getVectorDatabases.mockRejectedValue(new Error('db down'));
     mocks.getDiscoveryTools.mockRejectedValue(new Error('tools down'));
+    mocks.getAgents.mockRejectedValue(new Error('agents down'));
 
     render(<Dashboard />);
 

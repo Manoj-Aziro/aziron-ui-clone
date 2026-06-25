@@ -64,6 +64,9 @@ function LandingView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  agentOptions,
+  isAgentLoading,
+  onAgentSelect,
   isVoiceActive,
   isVoiceConnecting,
   onVoiceActivate,
@@ -75,8 +78,8 @@ function LandingView({
   voiceNoiseGateStatus,
   voicePreferences,
   onVoicePreferencesChange,
-  uploadedFiles,
-  uploadError,
+  uploadedFiles = [],
+  uploadError = null,
   onFileSelect,
   onFileValidationError,
   onFileRemove,
@@ -156,7 +159,10 @@ function LandingView({
                     testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                     mentionData={mentionData}
-                    mentionTriggers={['/', '{{']}
+                    mentionTriggers={['{{']}
+                    agentOptions={agentOptions}
+                    agentOptionsLoading={isAgentLoading}
+                    onAgentSelect={onAgentSelect}
                     menuHeader={t('landingVaultVariables')}
                     onVaultCreated={onVaultCreated}
                   />
@@ -368,6 +374,9 @@ LandingView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  agentOptions: PropTypes.arrayOf(PropTypes.object),
+  isAgentLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
   uploadedFiles: PropTypes.arrayOf(PropTypes.object),
   uploadError: PropTypes.string,
   onFileSelect: PropTypes.func,
@@ -381,6 +390,9 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  agentOptions: [],
+  isAgentLoading: false,
+  onAgentSelect: undefined,
   webSearchEnabled: false,
   isVoiceActive: false,
   isVoiceConnecting: false,

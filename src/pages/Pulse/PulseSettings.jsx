@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   Archive,
@@ -57,6 +57,7 @@ import { startGitHubConnection } from '@/lib/appConnections';
 import { pulseApi } from '@/services/pulseApiService';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
@@ -124,6 +125,8 @@ const ROLE_TONE = {
 const PULSE_TABLE_SCROLL = 'max-h-[min(56vh,34rem)] overflow-auto';
 const PULSE_TABLE_HEAD =
   'sticky top-0 z-10 bg-muted/70 text-left text-xs uppercase text-muted-foreground shadow-[0_1px_0_hsl(var(--border)),0_8px_18px_-18px_hsl(var(--foreground))] backdrop-blur supports-[backdrop-filter]:bg-muted/80';
+const CONNECTION_ROW_GRID =
+  'md:grid md:grid-cols-[16rem_minmax(22rem,1fr)_8.5rem] md:items-stretch';
 
 function ToneBadge({ tone = 'slate', children }) {
   return (
@@ -182,7 +185,7 @@ function DataTileSkeleton() {
 
 function ConnectionRowSkeleton() {
   return (
-    <div className="md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch">
+    <div className={CONNECTION_ROW_GRID}>
       <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
         <div className="flex min-w-0 items-start gap-3">
           <Skeleton className="h-10 w-10 rounded-lg" />
@@ -399,7 +402,7 @@ function ConnectionsPanel() {
               return (
                 <div
                   key={connection.name}
-                  className="transition-colors md:grid md:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.4fr)_auto] md:items-stretch md:hover:bg-muted/25"
+                  className={cn(CONNECTION_ROW_GRID, 'transition-colors md:hover:bg-muted/25')}
                 >
                   <div className="bg-muted/25 px-4 py-3 md:flex md:items-center md:bg-transparent md:pr-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -422,21 +425,45 @@ function ConnectionsPanel() {
                       </div>
                     </div>
                   </div>
-                  <div className="space-y-1 px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
-                    <div className="text-xs leading-relaxed text-muted-foreground">
-                      {connection.detail}
-                    </div>
-                    <div className="text-[11px] leading-relaxed text-muted-foreground/75">
-                      {connection.meta}
+                  <div className="px-4 py-3 md:flex md:min-w-0 md:flex-col md:justify-center md:border-l md:pl-4">
+                    <div className="max-w-3xl space-y-1">
+                      <div className="text-xs leading-relaxed text-muted-foreground">
+                        {connection.detail}
+                      </div>
+                      <div className="text-[11px] leading-relaxed text-muted-foreground/75">
+                        {connection.meta}
+                      </div>
                     </div>
                   </div>
-                  <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3">
+                  <div className="flex justify-end bg-muted/15 px-4 py-2.5 md:items-center md:bg-transparent md:pl-3 md:pr-4">
                     {actionNode}
                   </div>
                 </div>
               );
             })
           )}
+        </div>
+      </PanelCard>
+
+      {/* GitHub App (org-wide, installation-token) connect — surfaced alongside the per-user
+          OAuth "Add connection" above. Self-contained: create/install/remove apps and list their
+          repos. The OAuth flow above is untouched. */}
+      <PanelCard
+        icon={Github}
+        title="GitHub App"
+        action={
+          <Badge variant="outline" className="gap-1 text-[10px]">
+            installation token
+          </Badge>
+        }
+      >
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Connect an organization-wide GitHub App for webhooks, PR reviews and installation-token
+          automation — no per-user PAT or OAuth login required. This is independent of the per-user
+          GitHub App Connect above; you can use either or both.
+        </div>
+        <div className="p-4">
+          <GitHubAppCard />
         </div>
       </PanelCard>
 
@@ -974,7 +1001,7 @@ function RolloutPanel({ settings, onPatch }) {
             Pulse selection the build source of truth.
           </p>
         </div>
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {rows.map(([repo, note]) => (
             <div key={repo}>
               <div className="border-b bg-muted/25 px-4 py-3">
@@ -1016,6 +1043,56 @@ function RolloutPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
+        <div className={cn('hidden md:block', PULSE_TABLE_SCROLL)}>
+          <table className="w-full text-sm">
+            <thead className={PULSE_TABLE_HEAD}>
+              <tr className="border-b">
+                <th className="px-4 py-2">Repository</th>
+                <th className="px-4 py-2">Current mode</th>
+                <th className="px-4 py-2">Behavior</th>
+                <th className="px-4 py-2 text-right">Set mode</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([repo, note]) => (
+                <tr key={repo} className="border-b last:border-0 hover:bg-muted/40">
+                  <td className="px-4 py-3 font-semibold">{repo}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        'inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase',
+                        modeTone[modes[repo]] || modeTone.shadow
+                      )}
+                    >
+                      {modes[repo] || 'shadow'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground">{note}</td>
+                  <td className="px-4 py-3">
+                    <div className="ml-auto grid w-72 grid-cols-3 rounded-lg border bg-background p-1">
+                      {['shadow', 'advisory', 'enforce'].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setMode(repo, mode)}
+                          title={`Set ${repo} rollout mode to ${mode}`}
+                          className={cn(
+                            'rounded-md px-2 py-1.5 text-xs font-semibold transition',
+                            modes[repo] === mode
+                              ? modeTone[mode] || modeTone.shadow
+                              : 'text-muted-foreground/60 hover:bg-muted hover:text-foreground'
+                          )}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </PanelCard>
 
       <PanelCard
@@ -1029,7 +1106,7 @@ function RolloutPanel({ settings, onPatch }) {
             not wired yet, so these render as a static rubric rather than checked-off state.
           </p>
         </div>
-        <div className="divide-y pointer-events-none select-none opacity-60">
+        <div className="divide-y pointer-events-none select-none opacity-60 md:hidden">
           {checklist.map(([title, detail]) => (
             <div key={title}>
               <div className="bg-muted/25 px-4 py-3">
@@ -1043,6 +1120,21 @@ function RolloutPanel({ settings, onPatch }) {
                       {detail}
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="pointer-events-none hidden select-none grid-cols-2 gap-px bg-border opacity-60 md:grid">
+          {checklist.map(([title, detail]) => (
+            <div key={title} className="bg-card p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                  <CircleDashed className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold leading-5">{title}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{detail}</div>
                 </div>
               </div>
             </div>
@@ -1210,7 +1302,7 @@ function RuntimePanel() {
           <span className="text-xs text-muted-foreground">optional - Pulse still owns the run</span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {loadingFleet
             ? Array.from({ length: 2 }).map((_, index) => <BridgeRowSkeleton key={index} />)
             : (bridges.length
@@ -1242,6 +1334,61 @@ function RuntimePanel() {
                       </div>
                     </div>
                     <div className="flex justify-end bg-muted/15 px-4 py-2.5">
+                      <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
+                        {b.status || (b.configured ? 'connected' : 'not configured')}
+                      </ToneBadge>
+                    </div>
+                  </div>
+                );
+              })}
+        </div>
+        <div className="hidden divide-y md:block">
+          {loadingFleet
+            ? Array.from({ length: 2 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_10rem] items-center"
+                >
+                  <div className="flex items-center gap-3 px-4 py-3">
+                    <Skeleton className="h-9 w-9 rounded-lg" />
+                    <Skeleton className="h-4 w-28" />
+                  </div>
+                  <div className="border-l px-4 py-3">
+                    <Skeleton className="h-3 w-full" />
+                  </div>
+                  <div className="flex justify-end px-4 py-3">
+                    <Skeleton className="h-5 w-24 rounded-full" />
+                  </div>
+                </div>
+              ))
+            : (bridges.length
+                ? bridges
+                : [
+                    {
+                      key: 'github',
+                      name: 'GitHub',
+                      status: loadingFleet ? 'checking…' : 'unknown',
+                      configured: false,
+                      detail: 'fleet API unreachable',
+                    },
+                  ]
+              ).map((b) => {
+                const Icon = b.key === 'jenkins' ? Server : Github;
+                return (
+                  <div
+                    key={b.key || b.name}
+                    className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_10rem] items-center hover:bg-muted/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="truncate text-sm font-semibold leading-5">{b.name}</div>
+                    </div>
+                    <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                      {b.detail}
+                    </div>
+                    <div className="flex justify-end px-4 py-3">
                       <ToneBadge tone={b.configured ? 'emerald' : 'slate'}>
                         {b.status || (b.configured ? 'connected' : 'not configured')}
                       </ToneBadge>
@@ -1482,7 +1629,7 @@ function NotificationsPanel({ settings, onPatch }) {
           <span className="text-xs text-muted-foreground">inbound builds - outbound status</span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {[
             [
               Webhook,
@@ -1518,6 +1665,43 @@ function NotificationsPanel({ settings, onPatch }) {
             </div>
           ))}
         </div>
+        <div className="hidden divide-y md:block">
+          {[
+            [
+              Webhook,
+              'Jenkins -> Pulse',
+              'POST /api/v1/pulse/webhooks/jenkins - Generic Webhook Trigger',
+              'receiving',
+            ],
+            [Github, 'GitHub checks', 'selection summary posted as a PR check', 'shadow'],
+          ].map(([Icon, title, detail, status]) => (
+            <div
+              key={title}
+              className="grid grid-cols-[minmax(16rem,0.65fr)_minmax(0,1fr)_9rem_8rem] items-center hover:bg-muted/40"
+            >
+              <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div className="truncate text-sm font-semibold leading-5">{title}</div>
+              </div>
+              <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                {detail}
+              </div>
+              <div className="px-4 py-3">
+                <ToneBadge tone={status === 'receiving' ? 'emerald' : 'amber'}>{status}</ToneBadge>
+              </div>
+              <div className="flex justify-end px-4 py-3">
+                <DisabledAction
+                  className="h-8 px-2.5 text-xs"
+                  title="Webhook bridge configuration needs backend settings persistence."
+                >
+                  Configure
+                </DisabledAction>
+              </div>
+            </div>
+          ))}
+        </div>
       </PanelCard>
 
       <PanelCard
@@ -1529,7 +1713,7 @@ function NotificationsPanel({ settings, onPatch }) {
           </span>
         }
       >
-        <div className="divide-y">
+        <div className="divide-y md:hidden">
           {notifications.map(([event, channel, enabled]) => (
             <div key={event}>
               <div className="border-b bg-muted/25 px-4 py-3">
@@ -1547,6 +1731,32 @@ function NotificationsPanel({ settings, onPatch }) {
                 <span className="text-xs text-muted-foreground">
                   {enabled ? 'Enabled' : 'Disabled'}
                 </span>
+                <Switch
+                  checked={enabled}
+                  title={`Toggle "${event}" notification`}
+                  onCheckedChange={(checked) => setNotification(event, checked)}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hidden divide-y md:block">
+          {notifications.map(([event, channel, enabled]) => (
+            <div
+              key={event}
+              className="grid grid-cols-[minmax(18rem,0.8fr)_minmax(0,1fr)_8rem_4rem] items-center hover:bg-muted/40"
+            >
+              <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />
+                <div className="truncate text-sm font-semibold leading-5">{event}</div>
+              </div>
+              <div className="min-w-0 border-l px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                {channel}
+              </div>
+              <div className="px-4 py-3 text-xs text-muted-foreground">
+                {enabled ? 'Enabled' : 'Disabled'}
+              </div>
+              <div className="flex justify-end px-4 py-3">
                 <Switch
                   checked={enabled}
                   title={`Toggle "${event}" notification`}

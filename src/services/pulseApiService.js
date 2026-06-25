@@ -79,6 +79,11 @@ export const pulseApi = {
       `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/fix`,
       { method: 'POST', body: JSON.stringify(data) }
     ),
+  submitFindingFeedback: (sessionId, findingId, data = {}) =>
+    request(
+      `/api/v1/pulse/sessions/${encodeURIComponent(sessionId)}/findings/${encodeURIComponent(findingId)}/feedback`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
   // Global Auto Mode (master + PR review / RCA / fix gates). PATCH-style: send only the
   // switches you're changing.
   autonomy: () => request('/api/v1/pulse/autonomy'),

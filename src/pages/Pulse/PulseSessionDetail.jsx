@@ -55,6 +55,22 @@ const sessionTone = {
 
 const activeSessionStatuses = new Set(['running', 'queued', 'pending']);
 
+// readFixInstruction returns the instruction that drove a fix session — the "@aziron fix ..."
+// GitHub comment text. New fix sessions store it at metadata.task_prompt; older ones only carried
+// it inside the internal queued_request blob, so fall back to parsing that. Empty for non-fix.
+function readFixInstruction(session) {
+  if (session?.session_type !== 'fix') return '';
+  const direct = session?.metadata?.task_prompt;
+  if (direct && String(direct).trim()) return String(direct).trim();
+  try {
+    const qr = session?.metadata?.queued_request;
+    const parsed = typeof qr === 'string' ? JSON.parse(qr) : qr;
+    return String(parsed?.TaskPrompt || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 // A requeue / runner-down event in the feed → the live editor is paused.
 function hasPauseSignal(events = []) {
   return events.some((e) => /requeue|went down|runner.*down|timeout/i.test(e.title || ''));
@@ -305,6 +321,7 @@ function PulseSessionDetailContent({ sessionId }) {
   // which the flow-run record carries.
   useEffect(() => {
     if (!flowRunId) {
+      setFlowRunLink({ flowRunId: '', href: '' });
       return undefined;
     }
     let cancelled = false;
@@ -327,6 +344,11 @@ function PulseSessionDetailContent({ sessionId }) {
       cancelled = true;
     };
   }, [flowRunId]);
+
+  useEffect(() => {
+    if (!flowRunHref) return;
+    navigate(flowRunHref, { replace: true });
+  }, [flowRunHref, navigate]);
 
   const Icon = useMemo(
     () => typeIcon[session?.session_type] || ShieldCheck,
@@ -534,6 +556,24 @@ function PulseSessionDetailContent({ sessionId }) {
     [currentSessionId, navigate]
   );
 
+  const submitFindingFeedback = useCallback(
+    async (finding, action) => {
+      if (!currentSessionId || !finding?.finding_id) return null;
+      try {
+        const ack = await pulseApi.submitFindingFeedback(currentSessionId, finding.finding_id, {
+          action,
+          category: finding.category,
+        });
+        toast.success(ack?.message || 'Feedback recorded');
+        return ack;
+      } catch (error) {
+        toast.error(error.message || 'Failed to record feedback');
+        throw error;
+      }
+    },
+    [currentSessionId]
+  );
+
   const openWorkspace = useCallback((tab) => {
     setWorkspaceTab(tab);
     setWorkspaceOpen(true);
@@ -545,6 +585,14 @@ function PulseSessionDetailContent({ sessionId }) {
 
   if (!session) {
     return <div className="p-6 text-sm text-muted-foreground">Session not found.</div>;
+  }
+
+  if (session.flow_run_id && flowRunLink.flowRunId !== session.flow_run_id) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
+  }
+
+  if (session.flow_run_id && flowRunHref) {
+    return <div className="p-6 text-sm text-muted-foreground">Opening flow run...</div>;
   }
 
   const sessionActive = activeSessionStatuses.has(session.status);
@@ -578,6 +626,11 @@ function PulseSessionDetailContent({ sessionId }) {
     '';
   const model = session.metadata?.model || session.model || workspace?.model || '';
   const runnerPod = liveIde?.runner_pod || session.metadata?.runner_pod || '';
+  // The instruction that drove a fix — i.e. the "@aziron fix ..." GitHub comment text. New fix
+  // sessions store it cleanly at metadata.task_prompt; older ones only carried it inside the
+  // internal queued_request blob, so readFixInstruction falls back to that. Plain value (not a
+  // hook) so it sits safely after the component's early returns.
+  const fixInstruction = readFixInstruction(session);
 
   // Lifecycle state for the gated editor: ready when an IDE endpoint exists; paused on a
   // requeue/down signal; preparing while a fix is still warming up; otherwise paused (changes
@@ -604,6 +657,7 @@ function PulseSessionDetailContent({ sessionId }) {
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
           onRetrigger={retrigger}
           retriggering={retriggering}
         />
@@ -809,6 +863,7 @@ function PulseSessionDetailContent({ sessionId }) {
           sessionActive={sessionActive}
           onGenerateFix={generateFindingFix}
           fixingFindingID={fixingFindingID}
+          onSubmitFeedback={submitFindingFeedback}
         />
       ) : (
         <>
@@ -826,6 +881,20 @@ function PulseSessionDetailContent({ sessionId }) {
             </section>
 
             <div className="flex flex-col gap-4">
+              {/* Fix request: the @aziron fix GitHub comment that drove this fix session. */}
+              {isFix && fixInstruction ? (
+                <section className="rounded-xl border bg-background p-4 shadow-sm">
+                  <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                    <FileText className="h-4 w-4 text-muted-foreground" /> Fix request
+                  </h2>
+                  <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+                    {fixInstruction}
+                  </p>
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    From the @aziron fix GitHub comment
+                  </p>
+                </section>
+              ) : null}
               {/* Workspace panel (fix sessions) */}
               {isFix ? (
                 <section className="rounded-xl border bg-background p-4 shadow-sm">
