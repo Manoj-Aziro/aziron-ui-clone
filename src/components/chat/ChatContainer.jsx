@@ -37,7 +37,8 @@ export const ChatContainer = memo(function ChatContainer({
     () =>
       groupedMessages.length > 0 &&
       groupedMessages.some(
-        (item, index) => item.type?.endsWith('-group') && isStreaming && index >= groupedMessages.length - 2
+        (item, index) =>
+          item.type?.endsWith('-group') && isStreaming && index >= groupedMessages.length - 2
       ),
     [groupedMessages, isStreaming]
   );
@@ -63,52 +64,50 @@ export const ChatContainer = memo(function ChatContainer({
         messages={messages}
         followKey={followKey}
       >
-        {messages.length === 0 ? (
-          resolvedEmptyState
-        ) : (
-          groupedMessages.map((item, index) => {
-            const isLast = index === groupedMessages.length - 1;
-            const itemIsStreaming = isStreaming && isLast;
+        {messages.length === 0
+          ? resolvedEmptyState
+          : groupedMessages.map((item, index) => {
+              const isLast = index === groupedMessages.length - 1;
+              const itemIsStreaming = isStreaming && isLast;
 
-            if (item.type?.endsWith('-group')) {
+              if (item.type?.endsWith('-group')) {
+                return (
+                  <div
+                    key={item.id}
+                    className={cn(
+                      'flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out',
+                      groupWrapperClassName
+                    )}
+                    data-event-group-type={item.eventType}
+                  >
+                    <div className="w-full max-w-full">
+                      <ChatStatusAccordion
+                        steps={item.eventGroupSteps}
+                        eventType={item.eventType}
+                        isStreaming={isStreaming && index >= groupedMessages.length - 2}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div
-                  key={item.id}
-                  className={cn(
-                    'flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out',
-                    groupWrapperClassName
-                  )}
-                  data-event-group-type={item.eventType}
+                  key={item.id || `msg-${index}`}
+                  className={cn('w-full', messageWrapperClassName)}
+                  data-message-id={item.id}
+                  data-message-sender={item.sender}
+                  data-message-model={item.model}
+                  data-message-event-type={item.metadata?.eventType}
                 >
-                  <div className="w-full max-w-full">
-                    <ChatStatusAccordion
-                      steps={item.eventGroupSteps}
-                      eventType={item.eventType}
-                      isStreaming={isStreaming && index >= groupedMessages.length - 2}
-                    />
-                  </div>
+                  <ChatMessageItem
+                    message={item}
+                    isStreaming={itemIsStreaming}
+                    renderers={renderers}
+                  />
                 </div>
               );
-            }
-
-            return (
-              <div
-                key={item.id || `msg-${index}`}
-                className={cn('w-full', messageWrapperClassName)}
-                data-message-id={item.id}
-                data-message-sender={item.sender}
-                data-message-model={item.model}
-                data-message-event-type={item.metadata?.eventType}
-              >
-                <ChatMessageItem
-                  message={item}
-                  isStreaming={itemIsStreaming}
-                  renderers={renderers}
-                />
-              </div>
-            );
-          })
-        )}
+            })}
 
         {isStreaming && !hasActiveEventGroup && loadingIndicator}
       </StickToBottom.Content>

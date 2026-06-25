@@ -180,7 +180,6 @@ function Content({ children, className, status: _status, messages, followKey = '
     const messageSignature = getMessageScrollSignature(messages, followKey);
     if (lastMsg && messageSignature !== lastMessageSignatureRef.current) {
       lastMessageSignatureRef.current = messageSignature;
-      // If user sent a message, or we are already at bottom, scroll down for the new message
       const shouldAutoScroll =
         (lastMsg.sender === 'user' || lastMsg.role === 'user' || isAtBottom) &&
         !hoverPausedRef.current;

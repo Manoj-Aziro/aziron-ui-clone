@@ -11,6 +11,7 @@ import ChatContainer from '@/components/chat/ChatContainer';
 import { ChatStreamer } from '@/components/chat/ChatStreamer';
 import { useChatStateField, useChatActions } from '@/hooks/useChatState';
 import { useAppDispatch } from '@/hooks/useRedux';
+import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { focusChatComposer } from '@/lib/focusChatComposer';
 import { cn } from '@/lib/utils';
 import { setActiveAgent } from '@/redux/slices/chatSlice';
@@ -44,6 +45,8 @@ export function AgentChatConversation({
 }) {
   const dispatch = useAppDispatch();
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+  const { isFullWidth } = useResizableLayout();
+  const isExpanded = isFullWidth || false;
 
   // Keep the Redux chat slice in sync with this conversation's agent. This is what
   // makes the component pluggable: mounting it with an `agent` activates the
@@ -242,7 +245,12 @@ export function AgentChatConversation({
                 agentName={agentName}
                 emptyState={
                   emptyState ?? (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                    <div
+                      className={cn(
+                        'flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground',
+                        isExpanded && 'max-w-3xl mx-auto'
+                      )}
+                    >
                       <div className="h-36 w-36">
                         <ChatBotIcon
                           aria-hidden="true"
@@ -254,7 +262,11 @@ export function AgentChatConversation({
                   )
                 }
                 loadingIndicator={
-                  <div className="flex w-full justify-start" role="status" aria-live="polite">
+                  <div
+                    className={cn('flex w-full justify-start', isExpanded && 'max-w-3xl mx-auto')}
+                    role="status"
+                    aria-live="polite"
+                  >
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <img
                         src={AgentLoadingSvg}
@@ -274,10 +286,16 @@ export function AgentChatConversation({
                 )}
                 contentClassName={contentClassName}
                 followKey={approvalFollowKey}
+                messageWrapperClassName={isExpanded ? 'max-w-3xl mx-auto' : undefined}
                 data-testid="agent-chat-messages"
               />
               {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
-                <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
+                <div
+                  className={cn(
+                    'flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out',
+                    isExpanded && 'max-w-3xl mx-auto'
+                  )}
+                >
                   <div className="w-full max-w-full">
                     <FlowGenerationProgress
                       events={flowGenerationEvents}
@@ -289,7 +307,10 @@ export function AgentChatConversation({
               )}
 
               {shouldRenderHumanApprovalCard && !hasInlineHumanApprovalProgressStep && (
-                <div ref={approvalCardRef} className="w-full">
+                <div
+                  ref={approvalCardRef}
+                  className={cn('w-full', isExpanded && 'max-w-3xl mx-auto')}
+                >
                   <HumanApprovalCard
                     disabled={isSending || isApprovalActionPending}
                     onApprove={handleApprove}
