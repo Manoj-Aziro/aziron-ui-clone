@@ -191,6 +191,9 @@ function ChatView({
   getEnhanceMetadata,
   vaultVariables,
   onVaultCreated,
+  agentOptions,
+  isAgentLoading,
+  onAgentSelect,
   onEditMessage,
   onRetryMessage,
   onShareMessage,
@@ -357,7 +360,10 @@ function ChatView({
                     testId="chat-input"
                     className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                     mentionData={mentionData}
-                    mentionTriggers={['/', '{{']}
+                    mentionTriggers={['{{']}
+                    agentOptions={agentOptions}
+                    agentOptionsLoading={isAgentLoading}
+                    onAgentSelect={onAgentSelect}
                     menuHeader={t('chatVaultVariables')}
                     onVaultCreated={onVaultCreated}
                   />
@@ -550,6 +556,9 @@ ChatView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  agentOptions: PropTypes.arrayOf(PropTypes.object),
+  isAgentLoading: PropTypes.bool,
+  onAgentSelect: PropTypes.func,
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
@@ -579,6 +588,9 @@ ChatView.defaultProps = {
   voiceNoiseGateStatus: '',
   voicePreferences: undefined,
   onVoicePreferencesChange: undefined,
+  agentOptions: [],
+  isAgentLoading: false,
+  onAgentSelect: undefined,
 };
 
 export default ChatView;

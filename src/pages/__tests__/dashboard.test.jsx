@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   getDiscoveryTools: vi.fn(),
   getVectorDatabases: vi.fn(),
   getVectorDatabaseCollections: vi.fn(),
+  getAgents: vi.fn(),
   createConversationId: vi.fn(),
   normalizeModelSections: vi.fn(),
   normalizeDatabaseOptions: vi.fn(),
@@ -96,6 +97,7 @@ vi.mock('@/services/apiService', () => ({
   getDiscoveryTools: (...args) => mocks.getDiscoveryTools(...args),
   getVectorDatabases: (...args) => mocks.getVectorDatabases(...args),
   getVectorDatabaseCollections: (...args) => mocks.getVectorDatabaseCollections(...args),
+  getAgents: (...args) => mocks.getAgents(...args),
 }));
 
 vi.mock('@/utils/dashboard-data', () => ({
@@ -156,6 +158,7 @@ describe('Dashboard page', () => {
     });
     mocks.getVectorDatabases.mockResolvedValue({ data: { data: [] } });
     mocks.getDiscoveryTools.mockResolvedValue({ data: { data: [] } });
+    mocks.getAgents.mockResolvedValue({ data: [] });
     mocks.getVectorDatabaseCollections.mockResolvedValue({
       data: { collections: [] },
     });
@@ -518,14 +521,12 @@ describe('Dashboard page', () => {
     mocks.getDiscoveryModels.mockRejectedValue(new Error('models down'));
     mocks.getVectorDatabases.mockRejectedValue(new Error('db down'));
     mocks.getDiscoveryTools.mockRejectedValue(new Error('tools down'));
+    mocks.getAgents.mockRejectedValue(new Error('agents down'));
 
     render(<Dashboard />);
 
     await waitFor(() => {
-      expect(errorSpy).toHaveBeenCalledWith(
-        'Failed to load discovery models:',
-        expect.any(Error)
-      );
+      expect(errorSpy).toHaveBeenCalledWith('Failed to load discovery models:', expect.any(Error));
     });
     expect(mocks.landingProps.modelSections).toEqual([]);
     errorSpy.mockRestore();
@@ -695,7 +696,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hi' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'hi' }] },
+        },
         conversationOrder: ['c1'],
         activeConversationId: 'c1',
       },
@@ -776,9 +779,7 @@ describe('Dashboard page', () => {
         conversations: {
           c1: {
             status: 'idle',
-            messages: [
-              { id: 'm1', role: 'assistant', content: 'first' },
-            ],
+            messages: [{ id: 'm1', role: 'assistant', content: 'first' }],
           },
         },
         conversationOrder: ['c1'],
@@ -833,7 +834,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] },
+        },
         conversationOrder: ['c1'],
         // active conversation points to an empty/missing conversation
         activeConversationId: 'empty',
@@ -855,7 +858,9 @@ describe('Dashboard page', () => {
     mocks.routeConversationId = 'c1';
     mocks.selectorState = {
       dashboardChat: {
-        conversations: { c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] } },
+        conversations: {
+          c1: { status: 'idle', messages: [{ id: 'm1', role: 'user', content: 'x' }] },
+        },
         conversationOrder: ['c1'],
         activeConversationId: 'c1',
       },
