@@ -2,6 +2,7 @@ import { createSlice } from '@reduxjs/toolkit';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
+import { loadChatSession } from '../thunks/chatSessionThunk';
 
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
@@ -866,6 +867,24 @@ const chatSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // --- loadChatSession: restore snapshot on fulfilled ---
+      .addCase(loadChatSession.fulfilled, (state, action) => {
+        const snapshot = action.payload;
+        if (!snapshot) return;
+
+        state.chat = {
+          ...createInitialChatState(),
+          messages: Array.isArray(snapshot.messages) ? snapshot.messages : [],
+          currentQuery: typeof snapshot.currentQuery === 'string' ? snapshot.currentQuery : '',
+          conversationId: snapshot.conversationId ?? null,
+          uploadedFiles: Array.isArray(snapshot.uploadedFiles) ? snapshot.uploadedFiles : [],
+          voiceSummary: snapshot.voiceSummary ?? null,
+          activeContextSourceId: snapshot.activeContextSourceId ?? null,
+          selectedContextFiles: Array.isArray(snapshot.selectedContextFiles)
+            ? snapshot.selectedContextFiles
+            : [],
+        };
+      })
       // --- file uploads ---
       .addCase(uploadAgentFiles.pending, (state, action) => {
         const { files } = action.meta.arg;
