@@ -8,8 +8,8 @@ describe('rootReducer', () => {
 
     expect(state).toHaveProperty('auth');
     expect(state).toHaveProperty('counter');
-    expect(state).toHaveProperty('agentChat');
-    expect(state).toHaveProperty('flowChat');
+    expect(state).toHaveProperty('chat');
+    expect(state).toHaveProperty('flowExecution');
     expect(state).toHaveProperty('dashboardChat');
     expect(state).toHaveProperty('documentViewer');
     expect(state).toHaveProperty('kHub');
@@ -22,5 +22,12 @@ describe('rootReducer', () => {
     expect(state).toHaveProperty('report');
     expect(state).toHaveProperty('createAgent');
     expect(state).toHaveProperty('notifications');
+    expect(state).toHaveProperty('flowBuilder');
+    expect(state).toHaveProperty('vectorDb');
+    expect(state).toHaveProperty('voiceUi');
+    expect(state).toHaveProperty('conversationHistory');
+    expect(state).toHaveProperty('documentPreview');
+    expect(state).toHaveProperty('canvas');
+    expect(state).toHaveProperty('canvasStudio');
   });
 });

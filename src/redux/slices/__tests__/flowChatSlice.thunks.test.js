@@ -2,6 +2,12 @@ import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { TextEncoder } from 'util';
 
+vi.mock('@/lib/activeStreamRegistry', () => ({
+  registerStreamController: vi.fn(),
+  unregisterStreamController: vi.fn(),
+  getStreamController: vi.fn(() => null),
+}));
+
 import flowChatReducer, {
   resumeFlowExecution,
   watchExecutionConversationStream,
@@ -26,7 +32,6 @@ import flowChatReducer, {
   clearFlowApprovalActionPending,
   addExecutionConversationMessage,
 } from '../flowChatSlice';
-import { sendFlowMessage } from '../../thunks/flowChatThunk';
 import { uploadAgentFiles } from '../../thunks/fileThunk';
 
 const makeStore = (token = 'tok') =>
@@ -243,7 +248,12 @@ describe('flowChatSlice — additional reducer branches', () => {
     // invalid action type → ignored
     const ignored = flowChatReducer(
       state,
-      setFlowApprovalActionPending({ agentId: 'a1', executionId: 'e1', nodeId: 'n1', actionType: 'x' })
+      setFlowApprovalActionPending({
+        agentId: 'a1',
+        executionId: 'e1',
+        nodeId: 'n1',
+        actionType: 'x',
+      })
     );
     expect(ignored).toBe(state);
 
@@ -277,24 +287,21 @@ describe('flowChatSlice — additional reducer branches', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 
     // start a request so activeRequestId matches
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-a', { agentId: 'ff1', message: 'go', agent: {} })
-    );
+    state = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/pending',
+      meta: { requestId: 'req-a', arg: { agentId: 'ff1', message: 'go', agent: {} } },
+    });
 
     // awaitingApproval branch
-    let approvalState = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'ff1',
-          response: { awaitingApproval: { executionId: 'e1', nodeId: 'n1' } },
-          conversationId: 'c1',
-        },
-        'req-a',
-        { agentId: 'ff1' }
-      )
-    );
+    const approvalState = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/fulfilled',
+      meta: { requestId: 'req-a', arg: { agentId: 'ff1' } },
+      payload: {
+        agentId: 'ff1',
+        response: { awaitingApproval: { executionId: 'e1', nodeId: 'n1' } },
+        conversationId: 'c1',
+      },
+    });
     expect(approvalState.chats.ff1.flowExecution.awaitingApproval).toEqual({
       executionId: 'e1',
       nodeId: 'n1',
@@ -302,84 +309,75 @@ describe('flowChatSlice — additional reducer branches', () => {
     expect(approvalState.chats.ff1.status).toBe('idle');
 
     // flow-generation-done branch
-    let genState = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'ff1',
-          response: { model: 'flow-generation-done', flowId: 'flow-9', flowName: 'My Flow' },
-        },
-        'req-a',
-        { agentId: 'ff1' }
-      )
-    );
+    const genState = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/fulfilled',
+      meta: { requestId: 'req-a', arg: { agentId: 'ff1' } },
+      payload: {
+        agentId: 'ff1',
+        response: { model: 'flow-generation-done', flowId: 'flow-9', flowName: 'My Flow' },
+      },
+    });
     expect(genState.chats.ff1.flowExecution.createdFlowId).toBe('flow-9');
     expect(genState.chats.ff1.flowExecution.createdFlowName).toBe('My Flow');
     expect(genState.chats.ff1.status).toBe('succeeded');
 
     // failed flow status branch
-    let failedState = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled(
-        {
-          agentId: 'ff1',
-          response: { content: 'done', metadata: { flowStatus: 'failed' } },
-        },
-        'req-a',
-        { agentId: 'ff1' }
-      )
-    );
+    const failedState = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/fulfilled',
+      meta: { requestId: 'req-a', arg: { agentId: 'ff1' } },
+      payload: {
+        agentId: 'ff1',
+        response: { content: 'done', metadata: { flowStatus: 'failed' } },
+      },
+    });
     expect(failedState.chats.ff1.status).toBe('failed');
     expect(failedState.chats.ff1.flowExecution.flowStatus).toBe('failed');
 
     // stale requestId is ignored
-    const ignored = flowChatReducer(
-      state,
-      sendFlowMessage.fulfilled({ agentId: 'ff1', response: {} }, 'stale-req', { agentId: 'ff1' })
-    );
+    const ignored = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/fulfilled',
+      meta: { requestId: 'stale-req', arg: { agentId: 'ff1' } },
+      payload: { agentId: 'ff1', response: {} },
+    });
     expect(ignored.chats.ff1.activeRequestId).toBe('req-a');
   });
 
   it('handles sendFlowMessage.rejected non-aborted error and create-flow-generation error', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
-    state = flowChatReducer(
-      state,
-      sendFlowMessage.pending('req-r', { agentId: 'fr1', message: 'go', agent: {} })
-    );
+    state = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/pending',
+      meta: { requestId: 'req-r', arg: { agentId: 'fr1', message: 'go', agent: {} } },
+    });
 
-    const rejected = flowChatReducer(
-      state,
-      sendFlowMessage.rejected(
-        new Error('boom'),
-        'req-r',
-        { agentId: 'fr1', message: 'go', agent: {} },
-        { error: 'boom' }
-      )
-    );
+    const rejected = flowChatReducer(state, {
+      type: 'flowChat/sendFlowMessage/rejected',
+      meta: { requestId: 'req-r', arg: { agentId: 'fr1', message: 'go', agent: {} } },
+      payload: { error: 'boom' },
+      error: { message: 'boom' },
+    });
     expect(rejected.chats.fr1.status).toBe('failed');
     expect(rejected.chats.fr1.error).toBe('boom');
     expect(rejected.chats.fr1.messages.at(-1).error).toBe(true);
 
     // create-flow generation error suppresses the agent error message
     let createState = flowChatReducer(undefined, { type: '@@INIT' });
-    createState = flowChatReducer(
-      createState,
-      sendFlowMessage.pending('req-c', {
-        agentId: 'fr2',
-        message: 'build',
-        agent: { flowChatMode: 'create' },
-      })
-    );
+    createState = flowChatReducer(createState, {
+      type: 'flowChat/sendFlowMessage/pending',
+      meta: {
+        requestId: 'req-c',
+        arg: { agentId: 'fr2', message: 'build', agent: { flowChatMode: 'create' } },
+      },
+    });
     const beforeCount = createState.chats.fr2.messages.length;
-    const createRejected = flowChatReducer(
-      createState,
-      sendFlowMessage.rejected(
-        new Error('gen failed'),
-        'req-c',
-        { agentId: 'fr2', message: 'build', agent: { flowChatMode: 'create' } },
-        { error: 'gen failed', isFlowGenerationError: true }
-      )
-    );
+    const createRejected = flowChatReducer(createState, {
+      type: 'flowChat/sendFlowMessage/rejected',
+      meta: {
+        requestId: 'req-c',
+        arg: { agentId: 'fr2', message: 'build', agent: { flowChatMode: 'create' } },
+      },
+      payload: { error: 'gen failed', isFlowGenerationError: true },
+      error: { message: 'gen failed' },
+    });
     expect(createRejected.chats.fr2.status).toBe('failed');
     // no extra agent error message appended
     expect(createRejected.chats.fr2.messages.length).toBe(beforeCount);
@@ -428,28 +426,22 @@ describe('flowChatSlice — additional reducer branches', () => {
     );
 
     // aborted resume rejection just resets status to idle (no error message pushed)
-    const abortedState = flowChatReducer(
-      state,
-      {
-        type: 'flowChat/resumeFlowExecution/rejected',
-        payload: undefined,
-        error: { name: 'AbortError' },
-        meta: { arg: { agentId: 'rr1' }, aborted: true },
-      }
-    );
+    const abortedState = flowChatReducer(state, {
+      type: 'flowChat/resumeFlowExecution/rejected',
+      payload: undefined,
+      error: { name: 'AbortError' },
+      meta: { arg: { agentId: 'rr1' }, aborted: true },
+    });
     expect(abortedState.chats.rr1.status).toBe('idle');
     expect(abortedState.chats.rr1.messages.some((m) => m.error)).toBe(false);
 
     // non-aborted resume rejection pushes an error message
-    const failedState = flowChatReducer(
-      state,
-      {
-        type: 'flowChat/resumeFlowExecution/rejected',
-        payload: undefined,
-        error: { message: 'fail' },
-        meta: { arg: { agentId: 'rr1' }, aborted: false },
-      }
-    );
+    const failedState = flowChatReducer(state, {
+      type: 'flowChat/resumeFlowExecution/rejected',
+      payload: undefined,
+      error: { message: 'fail' },
+      meta: { arg: { agentId: 'rr1' }, aborted: false },
+    });
     expect(failedState.chats.rr1.status).toBe('failed');
     expect(failedState.chats.rr1.messages.at(-1).error).toBe(true);
 
