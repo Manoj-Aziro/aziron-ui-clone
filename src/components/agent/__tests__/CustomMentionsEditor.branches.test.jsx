@@ -253,8 +253,18 @@ vi.mock('lexical', () => {
       return {
         isCollapsed: () => true,
         getTextContent: () => 'hi',
-        anchor: { key: 'node-1', type: 'text', offset: anchorNode.getTextContent().length, getNode: () => anchorNode },
-        focus: { key: 'node-1', type: 'text', offset: anchorNode.getTextContent().length, getNode: () => anchorNode },
+        anchor: {
+          key: 'node-1',
+          type: 'text',
+          offset: anchorNode.getTextContent().length,
+          getNode: () => anchorNode,
+        },
+        focus: {
+          key: 'node-1',
+          type: 'text',
+          offset: anchorNode.getTextContent().length,
+          getNode: () => anchorNode,
+        },
       };
     },
     $nodesOfType: () => nodesOfTypeResult,
@@ -276,7 +286,11 @@ vi.mock('@/services/userService', () => ({
 vi.mock('@/components/vault/CreateVaultDialog', () => ({
   CreateVaultDialog: ({ open, onVaultCreated }) => (
     <div data-testid="create-vault-dialog" data-open={String(open)}>
-      <button type="button" data-testid="vault-create-btn" onClick={() => onVaultCreated?.({ key: 'NEW_KEY' })}>
+      <button
+        type="button"
+        data-testid="vault-create-btn"
+        onClick={() => onVaultCreated?.({ key: 'NEW_KEY' })}
+      >
         create
       </button>
       <button type="button" data-testid="vault-create-nokey" onClick={() => onVaultCreated?.({})}>
@@ -396,13 +410,18 @@ describe('CustomMentionsEditor - branch coverage', () => {
     );
     const plugin = screen.getByTestId('mentions-plugin');
     const items = plugin.getAttribute('data-items');
-    expect(items).toContain('/');
     expect(items).toContain('{{');
+    expect(items).not.toContain('/');
   });
 
   it('empty mentionData yields empty mentionItems object', () => {
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} placeholder="hi" mentionData={EMPTY_MENTION_DATA} />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        placeholder="hi"
+        mentionData={EMPTY_MENTION_DATA}
+      />
     );
     const plugin = screen.getByTestId('mentions-plugin');
     expect(plugin.getAttribute('data-items')).toBe('{}');
@@ -418,7 +437,13 @@ describe('CustomKeyboardPlugin branches', () => {
     renderMentionMenu = true; // mounting the menu sets isMentionMenuOpen.current = true
     const onKeyDown = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onKeyDown={onKeyDown}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     const entry = getEnterHandler();
     expect(entry).toBeTruthy();
@@ -430,7 +455,13 @@ describe('CustomKeyboardPlugin branches', () => {
   it('Shift+Enter returns false (newline)', () => {
     const onKeyDown = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onKeyDown={onKeyDown}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     const entry = getEnterHandler();
     expect(entry.handler({ shiftKey: true })).toBe(false);
@@ -440,7 +471,13 @@ describe('CustomKeyboardPlugin branches', () => {
   it('plain Enter calls onKeyDown and returns true', () => {
     const onKeyDown = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onKeyDown={onKeyDown} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onKeyDown={onKeyDown}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     const entry = getEnterHandler();
     expect(entry.handler({ shiftKey: false })).toBe(true);
@@ -460,9 +497,7 @@ describe('SelectionActionPlugin branches', () => {
     const range = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 40 }) };
     window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => range }));
 
-    render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />
-    );
+    render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
 
     selectionMode = 'range';
     act(() => {
@@ -489,7 +524,10 @@ describe('SelectionActionPlugin branches', () => {
   });
 
   it('returns early when range selection text is empty (whitespace only)', () => {
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 0 }) }),
+    }));
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     selectionMode = 'range-empty';
     act(() => {
@@ -534,7 +572,13 @@ describe('ClipboardPlugin branches', () => {
   it('forwards pasted files (direct files) to onFilePaste', () => {
     const onFilePaste = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onFilePaste={onFilePaste} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onFilePaste={onFilePaste}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     const file = new File(['data'], 'a.png', { type: 'image/png' });
     dispatchPaste({ files: [file], items: [] });
@@ -545,7 +589,13 @@ describe('ClipboardPlugin branches', () => {
   it('forwards files discovered via clipboard items (dedup against files)', () => {
     const onFilePaste = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onFilePaste={onFilePaste} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onFilePaste={onFilePaste}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     const file = new File(['data'], 'img.png', { type: 'image/png' });
     const dupFile = new File(['data'], 'img.png', { type: 'image/png' });
@@ -565,7 +615,13 @@ describe('ClipboardPlugin branches', () => {
   it('does nothing when no files present', () => {
     const onFilePaste = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onFilePaste={onFilePaste} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onFilePaste={onFilePaste}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     dispatchPaste({ files: [], items: [] });
     expect(onFilePaste).not.toHaveBeenCalled();
@@ -574,7 +630,13 @@ describe('ClipboardPlugin branches', () => {
   it('returns early when clipboardData missing', () => {
     const onFilePaste = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} onFilePaste={onFilePaste} mentionData={[]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        onFilePaste={onFilePaste}
+        mentionData={[]}
+        placeholder="x"
+      />
     );
     dispatchPaste(null);
     expect(onFilePaste).not.toHaveBeenCalled();
@@ -605,6 +667,7 @@ describe('CustomValueSyncPlugin branches', () => {
         value="before {{KEY}} after"
         onChange={vi.fn()}
         mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]}
+        mentionTriggers={['/']}
         placeholder="x"
       />
     );
@@ -622,6 +685,7 @@ describe('CustomValueSyncPlugin branches', () => {
         value="run /KEY now"
         onChange={vi.fn()}
         mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]}
+        mentionTriggers={['/']}
         placeholder="x"
       />
     );
@@ -667,7 +731,12 @@ describe('CustomValueSyncPlugin branches', () => {
   it('handles empty value', () => {
     fakeRoot.append.mockClear();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]}
+        placeholder="x"
+      />
     );
     act(() => {
       vi.runAllTimers();
@@ -737,6 +806,7 @@ describe('CustomValueSyncPlugin branches', () => {
         value="run /KEY now"
         onChange={vi.fn()}
         mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]}
+        mentionTriggers={['/']}
         placeholder="x"
       />
     );
@@ -753,6 +823,7 @@ describe('CustomValueSyncPlugin branches', () => {
         value="/KEY then {{KEY}}"
         onChange={vi.fn()}
         mentionData={[{ id: 'k', value: 'KEY', display: 'KEY' }]}
+        mentionTriggers={['/', '{{']}
         placeholder="x"
       />
     );
@@ -853,7 +924,10 @@ describe('AtMentionPlugin branches', () => {
 
   it('dismisses mention when no @ present', async () => {
     searchUsers.mockResolvedValue([]);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('no at sign', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -866,7 +940,10 @@ describe('AtMentionPlugin branches', () => {
 
   it('dismisses mention when query contains a space', async () => {
     searchUsers.mockResolvedValue([]);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@bob smith', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -900,7 +977,10 @@ describe('AtMentionPlugin branches', () => {
       { id: 'u1', name: 'Bob', email: 'bob@x.com' },
       { id: 'u2', name: 'Carol', email: 'carol@x.com' },
     ]);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -914,7 +994,9 @@ describe('AtMentionPlugin branches', () => {
     const down = commandListeners.find((c) => c.cmd === 'KEY_ARROW_DOWN_COMMAND');
     const up = commandListeners.find((c) => c.cmd === 'KEY_ARROW_UP_COMMAND');
     const esc = commandListeners.find((c) => c.cmd === 'KEY_ESCAPE_COMMAND');
-    const enterCrit = commandListeners.find((c) => c.cmd === 'KEY_ENTER_COMMAND' && c.priority === 4);
+    const enterCrit = commandListeners.find(
+      (c) => c.cmd === 'KEY_ENTER_COMMAND' && c.priority === 4
+    );
 
     expect(down).toBeTruthy();
     act(() => {
@@ -945,9 +1027,16 @@ describe('AtMentionPlugin branches', () => {
 
   it('load-more paginates and appends results', async () => {
     // mount returns full page so hasMore true
-    const fullPage = Array.from({ length: 30 }, (_, i) => ({ id: `u${i}`, name: `User${i}`, email: `u${i}@x.com` }));
+    const fullPage = Array.from({ length: 30 }, (_, i) => ({
+      id: `u${i}`,
+      name: `User${i}`,
+      email: `u${i}@x.com`,
+    }));
     searchUsers.mockResolvedValue(fullPage);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -980,7 +1069,10 @@ describe('AtMentionPlugin branches', () => {
         },
       ],
     });
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@a', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -995,7 +1087,10 @@ describe('AtMentionPlugin branches', () => {
     searchUsers.mockResolvedValue({
       data: [{ id: 'd1', username: 'ada', email: 'ada@x.com' }],
     });
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@a', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -1008,7 +1103,10 @@ describe('AtMentionPlugin branches', () => {
 
   it('normalizes a bare array response', async () => {
     searchUsers.mockResolvedValue([{ id: 'b1', name: 'Bare', email: 'bare@x.com' }]);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@b', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalled());
@@ -1028,7 +1126,10 @@ describe('AtMentionPlugin branches', () => {
 
   it('debounced search fires for queries of 3+ chars', async () => {
     searchUsers.mockResolvedValue([]);
-    window.getSelection = vi.fn(() => ({ rangeCount: 1, getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }) }));
+    window.getSelection = vi.fn(() => ({
+      rangeCount: 1,
+      getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0 }) }),
+    }));
     anchorNode = makeTextNode('@bob', 'node-1');
     render(<CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
     await waitFor(() => expect(searchUsers).toHaveBeenCalledWith('', 30, 0));
@@ -1073,7 +1174,15 @@ describe('CustomTriggerTrackerPlugin branches', () => {
 describe('CustomEditorRefPlugin imperative handle', () => {
   it('exposes focus/clear/getEditor through ref', () => {
     const ref = { current: null };
-    render(<CustomMentionsEditor ref={ref} value="" onChange={vi.fn()} mentionData={[]} placeholder="x" />);
+    render(
+      <CustomMentionsEditor
+        ref={ref}
+        value=""
+        onChange={vi.fn()}
+        mentionData={[]}
+        placeholder="x"
+      />
+    );
     expect(ref.current).toBeTruthy();
     act(() => {
       ref.current.focus();
@@ -1132,7 +1241,13 @@ describe('handleVaultCreated branches', () => {
     }));
 
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} onVaultCreated={onVaultCreated} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        mentionData={[]}
+        onVaultCreated={onVaultCreated}
+        placeholder="x"
+      />
     );
     selectionMode = 'range-offset';
     act(() => {
@@ -1157,7 +1272,13 @@ describe('handleVaultCreated branches', () => {
       getRangeAt: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 10 }) }),
     }));
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} onVaultCreated={onVaultCreated} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        mentionData={[]}
+        onVaultCreated={onVaultCreated}
+        placeholder="x"
+      />
     );
     // anchor offset 0, focus 5 from 'range' mode -> startOffset 0 endOffset 5 (clamped to text)
     selectionMode = 'range';
@@ -1176,7 +1297,13 @@ describe('handleVaultCreated branches', () => {
   it('vault created with no key does not attempt node insertion', async () => {
     const onVaultCreated = vi.fn();
     render(
-      <CustomMentionsEditor value="" onChange={vi.fn()} mentionData={[]} onVaultCreated={onVaultCreated} placeholder="x" />
+      <CustomMentionsEditor
+        value=""
+        onChange={vi.fn()}
+        mentionData={[]}
+        onVaultCreated={onVaultCreated}
+        placeholder="x"
+      />
     );
     const createNoKey = screen.getByTestId('vault-create-nokey');
     act(() => {

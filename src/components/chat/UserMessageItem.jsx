@@ -142,6 +142,7 @@ export const UserMessageItem = memo(function UserMessageItem({ message, vaultKey
                     error: fileAttachment.error,
                     fileRefId: fileAttachment.fileRefId,
                     data: fileAttachment.data,
+                    preview: fileAttachment.preview,
                   };
 
                   return (

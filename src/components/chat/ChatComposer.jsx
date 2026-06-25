@@ -18,7 +18,6 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { useChatState } from '@/hooks/useChatState';
 import { useConversationHistory } from '@/hooks/useConversationHistory';
 import { useVaults } from '@/hooks/useVaults';
-import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
 import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { useTranslation } from 'react-i18next';
 import { CHAT_COMPOSER_INPUT_ID, focusChatComposer } from '@/lib/focusChatComposer';
@@ -70,6 +69,7 @@ export function ChatComposer({
   onNewConversation,
   onAfterSend,
   isKbInvalid,
+  voice,
 }) {
   const dispatch = useAppDispatch();
   const { chatState, activeAgent, webSearchEnabled, selectedDatabaseIds, actions } = useChatState();
@@ -206,12 +206,6 @@ export function ChatComposer({
     return `Sources (${selectedDatabaseIds.length})`;
   }, [configuredDatabaseIds.length, hasVectorDbSelector, selectedDatabaseIds.length]);
 
-  const voice = useVoiceConversation(activeAgent?.id, activeAgent, {
-    webSearchEnabled,
-    databaseIds: selectedDatabaseIds,
-    vectordbCollections: selectedCollectionIds,
-  });
-
   const conversationHistory = useAppSelector(selectConversationHistoryState);
   const historyData = useConversationHistory(
     activeAgent?.id && !activeAgent?.isFlow ? activeAgent.id : null,
@@ -226,7 +220,7 @@ export function ChatComposer({
 
   // Auto-close voice panel when the voice session deactivates.
   useEffect(() => {
-    if (!voice.isActive && voicePanelOpen) {
+    if (!voice.isActive && !voice.isConnecting && voicePanelOpen) {
       dispatch(closeVoicePanel());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

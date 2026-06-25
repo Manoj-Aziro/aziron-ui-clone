@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
+import apiClient from '@/lib/apiClient';
+import { API_ENDPOINTS } from '@/constants';
 import {
   DASHBOARD_CHAT_STORAGE_KEY,
   hydrateFromStorage,
@@ -17,6 +19,7 @@ import {
   getDiscoveryTools,
   getVectorDatabases,
   getVectorDatabaseCollections,
+  getAgents,
 } from '@/services/apiService';
 import {
   createConversationId,
@@ -34,8 +37,59 @@ import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
 import { downloadConversation } from '@/utils/conversation-download-util';
+import { generateFilePreview } from '@/lib/filePreviewGenerator';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { convertToBase64 } from '@/utils';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
+
+const createDashboardUploadId = () =>
+  typeof globalThis !== 'undefined' &&
+  globalThis.crypto &&
+  typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : `dashboard-file-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const buildFileContextPrompt = (files) => {
+  const fileBlocks = files
+    .filter((file) => file.status === 'completed')
+    .map((file, index) => {
+      const text = String(file.extractedText || '').trim();
+      if (!text) return '';
+      return [
+        `File ${index + 1}: ${file.name}`,
+        `Type: ${file.type || 'unknown'}`,
+        'Content:',
+        text,
+      ].join('\n');
+    })
+    .filter(Boolean);
+
+  if (!fileBlocks.length) {
+    return '';
+  }
+
+  return [
+    'The user attached the following file content. Use it as context for the request.',
+    fileBlocks.join('\n\n---\n\n'),
+  ].join('\n\n');
+};
+
+const buildDashboardFileAttachments = (files) =>
+  files
+    .filter((file) => file.status === 'completed')
+    .map((file) => ({
+      id: file.id,
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      fileRefId: file.fileRefId,
+      data: file.data,
+      preview: file.preview,
+      extractedText: file.extractedText,
+      uploadStatus: 'completed',
+      uploadProgress: 100,
+    }));
 
 function resolveSelectedModel(previous, sections) {
   if (sections.length === 0) return '';
@@ -58,6 +112,36 @@ function resolveSelectedTool(previous, categories) {
   return selectionExists ? previous : '';
 }
 
+const normalizeAgentPickerOptions = (value) => {
+  const rawAgents =
+    value?.data?.data ?? value?.data?.agents ?? value?.data ?? value?.agents ?? value ?? [];
+
+  if (!Array.isArray(rawAgents)) {
+    return [];
+  }
+
+  return rawAgents
+    .map((agent) => {
+      const id = agent?.id ?? agent?.agent_id ?? agent?.uuid;
+      const name = agent?.name ?? agent?.title ?? agent?.display_name ?? agent?.displayName;
+
+      if (!id || !name) {
+        return null;
+      }
+
+      return {
+        ...agent,
+        id: String(id),
+        name: String(name),
+        description: agent?.description ?? agent?.summary ?? '',
+        status: agent?.status ?? '',
+        provider: agent?.provider ?? '',
+        model: agent?.model ?? '',
+      };
+    })
+    .filter((agent) => agent && agent.isFlow !== true && !String(agent.id).startsWith('mock-'));
+};
+
 export default function Dashboard() {
   const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
@@ -67,6 +151,8 @@ export default function Dashboard() {
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   const [inputValue, setInputValue] = useState('');
+  const [uploadedFiles, setUploadedFiles] = useState([]);
+  const [uploadError, setUploadError] = useState(null);
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedTool, setSelectedTool] = useState('');
   const [selectedDatabase, setSelectedDatabase] = useState('');
@@ -81,6 +167,9 @@ export default function Dashboard() {
   const [isToolLoading, setIsToolLoading] = useState(true);
   const [databaseOptions, setDatabaseOptions] = useState([]);
   const [isDatabaseLoading, setIsDatabaseLoading] = useState(true);
+  const [agentOptions, setAgentOptions] = useState([]);
+  const [isAgentLoading, setIsAgentLoading] = useState(true);
+  const [attachedAgent, setAttachedAgent] = useState(null);
   const latestPersistStateRef = useRef({
     conversations: {},
     conversationOrder: [],
@@ -90,10 +179,27 @@ export default function Dashboard() {
   const persistTimeoutRef = useRef(null);
   const persistIdleCallbackRef = useRef(null);
   const activeRequestRef = useRef(null);
+  const uploadedFilesRef = useRef([]);
+  const registeredFileRefsRef = useRef(new Set());
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
   );
+
+  useEffect(() => {
+    uploadedFilesRef.current = uploadedFiles;
+  }, [uploadedFiles]);
+
+  useEffect(() => {
+    const registeredFileRefs = registeredFileRefsRef.current;
+
+    return () => {
+      registeredFileRefs.forEach((fileRefId) => {
+        fileRegistry.remove(fileRefId);
+      });
+      registeredFileRefs.clear();
+    };
+  }, []);
 
   const conversation = useMemo(
     () => (routeConversationId ? conversations[routeConversationId] : null),
@@ -167,6 +273,8 @@ export default function Dashboard() {
     [refetchVaults]
   );
 
+  const isUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
+  const hasFileErrors = uploadedFiles.some((file) => file.status === 'error');
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
 
@@ -238,10 +346,11 @@ export default function Dashboard() {
     let isMounted = true;
 
     const loadDiscoveryData = async () => {
-      const [modelsResult, databasesResult, toolsResult] = await Promise.allSettled([
+      const [modelsResult, databasesResult, toolsResult, agentsResult] = await Promise.allSettled([
         getDiscoveryModels(),
         getVectorDatabases(),
         getDiscoveryTools(),
+        getAgents(),
       ]);
 
       if (!isMounted) return;
@@ -283,6 +392,14 @@ export default function Dashboard() {
         setSelectedTool('');
       }
       setIsToolLoading(false);
+
+      if (agentsResult.status === 'fulfilled') {
+        setAgentOptions(normalizeAgentPickerOptions(agentsResult.value));
+      } else {
+        console.error('Failed to load agents:', agentsResult.reason);
+        setAgentOptions([]);
+      }
+      setIsAgentLoading(false);
     };
 
     loadDiscoveryData();
@@ -442,6 +559,130 @@ export default function Dashboard() {
     setInputValue(event.target.value);
   }, []);
 
+  const handleFileSelect = useCallback(async (file) => {
+    if (!file) {
+      return;
+    }
+
+    const id = createDashboardUploadId();
+    const fileRefId = fileRegistry.register(file);
+    registeredFileRefsRef.current.add(fileRefId);
+
+    setUploadError(null);
+
+    let preview = null;
+    let data = null;
+    try {
+      preview = await generateFilePreview(file);
+    } catch {
+      preview = null;
+    }
+    try {
+      data = await convertToBase64(file);
+    } catch {
+      data = null;
+    }
+
+    setUploadedFiles((current) => [
+      ...current,
+      {
+        id,
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        status: 'uploading',
+        progress: 0,
+        fileRefId,
+        data,
+        preview,
+      },
+    ]);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const response = await apiClient.post(API_ENDPOINTS.FILES.EXTRACT_TEXT, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const extractedText = response?.data?.text || response?.text || '';
+
+      if (!String(extractedText).trim()) {
+        throw new Error('No readable text was found in this file.');
+      }
+
+      setUploadedFiles((current) =>
+        current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: 'completed',
+                progress: 100,
+                extractedText,
+                uploadStatus: 'completed',
+                uploadProgress: 100,
+              }
+            : item
+        )
+      );
+      toast.success(`${file.name} uploaded successfully`);
+    } catch (error) {
+      const message =
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        'File upload failed';
+      setUploadedFiles((current) =>
+        current.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: 'error',
+                progress: 100,
+                error: message,
+                uploadStatus: 'error',
+                uploadProgress: 100,
+              }
+            : item
+        )
+      );
+      setUploadError(message);
+      toast.error(`Upload failed: ${message}`);
+    }
+  }, []);
+
+  const handleFileRemove = useCallback((fileId) => {
+    setUploadedFiles((current) => {
+      const fileToRemove = current.find((file) => file.id === fileId);
+      if (fileToRemove?.fileRefId) {
+        fileRegistry.remove(fileToRemove.fileRefId);
+        registeredFileRefsRef.current.delete(fileToRemove.fileRefId);
+      }
+      return current.filter((file) => file.id !== fileId);
+    });
+    setUploadError(null);
+  }, []);
+
+  const handleClearUploadedFiles = useCallback((options = {}) => {
+    const preserveRegistry = options?.preserveRegistry === true;
+    setUploadedFiles((current) => {
+      if (!preserveRegistry) {
+        current.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+            registeredFileRefsRef.current.delete(file.fileRefId);
+          }
+        });
+      }
+      return [];
+    });
+    setUploadError(null);
+  }, []);
+
+  const handleAttachAgent = useCallback((agent) => {
+    setAttachedAgent(agent || null);
+  }, []);
+
   const handleStopMessage = useCallback(() => {
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
@@ -453,10 +694,24 @@ export default function Dashboard() {
   const submitDashboardMessage = useCallback(
     async ({ message, voiceMode = false }) => {
       const trimmed = message?.trim();
-      if (!trimmed) {
+      const fileContext = voiceMode ? '' : buildFileContextPrompt(uploadedFiles);
+      const fileAttachments = voiceMode ? [] : buildDashboardFileAttachments(uploadedFiles);
+      const hasReadyFiles = fileAttachments.length > 0 && fileContext.trim().length > 0;
+
+      if (!trimmed && !hasReadyFiles) {
         return;
       }
       if (!voiceMode && isSending) {
+        return;
+      }
+      if (!voiceMode && isUploadingFiles) {
+        toast.error('Please wait for all files to finish uploading');
+        return;
+      }
+      if (!voiceMode && hasFileErrors) {
+        toast.error(
+          'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
+        );
         return;
       }
 
@@ -492,23 +747,42 @@ export default function Dashboard() {
       setIsSending(true);
       let request = null;
       try {
-        request = dispatch(
-          sendDashboardMessage({
-            conversationId: targetConversationId,
-            message: trimmed,
-            provider,
-            model: selectedModel,
-            databaseId: selectedDatabase || '',
-            vectordbCollections: selectedDatabaseCollections,
-            toolCategories: resolvedToolCategories,
-            allowedTools: resolvedAllowedTools,
-            webSearchEnabled,
-            vaultKeys: allVaults?.map((v) => v.key) || [],
-            voiceMode,
-          })
-        );
+        const apiMessage =
+          fileContext && trimmed
+            ? `${trimmed}\n\n${fileContext}`
+            : fileContext
+              ? `Please review the attached file content.\n\n${fileContext}`
+              : trimmed;
+
+        const messagePayload = {
+          conversationId: targetConversationId,
+          message: apiMessage,
+          provider,
+          model: selectedModel,
+          databaseId: selectedDatabase || '',
+          vectordbCollections: selectedDatabaseCollections,
+          toolCategories: resolvedToolCategories,
+          allowedTools: resolvedAllowedTools,
+          webSearchEnabled,
+          vaultKeys: allVaults?.map((v) => v.key) || [],
+          voiceMode,
+          attachedAgent: voiceMode ? null : attachedAgent,
+        };
+
+        if (fileAttachments.length > 0) {
+          messagePayload.displayMessage = trimmed;
+          messagePayload.fileAttachments = fileAttachments;
+        }
+
+        request = dispatch(sendDashboardMessage(messagePayload));
         activeRequestRef.current = request;
+        if (!voiceMode && fileAttachments.length > 0) {
+          handleClearUploadedFiles({ preserveRegistry: true });
+        }
         await request;
+        if (!voiceMode) {
+          setAttachedAgent(null);
+        }
       } finally {
         if (activeRequestRef.current === request) {
           activeRequestRef.current = null;
@@ -520,6 +794,9 @@ export default function Dashboard() {
     },
     [
       dispatch,
+      uploadedFiles,
+      isUploadingFiles,
+      hasFileErrors,
       isSending,
       navigate,
       routeConversationId,
@@ -531,6 +808,8 @@ export default function Dashboard() {
       toolCategories,
       webSearchEnabled,
       allVaults,
+      handleClearUploadedFiles,
+      attachedAgent,
     ]
   );
 
@@ -641,6 +920,21 @@ export default function Dashboard() {
         const previousMessage = conversation.messages[messageIndex - 1];
         if (previousMessage.role === 'user') {
           const content = previousMessage.content || previousMessage.data || '';
+          const previousFileAttachments = Array.isArray(previousMessage.fileAttachments)
+            ? previousMessage.fileAttachments
+            : [];
+          const fileContext = buildFileContextPrompt(
+            previousFileAttachments.map((file) => ({
+              ...file,
+              status: 'completed',
+            }))
+          );
+          const retryMessage =
+            fileContext && content
+              ? `${content}\n\n${fileContext}`
+              : fileContext
+                ? `Please review the attached file content.\n\n${fileContext}`
+                : content;
 
           // Get original configuration from the assistant message metadata
           const originalMetadata = message.metadata || {};
@@ -651,22 +945,34 @@ export default function Dashboard() {
           const originalAllowedTools = originalMetadata.allowedTools || [];
           const originalWebSearchEnabled = originalMetadata.webSearchEnabled || false;
           const originalVaultKeys = allVaults?.map((v) => v.key) || [];
+          const originalAttachedAgent = originalMetadata.attachedAgentId
+            ? {
+                id: originalMetadata.attachedAgentId,
+                name: originalMetadata.attachedAgentName || 'Agent',
+              }
+            : null;
 
           // Send the previous user message with original configuration
           setIsSending(true);
-          dispatch(
-            sendDashboardMessage({
-              conversationId: routeConversationId,
-              message: content,
-              provider: originalProvider,
-              model: originalModel,
-              databaseId: originalDatabaseId,
-              toolCategories: originalToolCategories,
-              allowedTools: originalAllowedTools,
-              webSearchEnabled: originalWebSearchEnabled,
-              vaultKeys: originalVaultKeys,
-            })
-          ).finally(() => {
+          const retryPayload = {
+            conversationId: routeConversationId,
+            message: retryMessage,
+            provider: originalProvider,
+            model: originalModel,
+            databaseId: originalDatabaseId,
+            toolCategories: originalToolCategories,
+            allowedTools: originalAllowedTools,
+            webSearchEnabled: originalWebSearchEnabled,
+            vaultKeys: originalVaultKeys,
+            attachedAgent: originalAttachedAgent,
+          };
+
+          if (previousFileAttachments.length > 0) {
+            retryPayload.displayMessage = content;
+            retryPayload.fileAttachments = previousFileAttachments;
+          }
+
+          dispatch(sendDashboardMessage(retryPayload)).finally(() => {
             setIsSending(false);
           });
 
@@ -723,6 +1029,9 @@ export default function Dashboard() {
         fullName={fullName}
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
+        agentOptions={agentOptions}
+        isAgentLoading={isAgentLoading}
+        onAgentSelect={handleAttachAgent}
         isVoiceActive={voice.isVoiceActive}
         isVoiceConnecting={voice.isVoiceConnecting}
         onVoiceActivate={voice.activateVoice}
@@ -734,6 +1043,12 @@ export default function Dashboard() {
         voiceNoiseGateStatus={voice.noiseGateStatus}
         voicePreferences={voice.voicePreferences}
         onVoicePreferencesChange={voice.setVoicePreferences}
+        uploadedFiles={uploadedFiles}
+        uploadError={uploadError}
+        onFileSelect={handleFileSelect}
+        onFileValidationError={setUploadError}
+        onFileRemove={handleFileRemove}
+        onClearUploadedFiles={handleClearUploadedFiles}
       />
     );
   }
@@ -764,6 +1079,9 @@ export default function Dashboard() {
       getEnhanceMetadata={getEnhanceMetadata}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
+      agentOptions={agentOptions}
+      isAgentLoading={isAgentLoading}
+      onAgentSelect={handleAttachAgent}
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
@@ -780,6 +1098,12 @@ export default function Dashboard() {
       voiceNoiseGateStatus={voice.noiseGateStatus}
       voicePreferences={voice.voicePreferences}
       onVoicePreferencesChange={voice.setVoicePreferences}
+      uploadedFiles={uploadedFiles}
+      uploadError={uploadError}
+      onFileSelect={handleFileSelect}
+      onFileValidationError={setUploadError}
+      onFileRemove={handleFileRemove}
+      onClearUploadedFiles={handleClearUploadedFiles}
     />
   );
 }

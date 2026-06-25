@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import PulsePrReviewRunDetail from '../PulsePrReviewRunDetail';
@@ -190,6 +190,25 @@ describe('PulsePrReviewRunDetail · PR #686 real payload', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Generate fix/i })[0]);
     expect(onGenerateFix).toHaveBeenCalledTimes(1);
     expect(onGenerateFix.mock.calls[0][0]).toHaveProperty('finding_id');
+  });
+
+  it('F11 · feedback acknowledgement is shown after recording', async () => {
+    const onSubmitFeedback = vi.fn().mockResolvedValue({
+      acknowledged: true,
+      message: 'Feedback recorded',
+    });
+    renderDetail({ onSubmitFeedback });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Always flag/i })[0]);
+
+    await waitFor(() =>
+      expect(onSubmitFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({ finding_id: expect.any(String) }),
+        'always_flag'
+      )
+    );
+    expect(await screen.findByText('Feedback recorded')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Recorded/i }).length).toBeGreaterThanOrEqual(1);
   });
 
   it('F14 · removed verdict-rationale callout stays absent with no fabricated cross-repo content', () => {

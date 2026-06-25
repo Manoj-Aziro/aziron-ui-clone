@@ -25,6 +25,25 @@ const getDocumentType = (file) => ({
   isImage: file.type?.startsWith('image/'),
 });
 
+const DocumentLoadingState = ({ className = '' }) => (
+  <div
+    className={`flex h-full min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center text-muted-foreground ${className}`}
+    role="status"
+    aria-live="polite"
+    aria-label="Opening your document"
+  >
+    <Loader2 className="h-7 w-7 animate-spin text-primary" />
+    <div className="space-y-1">
+      <p className="text-sm font-semibold text-foreground">Opening your document...</p>
+      <p className="text-xs text-muted-foreground">Preparing a crisp preview for you.</p>
+    </div>
+  </div>
+);
+
+DocumentLoadingState.propTypes = {
+  className: PropTypes.string,
+};
+
 const decodeBase64Document = (data) => {
   const base64Data = data.includes(',') ? data.split(',')[1] : data;
   const binaryString = atob(base64Data);
@@ -286,17 +305,7 @@ export default function OriginalDocumentViewer({ file }) {
   // Don't show loading spinner for DOCX (needs container to render first)
   // Images and PDF handle their own loading states
   if (loading && !error && !isDocx) {
-    return (
-      <div
-        className="flex items-center justify-center h-full"
-        role="status"
-        aria-live="polite"
-        aria-label="Loading document"
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        <span className="sr-only">Loading document, please wait...</span>
-      </div>
-    );
+    return <DocumentLoadingState />;
   }
 
   // Render PDF - All pages with vertical scroll
@@ -341,11 +350,7 @@ export default function OriginalDocumentViewer({ file }) {
               file={file.data}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
-              loading={
-                <div className="flex items-center justify-center p-8">
-                  <Loader2 className="h-8 w-8 animate-spin" />
-                </div>
-              }
+              loading={<DocumentLoadingState className="p-8" />}
             >
               {Array.from(new Array(numPages), (el, index) => (
                 <div key={`page_${index + 1}`} className="mb-4" data-page-number={index + 1}>
@@ -407,17 +412,7 @@ export default function OriginalDocumentViewer({ file }) {
                 minHeight: '400px',
               }}
             />
-            {loading && (
-              <div
-                className="absolute inset-0 flex items-center justify-center bg-white/90"
-                role="status"
-                aria-live="polite"
-                aria-label="Loading Word document"
-              >
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                <span className="sr-only">Loading Word document, please wait...</span>
-              </div>
-            )}
+            {loading && <DocumentLoadingState className="absolute inset-0 bg-white/90" />}
           </div>
         </div>
       </div>

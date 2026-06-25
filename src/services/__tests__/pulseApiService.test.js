@@ -178,6 +178,13 @@ describe('pulseApiService - endpoint mapping', () => {
     expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/findings/f%2F2/fix');
   });
 
+  it('submitFindingFeedback encodes ids and posts action', async () => {
+    await pulseApi.submitFindingFeedback('s 1', 'f/2', { action: 'always_flag' });
+    expect(urlOf()).toBe('https://pulse.test/api/v1/pulse/sessions/s%201/findings/f%2F2/feedback');
+    expect(optsOf().method).toBe('POST');
+    expect(optsOf().body).toBe(JSON.stringify({ action: 'always_flag' }));
+  });
+
   it('sendSteer wraps the message in a body', async () => {
     await pulseApi.sendSteer('s1', 'hello');
     expect(urlOf()).toContain('/sessions/s1/steer');

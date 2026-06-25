@@ -24,6 +24,7 @@ export const messagePropType = PropTypes.shape({
   error: PropTypes.bool,
   aborted: PropTypes.bool,
   metadata: PropTypes.object,
+  fileAttachments: PropTypes.arrayOf(PropTypes.object),
 });
 
 export const conversationPropType = PropTypes.shape({

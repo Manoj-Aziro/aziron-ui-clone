@@ -6,18 +6,19 @@ import { $createTextNode, TextNode } from 'lexical';
 
 /**
  * Plugin that registers a Lexical node transform to convert plain-text
- * "{{VAR}}" and "/VAR" tokens into vault mention nodes as soon as they
+ * configured vault tokens into vault mention nodes as soon as they
  * appear in the tree — this fires synchronously within Lexical's update
  * cycle, so it catches paste events that the setTimeout-based ValueSync
  * plugin cannot reliably intercept.
  */
-function VaultMentionConvertPlugin({ mentionData }) {
+function VaultMentionConvertPlugin({ mentionData, mentionTriggers = [] }) {
   const [editor] = useLexicalComposerContext();
 
   const validKeys = useMemo(
     () => new Set((mentionData ?? []).map((item) => item.value).filter(Boolean)),
     [mentionData]
   );
+  const allowSlashMentions = Array.isArray(mentionTriggers) && mentionTriggers.includes('/');
 
   useEffect(() => {
     if (validKeys.size === 0) return;
@@ -25,11 +26,13 @@ function VaultMentionConvertPlugin({ mentionData }) {
     return editor.registerNodeTransform(TextNode, (node) => {
       const text = node.getTextContent();
 
-      // Find the earliest occurrence of either {{VAR}} or /VAR in this node.
+      // Find the earliest occurrence of a configured vault pattern in this node.
       // Lookbehind on the slash pattern prevents matching inside URLs
       // (e.g. example.com/K8_HOST where the slash is preceded by a letter).
       const braceMatch = /\{\{([A-Z_][A-Z0-9_]*)\}\}/.exec(text);
-      const slashMatch = /(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/.exec(text);
+      const slashMatch = allowSlashMentions
+        ? /(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/.exec(text)
+        : null;
 
       let match = null;
       let varName = null;
@@ -72,13 +75,14 @@ function VaultMentionConvertPlugin({ mentionData }) {
       if (before) mentionNode.insertBefore($createTextNode(before));
       if (after) mentionNode.insertAfter($createTextNode(after));
     });
-  }, [editor, validKeys]);
+  }, [allowSlashMentions, editor, validKeys]);
 
   return null;
 }
 
 VaultMentionConvertPlugin.propTypes = {
   mentionData: PropTypes.array,
+  mentionTriggers: PropTypes.arrayOf(PropTypes.string),
 };
 
 export default VaultMentionConvertPlugin;

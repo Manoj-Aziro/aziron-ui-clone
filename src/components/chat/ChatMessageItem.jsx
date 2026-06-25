@@ -22,11 +22,7 @@ export const getRendererKey = (message) => {
   }
 
   const model = message?.model;
-  if (
-    model === 'flow-progress' ||
-    model === 'flow-notification' ||
-    model === 'flow-node-result'
-  ) {
+  if (model === 'flow-progress' || model === 'flow-notification' || model === 'flow-node-result') {
     return model;
   }
 

@@ -22,6 +22,7 @@ import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 import { ENV_VALUE } from './constants';
+import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
 setApiClientStore(store);
 setInterviewApiClientStore(store);
@@ -49,28 +50,27 @@ if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Provider store={store}>
-        <ThemeProvider
-          storageKey={THEME_STORAGE_KEY}
-          themes={[
-            'light',
-            'dark',
-            'graphite',
-            'graphite-dark',
-            'orange',
-            'orange-dark',
-            'amethyst',
-            'amethyst-dark',
-          ]}
-          attribute="class"
-          // attribute="data-theme"
-        >
-          <App />
-        </ThemeProvider>
-      </Provider>
-      {/* <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" /> */}
-    </QueryClientProvider>
-  </React.StrictMode>
+  <QueryClientProvider client={queryClient}>
+    <Provider store={store}>
+      <ThemeProvider
+        storageKey={THEME_STORAGE_KEY}
+        themes={[
+          'light',
+          'dark',
+          'graphite',
+          'graphite-dark',
+          'orange',
+          'orange-dark',
+          'amethyst',
+          'amethyst-dark',
+        ]}
+        attribute="class"
+        // attribute="data-theme"
+      >
+        <App />
+      </ThemeProvider>
+    </Provider>
+
+    <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
+  </QueryClientProvider>
 );
