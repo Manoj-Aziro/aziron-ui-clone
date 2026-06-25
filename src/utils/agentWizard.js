@@ -244,24 +244,24 @@ export function buildAgentUpdatePayload(state) {
   const payload = {
     name: agentDetails.name?.trim() || '',
     description: agentDetails.description?.trim() || '',
-    // provider: agentDetails.llmProvider || '',
-    // model: agentDetails.llmModel || '',
-    // config: {
-    //   system_prompt: agentDetails.systemPrompt || '',
-    //   temperature:
-    //     agentDetails.temperature !== undefined && agentDetails.temperature !== ''
-    //       ? parseFloat(agentDetails.temperature)
-    //       : DEFAULT_TEMPERATURE,
-    //   vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
-    //   is_rag: agentDetails.isRag ?? false,
-    //   quick_prompts: agentDetails.quickPrompts || [],
-    //   mcp_tools_enabled: mcpToolsEnabled,
-    //   tool_categories: toolCategories,
-    //   allowed_tools: allowedTools,
-    //   goal: state?.configurations?.goal || '',
-    //   handoff: state?.configurations?.handoff || '',
-    //   escalationContact: state?.configurations?.escalationContact || '',
-    // },
+    provider: agentDetails.llmProvider || '',
+    model: agentDetails.llmModel || '',
+    config: {
+      system_prompt: agentDetails.systemPrompt || '',
+      temperature:
+        agentDetails.temperature !== undefined && agentDetails.temperature !== ''
+          ? parseFloat(agentDetails.temperature)
+          : DEFAULT_TEMPERATURE,
+      vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
+      is_rag: agentDetails.isRag ?? false,
+      quick_prompts: agentDetails.quickPrompts || [],
+      mcp_tools_enabled: mcpToolsEnabled,
+      tool_categories: toolCategories,
+      allowed_tools: allowedTools,
+      goal: state?.configurations?.goal || '',
+      handoff: state?.configurations?.handoff || '',
+      escalationContact: state?.configurations?.escalationContact || '',
+    },
     database_ids: vector.vectorDbIds || [],
     vectordb_collections: vector.collectionIds || [],
     category_configurations: categoryConfigurations,
