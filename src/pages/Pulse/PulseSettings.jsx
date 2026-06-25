@@ -57,6 +57,7 @@ import { startGitHubConnection } from '@/lib/appConnections';
 import { pulseApi } from '@/services/pulseApiService';
 import { usePulseRepos } from '@/components/pulse/usePulseRepos';
 import PulseRepositoriesPanel from '@/components/pulse/PulseRepositoriesPanel';
+import GitHubAppCard from '@/components/setting/GitHubAppCard';
 
 const TABS = [
   { id: 'connections', label: 'Connections', icon: Plug },
@@ -441,6 +442,28 @@ function ConnectionsPanel() {
               );
             })
           )}
+        </div>
+      </PanelCard>
+
+      {/* GitHub App (org-wide, installation-token) connect — surfaced alongside the per-user
+          OAuth "Add connection" above. Self-contained: create/install/remove apps and list their
+          repos. The OAuth flow above is untouched. */}
+      <PanelCard
+        icon={Github}
+        title="GitHub App"
+        action={
+          <Badge variant="outline" className="gap-1 text-[10px]">
+            installation token
+          </Badge>
+        }
+      >
+        <div className="border-b px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+          Connect an organization-wide GitHub App for webhooks, PR reviews and installation-token
+          automation — no per-user PAT or OAuth login required. This is independent of the per-user
+          GitHub App Connect above; you can use either or both.
+        </div>
+        <div className="p-4">
+          <GitHubAppCard />
         </div>
       </PanelCard>
 
