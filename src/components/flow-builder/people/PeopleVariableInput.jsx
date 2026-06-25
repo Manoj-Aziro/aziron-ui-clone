@@ -8,6 +8,7 @@ import { debounce } from '@/components/agent/utils';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { searchUsers } from '@/services/userService';
+import { useUserSearch } from '@/hooks/useUserSearch';
 
 import {
   dedupePeopleEmails,
@@ -47,7 +48,6 @@ function PeopleVariableInputComponent({
   const [baseUsers, setBaseUsers] = useState([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [loadingInitial, setLoadingInitial] = useState(false);
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -74,35 +74,23 @@ function PeopleVariableInputComponent({
     activeIndexRef.current = activeIndex;
   });
 
+  const { users: cachedUsers, isLoading: loadingInitial } = useUserSearch({
+    limit: USER_MENTION_LIMIT,
+  });
+
   useEffect(() => {
-    if (!mentionOpen || baseUsersLoadedRef.current) return undefined;
-
-    let cancelled = false;
-    setLoadingInitial(true);
-
-    searchUsers('', USER_MENTION_LIMIT, 0)
-      .then((data) => {
-        if (cancelled) return;
-        const normalized = normalizeUsersResponse(data);
-        setBaseUsers(normalized);
-        setUsers(normalized);
-        setHasMore(normalized.length === USER_MENTION_LIMIT);
-        setOffset(USER_MENTION_LIMIT);
-        basePaginationRef.current = {
-          offset: USER_MENTION_LIMIT,
-          hasMore: normalized.length === USER_MENTION_LIMIT,
-        };
-        baseUsersLoadedRef.current = true;
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoadingInitial(false);
-      });
-
-    return () => {
-      cancelled = true;
+    if (cachedUsers.length === 0 || baseUsersLoadedRef.current) return;
+    const normalized = normalizeUsersResponse(cachedUsers);
+    setBaseUsers(normalized);
+    setUsers(normalized);
+    setHasMore(normalized.length === USER_MENTION_LIMIT);
+    setOffset(USER_MENTION_LIMIT);
+    basePaginationRef.current = {
+      offset: USER_MENTION_LIMIT,
+      hasMore: normalized.length === USER_MENTION_LIMIT,
     };
-  }, [mentionOpen]);
+    baseUsersLoadedRef.current = true;
+  }, [cachedUsers]);
 
   const debouncedSearch = useMemo(
     () =>

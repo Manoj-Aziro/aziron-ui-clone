@@ -48,6 +48,7 @@ import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 import UserPickerDropdown from '@/components/agent/UserPickerDropdown';
 import { searchUsers } from '@/services/userService';
+import { useUserSearch } from '@/hooks/useUserSearch';
 import VaultMentionConvertPlugin from './VaultMentionConvertPlugin';
 
 /**
@@ -177,10 +178,10 @@ function SelectionActionPlugin({ onAddToVault }) {
 
           const selectionInfo = isSingleTextNodeSelection
             ? {
-              nodeKey: selection.anchor.key,
-              startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
-              endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
-            }
+                nodeKey: selection.anchor.key,
+                startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
+                endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
+              }
             : null;
 
           showSelectionButton(selectedText, range.getBoundingClientRect(), selectionInfo);
@@ -414,10 +415,10 @@ function AtMentionPlugin() {
   const _baseList = _mentionQuery.length >= 3 ? users : baseUsers;
   const filteredUsers = _mentionQuery
     ? _baseList.filter(
-      (u) =>
-        u.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
-        u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
-    )
+        (u) =>
+          u.name?.toLowerCase().includes(_mentionQuery.toLowerCase()) ||
+          u.email?.toLowerCase().includes(_mentionQuery.toLowerCase())
+      )
     : _baseList;
   // Keep latest-value refs in sync after every render (useLayoutEffect avoids the render-phase ref warning)
   useLayoutEffect(() => {
@@ -426,21 +427,20 @@ function AtMentionPlugin() {
   });
 
   // Fetch users on mount with empty query — result stored as the permanent base list
+  const { users: cachedUsers } = useUserSearch({ limit: USER_MENTION_LIMIT });
+
   useEffect(() => {
-    searchUsers('', USER_MENTION_LIMIT, 0)
-      .then((data) => {
-        const normalized = normalizeUsersResponse(data);
-        setBaseUsers(normalized);
-        setUsers(normalized);
-        setHasMore(normalized.length === USER_MENTION_LIMIT);
-        setOffset(USER_MENTION_LIMIT);
-        basePaginationRef.current = {
-          offset: USER_MENTION_LIMIT,
-          hasMore: normalized.length === USER_MENTION_LIMIT,
-        };
-      })
-      .catch(() => { });
-  }, []);
+    if (cachedUsers.length === 0) return;
+    const normalized = normalizeUsersResponse(cachedUsers);
+    setBaseUsers(normalized);
+    setUsers(normalized);
+    setHasMore(normalized.length === USER_MENTION_LIMIT);
+    setOffset(USER_MENTION_LIMIT);
+    basePaginationRef.current = {
+      offset: USER_MENTION_LIMIT,
+      hasMore: normalized.length === USER_MENTION_LIMIT,
+    };
+  }, [cachedUsers]);
 
   // Debounced search — fires when query reaches 3+ characters (resets pagination)
   const debouncedSearch = useMemo(
@@ -453,7 +453,7 @@ function AtMentionPlugin() {
             setHasMore(normalized.length === USER_MENTION_LIMIT);
             setOffset(USER_MENTION_LIMIT);
           })
-          .catch(() => { });
+          .catch(() => {});
       }, 500),
     []
   );
@@ -501,7 +501,7 @@ function AtMentionPlugin() {
           basePaginationRef.current = { offset: nextOffset, hasMore: nextHasMore };
         }
       })
-      .catch(() => { })
+      .catch(() => {})
       .finally(() => setLoadingMore(false));
   }, [loadingMore, hasMore, offset]);
 
@@ -894,11 +894,11 @@ function CustomValueSyncPlugin({ value, mentionData }) {
           const pendingMentions =
             validMentionKeys.size > 0
               ? [
-                ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
-                ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
-                  (m) => m[1]
-                ),
-              ].filter((key) => validMentionKeys.has(key))
+                  ...[...normalizedValue.matchAll(/\{\{([A-Z_][A-Z0-9_]*)\}\}/g)].map((m) => m[1]),
+                  ...[...normalizedValue.matchAll(/(?<![A-Za-z0-9])\/([A-Z_][A-Z0-9_]+)/g)].map(
+                    (m) => m[1]
+                  ),
+                ].filter((key) => validMentionKeys.has(key))
               : [];
 
           if (pendingMentions.length === 0) return;
