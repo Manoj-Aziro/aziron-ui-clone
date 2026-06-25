@@ -149,7 +149,6 @@ export default function Settings() {
             collapsible
             value={mobileAccordionValue}
             onValueChange={(value) => {
-              console.log('value', value);
               setMobileAccordionValue(value);
               if (value) handleTabChange(value);
             }}
