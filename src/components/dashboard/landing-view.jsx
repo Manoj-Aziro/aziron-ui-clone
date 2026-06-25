@@ -1,4 +1,4 @@
-import { ChevronDown, Send, Square } from 'lucide-react';
+import { ChevronDown, Paperclip, Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,14 +7,17 @@ import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { PromptEnhanceButton } from '@/components/chat/PromptEnhanceButton';
+import FileUploadPreview from '@/components/file-upload-preview';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { MAX_FILES_PER_UPLOAD } from '@/components/agent/utils';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import UploadedFilesStrip from './uploaded-files-strip';
 import WebSearchToggle from './web-search-toggle';
 import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
 import { VoiceSettingsControl } from '@/components/voice/VoiceSettingsControl';
@@ -75,6 +78,12 @@ function LandingView({
   voiceNoiseGateStatus,
   voicePreferences,
   onVoicePreferencesChange,
+  uploadedFiles = [],
+  uploadError = null,
+  onFileSelect,
+  onFileValidationError,
+  onFileRemove,
+  onClearUploadedFiles,
 }) {
   const { t } = useTranslation('dashboard');
   const resolvedVoicePreferences = voicePreferences || LIVE_VOICE_DEFAULT_PREFERENCES;
@@ -91,6 +100,8 @@ function LandingView({
   // so an enhancement isn't applied over an already-sent/changed draft.
   const [isEnhancing, setIsEnhancing] = useState(false);
   const [voiceOptionsOpen, setVoiceOptionsOpen] = useState(false);
+  const hasReadyFiles = uploadedFiles.some((file) => file.status === 'completed');
+  const hasUploadingFiles = uploadedFiles.some((file) => file.status === 'uploading');
 
   const handleKeyDown = (event) => {
     if (isEnhancing && event.key === 'Enter' && !event.shiftKey) {
@@ -126,6 +137,19 @@ function LandingView({
           {!isVoiceActive && (
             <form onSubmit={onSubmit} className="w-full max-w-2xl">
               <div className="relative p-4">
+                {uploadError && (
+                  <div className="mb-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">
+                    {uploadError}
+                  </div>
+                )}
+
+                <UploadedFilesStrip
+                  files={uploadedFiles}
+                  onRemoveFile={onFileRemove}
+                  onClearAll={onClearUploadedFiles}
+                  className="mb-3 text-left"
+                />
+
                 <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
                   <CustomMentionsEditor
                     value={inputValue}
@@ -170,6 +194,29 @@ function LandingView({
 
                   <div className="flex flex-shrink-0 items-center gap-2">
                     <WebSearchToggle enabled={webSearchEnabled} onToggle={onToggleWebSearch} />
+
+                    <FileUploadPreview
+                      uploadedFiles={uploadedFiles}
+                      onFileSelect={onFileSelect}
+                      onValidationError={onFileValidationError}
+                      maxFiles={MAX_FILES_PER_UPLOAD}
+                      disabled={isSubmitting || isEnhancing}
+                      hidePreview
+                    >
+                      {({ onClick, disabled }) => (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={onClick}
+                          disabled={disabled}
+                          className="h-10 w-10 sm:h-8 sm:w-8"
+                          aria-label="Attach file"
+                        >
+                          <Paperclip className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </FileUploadPreview>
 
                     {typeof onEnhancePrompt === 'function' && (
                       <PromptEnhanceButton
@@ -227,7 +274,10 @@ function LandingView({
                       onClick={isSubmitting ? onStopMessage : undefined}
                       variant="primary"
                       className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                      disabled={!isSubmitting && (!inputValue.trim() || isEnhancing)}
+                      disabled={
+                        !isSubmitting &&
+                        (hasUploadingFiles || (!inputValue.trim() && !hasReadyFiles) || isEnhancing)
+                      }
                       aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
                       data-testid="send-button"
                     >
@@ -327,6 +377,12 @@ LandingView.propTypes = {
   agentOptions: PropTypes.arrayOf(PropTypes.object),
   isAgentLoading: PropTypes.bool,
   onAgentSelect: PropTypes.func,
+  uploadedFiles: PropTypes.arrayOf(PropTypes.object),
+  uploadError: PropTypes.string,
+  onFileSelect: PropTypes.func,
+  onFileValidationError: PropTypes.func,
+  onFileRemove: PropTypes.func,
+  onClearUploadedFiles: PropTypes.func,
 };
 
 LandingView.defaultProps = {
@@ -349,6 +405,12 @@ LandingView.defaultProps = {
   voiceNoiseGateStatus: '',
   voicePreferences: undefined,
   onVoicePreferencesChange: undefined,
+  uploadedFiles: [],
+  uploadError: null,
+  onFileSelect: undefined,
+  onFileValidationError: undefined,
+  onFileRemove: undefined,
+  onClearUploadedFiles: undefined,
 };
 
 export default LandingView;

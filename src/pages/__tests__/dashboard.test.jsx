@@ -43,6 +43,11 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  apiPost: vi.fn(),
+  generateFilePreview: vi.fn(),
+  convertToBase64: vi.fn(),
+  fileRegistryRegister: vi.fn(),
+  fileRegistryRemove: vi.fn(),
   downloadConversation: vi.fn(() => Promise.resolve()),
   landingProps: null,
   chatProps: null,
@@ -126,6 +131,27 @@ vi.mock('@/utils/conversation-download-util', () => ({
   downloadConversation: (...args) => mocks.downloadConversation(...args),
 }));
 
+vi.mock('@/lib/apiClient', () => ({
+  default: {
+    post: (...args) => mocks.apiPost(...args),
+  },
+}));
+
+vi.mock('@/lib/filePreviewGenerator', () => ({
+  generateFilePreview: (...args) => mocks.generateFilePreview(...args),
+}));
+
+vi.mock('@/utils', () => ({
+  convertToBase64: (...args) => mocks.convertToBase64(...args),
+}));
+
+vi.mock('@/redux/slices/chat/fileRegistry', () => ({
+  fileRegistry: {
+    register: (...args) => mocks.fileRegistryRegister(...args),
+    remove: (...args) => mocks.fileRegistryRemove(...args),
+  },
+}));
+
 describe('Dashboard page', () => {
   beforeEach(() => {
     mocks.dispatch.mockReset();
@@ -171,6 +197,12 @@ describe('Dashboard page', () => {
     mocks.hydrateFromStorage.mockClear();
     mocks.sendDashboardMessage.mockClear();
     mocks.setActiveConversation.mockClear();
+    mocks.apiPost.mockResolvedValue({ data: { text: 'Extracted text from the file.' } });
+    mocks.generateFilePreview.mockResolvedValue('preview text');
+    mocks.convertToBase64.mockClear();
+    mocks.convertToBase64.mockResolvedValue('data:text/plain;base64,ZmlsZSBib2R5');
+    mocks.fileRegistryRegister.mockReturnValue('file-ref-1');
+    mocks.fileRegistryRemove.mockClear();
 
     window.localStorage.clear();
   });
@@ -227,6 +259,122 @@ describe('Dashboard page', () => {
         message: 'hello world',
         provider: 'openai',
         webSearchEnabled: false,
+      })
+    );
+  });
+
+  it('sends dashboard file context while keeping the visible user message clean', async () => {
+    let resolveSend;
+    const sendPromise = new Promise((resolve) => {
+      resolveSend = resolve;
+    });
+    mocks.dispatch.mockImplementation((action) => {
+      if (action?.type === 'send') {
+        return sendPromise;
+      }
+      return Promise.resolve(action);
+    });
+    const file = new File(['file body'], 'notes.txt', { type: 'text/plain' });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onFileSelect(file);
+    });
+
+    expect(mocks.fileRegistryRegister).toHaveBeenCalledWith(file);
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles[0]).toMatchObject({
+        name: 'notes.txt',
+        status: 'completed',
+        fileRefId: 'file-ref-1',
+        extractedText: 'Extracted text from the file.',
+      });
+    });
+
+    let submitPromise;
+    act(() => {
+      submitPromise = mocks.landingProps.onSubmit('Summarize this');
+    });
+
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      '/api/v1/files/extract',
+      expect.any(FormData),
+      expect.objectContaining({ headers: { 'Content-Type': 'multipart/form-data' } })
+    );
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'generated-conv',
+        displayMessage: 'Summarize this',
+        fileAttachments: [
+          expect.objectContaining({
+            name: 'notes.txt',
+            fileRefId: 'file-ref-1',
+            uploadStatus: 'completed',
+            extractedText: 'Extracted text from the file.',
+          }),
+        ],
+      })
+    );
+    expect(mocks.sendDashboardMessage.mock.calls.at(-1)[0].message).toContain(
+      'Extracted text from the file.'
+    );
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles).toEqual([]);
+    });
+    expect(mocks.fileRegistryRemove).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveSend({ type: 'send/fulfilled' });
+      await sendPromise;
+      await submitPromise;
+    });
+  });
+
+  it('persists preview data with dashboard file attachments for refreshed thumbnails', async () => {
+    mocks.dispatch.mockImplementation((action) => Promise.resolve(action));
+    mocks.convertToBase64.mockResolvedValue('data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=');
+    const file = new File(['name,value\nA1,10'], 'report.csv', { type: 'text/csv' });
+
+    render(<Dashboard />);
+
+    await waitFor(() => {
+      expect(mocks.landingProps).toBeTruthy();
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onFileSelect(file);
+    });
+
+    expect(mocks.convertToBase64).toHaveBeenCalledWith(file);
+    await waitFor(() => {
+      expect(mocks.landingProps.uploadedFiles[0]).toMatchObject({
+        name: 'report.csv',
+        type: 'text/csv',
+        data: 'data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=',
+        preview: 'preview text',
+        status: 'completed',
+      });
+    });
+
+    await act(async () => {
+      await mocks.landingProps.onSubmit('Read this');
+    });
+
+    expect(mocks.sendDashboardMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileAttachments: [
+          expect.objectContaining({
+            name: 'report.csv',
+            type: 'text/csv',
+            data: 'data:text/csv;base64,bmFtZSx2YWx1ZQpBIjEsMTA=',
+            preview: 'preview text',
+          }),
+        ],
       })
     );
   });
@@ -637,6 +785,7 @@ describe('Dashboard page', () => {
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
     });
+    await waitFor(() => expect(mocks.landingProps.selectedDatabase).toBe('db-1'));
 
     await mocks.landingProps.onSubmit('msg');
 
@@ -659,6 +808,7 @@ describe('Dashboard page', () => {
     await act(async () => {
       await mocks.landingProps.onSelectDatabase('db-1');
     });
+    await waitFor(() => expect(mocks.landingProps.selectedDatabase).toBe('db-1'));
 
     await mocks.landingProps.onSubmit('msg');
 

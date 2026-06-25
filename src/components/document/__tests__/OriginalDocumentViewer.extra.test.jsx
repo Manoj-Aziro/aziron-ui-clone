@@ -214,13 +214,17 @@ describe('OriginalDocumentViewer extra coverage', () => {
 
     await waitFor(() => expect(renderAsync).toHaveBeenCalled());
     // Loading overlay is visible while the render promise is unresolved
-    expect(screen.getByLabelText('Loading Word document')).toBeInTheDocument();
+    expect(screen.getByLabelText('Opening your document')).toBeInTheDocument();
+    expect(screen.getByText('Opening your document...')).toBeInTheDocument();
+    expect(screen.getByText('Preparing a crisp preview for you.')).toBeInTheDocument();
     // atob received the raw data unchanged (no comma split)
     expect(global.atob).toHaveBeenCalledWith('rawbase64withoutcomma');
   });
 
   it('shows the unsupported fallback for a file with an empty type and no known extension', () => {
-    render(<OriginalDocumentViewer file={{ name: 'weird', type: '', data: 'data:foo;base64,zzz' }} />);
+    render(
+      <OriginalDocumentViewer file={{ name: 'weird', type: '', data: 'data:foo;base64,zzz' }} />
+    );
     expect(screen.getByText(/Unsupported file type/)).toBeInTheDocument();
   });
 });

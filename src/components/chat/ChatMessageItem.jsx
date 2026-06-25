@@ -392,6 +392,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     error: fileAttachment.error,
                     fileRefId: fileAttachment.fileRefId,
                     data: fileAttachment.data,
+                    preview: fileAttachment.preview,
                   };
 
                   return (

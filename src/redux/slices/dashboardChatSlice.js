@@ -254,6 +254,9 @@ const dashboardChatSlice = createSlice({
                 model: message.model,
                 createdAt: message.createdAt ?? new Date().toISOString(),
                 metadata: message.metadata,
+                ...(Array.isArray(message.fileAttachments) && message.fileAttachments.length > 0
+                  ? { fileAttachments: message.fileAttachments }
+                  : {}),
                 error: message.error ?? false,
               }))
             : [],
@@ -284,7 +287,7 @@ const dashboardChatSlice = createSlice({
 
       const conversation = getConversation(state, conversationId);
 
-      conversation.messages.push({
+      const nextMessage = {
         id: message.id ?? generateId(),
         role: message.role ?? 'assistant',
         content: message.content ?? '',
@@ -292,7 +295,11 @@ const dashboardChatSlice = createSlice({
         createdAt: message.createdAt ?? new Date().toISOString(),
         metadata: message.metadata,
         error: Boolean(message.error),
-      });
+      };
+      if (Array.isArray(message.fileAttachments) && message.fileAttachments.length > 0) {
+        nextMessage.fileAttachments = message.fileAttachments;
+      }
+      conversation.messages.push(nextMessage);
       conversation.updatedAt = message.createdAt ?? new Date().toISOString();
     },
     upsertStreamingAssistantMessage(state, action) {
@@ -547,6 +554,7 @@ export const sendDashboardMessage = createAsyncThunk(
       timeout,
       vaultKeys = null,
       voiceMode = false,
+      fileAttachments = [],
       attachedAgent = null,
     },
     thunkAPI
@@ -575,15 +583,21 @@ export const sendDashboardMessage = createAsyncThunk(
     });
 
     dispatch(ensureConversationExists({ conversationId: id }));
+    const normalizedFileAttachments = Array.isArray(fileAttachments) ? fileAttachments : [];
+    const userMessage = {
+      id: generateId(),
+      role: 'user',
+      content: uiMessage,
+      createdAt: new Date().toISOString(),
+    };
+    if (normalizedFileAttachments.length > 0) {
+      userMessage.fileAttachments = normalizedFileAttachments;
+    }
+
     dispatch(
       addMessage({
         conversationId: id,
-        message: {
-          id: generateId(),
-          role: 'user',
-          content: uiMessage,
-          createdAt: new Date().toISOString(),
-        },
+        message: userMessage,
       })
     );
     dispatch(setActiveConversation(id));
@@ -596,10 +610,6 @@ export const sendDashboardMessage = createAsyncThunk(
       })
     );
 
-    const state = getState();
-    const userId = getUserIdFromState(state);
-    const token = getAuthTokenFromState(state);
-
     if (!attachedAgentId && !model) {
       return rejectWithValue({
         conversationId: id,
@@ -607,6 +617,9 @@ export const sendDashboardMessage = createAsyncThunk(
       });
     }
 
+    const state = getState();
+    const userId = getUserIdFromState(state);
+    const token = getAuthTokenFromState(state);
     const currentConversation = state?.dashboardChat?.conversations?.[id] ?? null;
     const existingAgentConversationId = findLatestAgentConversationId(
       currentConversation,
