@@ -62,6 +62,7 @@ export const normalizeRecipientAssignment = (assignment) => ({
   recipient_type: String(assignment?.recipient_type ?? assignment?.role_type ?? '').trim(),
   entity_type: String(assignment?.entity_type ?? '').trim(),
   entity_id: assignment?.entity_id ? String(assignment.entity_id).trim() : '',
+  entity_name: assignment?.entity_name ? String(assignment.entity_name).trim() : '',
   team_category: assignment?.team_category ?? '',
   assigned_by: assignment?.assigned_by ?? '-',
   assigned_at: assignment?.assigned_at ?? '',

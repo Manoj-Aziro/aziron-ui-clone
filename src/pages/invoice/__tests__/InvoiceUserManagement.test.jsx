@@ -475,6 +475,7 @@ describe('InvoiceUserManagement', () => {
           recipient_type: 'pm',
           entity_type: 'project',
           entity_id: 'p1',
+          entity_name: 'Custom Project Label',
           assigned_by: 'admin@example.com',
           assigned_at: '2026-06-17T09:00:00Z',
         },
@@ -492,7 +493,8 @@ describe('InvoiceUserManagement', () => {
     await selectRoleUser(user);
 
     expect(await screen.findByText('Project Manager')).toBeInTheDocument();
-    expect(screen.getByText('p1')).toBeInTheDocument();
+    expect(screen.getByText('Custom Project Label')).toBeInTheDocument();
+    expect(screen.getByText('project')).toBeInTheDocument();
     expect(screen.queryByText('Project Management Office')).not.toBeInTheDocument();
   });
 

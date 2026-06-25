@@ -152,6 +152,9 @@ export default function InvoiceUserManagement() {
 
   const getRoleScopeLabel = useCallback(
     (assignment) => {
+      if (assignment.entity_name) {
+        return assignment.entity_name;
+      }
       if (assignment.entity_type === 'project') {
         return projectLabelById[assignment.entity_id] || assignment.entity_id || '-';
       }
@@ -691,9 +694,10 @@ export default function InvoiceUserManagement() {
               {getRoleScopeLabel(row.original)}
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              {row.original.entity_type === 'team_category'
+              {/* {row.original.entity_type === 'team_category'
                 ? row.original.entity_type
-                : row.original.entity_id || row.original.entity_type}
+                : row.original.entity_id || row.original.entity_type} */}
+              {row.original.entity_type || row.original.entity_id}
             </p>
           </div>
         ),
