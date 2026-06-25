@@ -547,8 +547,15 @@ describe('InvoiceUserManagement', () => {
     });
 
     await user.click(await screen.findByRole('combobox', { name: /Apollo Project/ }));
-    expect(await screen.findByRole('checkbox', { name: 'Apollo Project' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Zeus Project' })).toBeChecked();
+    const apolloProjectCheckbox = await screen.findByRole('checkbox', { name: 'Apollo Project' });
+    const zeusProjectCheckbox = screen.getByRole('checkbox', { name: 'Zeus Project' });
+    expect(apolloProjectCheckbox).not.toBeChecked();
+    expect(zeusProjectCheckbox).not.toBeChecked();
+
+    await user.click(apolloProjectCheckbox);
+    await user.click(zeusProjectCheckbox);
+    expect(apolloProjectCheckbox).toBeChecked();
+    expect(zeusProjectCheckbox).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Assign PM' }));
 
@@ -640,6 +647,10 @@ describe('InvoiceUserManagement', () => {
     await selectRoleUser(user);
     await selectDigitalBou(user);
     await selectAcmeCustomer(user);
+
+    await user.click(await screen.findByRole('combobox', { name: /All Projects/ }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Apollo Project' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Zeus Project' }));
 
     await user.click(screen.getByRole('button', { name: 'Assign PM' }));
 

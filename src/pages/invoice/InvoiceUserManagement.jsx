@@ -376,7 +376,6 @@ export default function InvoiceUserManagement() {
           .filter(Boolean)
           .sort((left, right) => left.label.localeCompare(right.label));
         setProjectOptions(nextProjects);
-        setSelectedProjectIds(nextProjects.map((option) => option.value));
       } catch (error) {
         setProjectOptions([]);
         setRoleCatalogError(getErrorMessage(error, translate('errors.roleCatalog')));
