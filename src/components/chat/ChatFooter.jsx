@@ -483,7 +483,7 @@ export function ChatFooter() {
           )}
         >
           <DropZone onDrop={handleDrop} className="h-full">
-            <Activity mode={!voicePanelOpen ? 'visible' : 'hidden'}>
+            <Activity mode={!voicePanelOpen && !voice.isActive ? 'visible' : 'hidden'}>
               <div
                 className={cn(
                   'relative flex flex-col mx-auto w-full max-w-5xl',
@@ -561,7 +561,7 @@ export function ChatFooter() {
               </div>
             </Activity>
 
-            <Activity mode={voicePanelOpen ? 'visible' : 'hidden'}>
+            <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
               <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
                 <div className="w-full max-w-[520px]">
                   <VoiceSessionCompact

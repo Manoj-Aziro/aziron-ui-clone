@@ -220,7 +220,7 @@ export function ChatComposer({
 
   // Auto-close voice panel when the voice session deactivates.
   useEffect(() => {
-    if (!voice.isActive && !voice.isConnecting && voicePanelOpen) {
+    if (!voice.isActive && voicePanelOpen) {
       dispatch(closeVoicePanel());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

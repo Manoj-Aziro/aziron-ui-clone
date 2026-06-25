@@ -26,6 +26,7 @@ const createInitialChatState = () => ({
   voiceSummary: null,
   activeContextSourceId: null,
   selectedContextFiles: [],
+  _historyLoaded: false,
 });
 
 const initialState = {
@@ -208,6 +209,7 @@ const chatSlice = createSlice({
       state.chat.error = null;
       state.chat.conversationId = conversationId;
       state.chat.selectedContextFiles = [];
+      state.chat._historyLoaded = true;
     },
 
     restoreChatSnapshot(state, action) {
@@ -871,6 +873,14 @@ const chatSlice = createSlice({
       .addCase(loadChatSession.fulfilled, (state, action) => {
         const snapshot = action.payload;
         if (!snapshot) return;
+
+        // Skip overwriting if messages were already loaded from conversation history.
+        // This prevents a race condition where loadChatSession (async) resolves after
+        // setAgentConversationHistory has already set the correct messages.
+        if (state.chat._historyLoaded) {
+          state.chat._historyLoaded = false;
+          return;
+        }
 
         state.chat = {
           ...createInitialChatState(),

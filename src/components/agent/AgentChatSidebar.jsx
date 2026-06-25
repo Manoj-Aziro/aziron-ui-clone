@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useAppSelector } from '@/hooks/useRedux';
 import { selectSelectedNode } from '@/redux/slices/flowBuilderSlice';
+import { selectVoicePanelOpen } from '@/redux/slices/voiceUiSlice';
 import { useFlowBuilderContext } from '@/components/flow-builder/useFlowBuilderContext';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -67,6 +68,9 @@ export function AgentChatSidebar({
 
   const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = activeConversationAgent?.isFlow === true;
+
+  const voicePanelOpen = useAppSelector(selectVoicePanelOpen);
+  const isVoiceFocusMode = voicePanelOpen;
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -156,6 +160,7 @@ export function AgentChatSidebar({
         isCreateFlowAgent={isCreateFlowAgent}
         onGeneratedFlowExecute={resolvedOnGeneratedFlowExecute}
         contentClassName={classes.contentContainer}
+        isVoiceFocusMode={isVoiceFocusMode}
         classNames={{
           contentWrapper: classes.contentWrapper,
           chatSection: classes.chatSection,
