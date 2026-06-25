@@ -282,6 +282,12 @@ export function usePulseRepos() {
     );
   }, []);
 
+  // Reflects a persisted per-repo capability toggle (review/rca/fix) back into local state after the
+  // PATCH succeeds. patch is e.g. { fix_enabled: true }. Works for any connection (OAuth or GitHub App).
+  const updateConnectionToggle = useCallback((connectionId, patch) => {
+    setConnections((prev) => prev.map((c) => (c.id === connectionId ? { ...c, ...patch } : c)));
+  }, []);
+
   const intelligenceByRepo = useMemo(
     () => new Map(repoIntelligence.map((item) => [item.repo_full_name?.toLowerCase(), item])),
     [repoIntelligence]
@@ -328,6 +334,7 @@ export function usePulseRepos() {
       syncRepo,
       decideSuggestion,
       updateConnectionBranch,
+      updateConnectionToggle,
     },
   };
 }

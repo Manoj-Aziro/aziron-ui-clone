@@ -241,6 +241,46 @@ function RepositoryCardSkeleton() {
   );
 }
 
+// CapabilityChip is an inline auto-saving toggle for a per-repo autonomy capability
+// (review/rca/fix). Clicking PATCHes the git-connection and reflects the new value back into the
+// hook's local state. Applies to every linked repo regardless of auth type (OAuth or GitHub App).
+function CapabilityChip({ connection, capKey, label, onToggled }) {
+  const [saving, setSaving] = useState(false);
+  const enabled = Boolean(connection[capKey]);
+
+  const toggle = async () => {
+    const next = !enabled;
+    setSaving(true);
+    try {
+      await pulseApi.updateGitConnection(connection.id, { [capKey]: next });
+      onToggled?.(connection.id, { [capKey]: next });
+      toast.success(`${label} ${next ? 'enabled' : 'disabled'} for ${connection.repo_full_name}`);
+    } catch (error) {
+      toast.error(error.message || `Failed to update ${label}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={saving}
+      title={`${label.toUpperCase()} — click to ${enabled ? 'disable' : 'enable'} for this repo`}
+      className={cn(
+        'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium transition disabled:opacity-60',
+        enabled
+          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+          : 'border-border/60 text-muted-foreground hover:text-foreground'
+      )}
+    >
+      {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+      {label} {enabled ? 'on' : 'off'}
+    </button>
+  );
+}
+
 function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
   const status = busy.indexing === repo.id ? 'indexing' : intel?.status || 'pending';
   const style = STATUS_STYLE[status] || STATUS_STYLE.pending;
@@ -353,6 +393,26 @@ function LinkedRepoRow({ repo, intel, indexEvent, busy, actions }) {
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground">
         <span>Base branch</span>
         <BranchSelect connection={repo} onChange={actions.updateConnectionBranch} />
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
+          <CapabilityChip
+            connection={repo}
+            capKey="review_enabled"
+            label="review"
+            onToggled={actions.updateConnectionToggle}
+          />
+          <CapabilityChip
+            connection={repo}
+            capKey="rca_enabled"
+            label="rca"
+            onToggled={actions.updateConnectionToggle}
+          />
+          <CapabilityChip
+            connection={repo}
+            capKey="fix_enabled"
+            label="fix"
+            onToggled={actions.updateConnectionToggle}
+          />
+        </span>
       </div>
     </div>
   );
