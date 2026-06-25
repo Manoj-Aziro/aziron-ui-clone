@@ -1,12 +1,5 @@
 import { flexRender } from '@tanstack/react-table';
-import {
-  AlertCircle,
-  Building2,
-  ChevronsUpDown,
-  Loader2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { AlertCircle, Building2, ChevronsUpDown, Loader2, UserPlus, Users } from 'lucide-react';
 
 import { TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -178,7 +171,7 @@ export function RoleAssignmentsTab({
                 placeholder={
                   customersLoading
                     ? t('roles.context.loadingCustomers')
-                    : t('roles.context.selectCustomer')
+                    : t('roles.context.allCustomers')
                 }
                 searchPlaceholder={t('roles.context.selectCustomer')}
                 emptyText={t('add.noResultsDescription')}
@@ -196,7 +189,7 @@ export function RoleAssignmentsTab({
                 placeholder={
                   projectsLoading
                     ? t('roles.context.loadingProjects')
-                    : t('roles.context.selectProject')
+                    : t('roles.context.allProjects')
                 }
                 searchPlaceholder={t('roles.context.selectProject')}
                 emptyText={t('add.noResultsDescription')}

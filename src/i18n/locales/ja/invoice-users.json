@@ -87,6 +87,8 @@
       "team_category": "Business Unit",
       "selectProject": "Select project",
       "selectCustomer": "Select customer",
+      "allCustomers": "All Customers",
+      "allProjects": "All Projects",
       "selectTeamCategory": "Select Business Unit",
       "loadingCustomers": "Loading customers",
       "loadingProjects": "Loading projects",

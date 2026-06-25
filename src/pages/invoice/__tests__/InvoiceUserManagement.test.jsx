@@ -92,6 +92,8 @@ const translations = {
   'roles.cards.team_category.action': 'Assign BU Head',
   'roles.context.selectProject': 'Select project',
   'roles.context.selectCustomer': 'Select customer',
+  'roles.context.allCustomers': 'All Customers',
+  'roles.context.allProjects': 'All Projects',
   'roles.context.selectTeamCategory': 'Select Business Unit',
   'roles.context.loadingCustomers': 'Loading customers',
   'roles.context.loadingProjects': 'Loading projects',
