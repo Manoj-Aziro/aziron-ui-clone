@@ -8,97 +8,17 @@ vi.mock('@/lib/utils', () => ({
 }));
 
 // Mock all lucide-react icons as simple spans
-vi.mock('lucide-react', () => {
-  const icons = [
-    'ArrowLeft',
-    'Play',
-    'Save',
-    'MoreHorizontal',
-    'ChevronDown',
-    'ChevronRight',
-    'ChevronLeft',
-    'ZoomIn',
-    'ZoomOut',
-    'Crosshair',
-    'CheckCircle2',
-    'AlertCircle',
-    'Clock',
-    'Circle',
-    'Bot',
-    'Database',
-    'Mail',
-    'Webhook',
-    'FileText',
-    'Globe',
-    'Zap',
-    'GitBranch',
-    'Terminal',
-    'History',
-    'X',
-    'Plus',
-    'Search',
-    'Layers',
-    'Settings2',
-    'Info',
-    'Activity',
-    'Cpu',
-    'RefreshCw',
-    'MousePointer',
-    'GitMerge',
-    'Trash2',
-    'Send',
-    'Sparkles',
-    'RotateCcw',
-    'ChevronUp',
-    'ListChecks',
-    'Braces',
-    'ScrollText',
-    'Hammer',
-    'Gauge',
-    'Copy',
-    'Download',
-    'Share2',
-    'Settings',
-    'Pencil',
-    'Eye',
-    'Users',
-    'Loader2',
-    'PanelRight',
-    'PanelRightClose',
-    'Maximize2',
-    'Minimize2',
-    'Filter',
-    'Plug',
-    'Bell',
-    'UserCheck',
-    'Shield',
-    'Wrench',
-    'Brain',
-    'MessageCircle',
-    'Upload',
-    'HardDrive',
-    'Building2',
-    'SplitSquareHorizontal',
-    'Code2',
-    'Network',
-    'Shuffle',
-    'Timer',
-    'Variable',
-    'BarChart3',
-    'ImageIcon',
-    'Microscope',
-    'FolderInput',
-    'Archive',
-    'Boxes',
-    'BotMessageSquare',
-    'GripVertical',
-    'GitFork',
-  ];
-  const mod = {};
-  icons.forEach((name) => {
-    mod[name] = ({ size: _size, ...props }) => <span data-testid={`icon-${name}`} {...props} />;
-  });
-  return mod;
+vi.mock('lucide-react', async (importOriginal) => {
+  const actual = await importOriginal();
+  return Object.keys(actual).reduce(
+    (mocked, name) => {
+      mocked[name] = ({ size: _size, ...props }) => (
+        <span data-testid={`icon-${String(name)}`} {...props} />
+      );
+      return mocked;
+    },
+    { __esModule: true }
+  );
 });
 
 // -----------------------------------------------------------------------------
@@ -119,7 +39,7 @@ describe('AddNodePicker', () => {
 
   it('renders when isOpen is true', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    expect(screen.getByPlaceholderText('Search all nodes')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search all 63 nodes...')).toBeInTheDocument();
   });
 
   it('displays categories when no search query', () => {
@@ -139,33 +59,33 @@ describe('AddNodePicker', () => {
 
   it('filters nodes by search query matching label', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
       target: { value: 'Router' },
     });
-    expect(screen.getByText('Router')).toBeInTheDocument();
+    expect(screen.getAllByText('Router')[0]).toBeInTheDocument();
     // Categories should not show
     expect(screen.queryByText('Frequently Used')).not.toBeInTheDocument();
   });
 
   it('filters nodes by search query matching description', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
       target: { value: 'inbound HTTP' },
     });
-    expect(screen.getByText('Webhook')).toBeInTheDocument();
+    expect(screen.getByText('Webhook Trigger')).toBeInTheDocument();
   });
 
   it('shows no matches message for empty results', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
       target: { value: 'xyznonexistent' },
     });
-    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
+    expect(screen.getByText(/No nodes match/)).toBeInTheDocument();
   });
 
   it('"Clear search" button resets query', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
       target: { value: 'xyznonexistent' },
     });
     fireEvent.click(screen.getByText('Clear search'));
@@ -179,8 +99,8 @@ describe('AddNodePicker', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
     fireEvent.click(screen.getByText('Control Flow'));
     expect(screen.getByText('Router')).toBeInTheDocument();
-    expect(screen.getByText('If / Else')).toBeInTheDocument();
-    expect(screen.getByText('While Loop')).toBeInTheDocument();
+    expect(screen.getByText('Loop Node')).toBeInTheDocument();
+    expect(screen.getByText('Parallel Executor')).toBeInTheDocument();
   });
 
   it('shows category name header and back button in category view', () => {
@@ -195,8 +115,7 @@ describe('AddNodePicker', () => {
   it('back button returns to category list', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
     fireEvent.click(screen.getByText('Control Flow'));
-    // Click back (ChevronLeft button)
-    const backBtn = screen.getByTestId('icon-ChevronLeft').closest('button');
+    const backBtn = screen.getByRole('button', { name: 'Back to categories' });
     fireEvent.click(backBtn);
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
@@ -221,26 +140,25 @@ describe('AddNodePicker', () => {
 
   it('pick from search results calls onAdd', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
-      target: { value: 'Delay' },
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+      target: { value: 'Code Block' },
     });
-    fireEvent.click(screen.getByText('Delay'));
-    expect(onAdd).toHaveBeenCalledWith('delay', null);
+    fireEvent.click(screen.getByText('Code Block'));
+    expect(onAdd).toHaveBeenCalledWith('code_block', null);
   });
 
   // -- Closing / backdrop ------------------------------------------------------
 
   it('clicking backdrop calls onClose', () => {
     const { container } = render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    // The outer fixed div is the backdrop
-    const backdrop = container.firstChild;
+    const backdrop = container.querySelector('[aria-label="Close node picker"]');
     fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalled();
   });
 
   it('clicking inner dialog does not call onClose', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    const input = screen.getByPlaceholderText('Search all nodes');
+    const input = screen.getByPlaceholderText('Search all 63 nodes...');
     fireEvent.click(input);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -273,23 +191,21 @@ describe('AddNodePicker', () => {
 
   it('X button clears query when query is set', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all nodes'), {
+    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
       target: { value: 'hello' },
     });
-    // Find the X button (icon-X inside the search bar area)
-    const xBtn = screen.getByTestId('icon-X').closest('button');
+    const xBtn = screen.getAllByRole('button', { name: 'Clear search' })[0];
     fireEvent.click(xBtn);
     // Query should be cleared, categories visible again
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
 
-  it('X button goes back when in category with no query', () => {
+  it('X button closes when in category with no query', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
     fireEvent.click(screen.getByText('Logic'));
     const xBtn = screen.getByTestId('icon-X').closest('button');
     fireEvent.click(xBtn);
-    // Should go back to category list
-    expect(screen.getByText('Frequently Used')).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('X button calls onClose when no query and no category', () => {

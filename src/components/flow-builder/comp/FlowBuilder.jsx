@@ -70,7 +70,7 @@ import { FlowExecutionSidebar } from './FlowExecutionSidebar';
 import { buildSerializableFlowOverviewSteps } from '../serialization';
 
 import '../flow-builder.css';
-import { InfoIcon, Plus } from 'lucide-react';
+import { GitFork, InfoIcon, Plus, Sparkles } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const getFlowVariableValue = (variable) =>
@@ -713,23 +713,31 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
             {/* Empty-state overlay — shown on create page before any node is added */}
             {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (
               <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-                <div className="pointer-events-auto flex flex-col items-center gap-5 text-center px-6 max-w-md">
+                <div className="pointer-events-auto flex max-w-md flex-col items-center gap-5 px-6 text-center">
+                  <div className="relative">
+                    <div className="grid h-16 w-16 place-items-center rounded-2xl border border-border bg-card shadow-lg">
+                      <GitFork size={28} className="text-primary" />
+                    </div>
+                    <span className="absolute -bottom-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/20">
+                      <Sparkles size={13} />
+                    </span>
+                  </div>
                   <div className="flex flex-col gap-1.5">
-                    <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                    <h2 className="text-2xl font-semibold tracking-tight text-foreground">
                       Start from scratch
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">
-                      Build your flow step by step. Open the node picker to add any node type, or
-                      switch to starter templates if you prefer a head start.
+                      Build your flow step by step. Open the node picker to add any of the 63 node
+                      types, organized by category.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setIsFirstNodePickerOpen(true)}
-                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+                      className="group inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
                     >
-                      <Plus size={16} />
+                      <Plus size={16} className="transition-transform group-hover:rotate-90" />
                       Add first step
                     </button>
                     {typeof onOpenAIChat === 'function' && (
@@ -737,31 +745,24 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
                         type="button"
                         disabled={true}
                         onClick={onOpenAIChat}
-                        className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent transition-colors cursor-not-allowed"
+                        className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground opacity-60 shadow-sm transition-colors"
                       >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                        </svg>
+                        <Sparkles size={14} />
                         Ask AI
                       </button>
                     )}
                   </div>
-                  <a
-                    href="#"
-                    className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
-                    onClick={(e) => e.preventDefault()}
-                  >
-                    Browse starter templates &rarr;
-                  </a>
+                  <span className="text-xs text-muted-foreground">
+                    Tip: press{' '}
+                    <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                      /
+                    </kbd>{' '}
+                    or{' '}
+                    <kbd className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                      N
+                    </kbd>{' '}
+                    to open the node picker
+                  </span>
                 </div>
               </div>
             )}
