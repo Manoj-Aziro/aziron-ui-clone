@@ -96,7 +96,13 @@ export async function saveChatSessionToSW(agentId, snapshot) {
   }
 
   // eslint-disable-next-line no-console
-  console.debug('[chatSessionBridge] save', agentId, snapshot.messages.length, 'controller?', !!getController());
+  console.debug(
+    '[chatSessionBridge] save',
+    agentId,
+    snapshot.messages.length,
+    'controller?',
+    !!getController()
+  );
 
   postMessageToController({
     type: SAVE_TYPE,
@@ -118,7 +124,7 @@ export async function loadChatSessionFromSW(agentId) {
   }
 
   return new Promise((resolve) => {
-    const channel = new MessageChannel();
+    const channel = new window.MessageChannel();
 
     channel.port1.onmessage = (event) => {
       const { type, payload } = event.data ?? {};

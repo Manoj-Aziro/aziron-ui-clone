@@ -15,15 +15,9 @@ import {
   upsertFlowProgressEvent,
 } from '@/redux/slices/chatSlice';
 import { recordFlowExecutionEvent } from '@/redux/slices/flowExecutionSlice';
+import { getStreamController, unregisterStreamController } from '@/lib/activeStreamRegistry';
 import {
-  getStreamController,
-  registerStreamController,
-  unregisterStreamController,
-} from '@/lib/activeStreamRegistry';
-import {
-  AGENT_STREAM_EVENT_TYPES,
   buildAgentStreamBlock,
-  buildFlowProgressDisplayEvent,
   classifyStreamEvent,
   parseSseDataLine,
   parseStreamEvent,
@@ -293,10 +287,12 @@ export function ChatStreamer() {
     });
 
     return () => {
-      // Cleanup handled by the stream completion path. Unregister here only
-      // if the component unmounts while a stream is still active.
+      // Abort the in-flight fetch so the network request stops and runStream's
+      // catch/finally blocks handle the remaining Redux cleanup.  Without the
+      // abort the controller is removed from the registry while the fetch keeps
+      // running, leaving the Stop button with nothing to cancel.
       if (activeRequestIdRef.current === requestId) {
-        unregisterStreamController(requestId);
+        controller.abort();
         activeRequestIdRef.current = null;
       }
     };

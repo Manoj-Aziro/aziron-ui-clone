@@ -874,6 +874,12 @@ const chatSlice = createSlice({
         const snapshot = action.payload;
         if (!snapshot) return;
 
+        // Skip if the active agent changed while the SW read was in flight.
+        // Without this guard, switching agents quickly can restore a stale
+        // snapshot from the previous agent on top of the current one.
+        const requestAgentId = action.meta.arg?.id ?? null;
+        if (requestAgentId !== state.activeAgentId) return;
+
         // Skip overwriting if messages were already loaded from conversation history.
         // This prevents a race condition where loadChatSession (async) resolves after
         // setAgentConversationHistory has already set the correct messages.
