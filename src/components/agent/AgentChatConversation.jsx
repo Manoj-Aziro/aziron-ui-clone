@@ -11,6 +11,7 @@ import { ChatFooter } from '@/components/chat/ChatFooter';
 import ChatContainer from '@/components/chat/ChatContainer';
 import { ChatStreamer } from '@/components/chat/ChatStreamer';
 import { useChatStateField, useChatActions } from '@/hooks/useChatState';
+import { useVaults } from '@/hooks/useVaults';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { focusChatComposer } from '@/lib/focusChatComposer';
@@ -66,6 +67,7 @@ export function AgentChatConversation({
   const status = useChatStateField((chat) => chat?.status ?? 'idle');
   const flowExecution = useChatStateField((chat) => chat?.flowExecution ?? {});
   const actions = useChatActions();
+  const { vaults: allVaults } = useVaults();
 
   const awaitingApproval = flowExecution?.awaitingApproval ?? null;
   const flowGenerationEvents = useMemo(
@@ -325,6 +327,42 @@ export function AgentChatConversation({
   };
 
   const handleQuickPromptClick = (promptText) => {
+    const bracePattern = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
+    const slashPattern = /\/([A-Z_][A-Z0-9_]+)/g;
+
+    const mentionedVars = new Set();
+    let match;
+
+    while ((match = bracePattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+    while ((match = slashPattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+
+    if (mentionedVars.size > 0 && Array.isArray(allVaults) && allVaults.length > 0) {
+      const existingVaultKeys = new Set(allVaults.map((v) => v.key));
+      const missingVars = Array.from(mentionedVars).filter(
+        (varName) => !existingVaultKeys.has(varName)
+      );
+
+      if (missingVars.length > 0) {
+        if (missingVars.length === mentionedVars.size) {
+          toast.warning(
+            'No vault variables in the selected prompt exist. Please create them in the Vault before using this prompt.',
+            { duration: 5000 }
+          );
+        } else {
+          const varList = missingVars.join(', ');
+          const message =
+            missingVars.length === 1
+              ? `Vault variable "${varList}" does not exist. Please create it in the Vault before using this prompt.`
+              : `Vault variables (${varList}) do not exist. Please create them in the Vault before using this prompt.`;
+          toast.warning(message, { duration: 5000 });
+        }
+      }
+    }
+
     actions.setCurrentQuery(promptText);
     focusChatComposer();
   };
