@@ -57,6 +57,7 @@ export function ChatFooter() {
   const conversationId = useChatStateField((chat) => chat?.conversationId ?? null);
   const activeContextSourceId = useChatStateField((chat) => chat?.activeContextSourceId ?? null);
   const selectedContextFiles = useChatStateField((chat) => chat?.selectedContextFiles ?? []);
+  const webSearchEnabled = useChatStateField((chat) => chat?.webSearchEnabled ?? false);
   const awaitingApproval = useChatStateField(
     (chat) => chat?.flowExecution?.awaitingApproval ?? null
   );
@@ -422,7 +423,7 @@ export function ChatFooter() {
 
   const voicePanelOpen = useAppSelector(selectVoicePanelOpen);
   const voice = useVoiceConversation(activeAgent?.id, activeAgent, {
-    webSearchEnabled: false,
+    webSearchEnabled,
     databaseIds: selectedDatabaseIds,
     vectordbCollections: selectedCollectionIds,
   });

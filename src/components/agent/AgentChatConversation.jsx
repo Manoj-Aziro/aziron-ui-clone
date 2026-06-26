@@ -11,14 +11,16 @@ import { ChatFooter } from '@/components/chat/ChatFooter';
 import ChatContainer from '@/components/chat/ChatContainer';
 import { ChatStreamer } from '@/components/chat/ChatStreamer';
 import { useChatStateField, useChatActions } from '@/hooks/useChatState';
-import { useAppDispatch } from '@/hooks/useRedux';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { focusChatComposer } from '@/lib/focusChatComposer';
 import { cn } from '@/lib/utils';
 import { setActiveAgent } from '@/redux/slices/chatSlice';
+import { setPreviewData } from '@/redux/slices/documentPreviewSlice';
 import { loadChatSession } from '@/redux/thunks/chatSessionThunk';
 import { resumeFlowExecution } from '@/redux/thunks/flowChatThunk';
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
+import { buildImagePreview, buildGeneratedImagePreview } from './utils';
 
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import { revokeMessageBlobUrls } from './utils';
@@ -47,8 +49,9 @@ export function AgentChatConversation({
 }) {
   const dispatch = useAppDispatch();
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
-  const { isFullWidth } = useResizableLayout();
+  const { isFullWidth, setPreview } = useResizableLayout();
   const isExpanded = isFullWidth || false;
+  const authToken = useAppSelector((state) => state.auth?.token);
 
   // Keep the Redux chat slice in sync with this conversation's agent. This is what
   // makes the component pluggable: mounting it with an `agent` activates the
@@ -233,6 +236,52 @@ export function AgentChatConversation({
     toast.success('Message link copied to clipboard');
   }, []);
 
+  const handleImagePreview = useCallback(
+    async ({ src, alt, mimeType, blob } = {}) => {
+      const result = await buildImagePreview({
+        src,
+        alt,
+        mimeType,
+        blob,
+        token: authToken,
+        isDev: import.meta.env.DEV,
+      });
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      dispatch(setPreviewData(result.data));
+      setPreview?.();
+    },
+    [authToken, dispatch, setPreview]
+  );
+
+  const handleGeneratedImagePreview = useCallback(
+    async ({ image, blob } = {}) => {
+      const result = await buildGeneratedImagePreview({
+        image,
+        blob,
+        token: authToken,
+        isDev: import.meta.env.DEV,
+      });
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      dispatch(setPreviewData(result.data));
+      setPreview?.();
+    },
+    [authToken, dispatch, setPreview]
+  );
+
   if (!agent) {
     return null;
   }
@@ -301,6 +350,8 @@ export function AgentChatConversation({
                 onRetry={handleRetryMessage}
                 onShare={handleShareMessage}
                 showActions={!isVoiceFocusMode}
+                onImagePreview={handleImagePreview}
+                onGeneratedImagePreview={handleGeneratedImagePreview}
                 emptyState={
                   emptyState ?? (
                     <div

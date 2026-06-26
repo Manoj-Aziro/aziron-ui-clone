@@ -39,6 +39,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   allMessages,
   agentName,
   showActions = true,
+  onImagePreview,
+  onGeneratedImagePreview,
 }) {
   const rendererKey = getRendererKey(message);
   const Renderer = renderers[rendererKey];
@@ -56,6 +58,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     allMessages,
     agentName,
     showActions,
+    onImagePreview,
+    onGeneratedImagePreview,
   });
 });
 
@@ -80,6 +84,8 @@ ChatMessageItem.propTypes = {
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
   showActions: PropTypes.bool,
+  onImagePreview: PropTypes.func,
+  onGeneratedImagePreview: PropTypes.func,
 };
 
 export default ChatMessageItem;

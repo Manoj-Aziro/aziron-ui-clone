@@ -33,6 +33,8 @@ export const ChatContainer = memo(function ChatContainer({
   onRetry,
   onShare,
   showActions = true,
+  onImagePreview,
+  onGeneratedImagePreview,
   'data-testid': dataTestId = 'chat-container-messages',
 }) {
   const groupedMessages = useMemo(() => groupImportantEvents(messages), [messages]);
@@ -114,6 +116,8 @@ export const ChatContainer = memo(function ChatContainer({
                     allMessages={messages}
                     agentName={agentName}
                     showActions={showActions}
+                    onImagePreview={onImagePreview}
+                    onGeneratedImagePreview={onGeneratedImagePreview}
                   />
                 </div>
               );
@@ -141,6 +145,8 @@ ChatContainer.propTypes = {
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
   showActions: PropTypes.bool,
+  onImagePreview: PropTypes.func,
+  onGeneratedImagePreview: PropTypes.func,
   'data-testid': PropTypes.string,
 };
 

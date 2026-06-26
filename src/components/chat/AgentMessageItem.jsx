@@ -100,6 +100,8 @@ export const AgentMessageItem = memo(function AgentMessageItem({
   allMessages,
   agentName,
   showActions = true,
+  onImagePreview,
+  onGeneratedImagePreview,
 }) {
   const dispatch = useAppDispatch();
   const { closePan, isFullWidth } = useResizableLayout();
@@ -221,7 +223,7 @@ export const AgentMessageItem = memo(function AgentMessageItem({
               </div>
             </div>
           ) : (
-            <ImagePreviewProvider>
+            <ImagePreviewProvider onImagePreview={onImagePreview}>
               <div className="min-w-0">
                 <Streamdown
                   className="prose prose-sm max-w-none dark:prose-invert text-foreground/90 dark:text-foreground/85
@@ -239,7 +241,12 @@ export const AgentMessageItem = memo(function AgentMessageItem({
                 >
                   {revealedContent}
                 </Streamdown>
-                {generatedImage && <GeneratedImagePreview image={generatedImage} />}
+                {generatedImage && (
+                  <GeneratedImagePreview
+                    image={generatedImage}
+                    onPreview={onGeneratedImagePreview}
+                  />
+                )}
               </div>
             </ImagePreviewProvider>
           )}
@@ -280,6 +287,8 @@ AgentMessageItem.propTypes = {
   allMessages: PropTypes.array,
   agentName: PropTypes.string,
   showActions: PropTypes.bool,
+  onImagePreview: PropTypes.func,
+  onGeneratedImagePreview: PropTypes.func,
 };
 
 export default AgentMessageItem;
