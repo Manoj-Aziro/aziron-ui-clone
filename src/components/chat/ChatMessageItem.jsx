@@ -8,6 +8,8 @@ const STREAM_EVENT_TYPES = new Set([
   'agent_thinking',
   'tool_execution_start',
   'tool_execution_complete',
+  'vector_search_start',
+  'vector_search_progress',
   'vector_search_complete',
 ]);
 
