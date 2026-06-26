@@ -29,6 +29,10 @@ export const ChatContainer = memo(function ChatContainer({
   messageWrapperClassName,
   groupWrapperClassName,
   followKey = '',
+  onEdit,
+  onRetry,
+  onShare,
+  showActions = true,
   'data-testid': dataTestId = 'chat-container-messages',
 }) {
   const groupedMessages = useMemo(() => groupImportantEvents(messages), [messages]);
@@ -104,6 +108,12 @@ export const ChatContainer = memo(function ChatContainer({
                     message={item}
                     isStreaming={itemIsStreaming}
                     renderers={renderers}
+                    onEdit={onEdit}
+                    onRetry={onRetry}
+                    onShare={onShare}
+                    allMessages={messages}
+                    agentName={agentName}
+                    showActions={showActions}
                   />
                 </div>
               );
@@ -127,6 +137,10 @@ ChatContainer.propTypes = {
   messageWrapperClassName: PropTypes.string,
   groupWrapperClassName: PropTypes.string,
   followKey: PropTypes.string,
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  showActions: PropTypes.bool,
   'data-testid': PropTypes.string,
 };
 

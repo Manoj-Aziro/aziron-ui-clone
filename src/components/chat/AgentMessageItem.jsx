@@ -16,6 +16,7 @@ import { parseFlowStatusMessage } from '@/utils/flow-completion';
 import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
+import MessageActionBar from './MessageActionBar';
 import { formatJsonMarkdown } from './formatJsonMarkdown';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
@@ -93,6 +94,12 @@ FlowStatusMessage.propTypes = {
 export const AgentMessageItem = memo(function AgentMessageItem({
   message,
   isStreaming = false,
+  onEdit,
+  onRetry,
+  onShare,
+  allMessages,
+  agentName,
+  showActions = true,
 }) {
   const dispatch = useAppDispatch();
   const { closePan, isFullWidth } = useResizableLayout();
@@ -237,6 +244,18 @@ export const AgentMessageItem = memo(function AgentMessageItem({
             </ImagePreviewProvider>
           )}
         </div>
+
+        {showActions && !isStreaming && (
+          <MessageActionBar
+            message={message}
+            isAgentMessage
+            onEdit={onEdit}
+            onRetry={onRetry}
+            onShare={onShare}
+            allMessages={allMessages}
+            agentName={agentName}
+          />
+        )}
       </div>
     </div>
   );
@@ -255,6 +274,12 @@ AgentMessageItem.propTypes = {
     fileAttachments: PropTypes.array,
   }).isRequired,
   isStreaming: PropTypes.bool,
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  allMessages: PropTypes.array,
+  agentName: PropTypes.string,
+  showActions: PropTypes.bool,
 };
 
 export default AgentMessageItem;

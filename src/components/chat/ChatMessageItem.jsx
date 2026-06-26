@@ -33,6 +33,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   isStreaming = false,
   renderers = defaultChatEventRenderers,
+  onEdit,
+  onRetry,
+  onShare,
+  allMessages,
+  agentName,
+  showActions = true,
 }) {
   const rendererKey = getRendererKey(message);
   const Renderer = renderers[rendererKey];
@@ -41,7 +47,16 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     return null;
   }
 
-  return Renderer({ message, isStreaming });
+  return Renderer({
+    message,
+    isStreaming,
+    onEdit,
+    onRetry,
+    onShare,
+    allMessages,
+    agentName,
+    showActions,
+  });
 });
 
 ChatMessageItem.propTypes = {
@@ -59,6 +74,12 @@ ChatMessageItem.propTypes = {
   }).isRequired,
   isStreaming: PropTypes.bool,
   renderers: PropTypes.object.isRequired,
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  allMessages: PropTypes.array,
+  agentName: PropTypes.string,
+  showActions: PropTypes.bool,
 };
 
 export default ChatMessageItem;

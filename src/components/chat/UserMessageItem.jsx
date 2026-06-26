@@ -11,6 +11,7 @@ import { handleFilePreview } from '../agent/utils';
 import { useFlowBuilderContext } from '../flow-builder/useFlowBuilderContext';
 
 import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
+import MessageActionBar from './MessageActionBar';
 import MentionText from './MentionText';
 
 const resolveContent = (message) => {
@@ -25,7 +26,16 @@ const resolveContent = (message) => {
   return '';
 };
 
-export const UserMessageItem = memo(function UserMessageItem({ message, vaultKeys = [] }) {
+export const UserMessageItem = memo(function UserMessageItem({
+  message,
+  vaultKeys = [],
+  onEdit,
+  onRetry,
+  onShare,
+  allMessages,
+  agentName,
+  showActions = true,
+}) {
   const dispatch = useAppDispatch();
   const flowBuilderCtx = useFlowBuilderContext();
   const closePan = flowBuilderCtx?.closePan;
@@ -186,6 +196,18 @@ export const UserMessageItem = memo(function UserMessageItem({ message, vaultKey
             <span>Stopped generating</span>
           </div>
         )}
+
+        {showActions && (
+          <MessageActionBar
+            message={message}
+            isAgentMessage={false}
+            onEdit={onEdit}
+            onRetry={onRetry}
+            onShare={onShare}
+            allMessages={allMessages}
+            agentName={agentName}
+          />
+        )}
       </div>
     </div>
   );
@@ -205,6 +227,12 @@ UserMessageItem.propTypes = {
     fileAttachments: PropTypes.array,
   }).isRequired,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  allMessages: PropTypes.array,
+  agentName: PropTypes.string,
+  showActions: PropTypes.bool,
 };
 
 export default UserMessageItem;

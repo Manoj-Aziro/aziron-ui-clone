@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { ChatBotIcon } from '@/components/agent/ChatBotIcon';
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { setActiveAgent } from '@/redux/slices/chatSlice';
 import { loadChatSession } from '@/redux/thunks/chatSessionThunk';
 import { resumeFlowExecution } from '@/redux/thunks/flowChatThunk';
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import { revokeMessageBlobUrls } from './utils';
@@ -179,6 +181,58 @@ export function AgentChatConversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleEditMessage = useCallback(
+    (message) => {
+      const content =
+        typeof message?.data === 'string'
+          ? message.data
+          : typeof message?.content === 'string'
+            ? message.content
+            : '';
+      if (content) {
+        actions.setCurrentQuery(content);
+        focusChatComposer();
+      }
+    },
+    [actions]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!message || message.sender !== 'agent') return;
+      const idx = messages.findIndex((m) => m.id === message.id);
+      if (idx <= 0) return;
+      let prevUserMsg = null;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (messages[i].sender === 'user') {
+          prevUserMsg = messages[i];
+          break;
+        }
+      }
+      if (!prevUserMsg) return;
+      const retryText =
+        typeof prevUserMsg.data === 'string'
+          ? prevUserMsg.data
+          : typeof prevUserMsg.content === 'string'
+            ? prevUserMsg.content
+            : '';
+      if (!retryText) return;
+      dispatch(
+        sendAgentMessage({
+          agent,
+          agentId: agent?.id,
+          message: retryText,
+          files: [],
+        })
+      );
+    },
+    [messages, agent?.id, dispatch]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Message link copied to clipboard');
+  }, []);
+
   if (!agent) {
     return null;
   }
@@ -243,6 +297,10 @@ export function AgentChatConversation({
                 messages={messages}
                 status={status}
                 agentName={agentName}
+                onEdit={handleEditMessage}
+                onRetry={handleRetryMessage}
+                onShare={handleShareMessage}
+                showActions={!isVoiceFocusMode}
                 emptyState={
                   emptyState ?? (
                     <div
