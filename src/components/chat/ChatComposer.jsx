@@ -362,6 +362,9 @@ export function ChatComposer({
           fileAttachments: contextAttachments,
           fileMetadataIds: contextMetadataIds,
           vaultKeys: allVaults.map((v) => v.key),
+          webSearchEnabled,
+          databaseIds: selectedDatabaseIds,
+          vectordbCollections: selectedCollectionIds,
           ...(activeAgent?.isFlow && {
             selectedNode: flowContext?.selectedNode || null,
             flowVariables: resolvedFlowVariables,
