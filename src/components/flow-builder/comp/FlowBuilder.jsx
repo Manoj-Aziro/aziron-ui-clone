@@ -63,7 +63,7 @@ import {
   useFlowSubmit,
 } from '../hooks';
 import { nodeTypes, edgeTypes } from './FlowNodes';
-import { AddNodePicker } from './AddNodePicker';
+import { AddNodePicker, ADD_NODE_PICKER_NODE_COUNT } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { FlowExecutionSidebar } from './FlowExecutionSidebar';
@@ -727,8 +727,8 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
                       Start from scratch
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">
-                      Build your flow step by step. Open the node picker to add any of the 63 node
-                      types, organized by category.
+                      Build your flow step by step. Open the node picker to add any of the{' '}
+                      {ADD_NODE_PICKER_NODE_COUNT} node types, organized by category.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

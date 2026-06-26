@@ -542,7 +542,7 @@ const FREQUENT_TYPES = [
   'human_approval',
 ];
 const CATEGORY_NAMES = Object.keys(CATEGORY_META);
-const TOTAL_NODES = NODE_CATALOG.length;
+export const ADD_NODE_PICKER_NODE_COUNT = NODE_CATALOG.length;
 const TINT_SUFFIX = '1f';
 
 const getCategory = (name) => ({
@@ -891,7 +891,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               <span className="text-[11px] text-muted-foreground">
                 {inCategory
                   ? `${activeCategory.nodes.length} nodes`
-                  : `${TOTAL_NODES} node types · ${CATEGORIES.length} categories`}
+                  : `${ADD_NODE_PICKER_NODE_COUNT} node types · ${CATEGORIES.length} categories`}
               </span>
             </div>
             <button
@@ -915,7 +915,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               placeholder={
                 inCategory
                   ? `Search ${activeCategory.name}...`
-                  : `Search all ${TOTAL_NODES} nodes...`
+                  : `Search all ${ADD_NODE_PICKER_NODE_COUNT} nodes...`
               }
               className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
             />

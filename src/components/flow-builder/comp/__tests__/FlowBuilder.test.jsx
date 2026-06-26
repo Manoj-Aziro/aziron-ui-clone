@@ -193,6 +193,7 @@ vi.mock('../../utils', () => ({
   })),
   buildNodeDataFromSelection: vi.fn(() => ({ nodeType: 'agent', nodeData: { label: 'Agent' } })),
   defaultEdgeOptions: {},
+  serializeFlowVariablesForBackend: vi.fn((variables) => variables),
 }));
 
 vi.mock('../../constants', () => ({
@@ -211,6 +212,7 @@ vi.mock('../FlowNodes', () => ({ nodeTypes: {}, edgeTypes: {} }));
 let capturedOnAdd = null;
 let capturedOnClose = null;
 vi.mock('../AddNodePicker', () => ({
+  ADD_NODE_PICKER_NODE_COUNT: 'mocked',
   AddNodePicker: ({ onAdd, onClose, isOpen }) => {
     capturedOnAdd = onAdd;
     capturedOnClose = onClose;
@@ -243,8 +245,10 @@ vi.mock('@/components/ui/skeleton', () => ({
 }));
 
 vi.mock('lucide-react', () => ({
+  GitFork: () => <span data-testid="git-fork-icon" />,
   InfoIcon: () => <span />,
   Plus: () => <span data-testid="plus-icon" />,
+  Sparkles: () => <span data-testid="sparkles-icon" />,
 }));
 
 vi.mock('../../flow-builder.css', () => ({}));
@@ -496,18 +500,14 @@ describe('FlowBuilder', () => {
     expect(mockHandleAddNodeSelection).toHaveBeenCalledWith('tool', { id: 't1' });
   });
 
-  it('renders the create-page empty state with Ask AI and templates link', () => {
+  it('renders the create-page empty state with picker metadata copy', () => {
     mockPageMode = 'edit';
     render(<FlowBuilder flowId="flow-1" isCreatePage />);
 
     expect(screen.getByText('Start from scratch')).toBeInTheDocument();
+    expect(screen.getByText(/mocked node types/)).toBeInTheDocument();
     expect(screen.getByText('Ask AI')).toBeInTheDocument();
-
-    const templatesLink = screen.getByText(/Browse starter templates/);
-    act(() => {
-      templatesLink.click();
-    });
-    expect(templatesLink).toBeInTheDocument();
+    expect(screen.getByText(/to open the node picker/)).toBeInTheDocument();
   });
 
   it('closes the first-node picker via onClose after opening it', () => {
@@ -712,7 +712,11 @@ describe('FlowBuilder', () => {
       cb(1000);
       return 1;
     });
-    const inspected = { id: 'node-7', position: { x: 50, y: 60 }, measured: { width: 100, height: 50 } };
+    const inspected = {
+      id: 'node-7',
+      position: { x: 50, y: 60 },
+      measured: { width: 100, height: 50 },
+    };
     mockGraphState.nodes = [inspected];
     mockReactFlowInstance = {
       screenToFlowPosition: vi.fn(() => ({ x: 0, y: 0 })),
@@ -734,12 +738,8 @@ describe('FlowBuilder', () => {
   });
 
   it('onChatNodeInspect animates the viewport when canvas dimensions are available', () => {
-    const wSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-      .mockReturnValue(800);
-    const hSpy = vi
-      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-      .mockReturnValue(600);
+    const wSpy = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const hSpy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
     // Use a timestamp far beyond startAt so the eased progress hits 1 on the
     // first frame and the step function does not re-register requestAnimationFrame.
     const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {

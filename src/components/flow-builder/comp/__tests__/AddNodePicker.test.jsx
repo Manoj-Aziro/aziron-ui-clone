@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import { AddNodePicker } from '../AddNodePicker';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { AddNodePicker, ADD_NODE_PICKER_NODE_COUNT } from '../AddNodePicker';
 
 // -- Mocks --------------------------------------------------------------------
 vi.mock('@/lib/utils', () => ({
@@ -25,6 +25,14 @@ vi.mock('lucide-react', async (importOriginal) => {
 
 describe('AddNodePicker', () => {
   let onAdd, onClose;
+  const allNodesPlaceholder = `Search all ${ADD_NODE_PICKER_NODE_COUNT} nodes...`;
+
+  const pressKey = async (key) => {
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      await Promise.resolve();
+    });
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -39,7 +47,7 @@ describe('AddNodePicker', () => {
 
   it('renders when isOpen is true', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    expect(screen.getByPlaceholderText('Search all 63 nodes...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(allNodesPlaceholder)).toBeInTheDocument();
   });
 
   it('displays categories when no search query', () => {
@@ -59,7 +67,7 @@ describe('AddNodePicker', () => {
 
   it('filters nodes by search query matching label', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'Router' },
     });
     expect(screen.getAllByText('Router')[0]).toBeInTheDocument();
@@ -69,7 +77,7 @@ describe('AddNodePicker', () => {
 
   it('filters nodes by search query matching description', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'inbound HTTP' },
     });
     expect(screen.getByText('Webhook Trigger')).toBeInTheDocument();
@@ -77,7 +85,7 @@ describe('AddNodePicker', () => {
 
   it('shows no matches message for empty results', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'xyznonexistent' },
     });
     expect(screen.getByText(/No nodes match/)).toBeInTheDocument();
@@ -85,7 +93,7 @@ describe('AddNodePicker', () => {
 
   it('"Clear search" button resets query', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'xyznonexistent' },
     });
     fireEvent.click(screen.getByText('Clear search'));
@@ -140,7 +148,7 @@ describe('AddNodePicker', () => {
 
   it('pick from search results calls onAdd', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'Code Block' },
     });
     fireEvent.click(screen.getByText('Code Block'));
@@ -158,7 +166,7 @@ describe('AddNodePicker', () => {
 
   it('clicking inner dialog does not call onClose', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    const input = screen.getByPlaceholderText('Search all 63 nodes...');
+    const input = screen.getByPlaceholderText(allNodesPlaceholder);
     fireEvent.click(input);
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -187,11 +195,78 @@ describe('AddNodePicker', () => {
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
 
+  it('focuses the search input when the picker opens', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(allNodesPlaceholder)).toHaveFocus();
+    });
+  });
+
+  it('keyboard navigation selects a searched node result', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
+      target: { value: 'Polling API' },
+    });
+    await pressKey('ArrowDown');
+    await pressKey('Enter');
+
+    expect(onAdd).toHaveBeenCalledWith('polling_api', null);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('Enter opens an active category row before node selection', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    await pressKey('ArrowDown');
+    await pressKey('Enter');
+
+    expect(onAdd).not.toHaveBeenCalled();
+    const categorySearch = await screen.findByPlaceholderText('Search Triggers...');
+    expect(categorySearch).toHaveFocus();
+
+    await pressKey('ArrowDown');
+    await pressKey('Enter');
+
+    expect(onAdd).toHaveBeenCalledWith('chat_trigger', null);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('ArrowRight activates the highlighted category row', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    await pressKey('ArrowDown');
+    await pressKey('ArrowRight');
+
+    expect(await screen.findByPlaceholderText('Search Triggers...')).toHaveFocus();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('clicking a category row focuses category search without adding a node', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Control Flow/ }));
+
+    expect(screen.getByPlaceholderText('Search Control Flow...')).toHaveFocus();
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('clicking a frequent-node card adds the shortcut node type', () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Human Approval/ }));
+
+    expect(onAdd).toHaveBeenCalledWith('human_approval', null);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   // -- X button behavior -------------------------------------------------------
 
   it('X button clears query when query is set', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    fireEvent.change(screen.getByPlaceholderText('Search all 63 nodes...'), {
+    fireEvent.change(screen.getByPlaceholderText(allNodesPlaceholder), {
       target: { value: 'hello' },
     });
     const xBtn = screen.getAllByRole('button', { name: 'Clear search' })[0];
