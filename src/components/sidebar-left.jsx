@@ -23,6 +23,7 @@ import {
   BrainCircuit,
   Filter,
   GitFork,
+  GitPullRequest,
   History,
   Layers,
   Network,
@@ -249,6 +250,7 @@ export function SidebarLeft({ data, ...props }) {
             pulseOnly: true,
             items: [
               { title: 'Overview', url: '/pulse', icon: LayoutDashboard, exact: true },
+              { title: 'PR Review', url: '/pulse/pr-review', icon: GitPullRequest },
               { title: 'Runs', url: '/pulse/runs', icon: RadioTower },
               { title: 'SignalChain', url: '/pulse/signalchain', icon: GitFork },
               { title: 'Selection', url: '/pulse/selection', icon: Filter },

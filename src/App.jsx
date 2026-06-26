@@ -61,6 +61,7 @@ const ProfileInsuranceSubmittedPage = lazy(() => import('@/pages/ProfileInsuranc
 const MarketplacePage = lazy(() => import('@/pages/Marketplace'));
 const PulseLayout = lazy(() => import('@/pages/Pulse/PulseLayout'));
 const PulseDashboardPage = lazy(() => import('@/pages/Pulse/PulseDashboard'));
+const PulsePrReviewOverviewPage = lazy(() => import('@/pages/Pulse/PulsePrReviewOverview'));
 const PulseSessionDetailPage = lazy(() => import('@/pages/Pulse/PulseSessionDetail'));
 const PulseTicketsPage = lazy(() => import('@/pages/Pulse/PulseTickets'));
 const PulseTicketDetailPage = lazy(() => import('@/pages/Pulse/PulseTicketDetail'));
@@ -140,10 +141,11 @@ const getRumNow = () => window.performance?.now?.() ?? Date.now();
 
 function RumRouteTracker() {
   const location = useLocation();
+  const { pathname } = location;
   const routeStartedAtRef = useRef(0);
 
   useEffect(() => {
-    const route = location.pathname;
+    const route = pathname;
     recordPageView({ route });
 
     const startedAt = routeStartedAtRef.current || getRumNow();
@@ -166,7 +168,7 @@ function RumRouteTracker() {
     });
 
     return () => cancelFrame(frameId);
-  }, [location.pathname]);
+  }, [pathname]);
 
   return null;
 }
@@ -403,6 +405,7 @@ function App() {
                 <Route path="marketplace" element={<MarketplacePage />} />
                 <Route path="pulse" element={<PulseLayout />}>
                   <Route index element={<PulseDashboardPage />} />
+                  <Route path="pr-review" element={<PulsePrReviewOverviewPage />} />
                   <Route path="tickets" element={<PulseTicketsPage />} />
                   <Route path="tickets/:ticketId" element={<PulseTicketDetailPage />} />
                   <Route path="agent/:sessionId" element={<PulseAgentPage />} />
