@@ -232,11 +232,11 @@ describe('SidebarLeft', () => {
     expect(screen.getByText('Invoice Management')).toBeInTheDocument();
   });
 
-  it('shows talent acquisition items for interview admins', () => {
+  it('keeps hidden talent acquisition items out of the sidebar for interview admins', () => {
     roleFlags.isInterviewAdmin = true;
     render(<SidebarLeft />);
 
-    expect(screen.getByText('Talent Assurance')).toBeInTheDocument();
+    expect(screen.queryByText('Talent Assurance')).not.toBeInTheDocument();
   });
 
   it('shows pulse and canvas when an active pulse app is registered for all users', async () => {
@@ -250,6 +250,19 @@ describe('SidebarLeft', () => {
 
     expect(await screen.findByText('Pulse')).toBeInTheDocument();
     expect(screen.getByText('Canvas')).toBeInTheDocument();
+  });
+
+  it('includes PR Review in the Pulse sidebar navigation', async () => {
+    apiGetMock.mockResolvedValue({
+      data: {
+        data: [{ status: 'active', slug: 'pulse-service', access_mode: 'all_users' }],
+      },
+    });
+
+    render(<SidebarLeft />);
+
+    expect(await screen.findByText('Pulse')).toBeInTheDocument();
+    expect(screen.getByText('PR Review')).toBeInTheDocument();
   });
 
   it('shows pulse for pulse users when the app is restricted', async () => {

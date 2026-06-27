@@ -119,6 +119,8 @@ vi.mock('@/pages/ProfileInsuranceEnrollment', () => pageStub('ProfileInsuranceEn
 vi.mock('@/pages/ProfileInsuranceSubmitted', () => pageStub('ProfileInsuranceSubmittedPage'));
 vi.mock('@/pages/Marketplace', () => pageStub('MarketplacePage'));
 vi.mock('@/pages/Pulse/PulseDashboard', () => pageStub('PulseDashboardPage'));
+vi.mock('@/pages/Pulse/PulsePrReviewOverview', () => pageStub('PulsePrReviewOverviewPage'));
+vi.mock('@/pages/Pulse/PulseSettings', () => pageStub('PulseSettingsPage'));
 vi.mock('@/pages/Pulse/PulseSessionDetail', () => pageStub('PulseSessionDetailPage'));
 vi.mock('@/pages/Pulse/PulseTickets', () => pageStub('PulseTicketsPage'));
 vi.mock('@/pages/Pulse/PulseTicketDetail', () => pageStub('PulseTicketDetailPage'));
@@ -439,6 +441,8 @@ describe('App.jsx complementary coverage', () => {
     ['/resources', 'ResourcesPage'],
     ['/marketplace', 'MarketplacePage'],
     ['/pulse', 'PulseDashboardPage'],
+    ['/pulse/pr-review', 'PulsePrReviewOverviewPage'],
+    ['/pulse/settings', 'PulseSettingsPage'],
     ['/pulse/tickets', 'PulseTicketsPage'],
     ['/pulse/tickets/t-1', 'PulseTicketDetailPage'],
     ['/pulse/agent/s-1', 'PulseAgentPage'],
@@ -456,11 +460,8 @@ describe('App.jsx complementary coverage', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
-  it('redirects pulse/settings and pulse/code-search back to pulse', async () => {
+  it('redirects pulse/code-search back to pulse', async () => {
     authState.isAuthenticated = true;
-
-    renderAt('/pulse/settings');
-    expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();
 
     renderAt('/pulse/code-search');
     expect(await screen.findByText('PulseDashboardPage')).toBeInTheDocument();
