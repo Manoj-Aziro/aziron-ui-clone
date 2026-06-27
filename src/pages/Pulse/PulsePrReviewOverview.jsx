@@ -211,6 +211,8 @@ function buildSeries(rows, range, now) {
     comment: 0,
     changes: 0,
     completed: 0,
+    findings: 0,
+    durations: [],
   }));
 
   rows.forEach((row) => {
@@ -223,9 +225,20 @@ function buildSeries(rows, range, now) {
     const key = row.verdict === 'request_changes' ? 'changes' : row.verdict || 'comment';
     if (key in buckets[index]) buckets[index][key] += 1;
     if (row.session.status === 'completed') buckets[index].completed += 1;
+    buckets[index].findings += row.findingTotal || 0;
+    if (Number.isFinite(row.duration) && row.session.status === 'completed') {
+      buckets[index].durations.push(row.duration);
+    }
   });
 
   return buckets;
+}
+
+function sparkBarsFromSeries(series, getValue) {
+  const values = series.map((item) => Math.max(0, numberOrZero(getValue(item))));
+  const max = Math.max(...values, 0);
+  if (!max) return values.map(() => 8);
+  return values.map((value) => (value > 0 ? Math.round(18 + (value / max) * 82) : 8));
 }
 
 function buildAttention({ d, inbox }) {
@@ -1158,6 +1171,23 @@ export default function PulsePrReviewOverview() {
         const topVerdict = Object.entries(repo.verdicts).sort((a, b) => b[1] - a[1])[0]?.[0];
         return { ...repo, verdict: repo.verdicts[topVerdict] ? topVerdict : '' };
       });
+    const prSeries = buildSeries(rows, range, asOf);
+    const sparkBars = {
+      reviews: sparkBarsFromSeries(
+        prSeries,
+        (bucket) => bucket.approve + bucket.comment + bucket.changes
+      ),
+      approvals: sparkBarsFromSeries(prSeries, (bucket) => bucket.approve),
+      reviewTime: sparkBarsFromSeries(prSeries, (bucket) =>
+        bucket.durations.length
+          ? bucket.durations.reduce((sum, duration) => sum + duration, 0) / bucket.durations.length
+          : 0
+      ),
+      findings: sparkBarsFromSeries(prSeries, (bucket) => {
+        const reviews = bucket.approve + bucket.comment + bucket.changes;
+        return reviews ? bucket.findings / reviews : 0;
+      }),
+    };
 
     return {
       rows,
@@ -1179,7 +1209,8 @@ export default function PulsePrReviewOverview() {
       verdictTotal,
       models,
       repos,
-      prSeries: buildSeries(rows, range, asOf),
+      prSeries,
+      sparkBars,
     };
   }, [asOf, dashboard.pr_reviews, range, reviewOutputs, sessions]);
 
@@ -1290,7 +1321,7 @@ export default function PulsePrReviewOverview() {
                     label="PRs reviewed"
                     value={derived.reviews?.toLocaleString?.() || '0'}
                     detail={`${derived.loadedReviews} loaded · ${derived.hydratedCount} hydrated`}
-                    bars={[30, 55, 40, 70, 50, 72]}
+                    bars={derived.sparkBars.reviews}
                     barTone="primary"
                   />
                   <MetricTile
@@ -1298,7 +1329,7 @@ export default function PulsePrReviewOverview() {
                     label="Approved verdicts"
                     value={pct(derived.approvalRate)}
                     detail={`${derived.verdicts.approve} approve · ${derived.verdictTotal} verdicts`}
-                    bars={[40, 48, 52, 46, 60, 64]}
+                    bars={derived.sparkBars.approvals}
                     barTone="success"
                   />
                   <MetricTile
@@ -1306,7 +1337,7 @@ export default function PulsePrReviewOverview() {
                     label="Median review time"
                     value={formatMinutes(derived.medianMins)}
                     detail={`p90 ${formatMinutes(derived.p90Mins)}`}
-                    bars={[52, 46, 44, 40, 37, 33]}
+                    bars={derived.sparkBars.reviewTime}
                     barTone="info"
                   />
                   <MetricTile
@@ -1318,7 +1349,7 @@ export default function PulsePrReviewOverview() {
                         : '0'
                     }
                     detail={`${findingsTotal.toLocaleString()} total`}
-                    bars={[30, 42, 38, 50, 44, 40]}
+                    bars={derived.sparkBars.findings}
                     barTone="warning"
                   />
                   <MetricTile
