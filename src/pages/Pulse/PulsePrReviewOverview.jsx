@@ -209,6 +209,7 @@ function buildSeries(rows, range, now) {
     approve: 0,
     comment: 0,
     changes: 0,
+    completed: 0,
   }));
 
   rows.forEach((row) => {
@@ -220,6 +221,7 @@ function buildSeries(rows, range, now) {
     );
     const key = row.verdict === 'request_changes' ? 'changes' : row.verdict || 'comment';
     if (key in buckets[index]) buckets[index][key] += 1;
+    if (row.session.status === 'completed') buckets[index].completed += 1;
   });
 
   return buckets;
@@ -407,277 +409,228 @@ function areaPath(points, baseline) {
   return `${smoothPath(points)} L ${points.at(-1).x} ${baseline} L ${points[0].x} ${baseline} Z`;
 }
 
-// ── review-throughput chart: animated verdict trend from live review buckets ───
+// ── review-throughput chart: line graph from live review buckets ──────────────
 function ThroughputChart({ series }) {
   const [hoverIndex, setHoverIndex] = useState(null);
   const width = 640;
   const height = 220;
-  const pad = { left: 28, right: 24, top: 18, bottom: 34 };
+  const pad = { left: 28, right: 24, top: 56, bottom: 34 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const baseline = pad.top + plotH;
   const max = Math.max(
-    ...series.map((d) =>
-      Math.max(d.approve, d.comment, d.changes, d.approve + d.comment + d.changes)
-    ),
+    ...series.map((d) => d.approve + d.comment + d.changes),
+    ...series.map((d) => d.completed || 0),
     1
   );
   const allZero = series.every((d) => d.approve + d.comment + d.changes === 0);
-  const zeroLanes = {
-    approve: baseline - plotH * 0.34,
-    comment: baseline - plotH * 0.22,
-    changes: baseline - plotH * 0.1,
-    total: baseline - plotH * 0.44,
-  };
   const xFor = (index) =>
     series.length <= 1 ? pad.left + plotW / 2 : pad.left + (plotW * index) / (series.length - 1);
   const yFor = (value) => baseline - (value / max) * plotH;
-  const displayYFor = (key, value) => (allZero ? zeroLanes[key] : yFor(value));
-  const withPoints = (key) =>
-    series.map((d, index) => ({
-      x: xFor(index),
-      y: displayYFor(key, d[key]),
-      value: d[key],
-      label: d.t,
-    }));
-  const totalPoints = series.map((d, index) => ({
+  const reviewPoints = series.map((d, index) => ({
     x: xFor(index),
-    y: displayYFor('total', d.approve + d.comment + d.changes),
+    y: yFor(d.approve + d.comment + d.changes),
     value: d.approve + d.comment + d.changes,
     label: d.t,
   }));
-  const paths = [
-    {
-      key: 'approve',
-      label: 'Approve',
-      points: withPoints('approve'),
-      stroke: 'stroke-success',
-      dot: 'fill-success',
-    },
-    {
-      key: 'comment',
-      label: 'Comment',
-      points: withPoints('comment'),
-      stroke: 'stroke-info',
-      dot: 'fill-info',
-    },
-    {
-      key: 'changes',
-      label: 'Changes',
-      points: withPoints('changes'),
-      stroke: 'stroke-warning',
-      dot: 'fill-warning',
-    },
-  ];
+  const completedPoints = series.map((d, index) => ({
+    x: xFor(index),
+    y: yFor(d.completed || 0),
+    value: d.completed || 0,
+    label: d.t,
+  }));
   const activeIndex = hoverIndex ?? Math.max(series.length - 1, 0);
   const active = series[activeIndex];
   const activeX = xFor(activeIndex);
   const activeTotal = active ? active.approve + active.comment + active.changes : 0;
-  const activeY = displayYFor('total', activeTotal);
+  const activeCompleted = active?.completed || 0;
+  const activeY = yFor(activeTotal);
 
   return (
-    <div>
+    <div
+      className="relative h-72 overflow-hidden rounded-lg border border-border/70 bg-background"
+      onMouseLeave={() => setHoverIndex(null)}
+    >
       <div
-        className="relative h-60 overflow-hidden rounded-lg border border-border/70 bg-background"
-        onMouseLeave={() => setHoverIndex(null)}
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, rgba(59, 130, 246, 0) 58%)',
+        }}
+      />
+      <style>
+        {`
+          @keyframes pr-review-line-draw {
+            from { stroke-dashoffset: 1; opacity: .35; }
+            to { stroke-dashoffset: 0; opacity: 1; }
+          }
+          @keyframes pr-review-guide-glow {
+            0%, 100% { opacity: .35; }
+            50% { opacity: .75; }
+          }
+        `}
+      </style>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="relative h-full w-full"
+        role="img"
+        aria-label="Reviews over time line chart"
       >
-        <style>
-          {`
-            @keyframes pr-review-line-draw {
-              from { stroke-dashoffset: 1; opacity: .35; }
-              to { stroke-dashoffset: 0; opacity: 1; }
-            }
-            @keyframes pr-review-area-rise {
-              from { opacity: 0; transform: translateY(10px); }
-              to { opacity: 1; transform: translateY(0); }
-            }
-            @keyframes pr-review-point-pulse {
-              0%, 100% { opacity: .16; transform: scale(.75); }
-              50% { opacity: .5; transform: scale(1.45); }
-            }
-            @keyframes pr-review-guide-glow {
-              0%, 100% { opacity: .45; }
-              50% { opacity: .9; }
-            }
-          `}
-        </style>
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full">
-          <defs>
-            <linearGradient id="pr-throughput-area" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
-            </linearGradient>
-            <filter id="pr-throughput-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="2.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
+        <defs>
+          <linearGradient id="pr-review-blue-area" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="pr-review-green-area" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#22c55e" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+          </linearGradient>
+        </defs>
 
-          <text x={pad.left} y={18} className="fill-foreground text-[11px] font-semibold">
-            Live verdict trend
-          </text>
-          <text
-            x={width - pad.right}
-            y={18}
-            textAnchor="end"
-            className="fill-muted-foreground font-mono text-[10px]"
-          >
-            {activeTotal} active bucket reviews
-          </text>
+        <text x={pad.left} y={30} className="fill-foreground text-[13px] font-semibold">
+          Reviews Over Time
+        </text>
+        <text x={pad.left} y={50} className="fill-muted-foreground text-[11px]">
+          Daily review volume · last {series.length} buckets
+        </text>
 
-          {[0.25, 0.5, 0.75, 1].map((tick) => (
-            <g key={tick}>
-              <line
-                x1={pad.left}
-                x2={width - pad.right}
-                y1={baseline - plotH * tick}
-                y2={baseline - plotH * tick}
-                className="stroke-border/80"
-                strokeDasharray="4 8"
-              />
-              <text
-                x={pad.left - 8}
-                y={baseline - plotH * tick + 3}
-                textAnchor="end"
-                className="fill-muted-foreground/80 font-mono text-[9px]"
-              >
-                {Math.round(max * tick)}
-              </text>
-            </g>
-          ))}
+        <g className="text-[11px]">
+          <rect x={width - 150} y="22" width="7" height="7" rx="2" fill="#3b82f6" />
+          <text x={width - 138} y="29" className="fill-muted-foreground">
+            Reviews
+          </text>
+          <rect x={width - 88} y="22" width="7" height="7" rx="2" fill="#22c55e" />
+          <text x={width - 76} y="29" className="fill-muted-foreground">
+            Completed
+          </text>
+        </g>
+        <text
+          x={width - pad.right}
+          y={50}
+          textAnchor="end"
+          className="fill-muted-foreground font-mono text-[10px]"
+        >
+          {active?.t}: {activeTotal} reviews · {activeCompleted} completed
+        </text>
+
+        {[0.25, 0.5, 0.75, 1].map((tick) => (
           <line
+            key={tick}
             x1={pad.left}
             x2={width - pad.right}
-            y1={baseline}
-            y2={baseline}
-            className="stroke-border"
+            y1={baseline - plotH * tick}
+            y2={baseline - plotH * tick}
+            className="stroke-border/80"
+            strokeWidth="1"
           />
+        ))}
+        <line
+          x1={pad.left}
+          x2={width - pad.right}
+          y1={baseline}
+          y2={baseline}
+          className="stroke-border"
+          strokeWidth="1"
+        />
 
-          <path
-            d={areaPath(totalPoints, baseline)}
-            className="text-primary"
-            fill="url(#pr-throughput-area)"
-            style={{ animation: 'pr-review-area-rise 700ms ease-out both' }}
-          />
+        <path d={areaPath(reviewPoints, baseline)} fill="url(#pr-review-blue-area)" />
+        <path d={areaPath(completedPoints, baseline)} fill="url(#pr-review-green-area)" />
 
-          {paths.map((path, pathIndex) => (
-            <g key={path.key}>
-              <path
-                d={smoothPath(path.points)}
-                fill="none"
-                pathLength="1"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter="url(#pr-throughput-glow)"
-                className={cn(path.stroke)}
-                style={{
-                  strokeDasharray: 1,
-                  animation: `pr-review-line-draw 900ms ${pathIndex * 100}ms ease-out both`,
-                }}
-              />
-              {path.points.map((point, index) => {
-                const activePoint = activeIndex === index;
-                return (
-                  <g key={`${path.key}-${point.label}`}>
-                    {activePoint ? (
-                      <circle
-                        cx={point.x}
-                        cy={point.y}
-                        r="9"
-                        className={cn(path.dot, 'origin-center')}
-                        style={{
-                          transformBox: 'fill-box',
-                          animation: 'pr-review-point-pulse 1.5s ease-in-out infinite',
-                        }}
-                      />
-                    ) : null}
-                    <circle
-                      cx={point.x}
-                      cy={point.y}
-                      r={activePoint ? 6.5 : 4}
-                      className={cn(
-                        path.dot,
-                        'stroke-background transition-[r,opacity] duration-200',
-                        activePoint ? 'opacity-100' : 'opacity-75'
-                      )}
-                      strokeWidth="2.5"
-                    />
-                  </g>
-                );
-              })}
-            </g>
-          ))}
+        <path
+          d={smoothPath(reviewPoints)}
+          fill="none"
+          pathLength="1"
+          stroke="#3b82f6"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            strokeDasharray: 1,
+            animation: 'pr-review-line-draw 900ms ease-out both',
+          }}
+        />
+        <path
+          d={smoothPath(completedPoints)}
+          fill="none"
+          pathLength="1"
+          stroke="#22c55e"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            strokeDasharray: 1,
+            animation: 'pr-review-line-draw 900ms 80ms ease-out both',
+          }}
+        />
 
-          {allZero ? (
-            <g className="pointer-events-none">
-              <rect
-                x={pad.left + 12}
-                y={pad.top + 34}
-                width="220"
-                height="38"
-                rx="8"
-                className="fill-background/80 stroke-border"
-              />
-              <text x={pad.left + 26} y={pad.top + 56} className="fill-foreground text-[11px]">
-                No review throughput yet
-              </text>
-              <text
-                x={pad.left + 26}
-                y={pad.top + 70}
-                className="fill-muted-foreground font-mono text-[9px]"
-              >
-                Live review buckets will appear here.
-              </text>
-            </g>
-          ) : null}
+        {allZero ? (
+          <g className="pointer-events-none">
+            <rect
+              x={pad.left + 12}
+              y={pad.top + 24}
+              width="220"
+              height="38"
+              rx="8"
+              className="fill-background/90 stroke-border"
+            />
+            <text x={pad.left + 26} y={pad.top + 46} className="fill-foreground text-[11px]">
+              No review throughput yet
+            </text>
+            <text
+              x={pad.left + 26}
+              y={pad.top + 60}
+              className="fill-muted-foreground font-mono text-[9px]"
+            >
+              Live review buckets will appear here.
+            </text>
+          </g>
+        ) : null}
 
-          {active ? (
-            <g className="pointer-events-none">
-              <line
-                x1={activeX}
-                x2={activeX}
-                y1={pad.top}
-                y2={baseline}
-                className="stroke-primary/50"
-                strokeDasharray="4 5"
-                style={{ animation: 'pr-review-guide-glow 1.4s ease-in-out infinite' }}
-              />
-              <foreignObject
-                x={Math.min(Math.max(activeX - 72, 8), width - 152)}
-                y={Math.max(pad.top + 8, activeY - 78)}
-                width="144"
-                height="74"
-              >
-                <div className="rounded-lg border border-border bg-card/95 p-2 text-[10px] shadow-lg backdrop-blur">
-                  <div className="mb-1 flex items-center justify-between gap-2 font-mono font-semibold">
-                    <span>{active.t}</span>
-                    <span>{activeTotal} reviews</span>
-                  </div>
-                  <div className="space-y-0.5 font-mono text-muted-foreground">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-success">Approve</span>
-                      <span>{active.approve}</span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-info">Comment</span>
-                      <span>{active.comment}</span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-warning">Changes</span>
-                      <span>{active.changes}</span>
-                    </div>
-                  </div>
-                </div>
-              </foreignObject>
-            </g>
-          ) : null}
+        {active ? (
+          <g className="pointer-events-none">
+            <line
+              x1={activeX}
+              x2={activeX}
+              y1={pad.top}
+              y2={baseline}
+              className="stroke-muted-foreground/60"
+              strokeDasharray="4 5"
+              style={{ animation: 'pr-review-guide-glow 1.4s ease-in-out infinite' }}
+            />
+            <circle
+              cx={activeX}
+              cy={activeY}
+              r="5"
+              fill="#3b82f6"
+              className="stroke-background"
+              strokeWidth="2"
+            />
+            <circle
+              cx={activeX}
+              cy={yFor(activeCompleted)}
+              r="4.5"
+              fill="#22c55e"
+              className="stroke-background"
+              strokeWidth="2"
+            />
+          </g>
+        ) : null}
 
-          {series.map((d, index) => (
+        {series.map((d, index) => {
+          const showLabel = series.length <= 7 || index === 0 || index === series.length - 1;
+          return (
             <g key={d.t}>
+              <text
+                x={xFor(index)}
+                y={height - 18}
+                textAnchor="middle"
+                className={cn(
+                  'fill-muted-foreground font-mono text-[10px] transition-colors',
+                  activeIndex === index && 'fill-foreground'
+                )}
+              >
+                {showLabel ? d.t : ''}
+              </text>
               <rect
                 x={index === 0 ? 0 : (xFor(index - 1) + xFor(index)) / 2}
                 y={0}
@@ -694,29 +647,10 @@ function ThroughputChart({ series }) {
                 onFocus={() => setHoverIndex(index)}
                 tabIndex={0}
               />
-              <title>
-                {`${d.t}: ${d.approve} approve, ${d.comment} comment, ${d.changes} changes`}
-              </title>
-              <text
-                x={xFor(index)}
-                y={height - 12}
-                textAnchor="middle"
-                className={cn(
-                  'fill-muted-foreground font-mono text-[10px] transition-colors',
-                  activeIndex === index && 'fill-foreground'
-                )}
-              >
-                {d.t}
-              </text>
             </g>
-          ))}
-        </svg>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-        <Legend className="bg-success" label="Approve" />
-        <Legend className="bg-info" label="Comment" />
-        <Legend className="bg-warning" label="Changes" />
-      </div>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -779,15 +713,6 @@ function VerdictDonut({ verdicts, total }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function Legend({ className, label }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn('h-2.5 w-2.5 rounded-sm', className)} />
-      {label}
-    </span>
   );
 }
 
