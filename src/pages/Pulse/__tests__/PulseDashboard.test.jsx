@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
     sessions: vi.fn(),
     gitConnections: vi.fn(),
     repoIntelligence: vi.fn(),
-    fleet: vi.fn(),
     autonomy: vi.fn(),
     recentFlowRuns: vi.fn(),
     fleet: vi.fn(),
@@ -216,6 +215,15 @@ describe('PulseDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     flushApi();
+  });
+
+  it('shows the overview skeleton while the initial API payload is loading', () => {
+    mocks.pulseApi.dashboard.mockReturnValue(new Promise(() => {}));
+    render(<PulseDashboard />);
+
+    expect(screen.getByRole('status', { name: 'Loading Pulse overview' })).toBeInTheDocument();
+    expect(screen.queryByText(/Inbox is clear/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No sessions yet/)).not.toBeInTheDocument();
   });
 
   it('renders the empty inbox + no-sessions state after load', async () => {
@@ -697,7 +705,7 @@ describe('PulseDashboard', () => {
     await screen.findByTestId('cmd-palette');
     fireEvent.click(screen.getByRole('button', { name: 'cmd-filter-repo-nomatch' }));
     await waitFor(() => {
-      expect(screen.getByText('No items match your filters.')).toBeInTheDocument();
+      expect(screen.getByText('No items match your filters')).toBeInTheDocument();
     });
   });
 
