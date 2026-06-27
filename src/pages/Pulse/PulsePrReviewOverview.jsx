@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -31,10 +31,11 @@ import { useHeaderActions } from '@/components/app-layout';
 import { cn } from '@/lib/utils';
 import { pulseApi } from '@/services/pulseApiService';
 import { LiveDot, VerdictBadge } from '@/components/pulse/atoms';
+import PulseCommandPalette from '@/components/pulse/PulseCommandPalette';
 import { findingSeverityTone, relativeTime } from '@/lib/pulse/format';
 
 // ──────────────────────────────────────────────────────────────────────────────
-// PR Review · Mission Control
+// PR Review overview
 //
 // Metrics-first overview scoped to autonomous PR review. Values are derived from
 // the same live Pulse endpoints as the main Overview page, plus hydrated
@@ -232,6 +233,8 @@ function buildAttention({ d, inbox }) {
     (item) => item.item_type === 'pull_request' && item.status !== 'completed'
   );
   const critical = d.findings.critical + d.findings.error;
+  const criticalRow = latestRow(d.rows, (row) => row.findings.critical + row.findings.error > 0);
+  const changesRow = latestRow(d.rows, (row) => row.verdict === 'request_changes');
   const attention = [];
 
   if (critical > 0) {
@@ -247,6 +250,7 @@ function buildAttention({ d, inbox }) {
       title: `${critical} critical/error findings in hydrated PR reviews`,
       detail: `${d.findings.critical} critical · ${d.findings.error} error · ${d.findings.warning} warning`,
       action: 'Review',
+      to: criticalRow ? `/pulse/sessions/${criticalRow.session.id}` : '/pulse/runs',
     });
   }
 
@@ -263,6 +267,7 @@ function buildAttention({ d, inbox }) {
       title: `${d.verdicts.request_changes} reviews requested changes`,
       detail: 'Derived from live pr-review verdict payloads',
       action: 'Triage',
+      to: changesRow ? `/pulse/sessions/${changesRow.session.id}` : '/pulse/runs',
     });
   }
 
@@ -275,10 +280,21 @@ function buildAttention({ d, inbox }) {
       title: `${openPrs.length} open PR inbox items can be reviewed`,
       detail: 'From the live Pulse inbox endpoint',
       action: 'Open inbox',
+      to: '/pulse',
     });
   }
 
   return attention.slice(0, 3);
+}
+
+function latestRow(rows, predicate) {
+  return rows
+    .filter(predicate)
+    .sort(
+      (a, b) =>
+        parseTime(b.session.created_at || b.session.completed_at) -
+        parseTime(a.session.created_at || a.session.completed_at)
+    )[0];
 }
 
 // ── small building blocks ───────────────────────────────────────────────────────
@@ -732,6 +748,8 @@ function StatRow({ label, value, sub, accent }) {
 
 function AttentionRow({ item }) {
   const Icon = item.icon;
+  const Action = item.to ? Link : 'button';
+  const actionProps = item.to ? { to: item.to } : { type: 'button' };
   return (
     <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40">
       <span className={cn('w-1 self-stretch rounded-full', item.tone.rail)} />
@@ -754,13 +772,13 @@ function AttentionRow({ item }) {
           {item.detail}
         </div>
       </div>
-      <button
-        type="button"
+      <Action
+        {...actionProps}
         className="hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-accent sm:inline-flex"
       >
         {item.action}
         <ChevronRight className="h-3.5 w-3.5" />
-      </button>
+      </Action>
     </li>
   );
 }
@@ -974,11 +992,15 @@ function PrReviewOverviewSkeleton() {
 }
 
 export default function PulsePrReviewOverview() {
+  const navigate = useNavigate();
   const { setHideAppHeader } = useHeaderActions();
+  const loadSeq = useRef(0);
   const [range, setRange] = useState('7d');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [dashboard, setDashboard] = useState({});
+  const [connections, setConnections] = useState([]);
   const [inbox, setInbox] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [reviewOutputs, setReviewOutputs] = useState({});
@@ -990,14 +1012,28 @@ export default function PulsePrReviewOverview() {
     return () => setHideAppHeader(false);
   }, [setHideAppHeader]);
 
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
+        event.preventDefault();
+        setCmdOpen((value) => !value);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const load = async ({ quiet = false } = {}) => {
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
     if (!quiet) setLoading(true);
     setRefreshing(true);
     try {
-      const [dash, inboxRes, sessionsRes] = await Promise.all([
+      const [dash, inboxRes, sessionsRes, connectionsRes] = await Promise.all([
         pulseApi.dashboard(),
         pulseApi.inbox({ status: 'all', limit: 200 }),
         pulseApi.sessions({ metric: 'pr_reviews', limit: 200 }),
+        pulseApi.gitConnections(),
       ]);
       const nextSessions = sessionsRes?.sessions || [];
       const hydrateTargets = nextSessions.slice(0, 80);
@@ -1010,7 +1046,9 @@ export default function PulsePrReviewOverview() {
           nextOutputs[hydrateTargets[index].id] = result.value;
         }
       });
+      if (loadSeq.current !== seq) return;
       setDashboard(dash || {});
+      setConnections(connectionsRes?.connections || []);
       setInbox(inboxRes?.items || []);
       setSessions(nextSessions);
       setReviewOutputs(nextOutputs);
@@ -1018,10 +1056,14 @@ export default function PulsePrReviewOverview() {
       setAsOf(loadedAt);
       setLastUpdated(new Date(loadedAt));
     } catch (error) {
-      toast.error(error.message || 'Failed to load PR review overview');
+      if (loadSeq.current === seq) {
+        toast.error(error.message || 'Failed to load PR review overview');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (loadSeq.current === seq) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -1183,7 +1225,7 @@ export default function PulsePrReviewOverview() {
         <div className="flex h-16 items-center gap-3 px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <LiveDot size="h-2.5 w-2.5" />
-            <h1 className="truncate text-[15px] font-semibold">PR Review · Mission Control</h1>
+            <h1 className="truncate text-[15px] font-semibold">PR Review</h1>
             <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
               · {derived.loadedReviews} loaded reviews this {rangeLabel(range)}
               {lastUpdated ? ` · updated ${relativeTime(lastUpdated)}` : ''}
@@ -1192,6 +1234,7 @@ export default function PulsePrReviewOverview() {
 
           <button
             type="button"
+            onClick={() => setCmdOpen(true)}
             className="group ml-auto hidden h-9 w-full max-w-xs items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground transition-colors hover:border-ring/50 md:flex"
           >
             <Search className="h-4 w-4" />
@@ -1639,6 +1682,20 @@ export default function PulsePrReviewOverview() {
           </div>
         )}
       </div>
+      {cmdOpen ? (
+        <PulseCommandPalette
+          open
+          onOpenChange={setCmdOpen}
+          inbox={inbox}
+          sessions={sessions}
+          connections={connections}
+          onOpenItem={(item) => {
+            if (item.html_url) window.open(item.html_url, '_blank', 'noopener');
+          }}
+          onOpenSession={(session) => navigate(`/pulse/sessions/${session.id}`)}
+          onFilterRepo={() => navigate('/pulse')}
+        />
+      ) : null}
     </div>
   );
 }
