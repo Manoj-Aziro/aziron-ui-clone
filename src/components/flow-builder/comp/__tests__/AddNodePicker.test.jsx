@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { AddNodePicker, ADD_NODE_PICKER_NODE_COUNT } from '../AddNodePicker';
+import {
+  AddNodePicker,
+  ADD_NODE_PICKER_CATALOG_LENGTH,
+  ADD_NODE_PICKER_NODE_COUNT,
+} from '../AddNodePicker';
 
 // -- Mocks --------------------------------------------------------------------
 vi.mock('@/lib/utils', () => ({
@@ -29,7 +33,7 @@ describe('AddNodePicker', () => {
 
   const pressKey = async (key) => {
     await act(async () => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search nodes' }), { key });
       await Promise.resolve();
     });
   };
@@ -48,6 +52,10 @@ describe('AddNodePicker', () => {
   it('renders when isOpen is true', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
     expect(screen.getByPlaceholderText(allNodesPlaceholder)).toBeInTheDocument();
+  });
+
+  it('derives the displayed node count from the catalog', () => {
+    expect(ADD_NODE_PICKER_NODE_COUNT).toBe(ADD_NODE_PICKER_CATALOG_LENGTH);
   });
 
   it('displays categories when no search query', () => {
@@ -173,24 +181,20 @@ describe('AddNodePicker', () => {
 
   // -- Keyboard shortcuts ------------------------------------------------------
 
-  it('Escape key calls onClose', () => {
+  it('Escape key calls onClose', async () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
+    await pressKey('Escape');
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('Backspace with empty query and selectedCategory goes back to categories', () => {
+  it('Backspace with empty query and selectedCategory goes back to categories', async () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
     // Enter a category
     fireEvent.click(screen.getByText('Data'));
     expect(screen.getByPlaceholderText('Search Data...')).toBeInTheDocument();
 
     // Backspace with empty query
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
-    });
+    await pressKey('Backspace');
     // Should go back to category list
     expect(screen.getByText('Frequently Used')).toBeInTheDocument();
   });
@@ -214,6 +218,20 @@ describe('AddNodePicker', () => {
 
     expect(onAdd).toHaveBeenCalledWith('polling_api', null);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('exposes keyboard active state through listbox aria attributes', async () => {
+    render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
+
+    const input = screen.getByRole('combobox', { name: 'Search nodes' });
+    const listbox = screen.getByRole('listbox', { name: 'Node picker options' });
+
+    await pressKey('ArrowDown');
+
+    const activeOptionId = input.getAttribute('aria-activedescendant');
+    expect(activeOptionId).toBeTruthy();
+    expect(listbox).toHaveAttribute('aria-activedescendant', activeOptionId);
+    expect(document.getElementById(activeOptionId)).toHaveAttribute('aria-selected', 'true');
   });
 
   it('Enter opens an active category row before node selection', async () => {
@@ -246,7 +264,7 @@ describe('AddNodePicker', () => {
   it('clicking a category row focuses category search without adding a node', async () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Control Flow/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Control Flow/ }));
 
     expect(screen.getByPlaceholderText('Search Control Flow...')).toHaveFocus();
     expect(onAdd).not.toHaveBeenCalled();
@@ -256,7 +274,7 @@ describe('AddNodePicker', () => {
   it('clicking a frequent-node card adds the shortcut node type', () => {
     render(<AddNodePicker isOpen onAdd={onAdd} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Human Approval/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Human Approval/ }));
 
     expect(onAdd).toHaveBeenCalledWith('human_approval', null);
     expect(onClose).not.toHaveBeenCalled();

@@ -438,7 +438,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
     }
 
     await handleRawExecuteFlow();
-  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow, onExecute]);
+  }, [dispatch, flowMetadata.variables, handleRawExecuteFlow]);
 
   // ── Execution strip (running node + duration labels) ──────────────────────
   const {
@@ -763,6 +763,13 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, initialFlowData
                     </kbd>{' '}
                     to open the node picker
                   </span>
+                  <a
+                    href="#"
+                    className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
+                    onClick={(event) => event.preventDefault()}
+                  >
+                    Browse starter templates &rarr;
+                  </a>
                 </div>
               </div>
             )}

@@ -543,6 +543,7 @@ const FREQUENT_TYPES = [
 ];
 const CATEGORY_NAMES = Object.keys(CATEGORY_META);
 export const ADD_NODE_PICKER_NODE_COUNT = NODE_CATALOG.length;
+export const ADD_NODE_PICKER_CATALOG_LENGTH = NODE_CATALOG.length;
 const TINT_SUFFIX = '1f';
 
 const getCategory = (name) => ({
@@ -607,13 +608,26 @@ const getActiveSurfaceStyle = (color, active) =>
       }
     : undefined;
 
-function NodeRow({ node, query, active, onSelect, onHover }) {
+const getEntryOptionId = (entry) => {
+  if (entry?.kind === 'category') {
+    return `node-picker-category-${entry.category.name.toLowerCase().replace(/\s+/g, '-')}`;
+  }
+  if (entry?.kind === 'node') {
+    return `node-picker-node-${entry.node.type.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  }
+  return undefined;
+};
+
+function NodeRow({ id, node, query, active, onSelect, onHover }) {
   const Icon = node.icon;
   const color = CATEGORY_META[node.cat]?.color || '#64748b';
 
   return (
     <button
+      id={id}
       type="button"
+      role="option"
+      aria-selected={active}
       onMouseEnter={onHover}
       onFocus={onHover}
       onClick={() => onSelect(node)}
@@ -646,12 +660,15 @@ function NodeRow({ node, query, active, onSelect, onHover }) {
   );
 }
 
-function CategoryRow({ category, active, onSelect, onHover }) {
+function CategoryRow({ id, category, active, onSelect, onHover }) {
   const Icon = category.icon;
 
   return (
     <button
+      id={id}
       type="button"
+      role="option"
+      aria-selected={active}
       onMouseEnter={onHover}
       onFocus={onHover}
       onClick={() => onSelect(category.name)}
@@ -682,13 +699,16 @@ function CategoryRow({ category, active, onSelect, onHover }) {
   );
 }
 
-function FrequentNodeCard({ node, active, onSelect, onHover }) {
+function FrequentNodeCard({ id, node, active, onSelect, onHover }) {
   const Icon = node.icon;
   const color = CATEGORY_META[node.cat]?.color || '#64748b';
 
   return (
     <button
+      id={id}
       type="button"
+      role="option"
+      aria-selected={active}
       onMouseEnter={onHover}
       onFocus={onHover}
       onClick={() => onSelect(node)}
@@ -711,10 +731,17 @@ function FrequentNodeCard({ node, active, onSelect, onHover }) {
 }
 
 export function AddNodePicker({ isOpen, onAdd, onClose }) {
+  if (!isOpen) return null;
+
+  return <AddNodePickerDialog onAdd={onAdd} onClose={onClose} />;
+}
+
+function AddNodePickerDialog({ onAdd, onClose }) {
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef(null);
+  const listboxId = 'add-node-picker-options';
 
   const trimmedQuery = query.trim();
   const activeCategory = selectedCategory
@@ -741,22 +768,20 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
     );
   }, [activeCategory, trimmedQuery]);
 
-  const resetPicker = useCallback(() => {
-    setQuery('');
-    setSelectedCategory(null);
+  useEffect(() => {
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => window.clearTimeout(focusTimer);
+  }, []);
+
+  const handleQueryChange = useCallback((event) => {
+    setQuery(event.target.value);
     setActiveIndex(-1);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    resetPicker();
-    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 0);
-    return () => window.clearTimeout(focusTimer);
-  }, [isOpen, resetPicker]);
-
-  useEffect(() => {
+  const clearQuery = useCallback(() => {
+    setQuery('');
     setActiveIndex(-1);
-  }, [query, selectedCategory]);
+  }, []);
 
   const pickNode = useCallback(
     (node) => {
@@ -768,28 +793,32 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
   const openCategory = useCallback((categoryName) => {
     setSelectedCategory(categoryName);
     setQuery('');
+    setActiveIndex(-1);
     inputRef.current?.focus();
   }, []);
 
   const goBack = useCallback(() => {
     setSelectedCategory(null);
     setQuery('');
+    setActiveIndex(-1);
     inputRef.current?.focus();
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
+  const handleKeyDown = useCallback(
+    (event) => {
+      const stopHandledEvent = () => {
         event.preventDefault();
         event.stopPropagation();
+      };
+
+      if (event.key === 'Escape') {
+        stopHandledEvent();
         onClose();
         return;
       }
 
       if (event.key === 'ArrowDown') {
-        event.preventDefault();
+        stopHandledEvent();
         setActiveIndex((current) =>
           visibleEntries.length ? (current + 1 + visibleEntries.length) % visibleEntries.length : -1
         );
@@ -797,7 +826,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
       }
 
       if (event.key === 'ArrowUp') {
-        event.preventDefault();
+        stopHandledEvent();
         setActiveIndex((current) =>
           visibleEntries.length
             ? current < 0
@@ -809,7 +838,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
       }
 
       if (event.key === 'Enter' && activeIndex >= 0) {
-        event.preventDefault();
+        stopHandledEvent();
         const entry = visibleEntries[activeIndex];
         if (entry?.kind === 'category') openCategory(entry.category.name);
         if (entry?.kind === 'node') pickNode(entry.node);
@@ -817,7 +846,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
       }
 
       if (event.key === 'ArrowRight' && visibleEntries[activeIndex]?.kind === 'category') {
-        event.preventDefault();
+        stopHandledEvent();
         openCategory(visibleEntries[activeIndex].category.name);
         return;
       }
@@ -826,28 +855,18 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
         (event.key === 'ArrowLeft' || (event.key === 'Backspace' && !query)) &&
         selectedCategory
       ) {
-        event.preventDefault();
+        stopHandledEvent();
         goBack();
       }
-    };
-
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [
-    activeIndex,
-    goBack,
-    isOpen,
-    onClose,
-    openCategory,
-    pickNode,
-    query,
-    selectedCategory,
-    visibleEntries,
-  ]);
-
-  if (!isOpen) return null;
+    },
+    [activeIndex, goBack, onClose, openCategory, pickNode, query, selectedCategory, visibleEntries]
+  );
 
   const inCategory = Boolean(activeCategory && !trimmedQuery);
+  const activeOptionId =
+    activeIndex >= 0 && activeIndex < visibleEntries.length
+      ? getEntryOptionId(visibleEntries[activeIndex])
+      : undefined;
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
@@ -867,6 +886,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-label="Add a node"
+        onKeyDownCapture={handleKeyDown}
       >
         <div className="flex-shrink-0 border-b border-border px-3 pb-2.5 pt-3">
           <div className="mb-2.5 flex items-center gap-2">
@@ -909,9 +929,15 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
             <input
               ref={inputRef}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={handleQueryChange}
               autoComplete="off"
               spellCheck={false}
+              role="combobox"
+              aria-label="Search nodes"
+              aria-autocomplete="list"
+              aria-controls={listboxId}
+              aria-expanded="true"
+              aria-activedescendant={activeOptionId}
               placeholder={
                 inCategory
                   ? `Search ${activeCategory.name}...`
@@ -922,7 +948,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
             {query ? (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={clearQuery}
                 className="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-muted"
                 aria-label="Clear search"
               >
@@ -934,7 +960,13 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
           </div>
         </div>
 
-        <div className="flow-node-picker__scroll min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label="Node picker options"
+          aria-activedescendant={activeOptionId}
+          className="flow-node-picker__scroll min-h-0 flex-1 overflow-y-auto px-2 py-1.5"
+        >
           {trimmedQuery ? (
             <>
               {visibleEntries.length ? (
@@ -949,7 +981,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setQuery('')}
+                    onClick={clearQuery}
                     className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                   >
                     Clear search
@@ -959,6 +991,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               {visibleEntries.map((entry, index) => (
                 <NodeRow
                   key={entry.node.type}
+                  id={getEntryOptionId(entry)}
                   node={entry.node}
                   query={trimmedQuery}
                   active={activeIndex === index}
@@ -971,6 +1004,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
             visibleEntries.map((entry, index) => (
               <NodeRow
                 key={entry.node.type}
+                id={getEntryOptionId(entry)}
                 node={entry.node}
                 active={activeIndex === index}
                 onHover={() => setActiveIndex(index)}
@@ -983,6 +1017,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
               {CATEGORIES.map((category, index) => (
                 <CategoryRow
                   key={category.name}
+                  id={getEntryOptionId({ kind: 'category', category })}
                   category={category}
                   active={activeIndex === index}
                   onHover={() => setActiveIndex(index)}
@@ -996,6 +1031,7 @@ export function AddNodePicker({ isOpen, onAdd, onClose }) {
                   return (
                     <FrequentNodeCard
                       key={node.type}
+                      id={getEntryOptionId({ kind: 'node', node })}
                       node={node}
                       active={activeIndex === index}
                       onHover={() => setActiveIndex(index)}

@@ -120,7 +120,6 @@ let mockAddBranchMode = null;
 let mockHandleAddBranchSelection = vi.fn();
 let mockAddNodeEdge = null;
 let mockHandleAddNodeSelection = vi.fn();
-let mockOnOpenAIChat = vi.fn();
 let mockAvailableVersions = [];
 let mockExecutionStrip = {
   runningNodeId: null,
@@ -276,7 +275,6 @@ describe('FlowBuilder', () => {
     mockHandleAddBranchSelection = vi.fn();
     mockAddNodeEdge = null;
     mockHandleAddNodeSelection = vi.fn();
-    mockOnOpenAIChat = vi.fn();
     capturedFlowContext = null;
     capturedOnExecutionVariablesLoaded = null;
     mockAvailableVersions = [];
@@ -500,7 +498,7 @@ describe('FlowBuilder', () => {
     expect(mockHandleAddNodeSelection).toHaveBeenCalledWith('tool', { id: 't1' });
   });
 
-  it('renders the create-page empty state with picker metadata copy', () => {
+  it('renders the create-page empty state with picker metadata and templates entry', () => {
     mockPageMode = 'edit';
     render(<FlowBuilder flowId="flow-1" isCreatePage />);
 
@@ -508,6 +506,7 @@ describe('FlowBuilder', () => {
     expect(screen.getByText(/mocked node types/)).toBeInTheDocument();
     expect(screen.getByText('Ask AI')).toBeInTheDocument();
     expect(screen.getByText(/to open the node picker/)).toBeInTheDocument();
+    expect(screen.getByText(/Browse starter templates/)).toBeInTheDocument();
   });
 
   it('closes the first-node picker via onClose after opening it', () => {
