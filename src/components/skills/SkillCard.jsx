@@ -1,5 +1,16 @@
 import PropTypes from 'prop-types';
-import { Code2, Globe, Lock, MoreVertical, Pencil, Tag, Trash2, Wrench } from 'lucide-react';
+import {
+  CheckSquare,
+  Code2,
+  Globe,
+  Lock,
+  MoreVertical,
+  Pencil,
+  Square,
+  Tag,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,6 +27,7 @@ export function SkillCard({
   onDeleteSkill,
   onSelectionChange,
   selectable = false,
+  selectionMode = false,
   selected = false,
 }) {
   const { t } = useTranslation('skills');
@@ -50,7 +62,7 @@ export function SkillCard({
     >
       <CardHeader className="flex h-full flex-col gap-3 p-0">
         <div className="flex items-start gap-3">
-          {canSelect && (
+          {canSelect && selectionMode && (
             <Checkbox
               checked={selected}
               aria-label={t('bulkDelete.selectSkill', { name })}
@@ -114,6 +126,31 @@ export function SkillCard({
                 className="w-40 p-1"
                 onClick={(event) => event.stopPropagation()}
               >
+                {canSelect && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={
+                        selected
+                          ? t('bulkDelete.unselectSkill', { name })
+                          : t('bulkDelete.selectSkill', { name })
+                      }
+                      onClick={() => {
+                        setActionsOpen(false);
+                        onSelectionChange?.(skill, !selected);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent"
+                    >
+                      {selected ? (
+                        <CheckSquare className="size-3.5 text-muted-foreground" />
+                      ) : (
+                        <Square className="size-3.5 text-muted-foreground" />
+                      )}
+                      {selected ? t('bulkDelete.unselect') : t('bulkDelete.select')}
+                    </button>
+                    <Separator className="my-1" />
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -172,5 +209,6 @@ SkillCard.propTypes = {
   onDeleteSkill: PropTypes.func.isRequired,
   onSelectionChange: PropTypes.func,
   selectable: PropTypes.bool,
+  selectionMode: PropTypes.bool,
   selected: PropTypes.bool,
 };

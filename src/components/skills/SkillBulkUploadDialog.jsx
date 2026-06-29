@@ -65,9 +65,15 @@ export function SkillBulkUploadDialog({
               <FolderOpen className="size-8 text-muted-foreground" />
             )}
             <span className="text-sm font-medium text-foreground">
-              {reading ? t('bulk.reading') : t('bulk.chooseFolder')}
+              {reading
+                ? t('bulk.reading')
+                : hasItems
+                  ? t('bulk.addFolder')
+                  : t('bulk.chooseFolder')}
             </span>
-            <span className="text-xs text-muted-foreground">{t('bulk.chooseHint')}</span>
+            <span className="text-xs text-muted-foreground">
+              {hasItems ? t('bulk.addHint') : t('bulk.chooseHint')}
+            </span>
           </button>
 
           <input

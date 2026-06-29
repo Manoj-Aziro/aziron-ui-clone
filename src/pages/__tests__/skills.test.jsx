@@ -11,11 +11,16 @@ const translations = {
   bulkDelete: {
     selectionLabel: '{{count}} selected',
     visibleCount: '{{count}} visible skills can be selected',
+    all: 'All',
+    toggleAllVisible: 'Select all visible skills',
     selectVisible: 'Select visible',
     unselectVisible: 'Unselect visible',
     clearSelection: 'Clear selection',
     deleteSelected: 'Delete selected',
+    select: 'Select',
+    unselect: 'Unselect',
     selectSkill: 'Select {{name}}',
+    unselectSkill: 'Unselect {{name}}',
     title: 'Delete {{count}} selected skills?',
     description: 'Delete selected skills permanently.',
     confirm: 'Delete selected',
@@ -182,10 +187,18 @@ describe('Skills page', () => {
     renderSkills();
 
     expect(await screen.findByText('Skill One')).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Select Skill One' }));
+    expect(screen.queryByRole('checkbox', { name: 'Select Skill One' })).not.toBeInTheDocument();
+    expect(screen.queryByText('0 selected')).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Skill actions' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Select Skill One' }));
+
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Select Skill Two' }));
 
     expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select all visible skills' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Delete selected' }));
 

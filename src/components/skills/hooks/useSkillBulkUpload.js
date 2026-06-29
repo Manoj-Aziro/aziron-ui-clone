@@ -50,6 +50,71 @@ const countItems = (items) =>
     }
   );
 
+const DUPLICATE_BLOCKING_STATUSES = new Set([
+  SKILL_BULK_IMPORT_STATUS.READY,
+  SKILL_BULK_IMPORT_STATUS.UPLOADING,
+  SKILL_BULK_IMPORT_STATUS.RELEASING,
+  SKILL_BULK_IMPORT_STATUS.BLOCKED,
+  SKILL_BULK_IMPORT_STATUS.UPDATING,
+  SKILL_BULK_IMPORT_STATUS.UPDATED,
+  SKILL_BULK_IMPORT_STATUS.CREATED,
+]);
+
+const getUniqueImportItemId = (preferredId, existingIds) => {
+  const baseId = preferredId || `skill-${existingIds.size + 1}`;
+
+  if (!existingIds.has(baseId)) {
+    return baseId;
+  }
+
+  let index = 2;
+  let nextId = `${baseId}-${index}`;
+
+  while (existingIds.has(nextId)) {
+    index += 1;
+    nextId = `${baseId}-${index}`;
+  }
+
+  return nextId;
+};
+
+const prepareItemsForAppend = (currentItems, incomingItems) => {
+  const existingIds = new Set(currentItems.map((item) => item.id));
+  const existingSlugs = new Set(
+    currentItems
+      .filter((item) => item.slug && DUPLICATE_BLOCKING_STATUSES.has(item.status))
+      .map((item) => item.slug)
+  );
+
+  return incomingItems.map((item) => {
+    let nextItem = item;
+
+    if (item.status === SKILL_BULK_IMPORT_STATUS.READY) {
+      if (existingSlugs.has(item.slug)) {
+        nextItem = {
+          ...item,
+          payload: null,
+          reason: SKILL_BULK_IMPORT_REASON.DUPLICATE_SLUG,
+          status: SKILL_BULK_IMPORT_STATUS.SKIPPED,
+        };
+      } else if (item.slug) {
+        existingSlugs.add(item.slug);
+      }
+    }
+
+    const id = getUniqueImportItemId(
+      nextItem.id || nextItem.folderName || nextItem.slug,
+      existingIds
+    );
+    existingIds.add(id);
+
+    return {
+      ...nextItem,
+      id,
+    };
+  });
+};
+
 const getCreatedSkillId = (response) => {
   const payload = response?.data ?? response;
 
@@ -148,7 +213,6 @@ export function useSkillBulkUpload() {
       const selectedFiles = Array.from(fileList || []);
 
       if (selectedFiles.length === 0) {
-        reset();
         return;
       }
 
@@ -156,11 +220,12 @@ export function useSkillBulkUpload() {
 
       try {
         const prepared = await prepareSkillImportItems(selectedFiles);
-        setItems(prepared);
+        const appended = prepareItemsForAppend(items, prepared);
+        setItems((current) => [...current, ...appended]);
 
-        const nextCounts = countItems(prepared);
+        const nextCounts = countItems(appended);
 
-        if (prepared.length === 0 || nextCounts.ready === 0) {
+        if (appended.length === 0 || nextCounts.ready === 0) {
           toast.warning(t('bulk.allSkipped'));
         } else if (nextCounts.skipped > 0) {
           toast.warning(t('bulk.skippedWarning', { count: nextCounts.skipped }));
@@ -172,7 +237,7 @@ export function useSkillBulkUpload() {
         setReading(false);
       }
     },
-    [reset, t]
+    [items, t]
   );
 
   const upload = useCallback(async () => {

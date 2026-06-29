@@ -171,6 +171,66 @@ description: Use for frontend work.
     expect(toast.warning).toHaveBeenCalledWith('bulk.summary');
   });
 
+  it('adds repeated folder selections into the same upload batch', async () => {
+    createSkill
+      .mockResolvedValueOnce({ data: { id: 'skill-1' } })
+      .mockResolvedValueOnce({ data: { id: 'skill-2' } });
+
+    renderHarness(queryClient);
+
+    fireEvent.click(screen.getByRole('button', { name: 'open bulk uploader' }));
+
+    const input = screen.getByTestId('skill-bulk-upload-input');
+    fireEvent.change(input, {
+      target: {
+        files: [
+          fileWithPath(
+            'one/SKILL.md',
+            `---
+name: one
+description: First skill.
+---`
+          ),
+        ],
+      },
+    });
+
+    await screen.findByRole('heading', { name: 'one' });
+    expect(screen.getByText('bulk.addFolder')).toBeInTheDocument();
+
+    fireEvent.change(input, {
+      target: {
+        files: [
+          fileWithPath(
+            'two/SKILL.md',
+            `---
+name: two
+description: Second skill.
+---`
+          ),
+        ],
+      },
+    });
+
+    await screen.findByRole('heading', { name: 'two' });
+    expect(screen.getByRole('heading', { name: 'one' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /bulk.upload$/ }));
+
+    await waitFor(() => {
+      expect(createSkill).toHaveBeenCalledTimes(2);
+    });
+    expect(createSkill.mock.calls[0][0]).toMatchObject({
+      name: 'one',
+      slug: 'one',
+    });
+    expect(createSkill.mock.calls[1][0]).toMatchObject({
+      name: 'two',
+      slug: 'two',
+    });
+    expect(releaseSkill).toHaveBeenCalledTimes(2);
+  });
+
   it('continues uploading later skills when an initial release fails', async () => {
     createSkill
       .mockResolvedValueOnce({ data: { id: 'skill-1' } })

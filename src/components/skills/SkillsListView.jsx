@@ -140,6 +140,7 @@ export function SkillsListView({
               onDeleteSkill={onDeleteSkill}
               onSelectionChange={onToggleSkillSelection}
               selectable
+              selectionMode={selectedSkillsCount > 0}
               selected={selectedSkillIds.has(String(skill.id ?? ''))}
             />
           ))}
