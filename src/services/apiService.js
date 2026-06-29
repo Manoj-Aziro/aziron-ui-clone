@@ -141,6 +141,58 @@ export const unpublishFlow = (flowId) => {
   return apiClient.delete(API_ENDPOINTS.FLOWS.PUBLISH(flowId));
 };
 
+export const listSkills = ({ q = '', limit = 20, offset = 0 } = {}) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.GET_ALL, {
+    params: {
+      q,
+      limit,
+      offset,
+    },
+  });
+};
+
+export const getSkill = (skillId) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.GET_ONE(skillId));
+};
+
+export const resolveSkill = (slug, { version = 'latest' } = {}) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.RESOLVE(slug), { params: { version } });
+};
+
+export const createSkill = (data) => {
+  return apiClient.post(API_ENDPOINTS.SKILLS.CREATE, data);
+};
+
+export const updateSkillMetadata = (skillId, data) => {
+  return apiClient.put(API_ENDPOINTS.SKILLS.UPDATE(skillId), data);
+};
+
+export const updateSkillFiles = (skillId, data) => {
+  return apiClient.put(API_ENDPOINTS.SKILLS.UPDATE_FILES(skillId), data);
+};
+
+export const deleteSkill = (skillId) => {
+  return apiClient.delete(API_ENDPOINTS.SKILLS.DELETE(skillId));
+};
+
+export const releaseSkill = (skillId, data) => {
+  return apiClient.post(API_ENDPOINTS.SKILLS.RELEASE(skillId), data);
+};
+
+export const listSkillVersions = (skillId) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.GET_VERSIONS(skillId));
+};
+
+export const getSkillVersion = (skillId, version) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.GET_VERSION(skillId, version));
+};
+
+export const downloadSkillBundle = (skillId, version) => {
+  return apiClient.get(API_ENDPOINTS.SKILLS.DOWNLOAD_VERSION(skillId, version), {
+    responseType: 'blob',
+  });
+};
+
 export const getMarketplaceAssets = ({ search, limit, offset, only } = {}) => {
   const params = {};
 
