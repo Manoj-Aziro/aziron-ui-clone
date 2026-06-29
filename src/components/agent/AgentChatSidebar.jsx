@@ -104,15 +104,7 @@ import { useAgentUploadRehydration } from '@/hooks/useAgentUploadRehydration';
 import { useFileStatusPoller } from '@/hooks/useFileStatusPoller';
 
 function showLeftPanel(isRpan, isMob) {
-  if (isMob) {
-    if (isRpan) {
-      return false;
-    } else {
-      return true;
-    }
-  } else {
-    return true;
-  }
+  return !isMob || !isRpan;
 }
 
 const getFlowVariableValue = (variable) =>
@@ -184,6 +176,9 @@ const getNextToolStepGroup = ({ groupedByToolName, currentGroup, toolName, step 
   return { toolName, steps: [step] };
 };
 
+const isToolExecutionEvent = (eventType) =>
+  eventType === 'tool_execution_start' || eventType === 'tool_execution_complete';
+
 const groupToolEventsByName = (toolEvents) => {
   const groupedByToolName = [];
   let currentGroup = null;
@@ -192,7 +187,7 @@ const groupToolEventsByName = (toolEvents) => {
     const eventType = step.metadata?.eventType;
     const toolName = step.metadata?.tool_name || 'tool';
 
-    if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+    if (isToolExecutionEvent(eventType)) {
       currentGroup = getNextToolStepGroup({
         groupedByToolName,
         currentGroup,
@@ -222,16 +217,21 @@ const getToolStepContentForParsing = (step) => {
   return contentToParse;
 };
 
+const getToolStepRawContent = (step) =>
+  typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '');
+
+const parseToolCompleteStep = (step) => JSON.parse(getToolStepContentForParsing(step));
+
 const getToolCompleteContent = (completeEvents) => {
   const combinedData = [];
   let hasNonJsonContent = false;
   const allContents = [];
 
   completeEvents.forEach((step) => {
-    allContents.push(typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? ''));
+    allContents.push(getToolStepRawContent(step));
 
     try {
-      combinedData.push(JSON.parse(getToolStepContentForParsing(step)));
+      combinedData.push(parseToolCompleteStep(step));
     } catch {
       hasNonJsonContent = true;
     }
@@ -295,6 +295,37 @@ const createToolEventGroup = (messageIndex, toolEvents) => {
   };
 };
 
+const appendImportantEventGroups = ({ finalResult, eventGroupsByMessage, messageIndex }) => {
+  const groupedEvents = eventGroupsByMessage[messageIndex];
+  if (!groupedEvents) {
+    return;
+  }
+
+  const thinkingEvents = groupedEvents[VITAL_EVENTS_GROUPS.REASONING];
+  if (thinkingEvents) {
+    finalResult.push(createReasoningEventGroup(messageIndex, thinkingEvents));
+  }
+
+  const toolEvents = groupedEvents[VITAL_EVENTS_GROUPS.TOOL_CALL];
+  const toolEventGroup = toolEvents ? createToolEventGroup(messageIndex, toolEvents) : null;
+  if (toolEventGroup) {
+    finalResult.push(toolEventGroup);
+  }
+};
+
+const appendGroupedMessage = ({ finalResult, eventGroupsByMessage, currentMsg }) => {
+  const { originalIndex, ...msgWithoutIndex } = currentMsg;
+  finalResult.push(msgWithoutIndex);
+
+  if (currentMsg.sender === 'user') {
+    appendImportantEventGroups({
+      finalResult,
+      eventGroupsByMessage,
+      messageIndex: originalIndex,
+    });
+  }
+};
+
 // Helper function to extract reasoning from thinking event content
 export function extractReasoning(content) {
   if (!content || typeof content !== 'string') {
@@ -354,26 +385,13 @@ export function groupImportantEvents(messages) {
   }
 
   const finalResult = [];
-  for (let i = 0; i < result.length; i++) {
-    const currentMsg = result[i];
-    const { originalIndex, ...msgWithoutIndex } = currentMsg;
-    const messageIndex = originalIndex;
-
-    finalResult.push(msgWithoutIndex);
-
-    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
-      if (thinkingEvents) {
-        finalResult.push(createReasoningEventGroup(messageIndex, thinkingEvents));
-      }
-
-      const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-      const toolEventGroup = toolEvents ? createToolEventGroup(messageIndex, toolEvents) : null;
-      if (toolEventGroup) {
-        finalResult.push(toolEventGroup);
-      }
-    }
-  }
+  result.forEach((currentMsg) =>
+    appendGroupedMessage({
+      finalResult,
+      eventGroupsByMessage,
+      currentMsg,
+    })
+  );
 
   return finalResult;
 }

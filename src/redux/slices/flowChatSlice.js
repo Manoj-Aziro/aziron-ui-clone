@@ -318,6 +318,511 @@ const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessag
   );
 };
 
+const getFlowEventMessageContent = (rawMessage) => {
+  if (typeof rawMessage === 'string') {
+    return rawMessage;
+  }
+
+  if (rawMessage && typeof rawMessage === 'object' && typeof rawMessage.content === 'string') {
+    return rawMessage.content;
+  }
+
+  return '';
+};
+
+const getFlowEventPayload = (event, flowExecution) => {
+  const eventType = resolveFlowEventType(event);
+  const eventActionType = eventType;
+  const executionId = event?.execution_id || null;
+  const timestamp = event?.timestamp || new Date().toISOString();
+  const status = event?.status || {};
+  const isFlowCompletedEvent = eventActionType === 'flow_completed';
+  const rawFlowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
+  const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
+  const hasNodeInput =
+    Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
+    Object.prototype.hasOwnProperty.call(event, 'node_input');
+  const hasNodeOutput =
+    Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
+    Object.prototype.hasOwnProperty.call(event, 'node_output');
+
+  return {
+    eventType,
+    eventActionType,
+    executionId,
+    timestamp,
+    status,
+    isFlowCompletedEvent,
+    flowStatus: isFlowCompletedEvent ? 'completed' : rawFlowStatus,
+    nodeId: event?.event?.node_id || event?.node_id || '',
+    nodeName: event?.event?.node_name || event?.node_name || '',
+    nodeType: event?.event?.node_type || event?.node_type || '',
+    prevNodeId: event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '',
+    priority: event?.event?.priority || event?.priority || 'low',
+    messageContent: getFlowEventMessageContent(event?.message),
+    hasNodeInput,
+    hasNodeOutput,
+    nodeInput: hasNodeInput ? (streamEventPayload?.node_input ?? event?.node_input) : undefined,
+    nodeOutput: hasNodeOutput ? (streamEventPayload?.node_output ?? event?.node_output) : undefined,
+  };
+};
+
+const resetFlowExecutionForNewExecution = (flowExecution, executionId) => {
+  if (!executionId || !flowExecution.executionId || flowExecution.executionId === executionId) {
+    return;
+  }
+
+  flowExecution.nodeStatuses = {};
+  flowExecution.nodeDetails = {};
+  flowExecution.events = [];
+};
+
+const updateFlowExecutionCurrentNode = (flowExecution, payload) => {
+  if (payload.isFlowCompletedEvent) {
+    flowExecution.currentNode = '';
+    return;
+  }
+
+  flowExecution.currentNode = resolveCurrentFlowNode({
+    status: payload.status,
+    eventType: payload.eventType,
+    nodeId: payload.nodeId,
+    existingCurrentNode: flowExecution.currentNode,
+  });
+};
+
+const appendFlowExecutionEvent = (flowExecution, payload, eventId) => {
+  flowExecution.events.push({
+    id: eventId,
+    executionId: payload.executionId || flowExecution.executionId || null,
+    eventType: payload.eventType,
+    prevNodeId: payload.prevNodeId,
+    nodeId: payload.nodeId,
+    nodeName: payload.nodeName,
+    nodeType: payload.nodeType,
+    priority: payload.priority,
+    flowStatus: payload.flowStatus,
+    timestamp: payload.timestamp,
+    message: payload.messageContent,
+    nodeInput: payload.nodeInput,
+    nodeOutput: payload.nodeOutput,
+  });
+
+  if (flowExecution.events.length > 150) {
+    flowExecution.events = flowExecution.events.slice(-150);
+  }
+};
+
+const updateFlowExecutionNodeDetails = (flowExecution, payload, eventId) => {
+  if (!payload.nodeId) {
+    return;
+  }
+
+  const existingNodeDetails = flowExecution.nodeDetails?.[payload.nodeId] || {};
+  const nextNodeDetails = {
+    ...existingNodeDetails,
+    eventId,
+    executionId: payload.executionId || flowExecution.executionId || null,
+    eventType: payload.eventType,
+    prevNodeId: payload.prevNodeId,
+    nodeId: payload.nodeId,
+    nodeName: payload.nodeName || existingNodeDetails.nodeName || '',
+    nodeType: payload.nodeType || existingNodeDetails.nodeType || '',
+    priority: payload.priority,
+    flowStatus: payload.flowStatus,
+    timestamp: payload.timestamp,
+    message: payload.messageContent || existingNodeDetails.message || '',
+  };
+
+  if (payload.hasNodeInput) {
+    nextNodeDetails.nodeInput = payload.nodeInput;
+  }
+
+  if (payload.hasNodeOutput) {
+    nextNodeDetails.nodeOutput = payload.nodeOutput;
+  }
+
+  flowExecution.nodeDetails[payload.nodeId] = nextNodeDetails;
+};
+
+const applyFlowExecutionEvent = (flowExecution, event) => {
+  const payload = getFlowEventPayload(event, flowExecution);
+  resetFlowExecutionForNewExecution(flowExecution, payload.executionId);
+
+  flowExecution.executionId = payload.executionId || flowExecution.executionId;
+  flowExecution.flowStatus = payload.flowStatus;
+  updateFlowExecutionCurrentNode(flowExecution, payload);
+  flowExecution.progress = payload.status?.progress || flowExecution.progress;
+  flowExecution.lastEventType = payload.eventActionType || payload.eventType;
+  flowExecution.updatedAt = payload.timestamp;
+
+  if (payload.nodeId) {
+    flowExecution.nodeStatuses[payload.nodeId] = mapFlowNodeStatusFromEventType(
+      payload.eventType,
+      flowExecution.nodeStatuses[payload.nodeId]
+    );
+  }
+
+  const eventId =
+    event?.event_id ||
+    event?.id ||
+    `${payload.timestamp}-${payload.eventType}-${payload.nodeId || 'flow'}`;
+  appendFlowExecutionEvent(flowExecution, payload, eventId);
+  updateFlowExecutionNodeDetails(flowExecution, payload, eventId);
+};
+
+const normalizeAwaitingApprovalInputRequest = (inputRequest) => {
+  if (!inputRequest || typeof inputRequest !== 'object') {
+    return null;
+  }
+
+  return {
+    prompt: inputRequest.prompt ?? '',
+    input_type: inputRequest.input_type ?? inputRequest.inputType ?? 'text',
+    custom_fields: inputRequest.custom_fields ?? inputRequest.customFields ?? null,
+    default_value: inputRequest.default_value ?? inputRequest.defaultValue ?? null,
+    options: Array.isArray(inputRequest.options) ? inputRequest.options : [],
+  };
+};
+
+const normalizeAwaitingApprovalSnapshot = (awaitingApproval) => {
+  if (!awaitingApproval || typeof awaitingApproval !== 'object') {
+    return null;
+  }
+
+  return {
+    executionId: String(awaitingApproval.executionId || '').trim(),
+    nodeId: String(awaitingApproval.nodeId || '').trim(),
+    nodeType: String(awaitingApproval.nodeType || '').trim(),
+    nodeName: String(awaitingApproval.nodeName || '').trim(),
+    inputRequest: normalizeAwaitingApprovalInputRequest(awaitingApproval.inputRequest),
+    capturedAt:
+      awaitingApproval.capturedAt && Number.isFinite(Number(awaitingApproval.capturedAt))
+        ? Number(awaitingApproval.capturedAt)
+        : Date.now(),
+  };
+};
+
+const getExecutionConversationMessageContext = (message) => {
+  const executionMessageId = String(message?.id || '').trim();
+  const content = resolveExecutionConversationContent(message);
+  const timestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
+  const nodeId = String(message?.node_id || message?.nodeId || '').trim();
+  const executionId = String(message?.execution_id || message?.executionId || '').trim();
+  const sender = isExecutionConversationUserPrompt(message) ? 'user' : 'agent';
+
+  return {
+    executionMessageId,
+    content,
+    timestamp,
+    nodeId,
+    executionId,
+    sender,
+    role: sender === 'user' ? 'user' : 'assistant',
+  };
+};
+
+const isSameExecutionConversationMessage = (existingMessage, context) => {
+  const metadata = existingMessage?.metadata || {};
+  if (context.executionMessageId && metadata.executionMessageId === context.executionMessageId) {
+    return true;
+  }
+
+  return (
+    existingMessage.sender === context.sender &&
+    String(existingMessage.data || '').trim() === context.content &&
+    String(metadata.executionId || '').trim() === context.executionId &&
+    String(metadata.nodeId || '').trim() === context.nodeId &&
+    toIsoTimestamp(metadata.timestamp) === context.timestamp
+  );
+};
+
+const createExecutionConversationChatMessage = (message, context) => ({
+  id: context.executionMessageId || generateId(),
+  sender: context.sender,
+  role: context.role,
+  data: context.content,
+  model: 'flow',
+  error: false,
+  metadata: {
+    ...(message?.metadata && typeof message.metadata === 'object' ? message.metadata : {}),
+    eventType: message?.event_type || message?.eventType || 'message',
+    executionId: context.executionId || null,
+    nodeId: context.nodeId || null,
+    nodeName: message?.node_name || message?.nodeName || '',
+    executionMessageId: context.executionMessageId || null,
+    timestamp: context.timestamp,
+  },
+});
+
+const getEffectiveNodeOutputFromMessage = (message) => {
+  const incomingMetadata =
+    message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+  const nodeOutputRaw =
+    parseNodeOutputPayload(incomingMetadata.node_output ?? incomingMetadata.nodeOutput) || null;
+
+  if (!nodeOutputRaw || typeof nodeOutputRaw !== 'object') {
+    return null;
+  }
+
+  if (nodeOutputRaw.output && typeof nodeOutputRaw.output === 'object') {
+    return parseNodeOutputPayload(nodeOutputRaw.output) || nodeOutputRaw.output;
+  }
+
+  return nodeOutputRaw;
+};
+
+const hasRichNodeOutput = (nodeOutput) =>
+  Boolean(
+    nodeOutput &&
+    (nodeOutput.inference_metrics ||
+      nodeOutput.metrics ||
+      nodeOutput.artifact_path ||
+      nodeOutput.artifact_url ||
+      nodeOutput.training_metrics ||
+      nodeOutput.result ||
+      nodeOutput.adaptive_card ||
+      nodeOutput.media_type ||
+      (Array.isArray(nodeOutput.panels) && nodeOutput.panels.length))
+  );
+
+const createExecutionConversationNodeResultMessage = (message, context, nodeOutput) => {
+  const incomingMetadata =
+    message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+
+  return {
+    id: `${context.executionMessageId || generateId()}-result`,
+    sender: 'agent',
+    role: 'assistant',
+    data: `Node **${message?.node_name || context.nodeId}** completed`,
+    model: 'flow-node-result',
+    error: false,
+    metadata: {
+      eventType: 'node_completed',
+      nodeId: context.nodeId || '',
+      nodeName: message?.node_name || message?.nodeName || '',
+      nodeType: incomingMetadata?.node_type || incomingMetadata?.nodeType || '',
+      nodeOutput,
+      executionId: context.executionId || null,
+      timestamp: context.timestamp,
+    },
+  };
+};
+
+const appendExecutionConversationMessages = (flowState, message, context) => {
+  flowState.messages.push(createExecutionConversationChatMessage(message, context));
+
+  const nodeOutput = getEffectiveNodeOutputFromMessage(message);
+  const eventType = String(message?.event_type || message?.eventType || '').trim();
+  if (eventType === 'node_completed' && hasRichNodeOutput(nodeOutput)) {
+    flowState.messages.push(
+      createExecutionConversationNodeResultMessage(message, context, nodeOutput)
+    );
+  }
+};
+
+const applyInputRequiredExecutionMessage = (flowState, flowExecution, message, context) => {
+  const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
+  flowExecution.awaitingApproval = nextAwaitingApproval;
+  flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
+  flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
+  flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
+    ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
+    executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
+    nodeId: nextAwaitingApproval.nodeId,
+    nodeName: nextAwaitingApproval.nodeName,
+    nodeType: nextAwaitingApproval.nodeType,
+    eventType: 'input_required',
+    flowStatus: flowExecution.flowStatus || 'running',
+    timestamp: context.timestamp,
+    message: context.content,
+  };
+  flowExecution.lastEventType = 'input_required';
+  flowExecution.updatedAt = context.timestamp;
+  flowState.status = 'idle';
+};
+
+const buildPendingFlowMessageAttachments = (flowState, fileAttachments, fileMetadataIds) => {
+  if (fileAttachments || !fileMetadataIds || fileMetadataIds.length === 0) {
+    return fileAttachments;
+  }
+
+  return flowState.uploadedFiles
+    .filter((file) => fileMetadataIds.includes(file.fileMetadataId))
+    .map((file) => ({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      fileMetadataId: file.fileMetadataId,
+      uploadStatus: 'completed',
+      uploadProgress: 100,
+      fileRefId: file.fileRefId,
+      preview: file.preview,
+    }));
+};
+
+const appendPendingFlowUserMessage = (flowState, message, messageFileAttachments) => {
+  if (!message?.trim() && !messageFileAttachments) {
+    return;
+  }
+
+  const messageId = generateId();
+  flowState.messages.push({
+    id: messageId,
+    sender: 'user',
+    data: message || '',
+    model: null,
+    error: false,
+    fileAttachments: messageFileAttachments || undefined,
+  });
+  flowState.currentUploadMessageId = messageId;
+};
+
+const shouldSkipFlowFulfillmentForConversation = (flowState, targetConversationId) => {
+  const currentConversationId = flowState.conversationId ?? null;
+
+  return Boolean(
+    currentConversationId && targetConversationId && currentConversationId !== targetConversationId
+  );
+};
+
+const applyAwaitingApprovalResponse = (flowState, response) => {
+  flowState.flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
+  flowState.flowExecution.awaitingApproval = response.awaitingApproval;
+  flowState.status = 'idle';
+  flowState.error = null;
+};
+
+const applyFlowGenerationDoneResponse = (flowState, response) => {
+  if (!flowState.flowExecution) {
+    flowState.flowExecution = createInitialFlowExecutionState();
+  }
+  flowState.flowExecution.createdFlowId = response?.flowId ?? null;
+  flowState.flowExecution.createdFlowName = response?.flowName ?? null;
+  flowState.status = 'succeeded';
+  flowState.error = null;
+};
+
+const updateFlowExecutionFromFulfilledResponse = (flowExecution, resolvedFlowStatus) => {
+  const currentStatus = flowExecution.flowStatus;
+  const isStillRunning = !currentStatus || currentStatus === 'running' || currentStatus === 'idle';
+
+  if (resolvedFlowStatus) {
+    flowExecution.flowStatus = resolvedFlowStatus;
+    if (resolvedFlowStatus !== 'running') {
+      flowExecution.currentNode = '';
+    }
+    return;
+  }
+
+  if (isStillRunning) {
+    flowExecution.flowStatus = 'completed';
+    flowExecution.currentNode = '';
+  }
+};
+
+const appendFulfilledFlowAgentMessage = (flowState, response) => {
+  flowState.messages.push({
+    id: response?.id ?? generateId(),
+    sender: 'agent',
+    data: response?.content ?? '',
+    model: response?.model ?? undefined,
+    error: false,
+    metadata: response?.metadata ?? undefined,
+  });
+};
+
+const applyStandardFlowFulfillmentResponse = (flowState, response) => {
+  const resolvedFlowStatus = String(response?.metadata?.flowStatus || '').trim();
+  if (flowState.flowExecution) {
+    updateFlowExecutionFromFulfilledResponse(flowState.flowExecution, resolvedFlowStatus);
+  }
+  appendFulfilledFlowAgentMessage(flowState, response);
+  flowState.status = resolvedFlowStatus === 'failed' ? 'failed' : 'succeeded';
+  flowState.error = null;
+};
+
+const applyFlowFulfillmentResponse = (flowState, response) => {
+  if (response?.awaitingApproval) {
+    applyAwaitingApprovalResponse(flowState, response);
+    return;
+  }
+
+  if (response?.model === 'flow-generation-done') {
+    applyFlowGenerationDoneResponse(flowState, response);
+    return;
+  }
+
+  applyStandardFlowFulfillmentResponse(flowState, response);
+};
+
+const markExecutingNodesStopped = (flowExecution) => {
+  if (!flowExecution?.nodeStatuses || typeof flowExecution.nodeStatuses !== 'object') {
+    return;
+  }
+
+  Object.keys(flowExecution.nodeStatuses).forEach((nodeId) => {
+    if (flowExecution.nodeStatuses[nodeId] === 'Executing') {
+      flowExecution.nodeStatuses[nodeId] = 'Stopped';
+    }
+  });
+};
+
+const restoreLastUploadedFilesSnapshot = (flowState) => {
+  if (flowState.lastUploadedFilesSnapshot && flowState.lastUploadedFilesSnapshot.length > 0) {
+    flowState.uploadedFiles = flowState.lastUploadedFilesSnapshot;
+    flowState.lastUploadedFilesSnapshot = [];
+  }
+};
+
+const markLastUserMessageAborted = (flowState) => {
+  if (flowState.messages.length === 0) {
+    return;
+  }
+
+  const lastMessage = flowState.messages[flowState.messages.length - 1];
+  if (lastMessage.sender === 'user') {
+    lastMessage.aborted = true;
+  }
+};
+
+const applyAbortedFlowMessageRejection = (flowState, message) => {
+  flowState.status = 'idle';
+  flowState.currentQuery = message || '';
+  flowState.currentUploadMessageId = null;
+
+  const flowExecution = flowState.flowExecution;
+  if (flowExecution) {
+    flowExecution.flowStatus = 'cancelled';
+    flowExecution.currentNode = '';
+    markExecutingNodesStopped(flowExecution);
+  }
+
+  restoreLastUploadedFilesSnapshot(flowState);
+  markLastUserMessageAborted(flowState);
+};
+
+const applyFailedFlowMessageRejection = (
+  flowState,
+  { errorMessage, isCreateFlowGenerationError }
+) => {
+  flowState.currentUploadMessageId = null;
+  flowState.status = 'failed';
+  flowState.error = errorMessage;
+
+  if (isCreateFlowGenerationError) {
+    return;
+  }
+
+  flowState.messages.push({
+    id: generateId(),
+    sender: 'agent',
+    data: errorMessage,
+    model: undefined,
+    error: true,
+  });
+};
+
 const createInitialFlowChatState = () => ({
   messages: [],
   currentQuery: '',
@@ -590,126 +1095,7 @@ const flowChatSlice = createSlice({
 
       const flowState = ensureFlowChatState(state, agentId);
       const flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
-
-      const eventType = resolveFlowEventType(event);
-      const eventActionType = eventType;
-
-      const executionId = event?.execution_id || null;
-      const timestamp = event?.timestamp || new Date().toISOString();
-      const status = event?.status || {};
-      // Detect backend flow_completed event — overrides any status value
-      const isFlowCompletedEvent = eventActionType === 'flow_completed';
-      const rawFlowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
-      const flowStatus = isFlowCompletedEvent ? 'completed' : rawFlowStatus;
-      const nodeId = event?.event?.node_id || event?.node_id || '';
-      const nodeName = event?.event?.node_name || event?.node_name || '';
-      const nodeType = event?.event?.node_type || event?.node_type || '';
-      const prevNodeId =
-        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
-      const priority = event?.event?.priority || event?.priority || 'low';
-      const rawMessage = event?.message;
-      let messageContent = '';
-      if (typeof rawMessage === 'string') {
-        messageContent = rawMessage;
-      } else if (rawMessage && typeof rawMessage === 'object') {
-        if (typeof rawMessage.content === 'string') {
-          messageContent = rawMessage.content;
-        }
-      }
-      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
-      const hasNodeInput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_input');
-      const hasNodeOutput =
-        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
-        Object.prototype.hasOwnProperty.call(event, 'node_output');
-      const nodeInput = hasNodeInput
-        ? (streamEventPayload?.node_input ?? event?.node_input)
-        : undefined;
-      const nodeOutput = hasNodeOutput
-        ? (streamEventPayload?.node_output ?? event?.node_output)
-        : undefined;
-
-      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
-        flowExecution.nodeStatuses = {};
-        flowExecution.nodeDetails = {};
-        flowExecution.events = [];
-      }
-
-      flowExecution.executionId = executionId || flowExecution.executionId;
-      flowExecution.flowStatus = flowStatus;
-      // Clear the running node immediately on completion so UI resets without waiting for further events
-      if (isFlowCompletedEvent) {
-        flowExecution.currentNode = '';
-      } else {
-        flowExecution.currentNode = resolveCurrentFlowNode({
-          status,
-          eventType,
-          nodeId,
-          existingCurrentNode: flowExecution.currentNode,
-        });
-      }
-      flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventActionType || eventType;
-      flowExecution.updatedAt = timestamp;
-
-      if (nodeId) {
-        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
-          eventType,
-          flowExecution.nodeStatuses[nodeId]
-        );
-      }
-
-      const eventId =
-        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
-      flowExecution.events.push({
-        id: eventId,
-        executionId: executionId || flowExecution.executionId || null,
-        eventType,
-        prevNodeId,
-        nodeId,
-        nodeName,
-        nodeType,
-        priority,
-        flowStatus,
-        timestamp,
-        message: messageContent,
-        nodeInput,
-        nodeOutput,
-      });
-
-      if (flowExecution.events.length > 150) {
-        flowExecution.events = flowExecution.events.slice(-150);
-      }
-
-      if (nodeId) {
-        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
-        const nextNodeDetails = {
-          ...existingNodeDetails,
-          eventId,
-          executionId: executionId || flowExecution.executionId || null,
-          eventType,
-          prevNodeId,
-          nodeId,
-          nodeName: nodeName || existingNodeDetails.nodeName || '',
-          nodeType: nodeType || existingNodeDetails.nodeType || '',
-          priority,
-          flowStatus,
-          timestamp,
-          message: messageContent || existingNodeDetails.message || '',
-        };
-
-        if (hasNodeInput) {
-          nextNodeDetails.nodeInput = nodeInput;
-        }
-
-        if (hasNodeOutput) {
-          nextNodeDetails.nodeOutput = nodeOutput;
-        }
-
-        flowExecution.nodeDetails[nodeId] = nextNodeDetails;
-      }
-
+      applyFlowExecutionEvent(flowExecution, event);
       flowState.flowExecution = flowExecution;
     },
     recordFlowGenerationEvent(state, action) {
@@ -758,41 +1144,7 @@ const flowChatSlice = createSlice({
         events: safeEvents,
         lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
         updatedAt: updatedAt || nowIso,
-        awaitingApproval:
-          awaitingApproval && typeof awaitingApproval === 'object'
-            ? {
-                executionId: String(awaitingApproval.executionId || '').trim(),
-                nodeId: String(awaitingApproval.nodeId || '').trim(),
-                nodeType: String(awaitingApproval.nodeType || '').trim(),
-                nodeName: String(awaitingApproval.nodeName || '').trim(),
-                inputRequest:
-                  awaitingApproval.inputRequest && typeof awaitingApproval.inputRequest === 'object'
-                    ? {
-                        prompt: awaitingApproval.inputRequest.prompt ?? '',
-                        input_type:
-                          awaitingApproval.inputRequest.input_type ??
-                          awaitingApproval.inputRequest.inputType ??
-                          'text',
-                        custom_fields:
-                          awaitingApproval.inputRequest.custom_fields ??
-                          awaitingApproval.inputRequest.customFields ??
-                          null,
-                        default_value:
-                          awaitingApproval.inputRequest.default_value ??
-                          awaitingApproval.inputRequest.defaultValue ??
-                          null,
-                        options: Array.isArray(awaitingApproval.inputRequest.options)
-                          ? awaitingApproval.inputRequest.options
-                          : [],
-                      }
-                    : null,
-                capturedAt:
-                  awaitingApproval.capturedAt &&
-                  Number.isFinite(Number(awaitingApproval.capturedAt))
-                    ? Number(awaitingApproval.capturedAt)
-                    : Date.now(),
-              }
-            : null,
+        awaitingApproval: normalizeAwaitingApprovalSnapshot(awaitingApproval),
       };
     },
     addFlowNotification(state, action) {
@@ -1047,120 +1399,17 @@ const flowChatSlice = createSlice({
         return;
       }
 
-      const executionMessageId = String(message?.id || '').trim();
-      const messageContent = resolveExecutionConversationContent(message);
-      const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
-      const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
-      const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
-      const sender = isExecutionConversationUserPrompt(message) ? 'user' : 'agent';
-      const role = sender === 'user' ? 'user' : 'assistant';
-
-      const alreadyExists = flowState.messages.some((existingMessage) => {
-        const metadata = existingMessage?.metadata || {};
-        if (executionMessageId && metadata.executionMessageId === executionMessageId) {
-          return true;
-        }
-
-        return (
-          existingMessage.sender === sender &&
-          String(existingMessage.data || '').trim() === messageContent &&
-          String(metadata.executionId || '').trim() === messageExecutionId &&
-          String(metadata.nodeId || '').trim() === messageNodeId &&
-          toIsoTimestamp(metadata.timestamp) === executionMessageTimestamp
-        );
-      });
+      const context = getExecutionConversationMessageContext(message);
+      const alreadyExists = flowState.messages.some((existingMessage) =>
+        isSameExecutionConversationMessage(existingMessage, context)
+      );
 
       if (!alreadyExists) {
-        flowState.messages.push({
-          id: executionMessageId || generateId(),
-          sender,
-          role,
-          data: messageContent,
-          model: 'flow',
-          error: false,
-          metadata: {
-            ...(message?.metadata && typeof message.metadata === 'object' ? message.metadata : {}),
-            eventType: message?.event_type || message?.eventType || 'message',
-            executionId: messageExecutionId || null,
-            nodeId: messageNodeId || null,
-            nodeName: message?.node_name || message?.nodeName || '',
-            executionMessageId: executionMessageId || null,
-            timestamp: executionMessageTimestamp,
-          },
-        });
-
-        // For node_completed events, the backend (sse_stream.go enrichMessage)
-        // attaches the node's full output under metadata.node_output. Mirror
-        // the live SSE branch in flowChatThunk: when the output is "rich"
-        // (artifact_path / metrics / panels / …) emit a separate
-        // flow-node-result message so FlowNodeResultCard renders the
-        // <video>/<chart>/<table> inline. Without this the chat shows only
-        // plain "Completed: …" text for runs triggered outside the chat
-        // (e.g. via aziron-cli flows execute).
-        const incomingMetadata =
-          message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
-        const nodeOutputRaw =
-          parseNodeOutputPayload(incomingMetadata.node_output ?? incomingMetadata.nodeOutput) ||
-          null;
-        // code_block-style envelopes wrap the real return value under .output.
-        const effectiveNodeOutput =
-          nodeOutputRaw && typeof nodeOutputRaw === 'object'
-            ? nodeOutputRaw.output && typeof nodeOutputRaw.output === 'object'
-              ? parseNodeOutputPayload(nodeOutputRaw.output) || nodeOutputRaw.output
-              : nodeOutputRaw
-            : null;
-        const eventType = String(message?.event_type || message?.eventType || '').trim();
-        const isRichOutput =
-          effectiveNodeOutput &&
-          (effectiveNodeOutput.inference_metrics ||
-            effectiveNodeOutput.metrics ||
-            effectiveNodeOutput.artifact_path ||
-            effectiveNodeOutput.artifact_url ||
-            effectiveNodeOutput.training_metrics ||
-            effectiveNodeOutput.result ||
-            effectiveNodeOutput.adaptive_card ||
-            effectiveNodeOutput.media_type ||
-            (Array.isArray(effectiveNodeOutput.panels) && effectiveNodeOutput.panels.length));
-        if (eventType === 'node_completed' && isRichOutput) {
-          flowState.messages.push({
-            id: `${executionMessageId || generateId()}-result`,
-            sender: 'agent',
-            role: 'assistant',
-            data: `Node **${message?.node_name || messageNodeId}** completed`,
-            model: 'flow-node-result',
-            error: false,
-            metadata: {
-              eventType: 'node_completed',
-              nodeId: messageNodeId || '',
-              nodeName: message?.node_name || message?.nodeName || '',
-              nodeType: incomingMetadata?.node_type || incomingMetadata?.nodeType || '',
-              nodeOutput: effectiveNodeOutput,
-              executionId: messageExecutionId || null,
-              timestamp: executionMessageTimestamp,
-            },
-          });
-        }
+        appendExecutionConversationMessages(flowState, message, context);
       }
 
       if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
-        const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
-        flowExecution.awaitingApproval = nextAwaitingApproval;
-        flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
-        flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
-        flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
-          ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
-          executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
-          nodeId: nextAwaitingApproval.nodeId,
-          nodeName: nextAwaitingApproval.nodeName,
-          nodeType: nextAwaitingApproval.nodeType,
-          eventType: 'input_required',
-          flowStatus: flowExecution.flowStatus || 'running',
-          timestamp: executionMessageTimestamp,
-          message: messageContent,
-        };
-        flowExecution.lastEventType = 'input_required';
-        flowExecution.updatedAt = executionMessageTimestamp;
-        flowState.status = 'idle';
+        applyInputRequiredExecutionMessage(flowState, flowExecution, message, context);
       }
 
       flowState.flowExecution = flowExecution;
@@ -1317,35 +1566,12 @@ const flowChatSlice = createSlice({
 
         flowState.lastUploadedFilesSnapshot = [...flowState.uploadedFiles];
 
-        let messageFileAttachments = fileAttachments;
-
-        if (!messageFileAttachments && fileMetadataIds && fileMetadataIds.length > 0) {
-          messageFileAttachments = flowState.uploadedFiles
-            .filter((f) => fileMetadataIds.includes(f.fileMetadataId))
-            .map((f) => ({
-              name: f.name,
-              size: f.size,
-              type: f.type,
-              fileMetadataId: f.fileMetadataId,
-              uploadStatus: 'completed',
-              uploadProgress: 100,
-              fileRefId: f.fileRefId,
-              preview: f.preview,
-            }));
-        }
-
-        if (message?.trim() || messageFileAttachments) {
-          const messageId = generateId();
-          flowState.messages.push({
-            id: messageId,
-            sender: 'user',
-            data: message || '',
-            model: null,
-            error: false,
-            fileAttachments: messageFileAttachments || undefined,
-          });
-          flowState.currentUploadMessageId = messageId;
-        }
+        const messageFileAttachments = buildPendingFlowMessageAttachments(
+          flowState,
+          fileAttachments,
+          fileMetadataIds
+        );
+        appendPendingFlowUserMessage(flowState, message, messageFileAttachments);
 
         flowState.status = 'loading';
         flowState.error = null;
@@ -1365,57 +1591,11 @@ const flowChatSlice = createSlice({
         }
 
         flowState.activeRequestId = null;
-
-        const currentConversationId = flowState.conversationId ?? null;
-
-        if (
-          currentConversationId &&
-          targetConversationId &&
-          currentConversationId !== targetConversationId
-        ) {
+        if (shouldSkipFlowFulfillmentForConversation(flowState, targetConversationId)) {
           return;
         }
 
-        if (response?.awaitingApproval) {
-          flowState.flowExecution = flowState.flowExecution || createInitialFlowExecutionState();
-          flowState.flowExecution.awaitingApproval = response.awaitingApproval;
-          flowState.status = 'idle';
-          flowState.error = null;
-        } else if (response?.model === 'flow-generation-done') {
-          if (!flowState.flowExecution) {
-            flowState.flowExecution = createInitialFlowExecutionState();
-          }
-          flowState.flowExecution.createdFlowId = response?.flowId ?? null;
-          flowState.flowExecution.createdFlowName = response?.flowName ?? null;
-          flowState.status = 'succeeded';
-          flowState.error = null;
-        } else {
-          const resolvedFlowStatus = String(response?.metadata?.flowStatus || '').trim();
-          if (flowState.flowExecution) {
-            const currentStatus = flowState.flowExecution.flowStatus;
-            const isStillRunning =
-              !currentStatus || currentStatus === 'running' || currentStatus === 'idle';
-            if (resolvedFlowStatus) {
-              flowState.flowExecution.flowStatus = resolvedFlowStatus;
-              if (resolvedFlowStatus !== 'running') {
-                flowState.flowExecution.currentNode = '';
-              }
-            } else if (isStillRunning) {
-              flowState.flowExecution.flowStatus = 'completed';
-              flowState.flowExecution.currentNode = '';
-            }
-          }
-          flowState.messages.push({
-            id: response?.id ?? generateId(),
-            sender: 'agent',
-            data: response?.content ?? '',
-            model: response?.model ?? undefined,
-            error: false,
-            metadata: response?.metadata ?? undefined,
-          });
-          flowState.status = resolvedFlowStatus === 'failed' ? 'failed' : 'succeeded';
-          flowState.error = null;
-        }
+        applyFlowFulfillmentResponse(flowState, response);
 
         if (targetConversationId !== null) {
           flowState.conversationId = targetConversationId;
@@ -1441,38 +1621,7 @@ const flowChatSlice = createSlice({
         flowState.activeRequestId = null;
 
         if (aborted) {
-          flowState.status = 'idle';
-          flowState.currentQuery = message || '';
-          flowState.currentUploadMessageId = null;
-
-          const flowExecution = flowState.flowExecution;
-          if (flowExecution) {
-            flowExecution.flowStatus = 'cancelled';
-            flowExecution.currentNode = '';
-
-            if (flowExecution.nodeStatuses && typeof flowExecution.nodeStatuses === 'object') {
-              Object.keys(flowExecution.nodeStatuses).forEach((nodeId) => {
-                if (flowExecution.nodeStatuses[nodeId] === 'Executing') {
-                  flowExecution.nodeStatuses[nodeId] = 'Stopped';
-                }
-              });
-            }
-          }
-
-          if (
-            flowState.lastUploadedFilesSnapshot &&
-            flowState.lastUploadedFilesSnapshot.length > 0
-          ) {
-            flowState.uploadedFiles = flowState.lastUploadedFilesSnapshot;
-            flowState.lastUploadedFilesSnapshot = [];
-          }
-
-          if (flowState.messages.length > 0) {
-            const lastMessage = flowState.messages[flowState.messages.length - 1];
-            if (lastMessage.sender === 'user') {
-              lastMessage.aborted = true;
-            }
-          }
+          applyAbortedFlowMessageRejection(flowState, message);
           return;
         }
 
@@ -1481,19 +1630,10 @@ const flowChatSlice = createSlice({
         const isCreateFlowGenerationError =
           agent?.flowChatMode === 'create' && payload?.isFlowGenerationError === true;
 
-        flowState.currentUploadMessageId = null;
-        flowState.status = 'failed';
-        flowState.error = errorMessage;
-
-        if (!isCreateFlowGenerationError) {
-          flowState.messages.push({
-            id: generateId(),
-            sender: 'agent',
-            data: errorMessage,
-            model: undefined,
-            error: true,
-          });
-        }
+        applyFailedFlowMessageRejection(flowState, {
+          errorMessage,
+          isCreateFlowGenerationError,
+        });
       })
       // ── uploadAgentFiles ────────────────────────────────────────────────────
       .addCase(uploadAgentFiles.pending, (state, action) => {
@@ -1705,6 +1845,270 @@ export const {
   completeExecutionConversationStream,
 } = flowChatSlice.actions;
 
+const processSseLine = async (line, streamState, onEvent) => {
+  if (!line.trim()) {
+    streamState.currentEventType = '';
+    return false;
+  }
+
+  if (line.startsWith('event:')) {
+    streamState.currentEventType = line.slice(6).trim();
+    return false;
+  }
+
+  if (!line.startsWith('data:')) {
+    return false;
+  }
+
+  const rawData = line.slice(5).trim();
+  if (!rawData) {
+    return false;
+  }
+
+  return (await onEvent({ eventType: streamState.currentEventType, rawData })) === false;
+};
+
+const readSseStream = async (body, onEvent) => {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  const streamState = { buffer: '', currentEventType: '' };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    streamState.buffer += decoder.decode(value, { stream: true });
+    const lines = streamState.buffer.split('\n');
+    streamState.buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      if (await processSseLine(line, streamState, onEvent)) {
+        return;
+      }
+    }
+  }
+};
+
+const buildResumeAwaitingApproval = ({ parsed, executionId, nodeId }) => {
+  const inputReq = parsed.event?.input_request;
+
+  return {
+    executionId: parsed.execution_id || executionId,
+    nodeId: parsed.event?.node_id || nodeId,
+    nodeType: parsed.event?.node_type || '',
+    nodeName: parsed.event?.node_name || '',
+    inputRequest: inputReq
+      ? {
+          prompt: inputReq.prompt,
+          input_type: inputReq.input_type,
+          custom_fields: inputReq.custom_fields,
+          default_value: inputReq.default_value,
+          options: inputReq.options,
+        }
+      : null,
+    capturedAt: Date.now(),
+  };
+};
+
+const dispatchResumeInputPrompt = ({ dispatch, agentId, parsed }) => {
+  const inputReq = parsed.event?.input_request;
+  if (!inputReq?.prompt) {
+    return;
+  }
+
+  dispatch(
+    addAgentMessage({
+      agentId,
+      response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
+    })
+  );
+};
+
+const dispatchResumeFlowProgressEvent = ({ dispatch, agentId, parsed }) => {
+  const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
+  if (!flowProgressEvent) {
+    return;
+  }
+
+  dispatch(
+    upsertFlowProgressEvent({
+      agentId,
+      displayEvent: flowProgressEvent,
+      executionId: parsed.execution_id || null,
+      flowStatus: parsed.status?.flow_status || null,
+      progress: parsed.status?.progress || null,
+    })
+  );
+};
+
+const dispatchResumeExecutionEvent = ({ dispatch, agentId, parsed, flowEventType }) => {
+  if (parsed.event?.node_id || flowEventType === 'flow_completed') {
+    dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+  }
+};
+
+const handleResumeFlowEventPayload = ({ dispatch, agentId, parsed, executionId, nodeId }) => {
+  const flowEventType = resolveFlowEventType(parsed);
+  if (flowEventType !== 'input_required') {
+    dispatchResumeExecutionEvent({ dispatch, agentId, parsed, flowEventType });
+    return null;
+  }
+
+  const awaitingApproval = buildResumeAwaitingApproval({ parsed, executionId, nodeId });
+  dispatchResumeInputPrompt({ dispatch, agentId, parsed });
+  dispatchResumeExecutionEvent({ dispatch, agentId, parsed, flowEventType });
+  return awaitingApproval;
+};
+
+const shouldShowResumeNotification = (parsed) => {
+  const priority = parsed.event?.priority || '';
+  const showInConversation =
+    parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+
+  return priority === 'high' || priority === 'medium' || showInConversation;
+};
+
+const handleResumeNotificationPayload = ({ dispatch, agentId, parsed, executionId, nodeId }) => {
+  const flowEventType = resolveFlowEventType(parsed);
+  if (shouldShowResumeNotification(parsed)) {
+    dispatch(addFlowNotification({ agentId, notification: parsed }));
+  }
+
+  const awaitingApproval =
+    flowEventType === 'input_required'
+      ? buildResumeAwaitingApproval({ parsed, executionId, nodeId })
+      : null;
+  if (awaitingApproval) {
+    dispatchResumeInputPrompt({ dispatch, agentId, parsed });
+  }
+  dispatchResumeExecutionEvent({ dispatch, agentId, parsed, flowEventType });
+  return awaitingApproval;
+};
+
+const handleResumeParsedPayload = ({ dispatch, agentId, parsed, executionId, nodeId }) => {
+  dispatchResumeFlowProgressEvent({ dispatch, agentId, parsed });
+
+  if (parsed.type === 'event') {
+    return handleResumeFlowEventPayload({ dispatch, agentId, parsed, executionId, nodeId });
+  }
+
+  if (parsed.type === 'notification') {
+    return handleResumeNotificationPayload({ dispatch, agentId, parsed, executionId, nodeId });
+  }
+
+  return null;
+};
+
+const readResumeExecutionStream = async ({ body, dispatch, agentId, executionId, nodeId }) => {
+  let awaitingApproval = null;
+
+  await readSseStream(body, async ({ rawData }) => {
+    if (rawData === '[DONE]') {
+      return false;
+    }
+
+    if (rawData === '{}') {
+      return true;
+    }
+
+    try {
+      const parsed = JSON.parse(rawData);
+      awaitingApproval =
+        handleResumeParsedPayload({ dispatch, agentId, parsed, executionId, nodeId }) ||
+        awaitingApproval;
+    } catch {
+      // ignore parse errors
+    }
+
+    return true;
+  });
+
+  return awaitingApproval;
+};
+
+const buildExecutionConversationNotification = (parsed) => ({
+  id: parsed?.id,
+  event_id: parsed?.id,
+  type: 'notification',
+  message: { content: parsed?.message },
+  event: {
+    type: 'notification',
+    node_id: parsed?.node_id,
+    node_name: parsed?.node_name,
+    message: parsed?.message,
+  },
+  execution_id: parsed?.execution_id,
+  flow_id: parsed?.flow_id,
+  timestamp: parsed?.created_at,
+});
+
+const handleExecutionConversationMessageEvent = ({ dispatch, agentId, parsed }) => {
+  const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
+  if (msgEventType === 'agent_input') {
+    return;
+  }
+
+  if (msgEventType === 'notification') {
+    dispatch(
+      addFlowNotification({
+        agentId,
+        notification: buildExecutionConversationNotification(parsed),
+      })
+    );
+    return;
+  }
+
+  dispatch(addExecutionConversationMessage({ agentId, message: parsed }));
+};
+
+const handleExecutionConversationSseEvent = ({
+  dispatch,
+  agentId,
+  executionId,
+  eventType,
+  rawData,
+}) => {
+  try {
+    const parsed = JSON.parse(rawData);
+
+    if (eventType === 'message') {
+      handleExecutionConversationMessageEvent({ dispatch, agentId, parsed });
+    }
+
+    if (eventType === 'done') {
+      dispatch(
+        completeExecutionConversationStream({
+          agentId,
+          executionId,
+          status: parsed?.status || 'completed',
+        })
+      );
+    }
+  } catch (parseError) {
+    console.error('Failed to parse execution conversation event:', parseError, rawData);
+  }
+};
+
+const readExecutionConversationResponseStream = async ({
+  body,
+  dispatch,
+  agentId,
+  executionId,
+}) => {
+  await readSseStream(body, async ({ eventType, rawData }) => {
+    handleExecutionConversationSseEvent({
+      dispatch,
+      agentId,
+      executionId,
+      eventType,
+      rawData,
+    });
+    return true;
+  });
+};
+
 // Defined after slice so it can reference slice action creators via module-level exports
 export const resumeFlowExecution = createAsyncThunk(
   RESUME_FLOW_EXECUTION_TYPE,
@@ -1733,129 +2137,13 @@ export const resumeFlowExecution = createAsyncThunk(
     let awaitingApproval = null;
 
     try {
-      const reader = streamResp.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      outerLoop: while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-
-          if (line.startsWith('data:')) {
-            const data = line.substring(5).trim();
-            if (!data || data === '[DONE]' || data === '{}') {
-              if (data === '[DONE]') break outerLoop;
-              continue;
-            }
-
-            try {
-              const parsed = JSON.parse(data);
-              const flowEventType = resolveFlowEventType(parsed);
-              const flowProgressEvent = normalizeFlowStreamDisplayEvent(parsed);
-              if (flowProgressEvent) {
-                dispatch(
-                  upsertFlowProgressEvent({
-                    agentId,
-                    displayEvent: flowProgressEvent,
-                    executionId: parsed.execution_id || null,
-                    flowStatus: parsed.status?.flow_status || null,
-                    progress: parsed.status?.progress || null,
-                  })
-                );
-              }
-
-              if (parsed.type === 'event') {
-                if (flowEventType === 'input_required') {
-                  const inputReq = parsed.event?.input_request;
-                  // buildAwaitingApprovalState equivalent inline
-                  awaitingApproval = {
-                    executionId: parsed.execution_id || executionId,
-                    nodeId: parsed.event?.node_id || nodeId,
-                    nodeType: parsed.event?.node_type || '',
-                    nodeName: parsed.event?.node_name || '',
-                    inputRequest: inputReq
-                      ? {
-                          prompt: inputReq.prompt,
-                          input_type: inputReq.input_type,
-                          custom_fields: inputReq.custom_fields,
-                          default_value: inputReq.default_value,
-                          options: inputReq.options,
-                        }
-                      : null,
-                    capturedAt: Date.now(),
-                  };
-                  if (inputReq?.prompt) {
-                    dispatch(
-                      addAgentMessage({
-                        agentId,
-                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
-                      })
-                    );
-                  }
-                }
-                if (parsed.event?.node_id) {
-                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (flowEventType === 'flow_completed') {
-                  // flow_completed has no node_id — dispatch explicitly so reducer marks status
-                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                }
-              } else if (parsed.type === 'notification') {
-                const priority = parsed.event?.priority || '';
-                const showInConversation =
-                  parsed.message?.show_in_conversation === true ||
-                  parsed.event?.show_in_conversation === true;
-
-                if (priority === 'high' || priority === 'medium' || showInConversation) {
-                  dispatch(addFlowNotification({ agentId, notification: parsed }));
-                }
-
-                if (flowEventType === 'input_required') {
-                  const inputReq = parsed.event?.input_request;
-                  awaitingApproval = {
-                    executionId: parsed.execution_id || executionId,
-                    nodeId: parsed.event?.node_id || nodeId,
-                    nodeType: parsed.event?.node_type || '',
-                    nodeName: parsed.event?.node_name || '',
-                    inputRequest: inputReq
-                      ? {
-                          prompt: inputReq.prompt,
-                          input_type: inputReq.input_type,
-                          custom_fields: inputReq.custom_fields,
-                          default_value: inputReq.default_value,
-                          options: inputReq.options,
-                        }
-                      : null,
-                    capturedAt: Date.now(),
-                  };
-                  if (inputReq?.prompt) {
-                    dispatch(
-                      addAgentMessage({
-                        agentId,
-                        response: { id: generateId(), content: inputReq.prompt, model: 'flow' },
-                      })
-                    );
-                  }
-                }
-
-                if (parsed.event?.node_id) {
-                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                } else if (flowEventType === 'flow_completed') {
-                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
-                }
-              }
-            } catch {
-              // ignore parse errors
-            }
-          }
-        }
-      }
+      awaitingApproval = await readResumeExecutionStream({
+        body: streamResp.body,
+        dispatch,
+        agentId,
+        executionId,
+        nodeId,
+      });
     } catch (streamError) {
       if (signal.aborted || streamError?.name === 'AbortError') {
         throw streamError;
@@ -1912,93 +2200,12 @@ export const watchExecutionConversationStream = createAsyncThunk(
         throw new Error(`Failed to watch execution: ${response.statusText}`);
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let currentEventType = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (!line.trim()) {
-            currentEventType = '';
-            continue;
-          }
-
-          if (line.startsWith('event:')) {
-            currentEventType = line.slice(6).trim();
-            continue;
-          }
-
-          if (!line.startsWith('data:')) {
-            continue;
-          }
-
-          const rawData = line.slice(5).trim();
-          if (!rawData) {
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(rawData);
-
-            if (currentEventType === 'message') {
-              const msgEventType = String(parsed?.event_type || parsed?.eventType || '').trim();
-              if (msgEventType === 'agent_input') {
-                // raw LLM prompt — never useful in chat UI
-              } else if (msgEventType === 'notification') {
-                dispatch(
-                  addFlowNotification({
-                    agentId: normalizedAgentId,
-                    notification: {
-                      id: parsed?.id,
-                      event_id: parsed?.id,
-                      type: 'notification',
-                      message: { content: parsed?.message },
-                      event: {
-                        type: 'notification',
-                        node_id: parsed?.node_id,
-                        node_name: parsed?.node_name,
-                        message: parsed?.message,
-                      },
-                      execution_id: parsed?.execution_id,
-                      flow_id: parsed?.flow_id,
-                      timestamp: parsed?.created_at,
-                    },
-                  })
-                );
-              } else {
-                dispatch(
-                  addExecutionConversationMessage({
-                    agentId: normalizedAgentId,
-                    message: parsed,
-                  })
-                );
-              }
-            }
-
-            if (currentEventType === 'done') {
-              dispatch(
-                completeExecutionConversationStream({
-                  agentId: normalizedAgentId,
-                  executionId: normalizedExecutionId,
-                  status: parsed?.status || 'completed',
-                })
-              );
-            }
-          } catch (parseError) {
-            console.error('Failed to parse execution conversation event:', parseError, rawData);
-          }
-        }
-      }
+      await readExecutionConversationResponseStream({
+        body: response.body,
+        dispatch,
+        agentId: normalizedAgentId,
+        executionId: normalizedExecutionId,
+      });
 
       return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: false };
     } catch (error) {
