@@ -11,7 +11,9 @@ import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
 import { MarketplacePrecheckModal } from '@/components/marketplace/marketplace-precheck-modal';
 import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent-card';
 import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
+import { MarketplaceSkillCard } from '@/components/marketplace/marketplace-skill-card';
 import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
+import azironSkills from '@/data/aziron-skills.json';
 import StickToBottom from '@/components/stick-to-bottom';
 import { useSlashFocus } from '@/hooks/use-slash-focus';
 import { ResizableLayout } from '@/layouts/resize-layout';
@@ -43,11 +45,27 @@ function clampLimit(value) {
 }
 
 function normalizeOnly(value) {
-  if (value === 'agent' || value === 'flows') {
+  if (value === 'agent' || value === 'flows' || value === 'skills') {
     return value;
   }
 
   return 'all';
+}
+
+function normalizeCategory(value) {
+  return String(value || '').trim();
+}
+
+function matchesSkill(skill, query) {
+  const normalizedQuery = query.trim().toLowerCase();
+
+  if (!normalizedQuery) {
+    return true;
+  }
+
+  return [skill?.name, skill?.description, skill?.category, skill?.id]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(normalizedQuery));
 }
 
 function resolveListApiMessage(error, t) {
@@ -131,6 +149,7 @@ function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
 function applyMarketplaceQueryParams(draft, nextValues, currentQuery) {
   const nextOnly = normalizeOnly(nextValues.only ?? currentQuery.only);
   const nextSearch = (nextValues.search ?? currentQuery.search).trim();
+  const nextCategory = normalizeCategory(nextValues.category ?? currentQuery.category);
   const nextOffset = toPositiveInt(nextValues.offset ?? currentQuery.offset, 0);
   const nextLimit = clampLimit(
     toPositiveInt(nextValues.limit ?? currentQuery.limit, DEFAULT_LIMIT) || DEFAULT_LIMIT
@@ -146,6 +165,12 @@ function applyMarketplaceQueryParams(draft, nextValues, currentQuery) {
     draft.set('search', nextSearch);
   } else {
     draft.delete('search');
+  }
+
+  if (nextOnly === 'skills' && nextCategory) {
+    draft.set('category', nextCategory);
+  } else {
+    draft.delete('category');
   }
 
   draft.set('limit', String(nextLimit));
@@ -169,6 +194,7 @@ export default function Marketplace() {
 
   const urlOnly = normalizeOnly(searchParams.get('only'));
   const urlSearch = searchParams.get('search') || '';
+  const urlCategory = normalizeCategory(searchParams.get('category'));
   const urlOffset = toPositiveInt(searchParams.get('offset'), 0);
   const urlLimit = clampLimit(
     toPositiveInt(searchParams.get('limit'), DEFAULT_LIMIT) || DEFAULT_LIMIT
@@ -203,10 +229,11 @@ export default function Marketplace() {
           search: urlSearch,
           offset: urlOffset,
           limit: urlLimit,
+          category: urlCategory,
         });
       }, options);
     },
-    [setSearchParams, urlLimit, urlOffset, urlOnly, urlSearch]
+    [setSearchParams, urlCategory, urlLimit, urlOffset, urlOnly, urlSearch]
   );
 
   useEffect(() => {
@@ -228,6 +255,16 @@ export default function Marketplace() {
     let cancelled = false;
 
     async function loadMarketplace() {
+      if (urlOnly === 'skills') {
+        setIsLoading(false);
+        setError('');
+        setAgents([]);
+        setFlows([]);
+        setMetadata(null);
+        previousQuerySignatureRef.current = querySignature;
+        return;
+      }
+
       setIsLoading(true);
       setError('');
 
@@ -236,7 +273,7 @@ export default function Marketplace() {
           search: urlSearch,
           limit: urlLimit,
           offset: urlOffset,
-          only: urlOnly === 'all' ? undefined : urlOnly === 'agent' ? 'flows' : urlOnly,
+          only: urlOnly === 'all' ? undefined : urlOnly,
         });
 
         if (cancelled) {
@@ -283,19 +320,55 @@ export default function Marketplace() {
     };
   }, [querySignature, t, urlLimit, urlOffset, urlOnly, urlSearch]);
 
-  const returnedCombined = useMemo(
-    () => getCombinedCount(metadata?.returned, agents.length, flows.length),
-    [agents.length, flows.length, metadata?.returned]
+  const skillCategories = useMemo(
+    () => (Array.isArray(azironSkills.categories) ? azironSkills.categories : []),
+    []
   );
+
+  const filteredSkills = useMemo(() => {
+    if (urlOnly !== 'skills') {
+      return [];
+    }
+
+    const skills = Array.isArray(azironSkills.skills) ? azironSkills.skills : [];
+    const category = urlCategory.toLowerCase();
+
+    return skills.filter((skill) => {
+      const categoryMatches = !category || String(skill?.category || '').toLowerCase() === category;
+      return categoryMatches && matchesSkill(skill, urlSearch);
+    });
+  }, [urlCategory, urlOnly, urlSearch]);
+
+  const displayedSkills = useMemo(() => {
+    if (urlOnly !== 'skills') {
+      return [];
+    }
+
+    return filteredSkills;
+  }, [filteredSkills, urlOnly]);
 
   const totalCombined = useMemo(
-    () => getCombinedCount(metadata?.totals, agents.length, flows.length),
-    [agents.length, flows.length, metadata?.totals]
+    () =>
+      urlOnly === 'skills'
+        ? filteredSkills.length
+        : getCombinedCount(metadata?.totals, agents.length, flows.length),
+    [agents.length, filteredSkills.length, flows.length, metadata?.totals, urlOnly]
   );
 
-  const loadedCombined = useMemo(() => agents.length + flows.length, [agents.length, flows.length]);
+  const loadedCombined = useMemo(
+    () => (urlOnly === 'skills' ? displayedSkills.length : agents.length + flows.length),
+    [agents.length, displayedSkills.length, flows.length, urlOnly]
+  );
 
-  const hasNext = loadedCombined < totalCombined;
+  const returnedCombined = useMemo(
+    () =>
+      urlOnly === 'skills'
+        ? displayedSkills.length
+        : getCombinedCount(metadata?.returned, agents.length, flows.length),
+    [agents.length, displayedSkills.length, flows.length, metadata?.returned, urlOnly]
+  );
+
+  const hasNext = urlOnly !== 'skills' && loadedCombined < totalCombined;
 
   const loadMore = useCallback(() => {
     if (isLoading || !hasNext) {
@@ -332,7 +405,9 @@ export default function Marketplace() {
         ? t('results.agents')
         : urlOnly === 'flows'
           ? t('results.flows')
-          : t('results.assets');
+          : urlOnly === 'skills'
+            ? t('results.skills')
+            : t('results.assets');
 
     if (totalCombined === 0) {
       return t('results.noneFound', { type: visibleTypeLabel });
@@ -352,15 +427,17 @@ export default function Marketplace() {
   const displayedItems = useMemo(() => {
     const mode = normalizeOnly(urlOnly);
 
-    const taggedAgents = mode === 'all' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
+    const taggedAgents =
+      mode === 'all' || mode === 'agent' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
 
     const taggedFlows =
-      mode === 'all' || mode === 'agent' || mode === 'flows'
-        ? flows.map((item) => ({ ...item, _kind: 'flows' }))
-        : [];
+      mode === 'all' || mode === 'flows' ? flows.map((item) => ({ ...item, _kind: 'flows' })) : [];
 
-    return [...taggedAgents, ...taggedFlows];
-  }, [agents, flows, urlOnly]);
+    const taggedSkills =
+      mode === 'skills' ? displayedSkills.map((item) => ({ ...item, _kind: 'skills' })) : [];
+
+    return [...taggedAgents, ...taggedFlows, ...taggedSkills];
+  }, [agents, displayedSkills, flows, urlOnly]);
 
   const activeChips = useMemo(() => {
     const chips = [];
@@ -368,7 +445,12 @@ export default function Marketplace() {
     if (urlOnly !== 'all') {
       chips.push({
         id: 'mode',
-        label: urlOnly === 'agent' ? t('toolbar.agents') : t('toolbar.flows'),
+        label:
+          urlOnly === 'agent'
+            ? t('toolbar.agents')
+            : urlOnly === 'skills'
+              ? t('toolbar.skills')
+              : t('toolbar.flows'),
         onRemove: () => updateQuery({ only: 'all', offset: 0 }),
       });
     }
@@ -384,8 +466,16 @@ export default function Marketplace() {
       });
     }
 
+    if (urlOnly === 'skills' && urlCategory) {
+      chips.push({
+        id: 'category',
+        label: urlCategory,
+        onRemove: () => updateQuery({ category: '', offset: 0 }),
+      });
+    }
+
     return chips;
-  }, [setSearchInput, t, updateQuery, urlOnly, urlSearch]);
+  }, [setSearchInput, t, updateQuery, urlCategory, urlOnly, urlSearch]);
 
   const hasFilters = activeChips.length > 0;
 
@@ -646,8 +736,44 @@ export default function Marketplace() {
 
               <MarketplaceToolbar
                 mode={urlOnly}
-                onModeChange={(nextMode) => updateQuery({ only: nextMode, offset: 0 })}
+                onModeChange={(nextMode) =>
+                  updateQuery({ only: nextMode, category: '', offset: 0 })
+                }
               />
+
+              {urlOnly === 'skills' ? (
+                <div
+                  className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-2"
+                  aria-label={t('skillFilters.aria')}
+                >
+                  {skillCategories.map((category) => {
+                    const isAll = category === 'All';
+                    const active = isAll ? !urlCategory : urlCategory === category;
+
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          updateQuery({
+                            category: isAll ? '' : category,
+                            offset: 0,
+                          })
+                        }
+                        className={[
+                          'inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors',
+                          active
+                            ? 'border-amber-600 bg-amber-600 text-white'
+                            : 'border-border bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground',
+                        ].join(' ')}
+                      >
+                        {category}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           </header>
 
@@ -700,7 +826,7 @@ export default function Marketplace() {
                           type="button"
                           onClick={() => {
                             setSearchInput('');
-                            updateQuery({ only: 'all', search: '', offset: 0 });
+                            updateQuery({ only: 'all', search: '', category: '', offset: 0 });
                           }}
                           className="min-h-9 text-xs text-muted-foreground underline-offset-2 hover:underline"
                         >
@@ -710,7 +836,7 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error && !isLoading && returnedCombined === 0 ? (
+                  {!error && !isLoading && loadedCombined === 0 ? (
                     <div
                       className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
                       role="status"
@@ -727,7 +853,7 @@ export default function Marketplace() {
                     </div>
                   ) : null}
 
-                  {!error && (isLoading || returnedCombined > 0) ? (
+                  {!error && (isLoading || loadedCombined > 0) ? (
                     <ul
                       className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
                       role="list"
@@ -747,13 +873,15 @@ export default function Marketplace() {
                                   onUnpublish={handleUnpublish}
                                   onSelect={handleOpenAgentWithPrecheck}
                                 />
-                              ) : (
+                              ) : item._kind === 'flows' ? (
                                 <MarketplaceFlowCard
                                   flow={item}
                                   onFork={handleOpenFork}
                                   onUnpublish={handleUnpublish}
                                   onSelect={handleOpenFlow}
                                 />
+                              ) : (
+                                <MarketplaceSkillCard skill={item} />
                               )}
                             </li>
                           ))}
@@ -772,7 +900,17 @@ export default function Marketplace() {
 
                   {!error && totalCombined > 0 ? (
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                      <p className="text-xs text-muted-foreground">{summaryText}</p>
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground">{summaryText}</p>
+                        {urlOnly === 'skills' ? (
+                          <p className="text-[11px] text-muted-foreground">
+                            {t('skillCard.updatedAt', {
+                              date: new Date(azironSkills.meta?.updatedAt).toLocaleDateString(),
+                            })}{' '}
+                            {t('skillCard.attribution')}
+                          </p>
+                        ) : null}
+                      </div>
                       {!isLoading && hasNext ? (
                         <button
                           type="button"
