@@ -29,6 +29,112 @@ const getWakeWordMatch = (text, isFinal) => {
   return { type: 'none' };
 };
 
+const logWakeWordDev = (...args) => {
+  if (import.meta.env.DEV) {
+    console.log(...args);
+  }
+};
+
+const shouldSkipWakeWordStart = ({ disabledRef, recognitionRef }) => {
+  if (disabledRef.current) {
+    logWakeWordDev('[WakeWord] start() skipped — disabled');
+    return true;
+  }
+  if (recognitionRef.current) {
+    logWakeWordDev('[WakeWord] start() skipped — already running');
+    return true;
+  }
+  return false;
+};
+
+const getSpeechRecognition = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+
+const getWakeWordLanguage = () => navigator.language || navigator.userLanguage || 'en-US';
+
+const createWakeWordRecognition = ({ SpeechRecognition, lang }) => {
+  const recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = lang;
+  return recognition;
+};
+
+const handleWakeWordResult = ({
+  disabledRef,
+  event,
+  mySession,
+  onDetectedRef,
+  onRivalDetectedRef,
+  sessionRef,
+  stop,
+}) => {
+  for (let i = event.resultIndex; i < event.results.length; i++) {
+    const text = event.results[i][0].transcript.toLowerCase().trim();
+    const isFinal = event.results[i].isFinal;
+    logWakeWordDev(`[WakeWord] heard (${isFinal ? 'final' : 'interim'}):`, JSON.stringify(text));
+
+    // Bail out so we don't process stale sessions
+    if (disabledRef.current || sessionRef.current !== mySession) continue;
+
+    // Rival AI check — notify but don't activate wake.
+    // Only fires once per rival per utterance (isFinal) to avoid interim spam.
+    const match = getWakeWordMatch(text, isFinal);
+    if (match.type === 'rival') {
+      logWakeWordDev('[WakeWord] 😤 rival detected:', match.rivalHit);
+      onRivalDetectedRef.current?.(match.rivalHit, text);
+      continue;
+    }
+
+    // Wake-name check (aziron / azeron): fire on final results only to
+    // avoid substring false positives from interim partials like "a".
+    if (match.type === 'wake') {
+      logWakeWordDev('[WakeWord] ✅ WAKE WORD DETECTED', isFinal ? '(final)' : '(interim)');
+      stop();
+      onDetectedRef.current?.();
+      return;
+    }
+  }
+};
+
+const handleWakeWordError = (event, mySession) => {
+  if (event.error === 'no-speech' || event.error === 'aborted') {
+    logWakeWordDev('[WakeWord] session', mySession, 'error (expected):', event.error);
+  } else {
+    console.warn('[WakeWord] recognition error:', event.error);
+  }
+};
+
+const handleWakeWordEnd = ({
+  disabledRef,
+  mySession,
+  recognition,
+  recognitionRef,
+  sessionRef,
+  startRef,
+}) => {
+  logWakeWordDev('[WakeWord] session', mySession, 'ended — current session:', sessionRef.current);
+  if (recognitionRef.current === recognition) recognitionRef.current = null;
+
+  // Only restart if this is still the current session and not disabled
+  if (sessionRef.current !== mySession) {
+    logWakeWordDev('[WakeWord] stale session — not restarting');
+    return;
+  }
+  if (!disabledRef.current) {
+    logWakeWordDev('[WakeWord] restarting in 500ms...');
+    window.setTimeout(() => startRef.current?.(), 500);
+  }
+};
+
+const startWakeWordRecognition = ({ recognition, recognitionRef }) => {
+  try {
+    recognition.start();
+  } catch (err) {
+    console.error('[WakeWord] rec.start() threw:', err);
+    recognitionRef.current = null;
+  }
+};
+
 /**
  * useWakeWord — always-on background listener that calls onDetected()
  * when the user says "hey aziron" (or just "hi" / "hello" / "hey").
@@ -73,120 +179,55 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
   }, []);
 
   const start = useCallback(() => {
-    if (disabledRef.current) {
-      if (import.meta.env.DEV) {
-        console.log('[WakeWord] start() skipped — disabled');
-      }
-      return;
-    }
-    if (recognitionRef.current) {
-      if (import.meta.env.DEV) {
-        console.log('[WakeWord] start() skipped — already running');
-      }
+    if (shouldSkipWakeWordStart({ disabledRef, recognitionRef })) {
       return;
     }
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
+    const SpeechRecognition = getSpeechRecognition();
+    if (!SpeechRecognition) {
       console.warn('[WakeWord] SpeechRecognition not supported in this browser');
       return;
     }
 
     const mySession = sessionRef.current;
-    const lang = navigator.language || navigator.userLanguage || 'en-US';
-    if (import.meta.env.DEV) {
-      console.log('[WakeWord] starting session', mySession, '— lang:', lang);
-    }
+    const lang = getWakeWordLanguage();
+    logWakeWordDev('[WakeWord] starting session', mySession, '— lang:', lang);
 
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = lang;
+    const rec = createWakeWordRecognition({ SpeechRecognition, lang });
     recognitionRef.current = rec;
 
     rec.onstart = () => {
-      if (import.meta.env.DEV) {
-        console.log('[WakeWord] listening — session', mySession, '— lang:', lang);
-      }
+      logWakeWordDev('[WakeWord] listening — session', mySession, '— lang:', lang);
     };
 
     rec.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const text = event.results[i][0].transcript.toLowerCase().trim();
-        const isFinal = event.results[i].isFinal;
-        if (import.meta.env.DEV) {
-          console.log(`[WakeWord] heard (${isFinal ? 'final' : 'interim'}):`, JSON.stringify(text));
-        }
-
-        // Bail out so we don't process stale sessions
-        if (disabledRef.current || sessionRef.current !== mySession) continue;
-
-        // Rival AI check — notify but don't activate wake.
-        // Only fires once per rival per utterance (isFinal) to avoid interim spam.
-        const match = getWakeWordMatch(text, isFinal);
-        if (match.type === 'rival') {
-          if (import.meta.env.DEV) {
-            console.log('[WakeWord] 😤 rival detected:', match.rivalHit);
-          }
-          onRivalDetectedRef.current?.(match.rivalHit, text);
-          continue;
-        }
-
-        // Wake-name check (aziron / azeron): fire on final results only to
-        // avoid substring false positives from interim partials like "a".
-        if (match.type === 'wake') {
-          if (import.meta.env.DEV) {
-            console.log('[WakeWord] ✅ WAKE WORD DETECTED', isFinal ? '(final)' : '(interim)');
-          }
-          stop();
-          onDetectedRef.current?.();
-          return;
-        }
-      }
+      handleWakeWordResult({
+        disabledRef,
+        event,
+        mySession,
+        onDetectedRef,
+        onRivalDetectedRef,
+        sessionRef,
+        stop,
+      });
     };
 
     rec.onerror = (e) => {
-      if (e.error === 'no-speech' || e.error === 'aborted') {
-        if (import.meta.env.DEV) {
-          console.log('[WakeWord] session', mySession, 'error (expected):', e.error);
-        }
-      } else {
-        console.warn('[WakeWord] recognition error:', e.error);
-      }
+      handleWakeWordError(e, mySession);
     };
 
     rec.onend = () => {
-      if (import.meta.env.DEV) {
-        console.log(
-          '[WakeWord] session',
-          mySession,
-          'ended — current session:',
-          sessionRef.current
-        );
-      }
-      if (recognitionRef.current === rec) recognitionRef.current = null;
-
-      // Only restart if this is still the current session and not disabled
-      if (sessionRef.current !== mySession) {
-        if (import.meta.env.DEV) {
-          console.log('[WakeWord] stale session — not restarting');
-        }
-        return;
-      }
-      if (!disabledRef.current) {
-        if (import.meta.env.DEV) {
-          console.log('[WakeWord] restarting in 500ms...');
-        }
-        window.setTimeout(() => startRef.current?.(), 500);
-      }
+      handleWakeWordEnd({
+        disabledRef,
+        mySession,
+        recognition: rec,
+        recognitionRef,
+        sessionRef,
+        startRef,
+      });
     };
 
-    try {
-      rec.start();
-    } catch (err) {
-      console.error('[WakeWord] rec.start() threw:', err);
-      recognitionRef.current = null;
-    }
+    startWakeWordRecognition({ recognition: rec, recognitionRef });
   }, [stop]);
 
   useEffect(() => {
