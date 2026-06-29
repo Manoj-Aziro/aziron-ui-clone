@@ -67,6 +67,32 @@ const buildOverviewMetrics = ({ batchEnrollmentClosed, filteredEmps, filterMode 
   return metrics;
 };
 
+const buildLocationOverview = ({ batchInfo, filteredEmps, filterMode }) =>
+  filteredEmps.length > 0
+    ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
+    : [];
+
+const getLocationSubtitle = ({ batchInfo, filterMode, fromDate, toDate }) =>
+  filterMode === 'batch'
+    ? `Enrollment status and premium by location · ${batchInfo?.label ?? 'Batch'}`
+    : `Enrollment status and premium by location · ${fromDate} – ${toDate}`;
+
+const shouldShowPendingMetric = ({ batchInfo, filterMode, metrics }) =>
+  filterMode === 'range'
+    ? metrics.pending > 0
+    : batchInfo?.status === 'active' || metrics.pending > 0;
+
+const shouldShowMissedMetric = ({ batchEnrollmentClosed, filterMode, metrics }) =>
+  filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
+
+const getMetricGridClassName = (metricColCount) => {
+  if (metricColCount >= 4) {
+    return 'grid-cols-2 sm:grid-cols-4';
+  }
+
+  return metricColCount === 3 ? 'grid-cols-3' : 'grid-cols-2';
+};
+
 export default function OverviewComp({ filterMode, activeBatch, selectedMonth, fromDate, toDate }) {
   const [statusFilter, setStatusFilter] = useState(null);
 
@@ -149,27 +175,21 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
   );
 
   const locationOverview = useMemo(
-    () =>
-      filteredEmps.length > 0
-        ? buildLocationOverviewData(filteredEmps, { batch: batchInfo, filterMode })
-        : [],
+    () => buildLocationOverview({ batchInfo, filteredEmps, filterMode }),
     [filteredEmps, batchInfo, filterMode]
   );
 
-  const locationSubtitle =
-    filterMode === 'batch'
-      ? `Enrollment status and premium by location · ${batchInfo?.label ?? 'Batch'}`
-      : `Enrollment status and premium by location · ${fromDate} – ${toDate}`;
+  const locationSubtitle = getLocationSubtitle({ batchInfo, filterMode, fromDate, toDate });
 
   const perfPct = metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0;
 
-  const showPendingMetric =
-    filterMode === 'range'
-      ? metrics.pending > 0
-      : batchInfo?.status === 'active' || metrics.pending > 0;
+  const showPendingMetric = shouldShowPendingMetric({ batchInfo, filterMode, metrics });
 
-  const showMissedMetric =
-    filterMode === 'range' ? metrics.missed > 0 : Boolean(batchEnrollmentClosed);
+  const showMissedMetric = shouldShowMissedMetric({
+    batchEnrollmentClosed,
+    filterMode,
+    metrics,
+  });
 
   const metricColCount = 1 + (showPendingMetric ? 1 : 0) + 1 + (showMissedMetric ? 1 : 0);
 
@@ -224,16 +244,7 @@ export default function OverviewComp({ filterMode, activeBatch, selectedMonth, f
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-5">
-          <div
-            className={cn(
-              'grid gap-3',
-              metricColCount >= 4
-                ? 'grid-cols-2 sm:grid-cols-4'
-                : metricColCount === 3
-                  ? 'grid-cols-3'
-                  : 'grid-cols-2'
-            )}
-          >
+          <div className={cn('grid gap-3', getMetricGridClassName(metricColCount))}>
             <MetricCard
               icon={Users}
               label="Total employees"
