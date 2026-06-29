@@ -32,6 +32,90 @@ const createInitialAgentChatState = () => ({
   selectedContextFiles: [],
 });
 
+const IMPORTANT_AGENT_STREAM_EVENTS = [
+  'thinking',
+  'agent_thinking',
+  'tool_execution_start',
+  'tool_execution_complete',
+  'vector_search_complete',
+];
+
+const TOOL_EVENTS = ['tool_execution_start', 'tool_execution_complete'];
+
+const isThinkingEvent = (eventType) => eventType === 'thinking' || eventType === 'agent_thinking';
+
+const normalizeThinkingContent = (eventType, content) => {
+  if (!isThinkingEvent(eventType) || !content) {
+    return content;
+  }
+
+  const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+  if (!jsonMatch) {
+    return content;
+  }
+
+  try {
+    const thinkingData = JSON.parse(jsonMatch[1]);
+    return thinkingData.tool_calls && thinkingData.reasoning ? thinkingData.reasoning : content;
+  } catch {
+    return content;
+  }
+};
+
+const parseToolEventContent = (content) => {
+  let contentToParse = content;
+  if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+    const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      contentToParse = jsonMatch[1].trim();
+    }
+  }
+  return JSON.parse(contentToParse);
+};
+
+const resolveToolNameMetadata = (event, content) => {
+  if (event?.metadata?.tool_name) {
+    return { shouldAssign: true, toolName: event.metadata.tool_name };
+  }
+
+  if (event?.tool_name) {
+    return { shouldAssign: true, toolName: event.tool_name };
+  }
+
+  try {
+    const parsed = parseToolEventContent(content);
+    return {
+      shouldAssign: true,
+      toolName:
+        parsed.tool_name ||
+        parsed.metadata?.tool_name ||
+        parsed.result?.tool_name ||
+        parsed.result?.metadata?.tool_name,
+    };
+  } catch {
+    return { shouldAssign: false, toolName: undefined };
+  }
+};
+
+const buildAgentStreamEventMetadata = ({ event, eventType, visualStatus }) => {
+  const metadata = {
+    eventType,
+    visualStatus,
+    progressPct: event?.progress_pct,
+    eventContext: event?.event_context,
+    timestamp: event?.timestamp || new Date().toISOString(),
+  };
+
+  if (TOOL_EVENTS.includes(eventType)) {
+    const toolNameMetadata = resolveToolNameMetadata(event, event?.content || '');
+    if (toolNameMetadata.shouldAssign) {
+      metadata.tool_name = toolNameMetadata.toolName;
+    }
+  }
+
+  return metadata;
+};
+
 export const ensureAgentChatState = (state, agentId) => {
   if (!state.chats[agentId]) {
     state.chats[agentId] = createInitialAgentChatState();
@@ -64,64 +148,14 @@ const addAgentStreamEventReducer = (state, action) => {
   let content = event?.content || '';
   const visualStatus = event?.visual_status || '';
 
-  if (eventType === 'thinking' || eventType === 'agent_thinking') {
-    if (content) {
-      const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
-      if (jsonMatch) {
-        try {
-          const thinkingData = JSON.parse(jsonMatch[1]);
-          if (thinkingData.tool_calls && thinkingData.reasoning) {
-            content = thinkingData.reasoning;
-          }
-        } catch {
-          // Failed to parse JSON, keep the full content
-        }
-      }
-    }
-  }
+  content = normalizeThinkingContent(eventType, content);
 
-  const importantEvents = [
-    'thinking',
-    'agent_thinking',
-    'tool_execution_start',
-    'tool_execution_complete',
-    'vector_search_complete',
-  ];
-
-  if (importantEvents.includes(eventType) && content) {
-    const metadata = {
+  if (IMPORTANT_AGENT_STREAM_EVENTS.includes(eventType) && content) {
+    const metadata = buildAgentStreamEventMetadata({
+      event,
       eventType,
       visualStatus,
-      progressPct: event?.progress_pct,
-      eventContext: event?.event_context,
-      timestamp: event?.timestamp || new Date().toISOString(),
-    };
-
-    if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
-      if (event?.metadata?.tool_name) {
-        metadata.tool_name = event.metadata.tool_name;
-      } else if (event?.tool_name) {
-        metadata.tool_name = event.tool_name;
-      } else {
-        try {
-          let contentToParse = content;
-          if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-            const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-            if (jsonMatch && jsonMatch[1]) {
-              contentToParse = jsonMatch[1].trim();
-            }
-          }
-          const parsed = JSON.parse(contentToParse);
-          metadata.tool_name =
-            parsed.tool_name ||
-            parsed.metadata?.tool_name ||
-            parsed.result?.tool_name ||
-            parsed.result?.metadata?.tool_name;
-        } catch {
-          // If parsing fails, tool_name will remain undefined
-        }
-      }
-    }
+    });
 
     agentState.messages.push({
       id: event?.card_id || event?.id || generateId(),
