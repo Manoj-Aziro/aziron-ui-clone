@@ -40,6 +40,61 @@ const IGNORABLE_VOICE_PHRASES = new Set([
   'hey',
 ]);
 
+const getUploadedFileMetadataIds = (uploadedFiles) =>
+  uploadedFiles
+    .map((file) => file?.fileMetadataId)
+    .filter((fileMetadataId) => Boolean(fileMetadataId));
+
+const getFileMetadataPayload = (fileMetadataIds) =>
+  fileMetadataIds.length > 0 ? { fileMetadataIds } : {};
+
+const dispatchFlowVoiceMessage = ({ dispatch, agentId, message, agent, fileMetadataIds }) =>
+  dispatch(
+    sendFlowMessage({
+      agentId,
+      message,
+      agent,
+      voiceMode: true,
+      ...getFileMetadataPayload(fileMetadataIds),
+    })
+  );
+
+const dispatchAgentVoiceMessage = ({
+  dispatch,
+  agentId,
+  message,
+  agent,
+  fileMetadataIds,
+  webSearchEnabled,
+  databaseIds,
+  vectordbCollections,
+}) => {
+  dispatch(setAgentVoiceSummary({ agentId, summary: null }));
+  return dispatch(
+    sendAgentMessage({
+      agentId,
+      message,
+      agent,
+      voiceMode: true,
+      ...getFileMetadataPayload(fileMetadataIds),
+      ...(typeof webSearchEnabled === 'boolean' ? { webSearchEnabled } : {}),
+      ...(Array.isArray(databaseIds) ? { databaseIds } : {}),
+      ...(Array.isArray(vectordbCollections) ? { vectordbCollections } : {}),
+    })
+  );
+};
+
+const scheduleFlowVoiceAutoClose = (autoCloseTimerRef, deactivateLiveVoiceRef) => {
+  if (autoCloseTimerRef.current) {
+    clearTimeout(autoCloseTimerRef.current);
+  }
+
+  autoCloseTimerRef.current = setTimeout(() => {
+    deactivateLiveVoiceRef.current?.deactivate?.();
+    autoCloseTimerRef.current = null;
+  }, 300);
+};
+
 const createVoiceConversationId = () =>
   typeof globalThis !== 'undefined' &&
   globalThis.crypto &&
@@ -158,48 +213,33 @@ export function useVoiceRealtime(agentId, agent, options = {}) {
       return;
     }
 
-    const fileMetadataIds = uploadedFiles
-      .map((file) => file?.fileMetadataId)
-      .filter((fileMetadataId) => Boolean(fileMetadataId));
+    const fileMetadataIds = getUploadedFileMetadataIds(uploadedFiles);
 
     if (agentRef.current?.isFlow) {
-      activeThunkRef.current = dispatch(
-        sendFlowMessage({
-          agentId,
-          message: combined,
-          agent: agentRef.current,
-          voiceMode: true,
-          ...(fileMetadataIds.length > 0 ? { fileMetadataIds } : {}),
-        })
-      );
+      activeThunkRef.current = dispatchFlowVoiceMessage({
+        dispatch,
+        agentId,
+        message: combined,
+        agent: agentRef.current,
+        fileMetadataIds,
+      });
     } else {
-      dispatch(setAgentVoiceSummary({ agentId, summary: null }));
-      activeThunkRef.current = dispatch(
-        sendAgentMessage({
-          agentId,
-          message: combined,
-          agent: agentRef.current,
-          voiceMode: true,
-          ...(fileMetadataIds.length > 0 ? { fileMetadataIds } : {}),
-          ...(typeof webSearchEnabled === 'boolean' ? { webSearchEnabled } : {}),
-          ...(Array.isArray(databaseIds) ? { databaseIds } : {}),
-          ...(Array.isArray(vectordbCollections) ? { vectordbCollections } : {}),
-        })
-      );
+      activeThunkRef.current = dispatchAgentVoiceMessage({
+        dispatch,
+        agentId,
+        message: combined,
+        agent: agentRef.current,
+        fileMetadataIds,
+        webSearchEnabled,
+        databaseIds,
+        vectordbCollections,
+      });
     }
 
     // For flow agents, close the voice panel after sending since they don't support talkback.
     // Use a small delay so the user sees the message was sent before the panel closes.
     if (isFlowAgentRef.current && deactivateLiveVoiceRef.current) {
-      // Clear any existing auto-close timer
-      if (autoCloseTimerRef.current) {
-        clearTimeout(autoCloseTimerRef.current);
-      }
-
-      autoCloseTimerRef.current = setTimeout(() => {
-        deactivateLiveVoiceRef.current?.deactivate?.();
-        autoCloseTimerRef.current = null;
-      }, 300);
+      scheduleFlowVoiceAutoClose(autoCloseTimerRef, deactivateLiveVoiceRef);
     }
   }, [databaseIds, dispatch, agentId, uploadedFiles, vectordbCollections, webSearchEnabled]);
 

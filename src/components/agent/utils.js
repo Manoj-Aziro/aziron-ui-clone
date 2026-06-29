@@ -219,6 +219,52 @@ export async function lazyLoadFileData(fileRef, fileInfo = {}) {
   });
 }
 
+const getFilePreviewReference = (fileAttachment) => {
+  if (fileAttachment.fileRefId) {
+    return fileRegistry.get(fileAttachment.fileRefId);
+  }
+
+  if (fileAttachment.fileRef) {
+    return fileAttachment.fileRef;
+  }
+
+  return null;
+};
+
+const createFilePreviewLoadError = (fileName) => ({
+  success: false,
+  error: {
+    title: `Failed to load preview for "${fileName}". The file may be corrupted or inaccessible.`,
+    description: 'Try re-uploading the file or contact support if the issue persists.',
+  },
+});
+
+const createMissingFilePreviewError = (fileName) => ({
+  success: false,
+  error: {
+    title: `Unable to preview "${fileName}". File data not available.`,
+    description: 'File previews require file data or a file reference.',
+  },
+});
+
+const fetchServerPreviewData = async (fileMetadataId, isDev) => {
+  try {
+    const res = await fileUploadService.getFileContent(fileMetadataId);
+    if (res?.base64_content && res?.content_type) {
+      return {
+        fileData: `data:${res.content_type};base64,${res.base64_content}`,
+        serverContentType: res.content_type,
+      };
+    }
+  } catch (error) {
+    if (isDev) {
+      console.error('Server file fetch failed for preview:', error);
+    }
+  }
+
+  return { fileData: null, serverContentType: null };
+};
+
 /**
  * Handle file preview - supports multiple data sources
  * Supports both pre-loaded base64 data and lazy loading from File objects
@@ -231,13 +277,7 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
 
   // If no base64 data, try to get from registry using fileRefId
   if (!fileData) {
-    let fileRef = null;
-    if (fileAttachment.fileRefId) {
-      fileRef = fileRegistry.get(fileAttachment.fileRefId);
-    } else if (fileAttachment.fileRef) {
-      // Fallback to direct fileRef for backward compatibility
-      fileRef = fileAttachment.fileRef;
-    }
+    const fileRef = getFilePreviewReference(fileAttachment);
 
     // Convert File to base64 if we have a fileRef
     if (fileRef) {
@@ -250,13 +290,7 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
         if (isDev) {
           console.error('File preview lazy load failed:', error);
         }
-        return {
-          success: false,
-          error: {
-            title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
-            description: 'Try re-uploading the file or contact support if the issue persists.',
-          },
-        };
+        return createFilePreviewLoadError(fileAttachment.name);
       }
     }
   }
@@ -266,28 +300,14 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
   // extension (e.g. 'png') rather than a proper MIME type.
   let serverContentType = null;
   if (!fileData && fileAttachment.fileMetadataId) {
-    try {
-      const res = await fileUploadService.getFileContent(fileAttachment.fileMetadataId);
-      if (res?.base64_content && res?.content_type) {
-        fileData = `data:${res.content_type};base64,${res.base64_content}`;
-        serverContentType = res.content_type;
-      }
-    } catch (error) {
-      if (isDev) {
-        console.error('Server file fetch failed for preview:', error);
-      }
-    }
+    const serverPreview = await fetchServerPreviewData(fileAttachment.fileMetadataId, isDev);
+    fileData = serverPreview.fileData;
+    serverContentType = serverPreview.serverContentType;
   }
 
   // Check if we have any data source available
   if (!fileData) {
-    return {
-      success: false,
-      error: {
-        title: `Unable to preview "${fileAttachment.name}". File data not available.`,
-        description: 'File previews require file data or a file reference.',
-      },
-    };
+    return createMissingFilePreviewError(fileAttachment.name);
   }
 
   return {

@@ -11,21 +11,31 @@ const formatFileSize = (bytes) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const getFileType = ({ name, type }) => {
-  if (!type && !name) return null;
-
+const getExtensionFileType = (name) => {
   const fileExt = name?.split('.').pop()?.toUpperCase();
   if (fileExt && fileExt.length <= 4 && fileExt !== name.toUpperCase()) {
     return fileExt;
   }
 
+  return null;
+};
+
+const MIME_FILE_TYPE_RULES = [
+  [(type) => type.includes('pdf'), 'PDF'],
+  [(type) => type.includes('word') || type.includes('document'), 'DOCX'],
+  [(type) => type.includes('sheet') || type.includes('excel'), 'XLSX'],
+  [(type) => type.includes('presentation') || type.includes('powerpoint'), 'PPTX'],
+  [(type) => type.includes('text/plain'), 'TXT'],
+  [(type) => type.includes('image/'), (type) => type.split('/')[1]?.toUpperCase()],
+];
+
+const getMimeFileType = (type) => {
   if (type) {
-    if (type.includes('pdf')) return 'PDF';
-    if (type.includes('word') || type.includes('document')) return 'DOCX';
-    if (type.includes('sheet') || type.includes('excel')) return 'XLSX';
-    if (type.includes('presentation') || type.includes('powerpoint')) return 'PPTX';
-    if (type.includes('text/plain')) return 'TXT';
-    if (type.includes('image/')) return type.split('/')[1]?.toUpperCase();
+    const matchingRule = MIME_FILE_TYPE_RULES.find(([matches]) => matches(type));
+    if (matchingRule) {
+      const [, fileType] = matchingRule;
+      return typeof fileType === 'function' ? fileType(type) : fileType;
+    }
 
     const typePart = type.split('/')[1];
     if (typePart && typePart.length <= 10) {
@@ -34,6 +44,12 @@ const getFileType = ({ name, type }) => {
   }
 
   return null;
+};
+
+const getFileType = ({ name, type }) => {
+  if (!type && !name) return null;
+
+  return getExtensionFileType(name) ?? getMimeFileType(type);
 };
 
 const getFileIcon = ({ isDocument, isImage, isPDF }) => {

@@ -225,12 +225,12 @@ const readFetchSseStream = async ({
     buffer += decoder.decode(value, { stream: true });
     const parsed = parseSseResponseBuffer(buffer, messageOrigin);
     buffer = parsed.remainder;
-    parsed.events.forEach(handleMessage);
+    parsed.events.forEach((event) => handleMessage(event));
   }
 
   buffer += decoder.decode();
   const parsed = parseSseResponseBuffer(`${buffer}\n\n`, messageOrigin);
-  parsed.events.forEach(handleMessage);
+  parsed.events.forEach((event) => handleMessage(event));
 };
 
 /**

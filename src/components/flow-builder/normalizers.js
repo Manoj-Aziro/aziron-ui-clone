@@ -613,22 +613,60 @@ const buildExecutedNodeEvent = ({
   };
 };
 
+const createIdleFlowSnapshot = (nowIso) => ({
+  executionId: null,
+  flowStatus: 'idle',
+  currentNode: '',
+  progress: null,
+  nodeStatuses: {},
+  nodeDetails: {},
+  events: [],
+  updatedAt: nowIso,
+  lastEventType: null,
+});
+
+const normalizeApprovalInputRequest = (rawInputRequest) => {
+  if (!rawInputRequest || typeof rawInputRequest !== 'object') {
+    return null;
+  }
+
+  return {
+    prompt: rawInputRequest.prompt ?? '',
+    input_type: rawInputRequest.input_type ?? rawInputRequest.inputType ?? 'text',
+    custom_fields: rawInputRequest.custom_fields ?? rawInputRequest.customFields ?? null,
+    default_value: rawInputRequest.default_value ?? rawInputRequest.defaultValue ?? null,
+    options: Array.isArray(rawInputRequest.options) ? rawInputRequest.options : [],
+  };
+};
+
+const buildAwaitingApprovalSnapshot = ({
+  isActiveExecution,
+  currentNode,
+  currentNodeType,
+  currentNodeName,
+  executionId,
+  rawInputRequest,
+}) => {
+  if (!isActiveExecution || !currentNode || currentNodeType !== 'human_approval') {
+    return null;
+  }
+
+  return {
+    executionId: executionId ? String(executionId) : '',
+    nodeId: currentNode,
+    nodeType: currentNodeType,
+    nodeName: currentNodeName,
+    inputRequest: normalizeApprovalInputRequest(rawInputRequest),
+    capturedAt: Date.now(),
+  };
+};
+
 export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } = {}) => {
   const responsePayload = payload?.data ?? payload;
   const nowIso = new Date().toISOString();
 
   if (!responsePayload || typeof responsePayload !== 'object') {
-    return {
-      executionId: null,
-      flowStatus: 'idle',
-      currentNode: '',
-      progress: null,
-      nodeStatuses: {},
-      nodeDetails: {},
-      events: [],
-      updatedAt: nowIso,
-      lastEventType: null,
-    };
+    return createIdleFlowSnapshot(nowIso);
   }
 
   const executionId =
@@ -712,28 +750,14 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
     currentNodeDetails?.nodeInput?.input_request ??
     currentNodeDetails?.nodeInput?.inputRequest ??
     null;
-  const awaitingApproval =
-    isActiveExecution && currentNode && currentNodeType === 'human_approval'
-      ? {
-          executionId: executionId ? String(executionId) : '',
-          nodeId: currentNode,
-          nodeType: currentNodeType,
-          nodeName: currentNodeName,
-          inputRequest:
-            rawInputRequest && typeof rawInputRequest === 'object'
-              ? {
-                  prompt: rawInputRequest.prompt ?? '',
-                  input_type: rawInputRequest.input_type ?? rawInputRequest.inputType ?? 'text',
-                  custom_fields:
-                    rawInputRequest.custom_fields ?? rawInputRequest.customFields ?? null,
-                  default_value:
-                    rawInputRequest.default_value ?? rawInputRequest.defaultValue ?? null,
-                  options: Array.isArray(rawInputRequest.options) ? rawInputRequest.options : [],
-                }
-              : null,
-          capturedAt: Date.now(),
-        }
-      : null;
+  const awaitingApproval = buildAwaitingApprovalSnapshot({
+    isActiveExecution,
+    currentNode,
+    currentNodeType,
+    currentNodeName,
+    executionId,
+    rawInputRequest,
+  });
 
   return {
     executionId: executionId ? String(executionId) : null,

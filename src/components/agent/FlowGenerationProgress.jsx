@@ -83,6 +83,28 @@ function getFlowGenerationError(ev) {
   };
 }
 
+function getMilestoneSubtitle(action, details) {
+  if (action === 'candidate_nodes_selected' && Array.isArray(details?.types)) {
+    return details.types.join(', ');
+  }
+
+  if (action === 'builder_output_nodes_summarized' && Array.isArray(details?.nodes)) {
+    return `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes
+      .map((n) => n.name)
+      .join(', ')}`;
+  }
+
+  if (action === 'flow_normalized') {
+    return `${details?.nodes ?? '?'} nodes`;
+  }
+
+  if (action === 'create_flow_completed') {
+    return details?.name ?? null;
+  }
+
+  return null;
+}
+
 function buildSteps(events) {
   const steps = [];
   let isDone = false;
@@ -106,24 +128,10 @@ function buildSteps(events) {
     if (!action || !MILESTONE_ACTIONS.includes(action)) continue;
 
     const details = ev?.event?.details;
-    let subtitle = null;
-
-    if (action === 'candidate_nodes_selected' && Array.isArray(details?.types)) {
-      subtitle = details.types.join(', ');
-    } else if (action === 'builder_output_nodes_summarized' && Array.isArray(details?.nodes)) {
-      subtitle = `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes
-        .map((n) => n.name)
-        .join(', ')}`;
-    } else if (action === 'flow_normalized') {
-      subtitle = `${details?.nodes ?? '?'} nodes`;
-    } else if (action === 'create_flow_completed') {
-      subtitle = details?.name ?? null;
-    }
-
     steps.push({
       action,
       label: ACTION_LABELS[action] ?? action,
-      subtitle,
+      subtitle: getMilestoneSubtitle(action, details),
       flowId: action === 'create_flow_completed' ? details?.flow_id : null,
     });
   }

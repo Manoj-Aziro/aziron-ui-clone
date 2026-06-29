@@ -277,7 +277,15 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
 
         {/* 3-dot action menu — visible on hover for sent messages (no onRemove) */}
         {!onRemove && (isHovered || popoverOpen) && !isSaving && (
-          <div className="absolute top-1 right-1" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="absolute top-1 right-1"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.stopPropagation();
+              }
+            }}
+          >
             <Popover open={popoverOpen} onOpenChange={handlePopoverOpenChange}>
               <PopoverTrigger asChild>
                 <button
