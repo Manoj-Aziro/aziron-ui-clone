@@ -57,6 +57,74 @@ function GitHubAppList({ apps, loading, onRemoved }) {
   return apps.map((app) => <GitHubAppRow key={app.app_id} app={app} onRemoved={onRemoved} />);
 }
 
+function GitHubAppStatusBadge({ installed }) {
+  return installed ? (
+    <Badge className="gap-1 bg-emerald-600 hover:bg-emerald-600">
+      <CheckCircle2 className="h-3 w-3" /> Installed
+    </Badge>
+  ) : (
+    <Badge variant="outline">Not installed</Badge>
+  );
+}
+
+function GitHubAppActions({ app, busy, onRemove }) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      {app.html_url ? (
+        <Button asChild variant="outline" size="sm">
+          <a href={app.html_url} target="_blank" rel="noreferrer">
+            <ExternalLink className="h-4 w-4" /> View
+          </a>
+        </Button>
+      ) : null}
+      {app.install_url && !app.installed ? (
+        <Button asChild variant="outline" size="sm">
+          <a href={app.install_url} target="_blank" rel="noreferrer">
+            Install
+          </a>
+        </Button>
+      ) : null}
+      <Button variant="outline" size="sm" disabled={busy} onClick={onRemove}>
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+        Remove
+      </Button>
+    </div>
+  );
+}
+
+async function loadGitHubAppRepositories({
+  appId,
+  installed,
+  setRepos,
+  setReposLoading,
+  setReposError,
+}) {
+  if (!installed) return;
+
+  setReposLoading(true);
+  setReposError('');
+  try {
+    setRepos(await fetchGitHubAppRepositories(appId));
+  } catch (err) {
+    setRepos([]);
+    setReposError(err?.response?.data?.error || err?.message || 'Could not list repositories');
+  } finally {
+    setReposLoading(false);
+  }
+}
+
+async function removeGitHubAppConfig({ app, onRemoved, setBusy }) {
+  setBusy(true);
+  try {
+    await removeGitHubApp(app.app_id);
+    toast.success(`Removed ${app.app_name || app.app_slug}`);
+    onRemoved();
+  } catch (err) {
+    toast.error(err?.response?.data?.error || err?.message || 'Could not remove GitHub App');
+    setBusy(false);
+  }
+}
+
 // One installed-app row: shows status/actions + (when installed) its accessible repos.
 function GitHubAppRow({ app, onRemoved }) {
   const [busy, setBusy] = useState(false);
@@ -65,17 +133,13 @@ function GitHubAppRow({ app, onRemoved }) {
   const [reposError, setReposError] = useState('');
 
   const loadRepos = useCallback(async () => {
-    if (!app.installed) return;
-    setReposLoading(true);
-    setReposError('');
-    try {
-      setRepos(await fetchGitHubAppRepositories(app.app_id));
-    } catch (err) {
-      setRepos([]);
-      setReposError(err?.response?.data?.error || err?.message || 'Could not list repositories');
-    } finally {
-      setReposLoading(false);
-    }
+    await loadGitHubAppRepositories({
+      appId: app.app_id,
+      installed: app.installed,
+      setRepos,
+      setReposLoading,
+      setReposError,
+    });
   }, [app.app_id, app.installed]);
 
   useEffect(() => {
@@ -83,15 +147,7 @@ function GitHubAppRow({ app, onRemoved }) {
   }, [loadRepos]);
 
   const handleRemove = useCallback(async () => {
-    setBusy(true);
-    try {
-      await removeGitHubApp(app.app_id);
-      toast.success(`Removed ${app.app_name || app.app_slug}`);
-      onRemoved();
-    } catch (err) {
-      toast.error(err?.response?.data?.error || err?.message || 'Could not remove GitHub App');
-      setBusy(false);
-    }
+    await removeGitHubAppConfig({ app, onRemoved, setBusy });
   }, [app, onRemoved]);
 
   return (
@@ -103,35 +159,10 @@ function GitHubAppRow({ app, onRemoved }) {
             {app.app_id ? (
               <span className="text-xs text-muted-foreground">App ID {app.app_id}</span>
             ) : null}
-            {app.installed ? (
-              <Badge className="gap-1 bg-emerald-600 hover:bg-emerald-600">
-                <CheckCircle2 className="h-3 w-3" /> Installed
-              </Badge>
-            ) : (
-              <Badge variant="outline">Not installed</Badge>
-            )}
+            <GitHubAppStatusBadge installed={app.installed} />
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {app.html_url ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={app.html_url} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4" /> View
-              </a>
-            </Button>
-          ) : null}
-          {app.install_url && !app.installed ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={app.install_url} target="_blank" rel="noreferrer">
-                Install
-              </a>
-            </Button>
-          ) : null}
-          <Button variant="outline" size="sm" disabled={busy} onClick={handleRemove}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            Remove
-          </Button>
-        </div>
+        <GitHubAppActions app={app} busy={busy} onRemove={handleRemove} />
       </div>
 
       {app.installed ? (
