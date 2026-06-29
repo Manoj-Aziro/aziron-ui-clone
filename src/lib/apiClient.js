@@ -132,7 +132,7 @@ const resolveAuthHeaders = async (headers) => {
 };
 
 export const authFetch = async (input, init = {}) => {
-  const { headers, skipAuth, ...restInit } = init;
+  const { headers, skipAuth, skipUnauthorizedLogout, ...restInit } = init;
   const store = getStore();
   const resolvedHeaders = await resolveAuthHeaders(headers);
 
@@ -155,7 +155,7 @@ export const authFetch = async (input, init = {}) => {
       headers: retryHeaders,
     });
 
-    if (retryResponse.status === 401) {
+    if (retryResponse.status === 401 && !skipUnauthorizedLogout) {
       store?.dispatch(logout());
       redirectToLogin();
     }
