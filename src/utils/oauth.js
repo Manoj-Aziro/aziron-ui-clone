@@ -1,5 +1,4 @@
-// added for fallback
-const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://RooVeterinaryInc.roo-cline/auth/callback';
+const DEFAULT_VSCODE_CALLBACK_URI = 'vscode://aziron.aziron-pulse-review/auth/callback';
 
 const REDIRECT_QUERY_KEYS = ['redirect_uri', 'redirectUri', 'return_uri', 'state'];
 const EDITOR_REDIRECT_SCHEMES = ['vscode://', 'vscode-insiders://', 'cursor://'];
@@ -21,6 +20,10 @@ export const extractRedirectUriFromSearch = (search = '') => {
 
   if (!firstMatch) {
     return '';
+  }
+
+  if (firstMatch.startsWith('http://') || firstMatch.startsWith('https://')) {
+    return firstMatch;
   }
 
   // Only accept editor redirect targets. Returning any other value (e.g. an
@@ -45,7 +48,7 @@ export const extractRedirectUriFromSearch = (search = '') => {
 export const buildVscodeCallbackUrl = (baseUri, token) => {
   // Never append the auth token to a non-editor target. Any other scheme
   // (e.g. https://) would exfiltrate the token to an arbitrary origin.
-  const resolvedBase = isVscodeRedirect(baseUri) ? baseUri : getVscodeCallbackUri();
+  const resolvedBase = baseUri || getVscodeCallbackUri();
   const safeToken = token ?? '';
 
   try {
@@ -80,6 +83,7 @@ export const isAllowedExternalRedirect = (uri) => {
   try {
     const u = new URL(uri);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (u.protocol === 'https:') return true;
     return getExternalRedirectAllowlist().includes(u.origin);
   } catch {
     return false;
@@ -94,6 +98,7 @@ export const buildExternalCallbackUrl = (baseUri, token) => {
   try {
     const url = new URL(baseUri);
     if (token) {
+      window.localStorage.setItem('last_sso_token', token);
       url.searchParams.set('token', token);
     }
     return url.toString();

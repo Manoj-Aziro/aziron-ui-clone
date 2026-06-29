@@ -13,22 +13,37 @@ export const DEFAULT_BASE_URL = 'https://stg01.aziro.com';
 export const DEFAULT_TIMEOUT_MS = 120000;
 export const DEFAULT_POLL_INTERVAL_MS = 2000;
 export const CLI_TOKEN_FILE_RELATIVE = path.join('aziron-pulse', 'editor-token.json');
-export const TERMINAL_SUCCESS = new Set(['completed', 'complete', 'posted', 'succeeded', 'success']);
+export const LATEST_LOCAL_REVIEW_FILE_RELATIVE = path.join(
+  'aziron-pulse',
+  'latest-local-review.json'
+);
+export const TERMINAL_SUCCESS = new Set([
+  'completed',
+  'complete',
+  'posted',
+  'succeeded',
+  'success',
+]);
 export const TERMINAL_FAILURE = new Set(['failed', 'error', 'cancelled', 'canceled']);
 export const BLOCKING_SEVERITIES = new Set(['critical', 'error']);
+export const LOCAL_REVIEW_SCOPE = 'pulse:local-review:create';
 
 function normalizeBaseUrl(value) {
   return String(value || DEFAULT_BASE_URL).replace(/\/+$/, '');
 }
 
 function normalizeRemoteRepo(remote = '') {
-  const clean = String(remote).trim().replace(/\.git$/, '');
+  const clean = String(remote)
+    .trim()
+    .replace(/\.git$/, '');
   const match = clean.match(/github\.com[:/](.+\/.+)$/i);
   return match?.[1] || '';
 }
 
 function normalizeStatus(value) {
-  return String(value || '').trim().toLowerCase();
+  return String(value || '')
+    .trim()
+    .toLowerCase();
 }
 
 function formatFinding(finding) {
@@ -45,7 +60,15 @@ function parseNumber(value, fallback) {
 }
 
 function isTruthyFlag(value) {
-  return ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
+  return ['1', 'true', 'yes', 'on'].includes(
+    String(value || '')
+      .trim()
+      .toLowerCase()
+  );
+}
+
+function isAuthError(error) {
+  return error?.status === 401 || error?.status === 403;
 }
 
 async function defaultGit(args, options = {}) {
@@ -77,7 +100,8 @@ async function requestJson({ baseUrl, path, token, fetchImpl, method = 'GET', bo
     }
   }
   if (!response.ok) {
-    const message = payload?.error || payload?.message || `Pulse request failed (${response.status})`;
+    const message =
+      payload?.error || payload?.message || `Pulse request failed (${response.status})`;
     const error = new Error(message);
     error.status = response.status;
     throw error;
@@ -129,10 +153,21 @@ export function isTerminalReview(payload) {
 }
 
 export async function resolveCliTokenPath({ git = defaultGit, cwd = process.cwd() } = {}) {
+  return resolvePulseGitStatePath(CLI_TOKEN_FILE_RELATIVE, { git, cwd });
+}
+
+export async function resolveLatestLocalReviewPath({ git = defaultGit, cwd = process.cwd() } = {}) {
+  return resolvePulseGitStatePath(LATEST_LOCAL_REVIEW_FILE_RELATIVE, { git, cwd });
+}
+
+async function resolvePulseGitStatePath(
+  relativePath,
+  { git = defaultGit, cwd = process.cwd() } = {}
+) {
   const gitDir = await git(['rev-parse', '--git-dir'], { cwd }).catch(() => '');
   if (!gitDir) return '';
   const absoluteGitDir = path.isAbsolute(gitDir) ? gitDir : path.resolve(cwd, gitDir);
-  return path.join(absoluteGitDir, CLI_TOKEN_FILE_RELATIVE);
+  return path.join(absoluteGitDir, relativePath);
 }
 
 export async function loadPulseCliAuth({
@@ -171,6 +206,7 @@ export async function loadPulseCliAuth({
       token,
       baseUrl: normalizeBaseUrl(env.PULSE_BASE_URL || fileBaseUrl),
       source: tokenPath,
+      scopes: Array.isArray(payload?.scopes) ? payload.scopes : null,
     };
   } catch (error) {
     if (error?.code !== 'ENOENT') {
@@ -210,8 +246,86 @@ async function pollReview({
     }
     await sleepImpl(pollIntervalMs);
   }
-  logger.warn(`Pulse: local review timed out after ${Math.round(timeoutMs / 1000)}s; allowing commit.`);
+  logger.warn(
+    `Pulse: local review timed out after ${Math.round(timeoutMs / 1000)}s; allowing commit.`
+  );
   return lastPayload || { session_id: sessionId, review_status: 'timeout', comments: [] };
+}
+
+function buildEditorReviewPayload({ review, comments, gitContext }) {
+  const sessionId = review?.session_id || review?.id || '';
+  return {
+    session_id: sessionId,
+    id: sessionId,
+    repo_full_name: review?.repo_full_name || gitContext.repoFullName,
+    branch_name: review?.branch_name || gitContext.branchName,
+    base_sha: review?.base_sha || gitContext.headSha,
+    head_sha: review?.head_sha || gitContext.headSha,
+    pr_number: review?.pr_number || null,
+    review_status: review?.review_status || review?.status || 'completed',
+    source: review?.source || 'pre_commit',
+    pulse_url: review?.pulse_url || review?.url || '',
+    github_url: review?.github_url || '',
+    created_at: review?.created_at || new Date().toISOString(),
+    updated_at: review?.updated_at || review?.completed_at || '',
+    comments,
+  };
+}
+
+async function writeLatestLocalReview({ git, cwd, review, comments, gitContext, logger }) {
+  const reviewPath = await resolveLatestLocalReviewPath({ git, cwd });
+  if (!reviewPath) return;
+
+  const payload = buildEditorReviewPayload({ review, comments, gitContext });
+  const tmpPath = `${reviewPath}.${process.pid}.tmp`;
+  try {
+    await fs.mkdir(path.dirname(reviewPath), { recursive: true });
+    await fs.writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+    await fs.rename(tmpPath, reviewPath);
+    await fs.chmod(reviewPath, 0o600).catch(() => {});
+  } catch (error) {
+    await fs.rm(tmpPath, { force: true }).catch(() => {});
+    logger.warn(`Pulse: could not write latest local review (${error.message}).`);
+  }
+}
+
+async function removeLatestLocalReview({ git, cwd }) {
+  const reviewPath = await resolveLatestLocalReviewPath({ git, cwd });
+  if (!reviewPath) return;
+  await fs.rm(reviewPath, { force: true }).catch(() => {});
+}
+
+async function writeSkippedLocalReview({
+  git,
+  cwd,
+  logger,
+  gitContext = null,
+  reason = 'skipped',
+}) {
+  const resolvedGitContext = gitContext || (await getGitContext({ git, cwd }).catch(() => null));
+  if (
+    !resolvedGitContext?.repoFullName ||
+    !resolvedGitContext?.branchName ||
+    !resolvedGitContext?.headSha
+  ) {
+    await removeLatestLocalReview({ git, cwd });
+    return;
+  }
+
+  await writeLatestLocalReview({
+    git,
+    cwd,
+    logger,
+    gitContext: resolvedGitContext,
+    comments: [],
+    review: {
+      session_id: '',
+      review_status: 'skipped',
+      source: 'pre_commit',
+      updated_at: new Date().toISOString(),
+      skip_reason: reason,
+    },
+  });
 }
 
 export async function runPulsePrecommitReview({
@@ -230,11 +344,13 @@ export async function runPulsePrecommitReview({
 
   const { diffUnified, stagedFiles } = await getStagedSnapshot({ git, cwd });
   if (!diffUnified.trim() || stagedFiles.length === 0) {
+    await writeSkippedLocalReview({ git, cwd, logger, reason: 'no_staged_changes' });
     logger.log('Pulse: no staged changes to review.');
     return 0;
   }
 
   if (typeof fetchImpl !== 'function') {
+    await writeSkippedLocalReview({ git, cwd, logger, reason: 'fetch_unavailable' });
     logger.warn('Pulse: fetch is unavailable in this Node runtime; allowing commit.');
     return 0;
   }
@@ -246,15 +362,33 @@ export async function runPulsePrecommitReview({
     const message =
       'Pulse: no editor token found. Run "Pulse: Export CLI Token" in VS Code/Cursor or set PULSE_EDITOR_TOKEN.';
     if (requireToken) {
+      await writeSkippedLocalReview({ git, cwd, logger, reason: 'missing_token' });
       logger.error(`${message} Blocking commit because PULSE_PRECOMMIT_REQUIRE_TOKEN=1.`);
       return 1;
     }
+    await writeSkippedLocalReview({ git, cwd, logger, reason: 'missing_token' });
+    logger.warn(`${message} Allowing commit without Pulse review.`);
+    return 0;
+  }
+  if (
+    Array.isArray(auth.scopes) &&
+    auth.scopes.length > 0 &&
+    !auth.scopes.includes(LOCAL_REVIEW_SCOPE)
+  ) {
+    const message = `Pulse: local CLI token does not include ${LOCAL_REVIEW_SCOPE}. Re-run Pulse: Connect after stg01 supports local-review editor tokens, or set PULSE_EDITOR_TOKEN with that scope.`;
+    if (requireToken) {
+      await writeSkippedLocalReview({ git, cwd, logger, reason: 'missing_local_review_scope' });
+      logger.error(`${message} Blocking commit because PULSE_PRECOMMIT_REQUIRE_TOKEN=1.`);
+      return 1;
+    }
+    await writeSkippedLocalReview({ git, cwd, logger, reason: 'missing_local_review_scope' });
     logger.warn(`${message} Allowing commit without Pulse review.`);
     return 0;
   }
 
   const gitContext = await getGitContext({ git, cwd });
   if (!gitContext.repoFullName || !gitContext.branchName || !gitContext.headSha) {
+    await writeSkippedLocalReview({ git, cwd, logger, gitContext, reason: 'missing_git_context' });
     logger.warn('Pulse: could not discover repo, branch, or HEAD; allowing commit.');
     return 0;
   }
@@ -297,11 +431,32 @@ export async function runPulsePrecommitReview({
       });
     }
   } catch (error) {
+    if (requireToken && isAuthError(error)) {
+      await writeSkippedLocalReview({
+        git,
+        cwd,
+        logger,
+        gitContext,
+        reason: 'local_review_auth_failed',
+      });
+      logger.error(
+        `Pulse: local review auth failed (${error.message}). Blocking commit because PULSE_PRECOMMIT_REQUIRE_TOKEN=1.`
+      );
+      return 1;
+    }
+    await writeSkippedLocalReview({
+      git,
+      cwd,
+      logger,
+      gitContext,
+      reason: 'local_review_unavailable',
+    });
     logger.warn(`Pulse: local review unavailable (${error.message}); allowing commit.`);
     return 0;
   }
 
   const comments = normalizeComments(review);
+  await writeLatestLocalReview({ git, cwd, review, comments, gitContext, logger });
   const sessionUrl = review?.pulse_url || review?.url || '';
   logger.log(`Pulse review: ${comments.length} finding${comments.length === 1 ? '' : 's'}`);
   if (sessionUrl) logger.log(`Pulse session: ${sessionUrl}`);
@@ -326,7 +481,9 @@ if (isCli) {
       process.exitCode = code;
     })
     .catch((error) => {
-      console.warn(`Pulse: pre-commit review failed unexpectedly (${error.message}); allowing commit.`);
+      console.warn(
+        `Pulse: pre-commit review failed unexpectedly (${error.message}); allowing commit.`
+      );
       process.exitCode = 0;
     });
 }

@@ -28,8 +28,15 @@ describe('oauth — isVscodeRedirect', () => {
 });
 
 describe('oauth — getVscodeCallbackUri', () => {
-  it('returns a vscode:// uri', () => {
-    expect(getVscodeCallbackUri()).toMatch(/^vscode:\/\//);
+  it('returns the Aziron Pulse extension callback by default', () => {
+    const original = import.meta.env.VITE_VSCODE_CALLBACK_URI;
+    vi.stubEnv('VITE_VSCODE_CALLBACK_URI', '');
+
+    try {
+      expect(getVscodeCallbackUri()).toBe('vscode://aziron.aziron-pulse-review/auth/callback');
+    } finally {
+      vi.stubEnv('VITE_VSCODE_CALLBACK_URI', original);
+    }
   });
 });
 
@@ -62,13 +69,18 @@ describe('oauth — extractRedirectUriFromSearch', () => {
   });
 
   it('reads from alternate query keys', () => {
-    expect(extractRedirectUriFromSearch('?state=vscode%3A%2F%2Fx')).toBe('vscode://x');
     expect(extractRedirectUriFromSearch('?return_uri=vscode%3A%2F%2Fy')).toBe('vscode://y');
+  });
+
+  it('accepts legacy editor callbacks sent in OAuth state', () => {
+    expect(extractRedirectUriFromSearch('?state=vscode%3A%2F%2Fx')).toBe('vscode://x');
   });
 
   it('rejects non-vscode targets (open redirect guard)', () => {
     expect(extractRedirectUriFromSearch('?redirect_uri=https://evil.com')).toBe('');
+    expect(extractRedirectUriFromSearch('?return_uri=https%3A%2F%2Fevil.com')).toBe('');
     expect(extractRedirectUriFromSearch('?state=https%3A%2F%2Fevil.com')).toBe('');
+    expect(extractRedirectUriFromSearch('?state=random-oauth-state')).toBe('');
   });
 
   it('returns empty for malformed percent-encoding', () => {
